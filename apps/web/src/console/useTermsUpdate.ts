@@ -31,6 +31,7 @@ import type {
   ConfigurationSave,
   ConfigurationWrites,
 } from "./useConfigurationSave";
+import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { MountedConfigurationState } from "./mountedConfiguration";
 import type { OpenedTerms } from "./useOpenedTerms";
 
@@ -93,7 +94,7 @@ export function useTermsUpdate({
   /** Whether a configuration is open, or being read, now. */
   configurationOpenNow: () => boolean;
   /** Read the configuration again within the generation now. */
-  readConfiguration: () => Promise<unknown>;
+  readConfiguration: () => Promise<MountedConfigurationAnswer>;
   editedTermsCheck: () => (() => Promise<boolean>) | undefined;
   onSaveStarted: () => void;
 }): TermsUpdate {
@@ -156,6 +157,10 @@ export function useTermsUpdate({
   // does: a list of changes held from before is dropped and asked for again.
   async function make(): Promise<void> {
     if (writes.unconfirmedNow()) return;
+    if (writes.stepsBehindFile()) {
+      setMade({ status: "done", outcome: { kind: "may-hold-another-file" } });
+      return;
+    }
     const generation = madeGeneration.current;
     setMade({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
@@ -339,11 +344,18 @@ export function useTermsUpdate({
       });
       return;
     }
+    const appliedGeneration = nextGeneration();
+    const answer = await readConfiguration();
     setApplyOutcome({
-      state: { status: "done", outcome },
-      generation: nextGeneration(),
+      state: {
+        status: "done",
+        outcome: {
+          ...outcome,
+          stepsBehindFile: answer.kind !== "opened" || writes.stepsBehindFile(),
+        },
+      },
+      generation: appliedGeneration,
     });
-    await readConfiguration();
   }
 
   return {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { ProcessState } from "@alcove/core/psi/participant";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
+import { ProcessState } from "@alcove/psi/participant";
 import { WARNING_SOURCES } from "@alcove/cli-contract";
 
 import {
@@ -23,7 +23,7 @@ import type {
   JobRunStatus,
   JobStatusProbe,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunFailure } from "@exchange/runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -490,7 +490,7 @@ describe("buildRunEvents", () => {
     expect(events.onNotice).toBeUndefined();
   });
 
-  test("a relayed line the CLI logs at information level reaches the notices, and every other line the warnings", async () => {
+  test("a relayed line of an information source reaches the notices, and every other line the warnings", async () => {
     const { state, events } = seat();
     const lines = WARNING_SOURCES.map((source) => ({
       v: 1,
@@ -515,6 +515,7 @@ describe("buildRunEvents", () => {
       "line from resolvedCardinality",
       "line from pairTableAdvisory",
       "line from undeclaredColumns",
+      "line from payloadReceiveTaken",
       "line from writeWithoutRenaming",
       "line from invitationRelayEnrollment",
       "line from networkProxy",

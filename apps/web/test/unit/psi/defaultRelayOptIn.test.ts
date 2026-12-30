@@ -16,7 +16,7 @@ import { defaultRelayNotEnrolledNotice } from "@psi/transport/defaultRelayRefusa
 
 import type { OwnRelay, RelayUrls } from "@psi/transport/ownRelaySetting";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
-import type { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import type { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 
 // A build offering its default relay switched off (`opt-in`) lists it only
 // once the exchange turns it on, or, url by url, where the invitation a run

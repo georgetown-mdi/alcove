@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-
 import { Button, Group, Stack, Text } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -15,6 +13,7 @@ import { SIGNING_FOLDER_MOUNT_POINT } from "@alcove/printed-run-commands/contain
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { commandBelow } from "@psi/oneOffCommand";
 
+import { SpokenSpace } from "@components/SpokenSpace";
 import styles from "@styles/app.module.css";
 
 import {
@@ -23,6 +22,7 @@ import {
 } from "./mountedConfiguration";
 import { OneOffCommandLines } from "./OneOffCommandLines";
 import { SecretsFilePicker } from "./SecretsFilePicker";
+import { usePickerFocus } from "./stageFocus";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
@@ -69,13 +69,7 @@ export function SigningIdentityLocationField({
 }) {
   const { location, account, onWindows } = signingKey;
   const createCommand = pickedIdentityCreateCommand(onWindows);
-  // Opening the picker leaves focus on the trigger, which then unmounts; move it
-  // into the revealed picker. SecretsFilePicker skips focus on its own mount by
-  // design, so the open action is what moves focus here.
-  const pickerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (pickerOpen) pickerRef.current?.focus();
-  }, [pickerOpen]);
+  const { pickerRef, triggerRef } = usePickerFocus(pickerOpen);
 
   return (
     <Stack gap="xs">
@@ -93,12 +87,15 @@ export function SigningIdentityLocationField({
       </Text>
 
       <Group gap="xs" align="center" className={styles.wrapLongText}>
-        <Text size="sm">In use:</Text>
-        <span className={styles.mono} data-testid="signing-identity-location">
-          {fileIdentity !== undefined
-            ? sanitizeForDisplay(fileIdentity)
-            : identityLocationLabel(location, account)}
-        </span>
+        <Group gap="xs" align="center" role="status">
+          <Text size="sm">In use:</Text>
+          <SpokenSpace />
+          <span className={styles.mono} data-testid="signing-identity-location">
+            {fileIdentity !== undefined
+              ? sanitizeForDisplay(fileIdentity)
+              : identityLocationLabel(location, account)}
+          </span>
+        </Group>
         {location !== undefined && (
           <Button
             size="compact-xs"
@@ -128,7 +125,7 @@ export function SigningIdentityLocationField({
       )}
 
       {pickerOpen ? (
-        <div ref={pickerRef} tabIndex={-1} style={{ outline: "none" }}>
+        <div ref={pickerRef}>
           <Stack gap="xs">
             <SecretsFilePicker
               purpose={SIGNING_IDENTITY_BROWSE_PURPOSE}
@@ -174,6 +171,7 @@ export function SigningIdentityLocationField({
           variant="light"
           className={styles.wrapLabel}
           style={{ alignSelf: "flex-start" }}
+          ref={triggerRef}
           onClick={onPickerOpen}
         >
           {location === undefined

@@ -5,7 +5,9 @@ import {
   Button,
   Card,
   Checkbox,
+  ComboboxChevron,
   Container,
+  Input,
   Modal,
   Paper,
   Select,
@@ -15,6 +17,7 @@ import {
   rem,
 } from "@mantine/core";
 
+import { FieldError } from "./components/FieldError.ts";
 import { STATUS_COLOURS } from "./styles/statusColours.ts";
 
 import type {
@@ -224,6 +227,15 @@ export const mantineTheme: MantineThemeOverride = createTheme({
         radius: "var(--mantine-radius-default)",
         withBorder: true,
       },
+    }),
+    // The arrow of a Select and of a NativeSelect, an unnamed image otherwise.
+    ComboboxChevron: ComboboxChevron.extend({
+      defaultProps: {
+        "aria-hidden": true,
+      },
+    }),
+    InputError: Input.Error.extend({
+      defaultProps: { component: FieldError },
     }),
     Select: Select.extend({
       defaultProps: {

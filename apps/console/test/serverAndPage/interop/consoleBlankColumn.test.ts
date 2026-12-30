@@ -9,7 +9,7 @@ import {
   expectCliSucceeded,
   startCli,
 } from "@alcove/testkit/cliParty";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { loadCSVFile } from "@alcove/csv/file";
@@ -201,6 +201,46 @@ describe("a quick exchange over a blank column", () => {
       ).toEqual([]);
     },
     3 * DEADLINE_MS,
+  );
+});
+
+describe("a quick exchange over a column of last four digits", () => {
+  test.each(["8924", "***-**-8924"])(
+    "%s stops it and is said to be what the column holds",
+    async (value) => {
+      fs.writeFileSync(
+        path.join(folder, INPUT),
+        "ssn,first_name,last_name,date_of_birth\n" +
+          `,Ann,Lee,1980-01-02\n${value},Bob,Ray,1975-03-04\n`,
+      );
+      const manager = consoleManager();
+      const columns = await inputColumns();
+      const id = await manager.createJob(quickIntent());
+      const failure = await failureOf(manager, id, columns);
+      expect(failure).toMatchObject({
+        title: "A column used for matching holds only the last four digits",
+        blankColumns: [{ name: "ssn", type: "ssn", lastFourOnly: true }],
+        retry: "offered",
+      });
+      expect(failure.message).toContain(
+        "so the keys that need the full number would find nothing",
+      );
+      expect(failure.message).toContain('tick "May be blank" below');
+      expect(JSON.stringify(manager.getJob(id)!.events)).not.toContain("8924");
+      expect(fs.readdirSync(shared)).toEqual([]);
+      await manager.deleteJob(id);
+
+      const marked = await manager.createJob(
+        quickIntent({
+          allowedBlankColumns: ["ssn"],
+          options: { peerTimeoutMs: 1000 },
+        }),
+      );
+      expect((await failureOf(manager, marked, columns)).message).toMatch(
+        /partner did not/i,
+      );
+    },
+    2 * DEADLINE_MS,
   );
 });
 

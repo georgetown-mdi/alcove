@@ -10,8 +10,8 @@ import type {
   ExchangeResult,
   PreparedExchange,
   RunExchangeOptions,
-} from "@alcove/core/exchange";
-import type { TermsRotation } from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/exchange";
+import type { TermsRotation } from "@alcove/exchange/protocolSetup";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { KeyFile } from "../../../src/keyFile";
 import { fileKeyStore } from "../../../src/keyStore";
@@ -87,8 +87,8 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     authenticateConnection: vi.fn(
@@ -119,8 +119,9 @@ vi.mock("@alcove/core/auth", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { getDefaultLinkageTerms } = await vi.importActual<
     typeof import("@alcove/standardization/builtInLinkageTerms")
   >("@alcove/standardization/builtInLinkageTerms");
@@ -130,7 +131,7 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   const { NEXT_SECRET_STORE_FAILED_ABORT_REASON } = await vi.importActual<
     typeof import("@alcove/connection/partnerAbortFrame")
   >("@alcove/connection/partnerAbortFrame");
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   const stubLinkageTerms = getDefaultLinkageTerms("Acceptor");
   return {
     ...actual,
@@ -173,20 +174,19 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/payloadExchange")>();
+    await importActual<typeof import("@alcove/exchange/payloadExchange")>();
   return {
     ...actual,
     buildOutputTable: vi.fn().mockReturnValue({ headers: [], rows: [] }),
+    buildOutputTableRows: vi.fn(actual.buildOutputTableRows),
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
@@ -281,31 +281,42 @@ const {
   WEBRTC_ATTEMPT_MS,
 } = await import("../../../src/connection/webrtc/weriftPeer");
 const { WEBRTC_BROKER_HOST_REFUSED, WEBRTC_BROKER_PATH_REFUSED } =
-  await import("@alcove/core/rendezvous");
+  await import("@alcove/connection-settings/signalingServerAddress");
 const { loadKeyFile, saveKeyFile } = await import("../../../src/keyFile");
-const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
-  await import("../../../src/connection/webrtc/webrtcMessageConnection");
+const {
+  FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
+  FinalFrameUnconfirmedError,
+  finalFrameUnconfirmed,
+} = await import("../../../src/connection/webrtc/webrtcMessageConnection");
 const { failureRemedy } = await import("../../../src/failureRemedy");
-const { ConnectionError, UsageError, RoundSetLimitError } =
-  await import("@alcove/errors/errors");
+const {
+  ConnectionError,
+  ProtocolRefusalError,
+  UsageError,
+  RoundSetLimitError,
+  causeChainSome,
+} = await import("@alcove/errors/errors");
 const { formatWaitDuration, markFailureCause, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("@alcove/failure-causes/failureCause");
-const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
+const { NEW_INVITATION_REMEDY } = await import("@alcove/session/auth");
 const { DISPLAY_TRUNCATION_MARKER } =
   await import("@alcove/untrusted-text/sanitizeForDisplay");
 const { EncryptedMessageConnection } =
-  await import("@alcove/core/connection/encryptedMessageConnection");
+  await import("@alcove/session/encryptedMessageConnection");
 const {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   deriveRelayExchangeId,
   deriveRelayKey,
   mintRunRelayCredential,
-} = await import("@alcove/core/relayCredential");
+} = await import("@alcove/relay/relayCredential");
 const { REMOVED_EXCHANGE_ID_TEXT, REMOVED_RELAY_KEY_TEXT } =
-  await import("@alcove/core/relayRegistrarClient");
+  await import("@alcove/relay/relayRegistrarClient");
 const { assertFirstRoundWithinSetMaximum } =
-  await import("@alcove/core/exchange/firstRoundCapacity");
-const { prepareForExchange } = await import("@alcove/core/exchange");
+  await import("@alcove/exchange/firstRoundCapacity");
+const { buildOutputTableRows } =
+  await import("@alcove/exchange/payloadExchange");
+const { prepareForExchange, runExchange } =
+  await import("@alcove/exchange/exchange");
 const { generateSharedSecret } =
   await import("@alcove/connection-settings/connection");
 const { getDefaultLinkageTerms } =
@@ -920,6 +931,61 @@ test("a finished exchange whose last message the partner never confirmed warns t
   );
 });
 
+describe("a failed run whose close then reports the last message unconfirmed", () => {
+  const deliveryWarnings = () =>
+    mockState.warnLines.filter((line) =>
+      line.includes(FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE),
+    );
+  const failure = async (run: Promise<unknown>): Promise<unknown> =>
+    run.then(
+      () => expect.unreachable("the run did not fail"),
+      (error: unknown) => error,
+    );
+
+  beforeEach(() => {
+    pair.inviter.close = async () => {
+      throw finalFrameUnconfirmed("link-lost");
+    };
+  });
+
+  test("keeps its own error and exit code, with no warning, where the exchange had not completed", async () => {
+    const lost = new ConnectionError("the partner was lost", "transport");
+    vi.mocked(runExchange).mockRejectedValue(lost);
+    try {
+      const [reason] = await Promise.all([
+        failure(runParty("inviter")),
+        failure(runParty("acceptor")),
+      ]);
+      expect(reason).toBe(lost);
+      expect(exitCodeForError(reason)).toBe(69);
+      expect(deliveryWarnings()).toEqual([]);
+    } finally {
+      vi.mocked(runExchange).mockReset();
+    }
+  });
+
+  test("keeps its own error and exit code beside the warning where the exchange had completed", async () => {
+    const notBuilt = new ProtocolRefusalError("duplicate row index");
+    for (let party = 0; party < 2; party += 1)
+      vi.mocked(buildOutputTableRows).mockImplementationOnce(() => {
+        throw notBuilt;
+      });
+    const [reason] = await Promise.all([
+      failure(runParty("inviter")),
+      failure(runParty("acceptor")),
+    ]);
+    expect(
+      causeChainSome(reason, (link) => link === notBuilt),
+      String(reason),
+    ).toBe(true);
+    expect(
+      causeChainSome(reason, (l) => l instanceof FinalFrameUnconfirmedError),
+    ).toBe(false);
+    expect(exitCodeForError(reason)).toBe(76);
+    expect(deliveryWarnings()).toHaveLength(1);
+  });
+});
+
 test("a handshake that completes without the encryption is refused and no exchange runs", async () => {
   mockState.reportEncryptionOff = true;
   const { ConnectionError } = await import("@alcove/errors/errors");
@@ -1081,11 +1147,12 @@ test("a run whose id is still held says so in one warning, on the log and the ev
   expect(warnings).toEqual([["coordinationIdHeld", ID_HELD_NOTICE]]);
 });
 
-test("a run whose partner is reached says so on the event stream before its connection fails", async () => {
+test("a run says on the event stream that it waits for its partner, then that the partner is reached, before its connection fails", async () => {
   const keyFilePath = path.join(tmpDir, "reached.key");
   saveKeyFile(keyFilePath, { sharedSecret: SECRET });
   vi.mocked(openWebRtcMessageConnection).mockImplementationOnce(
     async (options) => {
+      options.onRegistered?.();
       options.onPartnerReached?.();
       throw new ConnectionError("no path", "transport");
     },
@@ -1105,10 +1172,11 @@ test("a run whose partner is reached says so on the event stream before its conn
       fileSyncRuntime: { eventStream },
     }),
   ).rejects.toThrow("no path");
-  expect(emitted.filter((name) => name === "partnerReached")).toHaveLength(1);
-  expect(emitted.indexOf("partnerReached")).toBeLessThan(
-    emitted.indexOf("error"),
-  );
+  expect(
+    emitted.filter((name) =>
+      ["waitingForPartner", "partnerReached", "error"].includes(name),
+    ),
+  ).toEqual(["waitingForPartner", "partnerReached", "error"]);
 });
 
 describe("the terminal's line for a partner that is reached", () => {
@@ -1308,8 +1376,8 @@ test("a host the resolver admits but the authority parse refuses exits 64", asyn
 test("a first round over the per-set maximum is refused before anything is dialed", async () => {
   // A dataset of 301 values held once each, checked against a bound of 300
   // values' frame, stands in for one past the real bound: the check's
-  // arithmetic at that bound is core's to pin, and what the dispatch decides is
-  // that the refusal comes before the rendezvous and exits 64.
+  // arithmetic at that bound is the library's to pin, and what the dispatch
+  // decides is that the refusal comes before the rendezvous and exits 64.
   const names = Array.from(
     { length: 301 },
     (_unused, i) =>
@@ -2109,6 +2177,7 @@ test("a registrar repeating one enrollment's exchange id and relay key in the ot
     stages: ignored,
     stage: ignored,
     stageEnd: ignored,
+    waitingForPartner: ignored,
     partnerReached: ignored,
     partnerProgress: ignored,
     ownProgress: ignored,

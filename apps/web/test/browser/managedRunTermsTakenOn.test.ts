@@ -37,8 +37,8 @@ vi.mock("@psi/transport/rendezvous", async () =>
 const ACCEPTED_AGREEMENT = "DUA-2026-accepted";
 
 /** The stubbed run takes the partner's terms on, as an attended Accept of a
- * change the run cannot continue under writes them, then stops the way core
- * stops that run. */
+ * change the run cannot continue under writes them, then stops the way the
+ * library stops that run. */
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -105,7 +105,9 @@ test("a run stopped after an accepted terms change shows the terms the exchange 
   await runButton.click();
 
   await expect
-    .element(page.getByText(termsChangeTakenOnFailure().message))
+    .element(
+      page.getByText(termsChangeTakenOnFailure().message, { exact: true }),
+    )
     .toBeInTheDocument();
   await expect.element(page.getByText(ACCEPTED_AGREEMENT)).toBeInTheDocument();
 });

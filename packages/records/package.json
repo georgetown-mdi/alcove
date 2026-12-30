@@ -1,0 +1,36 @@
+{
+  "name": "@alcove/records",
+  "version": "0.1.0",
+  "description": "What a party keeps of an exchange: the exchange record, the signed receipt, and the verification of both",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "test:stress": "vitest run --project stress --silent=false",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection": "file:../../packages/connection",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/csv": "file:../../packages/csv",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/large-collections": "file:../../packages/large-collections",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/signing": "file:../../packages/signing",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/standardization": "file:../../packages/standardization",
+    "@alcove/testkit": "file:../../packages/testkit",
+    "tsx": "^4.23.16"
+  }
+}

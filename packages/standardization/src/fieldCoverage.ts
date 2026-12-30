@@ -3,12 +3,14 @@
  * never its value, so a pipeline that collapses a field to all-null passes it
  * yet yields no keys, indistinguishable from a real empty intersection; this
  * runs each field's pipeline over every row so the operator sees the collapse
- * before launch. A constant key is not flagged: core drops a key value
+ * before launch. A constant key is not flagged: `@alcove/psi` drops a key value
  * duplicated within a dataset before the PSI round.
  */
 
 import type { CSVRow } from "@alcove/csv/file";
+import type { CSVRows } from "@alcove/csv/packedRows";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { lastFourOnlyScan } from "./blankColumns.ts";
 import { StandardizedField } from "./standardization.ts";
 import { isStepValid } from "./standardizationStepParams.ts";
 
@@ -40,6 +42,9 @@ export interface FieldValueCoverage {
   /** Set where rows were {@link produced} and every value was an empty
    * string. */
   onlyEmptyValues?: true;
+  /** Set where no row has a value and the input column holds only the last
+   * four digits of a Social Security number, whatever the field's type. */
+  lastFourOnly?: true;
 }
 
 /**
@@ -81,7 +86,13 @@ export function createFieldCoverageAccumulator(
         field = null;
       }
     }
-    return { ...base, field, produced: 0, valueSeen: false };
+    return {
+      ...base,
+      field,
+      produced: 0,
+      valueSeen: false,
+      lastFour: lastFourOnlyScan(),
+    };
   });
 
   let total = 0;
@@ -94,6 +105,7 @@ export function createFieldCoverageAccumulator(
           const values = entry.field.evaluateRow(row);
           if (values.length > 0) entry.produced++;
           entry.valueSeen ||= values.some((value) => value !== "");
+          if (!entry.valueSeen) entry.lastFour.add(entry.field.rawCell(row));
         } catch {
           entry.field = null;
           entry.produced = 0;
@@ -111,6 +123,9 @@ export function createFieldCoverageAccumulator(
         ...(entry.produced > 0 && !entry.valueSeen
           ? { onlyEmptyValues: true as const }
           : {}),
+        ...(entry.field !== null && !entry.valueSeen && entry.lastFour.result()
+          ? { lastFourOnly: true as const }
+          : {}),
       }));
     },
   };
@@ -123,7 +138,7 @@ export function createFieldCoverageAccumulator(
  * `coalesce` default raises coverage.
  */
 export function computeFieldCoverage(
-  rawRows: ReadonlyArray<CSVRow>,
+  rawRows: CSVRows,
   standardization: Standardization,
 ): Array<FieldValueCoverage> {
   const accumulator = createFieldCoverageAccumulator(standardization);

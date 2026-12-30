@@ -1,14 +1,16 @@
-import { useMemo, useReducer, useState } from "react";
+import { useMemo, useReducer, useRef, useState } from "react";
 
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import {
+  INITIAL_CSV_DELIMITER_CHOICE,
+  resolveCsvDelimiter,
+} from "@components/csvDelimiterChoice";
 import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
-import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
 import { browserSigningProblem } from "@psi/browserSigning";
 import { deploymentProfile } from "@utils/clientConfig";
@@ -59,6 +61,7 @@ import { useWebAcceptorExchange } from "./useWebAcceptorExchange";
 import type { AcceptorLaunchPayload } from "@exchange/AcceptorScreen";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { CommittedHostedSftp } from "@exchange/hostedSftpRun";
+import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { FileRejection } from "@mantine/dropzone";
 import type { HeldSigningKeys } from "@exchange/heldSigningKeys";
 import type { TurnProviderText } from "@recurring/managedConnectionSettingsModel";
@@ -66,6 +69,12 @@ import type { TurnProviderText } from "@recurring/managedConnectionSettingsModel
 const log = getLogger("AcceptorScreen");
 
 const MAX_FILE_MB = MAX_CSV_FILE_BYTES / 1024 ** 2;
+
+/** What the person had chosen when the consent gate passed. */
+interface AcceptedValues {
+  name: string;
+  deduplicate: boolean;
+}
 
 /**
  * The web app's accept screen for the invitation the address carries
@@ -200,7 +209,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
   const hostedSftpHeld =
     hostedSftpValues === undefined
       ? undefined
-      : hostedSftpStartHeld(hostedSftpValues, hostedSftp.password, sftpRelay);
+      : hostedSftpStartHeld(hostedSftpValues, hostedSftp.signIn, sftpRelay);
 
   // Whether the review step offers signed receipts, and whether that offer is
   // standing without a yes, which holds Continue there and Start after it, so
@@ -244,6 +253,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       message: fileRejectionMessage(rejections, {
         maxMb: MAX_FILE_MB,
         noun: "csv",
+        dataFile: true,
         log,
       }),
     });
@@ -260,18 +270,34 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
     });
   }
 
+  // What passed the consent gate for the read under way.
+  const acceptedValues = useRef<AcceptedValues>(undefined);
+
+  // A read under way goes on by the new delimiter. A refused choice ends it,
+  // and the person accepts again: read as they type, the file would open the
+  // next step at the first letter of "tab".
+  function changeDelimiter(choice: CsvDelimiterChoice) {
+    draft.setDelimiterChoice(choice);
+    if (!parsing) return;
+    const resolution = resolveCsvDelimiter(choice);
+    if (resolution.ok && acceptedValues.current !== undefined) {
+      void readAcceptedFile(acceptedValues.current, resolution.delimiter);
+      return;
+    }
+    csvRead.discard();
+    dispatch({ type: "parse-finished" });
+  }
+
   // Read the file the consent gate admitted, in this browser, and store the
   // rows for the columns step and the run.
-  async function readAcceptedFile({
-    name,
-    deduplicate,
-  }: {
-    name: string;
-    deduplicate: boolean;
-  }) {
+  async function readAcceptedFile(
+    passed: AcceptedValues,
+    delimiter: string | undefined,
+  ) {
     if (file === undefined) return;
+    acceptedValues.current = passed;
     dispatch({ type: "parse-started" });
-    const outcome = await csvRead.read(file, csvDelimiter, (read) => {
+    const outcome = await csvRead.read(file, delimiter, (read) => {
       // Store the parsed CSV (not discard it) and seed the columns-step editor from
       // its columns; the verdict and launch payload derive from this state. Commit
       // the gate-checked name and this party's own deduplicate value here, so the
@@ -279,9 +305,8 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       // later edited.
       dispatch({
         type: "file-accepted",
-        name,
-        deduplicate,
-        csvDelimiter,
+        ...passed,
+        csvDelimiter: delimiter,
         positions: read.sanitizedPositions,
         file,
         acquired: {
@@ -309,7 +334,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         type: "parse-failed",
         alert: {
           title: "Could not read your file",
-          message: sanitizeErrorForDisplay(outcome.error),
+          message: outcome.message,
         },
       });
     dispatch({ type: "parse-finished" });
@@ -447,6 +472,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       consentStep={(shared) => (
         <WebAcceptorConsentStep
           {...shared}
+          onDelimiterChoice={changeDelimiter}
           file={file}
           onFile={(chosen) => dispatch({ type: "file-selected", file: chosen })}
           onReject={handleReject}
@@ -466,7 +492,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
             : {}
           : undefined,
       }}
-      onAccepted={(passed) => void readAcceptedFile(passed)}
+      onAccepted={(passed) => void readAcceptedFile(passed, csvDelimiter)}
       offersBlankColumns
       columnsStep={(shared) => (
         <WebAcceptorColumnsStep
@@ -478,14 +504,14 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
                   card: {
                     endpoint: hostedSftpEndpoint,
                     account: hostedSftpAccount,
-                    password: hostedSftp.password,
+                    signIn: hostedSftp.signIn,
                     relay: sftpRelay,
                     onAccountChange: (change) =>
                       setHostedSftpAccount((account) => ({
                         ...account,
                         ...change,
                       })),
-                    onPasswordChange: hostedSftp.setPassword,
+                    onSignInChange: hostedSftp.setSignIn,
                     onRelayChange: hostedSftp.setOwnRelay,
                   },
                   held: hostedSftpHeld,
@@ -522,9 +548,9 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
                 }
               : hostedSftp.run !== undefined
                 ? {
-                    kind: "sftp-password",
-                    value: hostedSftp.password,
-                    onChange: hostedSftp.setPassword,
+                    kind: "sftp-sign-in",
+                    value: hostedSftp.signIn,
+                    onChange: hostedSftp.setSignIn,
                   }
                 : undefined
           }

@@ -62,6 +62,25 @@ test.skipIf(!workerBuilt)(
 );
 
 test.skipIf(!workerBuilt)(
+  "measures a joiner's match of a moved response",
+  async () => {
+    const record = await probe(
+      "--role=joiner",
+      "--elements=200",
+      "--setup-elements=300",
+      "--move-response",
+    );
+
+    expect(record).toMatchObject({ requestMoved: false, responseMoved: true });
+    expect(stepsOf(record).at(-1)).toEqual([
+      "computeAssociationTable",
+      200 * 49,
+    ]);
+  },
+  60_000,
+);
+
+test.skipIf(!workerBuilt)(
   "measures a starter's own setup and its answer to a moved request",
   async () => {
     const record = await probe(

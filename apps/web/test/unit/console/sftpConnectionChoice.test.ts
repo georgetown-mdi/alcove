@@ -22,6 +22,16 @@ describe("sftpEndpointForConnection", () => {
     });
   });
 
+  test("leaves out the username and the fingerprint, which the partner is not sent", () => {
+    expect(
+      sftpEndpointForConnection({
+        host: "sftp.example.gov",
+        username: "linkage",
+        hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+      }),
+    ).toStrictEqual({ channel: "sftp", host: "sftp.example.gov" });
+  });
+
   test("omits absent optional fields rather than sending empties", () => {
     // An omitted port/path must stay omitted: the strict endpoint schema at
     // mint rejects empty strings, and the CLI defaults an absent path.

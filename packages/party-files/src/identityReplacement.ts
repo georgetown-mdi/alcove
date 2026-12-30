@@ -1,5 +1,5 @@
-import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
-import type { CertificateBody } from "@alcove/core/records/signingIdentity";
+import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
+import type { CertificateBody } from "@alcove/signing/signingIdentity";
 
 import { configFileArgument } from "./commandLine.ts";
 import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";

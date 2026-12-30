@@ -6,13 +6,14 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 
 import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { startWebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 
-import type { ParkedWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
+import type { ParkedRelay } from "@alcove/relay/relayFallback";
+import type { WebSocketRelayDial } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 
 /**
@@ -47,10 +48,14 @@ afterAll(async () => {
   await relay?.stop();
 });
 
+/** {@link parkWebSocketRelay}, its sockets opened to the relay process. */
+const parkAtRelay = (dial: WebSocketRelayDial): ParkedRelay =>
+  parkWebSocketRelay(dial, { createSocket: relay.createSocket });
+
 /** Resolve once `relay` meets `condition`, rejecting on its failure. */
 function whenRelay(
-  parked: ParkedWebSocketRelay,
-  condition: (parked: ParkedWebSocketRelay) => boolean,
+  parked: ParkedRelay,
+  condition: (parked: ParkedRelay) => boolean,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const check = (): void => {
@@ -68,14 +73,14 @@ function whenRelay(
 }
 
 test("on a relay holding one side's key under the id, the other side's proof is refused and the first stays unpaired", async () => {
-  const ahead = parkWebSocketRelay({
+  const ahead = parkAtRelay({
     url: relay.url,
     source: "own",
     exchangeId: OWN_EXCHANGE_ID,
     relayKey: await deriveRelayKey(OWN_AHEAD),
     role: "acceptor",
   });
-  const behind = parkWebSocketRelay({
+  const behind = parkAtRelay({
     url: relay.url,
     source: "own",
     exchangeId: OWN_EXCHANGE_ID,
@@ -115,8 +120,8 @@ test("an acceptor holding a previous secret pairs under that secret's derived id
     "inviter",
   );
   expect(acceptorDials).toHaveLength(2);
-  const acceptors = acceptorDials.map((dial) => parkWebSocketRelay(dial));
-  const inviter = parkWebSocketRelay(inviterDial!);
+  const acceptors = acceptorDials.map((dial) => parkAtRelay(dial));
+  const inviter = parkAtRelay(inviterDial!);
   try {
     await whenRelay(inviter, (parked) => parked.paired);
     await whenRelay(acceptors[1]!, (parked) => parked.paired);

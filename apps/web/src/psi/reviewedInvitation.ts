@@ -21,7 +21,7 @@ import type {
   ReviewedRunRelay,
   ReviewedSettingToChange,
 } from "@alcove/cli-contract";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 import type { AcceptedInvitationTerms } from "./acceptInvitation";
@@ -123,8 +123,9 @@ function reviewedEndpoint(value: unknown): ConnectionEndpoint | undefined {
 
 /**
  * The terms of `review`, the `invitation` object of an invitation review
- * line, or undefined where it is not one: its linkage terms must pass core's
- * terms schema, and each other member is copied only where it has its type.
+ * line, or undefined where it is not one: its linkage terms must pass the
+ * library's terms schema, and each other member is copied only where it has its
+ * type.
  */
 export function reviewedInvitationTerms(
   review: unknown,

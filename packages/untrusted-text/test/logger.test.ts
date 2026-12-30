@@ -109,9 +109,9 @@ test("still applies to a logger created after it", () => {
 
 test("keeps the prefixer -- and its private-key redaction -- on the path", () => {
   // The swept level rebuilds each logger's methods from its own factory, which
-  // for a prefixed logger is core's prefixer: the assembled prefix and the
-  // per-argument private-key strip must survive the sweep, since that pass is the
-  // diagnostic log's only key-material redaction sink.
+  // for a prefixed logger is the library's prefixer: the assembled prefix and
+  // the per-argument private-key strip must survive the sweep, since that pass
+  // is the diagnostic log's only key-material redaction sink.
   const name = uniqueName("redacting");
   const log = getLogger(name);
   setLogLevel(logLibrary.levels.INFO);

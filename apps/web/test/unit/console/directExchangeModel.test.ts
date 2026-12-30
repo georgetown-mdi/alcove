@@ -11,6 +11,8 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
+import { isAdmissiblePeerId } from "@alcove/console-job-api/intentSchemas";
+import { safeParseFileSyncOptions } from "@alcove/connection-settings/connection";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
 import { sanitizedColumnsAlert } from "@psi/columnNames";
@@ -42,6 +44,8 @@ import {
 } from "@console/directExchangeModel";
 import {
   EXCHANGE_FILES_DEFAULT,
+  exchangeFilesFieldProblems,
+  exchangeFilesOptions,
   exchangeFilesProblems,
 } from "@exchange/exchangeFilesModel";
 
@@ -82,7 +86,7 @@ function sentColumns(preview: { linkageTerms: LinkageTerms }): Array<string> {
 }
 
 describe("previewInferredTerms", () => {
-  test("linkage keys and fields match core inference for the same columns", () => {
+  test("linkage keys and fields match library inference for the same columns", () => {
     // The preview must be exactly what the CLI infers from the same columns
     // (prepareForExchange with no spec, in the direct inference mode:
     // inferMetadata then getDefaultLinkageTerms), or the operator would confirm
@@ -93,13 +97,13 @@ describe("previewInferredTerms", () => {
       DIRECT_LINKAGE_STRATEGY_DEFAULT,
       DIRECT_DEDUPLICATE_DEFAULT,
     );
-    const core = getDefaultLinkageTerms(
+    const expected = getDefaultLinkageTerms(
       "County Health",
       inferMetadata(LINKABLE_COLUMNS, [], { mode: "direct" }),
     );
 
-    expect(preview.linkageTerms.linkageKeys).toEqual(core.linkageKeys);
-    expect(preview.linkageTerms.linkageFields).toEqual(core.linkageFields);
+    expect(preview.linkageTerms.linkageKeys).toEqual(expected.linkageKeys);
+    expect(preview.linkageTerms.linkageFields).toEqual(expected.linkageFields);
     expect(preview.linkageTerms.identity).toBe("County Health");
     expect(preview.refusal).toBeUndefined();
   });
@@ -188,7 +192,7 @@ describe("previewInferredTerms", () => {
     expect(preview.refusal).toBeUndefined();
   });
 
-  test("disclosed columns match core's disclosure predicate and back the display send", () => {
+  test("disclosed columns match the library's disclosure predicate and back the display send", () => {
     // Every column that is neither a linkage key nor an identifier column is
     // sent; no linkage-key or identifier column is.
     const columns = [...LINKABLE_COLUMNS, "id", "case_id"];
@@ -272,12 +276,12 @@ describe("previewInferredTerms", () => {
 
   test("the confirm notice names examples that are never sent, and states no rule", () => {
     expect(DIRECT_RECOGNIZED_COLUMNS_NOTICE).toBe(
-      "Alcove never sends a column it recognizes as a linkage key or an id, " +
-        "such as ssn, phone, id, or case_number. Every other column is sent " +
-        "for each matched record.",
+      "This run never sends a column whose name Alcove recognizes, " +
+        "such as ssn, #ssn, #zip, phone, id, or case_number. Every other column is " +
+        "sent for each matched record.",
     );
     const metadata = inferMetadata(
-      ["ssn", "phone", "id", "case_number", "notes"],
+      ["ssn", "#ssn", "#zip", "phone", "id", "case_number", "notes"],
       [],
       { mode: "direct" },
     );
@@ -557,7 +561,7 @@ describe("the direct-exchange deduplicate control", () => {
     // pair resolves to, so no combination the screen can author earns the
     // notice -- with this party's own side set or cleared. The notice stays as
     // the seat's reading of the run's own boundary, whose refusal wording is
-    // driven where that boundary lives (packages/core).
+    // driven where that boundary lives (packages/exchange).
     const named = (strategy: LinkageStrategy, deduplicate: boolean) =>
       directBothSidedDeduplicateNotice(
         previewInferredTerms(LINKABLE_COLUMNS, "x", strategy, deduplicate)
@@ -575,9 +579,9 @@ describe("the agreed-server step's continue gate", () => {
   ): DirectServerGates => ({
     transport: "sftp",
     transportReady: true,
-    exchangeFilesBlocked: false,
-    connectionTuningBlocked: false,
-    runDiagnosticsBlocked: false,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
     splitDirectoryBlocked: false,
     ...overrides,
   });
@@ -589,7 +593,7 @@ describe("the agreed-server step's continue gate", () => {
   test("an unauthored transport is named first, ahead of the cards below it", () => {
     expect(
       directServerBlockedReason(
-        gates({ transportReady: false, exchangeFilesBlocked: true }),
+        gates({ transportReady: false, exchangeFilesProblems: ["Say why."] }),
       ),
     ).toBe("Set up the SFTP connection above to continue.");
     expect(
@@ -615,25 +619,27 @@ describe("the agreed-server step's continue gate", () => {
     // the button is the only cue naming the one to open. Driven through both
     // cards' models as the step drives them, rather than by setting the flags.
     const step = gates({
-      exchangeFilesBlocked:
-        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT).length > 0,
-      connectionTuningBlocked:
-        connectionTuningProblems({
-          ...CONNECTION_TUNING_DEFAULT,
-          peerTimeout: { magnitude: "soon", unit: "m" },
-        }).length > 0,
+      exchangeFilesProblems: exchangeFilesProblems(EXCHANGE_FILES_DEFAULT),
+      connectionTuningProblems: connectionTuningProblems({
+        ...CONNECTION_TUNING_DEFAULT,
+        peerTimeout: { magnitude: "soon", unit: "m" },
+      }),
     });
-    expect(step.exchangeFilesBlocked).toBe(false);
-    expect(step.connectionTuningBlocked).toBe(true);
+    expect(step.exchangeFilesProblems).toEqual([]);
+    const [problem] = step.connectionTuningProblems;
     expect(directServerBlockedReason(step)).toBe(
-      "Resolve the connection-tuning settings above to continue.",
+      `Resolve the connection-tuning settings above to continue. The problem: ${problem}`,
     );
   });
 
-  test("a refused file-handling combination names its own card", () => {
+  test("a refused file-handling combination names its own card and the first problem", () => {
     expect(
-      directServerBlockedReason(gates({ exchangeFilesBlocked: true })),
-    ).toBe("Resolve the file-handling settings above to continue.");
+      directServerBlockedReason(
+        gates({ exchangeFilesProblems: ["Say why.", "Say more."] }),
+      ),
+    ).toBe(
+      "Resolve the file-handling settings above to continue. The first: Say why.",
+    );
   });
 
   test("the split-directory precondition is named last, where its own alert stands", () => {
@@ -642,6 +648,51 @@ describe("the agreed-server step's continue gate", () => {
     expect(
       directServerBlockedReason(gates({ splitDirectoryBlocked: true })),
     ).toBe('Turn on "Keep every exchange file" above to continue.');
+  });
+});
+
+describe("the file-handling problems on their controls", () => {
+  const toggles = ["auto", "on", "off"] as const;
+  const drafts = [true, false].flatMap((retainFiles) =>
+    toggles.flatMap((timestampInFilename) =>
+      toggles.flatMap((locklessRendezvous) =>
+        ["", "clinic-a", "not a name/"].map((peerId) => ({
+          ...EXCHANGE_FILES_DEFAULT,
+          retainFiles,
+          timestampInFilename,
+          locklessRendezvous,
+          peerId,
+        })),
+      ),
+    ),
+  );
+
+  test("every combination that is refused says so on a control, and no other does", () => {
+    for (const draft of drafts) {
+      const problems = exchangeFilesProblems(draft);
+      const refused =
+        !isAdmissiblePeerId(draft.peerId || "clinic-a") ||
+        !safeParseFileSyncOptions(exchangeFilesOptions(draft) ?? {}).success;
+      expect(problems.length > 0, JSON.stringify(draft)).toBe(refused);
+      expect(Object.values(exchangeFilesFieldProblems(draft))).toEqual(
+        problems,
+      );
+      for (const problem of problems)
+        expect(problem).not.toMatch(/[a-z]_[a-z]/);
+    }
+  });
+
+  test("a kept file's requirement is stated at the control that is off", () => {
+    expect(
+      Object.keys(
+        exchangeFilesFieldProblems({
+          ...EXCHANGE_FILES_DEFAULT,
+          retainFiles: true,
+          timestampInFilename: "off",
+          locklessRendezvous: "off",
+        }),
+      ),
+    ).toEqual(["timestampInFilename", "locklessRendezvous"]);
   });
 });
 

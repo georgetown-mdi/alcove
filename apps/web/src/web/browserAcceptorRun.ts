@@ -1,13 +1,14 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 
 import {
   HELD_ID_RUN_NOTICE,
   undeclaredColumnsRunNotice,
 } from "@psi/runWarnings";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { acceptedInvitationPin } from "@psi/browserSigning";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
@@ -16,9 +17,9 @@ import { loadWebPsiEngine } from "@psi/webPsiEngine";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 import { openHostedSftpRun } from "@exchange/hostedSftpRun";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import { prepareAcceptorExchange } from "./acceptorExchange";
 
@@ -26,7 +27,7 @@ import type { Acquire, GenerateOutput } from "@psi/exchangeLifecycle";
 import type { AcceptorLaunch } from "@exchange/useAcceptorExchange";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { HostedSftpRun } from "@exchange/hostedSftpRun";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { OneOffTurnToken } from "@exchange/oneOffTurnKey";
 import type { RunOutputs } from "@psi/runOutputs";
 

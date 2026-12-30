@@ -4,7 +4,7 @@
  */
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { connectionFromLocator } from "@alcove/exchange-file/exchangeFile";
 
 import {
   MANAGED_RUN_CHANNEL,
@@ -30,9 +30,9 @@ import type {
   RetiredSecret,
 } from "./managedRecordRotation";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /** A partner's fresh invitation taken in place: the
  * {@link ManagedExchangeRotation} fields plus what becomes of the partner

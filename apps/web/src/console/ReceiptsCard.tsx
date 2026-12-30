@@ -7,10 +7,10 @@ import {
   CopyButton,
   Group,
   NativeSelect,
-  NumberInput,
   Stack,
   Text,
   Textarea,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
@@ -23,6 +23,7 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 import {
   IDENTITY_MISSING_PROBLEM,
   MAX_AGE_DAYS_LABEL,
+  MAX_AGE_FIELD_NAME,
   MAX_AGE_LABEL,
   NEW_IDENTITY_ARGS,
   RETENTION_NOTE_LABEL,
@@ -54,7 +55,14 @@ import { commandBelow } from "@psi/oneOffCommand";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
 
+import {
+  afterRegionEmptied,
+  useSpokenAfterOthers,
+} from "../components/useDeferredAnnouncement";
+import { BusyButton } from "../components/BusyButton";
 import { DisclosureSection } from "../components/DisclosureSection";
+import { NamedStepNumberInput } from "../components/NamedStepNumberInput";
+import { StatusRegion } from "../components/StatusRegion";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
 import { OneOffCommandLines } from "./OneOffCommandLines";
@@ -71,7 +79,7 @@ import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { JobSharedFolders } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffCommand } from "@psi/oneOffCommand";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
-import type { SigningMode } from "@alcove/core/config/signing";
+import type { SigningMode } from "@alcove/signing/signing";
 
 /** The modes the configuration format has, in the order the reference lists
  * them. */
@@ -391,6 +399,8 @@ export function ReceiptsCard({
   const choiceWithheldRef = useRef(false);
   choiceWithheldRef.current =
     requestProblem !== undefined || fileNamesAnotherKey || keyFolderMayBeShared;
+  // The host states what holds its step at the same moment.
+  const spokenFailure = useSpokenAfterOthers(failure?.message ?? "");
   const makingKey =
     resolving &&
     draft.identityLocation === undefined &&
@@ -475,7 +485,7 @@ export function ReceiptsCard({
     const earlier = running.current;
     let outcome: SigningFingerprintOutcome;
     if (earlier !== undefined && earlier.readsAt === identityLocationKey)
-      outcome = await earlier.answer;
+      outcome = await afterRegionEmptied(earlier.answer);
     else {
       await earlier?.answer;
       if (!fingerprintRequests.isCurrent(request)) return;
@@ -483,13 +493,15 @@ export function ReceiptsCard({
         setResolving(false);
         return;
       }
-      outcome = await send(
-        () =>
-          resolveSigningFingerprint(identity, {
-            ...(location !== undefined ? { identityLocation: location } : {}),
-            ...(sharedFolders !== undefined ? { sharedFolders } : {}),
-          }),
-        identityLocationKey,
+      outcome = await afterRegionEmptied(
+        send(
+          () =>
+            resolveSigningFingerprint(identity, {
+              ...(location !== undefined ? { identityLocation: location } : {}),
+              ...(sharedFolders !== undefined ? { sharedFolders } : {}),
+            }),
+          identityLocationKey,
+        ),
       );
     }
     if (!fingerprintRequests.isCurrent(request)) return;
@@ -569,9 +581,9 @@ export function ReceiptsCard({
                   : "This reads the key at the file in use and shows its fingerprint. It makes no key where there is none."}
               </Text>
               <div>
-                <Button
+                <BusyButton
                   size="xs"
-                  loading={resolving}
+                  busy={resolving}
                   disabled={requestProblem !== undefined}
                   aria-describedby={
                     requestProblem === undefined ? undefined : requestProblemId
@@ -586,7 +598,7 @@ export function ReceiptsCard({
                     : draft.identityLocation === undefined
                       ? "Create or show my fingerprint"
                       : "Show my fingerprint"}
-                </Button>
+                </BusyButton>
               </div>
               {requestProblem !== undefined && (
                 <Text id={requestProblemId} size="xs" c="dimmed">
@@ -622,12 +634,14 @@ export function ReceiptsCard({
                       </CopyButton>
                     ) : null}
                   </Group>
-                  <Text
-                    size="xs"
-                    c="dimmed"
-                    role="status"
-                    className={styles.wrapLongText}
-                  >
+                </>
+              )}
+              <StatusRegion>
+                {draft.ownFingerprint !== undefined && !resolving && (
+                  <Text size="xs" c="dimmed" className={styles.wrapLongText}>
+                    <VisuallyHidden>
+                      Your fingerprint is {draft.ownFingerprint}.{" "}
+                    </VisuallyHidden>
                     {justCreated
                       ? "Your signing key was made"
                       : "Your signing key was already set up"}
@@ -645,31 +659,31 @@ export function ReceiptsCard({
                     . Send your partner this fingerprint, so they can check that
                     the key is yours.
                   </Text>
-                  {divergent && (
-                    <Text size="sm" c="error">
-                      {SIGNING_IDENTITY_DIVERGENCE_POINTER}
-                    </Text>
-                  )}
-                </>
+                )}
+              </StatusRegion>
+              {draft.ownFingerprint !== undefined && divergent && (
+                <Text size="sm" c="error">
+                  {SIGNING_IDENTITY_DIVERGENCE_POINTER}
+                </Text>
               )}
-              {failure !== undefined && (
-                <>
+              <StatusRegion>
+                {spokenFailure !== "" && (
                   <Text
-                    role="alert"
+                    data-testid="signing-key-refusal"
                     c="error"
                     size="sm"
                     className={styles.wrapLongText}
                     style={{ whiteSpace: "pre-line" }}
                   >
-                    {failure.message}
+                    {spokenFailure}
                   </Text>
-                  {failure.command !== undefined && (
-                    <OneOffCommandLines
-                      command={failure.command}
-                      ariaLabel="fingerprint command"
-                    />
-                  )}
-                </>
+                )}
+              </StatusRegion>
+              {failure?.command !== undefined && (
+                <OneOffCommandLines
+                  command={failure.command}
+                  ariaLabel="fingerprint command"
+                />
               )}
             </Stack>
 
@@ -685,6 +699,7 @@ export function ReceiptsCard({
             )}
 
             <Alert
+              role="note"
               color="secondary"
               icon={<IconInfoCircle aria-hidden />}
               title="About your signing key"
@@ -724,8 +739,10 @@ export function ReceiptsCard({
               }
             />
             {draft.maxAgeEnabled && (
-              <NumberInput
+              <NamedStepNumberInput
                 label={MAX_AGE_DAYS_LABEL}
+                stepUnit="day"
+                fieldName={MAX_AGE_FIELD_NAME}
                 value={draft.maxAgeDays}
                 min={1}
                 max={MAX_TOKEN_MAX_AGE_DAYS}
@@ -745,6 +762,7 @@ export function ReceiptsCard({
 
         {warnings.length > 0 && (
           <Alert
+            role="note"
             color="warn"
             icon={<IconAlertTriangle aria-hidden />}
             title="Before you start this run"
@@ -768,6 +786,7 @@ export function ReceiptsCard({
 
         {notices.length > 0 && (
           <Alert
+            role="note"
             color="info"
             icon={<IconInfoCircle aria-hidden />}
             title="Where your signing key and receipt are kept"

@@ -9,11 +9,17 @@ import type {
   StageDefinition,
 } from "./exchangeLifecycle";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
+
+/** What a driver hands over beside a run's outputs: the in-browser driver the
+ * whole {@link RunCompletion}, the server-job driver when the run finished,
+ * where the console said. */
+export type DriverCompletion = Partial<RunCompletion> & { finishedAt?: Date };
 
 /** The typed lifecycle events a driver emits over a single run, plus the run's
  * {@link AbortSignal}. This is the whole surface a consumer sees: a driver runs
@@ -36,13 +42,16 @@ export interface ExchangeDriverEvents<
   signal: AbortSignal;
   /** The full per-run stage tree, emitted once. */
   onStages: (stages: Array<StageDefinition>) => void;
-  /** Activate a stage by id as the run advances through it. */
-  onStage: (stageId: string) => void;
+  /** Activate a stage by id as the run advances through it. `at` is when the
+   * run reached it, given by a driver that replays a run's past stages; without
+   * it, the stage is reached as this is called. */
+  onStage: (stageId: string, at?: Date) => void;
   /** The run succeeded: the owner-widened outputs and, from the in-browser
    * driver, the {@link RunCompletion} holding the next secret its terms
-   * exchange derived. A console-conducted run passes none: the command line keeps that
-   * secret. */
-  onResult: (outputs: TOutputs, completion?: RunCompletion) => void;
+   * exchange derived. A console-conducted run passes no secret, since the
+   * command line keeps it, and passes when the run finished, which a replay of
+   * a finished run would otherwise lose. */
+  onResult: (outputs: TOutputs, completion?: DriverCompletion) => void;
   /** The run failed, tagged with the category that decides the consumer's
    * recovery affordance, and holding the run's exchange record where the
    * in-browser driver has one to offer. The server-job driver sets no record:
@@ -56,7 +65,7 @@ export interface ExchangeDriverEvents<
    * Optional -- a consumer with no warning surface omits it -- and never
    * terminal: the run still ends in exactly one `onResult`/`onError`, though a
    * teardown notice can arrive after it. */
-  onWarning?: (message: string) => void;
+  onWarning?: (message: string | MessageWithOperatorText) => void;
   /** A notice raised through {@link onWarning} that no longer describes the
    * run, such as a wait it has come out of. Raised by the in-browser driver
    * alone. Optional. */
@@ -67,7 +76,13 @@ export interface ExchangeDriverEvents<
    * from the in-browser driver, which path carries the exchange. Optional: a
    * consumer that omits it gets the line through `onWarning`, so it is never
    * dropped. */
-  onNotice?: (message: string) => void;
+  onNotice?: (message: string | MessageWithOperatorText) => void;
+  /** A notice whose words wait for the run's end, handed over as it arrives in
+   * the words that are true however the run ends, for a consumer that may
+   * lose the run before then. A run that ends hands the notice to
+   * {@link onNotice}, and the consumer then drops this one. Raised by the
+   * server-job driver alone. Optional. */
+  onHeldNotice?: (message: string | MessageWithOperatorText) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once by the in-browser driver at the post-terms, pre-round boundary
    * {@link runExchangeLifecycle} names it at, so the consumer states the pair on
@@ -98,9 +113,9 @@ export interface ExchangeDriverEvents<
   onPartnerReached?: () => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
-   * figure no longer applies. Reported by the in-browser driver from core and
-   * by the console driver from the CLI's `partnerProgress` event. Optional on
-   * both sides and never terminal. */
+   * figure no longer applies. Reported by the in-browser driver from the
+   * library and by the console driver from the CLI's `partnerProgress` event.
+   * Optional on both sides and never terminal. */
   onPartnerProgress?: (percent: number | undefined) => void;
   /** Whether this party is waiting on a partner that sends no progress, as
    * over SFTP. Reported by the in-browser driver alone. Optional on both sides

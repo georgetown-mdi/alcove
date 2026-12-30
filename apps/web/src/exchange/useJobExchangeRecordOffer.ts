@@ -37,7 +37,9 @@ const ASKING: JobExchangeRecordOfferState = { kind: "asking" };
  * the run's completion downloads already hold the pair.
  *
  * The answer is keyed to the job it was asked for, so a retry's new job id asks
- * again rather than showing the previous run's answer.
+ * again rather than showing the previous run's answer. It is given only while
+ * the ask is enabled: a page that finds a finished run asks before the run's
+ * downloads reach it, and those then stand for the record.
  *
  * The hook reports `asking`, not `undefined`, while the ask is in flight, so a
  * consumer can tell a bounded ask still running from a seat that never asked.
@@ -69,6 +71,6 @@ export function useJobExchangeRecordOffer(
     };
   }, [enabled, jobId, answer]);
 
-  if (answer !== undefined) return answer;
-  return enabled && jobId !== undefined ? ASKING : undefined;
+  if (!enabled || jobId === undefined) return undefined;
+  return answer ?? ASKING;
 }

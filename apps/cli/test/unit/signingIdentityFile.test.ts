@@ -10,10 +10,10 @@ import {
   SIGNING_IDENTITY_VERSION,
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import * as signingIdentityFile from "@alcove/party-files/signingIdentityFile";
 import {
   IdentityFormatVersionError,

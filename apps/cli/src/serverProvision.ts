@@ -8,7 +8,7 @@ import {
   provisionModeOf,
   provisionRequest,
   serverProvisionOf,
-} from "@alcove/core/config/serverProvision";
+} from "@alcove/exchange-file/serverProvision";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -28,7 +28,7 @@ import type {
   SFTPConnectionConfig,
   ServerProvision,
 } from "@alcove/connection-settings/connection";
-import type { CallProvisionEndpointOptions } from "@alcove/core/config/serverProvision";
+import type { CallProvisionEndpointOptions } from "@alcove/exchange-file/serverProvision";
 import type { PeerAnswer } from "./connection/sftpPeerIdentification";
 
 import {

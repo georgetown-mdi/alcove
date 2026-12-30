@@ -14,6 +14,7 @@ import {
 import { isInstalledRuntime as installedRuntime } from "@utils/installedRuntime";
 import { betweenVisitNotificationState as notificationState } from "@psi/managed/betweenVisitNotifier";
 
+import { BusyButton } from "@components/BusyButton";
 import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
 
@@ -44,10 +45,14 @@ import type { ReadinessReport } from "./keepRunningModel";
  */
 export function KeepRunningSection({
   record,
+  sftpSignInSaved,
   isInstalledRuntime = installedRuntime,
   readinessCheck = browserReadinessCheck,
 }: {
   record: ManagedExchangeRecord;
+  /** Whether this browser holds what an SFTP exchange signs in with; absent
+   * for any other exchange. */
+  sftpSignInSaved?: boolean | undefined;
   /** Whether this page is the installed app. Defaults to
    * {@link installedRuntime}. */
   isInstalledRuntime?: () => boolean;
@@ -72,6 +77,7 @@ export function KeepRunningSection({
     hasWorkingFolder: storedWorkingDirectoryUsable(
       record.workingDirectoryHandle,
     ),
+    ...(sftpSignInSaved !== undefined && { sftpSignInSaved }),
   });
 
   async function promptInstall() {
@@ -135,14 +141,14 @@ export function KeepRunningSection({
           </li>
         )}
       </ul>
-      <Button
+      <BusyButton
         variant="default"
-        loading={checking}
+        busy={checking}
         onClick={() => void check()}
         mt="xs"
       >
         Check readiness for next window
-      </Button>
+      </BusyButton>
       {report !== undefined && resultColor !== undefined && (
         <Alert
           color={resultColor}

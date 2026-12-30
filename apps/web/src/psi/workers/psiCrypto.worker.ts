@@ -3,7 +3,7 @@ import "../../utils/zodJitless";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_worker";
 
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 
 import { runPsiCryptoWorker } from "./psiCryptoWorkerProgram";
 
@@ -12,7 +12,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PsiCryptoWorkerScope } from "./psiCryptoWorkerProgram";
 
 /**
- * The off-main-thread PSI crypto worker. It runs core's PSI worker dispatcher
+ * The off-main-thread PSI crypto worker. It runs @alcove/psi's worker dispatcher
  * over a freshly loaded WASM engine, so the elliptic-curve masking a PSI round
  * performs runs here instead of on the browser's UI thread -- keeping the tab
  * interactive and the WebRTC peer keepalives firing during a round. Bundled by

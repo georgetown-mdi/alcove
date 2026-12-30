@@ -6,12 +6,14 @@
 import { InvitationFileError, NoSignalingAddressError } from "@psi/invitation";
 import { overlongColumnsAlert, unnameableColumnsAlert } from "@psi/columnNames";
 import { ConsoleInvitationMintError } from "@psi/jobClient/consoleInvitationClient";
-import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
+import { UnusableInvitationError } from "@alcove/exchange-file/unusableInvitation";
 import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { transformRefusalIn } from "@alcove/standardization/linkageSatisfiability";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 import { whenDiagnostic } from "@utils/diagnostics";
+
+import { fileReadFailureMessage } from "./fileReadFailure";
 
 import type { AlertContent } from "@components/csvIntake";
 import type { CreateAlert } from "./inviterScreenModel";
@@ -31,7 +33,10 @@ function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
     case "unreadable":
       return {
         title: "Could not read your file",
-        message: sanitizeErrorForDisplay(failure.cause),
+        message: fileReadFailureMessage(
+          failure.cause,
+          "Go back to Your file and choose it again.",
+        ),
       };
     case "unnameable":
       return unnameableColumnsAlert(
@@ -51,9 +56,10 @@ function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
  * {@link TransformRefusal}, so a refusal added there cannot reach either
  * surface as the generic "something went wrong".
  *
- * The words are this app's own and interpolate only what core narrowed for it -- a
- * step label that is a build literal, and two counts -- so an imported terms
- * document, which a partner may have authored, cannot echo a byte of itself here.
+ * The words are this app's own and interpolate only what the library narrowed
+ * for it -- a step label that is a build literal, and two counts -- so an
+ * imported terms document, which a partner may have authored, cannot echo a
+ * byte of itself here.
  */
 function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
   switch (refusal.reason) {

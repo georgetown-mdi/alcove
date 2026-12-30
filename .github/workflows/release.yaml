@@ -488,8 +488,8 @@ jobs:
       # (AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256, P-256 ECDH) and the
       # rotation's value draw and AES-KW wrap all succeed, and both an MD5
       # digest and a below-minimum RSA keygen -- which no FIPS provider serves
-      # -- are refused by OpenSSL beside them. docs/COMPLIANCE.md frames that
-      # engagement as measured rather than assumed, and image_smoke.yaml
+      # -- are refused by OpenSSL beside them. docs/COMPLIANCE_CRYPTOGRAPHY.md
+      # frames that engagement as measured rather than assumed, and image_smoke.yaml
       # measures a pull request's build: without this step nothing measures
       # the image a tag publishes, on either architecture.
       - name: Assert the FIPS variant image engages the FIPS provider
@@ -632,7 +632,7 @@ jobs:
       # Rekor's public transparency log. What a partner pins is therefore this
       # workflow's identity, which is this file's path plus the pushed tag ref
       # -- renaming this file or widening the tag filter above invalidates the
-      # verification commands docs/RELEASES.md publishes.
+      # verification commands docs/VERIFYING_A_RELEASE.md publishes.
       #
       # Every published manifest is signed under that one identity, each in
       # its own step below, so the verification command an operator runs
@@ -645,8 +645,8 @@ jobs:
           cosign sign --yes \
             ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }}
 
-      # The command docs/RELEASES.md publishes, run against the digest just
-      # signed: a signature that command cannot verify fails the release here
+      # The command docs/VERIFYING_A_RELEASE.md publishes, run against the digest
+      # just signed: a signature that command cannot verify fails the release here
       # instead of reaching a partner as an image whose published check calls it
       # untrusted. Both `--certificate-` arguments are the literals that document
       # carries, held to it -- and to this workflow's own path and tag trigger,
@@ -946,7 +946,7 @@ jobs:
             echo "- SFTP relay \`${version}\`: \`${SFTP_RELAY_DIGEST}\`"
             echo "- Helm chart \`${version}\`: \`${CHART_DIGEST}\`"
             echo
-            echo 'To verify a signature, the build provenance of an image, or the hosted app manifest, see `docs/RELEASES.md`, Verifying a Release.'
+            echo 'To verify a signature, the build provenance of an image, or the hosted app manifest, see `docs/VERIFYING_A_RELEASE.md`.'
             echo
             echo "### Windows installer"
             echo
@@ -1224,10 +1224,10 @@ jobs:
             cosign sign --yes "${reference}"
           done
 
-      # The command docs/RELEASES.md publishes, run against each Docker Hub
-      # reference: a signature that command cannot verify there fails the
-      # release before it is published. The `--certificate-` arguments are the
-      # published literals, held to that document by
+      # The command docs/VERIFYING_A_RELEASE.md publishes, run against each
+      # Docker Hub reference: a signature that command cannot verify there fails
+      # the release before it is published. The `--certificate-` arguments are
+      # the published literals, held to that document by
       # `npm run check:release-signing`.
       #
       # Docker Hub can answer "no signatures found" for a signature just
@@ -1481,8 +1481,8 @@ jobs:
           set -euo pipefail
           cosign sign --yes "ghcr.io/georgetown-mdi/alcove-chart@${CHART_DIGEST}"
 
-      # The command docs/RELEASES.md publishes for the chart, with the images'
-      # --certificate- pair.
+      # The command docs/VERIFYING_A_RELEASE.md publishes for the chart, with the
+      # images' --certificate- pair.
       - name: Verify the chart's signature
         env:
           CHART_DIGEST: ${{ steps.push.outputs.digest }}
@@ -1493,7 +1493,7 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "ghcr.io/georgetown-mdi/alcove-chart@${CHART_DIGEST}"
 
-  # The hosted app's build and its suites, core's among them, the same gate a
+  # The hosted app's build and its suites, the library's among them, the same gate a
   # push to staging deploys through (pages_deploy.yaml). No image is built
   # until it passes. Built from the tag, the site names the
   # tag's version (apps/web/hosted/buildIdentity.ts). This is the release's one
@@ -1659,8 +1659,8 @@ jobs:
           cosign sign-blob --yes \
             --bundle "${ALCOVE_MANIFEST}.sigstore.json" "${ALCOVE_MANIFEST}"
 
-      # The command docs/RELEASES.md publishes for the manifest, with the
-      # images' --certificate- pair.
+      # The command docs/VERIFYING_A_RELEASE.md publishes for the manifest, with
+      # the images' --certificate- pair.
       - name: Verify the signature just produced
         run: |
           set -euo pipefail
@@ -1961,7 +1961,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.175.0"
+          wranglerVersion: "4.176.2"
           workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/site --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
       # As in pages_deploy.yaml: after the site, and skipped while the
@@ -1995,7 +1995,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.175.0"
+          wranglerVersion: "4.176.2"
           workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/demo-site --project-name=${{ vars.CLOUDFLARE_DEMO_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
 
@@ -2026,6 +2026,29 @@ jobs:
         env:
           DEPLOYMENT_URL: ${{ needs.pages.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
+
+  # As in pages_deploy.yaml: starts the check of the files the deployed pages
+  # name. No job here waits on this one.
+  start-served-assets-check:
+    name: Start the check of the files the site's pages name
+    needs: pages
+    if: ${{ !cancelled() && needs.pages.outputs.siteUrl != '' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SITE_URL: ${{ needs.pages.outputs.siteUrl }}
+          DEMO_URL: ${{ needs.pages.outputs.demoOutcome == 'success' && needs.pages.outputs.demoUrl || '' }}
+        run: |
+          if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
+            -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
+            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+          fi
 
   # The release's image builds on the same matrix, on Ubuntu 26.04. A dispatch
   # can come from any branch, so this job holds no write permission by design.

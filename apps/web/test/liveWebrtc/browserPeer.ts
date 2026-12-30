@@ -1,8 +1,8 @@
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import Peer from "peerjs";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { loadCSVFile } from "@alcove/csv/file";
 
 import {
@@ -31,7 +31,7 @@ import type { MatchedPair } from "./legTypes";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 

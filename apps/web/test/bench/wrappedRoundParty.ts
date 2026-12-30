@@ -1,24 +1,25 @@
 import Peer from "peerjs";
 
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { PSIParticipant } from "@alcove/core/psi/participant";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { linkViaSinglePassPSI } from "@alcove/core/psi/singlePassLink";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // The page side both parties of browserWrappedRound.ts share, bundled into each
 // of its pages: a PeerJS data channel through the repository's broker, opened
-// as the web app opens one (openPeerMessageConnection) and wrapped in core's
-// EncryptedMessageConnection, then one PSI round of core's own participant
-// over it. The wrap is keyed from a session key the bench hands both pages
-// rather than from a key exchange, whose frames are a few hundred bytes.
+// as the web app opens one (openPeerMessageConnection) and wrapped in @alcove/session's
+// EncryptedMessageConnection, then one PSI round of `@alcove/psi`'s own
+// participant over it. The wrap is keyed from a session key the bench hands
+// both pages rather than from a key exchange, whose frames are a few hundred
+// bytes.
 
 // The round's steps run for longer than the transport's parked-receive budget
 // on a host slower than the one the ceiling was measured on, and a round the
@@ -121,9 +122,9 @@ export interface RoundOutcome {
 }
 
 /**
- * Runs one PSI round of core's participant over `connection`, as a cascade
- * round runs one, or a single-pass exchange of one value a record, with the
- * element bounds the two set sizes give.
+ * Runs one PSI round of `@alcove/psi`'s participant over `connection`, as a
+ * cascade round runs one, or a single-pass exchange of one value a record, with
+ * the element bounds the two set sizes give.
  */
 export async function runRound(
   connection: MessageConnection,

@@ -30,7 +30,7 @@ import {
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { keyStoreLocation } from "@alcove/core/config/keyStore";
+import { keyStoreLocation } from "@alcove/exchange-file/keyStore";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
@@ -48,10 +48,10 @@ import type {
   OwnSettingName,
   OwnSettingRequest,
 } from "@alcove/party-files/ownSettings";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";

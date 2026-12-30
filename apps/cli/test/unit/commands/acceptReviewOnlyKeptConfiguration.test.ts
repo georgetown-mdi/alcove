@@ -9,16 +9,16 @@ import type {
   RelayLocator,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+} from "@alcove/exchange-file/invitation";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {

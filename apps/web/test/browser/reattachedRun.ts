@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { readAttachment } from "@psi/jobClient/consoleJobAttachment";
 
+import { failureArea, failureBox } from "./failureArea";
 import { alertStatus } from "./alertStatus";
 import { expectConsole } from "./expectedConsole";
 
@@ -91,9 +92,8 @@ async function failReattachedRun(
     api.emitEvent({ v: 1, type: "error", ...event });
     api.closeEvents();
   }
-  const alert = page.getByRole("alert");
   await expect
-    .element(alert)
+    .element(await failureArea())
     .toHaveTextContent(
       (event === "gone"
         ? "The console no longer has that exchange" + RUN_GONE_TEXT
@@ -104,7 +104,7 @@ async function failReattachedRun(
             "The start page shows why, and what to do next.") +
         controls.join(""),
     );
-  expect(alertStatus(alert.element())).toBe("error");
+  expect(alertStatus(failureBox().element())).toBe("error");
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toHaveTextContent("This console already held another exchange");
@@ -240,9 +240,9 @@ export async function expectOwnRunLost(
   api: Pick<ReattachedJobApi, "captured">,
   heading: string,
 ): Promise<void> {
-  const alert = page.getByRole("alert");
+  const failure = await failureArea();
   await expect
-    .element(alert)
+    .element(failure)
     .toHaveTextContent(
       "This page lost its connection to this exchange" +
         "It may still be running. The start page shows where it stands." +
@@ -252,7 +252,7 @@ export async function expectOwnRunLost(
     .element(page.getByRole("heading", { level: 1 }))
     .toHaveTextContent(heading);
   expect(
-    [...alert.element().querySelectorAll("button, a")].map((control) =>
+    [...failure.element().querySelectorAll("button, a")].map((control) =>
       control.getAttribute("href"),
     ),
   ).toEqual(["/"]);
@@ -266,6 +266,13 @@ export async function expectOwnRunLost(
   ).toEqual([]);
 }
 
+/** Move the page's clock on a year, past the end of any invitation. */
+export function lapseInvitation(): void {
+  onTestFinished(() => void vi.useRealTimers());
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
+}
+
 /** Answer as a console restarted under `job-7`, the run the screen starts
  * itself, over the screen's own job API stub: 404 for the run until the screen
  * starts another, but for the folder it left, unless `folderLeft` is false. A
@@ -276,7 +283,6 @@ export function forgetOwnRun({
   invitationLapses = false,
 } = {}): void {
   expectConsole("error", /^JobApiRequestError: .*404/);
-  if (invitationLapses) onTestFinished(() => void vi.useRealTimers());
   const answer = window.fetch.bind(window);
   let starts = 0;
   vi.stubGlobal(
@@ -290,10 +296,8 @@ export function forgetOwnRun({
         !url.startsWith("/api/jobs/job-7")
       )
         return answer(input, init);
-      if (invitationLapses && url === "/api/jobs/job-7/events") {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
-      }
+      if (invitationLapses && url === "/api/jobs/job-7/events")
+        lapseInvitation();
       return Promise.resolve(
         folderLeft && url === "/api/jobs/job-7/folder"
           ? new Response(
@@ -325,7 +329,7 @@ async function expectGoneAlert(
   wayOn: string,
 ): Promise<void> {
   await expect
-    .element(page.getByRole("alert"))
+    .element(await failureArea())
     .toHaveTextContent(
       "The console no longer has this exchange" +
         RUN_GONE_TEXT +
@@ -349,7 +353,7 @@ export async function expectOwnRunGone(
 ): Promise<void> {
   await expectGoneAlert(folderLeft, "Try again");
   const retry = page.getByRole("button", { name: "Try again" });
-  await expect.element(retry).not.toHaveAttribute("aria-haspopup");
+  await expect.element(retry).not.toHaveAttribute("data-asks-first");
   await retry.click();
   await expectOwnExchangeStarted(api);
   expect(api.captured.filter((r) => r.method === "DELETE")).toEqual([]);
@@ -368,7 +372,7 @@ export async function expectGoneRunStartedOver(
   const label = "Start over with a fresh invitation";
   await expectGoneAlert(true, note + label);
   const startOver = page.getByRole(role, { name: label });
-  await expect.element(startOver).not.toHaveAttribute("aria-haspopup");
+  await expect.element(startOver).not.toHaveAttribute("data-asks-first");
   // The stubbed router's Link is a plain anchor, which would leave the test.
   window.addEventListener("click", (event) => event.preventDefault(), {
     capture: true,

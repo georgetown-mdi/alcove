@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -20,13 +20,14 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
+import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
+import { SAMPLE_INVITER_FILE_NAME } from "@alcove/sample-data/sampleData";
 import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
-import { decodeInvitation } from "@alcove/core/config/invitation";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
 
@@ -39,6 +40,13 @@ import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
 import { WebLobby } from "@web/WebLobby";
 
 import {
+  LIVE_INVITATION_KEPT,
+  SAVED_INVITATION_KEPT,
+  SAVED_INVITATION_REPLACED,
+  SAVED_LATE_REPLACED,
+  SEPARATOR_PROBLEM,
+} from "@web/webInviterScreenModel";
+import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
@@ -48,18 +56,19 @@ import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
+import { emptySftpSignIn, sftpSignInError } from "@exchange/sftpSignIn";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
-import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
 // function, so they pin that those sinks have the same form step 2's chips do,
 // not what that form is; the literal FSI/PDI expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts.
+import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -67,6 +76,8 @@ import { pasteText, shownAndHeldText } from "./pasteText";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
+import { failureArea } from "./failureArea";
+import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 import { tabTo } from "./keyboardOnly";
@@ -81,7 +92,8 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // The hosted build's instructions link, written out so a changed target fails.
 const INSTRUCTIONS_HOME_URL = "https://alcoveproject.org/instructions";
@@ -105,17 +117,20 @@ vi.mock("@tanstack/react-router", async () =>
 // fileAcquire.test.ts).
 const mintHarness = vi.hoisted(() => ({
   fail: undefined as Error | undefined,
+  /** What a mint waits for before it starts. */
+  hold: undefined as Promise<void> | undefined,
 }));
 vi.mock("@psi/invitation", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    generateInvitation: (params: unknown) =>
-      mintHarness.fail !== undefined
-        ? Promise.reject(mintHarness.fail)
-        : (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
-            params,
-          ),
+    generateInvitation: async (params: unknown) => {
+      await mintHarness.hold;
+      if (mintHarness.fail !== undefined) throw mintHarness.fail;
+      return (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
+        params,
+      );
+    },
   };
 });
 
@@ -144,6 +159,25 @@ vi.mock("@psi/transport/sftpRunConnection", () => ({
   },
 }));
 
+// What each hosted SFTP run state on the page last held to sign in with.
+const sftpSignInHarness = vi.hoisted(() => ({
+  held: new Map<string, unknown>(),
+}));
+vi.mock("@exchange/hostedSftpRun", async (importOriginal) => {
+  const actual = await importOriginal<{
+    useHostedSftpRun: () => HostedSftpRunState;
+  }>();
+  const { useId } = await import("react");
+  return {
+    ...actual,
+    useHostedSftpRun: () => {
+      const state = actual.useHostedSftpRun();
+      sftpSignInHarness.held.set(useId(), state.signIn);
+      return state;
+    },
+  };
+});
+
 // Defer or fail the CSV parse per-test to observe in-flight state (the
 // Continue gate, the abort signal) and the read-failure path, which a real
 // parse of an inline File cannot reach deterministically. With both settings
@@ -152,6 +186,8 @@ const csvLoadHarness = vi.hoisted(() => ({
   defer: false,
   fail: undefined as Error | undefined,
   lastSignal: undefined as AbortSignal | undefined,
+  /** The file and separator of the last read. */
+  lastRead: undefined as { name: string; delimiter?: string } | undefined,
   resolve: undefined as ((value: unknown) => void) | undefined,
 }));
 vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
@@ -159,9 +195,15 @@ vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
   return {
     ...actual,
     loadCSVFileOffMainThread: (
-      file: unknown,
-      options?: { signal?: AbortSignal },
+      file: File,
+      options?: { signal?: AbortSignal; delimiter?: string },
     ) => {
+      csvLoadHarness.lastRead = {
+        name: file.name,
+        ...(options?.delimiter !== undefined && {
+          delimiter: options.delimiter,
+        }),
+      };
       csvLoadHarness.lastSignal = options?.signal;
       if (csvLoadHarness.fail !== undefined)
         return Promise.reject(csvLoadHarness.fail);
@@ -197,11 +239,6 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
 // words it reads instead.
 const NOT_SET_MARK = "-Not set yet";
 
-// The coverage sweep is debounced (AGGREGATE_DEBOUNCE_MS, 500 ms). Waits for it
-// to settle, which is slower under CPU load, so 5 s sits well past the default
-// 1 s.
-const COVERAGE_SETTLE_TIMEOUT_MS = 5000;
-
 const app = createAppMount();
 
 afterEach(async () => {
@@ -210,11 +247,14 @@ afterEach(async () => {
   vi.useRealTimers();
   app.unmount();
   mintHarness.fail = undefined;
+  mintHarness.hold = undefined;
   csvLoadHarness.defer = false;
   csvLoadHarness.fail = undefined;
   csvLoadHarness.lastSignal = undefined;
+  csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
+  sftpSignInHarness.held.clear();
   // The screen reads the viewport width to choose its wide vs narrow layout, so
   // a test that narrows the page must not leak that width into the next:
   // restore the browser project's configured wide default (vite.config.ts).
@@ -240,7 +280,9 @@ async function createSealedInvitation() {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -350,10 +392,10 @@ function budgetRefusal(): Error {
   );
 }
 
-// A well-formed refusal held as a plain property on a cause link. Core reads a
-// refusal only from the annotation its own check writes, so this reaches the
-// screen as a generic failure; were the property read, it would render as the
-// too-many-steps refusal.
+// A well-formed refusal held as a plain property on a cause link. The library
+// reads a refusal only from the annotation its own check writes, so this
+// reaches the screen as a generic failure; were the property read, it would
+// render as the too-many-steps refusal.
 function propertyRefusalChain(): Error {
   return new Error("mint failed", {
     cause: {
@@ -555,7 +597,7 @@ describe("inviter screen", () => {
 
     const rowLabels = Array.from(
       (ledger as Element).querySelectorAll("dt"),
-    ).map((label) => label.childNodes[0].textContent);
+    ).map((label) => label.childNodes[0].childNodes[0].textContent);
     expect(rowLabels).toEqual([
       "You will send",
       "You will receive",
@@ -598,7 +640,9 @@ describe("inviter screen", () => {
 
     // The file card and the default-terms callout appear on read, and the
     // ledger fills in while still on step 1: derivation happens at read time.
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect
       .element(page.getByText("Using defaults", { exact: false }))
       .toBeInTheDocument();
@@ -607,7 +651,9 @@ describe("inviter screen", () => {
       document.querySelector('aside[aria-label="This exchange"]') as Element;
     const ledgerRow = (label: string) =>
       Array.from(ledger().querySelectorAll(`.${styles.ledgerRow}`)).find(
-        (row) => row.querySelector("dt")?.childNodes[0].textContent === label,
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent ===
+          label,
       );
     // program_code is not recognized, so the seed lists it as not sent.
     expect(
@@ -702,7 +748,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("twoids.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("twoids.csv", { exact: true }))
+      .toBeInTheDocument();
 
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
@@ -733,7 +781,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -800,6 +850,45 @@ describe("inviter screen", () => {
       .element(page.getByLabelText(usedLabel("client_id")))
       .toHaveValue("identifier");
     expect(document.querySelector('section[aria-label="Problems"]')).toBeNull();
+
+    // A column set to be sent under it does raise one, which is said.
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    await expect
+      .poll(politeText)
+      .toMatch(
+        /^A problem above must be resolved before you can create\. The problem: A count-only exchange sends no data columns/m,
+      );
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toBeInTheDocument();
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier");
+    await expect.poll(politeText).not.toContain("A problem above");
+
+    // So does keeping the results from a partner who is sent a column.
+    await page
+      .getByRole("radio", {
+        name: "Reveal the matched identifiers (standard)",
+      })
+      .click();
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    const receives = page.getByLabelText("Who receives the matched results");
+    await receives.selectOptions("inviter");
+    await expect
+      .poll(politeText)
+      .toMatch(/^A problem above must be resolved before you can create\./m);
+    await receives.selectOptions("both");
+    await expect.poll(politeText).not.toContain("A problem above");
+    await page
+      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
+      .click();
+    await expect.poll(politeText).toContain("no longer sent");
+
     // Switching back clears the notice rather than leaving it stale.
     await page
       .getByRole("radio", {
@@ -807,6 +896,69 @@ describe("inviter screen", () => {
       })
       .click();
     await expect.poll(politeText).not.toContain("no longer sent");
+
+    // A choice that does both says what it stopped sending, then the problem.
+    const lastName = page.getByLabelText(usedLabel("last_name"));
+    const lastNameUse = (lastName.element() as HTMLSelectElement).value;
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    await lastName.selectOptions("match-sent");
+    await page
+      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
+      .click();
+    await expect
+      .poll(politeText)
+      .toContain(
+        `${isolatedColumnName("client_id")} is no longer sent to your partner. ` +
+          "A problem above must be resolved before you can create.",
+      );
+
+    // A choice that puts one problem in place of another says the new one.
+    const problems = page.getByRole("region", { name: "Problems" });
+    await receives.selectOptions("inviter");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+    await expect
+      .element(problems)
+      .toMatchTextContent("A count-only exchange sends no data columns");
+    await page
+      .getByRole("radio", {
+        name: "Reveal the matched identifiers (standard)",
+      })
+      .click();
+    await expect
+      .poll(politeText)
+      .toMatch(
+        /^A problem above must be resolved before you can create\. The problem: Some columns are set to be sent to your partner, but you chose that only you receive/m,
+      );
+    expect(problems.getByRole("button").elements()).toHaveLength(1);
+
+    // The next edit clears a problem's sentence, and so does leaving the step,
+    // while the problem is still listed.
+    const raise = async () => {
+      await receives.selectOptions("both");
+      await expect.poll(politeText).not.toContain("above must be resolved");
+      await receives.selectOptions("inviter");
+      await expect.poll(politeText).toContain("above must be resolved");
+    };
+    await raise();
+    await page
+      .getByLabelText(
+        "What your result file holds beside your partner's values",
+      )
+      .selectOptions("all");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+    await expect.element(problems).toBeInTheDocument();
+    await raise();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await page.getByRole("button", { name: "Change matching method" }).click();
+    await expect.element(lastName).toHaveValue("match-sent");
+    expect(politeText()).not.toContain("above must be resolved");
+    await expect.element(problems).toBeInTheDocument();
+    await receives.selectOptions("both");
+    await lastName.selectOptions(lastNameUse);
     await page
       .getByRole("radio", { name: "Reveal only the count (psi-c)" })
       .click();
@@ -837,6 +989,118 @@ describe("inviter screen", () => {
       .toBeChecked();
   });
 
+  test("typing a Common ID name says nothing of the problems listed", async () => {
+    app.render(createElement(InviterScreen));
+
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    const fileInput = document.querySelector('input[type="file"]');
+    await userEvent.upload(
+      page.elementLocator(fileInput as HTMLElement),
+      new File(
+        ["Medicaid ID,case,last_name,dob\n7,A,Lee,01/02/1990\n"],
+        "clients.csv",
+        { type: "text/csv" },
+      ),
+    );
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+
+    const politeText = () =>
+      Array.from(
+        document.querySelectorAll('p[aria-live="polite"]'),
+        (region) => region.textContent,
+      ).join("\n");
+    await page.getByLabelText(usedLabel("case")).selectOptions("payload");
+    await page
+      .getByLabelText("Who receives the matched results")
+      .selectOptions("inviter");
+    await expect.poll(politeText).toContain("above must be resolved");
+
+    const name = page.getByLabelText("Common ID name for Medicaid ID");
+    await userEvent.fill(name, "Member number");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+
+    await userEvent.fill(name, "");
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toMatchTextContent("Common ID name");
+    expect(politeText()).not.toContain("above must be resolved");
+    await userEvent.tab();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("Enter a Common ID name.");
+  });
+
+  test("a May be blank choice leaves its problem to the region for blank columns", async () => {
+    app.render(createElement(InviterScreen));
+
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    const fileInput = document.querySelector('input[type="file"]');
+    await userEvent.upload(
+      page.elementLocator(fileInput as HTMLElement),
+      new File(
+        ["first_name,last_name,dob,ssn\nAnn,Lee,01/02/1990,\n"],
+        "clients.csv",
+        { type: "text/csv" },
+      ),
+    );
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+
+    const editNotice = () =>
+      Array.from(
+        document.querySelectorAll('p[aria-live="polite"]'),
+        (region) => region.textContent,
+      ).join("\n");
+    const blankRegion = page.getByTestId("blank-columns-announcement");
+    const blankProblem = "produces no Social Security number in any row";
+    const mayBeBlank = page.getByRole("checkbox", { name: /May be blank/ });
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+
+    await mayBeBlank.click();
+    await expect.element(blankRegion).toHaveTextContent("");
+    await page.getByLabelText(usedLabel("first_name")).selectOptions("payload");
+    await page
+      .getByLabelText("Who receives the matched results")
+      .selectOptions("inviter");
+    await expect.poll(editNotice).toContain("above must be resolved");
+
+    const problems = page.getByRole("region", { name: "Problems" });
+    const spokenIn = () =>
+      Array.from(
+        document.querySelectorAll(
+          '[aria-live], [role="status"], [role="alert"]',
+        ),
+      )
+        .filter((region) => region.textContent.includes(blankProblem))
+        .map((region) => region.getAttribute("data-testid"));
+    await mayBeBlank.click();
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+    await expect.element(problems).toMatchTextContent(blankProblem);
+    expect(editNotice()).not.toContain("above must be resolved");
+    expect(spokenIn()).toEqual(["blank-columns-announcement"]);
+
+    // So does an edit that has the keys match on the blank column again.
+    const ssnUse = page.getByLabelText(usedLabel("ssn"));
+    await ssnUse.selectOptions("ignored");
+    await expect.element(blankRegion).toHaveTextContent("");
+    await ssnUse.selectOptions("match");
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+    await expect.element(problems).toMatchTextContent(blankProblem);
+    expect(editNotice()).not.toContain("above must be resolved");
+    expect(spokenIn()).toEqual(["blank-columns-announcement"]);
+  });
+
   test("review restates the proposal, gates on problems, and create seals", async () => {
     app.render(createElement(InviterScreen));
 
@@ -854,7 +1118,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -948,7 +1214,9 @@ describe("inviter screen", () => {
     const expiresRow = Array.from(
       (ledger as Element).querySelectorAll(`.${styles.ledgerRow}`),
     ).find(
-      (row) => row.querySelector("dt")?.childNodes[0].textContent === "Expires",
+      (row) =>
+        row.querySelector("dt")?.childNodes[0].childNodes[0].textContent ===
+        "Expires",
     );
     expect(expiresRow?.querySelector("dd")?.textContent).not.toBe(
       "1 hour after you share",
@@ -976,7 +1244,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -1003,7 +1273,7 @@ describe("inviter screen", () => {
         cleaningCustomizeRow()?.querySelector(`.${styles.valAttention}`)
           ?.textContent,
       ).toBe("1 field failing");
-    }, COVERAGE_SETTLE_TIMEOUT_MS);
+    });
 
     // The work column's Problems block names the column and Create refuses to
     // arm while it is open.
@@ -1028,7 +1298,7 @@ describe("inviter screen", () => {
       expect(
         document.querySelector('[data-testid="coverage-silent-empty"]'),
       ).not.toBeNull();
-    }, COVERAGE_SETTLE_TIMEOUT_MS);
+    });
     expect(
       document.querySelector('[role="status"][aria-live="polite"]')
         ?.textContent,
@@ -1052,7 +1322,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
 
     // Walk two steps forward: Your file -> Matching & sharing -> Review &
     // create. Each Continue pushes a history entry.
@@ -1087,7 +1359,9 @@ describe("inviter screen", () => {
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your file");
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(document.querySelector(`.${styles.fileCard}`)).not.toBeNull();
     await expect
       .element(page.getByLabelText("Your name"))
@@ -1128,7 +1402,9 @@ describe("inviter screen", () => {
     expect(page.getByRole("cell", { name: /^Row/ }).elements()).toHaveLength(5);
 
     await upload("first_name,last_name\nCara,Cole\n", "second.csv");
-    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("second.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
     expect(document.body.textContent).not.toContain("Cara");
 
@@ -1137,7 +1413,9 @@ describe("inviter screen", () => {
       "other",
     );
     await expect.element(firstRows).not.toBeInTheDocument();
-    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("second.csv", { exact: true }))
+      .toBeInTheDocument();
   });
 
   test("navigation never writes the file to storage or disk", async () => {
@@ -1177,7 +1455,9 @@ describe("inviter screen", () => {
         page.elementLocator(fileInput as HTMLElement),
         new File([fileText], "clients.csv", { type: "text/csv" }),
       );
-      await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("clients.csv", { exact: true }))
+        .toBeInTheDocument();
       await page
         .getByRole("button", { name: "Continue to matching & sharing" })
         .click();
@@ -1221,7 +1501,9 @@ describe("inviter screen", () => {
           type: "text/csv",
         }),
       );
-      await expect.element(page.getByText("a.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("a.csv", { exact: true }))
+        .toBeInTheDocument();
       await page
         .getByRole("button", { name: "Continue to matching & sharing" })
         .click();
@@ -1289,6 +1571,102 @@ describe("inviter screen", () => {
     expect(page.getByText("Share this invitation").query()).toBeNull();
   });
 
+  test("Back from a live invitation says that creating again replaces it", async () => {
+    await createSealedInvitation();
+    window.history.back();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+    await expect
+      .element(
+        page.getByRole("status").filter({ hasText: LIVE_INVITATION_KEPT }),
+      )
+      .toBeInTheDocument();
+
+    // Creating again does what the notice says: another run, and the first one
+    // stopped.
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    expect(lifecycleCall(0).signal.aborted).toBe(true);
+  });
+
+  const backToReview = async () => {
+    window.history.back();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+  };
+
+  test("Back from a failure that can be tried again still says the invitation is open", async () => {
+    expectConsole("error", "Error: transport");
+    await createSealedInvitation();
+    lifecycleCall(0).onError({
+      category: "exchange",
+      error: new Error("transport"),
+    });
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+    await backToReview();
+    await expect
+      .element(page.getByText(LIVE_INVITATION_KEPT))
+      .toBeInTheDocument();
+  });
+
+  test("Back from a failure that ended the invitation does not call it open", async () => {
+    expectConsole("error", "Error: kex failed");
+    await createSealedInvitation();
+    lifecycleCall(0).onError({
+      category: "security",
+      error: new Error("kex failed"),
+    });
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: "Start over with a fresh invitation",
+        }),
+      )
+      .toBeInTheDocument();
+    await backToReview();
+    expect(page.getByText(LIVE_INVITATION_KEPT).query()).toBeNull();
+  });
+
+  test("the review step stops calling an invitation open once it expires", async () => {
+    await createSealedInvitation();
+    await backToReview();
+    await expect
+      .element(page.getByText(LIVE_INVITATION_KEPT))
+      .toBeInTheDocument();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 2 * 3600 * 1000);
+    // A shown page checks the expiry again, as it does after a suspended tab.
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() =>
+      expect(page.getByText(LIVE_INVITATION_KEPT).query()).toBeNull(),
+    );
+    vi.useRealTimers();
+  });
+
+  test("Back from a finished exchange says nothing of the used invitation", async () => {
+    await createSealedInvitation();
+    lifecycleCall(0).onResult(
+      {
+        kind: "matched" as const,
+        resultsUrl: URL.createObjectURL(new Blob(["a,b\n"])),
+        matchedRecordCount: 12,
+      },
+      TEST_RUN_COMPLETION,
+    );
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete");
+    window.history.back();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+    expect(page.getByText(LIVE_INVITATION_KEPT).query()).toBeNull();
+  });
+
   test("the unload prompt arms with the file and lets go once the invitation exists and its run is over", async () => {
     expectConsole("error", "Error: kex failed");
     // A cancelable beforeunload dispatched at the window is answered by the
@@ -1315,7 +1693,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     // A file is loaded and nothing is created yet: leaving would lose it. The
     // guard's listener attaches in a passive effect, so poll past the commit
     // the file-card locator resolved on.
@@ -1373,7 +1753,9 @@ describe("inviter screen", () => {
         type: "text/csv",
       }),
     );
-    await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("mine.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(sampleEntry.query()).toBeNull();
   });
 
@@ -1409,7 +1791,7 @@ describe("inviter screen", () => {
       // The seed lands on step 1 with the sample file read, the sample name
       // filled, and the default-terms callout showing -- Continue is enabled.
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
       await expect
         .element(page.getByLabelText("Your name"))
@@ -1451,7 +1833,7 @@ describe("inviter screen", () => {
         expect(
           document.querySelectorAll('[data-testid="coverage-rate"]').length,
         ).toBeGreaterThan(0);
-      }, COVERAGE_SETTLE_TIMEOUT_MS);
+      });
       expect(
         document.querySelector('[data-testid="coverage-silent-empty"]'),
       ).toBeNull();
@@ -1502,7 +1884,7 @@ describe("inviter screen", () => {
     try {
       app.render(createElement(InviterScreen));
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
 
       const ledger = () =>
@@ -1524,7 +1906,9 @@ describe("inviter screen", () => {
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your file");
-      expect(page.getByText("alcove-sample-inviter.csv").query()).toBeNull();
+      expect(
+        page.getByText("alcove-sample-inviter.csv", { exact: true }).query(),
+      ).toBeNull();
       await expect.element(page.getByLabelText("Your name")).toHaveValue("");
       expect(ledger().textContent).not.toContain(
         "Sample data (synthetic records)",
@@ -1541,6 +1925,59 @@ describe("inviter screen", () => {
       window.history.replaceState(window.history.state, "", before);
     }
   });
+
+  test.each([
+    { when: "spoken", wait: true },
+    { when: "still pending", wait: false },
+  ])(
+    "the sample loaded after a refused file, its refusal $when, takes the refusal away and is spoken",
+    async ({ wait }) => {
+      const warned = 'rejected 1 file(s): ["file-invalid-type"]';
+      expectConsole("warn", warned, warned);
+      app.render(createElement(InviterScreen));
+      const refusal = page.getByText(/^That file is not a supported/);
+      const refusalsShown = () =>
+        refusal
+          .elements()
+          .filter((element) => element.closest('[role="status"]') === null);
+      const sample = page.getByRole("button", {
+        name: "load it into this exchange",
+      });
+      await expect.element(sample).toBeInTheDocument();
+      const listening = listenForStatus();
+      onTestFinished(() => listening.stop());
+      const heard = (part: string) =>
+        listening.heard().filter((text) => text.includes(part));
+      const refuse = () =>
+        userEvent.upload(
+          page.elementLocator(document.querySelector('input[type="file"]')!),
+          new File(["x"], "image.png", { type: "image/png" }),
+        );
+      await refuse();
+      await expect.poll(refusalsShown).toHaveLength(1);
+      if (wait) await expect.poll(() => heard("That file is")).toHaveLength(1);
+
+      await sample.click();
+      // On a slow machine the refusal may be spoken before the choice, but not
+      // once the choice has taken it away.
+      await expect.poll(refusalsShown).toEqual([]);
+      await flushPendingUpdates();
+      const refusalsHeard = heard("That file is").length;
+      if (wait) expect(refusalsHeard).toBe(1);
+      await expect
+        .poll(() => heard("You chose"))
+        .toEqual([`You chose ${SAMPLE_INVITER_FILE_NAME}.`]);
+      expect(heard("That file is")).toHaveLength(refusalsHeard);
+
+      // One refused over the sample stands beside it, and names no file.
+      await refuse();
+      await expect
+        .poll(() => heard("That file is"))
+        .toHaveLength(refusalsHeard + 1);
+      expect(refusalsShown()).toHaveLength(1);
+      expect(heard("You chose")).toHaveLength(1);
+    },
+  );
 
   test("each sample link downloads one file, and loading the sample downloads nothing", async () => {
     const downloads = captureDownloads();
@@ -1585,7 +2022,7 @@ describe("inviter screen", () => {
         .getByRole("button", { name: "load it into this exchange" })
         .click();
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
       expect(fileNames()).toEqual([
         "alcove-sample-inviter.csv",
@@ -1653,7 +2090,9 @@ describe("inviter screen", () => {
           { type: "text/csv" },
         ),
       );
-      await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("mine.csv", { exact: true }))
+        .toBeInTheDocument();
       expect(downloadPartner().query()).toBeNull();
     } finally {
       downloads.restore();
@@ -1667,7 +2106,7 @@ describe("inviter screen", () => {
     try {
       app.render(createElement(InviterScreen));
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
       expect(downloads.captured).toEqual([]);
     } finally {
@@ -1684,7 +2123,7 @@ describe("inviter screen", () => {
     try {
       app.render(createElement(InviterScreen));
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
 
       // The sample is loaded but nothing regrets losing it: the guard never arms
@@ -1717,7 +2156,9 @@ describe("inviter screen", () => {
           { type: "text/csv" },
         ),
       );
-      await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("mine.csv", { exact: true }))
+        .toBeInTheDocument();
       await vi.waitFor(() => expect(unloadPrompted()).toBe(true));
     } finally {
       window.history.replaceState(window.history.state, "", before);
@@ -1741,7 +2182,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
 
     const ledgerRow = (label: string) =>
       Array.from(
@@ -1749,7 +2192,9 @@ describe("inviter screen", () => {
           `aside[aria-label="This exchange"] .${styles.ledgerRow}`,
         ),
       ).find(
-        (row) => row.querySelector("dt")?.childNodes[0].textContent === label,
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent ===
+          label,
       );
 
     // The ledger's Customize rows are plain buttons once the file is read;
@@ -1933,7 +2378,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -1989,7 +2436,11 @@ describe("inviter screen", () => {
       new File(["x"], "image.png", { type: "image/png" }),
     );
     await expect
-      .element(page.getByText("not a supported file type", { exact: false }))
+      .element(
+        page
+          .getByRole("paragraph")
+          .filter({ hasText: "not a supported file type" }),
+      )
       .toBeInTheDocument();
 
     // While a parse is in flight Continue stays gated and the read has an
@@ -2033,7 +2484,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -2201,8 +2654,8 @@ describe("inviter screen", () => {
   // The three mint failures that look like a refusal and are not: the check's
   // budget refusal, which judges the machine rather than the document; a config
   // error the check never marked; and a refusal held as a plain property, which
-  // core does not read. Each has to take the fixed message, since none tells the
-  // author a term to change, and none may echo the text it holds.
+  // the library does not read. Each has to take the fixed message, since none
+  // tells the author a term to change, and none may echo the text it holds.
   const untaggedFailures = (): Array<[string, Error]> => [
     ["the compile budget refusal", budgetRefusal()],
     [
@@ -2360,12 +2813,16 @@ describe("inviter screen", () => {
       });
 
     await userEvent.upload(page.elementLocator(fileInput()), goodFile("a.csv"));
-    await expect.element(page.getByText("a.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("a.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(continueButton).toBeEnabled();
 
     // A good re-read swaps to the new file.
     await userEvent.upload(page.elementLocator(fileInput()), goodFile("b.csv"));
-    await expect.element(page.getByText("b.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("b.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(document.querySelector(`.${styles.fileName}`)?.textContent).toBe(
       "b.csv",
     );
@@ -2392,7 +2849,9 @@ describe("inviter screen", () => {
 
     // Readiness comes back with the next good read.
     await userEvent.upload(page.elementLocator(fileInput()), goodFile("c.csv"));
-    await expect.element(page.getByText("c.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("c.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(continueButton).toBeEnabled();
 
     // A parse failure discards the prior read the same way.
@@ -2404,6 +2863,137 @@ describe("inviter screen", () => {
     expect(document.querySelector(`.${styles.fileCard}`)).toBeNull();
     expect(document.querySelector(`.${styles.callout}`)).toBeNull();
     await expect.element(continueButton).toBeDisabled();
+  });
+
+  test("changing the separator reads the file again and leaves the focus on it", async () => {
+    app.render(createElement(InviterScreen));
+    await userEvent.upload(
+      page.getByLabelText("Your data file"),
+      new File(["first_name,last_name,dob\nAnn,Lee,01/02/1990\n"], "a.csv", {
+        type: "text/csv",
+      }),
+    );
+    const fileName = page.getByText("a.csv", { exact: true });
+    await expect.element(fileName).toBeInTheDocument();
+    const separator = page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+    (separator.element() as HTMLElement).focus();
+
+    // Read by a character it does not use, the file is one column that matches
+    // nothing: the alert says so without taking the focus.
+    for (const choice of ["|", ","]) {
+      await separator.selectOptions(choice);
+      expect(document.activeElement).toBe(separator.element());
+      if (choice === "|")
+        await expect.element(page.getByRole("alert")).toBeInTheDocument();
+      else await expect.element(fileName).toBeInTheDocument();
+      expect(document.activeElement).toBe(separator.element());
+      expect(separator.element().hasAttribute("disabled")).toBe(false);
+    }
+  });
+
+  describe("the separator changed while a file is read", () => {
+    const separator = () =>
+      page.getByRole("combobox", { name: "How your file separates fields" });
+    async function choose(name: string, content: string) {
+      await expect.element(separator()).toBeInTheDocument();
+      await userEvent.upload(
+        page.elementLocator(
+          document.querySelector('input[type="file"]') as HTMLElement,
+        ),
+        new File([content], name, { type: "text/csv" }),
+      );
+    }
+    /** Chooses a file whose read does not end by itself. */
+    async function chooseHeldOpen(name: string, content: string) {
+      csvLoadHarness.defer = true;
+      await choose(name, content);
+      await vi.waitFor(() =>
+        expect(csvLoadHarness.lastRead).toEqual({ name, delimiter: "," }),
+      );
+      csvLoadHarness.defer = false;
+    }
+    const chosen = (name: string) => page.getByText(name, { exact: true });
+
+    test("a first file is read by the separator shown", async () => {
+      app.render(createElement(InviterScreen));
+      await chooseHeldOpen("a.csv", "first_name;last_name\nAnn;Lee\n");
+      const signal = csvLoadHarness.lastSignal;
+      expect(separator().element().hasAttribute("disabled")).toBe(false);
+      (separator().element() as HTMLElement).focus();
+
+      await separator().selectOptions(";");
+      expect(signal?.aborted).toBe(true);
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "a.csv",
+        delimiter: ";",
+      });
+      await expect.element(separator()).toHaveFocus();
+    });
+
+    test("a file replacing a loaded one is read, not the loaded one", async () => {
+      app.render(createElement(InviterScreen));
+      await choose("a.csv", "first_name,last_name\nAnn,Lee\n");
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      await chooseHeldOpen("b.csv", "first_name;last_name\nCara;Cole\n");
+
+      await separator().selectOptions(";");
+      await expect.element(chosen("b.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "b.csv",
+        delimiter: ";",
+      });
+      await page.getByRole("button", { name: "Show the first rows" }).click();
+      await expect
+        .element(page.getByRole("cell", { name: "Cara" }))
+        .toBeInTheDocument();
+    });
+
+    test("an empty Other ends the read, and typing the character reads the file", async () => {
+      app.render(createElement(InviterScreen));
+      await choose("a.csv", "first_name,last_name\nAnn,Lee\n");
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      await chooseHeldOpen("b.csv", "first_name~last_name\nCara~Cole\n");
+      const signal = csvLoadHarness.lastSignal;
+
+      await separator().selectOptions(CSV_DELIMITER_OTHER);
+      expect(signal?.aborted).toBe(true);
+      await expect.element(chosen("a.csv")).not.toBeInTheDocument();
+      expect(document.querySelector(".mantine-LoadingOverlay-root")).toBeNull();
+
+      await userEvent.fill(
+        page.getByRole("textbox", { name: "Field separator character" }),
+        "~",
+      );
+      await expect.element(chosen("b.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "b.csv",
+        delimiter: "~",
+      });
+    });
+  });
+
+  test("an empty Other separator holds Create when a Customize tab leads back to it", async () => {
+    await reachReviewCreate();
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page
+      .getByRole("combobox", { name: "How your file separates fields" })
+      .selectOptions(CSV_DELIMITER_OTHER);
+    await page.getByRole("button", { name: /^Cleaning/ }).click();
+    await page.getByRole("button", { name: /Back to Review & create/ }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+    await expect
+      .element(page.getByRole("button", { name: "Create invitation" }))
+      .toBeDisabled();
+    // The problem listed leads to the setting that clears it.
+    await page.getByRole("button", { name: SEPARATOR_PROBLEM.message }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your file");
   });
 
   test("the first rows of a file leave the page while another is read", async () => {
@@ -2627,14 +3217,15 @@ describe("inviter screen", () => {
     // The pre-round statement is the timing half: an operator can read what
     // their partner presented while the exchange is still running, which is the
     // only point at which reading it can change what they do. It states the
-    // run's own terms, so it is shown as plain run status -- an ordinary
-    // one-to-one run raises no warning, and the warnings alert never mounts.
+    // run's own terms, so it is shown as plain run status, and the warnings
+    // alert never mounts.
     const matching = {
       localDeduplicate: false,
-      partnerDeduplicate: false,
-      cardinality: "one-to-one" as const,
+      partnerDeduplicate: true,
+      cardinality: "one-to-many" as const,
     };
-    const sentence = describeResolvedMatching(matching);
+    const sentence = describeResolvedMatching(matching) ?? "";
+    expect(sentence).toContain("your partner turned it on");
     const paragraphsSaying = (text: string) =>
       Array.from(document.querySelectorAll("p")).filter(
         (el) => el.textContent === text,
@@ -2750,7 +3341,7 @@ describe("inviter screen", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     await expect
-      .element(page.getByText(/1,847.*matched records/))
+      .element(page.getByText(/^Exchange complete.*1,847.*matched records/))
       .toBeInTheDocument();
     // The panel states no deduplicate pair, a deduplicating one included.
     expect(page.getByText(/Deduplication as agreed/).query()).toBeNull();
@@ -2915,6 +3506,23 @@ describe("inviter screen", () => {
     expect(ledger).not.toContain("reported by your partner");
   });
 
+  test("post-create: a count of one is stated as one record", async () => {
+    await createSealedInvitation();
+    const call = lifecycleCall(0);
+    call.onStage("waiting for peer");
+    call.onResult(
+      {
+        kind: "counted" as const,
+        intersectionCount: 1,
+        countReportedByPartner: false,
+      },
+      TEST_RUN_COMPLETION,
+    );
+    await expect
+      .element(page.getByText(/^1\s+record in common\. This exchange/))
+      .toBeInTheDocument();
+  });
+
   test("post-create: a count the partner reported has the trust caveat", async () => {
     // The sender seat's number arrived over the partner's count-report leg and is
     // checked against no round of this party's own, so the reminder lands where the
@@ -2967,11 +3575,13 @@ describe("inviter screen", () => {
     // artifacts on screen: the same link stays valid for another attempt. The
     // listening callout leaves, though -- the lifecycle tore down, so nothing
     // is listening while the alert shows.
-    await expect.element(page.getByText("Exchange failed")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange stopped" }))
+      .toBeInTheDocument();
     await vi.waitFor(() => {
       expect(
         (document.activeElement as HTMLElement | null)?.textContent,
-      ).toContain("Exchange failed");
+      ).toContain("The exchange stopped before it finished");
     });
     await expect
       .element(page.getByText("Share this invitation"))
@@ -2981,7 +3591,7 @@ describe("inviter screen", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
     expect(lifecycleCall(1).sharedSecret).toBe(lifecycleCall(0).sharedSecret);
-    expect(page.getByText("Exchange failed").query()).toBeNull();
+    expect(page.getByText("Exchange stopped").query()).toBeNull();
     // The retry listens again, so the callout's claim is true once more.
     await expect
       .element(page.getByText("Keep this tab open."))
@@ -3096,8 +3706,8 @@ describe("inviter screen", () => {
     );
     await createSealedInvitation();
     lifecycleCall(0).onStage("waiting for peer");
-    // The marked expiry error core's guards raise (the mark flags its message
-    // as locally-composed recovery guidance, safe to show).
+    // The marked expiry error the handshake's guards raise (the mark flags its
+    // message as locally-composed recovery guidance, safe to show).
     lifecycleCall(0).onError({
       category: "security",
       error: markStatesItsOwnNextStep(
@@ -3377,21 +3987,107 @@ describe("inviter screen", () => {
         path: "/exchanges/alcove",
       });
 
-      // Back to Review & create preserves state (terms stay sealed), and the
-      // saved artifacts survive the round trip.
+      // Back on Review & create the terms take changes again, and the step
+      // says what one does to the invitation saved from them.
       await page
         .getByRole("button", { name: /Back to Review & create/ })
         .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Review & create");
+      expect(page.getByText("Terms finalized").query()).toBeNull();
       await expect
-        .element(page.getByText("Terms finalized"))
+        .element(page.getByText(SAVED_INVITATION_KEPT))
         .toBeInTheDocument();
+
+      // Looking alone keeps the saved file.
+      await page.getByRole("button", { name: /^Your file/ }).click();
+      await page.getByRole("button", { name: "Continue to matching" }).click();
+      await page.getByRole("button", { name: "Continue to review" }).click();
+      await expect
+        .element(page.getByText(SAVED_INVITATION_KEPT))
+        .toBeInTheDocument();
+
+      // Another way of running is taken, and the saved invitation goes with it.
+      const sharedFolder = page.getByRole("radio", {
+        name: "Over a shared folder, run by the command-line tool",
+      });
+      await sharedFolder.click();
+      await expect.element(sharedFolder).toBeChecked();
+      await expect
+        .element(
+          page.getByRole("status").filter({
+            hasText: SAVED_INVITATION_REPLACED,
+          }),
+        )
+        .toBeInTheDocument();
+      await page.getByRole("button", { name: "Create invitation" }).click();
+      expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      await userEvent.fill(
+        page.getByLabelText("Shared folder"),
+        "/exchanges/shared",
+      );
+      await save.click();
+      await vi.waitFor(() => {
+        const files = downloads.captured.filter((entry) =>
+          entry.fileName.endsWith(".yaml"),
+        );
+        expect(files).toHaveLength(2);
+        expect(files[1].text).toContain("channel: filedrop");
+        expect(files[1].text).toContain("/exchanges/shared");
+      });
     } finally {
       downloads.restore();
     }
   });
+
+  test.each([
+    ["on the review step", false, SAVED_INVITATION_REPLACED],
+    ["on the save step", true, SAVED_LATE_REPLACED],
+  ])(
+    "a file saved after its terms were changed is said to be replaced, %s",
+    async (_where, createAgain, words) => {
+      const downloads = captureDownloads();
+      let endHold = (): void => undefined;
+      try {
+        await reachReviewCreate();
+        await page
+          .getByLabelText("Over a shared folder, run by the command-line tool")
+          .click();
+        const create = page.getByRole("button", { name: "Create invitation" });
+        await create.click();
+        await userEvent.fill(
+          page.getByLabelText("Shared folder"),
+          "/exchanges/alcove",
+        );
+        mintHarness.hold = new Promise((resolve) => {
+          endHold = resolve;
+        });
+        await page.getByRole("button", { name: "Save exchange file" }).click();
+        await page
+          .getByRole("button", { name: /Back to Review & create/ })
+          .click();
+        await chooseSftpSaveFile();
+        if (createAgain) {
+          await create.click();
+          await expect
+            .element(page.getByLabelText("SFTP server address"))
+            .toBeInTheDocument();
+        }
+        expect(page.getByText(words).query()).toBeNull();
+
+        endHold();
+        await expect
+          .element(page.getByRole("status").filter({ hasText: words }))
+          .toBeInTheDocument();
+        expect(downloads.captured).toHaveLength(1);
+        expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      } finally {
+        endHold();
+        downloads.restore();
+      }
+    },
+  );
 
   test("a shared-directory exchange saves end to end", async () => {
     const downloads = captureDownloads();
@@ -3414,11 +4110,19 @@ describe("inviter screen", () => {
         "/exchanges/alcove",
       );
       await expect.element(save).toBeEnabled();
+      const status = listenForStatus();
       await save.click();
 
       await expect
         .element(page.getByText("Saved to your downloads"))
         .toBeInTheDocument();
+      await expect
+        .poll(() => status.heard().join("\n"))
+        .toMatch(
+          /downloaded as .+ The invitation for your partner is above the Save exchange file button\./,
+        );
+      status.stop();
+      await expect.element(save).toHaveFocus();
       await vi.waitFor(() => {
         const download = downloads.captured.find((entry) =>
           entry.fileName.endsWith(".yaml"),
@@ -3535,31 +4239,29 @@ describe("exchange screen at a narrow viewport", () => {
    * visible, so a click at the row's centre lands on the nav instead and fails
    * silently -- showing up later as an unrelated timeout. Mantine's Collapse
    * animation compounds this by moving the row while it expands, so this polls
-   * the actual hit test instead of sleeping. The default bound leaves room
-   * for a loaded host.
+   * the actual hit test instead of sleeping.
    */
-  async function clickWhenHittable(
-    locator: { element: () => Element; click: () => Promise<void> },
-    timeoutMs = 2000,
-  ): Promise<void> {
-    const frame = () =>
-      new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+  async function clickWhenHittable(locator: {
+    element: () => Element;
+    click: () => Promise<void>;
+  }): Promise<void> {
     const element = () => locator.element() as HTMLElement;
     element().scrollIntoView({ block: "center" });
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const rect = element().getBoundingClientRect();
-      const atCentre = document.elementFromPoint(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-      if (atCentre !== null && element().contains(atCentre)) break;
-      if (Date.now() > deadline)
-        throw new Error(
-          `control never became hittable; its centre belongs to <${atCentre?.tagName.toLowerCase() ?? "none"}>`,
-        );
-      await frame();
-    }
+    await expect
+      .poll(
+        () => {
+          const rect = element().getBoundingClientRect();
+          const atCentre = document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          );
+          return element().contains(atCentre)
+            ? "the control"
+            : `<${atCentre?.tagName.toLowerCase() ?? "none"}>`;
+        },
+        { message: "what a click at the control's centre would hit" },
+      )
+      .toBe("the control");
     await locator.click();
   }
 
@@ -3573,7 +4275,9 @@ describe("exchange screen at a narrow viewport", () => {
       page.elementLocator(fileInput as HTMLElement),
       SAMPLE_CSV,
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -3581,6 +4285,24 @@ describe("exchange screen at a narrow viewport", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Matching & sharing");
   }
+
+  test("Your file says where the Customize list is on this screen", async () => {
+    await page.viewport(400, 800);
+    app.render(createElement(InviterScreen));
+    await userEvent.upload(page.getByLabelText("Your data file"), SAMPLE_CSV);
+    const defaults = page.getByText(/^To change the data cleaning steps/);
+    await expect
+      .element(defaults)
+      .toMatchTextContent("open Customize at the top of this page");
+    await expect
+      .element(page.getByRole("button", { name: "Customize" }))
+      .toBeVisible();
+
+    await page.viewport(1280, 800);
+    await expect
+      .element(defaults)
+      .toMatchTextContent("use the Customize list in the This exchange panel");
+  });
 
   test("the spine compresses to a step strip naming the current position", async () => {
     await reachMatchingSharingNarrow();
@@ -3686,7 +4408,9 @@ describe("exchange screen at a narrow viewport", () => {
     const shareBar = document.querySelector(`.${styles.shareBar}`) as Element;
     const rows = Array.from(
       shareBar.querySelectorAll(`.${styles.ledgerRow}`),
-    ).map((row) => row.querySelector("dt")?.childNodes[0].textContent);
+    ).map(
+      (row) => row.querySelector("dt")?.childNodes[0].childNodes[0].textContent,
+    );
     expect(rows).toEqual(["You will send", "Matched on", "Expires"]);
 
     // Collapsing again reports the closed state.
@@ -3848,7 +4572,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       )
       .toBeInTheDocument();
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await create.click();
@@ -3895,7 +4619,7 @@ describe("a hosted SFTP invite run in this tab", () => {
 
     // The run signs in by the typed password alone, through the party's own
     // relay, with the key the operator trusted pinned, and waits for the
-    // partner no longer than the core peer wait.
+    // partner no longer than the file-sync peer wait.
     const opened = await acquireUpToTheOpen(0);
     expect(sftpRunHarness.probedWith).toEqual([
       { relayUrl: RELAY_URL, password: PASSWORD },
@@ -3930,9 +4654,9 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect
       .element(page.getByText(SFTP_SIGN_IN_REFUSED_TITLE))
       .toBeInTheDocument();
-    const retype = page
-      .getByRole("alert")
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+    const retype = (await failureArea()).getByLabelText(SFTP_PASSWORD_LABEL, {
+      exact: true,
+    });
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
     // The kept key lives in this page's memory, so it lasts only while Try
@@ -3971,9 +4695,8 @@ describe("a hosted SFTP invite run in this tab", () => {
       .toBeInTheDocument();
     records.push(...observer.takeRecords());
     observer.disconnect();
-    const field = page
-      .getByRole("alert")
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true })
+    const field = (await failureArea())
+      .getByLabelText(SFTP_PASSWORD_LABEL, { exact: true })
       .element() as HTMLInputElement;
     return [
       field.getAttribute("value"),
@@ -4037,11 +4760,12 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(held.filter((value) => value !== null && value !== "")).toEqual(
         [],
       );
-      const password = page
-        .getByRole("alert")
-        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+      const password = (await failureArea()).getByLabelText(
+        SFTP_PASSWORD_LABEL,
+        { exact: true },
+      );
       const retry = page.getByRole("button", { name: action });
-      const missing = runPasswordError("") ?? "";
+      const missing = sftpSignInError(emptySftpSignIn("password")) ?? "";
       await retry.click();
       await expect.element(page.getByText(missing)).toBeVisible();
       expect(lifecycleCalls).toHaveLength(1);
@@ -4053,6 +4777,152 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
       expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
     });
+
+  const heldSignIns = () =>
+    JSON.stringify([...sftpSignInHarness.held.values()]);
+
+  test("a password typed for SFTP lasts a switch back and forth, and is dropped once an invitation is created that runs over WebRTC", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    const password = page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
+    await userEvent.fill(password, PASSWORD);
+    await page.getByLabelText("Live, in this browser").click();
+    await expect.element(password).not.toBeInTheDocument();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await expect.element(password).toHaveValue(PASSWORD);
+    await page.getByLabelText("Live, in this browser").click();
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    expect(heldSignIns()).not.toContain(PASSWORD);
+  });
+
+  test("a password typed for a run here is dropped once a file is saved for the command-line tool", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      PASSWORD,
+    );
+    await chooseSftpSaveFile();
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await userEvent.fill(
+      page.getByLabelText("SFTP server address"),
+      "sftp.riverbend.example.gov",
+    );
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      "/exchanges/alcove",
+    );
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await page.getByRole("button", { name: "Save exchange file" }).click();
+    await expect
+      .element(page.getByText("Saved to your downloads"))
+      .toBeInTheDocument();
+    expect(heldSignIns()).not.toContain(PASSWORD);
+  });
+
+  /** Keep an SFTP invitation, then load the page anew, which offers it back. */
+  async function reopenToTheOffer() {
+    await createHostedSftpInvitation();
+    app.unmount();
+    lifecycleCalls.length = 0;
+    sftpSignInHarness.held.clear();
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(
+        page.getByRole("heading", { name: "Your invitation is still open" }),
+      )
+      .toBeInTheDocument();
+  }
+
+  const fileAgain = () =>
+    new File(
+      [
+        "client_id,first_name,last_name,dob,program_code\n" +
+          "1,Ann,Lee,01/02/1990,A\n2,Bo,Ray,03/04/1985,B\n",
+      ],
+      "clients.csv",
+      { type: "text/csv" },
+    );
+
+  const chooseAgainInput = () =>
+    page.getByLabelText("Choose clients.csv again");
+
+  for (const { name, notice } of [
+    {
+      name: "while its offer is on screen",
+      // A shown page checks the expiry again, as after a suspended tab.
+      notice: () => void window.dispatchEvent(new Event("focus")),
+    },
+    {
+      name: "before its file is chosen again",
+      notice: () => userEvent.upload(chooseAgainInput(), fileAgain()),
+    },
+  ])
+    test(`a password typed for a kept invitation is dropped once the invitation expires ${name}`, async () => {
+      await reopenToTheOffer();
+      await userEvent.fill(
+        page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+        RETYPED,
+      );
+      await expect
+        .element(page.getByRole("button", { name: "Choose file again" }))
+        .toBeEnabled();
+      expect(heldSignIns()).toContain(RETYPED);
+
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.now() + 365 * 24 * 3600 * 1000);
+      await notice();
+      await expect
+        .element(page.getByText(/Your earlier invitation has expired/))
+        .toBeInTheDocument();
+      expect(heldSignIns()).not.toContain(RETYPED);
+    });
+
+  test("a password typed at the review is dropped once an earlier invitation is resumed in its place", async () => {
+    await reopenToTheOffer();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector(
+          'input[type="file"]:not([aria-label="Choose clients.csv again"])',
+        ) as HTMLElement,
+      ),
+      fileAgain(),
+    );
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      PASSWORD,
+    );
+    for (const step of ["Matching & sharing", "Your file"]) {
+      window.history.back();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent(step);
+    }
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      RETYPED,
+    );
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await userEvent.upload(chooseAgainInput(), fileAgain());
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    expect(heldSignIns()).not.toContain(PASSWORD);
+    expect(await acquireUpToTheOpen(0)).toMatchObject({ password: RETYPED });
+  });
 
   /** Reach the SFTP card with this browser's relay set and every field of a
    * single shared folder filled in. */
@@ -4070,7 +4940,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     );
     await userEvent.fill(page.getByLabelText("Username"), "ana");
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await openDisclosure(/How files are handled/);
@@ -4141,8 +5011,19 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect.element(create).toBeEnabled();
 
     await page.getByRole("button", { name: "Use separate folders" }).click();
-    await expect.element(missing).toBeVisible();
     await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page.getByRole("paragraph").filter({
+          hasText:
+            "Enter the folder you write to above to create the invitation.",
+        }),
+      )
+      .toBeVisible();
+    expect(missing.query()).toBeNull();
+    await page.getByLabelText("Folder you write to").click();
+    await userEvent.tab();
+    await expect.element(missing).toBeVisible();
     await expect.element(keep()).toBeChecked();
     await expect.element(keep()).toBeDisabled();
 
@@ -4291,9 +5172,16 @@ describe("a hosted SFTP invite run in this tab", () => {
 
       const save = page.getByRole("button", { name: "Save exchange file" });
       await expect
-        .element(page.getByText("Enter a port number between 1 and 65535."))
-        .toBeVisible();
+        .element(page.getByLabelText("Port"))
+        .toHaveAccessibleDescription(
+          expect.stringContaining("Enter a port number between 1 and 65535."),
+        );
       await expect.element(save).toBeDisabled();
+      await expect
+        .element(save)
+        .toHaveAccessibleDescription(
+          "Enter a port number between 1 and 65535.",
+        );
       await userEvent.fill(page.getByLabelText("Port"), "2222");
       await expect
         .element(
@@ -4389,7 +5277,9 @@ describe("a hosted SFTP invite run in this tab", () => {
   test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    expect(page.getByLabelText("Password", { exact: true }).query()).toBeNull();
+    expect(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }).query(),
+    ).toBeNull();
     await page
       .getByRole("button", { name: "Run it in this browser instead" })
       .click();

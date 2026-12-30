@@ -28,9 +28,9 @@
   "devDependencies": {
     "@alcove/connection": "file:../../packages/connection",
     "@alcove/connection-settings": "file:../../packages/connection-settings",
-    "@alcove/core": "file:../../packages/core",
     "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
     "@alcove/testkit": "file:../../packages/testkit",
+    "@alcove/webrtc": "file:../../packages/webrtc",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16"
   }

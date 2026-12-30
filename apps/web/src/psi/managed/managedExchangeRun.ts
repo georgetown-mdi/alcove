@@ -5,7 +5,7 @@
  * logic in {@link ./managedRunRotate.ts} drives. The runner passes its
  * input-guard, handshake, and data-exchange phases in; the input guard gates
  * the handshake (its result is the handshake's argument), and the
- * data-exchange phase is handed the durable persist, which core's terms
+ * data-exchange phase is handed the durable persist, which the library's terms
  * exchange awaits at this side's point in the store order.
  *
  * Four invariants this module owns (normative in
@@ -61,7 +61,7 @@
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 
 import {
   ManagedExchangeSecretChangedError,
@@ -87,7 +87,7 @@ import { managedRunHold } from "./managedRunHold";
 import { runRotationPrevious } from "./managedRecordRotation";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
-import type { AuthResult } from "@alcove/core/auth";
+import type { AuthResult } from "@alcove/session/auth";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 import type {
@@ -194,12 +194,12 @@ interface ManagedExchangeRunPhases<TInput, THandshake, TExchange> {
   ) => Promise<THandshake>;
   /** Begin and complete the data exchange. Receives the value the handshake
    * produced; the durable rotation write, which the data exchange hands
-   * core's terms exchange as its store with the secrets the key exchange
+   * the library's terms exchange as its store with the secrets the key exchange
    * used (both sides' current where omitted), and which resolves only once
-   * the next secret is committed; the callback it hands core's terms
+   * the next secret is committed; the callback it hands the library's terms
    * exchange as `TermsRotation.partnerMayHoldNextSecret`, which decides
    * whether a failed responder run removes its rotation-in-flight marker; and
-   * the durable removal of the previous secret it hands core as
+   * the durable removal of the previous secret it hands the library as
    * `TermsRotation.partnerStored` on the initiator. */
   dataExchange: (
     handshake: THandshake,

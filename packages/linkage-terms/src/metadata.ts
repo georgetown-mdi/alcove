@@ -29,11 +29,13 @@ import type { SemanticType } from "./semanticType.ts";
  * - `payload` -- transmitted to the partner for matched members.
  * - `ignored` -- never linked, never an identifier, never transmitted as
  *   payload, regardless of `isPayload`. {@link inferMetadata} assigns it only
- *   under the `direct` mode, to an identifier-typed column after the first
- *   and to a short name column beside a fuller one
- *   ({@link TypeMeta.shortAliases}); {@link inferMetadataForEveryColumn}
- *   assigns it to those columns in both modes, and to each column that
- *   inference does not recognize outside the `direct` mode.
+ *   under the `direct` mode, to an identifier-typed column after the first,
+ *   to a short name column beside a fuller one
+ *   ({@link TypeMeta.shortAliases}), and to a person-identifying or address
+ *   name behind a `#` ({@link typeMetaBehindNumberSign});
+ *   {@link inferMetadataForEveryColumn} assigns it to the first two in both
+ *   modes, to the third under `direct`, and to each column that inference
+ *   does not recognize outside the `direct` mode.
  *
  * Two independent axes, each checked explicitly rather than inferred from
  * `type` alone:
@@ -376,7 +378,9 @@ export function columnNameLookupKey(name: string): string {
 /**
  * Lookup keys of identifier names that do not end in `_id` but infer as a
  * name that does. `personalid` is the client column of the HMIS CSV export,
- * and `mrn` a medical record number.
+ * and `mrn` a medical record number. The list has the id form of each
+ * {@link RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS} name but `idno`, since
+ * `idid` names nothing.
  *
  * @internal
  */
@@ -388,6 +392,31 @@ export const NAMED_IDENTIFIER_LOOKUP_KEYS: ReadonlySet<string> = new Set([
   "recordid",
   "memberid",
   "mrn",
+  "caseid",
+  "membershipid",
+  "accountid",
+  "acctid",
+  "participantid",
+  "subjectid",
+  "customerid",
+  "studentid",
+  "employeeid",
+  "householdid",
+  "claimid",
+  "policyid",
+  "fileid",
+  "refid",
+  "referenceid",
+  "chartid",
+  "mrid",
+  "encounterid",
+  "admissionid",
+  "enrollmentid",
+  "registrationid",
+  "orderid",
+  "invoiceid",
+  "ticketid",
+  "serialid",
 ]);
 
 /**
@@ -466,13 +495,26 @@ function hasRecordNumberSuffix(name: string, lookupName: string): boolean {
 }
 
 /**
+ * What is left of a column name once a `#` before its first letter or digit
+ * is left out, with whatever else stands before it, or `undefined` where it
+ * has no such `#`.
+ */
+function nameAfterNumberSign(name: string): string | undefined {
+  const [beforeName] = /^[^\p{L}\p{N}]*/u.exec(name) ?? [""];
+  return beforeName.includes("#") ? name.slice(beforeName.length) : undefined;
+}
+
+/**
  * Whether a column absent from {@link ALIAS_TYPE_META_MAP} infers
  * `type: identifier` by name: its lookup key ends in `_id` or is one of
- * {@link NAMED_IDENTIFIER_LOOKUP_KEYS}.
+ * {@link NAMED_IDENTIFIER_LOOKUP_KEYS}, or it is one of them once a `#` before
+ * its first letter or digit is left out (`#CaseID`).
  */
-function isNamedIdentifierLookupKey(lookupName: string): boolean {
-  return (
-    lookupName.endsWith("_id") || NAMED_IDENTIFIER_LOOKUP_KEYS.has(lookupName)
+function isNamedIdentifierColumn(name: string, lookupName: string): boolean {
+  if (lookupName.endsWith("_id")) return true;
+  const bareName = nameAfterNumberSign(name);
+  return NAMED_IDENTIFIER_LOOKUP_KEYS.has(
+    bareName === undefined ? lookupName : columnNameLookupKey(bareName),
   );
 }
 
@@ -494,12 +536,12 @@ function isRecordNumberColumn(name: string, lookupName: string): boolean {
 
 /**
  * Whether a column absent from {@link ALIAS_TYPE_META_MAP} infers
- * `type: identifier`: by name ({@link isNamedIdentifierLookupKey}) or as a
+ * `type: identifier`: by name ({@link isNamedIdentifierColumn}) or as a
  * record number ({@link isRecordNumberColumn}).
  */
 function isUnlistedIdentifierColumn(name: string, lookupName: string): boolean {
   return (
-    isNamedIdentifierLookupKey(lookupName) ||
+    isNamedIdentifierColumn(name, lookupName) ||
     isRecordNumberColumn(name, lookupName)
   );
 }
@@ -1135,7 +1177,10 @@ function assertColumnNamesNonEmpty(
  *
  * Under both, no identifier-typed column (`id`, `identifier`, or a name
  * {@link isUnlistedIdentifierColumn} accepts) is sent, and a linkage-key alias
- * is never sent and is matched on only where a linkage key reads it.
+ * is never sent and is matched on only where a linkage key reads it. Nor is an
+ * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). Under `direct`,
+ * another identifier's or an address name behind a `#` is neither sent nor
+ * matched on ({@link typeMetaBehindNumberSign}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -1148,7 +1193,8 @@ export interface InferMetadataOptions {
 /**
  * Assigns default roles to the columns inference recognizes by name: a name
  * whose {@link columnNameLookupKey} is a key of {@link ALIAS_TYPE_META_MAP},
- * or a name {@link isUnlistedIdentifierColumn} accepts, which may become
+ * an SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}), or a name
+ * {@link isUnlistedIdentifierColumn} accepts, which may become
  * this party's identifier. Each column keeps its raw header as its
  * name. Under the default `declaredOnly` mode every other column is left
  * out, so it is not declared and never sent
@@ -1218,7 +1264,9 @@ export function inferMetadataForEveryColumn(
   const direct = (options.mode ?? "declaredOnly") === "direct";
 
   const result: Metadata = columnNames.map((name) => {
-    const typeMeta = recognizedTypeMeta(name);
+    const typeMeta =
+      recognizedTypeMeta(name) ??
+      (direct ? typeMetaBehindNumberSign(name) : undefined);
     if (typeMeta === undefined)
       return direct
         ? { name, type: "other", role: "payload", isPayload: true }
@@ -1258,21 +1306,26 @@ function hasShortAlias(name: string): boolean {
 
 /**
  * Whether a column infers `type: identifier` only as a record number
- * ({@link isRecordNumberColumn}), not by an identifier name.
+ * ({@link isRecordNumberColumn}), a `#` before it left out or not, and not by
+ * an identifier name.
  */
 function isRecordNumberOnly(name: string): boolean {
   const lookupName = columnNameLookupKey(name);
-  return (
-    !Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
-    !isNamedIdentifierLookupKey(lookupName) &&
-    isRecordNumberColumn(name, lookupName)
-  );
+  if (
+    Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) ||
+    isNamedIdentifierColumn(name, lookupName)
+  )
+    return false;
+  if (isRecordNumberColumn(name, lookupName)) return true;
+  const bareName = nameAfterNumberSign(name);
+  return bareName !== undefined && isRecordNumberOnly(bareName);
 }
 
 /**
  * The type, role and payload default inference gives a column name, or
- * `undefined` for a name it does not recognize. An identifier name outside
- * {@link ALIAS_TYPE_META_MAP} takes the `identifier` row's.
+ * `undefined` for a name it does not recognize. An SSN name behind a `#` takes
+ * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
+ * the `identifier` row's.
  */
 function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   const lookupName = columnNameLookupKey(name);
@@ -1280,8 +1333,70 @@ function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   // `constructor` and `__proto__`, which have no entry.
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName))
     return ALIAS_TYPE_META_MAP[lookupName];
-  return isUnlistedIdentifierColumn(name, lookupName)
-    ? ALIAS_TYPE_META_MAP.identifier
+  return (
+    ssnTypeMetaBehindNumberSign(name) ??
+    (isUnlistedIdentifierColumn(name, lookupName)
+      ? ALIAS_TYPE_META_MAP.identifier
+      : undefined)
+  );
+}
+
+/**
+ * The `ssn` row's type, role and payload default for a name that row lists
+ * once a `#` before it is left out (`#ssn`, `#SSN_No`), or `undefined`.
+ */
+function ssnTypeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
+  const bareName = nameAfterNumberSign(name);
+  if (bareName === undefined) return undefined;
+  const lookupName = columnNameLookupKey(bareName);
+  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
+    ALIAS_TYPE_META_MAP[lookupName].type === "ssn"
+    ? ALIAS_TYPE_META_MAP[lookupName]
+    : undefined;
+}
+
+/**
+ * The semantic types other than `ssn` whose value identifies a person, so a
+ * column named for one behind a `#` is not sent. The address types other than
+ * `zip_code` are left out: `# Unit` and `#City` are as often counts.
+ */
+const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
+  new Set<SemanticType>([
+    "ssn4",
+    "common_id",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+    "phone_number",
+    "email_address",
+    "zip_code",
+  ]);
+
+/**
+ * Lookup keys of the whole-address names, which have no semantic type, that
+ * `direct` inference holds back behind a `#` (`#address`).
+ */
+const ADDRESS_LINE_LOOKUP_KEYS: ReadonlySet<string> = new Set(
+  wordSpellings(["address", "addr", "street_address"]),
+);
+
+/**
+ * What `direct` inference gives a name it recognizes only once a `#` before it
+ * is left out (`#phone`, `#RECORDNO`), or `undefined` where that name is sent.
+ * An identifier-typed name takes its own type, so it can label the rows. One
+ * of {@link PERSON_IDENTIFYING_TYPES} or {@link ADDRESS_LINE_LOOKUP_KEYS} is
+ * held back and not matched on, so the linkage terms do not depend on the `#`.
+ */
+function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
+  const bareName = nameAfterNumberSign(name);
+  if (bareName === undefined) return undefined;
+  const typeMeta = recognizedTypeMeta(bareName);
+  if (typeMeta?.type === "identifier") return typeMeta;
+  const heldBack =
+    ADDRESS_LINE_LOOKUP_KEYS.has(columnNameLookupKey(bareName)) ||
+    (typeMeta !== undefined && PERSON_IDENTIFYING_TYPES.has(typeMeta.type));
+  return heldBack
+    ? { type: "other", role: "ignored", isPayload: false }
     : undefined;
 }
 
@@ -1379,10 +1494,20 @@ export function describeUndeclaredColumns(
   return compose(listed);
 }
 
+/** The columns `metadata` declares as sent ({@link isDisclosedToPartner}) that
+ * an input with `columnNames` does not hold, in metadata order. */
+export function missingDeclaredPayloadColumns(
+  metadata: Metadata,
+  columnNames: ReadonlyArray<string>,
+): Array<string> {
+  const present = new Set(columnNames);
+  return disclosedColumnNames(metadata).filter((name) => !present.has(name));
+}
+
 /**
  * Refuse metadata that declares a column as sent ({@link isDisclosedToPartner})
- * when the input does not hold it, naming each such column, before the run
- * connects. Stands on the metadata and the input header alone.
+ * when the input does not hold it ({@link missingDeclaredPayloadColumns}),
+ * naming each such column, before the run connects. Stands on the metadata and the input header alone.
  *
  * @throws {OperatorConfigError} naming the missing columns, which are this
  *   party's own metadata names.
@@ -1391,10 +1516,7 @@ export function assertDeclaredPayloadColumnsPresent(
   metadata: Metadata,
   columnNames: ReadonlyArray<string>,
 ): void {
-  const present = new Set(columnNames);
-  const missing = disclosedColumnNames(metadata).filter(
-    (name) => !present.has(name),
-  );
+  const missing = missingDeclaredPayloadColumns(metadata, columnNames);
   if (missing.length === 0) return;
   const plural = missing.length > 1;
   throw new OperatorConfigError(

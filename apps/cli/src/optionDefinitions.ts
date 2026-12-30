@@ -7,7 +7,7 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
 } from "@alcove/connection-settings/connection";
-import { provisionRequest } from "@alcove/core/config/serverProvision";
+import { provisionRequest } from "@alcove/exchange-file/serverProvision";
 import { isSftpPort } from "@alcove/connection-settings/sftpUrl";
 import {
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
@@ -24,7 +24,7 @@ import { expandTilde } from "@alcove/party-files/fileUtils";
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
 import {
   DEFAULT_KEY_FILE_HELP,
-  DEFAULT_KEY_PATH,
+  NEW_KEY_FILE_HELP,
   useDefaultKeyFileFor,
 } from "./keyFile";
 import {
@@ -91,8 +91,8 @@ function localPathFlag(
 
 /**
  * Read `--key-file` through {@link localPathFlag}, defaulting to the key file
- * beside the `--config-file` named ({@link useDefaultKeyFileFor}), else to
- * {@link DEFAULT_KEY_PATH}: every command reads the path here, so the key is
+ * beside the `--config-file` named ({@link useDefaultKeyFileFor}), else beside
+ * {@link DEFAULT_CONFIG_PATH}: every command reads the path here, so the key is
  * read from and the rotated key written to one path.
  */
 export function keyFileFlag(argv: Arguments): string {
@@ -102,14 +102,7 @@ export function keyFileFlag(argv: Arguments): string {
     `to use ${DEFAULT_KEY_FILE_HELP}`,
   );
   if (given !== undefined) return given;
-  const configFile = localPathFlag(
-    argv,
-    "config-file",
-    `to use ${DEFAULT_CONFIG_PATH}`,
-  );
-  return configFile === undefined
-    ? DEFAULT_KEY_PATH
-    : useDefaultKeyFileFor(configFile);
+  return useDefaultKeyFileFor(configFileFlag(argv));
 }
 
 /**
@@ -469,7 +462,8 @@ export function addAllowBlankColumnOption(cmd: Argv): Argv {
     describe:
       "a column of the input file that may be blank in every row; give the " +
       "option once per column. Without it, a run stops before it connects " +
-      "when a column it matches on has no value in any row. Saved as " +
+      "when a column it matches on has no value in any row, or when a Social " +
+      "Security number column holds only the last four digits. Saved as " +
       "allowed_blank_columns in a configuration this command writes. Alcove " +
       "does not tell your partner about this setting, but their software may " +
       "be able to tell that the column had no values",
@@ -544,7 +538,7 @@ export function addCommonBootstrapOptions(
       type: "string",
       describe:
         describe["key-file"] ??
-        `where to write the key file (default: ${DEFAULT_KEY_FILE_HELP})`,
+        `where to write the key file (default: ${NEW_KEY_FILE_HELP})`,
     })
     .option("identity", {
       type: "string",
@@ -730,7 +724,7 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
     .option("max-reconnect-attempts", {
       type: "string",
       describe:
-        "how many times to retry a failed connection; default: 3. A refused " +
+        "how many times to retry a failed connection; default: 3. A failed " +
         "sign-in is not retried. It also " +
         "caps mid-exchange reconnections in the default held-session mode: " +
         "past that many session drops the exchange fails, and " +
@@ -794,7 +788,8 @@ export function addFileHandlingOptions(
         "with --retain-files, a run ignores an unanswered file an earlier " +
         "attempt left, yours or your partner's, once it is older than this " +
         "duration, so the run can start " +
-        "(default: this side's peer timeout; " +
+        "(default: this side's peer timeout, or on an invite that waits for " +
+        "the partner its wait, at most 15 minutes; " +
         `${MAX_TIMEOUT_HELP}), or infinite to never ignore one; ` +
         "its key in alcove.yaml is " +
         "connection.options.ignore_files_older_than_ms. " +
@@ -1158,6 +1153,21 @@ function flagsSet(
 }
 
 /**
+ * The {@link CONNECTION_FLAGS} given on `options`, by flag, a toggle's
+ * `--no-` form included: the settings a run over a configuration took from its
+ * command line.
+ */
+export function connectionFlagsGiven(
+  options: ConnectionOverrideOptions,
+): ReadonlySet<string> {
+  return new Set(
+    CONNECTION_FLAG_KEYS.filter((key) => options[key] !== undefined).map(
+      (key) => CONNECTION_FLAGS[key].flag,
+    ),
+  );
+}
+
+/**
  * Map the parsed (flat) common options to the structured connection-override
  * shape, fanning the `server-*`/`--outbound-path` flags into the server
  * sub-group and the timeout/toggle flags into the options sub-group. Every
@@ -1355,9 +1365,10 @@ export function warnUnsupportedWebRTCServerFlags(
 /**
  * The advisory thresholds {@link warnLowPollingFrequency} and
  * {@link warnConnectionPerPollShortInterval} measure against, re-exported from
- * core -- the console's authoring-time advisories name the same two values, and
- * core is the only module both apps can import. Their rationale lives with the
- * option fields they qualify, in `packages/connection-settings/src/connection.ts`.
+ * the library -- the console's authoring-time advisories name the same two
+ * values, and the library is the only module both apps can import. Their
+ * rationale lives with the option fields they qualify, in
+ * `packages/connection-settings/src/connection.ts`.
  */
 export { CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS };
 export { LOW_POLLING_FREQUENCY_WARN_MS };

@@ -2,21 +2,21 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
-import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -24,11 +24,13 @@ import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
+import { failureArea } from "./failureArea";
+import { signInWithKeyFile } from "./signInWithKeyFile";
 
 import type {
   InvitationToken,
   SFTPEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -143,13 +145,17 @@ async function reachColumns(
 
 const start = () => page.getByRole("button", { name: "Start exchange" });
 
-/** Type the account and start the run, returning it. */
-async function typeAccountAndStart(password = PASSWORD) {
-  await userEvent.fill(page.getByLabelText("Username"), "sam");
-  await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
+/** Type the account's password, on the card or beside a retry. */
+const typePassword = (password = PASSWORD) =>
+  userEvent.fill(
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     password,
   );
+
+/** Type the account and start the run, returning it. */
+async function typeAccountAndStart(signIn = () => typePassword()) {
+  await userEvent.fill(page.getByLabelText("Username"), "sam");
+  await signIn();
   await start().click();
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
   return lifecycleCall(0);
@@ -193,6 +199,8 @@ function storedAndAddressed(): string {
   return [...stored, location.href].join("\n");
 }
 
+const keyFiles = await commands.sshKeyFileToolsAvailable();
+
 describe("a hosted SFTP accept run in this tab", () => {
   test("holds the start until the account is typed, the server fixed from the invitation", async () => {
     await reachColumns();
@@ -208,18 +216,14 @@ describe("a hosted SFTP accept run in this tab", () => {
 
     await expect.element(start()).toBeDisabled();
     await expect
-      .element(
-        page.getByText("Enter the username above to start the exchange."),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent("Enter the username above to start the exchange.");
     await userEvent.fill(page.getByLabelText("Username"), "sam");
     await expect
-      .element(
-        page.getByText("Enter the password above to start the exchange."),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent("Enter the password above to start the exchange.");
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await expect.element(start()).toBeEnabled();
@@ -230,15 +234,13 @@ describe("a hosted SFTP accept run in this tab", () => {
     await reachColumns(withoutRelay);
     await userEvent.fill(page.getByLabelText("Username"), "sam");
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await expect.element(start()).toBeDisabled();
     await expect
-      .element(
-        page.getByText("Set the SFTP relay above to start the exchange."),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent("Set the SFTP relay above to start the exchange.");
 
     await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(page.getByLabelText("SFTP relay url"), OWN_RELAY);
@@ -276,9 +278,9 @@ describe("a hosted SFTP accept run in this tab", () => {
       category: "exchange",
       error: new Error("The SFTP session closed."),
     });
-    const retype = page
-      .getByRole("alert")
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+    const retype = (await failureArea()).getByLabelText(SFTP_PASSWORD_LABEL, {
+      exact: true,
+    });
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
     const marker = {};
@@ -307,29 +309,43 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(kept).not.toContain(PRESENTED_KEY.fingerprint);
   });
 
-  test("pins nothing on no, and asks again on the next run", async () => {
-    expectConsole("error", /^UsageError: /);
-    await reachColumns();
-    const first = await typeAccountAndStart();
-
-    const refused = await acquire(0, "Do not trust it");
-    expect(refused).toBeInstanceOf(BrowserHostKeyFirstUseRefusedError);
-    expect(sftpRunHarness.openedWith).toHaveLength(0);
-
-    first.onError({ category: "exchange", error: refused });
-    await userEvent.fill(
-      page
-        .getByRole("alert")
-        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true }),
-      RETYPED,
+  const openKeyFile = async () =>
+    signInWithKeyFile(
+      (await commands.makeSshKeyFile({ kind: "ed25519" })).text,
     );
-    await page.getByRole("button", { name: "Try again" }).click();
-    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
-    expect(await acquire(1, "Trust this key")).toEqual(
-      new Error("the test stops at the open"),
+  for (const [name, signIn, again, credential] of [
+    [
+      "a password",
+      () => typePassword(),
+      () => typePassword(RETYPED),
+      { password: RETYPED },
+    ],
+    ["a key file", openKeyFile, openKeyFile, { key: { kind: "ed25519" } }],
+  ] as const)
+    test.skipIf(name === "a key file" && !keyFiles)(
+      `with ${name}, pins nothing and signs in nowhere on no, and asks again on the next run`,
+      async () => {
+        expectConsole("error", /^UsageError: /);
+        await reachColumns();
+        const first = await typeAccountAndStart(signIn);
+
+        const refused = await acquire(0, "Do not trust it");
+        expect(refused).toBeInstanceOf(BrowserHostKeyFirstUseRefusedError);
+        expect(sftpRunHarness.openedWith).toHaveLength(0);
+
+        first.onError({ category: "exchange", error: refused });
+        await failureArea();
+        await again();
+        await page.getByRole("button", { name: "Try again" }).click();
+        await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+        expect(await acquire(1, "Trust this key")).toEqual(
+          new Error("the test stops at the open"),
+        );
+        expect(sftpRunHarness.probedWith).toHaveLength(2);
+        expect(sftpRunHarness.openedWith).toHaveLength(1);
+        expect(sftpRunHarness.openedWith[0]).toMatchObject(credential);
+      },
     );
-    expect(sftpRunHarness.probedWith).toHaveLength(2);
-  });
 
   test("a typed fingerprint is compared at sign-in, with no question asked", async () => {
     await reachColumns();

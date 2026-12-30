@@ -113,14 +113,14 @@ function guardedFiles() {
 
 const GUARDED_FILES = guardedFiles();
 
-// The schema-bearing trees the ban covers: core's src, the web app's src (its
-// job and intent schemas) and the web server entry tree. Beside them, the
+// The schema-bearing trees the ban covers: the library's src, the web app's src
+// (its job and intent schemas) and the web server entry tree. Beside them, the
 // chokepoint modules the parse-ban block exempts, which the ban still holds, and
 // the two test trees, which are outside it.
-const CORE_SRC = resolve(repoRoot, "packages/core/src/banFixture.ts");
+const LIBRARY_SRC = resolve(repoRoot, "packages/exchange/src/banFixture.ts");
 const WEB_SRC = resolve(repoRoot, "apps/web/src/banFixture.ts");
 const WEB_SERVER = resolve(repoRoot, "apps/console/src/server/banFixture.ts");
-const CORE_TEST = resolve(repoRoot, "packages/core/test/banFixture.ts");
+const LIBRARY_TEST = resolve(repoRoot, "packages/exchange/test/banFixture.ts");
 const WEB_TEST = resolve(repoRoot, "apps/web/test/banFixture.ts");
 
 // The chokepoint modules come from the config block that names them rather than
@@ -136,7 +136,7 @@ const CHOKEPOINT_FILES = BAN_BLOCKS.flatMap((block) => block.files ?? [])
   .sort();
 const CHOKEPOINTS = CHOKEPOINT_FILES.map((file) => resolve(repoRoot, file));
 
-const COVERED_FILES = [CORE_SRC, WEB_SRC, WEB_SERVER, ...CHOKEPOINTS];
+const COVERED_FILES = [LIBRARY_SRC, WEB_SRC, WEB_SERVER, ...CHOKEPOINTS];
 
 // Loading the typescript-eslint parser for the first time is the expensive part
 // of a lintText call, independent of the text it is given; a beforeAll absorbs
@@ -203,13 +203,13 @@ const NOT_REACHED = [
 
 describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
   beforeAll(async () => {
-    await banHits(CORE_SRC, "const name = z.string().min(1);\n");
+    await banHits(LIBRARY_SRC, "const name = z.string().min(1);\n");
   }, LINTER_WARM_UP_TIMEOUT_MS);
 
   it("lints paths whose trees exist", () => {
     for (const path of [
       ...COVERED_FILES,
-      CORE_TEST,
+      LIBRARY_TEST,
       WEB_TEST,
       resolve(repoRoot, "apps/console/src/server"),
     ]) {
@@ -223,7 +223,7 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
   });
 
   it("lints the text it is handed, not the file on disk", async () => {
-    for (const filePath of [...COVERED_FILES, CORE_TEST, WEB_TEST]) {
+    for (const filePath of [...COVERED_FILES, LIBRARY_TEST, WEB_TEST]) {
       const [result] = await eslint.lintText(
         "this is not typescript !!! (((\n",
         {
@@ -239,11 +239,11 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
 
   it("resolves the ban for the schema trees and not the test trees", async () => {
     for (const [filePath, expected] of [
-      [CORE_SRC, true],
+      [LIBRARY_SRC, true],
       [WEB_SRC, true],
       [WEB_SERVER, true],
       ...CHOKEPOINTS.map((chokepoint) => [chokepoint, true]),
-      [CORE_TEST, false],
+      [LIBRARY_TEST, false],
       [WEB_TEST, false],
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
@@ -277,7 +277,7 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
     });
 
     it(`leaves ${label} in the test trees alone`, async () => {
-      for (const filePath of [CORE_TEST, WEB_TEST]) {
+      for (const filePath of [LIBRARY_TEST, WEB_TEST]) {
         expect(
           await banHits(filePath, `${source}\n`),
           `${filePath}: ${label}`,
@@ -299,7 +299,7 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
 
   for (const [label, source] of NOT_REACHED) {
     it(`does not reach ${label}`, async () => {
-      expect(await banHits(CORE_SRC, `${source}\n`)).toHaveLength(0);
+      expect(await banHits(LIBRARY_SRC, `${source}\n`)).toHaveLength(0);
     });
   }
 
@@ -421,7 +421,7 @@ describe(
 
     it("reads every tree the fixture cases stand for", () => {
       for (const tree of [
-        "packages/core/src/",
+        "packages/exchange/src/",
         "apps/web/src/",
         "apps/console/src/server/",
       ])
@@ -448,11 +448,11 @@ describe(
       for (let depth = 0; depth <= STRING_BOUND_CHAIN_REACH; depth += 1) {
         const source = `const name = z.string()${intermediates(depth)}.max(10);\n`;
         expect(
-          await longestStringChain(CORE_SRC, source),
+          await longestStringChain(LIBRARY_SRC, source),
           `a bound after ${depth} calls`,
         ).toBe(depth + 1);
         expect(
-          await banHits(CORE_SRC, source),
+          await banHits(LIBRARY_SRC, source),
           `a bound after ${depth} calls`,
         ).not.toHaveLength(0);
       }

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 // This test lives in its own file because it mocks process.exit to a no-op
 // and delivers a real process.emit("SIGINT") while a live filedrop exchange
@@ -23,7 +23,7 @@ vi.mock("@openmined/psi.js", () => ({
 // interrupt reached first. Hoisted because the module mocks below close over it.
 const runEvents = vi.hoisted(() => ({ ordered: [] as Array<string> }));
 
-// Keep @alcove/core real -- FileSyncConnection and the rendezvous especially,
+// Keep file-sync real -- FileSyncConnection and the rendezvous especially,
 // since the interrupt has to land on a live exchange -- and replace only the
 // operator logger, whose lines are recorded rather than printed, and
 // runExchange, which nothing here should reach.
@@ -46,8 +46,9 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   return {
     ...actual,
     runExchange: vi.fn(),
@@ -97,7 +98,7 @@ vi.mock("../../src/transportTeardown", async (importActual) => {
   };
 });
 
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import { runProtocol } from "../../src/protocol";
 import {

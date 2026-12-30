@@ -1,8 +1,8 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -17,6 +17,7 @@ import {
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 // The console's verify page, whose checks alcove record verify runs on the
 // server: what the request sends, what the page announces and where focus
@@ -127,6 +128,9 @@ async function pickRecordInputAndResult(): Promise<void> {
 
 const verifyButton = () =>
   page.getByRole("button", { name: "Verify", exact: true });
+const workingVerifyButton = () =>
+  page.getByRole("button", { name: "Verify (working)", exact: true });
+const statusLine = () => page.getByTestId("verify-status");
 
 describe("the console verify page while a check runs", () => {
   test("withholds every input, and shows the verdict for the selection sent", async () => {
@@ -136,15 +140,12 @@ describe("the console verify page while a check runs", () => {
     await pickRecordInputAndResult();
     await verifyButton().click();
 
-    await expect
-      .element(page.getByText("Checking...", { exact: true }))
-      .toBeInTheDocument();
+    await expect.element(statusLine()).toHaveTextContent("Checking...");
     for (const name of [
       `Choose: ${RECORD_SLOT}`,
       `Clear: ${RECORD_SLOT}`,
       "Choose: Your input CSV",
       "Clear: Your result CSV",
-      "Verify",
     ])
       await expect
         .element(page.getByRole("button", { name, exact: true }))
@@ -154,6 +155,10 @@ describe("the console verify page while a check runs", () => {
     await expect
       .element(page.getByLabelText("How your file separates fields"))
       .toBeDisabled();
+    await expect
+      .element(workingVerifyButton())
+      .toHaveAttribute("aria-disabled", "true");
+    (workingVerifyButton().element() as HTMLElement).click();
 
     release();
 
@@ -174,15 +179,34 @@ describe("the console verify page while a check runs", () => {
     await expect.element(chooseButton(RECORD_SLOT)).toBeEnabled();
   });
 
+  test("keeps the focus on Verify until the verdict takes it, and says nothing after the verdict", async () => {
+    const { release } = stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await expect.element(verifyButton()).toBeEnabled();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+
+    await verifyButton().click();
+    await expect.element(workingVerifyButton()).toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(workingVerifyButton().element());
+
+    release();
+    const verdict = page.getByRole("group", { name: "Verified" });
+    await expect.element(verdict).toHaveFocus();
+    await expect.element(statusLine()).toHaveTextContent("Ready to verify.");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(listening.heard()).toEqual(["Checking..."]);
+  });
+
   test("closes the request when the page is left mid-check, and shows nothing", async () => {
     const { verifySignals, release } = stubJobApi();
     app.render(createElement(ConsoleVerifyScreen));
 
     await pick(RECORD_SLOT, "alcove-record-1.json");
     await verifyButton().click();
-    await expect
-      .element(page.getByText("Checking...", { exact: true }))
-      .toBeInTheDocument();
+    await expect.element(statusLine()).toHaveTextContent("Checking...");
     expect(verifySignals).toHaveLength(1);
     expect(verifySignals[0]?.aborted).toBe(false);
 
@@ -264,6 +288,40 @@ describe("the console verify page's field delimiter", () => {
   });
 });
 
+describe("the console verify page's line where the separator is refused", () => {
+  const MISSING = "To verify, enter the field separator your file uses.";
+
+  test("asks for it, and says so and what follows only outside the field", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+    await pickRecordInputAndResult();
+    await expect.element(statusLine()).toHaveTextContent("Ready to verify.");
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+
+    await page
+      .getByLabelText("How your file separates fields")
+      .selectOptions("Other");
+    await expect.element(statusLine()).toHaveTextContent(MISSING);
+    await expect.element(verifyButton()).toBeDisabled();
+    await expect.poll(() => listening.heard()).toEqual([MISSING]);
+
+    await userEvent.click(page.getByLabelText("Field separator character"));
+    await userEvent.keyboard("ab");
+    await expect.element(statusLine()).toHaveTextContent(MISSING);
+    await userEvent.keyboard("{Backspace}{Backspace}|");
+    await expect.element(statusLine()).toHaveTextContent("Ready to verify.");
+    await expect.element(verifyButton()).toBeEnabled();
+    await flushPendingUpdates();
+    expect(listening.heard()).toEqual([MISSING]);
+
+    await userEvent.tab();
+    await expect
+      .poll(() => listening.heard())
+      .toEqual([MISSING, "Ready to verify."]);
+  });
+});
+
 describe("the console verify page's announcements and focus", () => {
   test("returns focus to the slot's Choose button after a pick and after a Clear", async () => {
     stubJobApi();
@@ -279,21 +337,18 @@ describe("the console verify page's announcements and focus", () => {
     await expect.element(chooseButton(identitySlot)).toHaveFocus();
   });
 
-  test("states the status line in a polite status region", async () => {
+  test("states what to choose in a polite status region, as shown", async () => {
     stubJobApi();
     app.render(createElement(ConsoleVerifyScreen));
 
-    await expect
-      .element(
-        page.getByText(
-          "Choose the exchange record or signed receipt to verify.",
-          { exact: true },
-        ),
-      )
-      .toHaveAttribute("role", "status");
+    const line = "Choose the exchange record or signed receipt to verify.";
+    await expect.element(statusLine()).toHaveTextContent(line);
+    const region = page.getByTestId("inputs-announcement");
+    await expect.element(region).toHaveTextContent(line);
+    await expect.element(region).toHaveAttribute("role", "status");
   });
 
-  test("keeps a failed verdict's report outside the alert", async () => {
+  test("keeps a failed verdict's report outside the box that takes the focus", async () => {
     const report = "VERIFICATION FAILED\n  commitment: does not match";
     const { release } = stubJobApi({
       status: 200,
@@ -310,12 +365,9 @@ describe("the console verify page's announcements and focus", () => {
         page.getByTestId("verdict").getByText(/commitment: does not match/),
       )
       .toBeInTheDocument();
-    const alerts = [...document.querySelectorAll('[role="alert"]')];
-    expect(
-      alerts.some((alert) => alert.textContent.includes("Verification failed")),
-    ).toBe(true);
-    for (const alert of alerts)
-      expect(alert.textContent).not.toContain("does not match");
+    const verdict = page.getByRole("group", { name: "Verification failed" });
+    await expect.element(verdict).toHaveFocus();
+    expect(verdict.element().textContent).not.toContain("does not match");
   });
 
   test("names the slot whose file is no longer in the folder", async () => {
@@ -393,6 +445,16 @@ describe("the console verify page's input folder", () => {
         inputFile: { name: "cohort.csv" },
       },
     ]);
+  });
+
+  test("says that it is ready once the record is chosen", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+    await expect.element(verifyButton()).toBeInTheDocument();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await expect.poll(() => listening.heard().at(-1)).toBe("Ready to verify.");
   });
 
   test("keeps offering the input folder while a listing refresh is pending and after one fails", async () => {

@@ -37,7 +37,12 @@ export const webConfigNativeLoadInputs = () => ({
     WEB_CONFIG,
     "apps/web/package.json",
     "packages/*/package.json",
-    ...packageSourceInputs("packages/core"),
+    ...[
+      "packages/consent",
+      "packages/exchange",
+      "packages/relay",
+      "packages/webrtc",
+    ].flatMap(packageSourceInputs),
   ],
 });
 

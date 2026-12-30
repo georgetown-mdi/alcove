@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing/minimalExchange";
-import { ProcessState } from "@alcove/core/psi/participant";
+} from "@alcove/exchange/testing/minimalExchange";
+import { ProcessState } from "@alcove/psi/participant";
 
 import {
   JobAcceptanceChoicesRefusedError,
@@ -20,8 +20,10 @@ import {
   fetchSlotOccupancy,
   unknownFrameNotice,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import { initialRun, runWithStage, runWithStages } from "@exchange/exchangeRun";
 import { FD3_LINE_CAP } from "@jobs/cliDriver";
 import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { completionOutcome } from "@exchange/RunSurface";
 
@@ -36,7 +38,7 @@ import type {
   ServerJobZeroSetupDriverConfig,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ObjectUrls, RunOutputs } from "@psi/runOutputs";
-import type { ExchangeResult } from "@alcove/core/exchange";
+import type { ExchangeResult } from "@alcove/exchange/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -252,6 +254,87 @@ describe("createServerJobExchangeDriver event mapping", () => {
     expect(events.onStage.mock.calls.map((call) => call[0])).toEqual([
       "prepare",
       "exchange",
+    ]);
+  });
+
+  test("a waitingForPartner event enters the waiting stage at the time the console took it in", async () => {
+    const relayedAt = "2026-07-08T14:32:00.000Z";
+    const { client } = scriptedClient([
+      { v: 1, type: "waitingForPartner", relayedAt },
+      { v: 1, type: "stage", id: "confirming protocol", label: "Confirming" },
+      result(true),
+    ]);
+    const events = driverEvents(new AbortController().signal);
+
+    await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+    expect(vi.mocked(events.onStage).mock.calls).toEqual([
+      [WAITING_STAGE_ID, new Date(relayedAt)],
+      ["confirming protocol", undefined],
+    ]);
+  });
+
+  test.each([
+    [
+      "the run's page",
+      (client: JobApiClient) =>
+        createServerJobExchangeDriver(driverConfig(), client),
+    ],
+    [
+      "a page that attaches again",
+      (client: JobApiClient) => createServerJobReattachDriver("job-1", client),
+    ],
+  ])(
+    "a late or repeated waitingForPartner event changes nothing on %s",
+    async (_, driverOf) => {
+      const waiting = { v: 1, type: "waitingForPartner" } as const;
+      const runAfter = async (script: Array<RelayEvent>) => {
+        const { client } = scriptedClient([...script, result(true)]);
+        const signal = new AbortController().signal;
+        let run = initialRun();
+        const at = new Date(0);
+        await driverOf(client).run({
+          ...driverEvents(signal),
+          onStages: (list) => (run = runWithStages(run, list)),
+          onStage: (id) => (run = runWithStage(run, id, at)),
+        });
+        return run;
+      };
+      const [listed, first, second] = [
+        stages("confirming protocol", "stage 1 / 2", "stage 2 / 2"),
+        stage("confirming protocol"),
+        stage("stage 1 / 2"),
+      ];
+      const expected = await runAfter([waiting, listed, first, second]);
+      expect(expected.stageId).toBe("stage 1 / 2");
+      expect(
+        await runAfter([
+          waiting,
+          waiting,
+          listed,
+          first,
+          waiting,
+          second,
+          waiting,
+        ]),
+      ).toEqual(expected);
+      expect(await runAfter([listed, first, second, waiting])).toEqual(
+        await runAfter([listed, first, second]),
+      );
+    },
+  );
+
+  test("a CLI that sends no waitingForPartner event enters no waiting stage", async () => {
+    const { client } = scriptedClient([
+      { v: 1, type: "stage", id: "confirming protocol", label: "Confirming" },
+      result(true),
+    ]);
+    const events = driverEvents(new AbortController().signal);
+
+    await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+    expect(vi.mocked(events.onStage).mock.calls).toEqual([
+      ["confirming protocol", undefined],
     ]);
   });
 
@@ -592,10 +675,10 @@ describe("createServerJobExchangeDriver event mapping", () => {
   });
 
   test("a cluster summary whose shapes miss its own counts is dropped", async () => {
-    // Core composes the counts and the distribution from one pass over the same
-    // clusters, so a frame whose halves disagree -- a positive cluster count
-    // with no shapes, shapes short of the count, records the totals do not
-    // reach -- is malformed, and the panel states no grouping rather than a
+    // `@alcove/psi` composes the counts and the distribution from one pass over
+    // the same clusters, so a frame whose halves disagree -- a positive cluster
+    // count with no shapes, shapes short of the count, records the totals do
+    // not reach -- is malformed, and the panel states no grouping rather than a
     // total the shapes beside it contradict.
     for (const entityClusters of [
       { clusterCount: 3, localRows: 1, partnerRows: 1, shapes: [] },
@@ -858,6 +941,77 @@ describe("createServerJobExchangeDriver event mapping", () => {
     ]);
     expect(events.onResult).toHaveBeenCalledTimes(1);
     expect(events.onError).not.toHaveBeenCalled();
+  });
+
+  test("a stage and the result carry the time the console took them in, and an unreadable one is left out", async () => {
+    const { client } = scriptedClient([
+      stages("prepare", "exchange"),
+      { ...stage("prepare"), relayedAt: "2026-12-28T12:00:00.000Z" },
+      { ...stage("exchange"), relayedAt: "soon" },
+      { ...result(true), relayedAt: "2026-12-28T12:05:00.000Z" },
+    ]);
+    const events = driverEvents(new AbortController().signal);
+
+    await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+    expect(events.onStage.mock.calls).toEqual([
+      ["prepare", new Date("2026-12-28T12:00:00.000Z")],
+      ["exchange", undefined],
+    ]);
+    expect(events.onResult.mock.calls[0][1]).toEqual({
+      finishedAt: new Date("2026-12-28T12:05:00.000Z"),
+    });
+  });
+
+  describe("a notice whose words depend on how the run ends", () => {
+    const TAKEN: RelayEvent = {
+      v: 1,
+      type: "warning",
+      source: "payloadReceiveTaken",
+      message: "declared",
+      finishedMessage: "sent",
+    };
+
+    test.each<[string, Array<RelayEvent>, string]>([
+      ["a result", [result(true)], "sent"],
+      [
+        "a failure",
+        [{ v: 1, type: "error", category: "exchange", message: "stopped" }],
+        "declared",
+      ],
+      ["a stream cut before either", [], "declared"],
+    ])("is shown once, as information, on %s", async (_name, ending, shown) => {
+      const { client } = scriptedClient([TAKEN, ...ending]);
+      const onNotice = vi.fn();
+      const onWarning = vi.fn();
+
+      await createServerJobExchangeDriver(driverConfig(), client).run({
+        ...driverEvents(new AbortController().signal),
+        onNotice,
+        onWarning,
+      });
+
+      expect(onNotice.mock.calls).toEqual([[shown]]);
+      expect(onWarning).not.toHaveBeenCalled();
+    });
+
+    test("is handed over as it arrives, to a consumer that then stops reading", async () => {
+      const { client } = scriptedClient([TAKEN, result(true)]);
+      const stop = new AbortController();
+      const onNotice = vi.fn();
+      const onHeldNotice = vi.fn(() => stop.abort());
+      const events = driverEvents(stop.signal);
+
+      await createServerJobExchangeDriver(driverConfig(), client).run({
+        ...events,
+        onNotice,
+        onHeldNotice,
+      });
+
+      expect(onHeldNotice.mock.calls).toEqual([["declared"]]);
+      expect(onNotice).not.toHaveBeenCalled();
+      expect(events.onResult).not.toHaveBeenCalled();
+    });
   });
 
   test("a warning with a missing or empty message never reaches onWarning", async () => {
@@ -1160,7 +1314,7 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
     await driver.run(events);
 
     expect(events.onStages).toHaveBeenCalledTimes(1);
-    expect(events.onStage).toHaveBeenCalledWith("prepare");
+    expect(events.onStage).toHaveBeenCalledWith("prepare", undefined);
     const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
     expect(resultsUrlOf(outputs)).toBe("/api/jobs/job-1/result");
     expect(events.onError).not.toHaveBeenCalled();
@@ -2448,7 +2602,7 @@ describe("createServerJobZeroSetupDriver intent", () => {
     await createServerJobZeroSetupDriver(zeroSetupConfig(), client).run(events);
 
     expect(events.onStages).toHaveBeenCalledTimes(1);
-    expect(events.onStage).toHaveBeenCalledWith("prepare");
+    expect(events.onStage).toHaveBeenCalledWith("prepare", undefined);
     const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
     expect(resultsUrlOf(outputs)).toBe("/api/jobs/job-1/result");
     expect(events.onError).not.toHaveBeenCalled();
@@ -2707,6 +2861,39 @@ describe("fetchSftpConnection", () => {
     ).resolves.toEqual({
       connection: { host: "dr.example.gov", credentialWarnings: [] },
     });
+  });
+
+  test("keeps a well-formed username and fingerprint, and drops any other", async () => {
+    const fingerprint = `SHA256:${"A".repeat(43)}`;
+    const answered = (fields: Record<string, unknown>) =>
+      fetchSftpConnection(
+        jsonResponse({ configured: true, host: "h", ...fields }),
+      );
+    for (const hostKeyFingerprint of [
+      fingerprint,
+      [fingerprint, `SHA256:${"E".repeat(43)}`],
+    ])
+      await expect(
+        answered({ username: "linkage", hostKeyFingerprint }),
+      ).resolves.toEqual({
+        connection: {
+          host: "h",
+          username: "linkage",
+          hostKeyFingerprint,
+          credentialWarnings: [],
+        },
+      });
+    for (const fields of [
+      { username: "" },
+      { username: 7 },
+      { hostKeyFingerprint: "MD5:00" },
+      { hostKeyFingerprint: [] },
+      { hostKeyFingerprint: [fingerprint, 7] },
+      { password: "s3cret", passwordRef: "@/secrets/pw" },
+    ])
+      await expect(answered(fields)).resolves.toEqual({
+        connection: { host: "h", credentialWarnings: [] },
+      });
   });
 
   test("returns a whole split-directory pair", async () => {

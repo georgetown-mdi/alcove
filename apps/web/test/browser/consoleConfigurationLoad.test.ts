@@ -41,6 +41,7 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
+  REOPEN_READS_FIRST,
   RUN_GOING_OR_FINISHED_HOLD,
   SAVE_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
@@ -85,6 +86,7 @@ import {
   SHARED_SIGNING_KEY_UNANSWERED,
 } from "@console/sharedSigningKeyModel";
 import {
+  TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT,
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_APPLIED_UNOPENED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
@@ -95,6 +97,7 @@ import {
   TERMS_PREVIEW_RETRY_LABEL,
   TERMS_UPDATE_FILE_LABEL,
   TERMS_UPDATE_FILE_LISTING_TEXT,
+  TERMS_UPDATE_NOT_MADE_TEXT,
   termsApplyWithheldReason,
   termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
@@ -127,6 +130,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
+import { failureBox } from "./failureArea";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
@@ -256,8 +260,14 @@ function holdTermsUpdate(): () => Promise<void> {
 }
 
 /** The body `POST /api/jobs/config/terms-update` answers, a made update
- * unless a test sets another, and how many updates were asked for. */
-const termsUpdateAnswer: { body?: unknown; requests: number } = {
+ * unless a test sets another, and how many updates were asked for. Where the
+ * file changed after `changedAfterReads` reads of it, an update asked for
+ * before the next read answers that it did, as the console answers. */
+const termsUpdateAnswer: {
+  body?: unknown;
+  requests: number;
+  changedAfterReads?: number;
+} = {
   requests: 0,
 };
 
@@ -525,6 +535,9 @@ function stubConfigRoute(
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
+    /** The body `POST /api/jobs/inputs/coverage` answers, no field's coverage
+     * by default. */
+    coverage?: unknown;
     /** The keys `POST /api/jobs/signing/shared` names; none by default. */
     sharedKeys?: Array<SharedSigningKey>;
     /** The answers to a save that writes `connection.path` and to every read
@@ -557,7 +570,9 @@ function stubConfigRoute(
     /** The create, counted from 1, from which the console answers that the
      * job holds its slot. */
     busyFrom?: number;
-    /** The status the job answers, `running` by default. */
+    /** The status the job answers: by default `failed` for a run that ends on
+     * `runError`, else `running`. A discard polls a running job for up to 15
+     * seconds and then clears the stored run, a later test's by that time. */
     jobStatus?: "failed";
     /** When the run's exchange record was made; it left none by default. */
     recordCreatedAt?: string;
@@ -637,6 +652,8 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config/terms-update" && init?.method === "POST") {
         termsUpdateAnswer.requests += 1;
+        if (configReads.length === termsUpdateAnswer.changedAfterReads)
+          return json({ status: "configuration-changed" });
         return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
           json(
             termsUpdateAnswer.body ?? {
@@ -697,13 +714,16 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
-        if (readHold.gate !== undefined)
-          return readHold.gate.then(() => json(folder?.opened ?? answer.body));
-        if (failingRead.on)
-          return json(
+        const failing = () =>
+          json(
             failingRead.answer?.body ?? {},
             failingRead.answer?.status ?? 500,
           );
+        if (readHold.gate !== undefined)
+          return readHold.gate.then(() =>
+            failingRead.on ? failing() : json(folder?.opened ?? answer.body),
+          );
+        if (failingRead.on) return failing();
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
         if (trusted && mount.afterTrust !== undefined)
@@ -797,7 +817,8 @@ function stubConfigRoute(
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
         return json(mount.profile ?? CLIENTS_PROFILE);
-      if (url === "/api/jobs/inputs/coverage") return json({ rates: [] });
+      if (url === "/api/jobs/inputs/coverage")
+        return json(mount.coverage ?? { rates: [] });
       if (url === "/api/jobs/sftp")
         return json(mount.sftp ?? { configured: false });
       if (url === "/api/jobs/rendezvous")
@@ -846,7 +867,9 @@ function stubConfigRoute(
       }
       if (url === jobRoute)
         return json({
-          status: mount.jobStatus ?? "running",
+          status:
+            mount.jobStatus ??
+            (mount.runError === undefined ? "running" : "failed"),
           recordAvailable: mount.recordCreatedAt !== undefined,
           recordCreatedAt: mount.recordCreatedAt,
           ...mount.runConfiguration,
@@ -893,6 +916,7 @@ afterEach(() => {
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
+  termsUpdateAnswer.changedAfterReads = undefined;
   failingRead.on = false;
   failingRead.answer = undefined;
   laterSaveRefusal.body = undefined;
@@ -1466,6 +1490,91 @@ describe("the open configuration over the files it is derived across", () => {
       .toHaveValue("payload");
   });
 
+  /** The text of the step's region for what an edit changed, undefined where
+   * the step is not shown. */
+  const editNotice = () =>
+    document.querySelector(
+      'table ~ p[aria-live="polite"], div:has(> table) ~ p[aria-live="polite"]',
+    )?.textContent;
+  const problemsListed = () =>
+    Array.from(
+      document.querySelectorAll('section[aria-label="Problems"] button'),
+      (problem) => problem.textContent,
+    );
+
+  /** Open `document` over the clients file and go to its columns. */
+  async function openOnColumns(
+    document: Record<string, unknown>,
+    coverage?: unknown,
+  ): Promise<void> {
+    stubConfigRoute(
+      { status: 200, body: openedBody({ ...CONFIG_DOCUMENT, ...document }) },
+      { files: [CLIENTS_FILE], ...(coverage !== undefined && { coverage }) },
+    );
+    app.render(createElement(ConsoleInviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await expect.poll(editNotice).toBe("");
+    expect(problemsListed()).toEqual([]);
+  }
+
+  test("the first edit says the problem it raises beside a blank column, which has its own region, and undoing it says none", async () => {
+    await openOnColumns(
+      { metadata: SENDING_COLUMNS },
+      {
+        rates: [
+          { output: "dob", input: "dob", total: 2, produced: 0, rate: 0 },
+          {
+            output: "date_of_birth",
+            input: "dob",
+            total: 2,
+            produced: 0,
+            rate: 0,
+          },
+        ],
+      },
+    );
+    const receives = page.getByLabelText("Who receives the matched results");
+    await receives.selectOptions("inviter");
+    await expect.poll(problemsListed).toHaveLength(2);
+    const [problem, blank] = problemsListed();
+    expect(problem).toContain("you chose that only you receive");
+    expect(blank).toMatch(/^Column ".*" produces no date of birth in any row/);
+    await expect
+      .element(page.getByTestId("blank-columns-announcement"))
+      .toHaveTextContent(`Problem: ${blank}`);
+    await expect
+      .poll(editNotice)
+      .toBe(
+        `A problem above must be resolved before you can start the exchange. The problem: ${problem}`,
+      );
+
+    await receives.selectOptions("both");
+    await expect.poll(problemsListed).toEqual([]);
+    expect(editNotice()).toBe("");
+  });
+
+  test("an edit that puts the file's terms back says no problem, since the page lists none", async () => {
+    const terms = CONFIG_DOCUMENT.linkageTerms;
+    await openOnColumns({
+      linkageTerms: { ...terms, algorithm: "psi-c" },
+      metadata: SENDING_COLUMNS,
+    });
+    const method = (name: string) => page.getByRole("radio", { name });
+    await method("Reveal the matched identifiers (standard)").click();
+    await expect
+      .element(method("Reveal the matched identifiers (standard)"))
+      .toBeChecked();
+    expect(problemsListed()).toEqual([]);
+    await method("Reveal only the count (psi-c)").click();
+    await expect.element(method("Reveal only the count (psi-c)")).toBeChecked();
+    expect(problemsListed()).toEqual([]);
+    expect(editNotice()).toBe("");
+  });
+
   test("a webrtc configuration with no usable key file beside it is saved back and its run held", async () => {
     await reviewKeylessWebrtcRun();
     await changeTerms();
@@ -1674,6 +1783,8 @@ describe("the open configuration over the files it is derived across", () => {
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
       afterApply?: unknown;
+      otherSettings?: Array<OtherSetting>;
+      configShow?: unknown;
     } = {},
     signing?: Parameters<typeof inPlaceBody>[0],
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -1860,6 +1971,11 @@ describe("the open configuration over the files it is derived across", () => {
 
   test("a webrtc configuration stating no relay is saved and then run in place", async () => {
     await reviewInPlaceRun();
+    const sidePanel = page.getByRole("complementary", {
+      name: "This exchange",
+    });
+    await expect.element(sidePanel).toMatchTextContent("How it runs");
+    await expect.element(sidePanel).not.toMatchTextContent("Expires");
     await expect
       .element(page.getByRole("radio", { name: /Over WebRTC, run here/ }))
       .toBeChecked();
@@ -2423,10 +2539,12 @@ describe("the open configuration over the files it is derived across", () => {
    * connection, then go Back to the review step and give a terms update. */
   async function updateTermsBehindStoppedRun(
     recordCreatedAt?: string,
+    file: { otherSettings?: Array<OtherSetting>; configShow?: unknown } = {},
   ): Promise<void> {
     expectConsole("error", "RelayedTerminalError: the connection dropped");
     await reviewInPlaceRun({
       ...DROPPED_RUN,
+      ...file,
       ...(recordCreatedAt !== undefined ? { recordCreatedAt } : {}),
     });
     await startOpened().click();
@@ -2590,13 +2708,14 @@ describe("the open configuration over the files it is derived across", () => {
     await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
     await loseTermsApply();
     const reads = configReads.length;
-    await expect
-      .element(reopenButton())
-      .toHaveAttribute("aria-haspopup", "dialog");
+    await expect.element(reopenButton()).toHaveAttribute("data-asks-first");
     await reopenButton().click();
     const dialog = page.getByRole("dialog");
     await expect
       .element(dialog.getByText(RECORD_NOT_OFFERED_CONFIRM.body))
+      .toBeInTheDocument();
+    await expect
+      .element(dialog.getByText(REOPEN_READS_FIRST))
       .toBeInTheDocument();
     expect(discardedJobs).toEqual([]);
     expect(configReads).toHaveLength(reads);
@@ -2605,6 +2724,322 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
     await expect.element(unconfirmedApply()).not.toBeInTheDocument();
     expect(discardedJobs).toEqual(["job-8"]);
+    expect(configReads).toHaveLength(reads + 1);
+  });
+
+  test("a run kept at the confirm leaves the changed file unread, so no terms update is made from it", async () => {
+    await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    const reads = configReads.length;
+    termsUpdateAnswer.changedAfterReads = reads;
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await reopenButton().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(discardedJobs).toEqual([]);
+
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await expect
+      .element(
+        page.getByText(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]),
+      )
+      .toBeInTheDocument();
+    expect(configReads).toHaveLength(reads);
+  });
+
+  const NOT_SAVED_OVER_UNCERTAIN_STEPS =
+    "These steps may not show what alcove.yaml holds, so nothing was saved. " +
+    'Choose "Go back to editing" to read it again. Changes on the steps that ' +
+    "are not saved are lost.";
+  const NOT_MADE_OVER_UNCERTAIN_STEPS =
+    "These steps may not show what alcove.yaml holds, so no update was made. " +
+    'Choose "Go back to editing" to read it again.';
+
+  /** Enter a note in the webrtc configuration's other setting, which offers
+   * its save. */
+  async function enterNote(note: string): Promise<void> {
+    for (const name of [
+      /^Other settings in alcove\.yaml/,
+      /^Everything else/,
+    ]) {
+      const toggle = disclosureToggle(name);
+      await expect.element(toggle).toBeInTheDocument();
+      if (toggle.element().getAttribute("aria-expanded") !== "true")
+        await openDisclosure(name);
+    }
+    await page.getByLabelText("about", { exact: true }).fill(note);
+  }
+
+  /** A webrtc file listing one other setting, a note (`enterNote`). */
+  const NOTE_SETTING = {
+    otherSettings: [
+      {
+        name: "about",
+        channels: ["webrtc" as const],
+        forms: [{ kind: "text" as const }],
+        help: "A note.",
+      },
+    ],
+    configShow: {
+      present: true,
+      settings: [
+        { key: "connection.channel", source: "file", value: "webrtc" },
+      ],
+    },
+  };
+
+  test("while a stopped run's file is being read, its actions are held and no second read starts", async () => {
+    await updateTermsBehindStoppedRun(undefined, NOTE_SETTING);
+    const apply = page.getByRole("button", {
+      name: APPLY_TERMS_LABEL,
+      exact: true,
+    });
+    const make = page.getByRole("button", {
+      name: MAKE_TERMS_UPDATE_LABEL,
+      exact: true,
+    });
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await apply.click();
+    await make.click();
+    await expect.poll(() => reopenButton().elements().length).toBe(2);
+    await enterNote("a note");
+    const save = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+    const saves = savedBodies.length;
+    const reads = configReads.length;
+    const release = holdAnswers(readHold);
+    await reopenButton().first().click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+
+    await expect.element(save).toBeDisabled();
+    await expect.element(make).toBeDisabled();
+    await expect.element(apply).toBeDisabled();
+    await expect
+      .element(apply)
+      .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+    await expect.element(startOpened()).toBeDisabled();
+    for (const button of reopenButton().elements()) {
+      await expect
+        .element(button)
+        .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+      (button as HTMLButtonElement).click();
+    }
+    await flushPendingUpdates();
+    expect(configReads).toHaveLength(reads + 1);
+    expect(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS).query()).toBeNull();
+    expect(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS).query()).toBeNull();
+
+    release();
+    await expect.poll(() => discardedJobs).toEqual(["job-8"]);
+    await expect.element(make).toBeEnabled();
+    expect(configReads).toHaveLength(reads + 1);
+    await enterNote("another note");
+    await save.click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+  });
+
+  /** Expect the line on terms applied that the steps do not show to name the
+   * button that opens the file again, which stands on the page with it. */
+  async function expectAppliedNotShown(): Promise<void> {
+    const line = page.getByText(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT);
+    await expect.element(line).toBeVisible();
+    await expect
+      .element(line)
+      .toMatchTextContent(`choose "${REOPEN_CONFIGURATION_LABEL}"`);
+    await expect.element(reopenButton()).toBeVisible();
+    await expect.element(reopenButton()).toBeEnabled();
+  }
+
+  test("an apply behind a stopped run whose read of the file is refused says the steps do not show the terms", async () => {
+    await updateTermsBehindStoppedRun();
+    const reads = configReads.length;
+    failingRead.on = true;
+    failingRead.answer = {
+      status: 400,
+      body: { error: "Set metadata[0].type to ssn." },
+    };
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await expectAppliedNotShown();
+    expect(page.getByText(TERMS_APPLY_APPLIED_TEXT).query()).toBeNull();
+    expect(discardedJobs).toEqual([]);
+  });
+
+  test("a read the stopped run drops after a lost read leaves a terms update held", async () => {
+    await updateTermsBehindStoppedRun();
+    const apply = page.getByRole("button", {
+      name: APPLY_TERMS_LABEL,
+      exact: true,
+    });
+    const make = page.getByRole("button", {
+      name: MAKE_TERMS_UPDATE_LABEL,
+      exact: true,
+    });
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await apply.click();
+    failingRead.on = true;
+    await reopenButton().click();
+    await expect
+      .element(page.getByText(/it could not read your working folder/))
+      .toBeVisible();
+    failingRead.on = false;
+
+    const reads = configReads.length;
+    await apply.click();
+    await expectAppliedNotShown();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await flushPendingUpdates();
+    await make.click();
+    await flushPendingUpdates();
+    expect(termsUpdateAnswer.requests).toBe(0);
+    const notMade = page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS);
+    await expect.element(notMade).toBeVisible();
+
+    await reopenButton().first().click();
+    await expect.element(notMade).not.toBeInTheDocument();
+    await make.click();
+    await vi.waitFor(() => expect(termsUpdateAnswer.requests).toBe(1));
+  });
+
+  test.each([
+    ["answers", false],
+    ["gets no answer", true],
+  ])(
+    "after an apply behind a stopped run whose read of the file %s, neither a save nor a terms update is sent until the steps are filled",
+    async (_, readLost) => {
+      await updateTermsBehindStoppedRun(undefined, NOTE_SETTING);
+      const reads = configReads.length;
+      failingRead.on = readLost;
+      await page
+        .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+        .click();
+      await expectAppliedNotShown();
+      await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+      await flushPendingUpdates();
+      failingRead.on = false;
+      await enterNote("a note");
+      const saves = savedBodies.length;
+      const save = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+      await save.click();
+      await flushPendingUpdates();
+      expect(savedBodies).toHaveLength(saves);
+      const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS);
+      await expect.element(notSaved).toBeVisible();
+      await page
+        .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+        .click();
+      await flushPendingUpdates();
+      expect(termsUpdateAnswer.requests).toBe(0);
+      await expect
+        .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
+        .toBeVisible();
+
+      await reopenButton().first().click();
+      await expect.element(notSaved).not.toBeInTheDocument();
+      expect(discardedJobs).toEqual(["job-8"]);
+      await enterNote("another note");
+      await save.click();
+      await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    },
+  );
+
+  test("after an apply with no stopped run behind it, a save is sent", async () => {
+    await reviewInPlaceRun(NOTE_SETTING);
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await flushPendingUpdates();
+    await enterNote("a note");
+    const saves = savedBodies.length;
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    expect(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS).query()).toBeNull();
+  });
+
+  test("a read for a stopped run whose answer is lost holds a terms update and a save until the file is opened", async () => {
+    await updateTermsBehindStoppedRun();
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    failingRead.on = true;
+    await reopenButton().click();
+    await expect
+      .element(page.getByText(/it could not read your working folder/))
+      .toBeVisible();
+    failingRead.on = false;
+
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await expect
+      .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
+      .toBeInTheDocument();
+    expect(termsUpdateAnswer.requests).toBe(0);
+    const saves = savedBodies.length;
+    await startOpened().click();
+    const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS);
+    await expect.element(notSaved).toBeVisible();
+    expect(savedBodies).toHaveLength(saves);
+    expect(createdBodies).toHaveLength(1);
+    expect(discardedJobs).toEqual([]);
+
+    await reopenButton().first().click();
+    await expect.element(notSaved).not.toBeInTheDocument();
+    expect(discardedJobs).toEqual(["job-8"]);
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await vi.waitFor(() => expect(termsUpdateAnswer.requests).toBe(1));
+  });
+
+  test("a file that does not open after the confirm deletes nothing, and the button keeps the focus", async () => {
+    await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
+    await loseTermsApply();
+    failingRead.on = true;
+    failingRead.answer = { status: 200, body: { present: false } };
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await flushPendingUpdates();
+    release();
+    await expect
+      .element(
+        page.getByText('Put it back, then choose "Go back to editing" again.'),
+      )
+      .toBeVisible();
+    await expect.element(reopenButton()).toHaveFocus();
+    expect(discardedJobs).toEqual([]);
+  });
+
+  test("a page left while a stopped run's file is read keeps the run", async () => {
+    await updateTermsBehindStoppedRun();
+    await loseTermsApply();
+    const reads = configReads.length;
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    app.unmount();
+    release();
+    await flushPendingUpdates();
+    expect(discardedJobs).toEqual([]);
   });
 
   const BUSY_CREATE =
@@ -2635,7 +3070,7 @@ describe("the open configuration over the files it is derived across", () => {
     await startOpened().click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     if (logged.length > 0)
-      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+      await expect.element(failureBox()).toBeInTheDocument();
     window.history.back();
     await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
     await loseTermsApply();
@@ -2676,13 +3111,15 @@ describe("the open configuration over the files it is derived across", () => {
         ...run,
       });
       await startOpened().click();
-      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+      await expect.element(failureBox()).toBeInTheDocument();
       window.history.back();
       await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
       await loseTermsApply();
       const reads = configReads.length;
       const drops = credentialDrops.requests;
-      await expect.element(reopenButton()).not.toHaveAttribute("aria-haspopup");
+      await expect
+        .element(reopenButton())
+        .not.toHaveAttribute("data-asks-first");
       await reopenButton().click();
       await expect.element(unconfirmedApply()).not.toBeInTheDocument();
       expect(configReads).toHaveLength(reads + 1);
@@ -2704,14 +3141,20 @@ describe("the open configuration over the files it is derived across", () => {
   );
 
   test.each([
-    ["fails", undefined, "The console could not read your working folder."],
+    [
+      "fails",
+      undefined,
+      "The console could not open alcove.yaml again, because it could not " +
+        "read your working folder.",
+    ],
     [
       "finds no file",
       { status: 200, body: { present: false } },
-      "or close the configuration on the file step.",
+      "The console could not open alcove.yaml again. There is no alcove.yaml " +
+        "in your working folder.",
     ],
   ])(
-    "a read that %s once the stopped run is left keeps the start held, and can be asked for again",
+    "a read that %s before the stopped run is left keeps that run and the held start, and can be asked for again",
     async (_, answer, reason) => {
       await updateTermsBehindStoppedRun();
       await loseTermsApply();
@@ -2719,7 +3162,7 @@ describe("the open configuration over the files it is derived across", () => {
       if (answer !== undefined) failingRead.answer = answer;
       await reopenButton().click();
       await expect.element(page.getByText(reason)).toBeInTheDocument();
-      expect(discardedJobs).toEqual(["job-8"]);
+      expect(discardedJobs).toEqual([]);
       await expect.element(unconfirmedApply()).toBeInTheDocument();
       await expect.element(startOpened()).toBeDisabled();
       expect(createdBodies).toHaveLength(1);
@@ -3743,9 +4186,11 @@ describe("the open configuration over the files it is derived across", () => {
     hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
     credentialMethod: "password",
   };
+  /** The fingerprint entered for a server that takes its place. */
+  const NEW_SERVER_FINGERPRINT = `SHA256:${"E".repeat(43)}`;
 
   /** Review an opened sftp configuration naming {@link PINNED_SERVER} and
-   * enter `host` for its server, not yet saved. */
+   * enter `host` and its fingerprint for its server, not yet saved. */
   async function editOpenedHost(
     host: string,
     answered: Record<string, unknown> = {},
@@ -3772,6 +4217,12 @@ describe("the open configuration over the files it is derived across", () => {
     );
     await page.getByRole("button", { name: "Edit connection" }).click();
     await page.getByLabelText("SFTP server address").fill(host);
+    await expect
+      .element(page.getByLabelText("Server fingerprint"))
+      .toHaveValue("");
+    await page
+      .getByLabelText("Server fingerprint")
+      .fill(NEW_SERVER_FINGERPRINT);
     await page.getByRole("button", { name: "Use this connection" }).click();
     await expect
       .element(page.getByText(OPENED_SFTP_SERVER_EDITED_NOTE))
@@ -3802,6 +4253,9 @@ describe("the open configuration over the files it is derived across", () => {
   const editServer = async (): Promise<void> => {
     await page.getByRole("button", { name: "Edit connection" }).click();
     await page.getByLabelText("SFTP server address").fill("other.example.org");
+    await page
+      .getByLabelText("Server fingerprint")
+      .fill(NEW_SERVER_FINGERPRINT);
     await page.getByRole("button", { name: "Use this connection" }).click();
   };
   const signalingHost = (host: string) =>
@@ -4191,7 +4645,12 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
     await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
     expect(savedBodies).toEqual([
-      { server: { host: "sftp2.partner.example" } },
+      {
+        server: {
+          host: "sftp2.partner.example",
+          hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+        },
+      },
     ]);
     await expect
       .element(page.getByText(/Connects to sftp2\.partner\.example as county/))
@@ -4209,7 +4668,12 @@ describe("the open configuration over the files it is derived across", () => {
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     expect(writes).toEqual(["save", "create"]);
     expect(savedBodies).toEqual([
-      { server: { host: "sftp2.partner.example" } },
+      {
+        server: {
+          host: "sftp2.partner.example",
+          hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+        },
+      },
     ]);
   });
 
@@ -4900,10 +5364,10 @@ describe("the open configuration over the files it is derived across", () => {
       name: "does not answer",
       message:
         "The console could not open alcove.yaml again, because it could not " +
-        "read your working folder. Try opening alcove.yaml again.",
+        'read your working folder. Choose "Go back to editing" to try again.',
       reason:
-        "The console could not read your working folder. Try opening " +
-        "alcove.yaml again.",
+        'The console could not read your working folder. Choose "Go back ' +
+        'to editing" to try again.',
     },
     {
       name: "is refused",
@@ -4918,10 +5382,11 @@ describe("the open configuration over the files it is derived across", () => {
       answer: { status: 200, body: { present: false } },
       message:
         "The console could not open alcove.yaml again. There is no " +
-        "alcove.yaml in your working folder. Put it back, then open it again.",
+        "alcove.yaml in your working folder. Put it back, then choose " +
+        '"Go back to editing" again.',
       reason:
         "There is no alcove.yaml in your working folder. Put it back, then " +
-        "open it again.",
+        'choose "Go back to editing" again.',
     },
   ])(
     "a start whose read after its save $name says the save was made, starts nothing, says why a reopening fails, and runs once the file is opened again",
@@ -5033,7 +5498,12 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(reopenRefusal, { exact: false }))
       .toBeVisible();
     expect(savedBodies).toEqual([
-      { server: { host: "new-server.example.org" } },
+      {
+        server: {
+          host: "new-server.example.org",
+          hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+        },
+      },
     ]);
     await expect
       .element(page.getByRole("button", { name: "Undo connection changes" }))
@@ -5103,7 +5573,7 @@ describe("the open configuration over the files it is derived across", () => {
     name: string;
     label: RegExp;
     value: string;
-    server: Record<string, string>;
+    server: { host?: string; path?: string; hostKeyFingerprint?: string };
     taken: boolean;
     reopenRefusal?: string;
   }>([
@@ -5111,14 +5581,20 @@ describe("the open configuration over the files it is derived across", () => {
       name: "ignored once a new host is saved",
       label: /^SFTP server address/,
       value: "sftp2.partner.example",
-      server: { host: "sftp2.partner.example" },
+      server: {
+        host: "sftp2.partner.example",
+        hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+      },
       taken: false,
     },
     {
       name: "ignored once a new host is saved and not reopened",
       label: /^SFTP server address/,
       value: "sftp2.partner.example",
-      server: { host: "sftp2.partner.example" },
+      server: {
+        host: "sftp2.partner.example",
+        hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+      },
       taken: false,
       reopenRefusal: "alcove.yaml could not be read",
     },
@@ -5169,6 +5645,10 @@ describe("the open configuration over the files it is derived across", () => {
       await vi.waitFor(() => expect(credentialSupplyHold.requests).toBe(1));
       await page.getByRole("button", { name: "Edit connection" }).click();
       await page.getByLabelText(label).fill(value);
+      if (server.hostKeyFingerprint !== undefined)
+        await page
+          .getByLabelText("Server fingerprint")
+          .fill(server.hostKeyFingerprint);
       await page.getByRole("button", { name: "Use this connection" }).click();
       await page
         .getByRole("button", { name: "Save changes to alcove.yaml" })
@@ -5255,6 +5735,9 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(credentialSupplyHold.refusal))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL }))
+      .toHaveFocus();
     expect(credentialSupplyHold.servers).toEqual([
       {
         host: PINNED_SERVER.host,
@@ -5530,7 +6013,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: /Matching keys/ }))
-      .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+      .toHaveTextContent(`Matching keys ${FILE_KEYS.length} keys`);
     expect(app.container.textContent).toContain(`1. ${FILE_KEYS[0].name}`);
     expect(app.container.textContent).not.toContain("No keys");
   });
@@ -5625,7 +6108,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await continueToReview();
       await expect
         .element(page.getByRole("button", { name: /Matching keys/ }))
-        .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+        .toHaveTextContent(`Matching keys ${FILE_KEYS.length} keys`);
       await start().click();
       answer.status = status;
       answer.body = body;
@@ -5641,7 +6124,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         .not.toBeNull();
       await expect
         .element(page.getByRole("button", { name: /Matching keys/ }))
-        .toHaveTextContent("Matching keys0 keys");
+        .toHaveTextContent("Matching keys 0 keys");
       expect(app.container.textContent).not.toContain(FILE_KEYS[0].name);
       expect(mintHarness.mints).toBe(0);
     },

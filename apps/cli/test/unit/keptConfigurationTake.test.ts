@@ -5,9 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { fileKeyStore } from "../../src/keyStore";
 import {

@@ -1,4 +1,6 @@
-import { expect, onTestFinished, test, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
   PROXY_VARIABLES,
@@ -14,17 +16,31 @@ import {
   markFailureCause,
   FAILURE_CAUSE_KINDS,
 } from "@alcove/failure-causes/failureCause";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
+import {
+  shellWord,
+  shownWholePath,
+  wholeCommandArgument,
+} from "@alcove/party-files/commandLine";
+import { messageFromReceivedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  sanitizeErrorForDisplay,
+  sanitizeSpansKeepingLineBreaks,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {
+  markConfigLeftWithoutKey,
   markRemedyContext,
   markKeyFileSavedConfigNotWritten,
+  markSigningKey,
+  markTermsApplyCommand,
   remedyForCause,
 } from "../../src/failureRemedy";
+import { driveRoots } from "../../src/missingDrive";
 import { renderFailureForOperator } from "../../src/util/exit";
 
 function causeError(cause: FailureCause): Error {
@@ -82,6 +98,177 @@ test("a failure with no next step has no nextStep field", () => {
   expect(event.nextStep).toBeUndefined();
   expect(event.recoveryHint).toBeUndefined();
   expect("nextStep" in event).toBe(false);
+});
+
+describe("the parts of the next step this party chose", () => {
+  const CONFIG = "C:\\work\\alcove.yaml";
+  const KEY = "C:\\work\\alcove.key";
+  const COMMAND = `alcove terms apply --config-file='${CONFIG}'`;
+
+  /** The marked parts of `err`'s next step, having checked that all its parts
+   * join to the step and the message ends with it. */
+  function ownParts(err: Error): string[] {
+    const { message, nextStep, nextStepSpans } = buildErrorEvent(err, "run");
+    expect(message).toBe(`${sanitizeErrorForDisplay(err)}\n${nextStep}`);
+    expect(nextStepSpans?.map((span) => span.text).join("")).toBe(nextStep);
+    return (nextStepSpans ?? [])
+      .filter((span) => span.operatorSupplied)
+      .map((span) => span.text);
+  }
+
+  test.each<[string, () => Error, string[]]>([
+    [
+      "each command line a message lists",
+      () => withCommandsToCopy(new Error("refused"), [COMMAND, "alcove x"]),
+      [`  ${COMMAND}`, "  alcove x"],
+    ],
+    [
+      "a key file this account cannot read",
+      () =>
+        causeError({
+          kind: "key-file-unusable",
+          path: KEY,
+          problem: "unreadable",
+          accessRefused: true,
+        }),
+      [KEY],
+    ],
+    [
+      "the folder of a key file to mount",
+      () =>
+        causeError({
+          kind: "key-file-unusable",
+          path: "/srv/a\\b/alcove.key",
+          problem: "unreadable",
+        }),
+      ["/srv/a\\b"],
+    ],
+    [
+      "the results folder",
+      () => causeError({ kind: "result-file-not-written", path: "C:\\out" }),
+      ["C:\\out"],
+    ],
+    [
+      "the command that applies the partner's terms",
+      () =>
+        markTermsApplyCommand(
+          causeError({ kind: "terms-change-not-taken", reason: "unattended" }),
+          COMMAND,
+        ),
+      [COMMAND],
+    ],
+    [
+      "the flag naming this party's signing key",
+      () =>
+        markSigningKey(
+          causeError({
+            kind: "partner-refused-certificate",
+            certificate: "divergent",
+          }),
+          ` --identity-file='${KEY}'`,
+        ),
+      [` --identity-file='${KEY}'`],
+    ],
+    [
+      "a configuration left without its key",
+      () => markConfigLeftWithoutKey(new Error("EIO"), CONFIG),
+      [CONFIG],
+    ],
+    [
+      "the two files of a setup that stopped",
+      () => {
+        const err = new Error("stopped");
+        markKeyFileSavedConfigNotWritten(err, {
+          state: "configuration-not-written",
+          writeFailed: true,
+          configPath: CONFIG,
+          keyPath: KEY,
+        });
+        return err;
+      },
+      [KEY, CONFIG, KEY],
+    ],
+  ])("mark %s", (_case, make, own) => {
+    expect(ownParts(make())).toEqual(own);
+  });
+
+  test("mark the example path of a step for a drive this session lacks", () => {
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    vi.spyOn(driveRoots, "exists").mockReturnValue(false);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    expect(
+      ownParts(
+        causeError({
+          kind: "key-file-unusable",
+          path: "V:\\alcove.key",
+          problem: "missing",
+        }),
+      ),
+    ).toEqual(["\\\\server\\share\\folder\\file"]);
+  });
+
+  test.each<[string, FailureCause]>([
+    [
+      "a column",
+      {
+        kind: "matching-column-blank",
+        columns: [{ name: "a\\b", type: "first_name" }],
+      },
+    ],
+    [
+      "a host",
+      {
+        kind: "relay-registrar-unreachable",
+        failure: "name-not-resolved",
+        code: "ENOTFOUND",
+        host: "C:\\host",
+        port: 443,
+      },
+    ],
+    [
+      "no path",
+      { kind: "partner-never-arrived", channel: "filedrop", waitedMs: 1 },
+    ],
+  ])("are absent from a step that names %s", (_case, cause) => {
+    const event = buildErrorEvent(causeError(cause), "run");
+    expect(event.nextStep).toBe(remedyForCause(cause));
+    expect(event).not.toHaveProperty("nextStepSpans");
+  });
+
+  test.each(["linux", "win32"] as const)(
+    "keep a command that names a backslash path whole through the console's two escapes: %s",
+    (platform) => {
+      const argument = shellWord(
+        shownWholePath("C:\\it's\\alcove.yaml"),
+        platform,
+      );
+      const command = `alcove exchange --config-file=${argument}`;
+      const { nextStep, nextStepSpans } = buildErrorEvent(
+        withCommandsToCopy(new Error("refused"), [command]),
+        "run",
+      );
+      let shown = messageFromReceivedSpans(nextStep!, nextStepSpans)!;
+      for (const _pass of ["relay", "page"]) {
+        const { text, spans } = sanitizeSpansKeepingLineBreaks(shown, 4096);
+        shown = messageFromReceivedSpans(text, spans)!;
+      }
+      expect(shown.text).toBe(`  ${command}`);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "name the typed file where a shell reads the shown command",
+    () => {
+      const typed = "C:\\it's\\alcove.yaml";
+      expect(
+        execFileSync("sh", ["-c", `printf %s ${wholeCommandArgument(typed)}`], {
+          encoding: "utf8",
+        }),
+      ).toBe(typed);
+    },
+  );
 });
 
 /** A dial of `http://peers.invalid` that failed at a proxy whose address holds
@@ -473,6 +660,11 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       code: "ECONNREFUSED",
     },
     { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
     { kind: "sftp-folder-missing", path: "/exchange/county" },
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
     { kind: "sftp-connect-timed-out", phase: "sftp-start", timedOutMs: 30_000 },

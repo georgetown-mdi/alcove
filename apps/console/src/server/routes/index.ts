@@ -183,7 +183,7 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     refusalAnswer(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
   ),
   // An inviter's run finds an alcove.yaml or .alcove.key that is not its
-  // invitation's mint, or a retry finds its alcove.yaml changed: the token
+  // invitation's mint, or a retry finds its files changed: the token
   // says whether they are the pair an earlier exchange on this console left.
   // An inviter's run finding neither file of its invitation's mint is refused
   // by its own token. A folder that refused the write is a server-side 500,
@@ -213,9 +213,9 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(InvitationNotHeldError, () =>
     refusalAnswer(INVITATION_NOT_HELD_REFUSAL),
   ),
-  // Core refused a mint's composed configuration, a run's allowed-relays edit,
-  // an acceptance's authored connection or the alcove.yaml it wrote; the body
-  // states why.
+  // The library refused a mint's composed configuration, a run's allowed-relays
+  // edit, an acceptance's authored connection or the alcove.yaml it wrote; the
+  // body states why.
   answering(JobIntentUncomposableError, (error) =>
     answerJson({ error: error.detail }, 400),
   ),
@@ -296,10 +296,10 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * Which error answers which token, and the one on a 500 rather than a 400:
  * docs/spec/SERVER_JOB_API.md, Endpoints, `POST /api/jobs`.
  *
- * A schema-valid intent whose allowed relays core refuses for the working
- * folder's `alcove.yaml`, or an sftp acceptance whose authored remote
+ * A schema-valid intent whose allowed relays the library refuses for the
+ * working folder's `alcove.yaml`, or an sftp acceptance whose authored remote
  * directory, host or port cannot be given to `alcove accept`, is a 400
- * `{ "error" }` stating why, as is an acceptance where core refuses the
+ * `{ "error" }` stating why, as is an acceptance where the library refuses the
  * `alcove.yaml` that `alcove accept` wrote, which stays in the working folder
  * with its key file. Refused acceptance choices answer the
  * `acceptance-choices-refused` token instead.

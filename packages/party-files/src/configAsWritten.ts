@@ -1,6 +1,6 @@
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { classifyFailure } from "@alcove/core/failureClass";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { classifyFailure } from "@alcove/connection/failureClass";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { describeYamlSyntaxPosition } from "@alcove/document-schema/sensitiveFile";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
@@ -17,6 +17,8 @@ import {
   type ConfigDocumentFailure,
 } from "./configDocument.ts";
 import { errnoClause } from "./configInPlaceEdit.ts";
+import { withOwnPathMarked } from "./ownPathError.ts";
+import { pathForSystem } from "./realPath.ts";
 
 /** What {@link readConfigAsWritten} returns. */
 export interface ConfigAsWritten {
@@ -87,7 +89,7 @@ export function invalidExchangeSpecError(
  * The refusal for a configuration `readConfigDocument` could not read or
  * parse: an {@link OperatorConfigError} (exit 64), since the file is the
  * operator's own and nothing has touched a transport. A missing file names the
- * command that writes one and keeps `code: "ENOENT"`.
+ * commands that write one and keeps `code: "ENOENT"`.
  */
 export function configReadRefusal(
   configFile: string,
@@ -96,8 +98,8 @@ export function configReadRefusal(
   switch (failure.reason) {
     case "missing": {
       const message = messageWithOperatorText`config file ${operatorSuppliedText(
-        configFile,
-      )} does not exist; to create one, run 'alcove invite --identity IDENTITY URL INPUT_FILE' first`;
+        pathForSystem(configFile),
+      )} does not exist. If your partner sent you an invitation, run 'alcove accept'; to invite your partner, run 'alcove invite'. If the file is elsewhere, name it with --config-file.`;
       return Object.assign(
         keepOperatorSuppliedText(
           new OperatorConfigError(message.text),
@@ -142,7 +144,7 @@ export function configLoadFailure(err: unknown, configFile: string): unknown {
     configFile,
   )} could not be loaded`;
   return keepOperatorSuppliedText(
-    new UsageError(message.text, { cause: err }),
+    new UsageError(message.text, { cause: withOwnPathMarked(err) }),
     message,
   );
 }

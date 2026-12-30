@@ -384,7 +384,7 @@ describe("alcove check, the key file", () => {
     writeConfig();
     const expires = new Date(Date.now() - DAY_MS).toISOString();
     saveKeyFile(keyFile, { sharedSecret: SECRET, expires });
-    expect(() => loadConfig({ configFile, keyFile })).toThrow(/expired at/);
+    expect(() => loadConfig({ configFile, keyFile })).toThrow(/ expired /);
     expect(await problems()).toEqual([
       {
         setting: "key_store",

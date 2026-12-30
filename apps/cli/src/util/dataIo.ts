@@ -22,10 +22,12 @@ import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForD
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { missingDrive, noDriveSentences } from "../missingDrive";
+import { sentenceWithOwnValue } from "../ownValueSentence";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 /**
@@ -99,8 +101,10 @@ function inputStatError(rawInput: string, err: unknown): Error {
       drive !== undefined
         ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. ${noDriveSentences(drive, "file")}`
         : isSymbolicLink(rawInput)
-          ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist`
-          : messageWithOperatorText`${operatorSuppliedText(input)} does not exist`;
+          ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist. Restore that file, or name another file.`
+          : input.includes("://")
+            ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. Name a file on this computer.`
+            : missingInputMessage(input);
     return keepOperatorSuppliedText(
       new InputNotFoundError(message.text),
       message,
@@ -108,9 +112,31 @@ function inputStatError(rawInput: string, err: unknown): Error {
   }
   const message = messageWithOperatorText`${operatorSuppliedText(input)} cannot be read (${code ?? "unknown error"})`;
   return withExitCode(
-    keepOperatorSuppliedText(new Error(message.text, { cause: err }), message),
+    keepOperatorSuppliedText(
+      new Error(message.text, { cause: withOwnPathMarked(err) }),
+      message,
+    ),
     UNAVAILABLE_EXIT_CODE,
   );
+}
+
+function missingInputMessage(
+  input: string,
+): ReturnType<typeof messageWithOperatorText> {
+  const full = pathForSystem(input);
+  const folder = operatorSuppliedText(path.dirname(full));
+  const name = operatorSuppliedText(path.basename(full));
+  return isFolder(path.dirname(full))
+    ? messageWithOperatorText`The folder "${folder}" has no file named ${name}. Put your input there as ${name}, or name another file.`
+    : messageWithOperatorText`There is no folder "${folder}". Create or mount it and put your input there as ${name}, or name another file.`;
+}
+
+function isFolder(folder: string): boolean {
+  try {
+    return fs.statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 function withoutUrlCredentials(input: string): string {
@@ -342,7 +368,7 @@ async function writeResultToStdout(
  * most sensitive artifact the tool produces -- is created owner-only (see
  * {@link createOwnerOnlyWriteStream}).
  *
- * `headers` and `rows` arrive as RFC 4180 FIELDS, not as raw values: core's
+ * `headers` and `rows` arrive as RFC 4180 FIELDS, not as raw values: @alcove/exchange's
  * `buildOutputTable` quotes any cell containing `delimiter`, a double quote,
  * CR or LF and doubles that cell's embedded quotes. The file branch and a
  * piped or redirected stdout join the fields with `delimiter` and escape
@@ -467,8 +493,12 @@ function resultFileNotWritten(output: string, error: unknown): Error {
     kind: "result-file-not-written",
     path: redactPrivateKeyMaterial(path.dirname(pathForSystem(output))),
   } as const;
+  const message = sentenceWithOwnValue(cause);
   return markFailureCause(
-    new Error(failureCauseSentence(cause), { cause: error }),
+    keepOperatorSuppliedText(
+      new Error(message.text, { cause: withOwnPathMarked(error) }),
+      message,
+    ),
     cause,
   );
 }

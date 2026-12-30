@@ -11,7 +11,7 @@ import {
 import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import {
   acceptorCleaningAttention,
@@ -26,11 +26,17 @@ import {
   draftBlankColumns,
   draftBlankFieldStates,
   inviterCleaningAttention,
+  problemsWithoutBlankColumns,
+  raisedProblemsAnnouncement,
+  spineProblems,
 } from "@psi/inviterModel";
 import {
+  blankColumnsProblem,
+  blankColumnsTitle,
   blankFieldStates,
   notAllowedBlank,
   sweptBlankColumns,
+  unstoppedBlankColumnNote,
   withBlankColumnAllowed,
 } from "@psi/blankColumns";
 import {
@@ -40,6 +46,7 @@ import {
 import {
   editorFromCsv,
   editorWithBlankColumnAllowed,
+  editorWithColumnType,
   editorWithCommonIdName,
   editorWithFieldInput,
   editorWithImportedTerms,
@@ -61,6 +68,10 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 
 const columns = ["first_name", "last_name", "dob", "ssn"];
 const SSN = { name: "ssn", type: "ssn" as const };
+const LAST_FOUR = { ...SSN, lastFourOnly: true as const };
+const LAST_FOUR_REASON =
+  'Column "\u2068ssn\u2069" holds only the last four digits of a Social ' +
+  "Security number, so the keys that need the full number would find nothing.";
 const SSN_PROBLEM =
   'Column "\u2068ssn\u2069" produces no Social Security number in any row, ' +
   'so it cannot be used for matching. Choose a corrected file, or tick "May ' +
@@ -150,6 +161,64 @@ describe("the invite screen", () => {
     expect(editorWithBlankColumnAllowed(allowed, "ssn", false).draft).toEqual(
       editor.draft,
     );
+  });
+
+  test.each([
+    ["8924", ["8924", ""]],
+    ["***-**-8924", ["", "***-**-8924"]],
+  ])("a column of %s says so, with the three ways on", (_, ssns) => {
+    const file = fileWith(...ssns);
+    const { editor, rates } = invited(file);
+    expect(draftBlankColumns(editor, rates)).toEqual([LAST_FOUR]);
+    expect(stoppedOver(editor, file)).toEqual([LAST_FOUR]);
+    expect(
+      blankColumnProblems(editor, rates, true).map(({ message }) => message),
+    ).toEqual([
+      `${LAST_FOUR_REASON} Choose a corrected file, set the column's type to ` +
+        '"Last 4 of Social Security number", or tick "May be blank" beside ' +
+        "the column.",
+    ]);
+    expect(
+      blankColumnProblems(editor, rates).map(({ message }) => message),
+    ).toEqual([
+      `${LAST_FOUR_REASON} Choose a corrected file, or tick "May be blank" ` +
+        "beside the column.",
+    ]);
+    expect(
+      blankColumnProblems(
+        editorWithBlankColumnAllowed(editor, "ssn", true),
+        rates,
+      ),
+    ).toEqual([]);
+
+    const { editor: typed } = editorWithColumnType(editor, file, "ssn", "ssn4");
+    expect(
+      draftBlankColumns(
+        typed,
+        sweep(typed.draft.standardization, file.rawRows),
+      ),
+    ).toEqual([]);
+    expect(stoppedOver(typed, file)).toEqual([]);
+  });
+
+  test("one full number among last fours holds nothing", () => {
+    const file = fileWith("8924", "", "223456789");
+    const { editor, rates } = invited(file);
+    expect(draftBlankColumns(editor, rates)).toEqual([]);
+    expect(stoppedOver(editor, file)).toEqual([]);
+  });
+
+  test("a blank column the sweep lists after an edit is not said to be raised by it", () => {
+    const { editor, rates } = invited(fileWith("", ""));
+    const spoken = (swept: typeof rates | null) => {
+      const blank = blankColumnProblems(editor, swept);
+      const listed = [...spineProblems(editor), ...blank];
+      return { listed, spoken: problemsWithoutBlankColumns(listed, blank) };
+    };
+    const beforeEdit = spoken(null).spoken.map(({ message }) => message);
+    const settled = spoken(rates);
+    expect(settled.listed.map(({ message }) => message)).toContain(SSN_PROBLEM);
+    expect(raisedProblemsAnnouncement(beforeEdit, settled.spoken)).toBe("");
   });
 
   /** `editor` with every key that reads the ssn column turned on or off. */
@@ -287,6 +356,7 @@ describe("the invite screen", () => {
           blankStates: states(allowedBlankColumns),
           standardization,
           declaredFields: terms.linkageFields,
+          rates,
         });
 
       expect(inviterCleaningAttention(cleaned, rates, false)).toMatchObject({
@@ -347,10 +417,10 @@ describe("the accept screen", () => {
             deduplicatePairRefused: false,
             deduplicateChangedAfterConsent: false,
             connectionBlocked: false,
-            exchangeFilesBlocked: false,
-            connectionTuningBlocked: false,
-            runDiagnosticsBlocked: false,
-            receiptsBlocked: false,
+            exchangeFilesProblems: [],
+            connectionTuningProblems: [],
+            runDiagnosticsProblems: [],
+            receiptsProblems: [],
             blankColumns,
           },
         ),
@@ -364,6 +434,18 @@ describe("the accept screen", () => {
     expect(blockedOver([])).toBeUndefined();
     expect(accepted(fileWith("223456789")).blank).toEqual([]);
   });
+
+  test.each(["8924", "***-**-8924"])(
+    "holds the start over a column of %s, and offers no other type",
+    (value) => {
+      const { blank, blockedOver } = accepted(fileWith(value, ""));
+      expect(blank).toEqual([LAST_FOUR]);
+      expect(blockedOver([LAST_FOUR])).toBe(
+        `${LAST_FOUR_REASON} Choose a corrected file, or tick "May be blank" ` +
+          "beside the column.",
+      );
+    },
+  );
 
   test("raises no cleaning attention over a column allowed to be blank", () => {
     const { editorState, rates } = accepted(fileWith("", ""));
@@ -474,6 +556,50 @@ describe("a run stopped over a blank column", () => {
       failureFor("config", two, { channel: "browser", seat: "inviter" })
         .message,
     ).toContain("Start over, then choose a corrected file, or tick");
+  });
+
+  test("offers the last-four type to the inviter alone, who sets the terms", () => {
+    const error = markFailureCause(new MatchingColumnBlankError("blank"), {
+      kind: "matching-column-blank",
+      columns: [LAST_FOUR],
+    });
+    const shownTo = (seat: "inviter" | "acceptor") =>
+      failureFor("config", error, { channel: "browser", seat });
+    expect(shownTo("inviter")).toMatchObject({
+      title: "A column used for matching holds only the last four digits",
+      message:
+        `${LAST_FOUR_REASON} Nothing was sent to your partner. Start over, ` +
+        "then choose a corrected file, set the column's type to \"Last 4 of " +
+        'Social Security number", or tick "May be blank" beside the column.',
+    });
+    expect(shownTo("acceptor").message).toBe(
+      `${LAST_FOUR_REASON} Nothing was sent to your partner. Choose a ` +
+        'corrected file, or tick "May be blank" beside the column.',
+    );
+  });
+
+  test("words a column of last fours beside an empty one", () => {
+    const both = [LAST_FOUR, { name: "dob", type: "date_of_birth" as const }];
+    expect(blankColumnsTitle(both)).toBe(
+      "Columns used for matching are missing values",
+    );
+    expect(blankColumnsProblem(both, true)).toBe(
+      'Column "\u2068dob\u2069" produces no date of birth in any row, so it ' +
+        `cannot be used for matching, and c${LAST_FOUR_REASON.slice(1)} ` +
+        "Choose a corrected file, set the type of a column that holds only " +
+        'the last four digits to "Last 4 of Social Security number", or tick ' +
+        '"May be blank" beside each column.',
+    );
+  });
+
+  test("a note over a column no key uses names no key that would", () => {
+    expect(unstoppedBlankColumnNote(LAST_FOUR, "unused")).toBe(
+      'Column "\u2068ssn\u2069" holds only the last four digits of a Social ' +
+        "Security number. No matching key that is turned on uses it.",
+    );
+    expect(unstoppedBlankColumnNote(LAST_FOUR, "marked")).toBe(
+      `${LAST_FOUR_REASON} It is marked "May be blank".`,
+    );
   });
 
   test("a file short of a column keeps its own alert", () => {

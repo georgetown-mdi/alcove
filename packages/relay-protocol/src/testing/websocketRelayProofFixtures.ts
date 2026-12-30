@@ -1,11 +1,11 @@
 // The labelled WebSocket relay proofs every reader of a presented proof is held
 // to, and the refusal each must draw.
 //
-// Core's parse and check (./websocketRelayProof.ts) decide a proof; the relay
-// (packages/websocket-relay) reads one off a party's hello and answers each
-// refusal with a close code of its own. Both suites drive this one set, so a
-// case the relay admits that core refuses, or answers under the wrong code,
-// fails there.
+// The library's parse and check (../websocketRelayProof.ts) decide a proof; the
+// relay (packages/websocket-relay) reads one off a party's hello and answers
+// each refusal with a close code of its own. Both suites drive this one set, so
+// a case the relay admits that the library refuses, or answers under the wrong
+// code, fails there.
 //
 // Each fixture holds only what a hello can: the message as text, the tag as
 // bytes, and the role the party claims. The set is built at a caller's `now`,

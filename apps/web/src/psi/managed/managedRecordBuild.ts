@@ -6,8 +6,8 @@
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
-import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeFile";
+import { ExchangeSpecSchema } from "@alcove/exchange-file/exchangeSpec";
 
 import { OwnRelaySchema } from "../transport/ownRelaySetting";
 
@@ -35,10 +35,10 @@ import type {
   RelayRegistrar,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
  * The SFTP connection a saved browser run is stored with: the server's host,
@@ -145,7 +145,7 @@ export interface ManagedExchangeFileComposition {
  *
  * @throws {ZodError} if the assembled spec fails validation (an out-of-range port,
  *   a malformed locator, a smuggled unknown key on the locator, an allowed
- *   relay not of core's entry form).
+ *   relay not of the library's entry form).
  */
 export function composeManagedExchangeFile(
   composition: ManagedExchangeFileComposition,
@@ -226,7 +226,7 @@ export interface NewManagedExchange {
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v12 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v13 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit

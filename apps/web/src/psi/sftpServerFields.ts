@@ -169,10 +169,10 @@ export const SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT =
 
 /**
  * What a form says when the two halves name one directory. Worded as
- * different folders rather than as differing text, because core
+ * different folders rather than as differing text, because the library
  * refuses only the pairs its own textual comparison can see as one directory
  * -- a trailing slash or a "." segment makes two different strings one
- * folder. Core under-collapses by design: a pair that differs only
+ * folder. The library under-collapses by design: a pair that differs only
  * through ".." segments, case, or the login-home expansion of a relative
  * path is the operator's own to keep distinct, per `pathsResolveToSameDir`'s
  * stated design.
@@ -181,16 +181,16 @@ export const SPLIT_DIRECTORY_DISTINCT_REQUIREMENT =
   "Choose two different folders.";
 
 /**
- * The forms' wording for core's split-directory verdicts, keyed by the
- * message core produces, each with the field the operator fills to resolve it.
- * Core's refines stay the single statement of WHEN a pair is wrong; these say it
- * in the labels the forms show, because core words its rules over
- * `inbound_path` and `outbound_path` -- configuration keys the forms never
- * show.
+ * The forms' wording for the library's split-directory verdicts, keyed by the
+ * message the library produces, each with the field the operator fills to
+ * resolve it. The library's refines stay the single statement of WHEN a pair is
+ * wrong; these say it in the labels the forms show, because the library words
+ * its rules over `inbound_path` and `outbound_path` -- configuration keys the
+ * forms never show.
  *
- * An unmapped verdict falls through in core's own words rather than being
- * swallowed; the form-model tests drive every pair shape the forms can compose
- * and hold each one to a mapped message.
+ * An unmapped verdict falls through in the library's own words rather than
+ * being swallowed; the form-model tests drive every pair shape the forms can
+ * compose and hold each one to a mapped message.
  */
 const SPLIT_DIRECTORY_FORM_ERRORS = new Map<string, SftpDirectoryError>([
   [
@@ -211,11 +211,12 @@ const SPLIT_DIRECTORY_FORM_ERRORS = new Map<string, SftpDirectoryError>([
 ]);
 
 /**
- * Core's own verdict on a split directory pair, in the forms' words and on
- * the field that resolves it, or undefined when the pair is coherent. The rules
- * over the pair -- both halves set together, the two resolving to different
- * directories -- are core's single statement, so this composes the connection
- * core would parse and asks core rather than restating any rule of its own.
+ * The library's own verdict on a split directory pair, in the forms' words and
+ * on the field that resolves it, or undefined when the pair is coherent. The
+ * rules over the pair -- both halves set together, the two resolving to
+ * different directories -- are the library's single statement, so this composes
+ * the connection the library would parse and asks the library rather than
+ * restating any rule of its own.
  *
  * `retain_files` is set on the composed options because separate folders turn
  * retain mode on for the run; leaving it off would fire the schema's retain
@@ -223,8 +224,8 @@ const SPLIT_DIRECTORY_FORM_ERRORS = new Map<string, SftpDirectoryError>([
  * inbound half is OMITTED rather than sent as an empty string, so an outbound
  * directory named without an inbound one meets the both-halves-together rule
  * instead of a min-length complaint. A blank outbound half is asked for first:
- * core would read the pair without it as one shared directory. The host is a
- * stand-in, as each form checks its own.
+ * the library would read the pair without it as one shared directory. The host
+ * is a stand-in, as each form checks its own.
  */
 export function splitDirectoryError(
   inbound: string,
@@ -245,11 +246,11 @@ export function splitDirectoryError(
     options: withRetainModeImplications({ retainFiles: true }),
   });
   if (parsed.success) return undefined;
-  const coreMessage = parsed.error.issues[0].message;
+  const libraryMessage = parsed.error.issues[0].message;
   return (
-    SPLIT_DIRECTORY_FORM_ERRORS.get(coreMessage) ?? {
+    SPLIT_DIRECTORY_FORM_ERRORS.get(libraryMessage) ?? {
       field: "outboundDirectory",
-      message: coreMessage,
+      message: libraryMessage,
     }
   );
 }

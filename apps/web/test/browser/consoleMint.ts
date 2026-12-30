@@ -1,4 +1,4 @@
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -6,7 +6,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { filedropEndpointForRendezvous } from "@console/filedropRendezvousChoice";
 import { sftpEndpointForConnection } from "@console/sftpConnectionChoice";
 
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";

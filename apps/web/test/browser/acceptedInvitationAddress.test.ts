@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
@@ -16,7 +16,7 @@ import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import { createAppMount } from "./renderApp";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The acceptor's invitation arrives in the URL fragment. Once the screen has
@@ -115,7 +115,11 @@ describe("the acceptor's invitation in the address", () => {
     window.location.hash = "not-an-invitation";
     app.render(createElement(WebAcceptorScreen));
 
-    await expect.element(page.getByRole("alert")).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("group", { name: "Cannot accept this invitation" }),
+      )
+      .toBeInTheDocument();
     expect(window.location.hash).toBe("");
     expect(kept()).toBeNull();
   });

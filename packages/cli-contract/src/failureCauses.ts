@@ -6,7 +6,12 @@ import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   INVALID_TERM_MAX_LENGTH,
 } from "@alcove/failure-causes/failureCause";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderOperatorSuppliedText,
+  redactAndSanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { toStreamCount } from "@alcove/failure-causes/streamCount";
 import type {
   FailureCause,
   FailureCauseKind,
@@ -25,14 +30,18 @@ type SinglePassPartySizeField = Extract<
   { limit: "value-slots" }
 >["local"];
 
+export { toStreamCount };
+
 /**
- * A counter or duration as a non-negative whole number, so a malformed value
- * (undefined, NaN, negative, fractional) never produces an out-of-contract
- * numeric field. Every numeric field the stream holds goes through it; it is
- * a robustness floor, not a sanitizer.
+ * A value only this party chooses, a path or its SFTP username, as it was
+ * typed: a program can open the path, and a page shows a Windows one with
+ * single backslashes. Control characters and line separators are replaced, and a
+ * second pass changes nothing more in a value within the cap.
  */
-export function toStreamCount(value: number): number {
-  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+export function ownValueField(value: string): string {
+  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(value), {
+    maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+  });
 }
 
 function relayRegistrarFailureFields(
@@ -97,7 +106,7 @@ export const IMAGE_HEAP_LIMIT_MIB = 19_075;
  * Main-thread heap an input record takes over a whole run, in bytes
  * (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap").
  */
-export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 935;
+export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 309;
 
 /**
  * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
@@ -201,8 +210,9 @@ function matchesFailureFields(
 
 /**
  * The stream field for each cause kind: the kind's facts copied one by one, so
- * nothing beyond them widens the line, a path or host escaped as the stream's
- * other free text is, and a wait or age floored to a whole count. Total over
+ * nothing beyond them widens the line, a path or host a partner can choose
+ * escaped as the stream's other free text is, a path or username only this party
+ * chooses as typed, and a wait or age floored to a whole count. Total over
  * `FailureCauseKind`, so a cause the catalog adds fails to compile here until
  * it has a row.
  */
@@ -281,9 +291,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           stage: cause.stage,
         },
   "key-file-unusable": (cause) => {
-    const path = redactAndSanitizeForDisplay(cause.path, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    });
+    const path = ownValueField(cause.path);
     return cause.problem === "unreadable"
       ? {
           kind: "key-file-unusable",
@@ -429,10 +437,16 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   }),
   "sftp-sign-in-refused": ({ username, credential }) => ({
     kind: "sftp-sign-in-refused",
-    username: redactAndSanitizeForDisplay(username, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    }),
+    username: ownValueField(username),
     ...(credential === undefined ? {} : { credential }),
+  }),
+  "sftp-sign-in-unfinished": ({ username, credential, timedOutMs }) => ({
+    kind: "sftp-sign-in-unfinished",
+    username: ownValueField(username),
+    ...(credential === undefined ? {} : { credential }),
+    ...(timedOutMs === undefined
+      ? {}
+      : { timedOutMs: toStreamCount(timedOutMs) }),
   }),
   "sftp-folder-missing": ({ path }) => ({
     kind: "sftp-folder-missing",
@@ -471,9 +485,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
       : { kind: "result-not-delivered", failure: cause.failure },
   "result-file-not-written": ({ path }) => ({
     kind: "result-file-not-written",
-    path: redactAndSanitizeForDisplay(path, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    }),
+    path: ownValueField(path),
   }),
   // The term is a configuration key the CLI read off its own schema; a value
   // outside the validator's pattern still reaches the stream escaped and cut.
@@ -500,9 +512,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   }),
   "matching-column-blank": ({ columns }) => ({
     kind: "matching-column-blank",
-    columns: columns.map(({ name, type }) => ({
+    columns: columns.map(({ name, type, lastFourOnly }) => ({
       name: redactAndSanitizeForDisplay(name),
       type,
+      ...(lastFourOnly === true ? { lastFourOnly } : {}),
     })),
   }),
   "final-message-unconfirmed": ({ ending }) => ({

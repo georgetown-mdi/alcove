@@ -4,6 +4,7 @@ import {
 } from "@alcove/failure-causes/partnerCommands";
 
 import {
+  REOPEN_CONFIGURATION_LABEL,
   configurationNotSavedLine,
   configurationSaveWarnings,
   configurationSavedLine,
@@ -36,11 +37,12 @@ import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserMod
 
 /** The outcomes the review step shows beside the action. One the console did
  * not confirm has its own alert (`UNCONFIRMED_WRITE_ALERTS`,
- * `mountedConfiguration.ts`). */
-export type ShownTermsUpdateOutcome = Exclude<
-  TermsUpdateOutcome,
-  { kind: "unconfirmed" }
->;
+ * `mountedConfiguration.ts`). `may-hold-another-file` is the page's own,
+ * shown where nothing was asked for because the console may hold another file
+ * than the steps show. */
+export type ShownTermsUpdateOutcome =
+  | Exclude<TermsUpdateOutcome, { kind: "unconfirmed" }>
+  | { kind: "may-hold-another-file" };
 
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
@@ -165,8 +167,12 @@ const TERMS_UPDATE_REFUSED_NEXT_STEP =
 /** What the review step says when nothing ran, by why. */
 export const TERMS_UPDATE_NOT_MADE_TEXT = {
   "configuration-changed":
-    "alcove.yaml changed after you opened it, so no update was made. Open it " +
-    "again to make the update from the file as it is now.",
+    "alcove.yaml changed after you opened it, so no update was made. " +
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to make the update from the file as it ` +
+    "is now.",
+  "may-hold-another-file":
+    "These steps may not show what alcove.yaml holds, so no update was made. " +
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again.`,
   "exchange-running":
     "An exchange is using this folder's files. Make the update after it ends.",
   busy: "The console is still changing alcove.yaml. Try again in a moment.",
@@ -244,10 +250,12 @@ export function termsPreviewWarningNotice(
 
 /** The outcomes of an apply the review step shows beside Apply, as
  * {@link ShownTermsUpdateOutcome} is for a made update. */
-export type ShownTermsApplyOutcome = Exclude<
-  TermsApplyOutcome,
-  { kind: "unconfirmed" }
->;
+export type ShownTermsApplyOutcome =
+  | Exclude<TermsApplyOutcome, { kind: "unconfirmed" | "applied" }>
+  | (Extract<TermsApplyOutcome, { kind: "applied" }> & {
+      /** The read after the apply left the steps behind the file. */
+      stepsBehindFile?: boolean;
+    });
 
 /** Where applying a terms update the operator pasted stands. */
 export type ConsoleTermsApplyState =
@@ -395,11 +403,18 @@ export const TERMS_APPLY_APPLIED_TEXT =
   "Your partner's terms were written to alcove.yaml and opened here. Review " +
   "them before you start the exchange.";
 
+/** What it says where the steps did not take the file read after the
+ * apply. */
+export const TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT =
+  "Your partner's terms were written to alcove.yaml. These steps do not show " +
+  `them until you choose "${REOPEN_CONFIGURATION_LABEL}".`;
+
 /** What it says where the file was not opened again, since the console did not
  * confirm another write of it. */
 export const TERMS_APPLY_APPLIED_UNOPENED_TEXT =
-  "Your partner's terms were written to alcove.yaml. Open alcove.yaml again " +
-  "to review them before you start the exchange.";
+  "Your partner's terms were written to alcove.yaml. " +
+  `Choose "${REOPEN_CONFIGURATION_LABEL}" to review them before you start the ` +
+  "exchange.";
 
 const TERMS_APPLY_REFUSED_LEAD =
   "The command line did not apply the terms update.";
@@ -408,7 +423,7 @@ const TERMS_APPLY_REFUSED_LEAD =
 export const TERMS_APPLY_NOT_APPLIED_TEXT = {
   "configuration-changed":
     "alcove.yaml changed after you opened it, so the update was not " +
-    "applied. Open it again, then apply the update.",
+    `applied. Choose "${REOPEN_CONFIGURATION_LABEL}", then apply the update.`,
   "preview-changed":
     "alcove.yaml changed after the update's changes were listed, so the " +
     "update was checked again and not applied. Review the changes listed " +
@@ -427,8 +442,9 @@ export function termsApplyStatusLine(
 ): string {
   switch (outcome.kind) {
     case "applied":
-      return writeUnconfirmed
-        ? TERMS_APPLY_APPLIED_UNOPENED_TEXT
+      if (writeUnconfirmed) return TERMS_APPLY_APPLIED_UNOPENED_TEXT;
+      return outcome.stepsBehindFile
+        ? TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT
         : TERMS_APPLY_APPLIED_TEXT;
     case "refused":
       return [
@@ -534,8 +550,8 @@ const TERMS_PREVIEW_REFUSED_LEAD =
 /** What the review step says when no list of changes came back, by why. */
 export const TERMS_PREVIEW_NOT_LISTED_TEXT = {
   "configuration-changed":
-    "alcove.yaml changed after you opened it. Open it again to see what the " +
-    "update changes.",
+    "alcove.yaml changed after you opened it. " +
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to see what the update changes.`,
   "exchange-running":
     "An exchange is using this folder's files. Check the update again after " +
     "it ends.",

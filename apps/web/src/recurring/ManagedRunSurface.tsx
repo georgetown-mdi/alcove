@@ -1,25 +1,35 @@
-import { useEffect, useRef } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import { Alert, Button, FileButton, Loader } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  FileButton,
+  Loader,
+  VisuallyHidden,
+} from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
-import { PARTNER_REACHED_TEXT } from "@alcove/core/exchange/stepTimeLeft";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { PARTNER_REACHED_TEXT } from "@alcove/exchange/stepTimeLeft";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 
 import {
   useActionAfterNetworkCheck,
   useOnlineStatusByRequests,
 } from "@components/useOnlineStatus";
+import { BusyButton } from "@components/BusyButton";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
-import {
-  managedSftpRunTarget,
-  sftpDocumentNamesCredential,
-} from "@psi/managed/managedExchangeRecord";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { managedRunHold } from "@psi/managed/managedRunHold";
-import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedRecordTerms";
+import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
 
@@ -32,8 +42,14 @@ import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
+  AFTER_OTHER_LINES_MS,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
+import {
+  CompletionHeading,
   DonePanel,
   FailureBody,
+  REPORTED_CAUSE_LABEL,
   RunDownloads,
   RunWarningsAlert,
 } from "@exchange/RunSurface";
@@ -42,9 +58,11 @@ import {
   useHostKeyConfirmation,
 } from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
+import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 
+import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
@@ -56,6 +74,8 @@ import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 import { runHoldMessage } from "./managedRunHoldModel";
 
 import {
+  BackupLeftOutAccountingAlert,
+  BackupMissingDisclosureAlert,
   BackupPanel,
   BackupRefusedAlert,
   FolderWriteNote,
@@ -69,11 +89,20 @@ import {
   ReinvitePanel,
   StandingConditionSection,
 } from "./ManagedRunRecovery";
+import {
+  ManagedSftpSignIn,
+  SIGN_IN_NOT_CHANGED_TITLE,
+  useManagedSftpSignIn,
+} from "./ManagedSftpSignIn";
+import {
+  forgetImported,
+  importedSentence,
+  justImported,
+} from "./importedExchange";
 import { DeleteExchangeButton } from "./SavedExchanges";
 import { ManagedConfigurationSurface } from "./ManagedConfigurationSurface";
 import { ManagedCronExportPanel } from "./ManagedCronExportPanel";
 import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
-import { ManagedSftpSignInKey } from "./ManagedSftpSignInKey";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
@@ -87,7 +116,18 @@ import {
   managedRunConnectingToPartner,
   managedSurfaceView,
 } from "./managedRunSurfaceModel";
+import { backupMissingDisclosureNote } from "./disclosureAccountingModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
+
+import type { ManagedRunFailure } from "./managedRunLaunchModel";
+
+/** A stop as its status region speaks it: all that its box shows. */
+function failureSentences(failure: ManagedRunFailure): string {
+  const said = `${failure.title}. ${failure.message}`;
+  return failure.reportedCause === undefined
+    ? said
+    : `${said} ${REPORTED_CAUSE_LABEL}: ${failure.reportedCause}`;
+}
 
 /**
  * The attended re-run surface: open a stored managed exchange, confirm the input,
@@ -147,9 +187,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
     termsProposal,
   } = surfaceState;
   const accountingRead = reads.accounting.read;
+  const partnerName = lastRunPartnerName(accountingRead);
   const parkedResultsRead = reads.parkedResults.read;
+  const missingDisclosure = backupMissingDisclosureNote(
+    reads.unfiled,
+    managedUnrecordedRunFlagged(reads, id),
+  );
   const exportBusy = exports.export.kind === "busy";
   const exportFailed = exports.export.kind === "failed";
+  const { accountingLeftOut } = exports;
   const runnable = load.kind === "runnable" ? load : undefined;
   const record = runnable?.record;
   const localState = runnable?.localState;
@@ -157,7 +203,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const folderWrite = runCompletion?.folderWrite;
   const finishedAt = runCompletion?.finishedAt;
   const runOutcomeUnsavedReason = runCompletion?.unsavedReason;
-  const failure = liveFailure?.alert;
+  const stopped = liveFailure?.alert;
+  // The settings saved since the stop decide what to do about a blank column.
+  const stoppedAsSaved =
+    stopped?.kind === "matching-column-blank" && record !== undefined
+      ? recordedRunFailure(record, localState, Date.now(), false)
+      : undefined;
+  const failure =
+    stoppedAsSaved?.kind === "matching-column-blank" ? stoppedAsSaved : stopped;
   const {
     warnings: runWarnings,
     notices: runNotices,
@@ -165,6 +218,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     partnerMet,
     termsChangeQuestion,
   } = runState;
+  const matchingLine = matching && describeResolvedMatching(matching);
   // The record, its detail, and the backup affordances all read the browser's own
   // store and render offline; a run is a live two-party session and cannot. The
   // gate is the browser's signal plus requests to this page's own server, made in
@@ -175,9 +229,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // What the press's own prompt did is carried to the run it starts, so the
   // run's read does not ask a second time after a refusal.
   const pressAsked = useRef(false);
+  const sftpSignIn = useManagedSftpSignIn(record, rereadRecord);
   const { start: startRun, checking: preparingRun } =
     useActionAfterNetworkCheck(
-      () => run(pressAsked.current),
+      () => run(pressAsked.current, sftpSignIn.take()),
       async () => {
         pressAsked.current = false;
         pressAsked.current = await requestRunInputPermission(runInputSource);
@@ -209,24 +264,19 @@ export function ManagedRunSurface({ id }: { id: string }) {
   );
   useAppShellUpdateHold(reselected !== undefined, "file");
 
-  // The re-invite result panel, scrolled into view when the detail section (far below
-  // the panel) triggered the mint, so the operator lands on the artifacts they need.
-  const reinvitePanelRef = useRef<HTMLDivElement | null>(null);
+  const reinviteLeadRef = useRef<HTMLParagraphElement | null>(null);
 
   const navigate = useNavigate();
 
-  // The ReinvitePanel renders near the top of the surface; the detail section that
-  // can trigger it is far below, so a detail-triggered mint would land the result
-  // off-screen. Scroll it into view once it renders for the detail source. The
-  // failure-path recovery already renders where that user is looking, so it is left
-  // alone.
-  useEffect(() => {
-    if (
-      reinvite !== undefined &&
-      reinviteSource === "detail" &&
-      reinvitePanelRef.current !== null
-    )
-      reinvitePanelRef.current.scrollIntoView({
+  // The ReinvitePanel takes the focus once it renders: it replaces the recovery
+  // that triggered the mint, or renders far above the detail section that did,
+  // and is then scrolled into view. A layout effect, so the focus does not rest
+  // on the heading above a removed button first.
+  useLayoutEffect(() => {
+    if (reinvite === undefined || reinviteLeadRef.current === null) return;
+    reinviteLeadRef.current.focus({ preventScroll: true });
+    if (reinviteSource === "detail")
+      reinviteLeadRef.current.scrollIntoView({
         behavior: "smooth",
         block: "start",
       });
@@ -275,8 +325,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
       : unusablePartnerDataWarning(record, Date.now());
 
   const runHold = record !== undefined ? managedRunHold(record) : undefined;
-  const refusedBackup =
-    record !== undefined ? backupRefusal(record) : undefined;
+  const refusedBackup = useMemo(
+    () => (record !== undefined ? backupRefusal(record) : undefined),
+    [record],
+  );
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's warnings and notices while it goes on and beside
@@ -289,21 +341,57 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // Which of the surface's views the main column shows, in the order the render
   // below chooses them. A change replaces the whole column, so focus moves to the
   // incoming h1 (each has tabIndex -1) rather than staying on a control that no
-  // longer exists. The first settle out of loading is the page arriving, not a
-  // step, so it leaves focus at the top of the document.
+  // longer exists. The first settle out of loading is the page arriving: the
+  // heading then states what the page turned out to be, unless a section the
+  // address names, or the operator, has taken the focus already.
   const surfaceView = managedSurfaceView(surfaceState);
   const surfaceRef = useRef<HTMLElement>(null);
   const previousSurfaceView = useRef(surfaceView);
   useEffect(() => {
     const previous = previousSurfaceView.current;
     previousSurfaceView.current = surfaceView;
-    if (previous === surfaceView || previous === "loading") return;
+    if (previous === surfaceView) return;
+    if (previous === "loading" && document.activeElement !== document.body)
+      return;
     surfaceRef.current?.querySelector("h1")?.focus();
   }, [surfaceView]);
+
+  // An import opens this page, which then says so.
+  const [imported] = useState(() => justImported(id));
+  useEffect(() => forgetImported(), []);
+  const importedRecord =
+    load.kind === "configuration" ? load.configuration : record;
+  const importSpoken = useSpokenAfterOthers(
+    imported && importedRecord !== undefined
+      ? importedSentence(importedRecord.label)
+      : "",
+  );
+
+  const failureShown =
+    reinvite === undefined && !stoppedByAnswer ? failure : undefined;
+  const stopShown =
+    failureShown?.message === stopped?.message ? failureShown : undefined;
+  // The focus does not go to a stop here, so this region speaks it, after the
+  // lines that change with it.
+  const stopSpoken = useSpokenAfterOthers(
+    stopShown === undefined ? "" : failureSentences(stopShown),
+    AFTER_OTHER_LINES_MS,
+  );
+
+  // Shown by the views that leave out the sign-in section, which states it itself.
+  const signInNotChanged = sftpSignIn.writeFailure !== undefined && (
+    <Alert color="warn" title={SIGN_IN_NOT_CHANGED_TITLE} mb="sm">
+      {sftpSignIn.writeFailure}
+    </Alert>
+  );
 
   return (
     <AppPage>
       <main className={styles.lobby} ref={surfaceRef}>
+        <VisuallyHidden role="status">{importSpoken}</VisuallyHidden>
+        <VisuallyHidden role="status" data-testid="stop-announcement">
+          {stopSpoken}
+        </VisuallyHidden>
         {load.kind === "missing" ? (
           <>
             <h1 tabIndex={-1}>Exchange not found</h1>
@@ -311,6 +399,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               This exchange&apos;s browser copy was not found. It may have been
               deleted or cleared.
             </p>
+            {signInNotChanged}
             <SavedExchangesFoot />
           </>
         ) : load.kind === "unloadable" ? (
@@ -327,17 +416,26 @@ export function ManagedRunSurface({ id }: { id: string }) {
           <ManagedConfigurationSurface
             record={load.configuration}
             onRecordEdited={editConfiguration}
-            onDeleted={() => void navigate({ to: "/saved" })}
+            onDeleted={() => navigate({ to: "/saved" })}
           />
         ) : load.kind === "loading" ? (
-          <>
+          // Keyed, so that this heading leaves the page with the focus and the
+          // settled view's own heading takes it.
+          <Fragment key="loading">
             <h1 tabIndex={-1}>Loading exchange</h1>
             <Loader />
-          </>
+          </Fragment>
         ) : outputs !== undefined ? (
           <>
-            <h1 tabIndex={-1}>Run complete</h1>
-            <DonePanel outputs={outputs} finishedAt={finishedAt} />
+            <CompletionHeading
+              outputs={outputs}
+              warnings={shownWarnings.length}
+            />
+            <DonePanel
+              outputs={outputs}
+              finishedAt={finishedAt}
+              headline={false}
+            />
             {runOutcomeUnsavedReason !== undefined && (
               <Alert
                 color="warn"
@@ -348,7 +446,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
-            <RunWarningsAlert warnings={shownWarnings} notices={runNotices} />
+            {signInNotChanged}
+            <RunWarningsAlert
+              warnings={shownWarnings}
+              notices={runNotices}
+              spoken={false}
+            />
             <RunDownloads
               outputs={outputs}
               resultNote={
@@ -375,14 +478,16 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     Nothing changed here; try again.
                   </Alert>
                 )}
+                {accountingLeftOut && <BackupLeftOutAccountingAlert />}
+                <BackupMissingDisclosureAlert note={missingDisclosure} />
                 {refusedBackup === undefined ? (
-                  <Button
+                  <BusyButton
                     mt="sm"
                     onClick={downloadUpdatedBackup}
-                    loading={exportBusy}
+                    busy={exportBusy}
                   >
                     Download updated backup
-                  </Button>
+                  </BusyButton>
                 ) : (
                   <BackupRefusedAlert refusal={refusedBackup} />
                 )}
@@ -396,10 +501,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
         ) : (
           <>
             <h1 tabIndex={-1}>
-              {load.record.label === ""
-                ? "Run this exchange"
-                : load.record.label}
+              {load.record.label !== ""
+                ? load.record.label
+                : (partnerName ?? "Run this exchange")}
             </h1>
+            {load.record.label === "" && partnerName !== undefined && (
+              <p className={`${styles.small} ${styles.sub}`}>
+                {PARTNER_NAME_NOTE}
+              </p>
+            )}
             <p className={styles.sub}>
               Run this exchange again with the same partner, without a new
               invitation. Your partner must run their side at the same time.
@@ -412,15 +522,31 @@ export function ManagedRunSurface({ id }: { id: string }) {
               <ReinvitePanel
                 record={load.record}
                 reinvite={reinvite}
-                panelRef={reinvitePanelRef}
+                leadRef={reinviteLeadRef}
               />
             ) : (
-              failure !== undefined &&
-              !stoppedByAnswer && (
-                <Alert role="alert" color="error" title={failure.title} mb="md">
-                  <FailureBody failure={failure} />
+              failureShown !== undefined &&
+              (stopShown !== undefined ? (
+                <Alert
+                  role="presentation"
+                  color="error"
+                  title={stopShown.title}
+                  mb="md"
+                >
+                  <FailureBody failure={stopShown} />
                 </Alert>
-              )
+              ) : (
+                // The save that changed the text has its own answer, which a
+                // live region would cut off.
+                <Alert
+                  role="note"
+                  color="warn"
+                  title={failureShown.title}
+                  mb="md"
+                >
+                  <FailureBody failure={failureShown} />
+                </Alert>
+              ))
             )}
             {serverRefusalNotice}
             {/* One mount for the run and its failure, so the polite region
@@ -513,7 +639,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {!hasFolder && !folderGrantable && (
               <div className={styles.callout}>
-                <p className={styles.calloutLead}>Choose your input file.</p>
+                <h2 className={styles.calloutLead}>Choose your input file.</h2>
                 <p className={styles.small}>
                   This browser cannot give a site a folder, so choose your file
                   for this run. Its contents are read in your browser and never
@@ -535,24 +661,26 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {load.localState?.termsProposal !== undefined && (
               <TermsProposalPanel
+                key={load.localState.termsProposal.proposedAt}
+                record={load.record}
                 proposal={load.localState.termsProposal}
-                matchingKeyTurnedOff={matchingKeyTurnedOffByWrite(load.record, {
-                  scope: "apply",
-                  partnerTerms: load.localState.termsProposal.partnerTerms,
-                })}
                 busy={termsProposal.kind === "busy"}
                 failure={
                   termsProposal.kind === "failed"
                     ? termsProposal.failure
                     : undefined
                 }
-                onApply={() => void settleTermsProposal(true)}
-                onDecline={() => void settleTermsProposal(false)}
+                onApply={(decision, source) =>
+                  settleTermsProposal({ decision, source })
+                }
+                onDecline={() => void settleTermsProposal("decline")}
               />
             )}
             {termsChangeQuestion !== undefined && (
               <TermsChangeQuestion
                 change={termsChangeQuestion.change}
+                weighed={termsChangeQuestion.weighed}
+                kept={termsChangeQuestion.kept}
                 matchingKeyTurnedOff={termsChangeQuestion.matchingKeyTurnedOff}
                 onAnswer={termsChangeQuestion.answer}
               />
@@ -562,30 +690,42 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 {runHoldMessage(runHold, load.record)}
               </Alert>
             )}
+            {sftpSignIn.section !== undefined && (
+              <ManagedSftpSignIn
+                {...sftpSignIn.section}
+                imported={load.localState?.imported !== undefined}
+                running={running || preparingRun}
+              />
+            )}
             <p>
-              <Button
-                onClick={startRun}
-                loading={running || preparingRun}
+              <BusyButton
+                onClick={() => {
+                  if (sftpSignIn.ready()) startRun();
+                }}
+                busy={running || preparingRun}
                 disabled={
                   runInputSource === undefined ||
                   !online ||
-                  runHold !== undefined
+                  runHold !== undefined ||
+                  sftpSignIn.reading
                 }
               >
                 Run exchange
-              </Button>
+              </BusyButton>
             </p>
             {!online && (
               <p className={styles.sub}>
                 {OFFLINE_EXCHANGE_REASON} Everything else here is available.
               </p>
             )}
-            {running && (
-              <p className={styles.sub}>
-                Connecting to your partner and running the exchange. Keep this
-                tab open.
-              </p>
-            )}
+            <StatusRegion>
+              {running && (
+                <p className={styles.sub}>
+                  Connecting to your partner and running the exchange. Keep this
+                  tab open.
+                </p>
+              )}
+            </StatusRegion>
             {running && (
               // Mounted, empty, from the run's start, because a region mounted
               // together with its text is often not announced.
@@ -595,8 +735,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   : ""}
               </p>
             )}
-            {running && matching !== undefined && (
-              <p className={styles.sub}>{describeResolvedMatching(matching)}</p>
+            {running && matchingLine !== undefined && (
+              <p className={styles.sub}>{matchingLine}</p>
             )}
             <BackupPanel
               marker={load.backupMarker}
@@ -604,17 +744,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
               failed={exportFailed}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
+              signsReceipts={
+                managedSigningFingerprint(load.record) !== undefined
+              }
               refusal={refusedBackup}
+              missingDisclosure={missingDisclosure}
               onBackUp={backUp}
             />
-            {managedSftpRunTarget(load.record) !== undefined && (
-              <ManagedSftpSignInKey
-                id={load.record.id}
-                commandLineCredential={sftpDocumentNamesCredential(
-                  load.record.exchangeFile,
-                )}
-              />
-            )}
             <ManagedCronExportPanel
               record={load.record}
               runInFlight={runInFlight}
@@ -622,7 +758,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
             <ManagedExchangeDetail
               record={load.record}
               host={host}
+              sftpSignInSaved={sftpSignIn.saved}
               accountingRead={accountingRead}
+              backupLeftOutAccounting={
+                load.backupMarker?.accountingLeftOut === true
+              }
               unfiledDisclosureRead={reads.unfiled}
               unrecordedRunFlagged={managedUnrecordedRunFlagged(reads, id)}
               parkedResultsRead={parkedResultsRead}
@@ -644,7 +784,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   "backed-up"
                 }
                 folderBackup={automaticBackupOnMarker(load.backupMarker)}
-                onDeleted={() => void navigate({ to: "/saved" })}
+                onDeleted={() => navigate({ to: "/saved" })}
               />
             </div>
             {failure !== undefined && !managedRunRetryable(failure) && (

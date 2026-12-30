@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
-import { COMMAND_LINE_EXPORT_RELAY_CASES } from "@alcove/core/testing/config/commandLineExportRelayDocuments";
+import { COMMAND_LINE_EXPORT_RELAY_CASES } from "@alcove/exchange-file/testing/commandLineExportRelayDocuments";
 import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
 
 import { loadConfig } from "../../src/config/exchangeConfig";

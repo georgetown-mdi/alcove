@@ -361,9 +361,9 @@ describe("RecurringHandoff panel", () => {
     const noPlace =
       "the default one, or the file you picked or your alcove.yaml names. Copy that key's file";
     await expect.element(step).toMatchTextContent(noPlace);
-    await expect.poll(() => asked, { timeout: 5000 }).toBe(1);
+    await expect.poll(() => asked).toBe(1);
     fail();
-    await expect.poll(() => asked, { timeout: 5000 }).toBe(3);
+    await expect.poll(() => asked).toBe(3);
     await flushPendingUpdates();
     await expect.element(step).toMatchTextContent(noPlace);
   });
@@ -415,6 +415,17 @@ describe("RecurringHandoff panel", () => {
     expect(text()).not.toContain("into that folder");
     expect(text()).toContain("every Docker schedule line below");
     expect(text()).toContain("exchange --log-file=exchange.log input.csv ./");
+  });
+
+  test("a WebRTC run with nothing to set first shows no heading for it", async () => {
+    stubHandoff({ ...EXCHANGE_HANDOFF, channel: "webrtc" });
+    app.render(createElement(RecurringHandoff, { jobId: JOB_ID }));
+
+    await expect
+      .element(page.getByRole("heading", { name: HANDOFF_HEADING }))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain("exchange input.csv ./");
+    expect(page.getByText("Before you schedule it").query()).toBeNull();
   });
 
   test("the invitation run's command and schedule lines are the hand-off's own", async () => {

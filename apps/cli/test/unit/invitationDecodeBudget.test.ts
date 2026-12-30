@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
@@ -30,9 +30,9 @@ const nonLocatorInvitation = (): Promise<string> =>
     },
   });
 
-// The CLI-side counterpart to packages/core/test/config/invitation.test.ts's
+// The CLI-side counterpart to packages/exchange-file/test/invitation.test.ts's
 // locator-guidance test: it drives the real decode wrapper and reads the
-// guidance from core's own description, rather than restating it.
+// guidance from the library's own description, rather than restating it.
 test("the locator rejection's guidance survives the CLI's own decode composition", async () => {
   const encoded = await nonLocatorInvitation();
   // The raw form is what the wrapper composes into its error, so the guidance

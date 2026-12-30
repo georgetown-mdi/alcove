@@ -1,13 +1,14 @@
 import { useId } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Alert, Button, VisuallyHidden } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 
 import { dateTimeLabel, invitationUsable } from "@psi/formatting";
 import { mintedInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
+import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
   CopyRow,
@@ -145,6 +146,7 @@ export function InviterExchangeSection({
   runNotice,
   stoppedHeading = "Exchange stopped",
   keepOpen,
+  runOutlivesPage = false,
   failureLead,
   beforeRetry,
   afterRetry,
@@ -203,6 +205,7 @@ export function InviterExchangeSection({
     failure.stepOutsideApp !== true &&
     (!retryable ||
       failure.freshInvitationBesideRetry === true ||
+      failure.connectionMayResolve === true ||
       failure.sharedName === true) &&
     failure.category !== "output";
   const recovery = { recordConfirm, folder: discardFolder };
@@ -221,11 +224,20 @@ export function InviterExchangeSection({
     minted !== undefined &&
     (failure === undefined || retryable || connectionLost) &&
     !recovering;
+  // A link the partner may not be able to open comes after what they can use.
+  const linkRow = shareLink && minted !== undefined && (
+    <CopyRow label="Invitation as a link" value={minted.deepLink} />
+  );
+  const linkLast =
+    partnerAcceptsByCli &&
+    minted !== undefined &&
+    invitationReach(minted.deepLink) !== "anywhere";
+
   const title =
     heldRun?.heading ??
     (phase === "done"
       ? "Exchange complete"
-      : failure !== undefined && !invitationShown
+      : failure !== undefined
         ? stoppedHeading
         : phase === "running"
           ? "Exchange in progress"
@@ -236,6 +248,8 @@ export function InviterExchangeSection({
   if (heldRun?.reattachedRun === true && failure !== undefined)
     return heldRun.failed(retryable ? onTryAgain : undefined);
 
+  const matchingLine = run.matching && describeResolvedMatching(run.matching);
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -243,13 +257,13 @@ export function InviterExchangeSection({
       </h1>
       {/* Run status rather than a notice: the pair the terms exchange fixed
           is shown beneath the heading from the moment it is known until the
-          run completes. */}
-      {phase !== "done" && run.matching !== undefined && (
-        <p className={styles.sub}>{describeResolvedMatching(run.matching)}</p>
+          run completes, where a party turned deduplication on. */}
+      {phase !== "done" && matchingLine !== undefined && (
+        <p className={styles.sub}>{matchingLine}</p>
       )}
       {runNotice}
       {failure !== undefined && (
-        <FailureAlert failure={failure}>
+        <FailureAlert failure={failure} underStoppedHeading>
           {failureLead}
           {retryable && (
             <>
@@ -304,8 +318,9 @@ export function InviterExchangeSection({
               {shareLink
                 ? "Send one of these to your partner over a trusted channel (for example, secure email)."
                 : "Send this invitation to your partner over a trusted channel (for example, secure email)."}{" "}
-              It contains a one-time secret, so treat it as confidential. Keep
-              this tab open while your partner accepts.
+              It contains a one-time secret, so treat it as confidential.
+              {!runOutlivesPage &&
+                " Keep this tab open while your partner accepts."}
             </p>
           ) : (
             <p>
@@ -316,9 +331,7 @@ export function InviterExchangeSection({
               while your partner accepts.
             </p>
           )}
-          {shareLink && (
-            <CopyRow label="Invitation as a link" value={minted.deepLink} />
-          )}
+          {!linkLast && linkRow}
           {messageToSend}
           {partnerAcceptsByCli && (
             <CopyRow
@@ -335,6 +348,7 @@ export function InviterExchangeSection({
                 : minted.encoded
             }
           />
+          {linkLast && linkRow}
           {shareLink && (
             <p className={styles.small}>{LINK_REWRITING_MAIL_NOTE}</p>
           )}
@@ -394,7 +408,9 @@ export function InviterExchangeSection({
           one. */}
       {phase !== "done" && failure === undefined && !recovering && (
         <div className={styles.callout}>
-          <p className={styles.calloutLead}>Keep this tab open.</p>
+          {!runOutlivesPage && (
+            <p className={styles.calloutLead}>Keep this tab open.</p>
+          )}
           {keepOpen.map((paragraph, index) => (
             <p key={index} className={styles.small}>
               {paragraph}
@@ -431,31 +447,43 @@ function LimitedReachAlert({
   partnerAcceptsByCli: boolean;
 }) {
   const reach = invitationReach(link);
-  if (reach === "anywhere") return null;
   const where = reach === "thisComputer" ? "this device" : "your local network";
-  if (partnerAcceptsByCli)
-    return (
-      <Alert
-        color="info"
-        icon={<IconInfoCircle aria-hidden />}
-        title="Send your partner the invitation as text"
-        role="status"
-        mb="md"
-      >
-        {`The link opens only on ${where}.`}
-      </Alert>
-    );
+  const title =
+    reach === "anywhere"
+      ? ""
+      : partnerAcceptsByCli
+        ? "Send your partner the invitation as text"
+        : `This invitation only works on ${where}`;
+  const announcement = useDeferredAnnouncement(title);
+  if (reach === "anywhere") return null;
   return (
-    <Alert
-      color="warn"
-      icon={<IconAlertTriangle aria-hidden />}
-      title={`This invitation only works on ${where}`}
-      role="status"
-      mb="md"
-    >
-      {reach === "thisComputer"
-        ? "This page runs on your own device, so a partner on another device cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
-        : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
-    </Alert>
+    <>
+      <VisuallyHidden role="status" data-testid="limited-reach-announcement">
+        {announcement}
+      </VisuallyHidden>
+      {partnerAcceptsByCli ? (
+        <Alert
+          color="info"
+          icon={<IconInfoCircle aria-hidden />}
+          title={title}
+          role="presentation"
+          mb="md"
+        >
+          {`The link opens only on ${where}.`}
+        </Alert>
+      ) : (
+        <Alert
+          color="warn"
+          icon={<IconAlertTriangle aria-hidden />}
+          title={title}
+          role="presentation"
+          mb="md"
+        >
+          {reach === "thisComputer"
+            ? "This page runs on your own device, so a partner on another device cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
+            : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
+        </Alert>
+      )}
+    </>
   );
 }

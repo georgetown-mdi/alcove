@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   Badge,
@@ -23,7 +23,9 @@ import {
   NoMountedFolderNotice,
   RefreshButton,
 } from "./mountListing";
+import { STAGE_HEADING, useStageFocus } from "./stageFocus";
 import { breadcrumbTrail, enterSubdir, fileSubPath } from "./mountNavigation";
+import { useListing } from "./useListing";
 
 import type {
   CredentialMount,
@@ -90,8 +92,8 @@ function secretsLiveMessage(
  * named config gap (name `JOB_SECRETS_DIR`), not a dead end, reusing the shared
  * listing shell ({@link MountStateNotice}). The remedy differs by caller, so an
  * unconfigured mount's copy is the caller's ({@link unconfiguredNotice}). A polite status
- * region announces each resolved listing, and focus follows a navigation so a
- * screen-reader user is not stranded.
+ * region announces each resolved listing, and focus follows a navigation to the
+ * new listing's heading ({@link useStageFocus}) and stays on Refresh.
  */
 export function SecretsFilePicker({
   onSelect,
@@ -119,78 +121,48 @@ export function SecretsFilePicker({
     purpose === VERIFY_BROWSE_PURPOSE ? "folder" : "secrets",
   );
   const [subPath, setSubPath] = useState<Array<string>>([]);
-  const [listing, setListing] = useState<SecretsEntriesResult | "loading">(
-    "loading",
-  );
-
-  // A monotonic id per fetch so a superseded resolution (a fast navigation or a
-  // refresh spam) is discarded; `mounted` drops a resolution after unmount.
-  const listingId = useRef(0);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const { listing, refreshing, read, readAgain } =
+    useListing<SecretsEntriesResult>();
 
   // An unmounted secrets directory is answered at its root, so the folder is
-  // browsed from its root too.
-  const load = useCallback(
-    async (from: CredentialMount, path: Array<string>) => {
-      const id = ++listingId.current;
-      setListing("loading");
-      const result = await fetchMountEntries(from, path, fetch, purpose);
-      if (!mounted.current || id !== listingId.current) return;
-      if (
-        folderFallback &&
-        from === "secrets" &&
-        result.kind === "entries" &&
-        !result.configured
-      ) {
-        setMount("folder");
-        return;
-      }
-      setListing(result);
-    },
-    [folderFallback, purpose],
-  );
+  // browsed from its root too, by the read its mount starts.
+  const fetchListing = useCallback(async () => {
+    const result = await fetchMountEntries(mount, subPath, fetch, purpose);
+    if (
+      folderFallback &&
+      mount === "secrets" &&
+      result.kind === "entries" &&
+      !result.configured
+    ) {
+      setMount("folder");
+      return undefined;
+    }
+    return result;
+  }, [folderFallback, mount, purpose, subPath]);
 
   useEffect(() => {
-    void load(mount, subPath);
-  }, [mount, subPath, load]);
+    void read(fetchListing);
+  }, [read, fetchListing]);
 
-  // Focus the stage once a navigation resolves so a screen-reader user is not
-  // stranded on a control that unmounted; skipped on mount so initial focus stays
-  // put.
-  const stageRef = useRef<HTMLDivElement>(null);
-  const stageMounted = useRef(false);
-  useEffect(() => {
-    if (stageMounted.current) stageRef.current?.focus();
-    stageMounted.current = true;
-  }, [subPath]);
-
-  const refresh = useCallback(
-    () => void load(mount, subPath),
-    [load, mount, subPath],
-  );
+  const stageFocus = useStageFocus(listing);
 
   return (
     <Stack gap="sm" mt="sm">
       <VisuallyHidden role="status" aria-live="polite">
-        {secretsLiveMessage(listing, mount)}
+        {secretsLiveMessage(refreshing ? "loading" : listing, mount)}
       </VisuallyHidden>
       {mount === "folder" && purpose === "credential" && (
         <Text size="sm" c="dimmed">
           {folderCredentialNotice(onWindows)}
         </Text>
       )}
-      <div ref={stageRef} tabIndex={-1} style={{ outline: "none" }}>
+      <div {...stageFocus}>
         {renderListing(listing, mount, subPath, unconfiguredNotice, purpose, {
           onEnter: (name) => setSubPath(enterSubdir(subPath, name)),
           onNavigate: (next) => setSubPath(next),
           onSelect: (name) => onSelect(fileSubPath(subPath, name), mount),
-          onRefresh: refresh,
+          refreshing,
+          onRefresh: () => void readAgain(fetchListing),
         })}
       </div>
     </Stack>
@@ -212,10 +184,16 @@ function renderListing(
     onEnter: (name: string) => void;
     onNavigate: (subPath: Array<string>) => void;
     onSelect: (name: string) => void;
+    refreshing: boolean;
     onRefresh: () => void;
   },
 ) {
-  const refresh = <RefreshButton onRefresh={actions.onRefresh} />;
+  const refresh = (
+    <RefreshButton
+      refreshing={actions.refreshing}
+      onRefresh={actions.onRefresh}
+    />
+  );
   const names = MOUNT_NAMES[mount];
   const verifying = purpose === VERIFY_BROWSE_PURPOSE;
 
@@ -303,6 +281,14 @@ function renderListing(
     </nav>
   );
 
+  const folder = subPath.at(-1);
+  const heading = (
+    <VisuallyHidden component="h2" {...STAGE_HEADING}>
+      Files in{" "}
+      {folder === undefined ? names.phrase : sanitizeForDisplay(folder)}
+    </VisuallyHidden>
+  );
+
   // A configured-but-unreadable subdirectory: the breadcrumb still lets the
   // operator step back out, so it is not a dead end.
   if (!listing.readable)
@@ -339,6 +325,7 @@ function renderListing(
 
   return (
     <Stack gap="sm">
+      {heading}
       <Group justify="space-between" align="center">
         {breadcrumb}
         {refresh}

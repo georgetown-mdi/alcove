@@ -7,10 +7,10 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { settingKinds } from "@alcove/core/config/settingKinds";
+} from "@alcove/signing/signingIdentity";
+import { settingKinds } from "@alcove/exchange-file/settingKinds";
 import YAML from "yaml";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import {
   changeOwnSettings,

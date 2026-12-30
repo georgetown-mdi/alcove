@@ -37,13 +37,13 @@ import {
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { JobManager } from "@jobs/jobManager";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { SFTP_URL_DIRECTORY_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { createServerJobExchangeDriver } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 
 import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -80,7 +80,7 @@ import type {
 } from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { JobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 vi.mock("@jobs/workdir", { spy: true });
@@ -646,7 +646,7 @@ describe("a synthesized persistence-loss terminal reaches the operator's alert",
 });
 
 describe("a run that exits with no terminal event, by the CLI's exit-code table", () => {
-  test("exit 70 (EX_SOFTWARE, docs/CLI.md Exit codes) is an internal fault whose alert withholds Try again", async ({
+  test("exit 70 (EX_SOFTWARE, docs/WHEN_A_RUN_FAILS.md Exit codes) is an internal fault whose alert withholds Try again", async ({
     signal,
   }) => {
     const manager = makeManager({
@@ -714,7 +714,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
     );
   });
 
-  test("exit 69 (EX_UNAVAILABLE, docs/CLI.md Exit codes) is a broken stream whose alert offers Try again", async ({
+  test("exit 69 (EX_UNAVAILABLE, docs/WHEN_A_RUN_FAILS.md Exit codes) is a broken stream whose alert offers Try again", async ({
     signal,
   }) => {
     const manager = makeManager({
@@ -1360,6 +1360,42 @@ describe("mounted work input read in place at create", () => {
       spy.mockRestore();
     },
   );
+
+  const EARLIER_RESULT = "alcove-results-2026-12-27T14-05-09-123Z.csv";
+
+  test("an earlier result is refused as the input from the working folder", async () => {
+    // The data root exists only once the manager does, so the input folder is
+    // a link made to it afterwards.
+    const holder = tempDataRoot("linked-input");
+    roots.push(holder);
+    fs.mkdirSync(holder, { recursive: true });
+    const link = path.join(holder, "input");
+    const manager = makeManager({ jobInputDir: link });
+    const { dataRoot } = folders.get(manager)!;
+    fs.mkdirSync(dataRoot, { recursive: true });
+    fs.symlinkSync(dataRoot, link);
+    fs.writeFileSync(path.join(dataRoot, EARLIER_RESULT), "ssn\n111223334\n");
+
+    await expect(
+      createOpened(manager, validInputFileIntent({ name: EARLIER_RESULT })),
+    ).rejects.toBeInstanceOf(JobInputNotFoundError);
+  });
+
+  test("an earlier result in a separate input folder is the run's input", async () => {
+    const { dir, ref } = writeInputDir("separate", undefined, EARLIER_RESULT);
+    const spawned: Array<string> = [];
+    const spy = vi
+      .spyOn(cliDriver, "spawnExchangeJob")
+      .mockImplementation((args) => {
+        spawned.push(args.inputPath);
+        return { signal: () => true, isRunning: () => true };
+      });
+
+    await createOpened(manager0(dir), validInputFileIntent(ref));
+
+    expect(spawned).toEqual([path.join(dir, EARLIER_RESULT)]);
+    spy.mockRestore();
+  });
 });
 
 describe("sftp server resolution", () => {
@@ -1404,14 +1440,23 @@ describe("the in-app authored sftp connection", () => {
   test("authoring holds the connection and projects it credential-free", () => {
     const manager = makeManager({});
     expect(manager.sftpProjection()).toBeNull();
-    const projection = manager.authorSftpServer(authoredBody());
+    const body = authoredBody();
+    const projection = manager.authorSftpServer({
+      ...body,
+      username: "linkage",
+    });
     expect(projection).toEqual({
       host: "authored.partner.example",
       port: 2022,
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       path: "/drop",
       // The authored secret lives outside the data root, so no warning.
       credentialWarnings: [],
     });
+    expect(JSON.stringify(projection)).not.toContain(
+      path.dirname(body.credential.ref.slice(1)),
+    );
     expect(manager.sftpProjection()).toEqual(projection);
   });
 
@@ -1562,6 +1607,7 @@ describe("the in-app authored sftp connection", () => {
     });
     expect(projection).toEqual({
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credentialWarnings: [],
     });
     expect(manager.sftpProjection()).toEqual(projection);
@@ -1636,9 +1682,10 @@ describe("the in-app authored sftp connection", () => {
     const scratch = scratchDir("cred-scratch");
     const manager = makeManager({ credentialScratchDir: scratch });
     const projection = manager.authorSftpServer(rawBody());
-    // The projection holds only the locator -- never the value.
+    // Never the value, nor where it was written.
     expect(projection).toEqual({
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credentialWarnings: [],
     });
     // Exactly one materialized secret, owner-only, holding the pasted value.

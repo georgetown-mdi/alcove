@@ -2,10 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Alert,
+  Box,
   Button,
   CopyButton,
   Group,
-  Modal,
   VisuallyHidden,
 } from "@mantine/core";
 import {
@@ -17,14 +17,18 @@ import { Link } from "@tanstack/react-router";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
-import { describeKexSuite } from "@alcove/core/kex";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
+import { describeKexSuite } from "@alcove/session/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { NewTabNote } from "@components/NewTabLink";
+import { QuestionDialog } from "@components/QuestionDialog";
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
+import { SpokenSpace } from "@components/SpokenSpace";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
@@ -33,6 +37,7 @@ import {
   DISCARD_KEEPS_EXCHANGE_FILES,
   DiscardFolderList,
 } from "./discardFolder";
+import { GENERIC_FAILURE_TITLE } from "./runFailure";
 import { timeOfDayLabel } from "./exchangeRun";
 
 import type { NoResultFileOutputs, RunOutputs } from "@psi/runOutputs";
@@ -63,11 +68,13 @@ export const BROWSER_RUN_KEEP_OPEN_BODY =
  * The keep-open callout body while the inviter's browser waits for the
  * partner: the deadline the wait actually runs to, once it is listening, and
  * what closing or reloading the tab does to the invitation. `resumable` is
- * whether a reload offers the invitation back.
+ * whether a reload offers the invitation back, and `asksSignIn` whether it
+ * then asks for the SFTP password or key file as well as the file.
  */
 export function browserListeningBody(
   listeningUntil: Date | undefined,
   resumable: boolean,
+  asksSignIn = false,
 ): string {
   const wait =
     listeningUntil === undefined
@@ -75,8 +82,11 @@ export function browserListeningBody(
       : `This page waits until ${timeOfDayLabel(listeningUntil)} for your ` +
         "partner to connect.";
   const leave = resumable
-    ? "Closing the tab cancels the invitation; if you reload, choose your " +
-      "file again to keep waiting."
+    ? "Closing the tab cancels the invitation; if you reload, " +
+      (asksSignIn
+        ? "enter your SFTP password or choose your private key file, then " +
+          "choose your CSV file again to keep waiting."
+        : "choose your file again to keep waiting.")
     : "Closing the tab cancels the invitation; reloading starts over.";
   return `${wait} ${leave}`;
 }
@@ -224,7 +234,12 @@ export function CopyRow({
   return (
     <div className={styles.copyRow}>
       <span className={styles.copyLabel}>{label}</span>
-      {hint !== undefined && <span className={styles.copyHint}>{hint}</span>}
+      {hint !== undefined && (
+        <>
+          <SpokenSpace />
+          <span className={styles.copyHint}>{hint}</span>
+        </>
+      )}
       <div className={styles.copyBox}>
         <div
           className={`${styles.codeBlock} ${styles.mono} ${styles.copyPreview}`}
@@ -359,10 +374,97 @@ export function completionOutcome(
       // inventing a figure.
       return outputs.matchedRecordCount === undefined
         ? undefined
-        : { count: outputs.matchedRecordCount, label: "matched records" };
+        : {
+            count: outputs.matchedRecordCount,
+            label:
+              outputs.matchedRecordCount === 1
+                ? "matched record"
+                : "matched records",
+          };
     case "withheld":
       return undefined;
   }
+}
+
+/** The label of what a finished run leaves in place of a result withheld by the
+ * terms. */
+const RESULTS_WITHHELD = "Results withheld by the terms";
+
+/** The words a count-only run states its `count` in, which follow the figure. */
+function recordsInCommon(count: number): string {
+  return count === 1 ? "record in common." : "records in common.";
+}
+
+/** A completed run's headline, and what follows it: the sentence a count-only
+ * or withheld run adds, and the one on its `warnings`. */
+function completionSentences(
+  outputs: RunOutputs,
+  warnings: number,
+): {
+  headline: string;
+  detail?: string;
+} {
+  const { headline, detail } = outcomeSentences(outputs);
+  const details = [
+    ...(detail === undefined ? [] : [detail]),
+    ...(warnings === 0 ? [] : [`${runWarningsAnnouncement(warnings)}.`]),
+  ];
+  return details.length === 0
+    ? { headline }
+    : { headline, detail: details.join(" ") };
+}
+
+function outcomeSentences(outputs: RunOutputs): {
+  headline: string;
+  detail?: string;
+} {
+  const outcome = completionOutcome(outputs);
+  const headline = [
+    "Exchange complete",
+    ...(outcome === undefined
+      ? []
+      : [
+          outcome.count === undefined
+            ? outcome.label
+            : `${formatCount(outcome.count)} ${outcome.label}`,
+        ]),
+  ].join(" - ");
+  switch (outputs.kind) {
+    case "counted":
+      return {
+        headline,
+        detail: `${formatCount(outputs.intersectionCount)} ${recordsInCommon(outputs.intersectionCount)}`,
+      };
+    case "withheld":
+      return { headline, detail: `${RESULTS_WITHHELD}.` };
+    case "matched":
+      return { headline };
+  }
+}
+
+/** What the screen shows of a completed run, as one line to speak: its outcome,
+ * and how many warnings it reported. */
+export function completionLine(outputs: RunOutputs, warnings: number): string {
+  const { headline, detail } = completionSentences(outputs, warnings);
+  return detail === undefined ? headline : `${headline}. ${detail}`;
+}
+
+/** {@link completionLine} as a page heading. What follows the headline is out of
+ * sight, since the boxes under the heading show it. */
+export function CompletionHeading({
+  outputs,
+  warnings,
+}: {
+  outputs: RunOutputs;
+  warnings: number;
+}) {
+  const { headline, detail } = completionSentences(outputs, warnings);
+  return (
+    <h1 tabIndex={-1}>
+      {headline}
+      {detail !== undefined && <VisuallyHidden>. {detail}</VisuallyHidden>}
+    </h1>
+  );
 }
 
 /**
@@ -374,8 +476,8 @@ export function completionOutcome(
  * cardinality label: every other cardinality groups by the table's own shape,
  * and the console's server-job path reads no table here.
  *
- * The sentence is core's own composition ({@link describeEntityClusters}), the
- * same one the CLI seat states, over integers core formats itself.
+ * The sentence is @alcove/psi's own composition ({@link describeEntityClusters}), the
+ * same one the CLI seat states, over integers that package formats itself.
  *
  * Exported for the copy-pin test.
  *
@@ -391,7 +493,7 @@ export function completionClusterReport(
 
 /**
  * The key-exchange suite this run completed on, as the line the panel states,
- * or `undefined` where the outputs name none. The words are core's
+ * or `undefined` where the outputs name none. The words are @alcove/session's
  * ({@link describeKexSuite}), the same line the CLI logs.
  *
  * Exported for the copy-pin test.
@@ -420,9 +522,12 @@ export function completionKeyExchangeReport(
 export function DonePanel({
   outputs,
   finishedAt,
+  headline = true,
 }: {
   outputs: RunOutputs | undefined;
   finishedAt: Date | undefined;
+  /** False where the page's heading is {@link CompletionHeading} instead. */
+  headline?: boolean;
 }) {
   const outcome = completionOutcome(outputs);
   const clusters = completionClusterReport(outputs);
@@ -430,22 +535,24 @@ export function DonePanel({
   const [detailOpen, setDetailOpen] = useState(false);
   return (
     <div className={styles.donePanel}>
-      <p className={styles.bigCount}>
-        Exchange complete
-        {outcome !== undefined && (
-          <>
-            {" - "}
-            {outcome.count !== undefined && (
-              <>
-                <span className={styles.mono}>
-                  {formatCount(outcome.count)}
-                </span>{" "}
-              </>
-            )}
-            {outcome.label}
-          </>
-        )}
-      </p>
+      {headline && (
+        <p className={styles.bigCount}>
+          Exchange complete
+          {outcome !== undefined && (
+            <>
+              {" - "}
+              {outcome.count !== undefined && (
+                <>
+                  <span className={styles.mono}>
+                    {formatCount(outcome.count)}
+                  </span>{" "}
+                </>
+              )}
+              {outcome.label}
+            </>
+          )}
+        </p>
+      )}
       {clusters !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{clusters}</p>
       )}
@@ -472,7 +579,7 @@ export function DonePanel({
 function WithheldResultInset() {
   return (
     <div className={styles.stateInset}>
-      <p className={styles.stateLabel}>Results withheld by the terms</p>
+      <p className={styles.stateLabel}>{RESULTS_WITHHELD}</p>
       <p className={styles.small} style={{ margin: 0 }}>
         Your records contributed to the match. By the agreed terms, you receive
         no result table, so there is nothing to download here.
@@ -517,10 +624,10 @@ function CountOnlyResultInset({
     <div className={styles.stateInset}>
       <p className={styles.stateLabel}>Count only</p>
       <p className={styles.small} style={{ margin: 0 }}>
-        <span className={styles.mono}>{formatCount(count)}</span> records in
-        common. This exchange reported the size of the overlap and nothing else
-        - no records were matched to each other and no columns were shared - so
-        there is no result table to download.
+        <span className={styles.mono}>{formatCount(count)}</span>{" "}
+        {recordsInCommon(count)} This exchange reported the size of the overlap
+        and nothing else - no records were matched to each other and no columns
+        were shared - so there is no result table to download.
       </p>
       {countReportedByPartner && (
         <p className={styles.small} style={{ marginBottom: 0 }}>
@@ -578,8 +685,8 @@ export const AGREED_TERMS_DOWNLOAD_LABEL =
  * its completion heading passes none and gets no heading. The caller decides
  * WHEN the block appears -- each surface reads completion off its own state.
  *
- * `resultNote` is shown directly under the result download, and only where
- * there is one: what else became of the result file, such as a copy written
+ * `resultNote` is shown directly under the result download, or under the inset
+ * in its place: what else became of the run's files, such as the copies written
  * into a recurring exchange's working folder.
  *
  * `onDownload` is told which file the operator followed a link to, for a
@@ -613,7 +720,10 @@ export function RunDownloads({
           {resultNote}
         </>
       ) : (
-        <NoResultFileInset outputs={outputs} />
+        <>
+          <NoResultFileInset outputs={outputs} />
+          {resultNote}
+        </>
       )}
       {outputs.record !== undefined && (
         <>
@@ -885,36 +995,46 @@ export function FailureBody({ failure }: { failure: FailureText }) {
 
 /**
  * The failure alert block: the alert takes focus when it appears (so the
- * message is read before anything else), states the category's message, and
- * renders whatever recovery the section supplies as its children. The
- * focus-on-appear effect is here so every seat's failure alert behaves the same
- * without each re-implementing it.
+ * message is read before anything else) and states the category's message.
+ * Whatever recovery the section supplies as its children stands below the
+ * box: inside it, it would be read as part of the box's description.
+ * The focus-on-appear effect is here so every seat's failure alert behaves the
+ * same without each re-implementing it.
  */
 export function FailureAlert({
   failure,
+  underStoppedHeading = false,
   children,
 }: {
   failure: RunFailure;
+  /** Whether the heading above says the exchange stopped, so a title that says
+   * only that is spoken and not shown. */
+  underStoppedHeading?: boolean;
   children?: ReactNode;
 }) {
   const alertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     alertRef.current?.focus();
   }, []);
+  const titleShown =
+    !underStoppedHeading || failure.title !== GENERIC_FAILURE_TITLE;
   return (
-    <Alert
-      role="alert"
-      color="error"
-      icon={<IconAlertCircle aria-hidden />}
-      title={failure.title}
-      ref={alertRef}
-      tabIndex={-1}
-      classNames={{ body: styles.wrapLongText }}
-      mb="md"
-    >
-      <FailureBody failure={failure} />
+    <Box className={styles.wrapLongText} mb="md">
+      <FocusedAlert
+        color="error"
+        icon={<IconAlertCircle aria-hidden />}
+        {...(titleShown
+          ? { title: failure.title }
+          : { "aria-label": failure.title })}
+        ref={alertRef}
+        classNames={{ body: styles.wrapLongText }}
+        mb="md"
+        data-testid="run-failure"
+      >
+        <FailureBody failure={failure} />
+      </FocusedAlert>
       {children}
-    </Alert>
+    </Box>
   );
 }
 
@@ -935,6 +1055,13 @@ export const UNTAKEN_RECORD_CONFIRM_BODY =
   "and the record, and neither party can recreate the record. Download it " +
   "from the exchange-record panel on this page first if you need the " +
   "accounting entry.";
+
+/** {@link UNTAKEN_RECORD_CONFIRM_BODY} for a run that finished. */
+export const FINISHED_RECORD_CONFIRM_BODY =
+  "This run finished, and this console holds its exchange record. If you " +
+  "continue, this console deletes the run and the record, and neither party " +
+  "can recreate the record. Download it from the exchange-record panel on " +
+  "this page first if you need the accounting entry.";
 
 /** The title the confirm heads with over a record the console holds and
  * cannot read. It names the file rather than the record's contents, which
@@ -1021,15 +1148,19 @@ export interface UntakenRecordConfirm {
  * the confirm: `none` is the one definitive answer that the run wrote no
  * record, so discarding costs nothing unseen. Every other state confirms,
  * because a run that got this far may owe a record and the discard cannot
- * be undone.
+ * be undone. `finished` is a run that completed, whose record is not of a
+ * disclosure cut short.
  */
 export function untakenRecordConfirm(
   offer: JobExchangeRecordOfferState | undefined,
+  finished = false,
 ): UntakenRecordConfirm | undefined {
   if (offer?.kind === "available")
     return {
       title: UNTAKEN_RECORD_CONFIRM_TITLE,
-      body: UNTAKEN_RECORD_CONFIRM_BODY,
+      body: finished
+        ? FINISHED_RECORD_CONFIRM_BODY
+        : UNTAKEN_RECORD_CONFIRM_BODY,
     };
   if (offer?.kind === "undescribable")
     return {
@@ -1056,6 +1187,9 @@ export function untakenRecordConfirm(
  */
 export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 
+/** Around a recovery, which stands beside or under another. */
+const RECOVERY_SPACING = { mt: "sm", mr: "xs" } as const;
+
 /**
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
@@ -1069,8 +1203,9 @@ export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
  *
  * `to` marks a recovery that navigates away rather than re-running in
  * place; the confirmed and unconfirmed forms land in the same place either
- * way. The confirming form sets `aria-haspopup="dialog"`, since the two
- * forms share a label and only that attribute states which one is showing.
+ * way. The confirming form is marked `data-asks-first`, since the two forms
+ * share a label. It is not an `aria-haspopup`: a screen reader then says "pop
+ * up button" of what is a plain Try again to its reader.
  *
  * An open confirm outlives the state that opened it: if the record-offer
  * ask answers while the dialog is open, the dialog stays mounted and shows
@@ -1079,17 +1214,21 @@ export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 export function FailureRecoveryButton({
   label,
   onAct,
+  busy,
   heldReason,
   to,
   recordConfirm,
+  confirmNote,
   folder,
 }: {
   label: string;
   /** Fires once the operator has committed to the recovery -- immediately when
    * nothing is at risk, or from the confirm when something is. */
   onAct: () => void;
-  /** Why a recovery that acts in place cannot be chosen yet, shown beside
-   * it. */
+  /** Whether the recovery is under way, for one that acts in place and can
+   * leave this seat as it is. */
+  busy?: boolean;
+  /** Why the recovery cannot be chosen yet, shown beside it. */
   heldReason?: string | undefined;
   /** The route the recovery navigates to, for a recovery that leaves this seat.
    * Omitted for one that acts in place. */
@@ -1097,6 +1236,8 @@ export function FailureRecoveryButton({
   /** The confirm this run's record offer calls for, or undefined where the
    * recovery destroys no record the seat can name or suspect. */
   recordConfirm: UntakenRecordConfirm | undefined;
+  /** What the confirm adds where the recovery may yet leave the run. */
+  confirmNote?: string;
   /** The run's folder and the files in it the recovery deletes, named in the
    * confirm when it shows; undefined where the console did not say. */
   folder?: DiscardFolder;
@@ -1110,15 +1251,37 @@ export function FailureRecoveryButton({
   const heldLine = heldReason !== undefined && (
     <p id={heldReasonId}>{heldReason}</p>
   );
-  const commit = (marginTop: string | undefined) =>
-    to === undefined ? (
+  // A closing dialog cannot give the focus back to a button that is disabled
+  // while it works, so the button takes it first.
+  const opener = useRef<HTMLButtonElement>(null);
+  const busyButton = busy !== undefined && (
+    <BusyButton
+      ref={opener}
+      {...hold}
+      color="error"
+      variant="light"
+      className={styles.wrapLabel}
+      {...RECOVERY_SPACING}
+      busy={busy}
+      data-asks-first={recordConfirm === undefined ? undefined : true}
+      onClick={recordConfirm === undefined ? onAct : () => setConfirming(true)}
+    >
+      {label}
+    </BusyButton>
+  );
+  const commit = (spacing: typeof RECOVERY_SPACING | undefined) =>
+    to === undefined || heldReason !== undefined ? (
       <Button
         {...hold}
         color="error"
         variant="light"
         className={styles.wrapLabel}
-        mt={marginTop}
-        onClick={() => onAct()}
+        {...spacing}
+        onClick={() => {
+          setConfirming(false);
+          opener.current?.focus();
+          onAct();
+        }}
       >
         {label}
       </Button>
@@ -1129,7 +1292,7 @@ export function FailureRecoveryButton({
         color="error"
         variant="light"
         className={styles.wrapLabel}
-        mt={marginTop}
+        {...spacing}
         onClick={() => onAct()}
       >
         {label}
@@ -1138,7 +1301,7 @@ export function FailureRecoveryButton({
   if (recordConfirm === undefined && !confirming)
     return (
       <>
-        {commit("sm")}
+        {busyButton || commit(RECOVERY_SPACING)}
         {heldLine}
       </>
     );
@@ -1151,35 +1314,40 @@ export function FailureRecoveryButton({
   };
   return (
     <>
-      <Button
-        {...hold}
-        color="error"
-        variant="light"
-        className={styles.wrapLabel}
-        mt="sm"
-        aria-haspopup="dialog"
-        onClick={() => setConfirming(true)}
-      >
-        {label}
-      </Button>
+      {busyButton || (
+        <Button
+          {...hold}
+          color="error"
+          variant="light"
+          className={styles.wrapLabel}
+          {...RECOVERY_SPACING}
+          data-asks-first
+          onClick={() => setConfirming(true)}
+        >
+          {label}
+        </Button>
+      )}
       {heldLine}
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={confirm.title}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={
+          <>
+            <p>{confirm.body}</p>
+            {confirmNote !== undefined && <p>{confirmNote}</p>}
+            {folder !== undefined && <DiscardFolderList folder={folder} />}
+            <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
+          </>
+        }
       >
-        <p>{confirm.body}</p>
-        {folder !== undefined && <DiscardFolderList folder={folder} />}
-        <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
           {commit(undefined)}
         </Group>
-      </Modal>
+      </QuestionDialog>
     </>
   );
 }
@@ -1190,7 +1358,7 @@ export function FailureRecoveryButton({
  * distinct string: a region set to the text it already holds has not changed,
  * and a second identical value is silent.
  */
-function runWarningsAnnouncement(count: number): string {
+export function runWarningsAnnouncement(count: number): string {
   if (count === 0) return "";
   return count === 1
     ? "The exchange reported a warning"
@@ -1210,7 +1378,8 @@ function runWarningsAnnouncement(count: number): string {
  * the headline alone; the visible Alert holds the messages and takes
  * `role="presentation"` to displace the Alert's live-region default, which
  * would announce each message a second time. Nothing visible renders while no
- * warning has arrived.
+ * warning has arrived. `spoken` is false once the run is complete, where the
+ * completion line says it ({@link completionLine}).
  *
  * `notices` are the driver's `onNotice` lines, the relayed CLI lines it logs at
  * information level (`isRelayedInformationSource`) or, on a run in this
@@ -1221,12 +1390,14 @@ function runWarningsAnnouncement(count: number): string {
 export function RunWarningsAlert({
   warnings,
   notices = [],
+  spoken = true,
 }: {
   warnings: ReadonlyArray<string>;
   notices?: ReadonlyArray<string>;
+  spoken?: boolean;
 }) {
   const announcement = useDeferredAnnouncement(
-    runWarningsAnnouncement(warnings.length),
+    spoken ? runWarningsAnnouncement(warnings.length) : "",
   );
   return (
     <>
@@ -1372,7 +1543,7 @@ export function StartPageLink() {
 
 /** Where the files of a run the console no longer has are, where the console
  * says it left any. The next run started here takes the place of the only
- * pointer the start page has to that folder, so the alert names it. */
+ * pointer the start page has to that folder, so the failure names it. */
 function LeftRunFolder({ folder }: { folder: DiscardFolder | undefined }) {
   if (folder === undefined) return null;
   return (
@@ -1403,7 +1574,7 @@ export function GoneRunFiles({
  * account, the way to the start page, which leaves the run on the console, and,
  * with `onStartOwn`, the start of the exchange set up on the screen, which
  * discards the run. A run that is gone leaves nothing to go to the start page
- * for but its folder, which the alert names.
+ * for but its folder, which is named under the alert.
  */
 export function ReattachedRunFailed({
   failure,
@@ -1566,15 +1737,17 @@ export function AnotherExchangeFoot({
       <Button aria-haspopup="dialog" onClick={() => setConfirming(true)}>
         Set up another exchange
       </Button>
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={leaveConfirm.title}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={
+          <>
+            <p>{leaveConfirm.body}</p>
+            {folder !== undefined && <DiscardFolderList folder={folder} />}
+          </>
+        }
       >
-        <p>{leaveConfirm.body}</p>
-        {folder !== undefined && <DiscardFolderList folder={folder} />}
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
@@ -1589,7 +1762,7 @@ export function AnotherExchangeFoot({
             Set up another exchange
           </Button>
         </Group>
-      </Modal>
+      </QuestionDialog>
     </div>
   );
 }

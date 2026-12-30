@@ -112,9 +112,9 @@ export function serializeFrame(message: IMessage): SerializedFrame {
  * structure the receive path did not already accept. A payload held verbatim
  * because it arrived as a string is returned as it is, unparsed. `IMessage`
  * types `payload` as a string, which a structured signaling payload has never
- * been. It runs through core's bounded chokepoint regardless, so the bound
- * covers a frame enqueued through this package's exports by a caller outside
- * this repository as well.
+ * been. It runs through the library's bounded chokepoint regardless, so the
+ * bound covers a frame enqueued through this package's exports by a caller
+ * outside this repository as well.
  *
  * The parse is nonetheless allowed to throw rather than being swallowed here:
  * the drain site absorbs it, drops that one frame down the `frame-dispatch`

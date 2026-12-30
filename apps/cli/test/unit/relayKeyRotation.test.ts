@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";

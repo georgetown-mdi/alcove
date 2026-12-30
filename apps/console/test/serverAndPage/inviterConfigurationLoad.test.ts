@@ -7,7 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   ExchangeSpecSchema,
   parseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
@@ -22,8 +22,8 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { termsUpdateFor } from "@alcove/exchange-file/termsUpdate";
 
 import {
   CONNECTION_TUNING_DEFAULT,
@@ -743,7 +743,7 @@ describe("a shared-folder configuration", () => {
 
   test("still fills the file-handling step", () => {
     // Retain mode as the file states it; the two toggles it implies stay unset,
-    // so the card leaves their keys off and core applies its own.
+    // so the card leaves their keys off and the library applies its own.
     expect(state.exchangeFiles).toEqual({
       ...EXCHANGE_FILES_DEFAULT,
       retainFiles: true,
@@ -874,10 +874,10 @@ describe("a webrtc configuration stating a relay opens to run in place", () => {
       connectionSettingsBlocked: false,
       allowedRelaysBlocked: false,
       splitDirectoryProblem: undefined,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
       otherSettingsBlocked: false,
       openedRelayBlocked: false,
       signingIdentityDivergence: undefined,
@@ -2009,7 +2009,7 @@ describe("a configuration that does not say which column holds a common ID", () 
   });
 });
 
-// core reads a column's transmission from `is_payload` beside its role
+// the library reads a column's transmission from `is_payload` beside its role
 // (`isDisclosedToPartner`), not from the role alone, so a configuration can
 // state a pair the columns step's single choice cannot hold. What the merge
 // keeps is what the document sends; the pair it could not hold whole is named
@@ -2299,6 +2299,7 @@ describe("a document replaces the column roles the steps held", () => {
       ).editor,
       announcement: "",
       editorAnnouncement: "",
+      problemsListed: [],
     });
   }
 
@@ -3183,10 +3184,10 @@ describe("an opened configuration that leaves payload.receive unset", () => {
       connectionSettingsBlocked: false,
       allowedRelaysBlocked: false,
       splitDirectoryProblem: undefined,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
       otherSettingsBlocked: false,
       openedRelayBlocked: false,
       signingIdentityDivergence: undefined,

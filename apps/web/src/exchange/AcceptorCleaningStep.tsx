@@ -106,6 +106,7 @@ export function AcceptorCleaningStep({
     blankStates,
     standardization,
     declaredFields,
+    rates,
   });
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable

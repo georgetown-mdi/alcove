@@ -4,9 +4,9 @@ import logLibrary from "loglevel";
 import {
   partnerProgressText,
   shownStepProgressText,
-} from "@alcove/core/exchange/stepTimeLeft";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+} from "@alcove/exchange/stepTimeLeft";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
+import type { PsiProgress } from "@alcove/psi/participant";
 
 import {
   createPsiProgressDisplay,

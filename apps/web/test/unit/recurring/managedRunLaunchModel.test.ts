@@ -11,7 +11,12 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import {
+  SPREADSHEET_OR_ZIP_FILE_STEP,
+  SpreadsheetFileError,
+} from "@alcove/csv/spreadsheetFile";
 import { describe, expect, test, vi } from "vitest";
+import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
@@ -36,6 +41,15 @@ import {
 import { managedStandingConditionView } from "@recurring/managedStandingConditionModel";
 
 import {
+  BrowserSshAuthenticationRefusedError,
+  BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
+  BrowserSshRelayClosedError,
+  BrowserSshSignInKeyUnusableError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
   ManagedInputError,
   ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
@@ -58,7 +72,6 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
@@ -401,6 +414,43 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       throw new Error("expected the input alert state");
     expect(recorded.message).toContain(said);
     expect(recorded.message).not.toContain("maximum");
+  });
+
+  test("a spreadsheet as the input file says where to put the CSV", () => {
+    const cause = "Your input file is a spreadsheet or a zip file, not a CSV.";
+    const step = SPREADSHEET_OR_ZIP_FILE_STEP;
+    const launched = (saved: ManagedExchangeRecord) =>
+      classifyAgainstOneRecord(
+        new ManagedInputError({
+          reason: "acquire",
+          cause: new SpreadsheetFileError(),
+        }),
+        saved,
+        undefined,
+        NOW,
+        false,
+      );
+    const chosen = launched(record());
+    expect(chosen.kind).toBe("input");
+    expect(chosen.message).toContain(cause);
+    expect(chosen.message).toContain(`${step} Choose the CSV file again.`);
+
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+    try {
+      const inFolder = launched(
+        record({
+          workingDirectoryHandle: {
+            name: "Riverbend",
+          } as FileSystemDirectoryHandle,
+        }),
+      );
+      expect(inFolder.message).toContain(
+        `${step} Put the CSV in this exchange's folder as input.csv.`,
+      );
+      expect(inFolder.message).not.toContain("Choose the CSV file again.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test("a refused folder permission says the site was not allowed to edit the folder, and a parse failure keeps the fixed copy", () => {
@@ -910,8 +960,8 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
 
   test("a linkage shortfall delivered past the data-exchange boundary takes the transport copy", () => {
     // The twin guard: the shortfall state's copy makes the same disclosure claim,
-    // and core raises the refusal inside the pre-connection prepare, so the phase
-    // rather than the error's type is what licenses the copy.
+    // and the library raises the refusal inside the pre-connection prepare, so
+    // the phase rather than the error's type is what licenses the copy.
     const failure = classifyAgainstOneRecord(
       new LinkageTermsUnsatisfiableError("refused at the run boundary"),
       record(),
@@ -1048,7 +1098,7 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     "sides set the same name: ask your partner to change peer_id in their " +
     "alcove.yaml so the two names differ, then run again.";
 
-  test("while it waited, asks the partner to change theirs, with the file core names", async () => {
+  test("while it waited, asks the partner to change theirs, with the file the library names", async () => {
     const { reportedCause, ...failure } = shown(await sftpSharedNameError());
     expect(failure).toEqual({
       kind: "shared-name",
@@ -1262,6 +1312,175 @@ describe("classifyManagedRunFailure: a coordination server still holding this si
       expect(managedRunReinvites(failure)).toBe(false);
     },
   );
+});
+
+describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () => {
+  test("names an unusable sign-in key, and no server's refusal, live and at a later visit", () => {
+    const error = new BrowserSshSignInKeyUnusableError({
+      cause: new DOMException("cannot sign", "OperationError"),
+    });
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    expect(lastRun).toStrictEqual({
+      at: new Date(NOW).toISOString(),
+      outcome: "failed",
+      failureKind: "sftp-sign-in-key-unusable",
+    });
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    const failure = classifyAgainstOneRecord(
+      error,
+      after,
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure).toMatchObject({
+      kind: "sftp-sign-in-key-unusable",
+      recovery: "none",
+    });
+    expect(failure.message).toContain("choose Replace");
+    expect(failure.message).not.toMatch(/refused|try again/i);
+    expect(failure.reportedCause).toBeUndefined();
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
+  });
+
+  test("says what to give where nothing was saved, live and at a later visit", () => {
+    const error = new ManagedSftpSignInMissingError();
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    const failure = classifyAgainstOneRecord(
+      error,
+      after,
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure).toEqual({
+      kind: "sftp-sign-in-missing",
+      title: "Could not sign in to the SFTP server",
+      message:
+        "The run had no private key or password it could use for the " +
+        "exchange's SFTP server, so it did not connect. Under SFTP sign-in " +
+        "on this page, give your private key file or password. A " +
+        "scheduled run needs it saved in this browser.",
+      recovery: "none",
+    });
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
+  });
+
+  test("shows the failed sign-in and its step at a later visit", () => {
+    const lastRun = rerunFailureLastRun(
+      new BrowserSshAuthenticationRefusedError("ana"),
+      NOW,
+      false,
+      false,
+    );
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual({
+      kind: "sftp-sign-in",
+      title: "Could not sign in to the SFTP server",
+      message:
+        "The SFTP server refused the sign-in, or the connection ended before " +
+        "the sign-in finished. Before the next run, replace the key or " +
+        "password under SFTP sign-in on this page, or ask the SFTP server's " +
+        "administrator whether the account still accepts it: repeated failed " +
+        "sign-ins can lock the account.",
+      recovery: "none",
+    });
+    expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();
+  });
+
+  const RUN_AGAIN_FIRST_STEP =
+    "Run the exchange again. If this keeps happening, check the key or " +
+    "password under SFTP sign-in (choose Replace if one is saved).";
+
+  describe.each([
+    ["transport", "whose outcome was not saved"],
+    ["sftp-sign-in", "whose outcome was saved"],
+  ] as const)("over a %s entry, a run %s", (failureKind, _saved) => {
+    const stored = record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: failed(failureKind),
+    });
+
+    test.each([
+      [
+        "a refused key",
+        new BrowserSshAuthenticationRefusedError("ana"),
+        "The SFTP server refused the key for user ana.",
+      ],
+      [
+        "a connection the server closed",
+        new BrowserSshSignInUnfinishedError("ana", "key", {
+          serverEnded: true,
+        }),
+        "The SFTP server closed the connection during the sign-in for user ana.",
+      ],
+      [
+        "a connection the relay closed",
+        new BrowserSshSignInUnfinishedError("ana", "key", {
+          cause: new BrowserSshRelayClosedError(1001, "", true),
+        }),
+        "The connection to the SFTP server ended during the sign-in for user ana.",
+        RUN_AGAIN_FIRST_STEP,
+      ],
+      [
+        "a sign-in that ran out of time",
+        new BrowserSshSignInUnfinishedError("ana", "password", {
+          timedOutMs: 30_000,
+        }),
+        "The connection to the SFTP server ended during the sign-in for user ana: " +
+          "the sign-in did not finish within 30 seconds.",
+        RUN_AGAIN_FIRST_STEP,
+      ],
+      [
+        "a refused key file",
+        new BrowserSshAuthenticationRefusedError("ana", "key-file"),
+        "The SFTP server refused the key for user ana.",
+      ],
+      [
+        "a refused password",
+        new BrowserSshPasswordRefusedError("ana"),
+        "The SFTP server refused the password for user ana.",
+      ],
+      [
+        "a server that takes no password",
+        new BrowserSshPasswordNotOfferedError("ana"),
+        "The SFTP server does not accept a password for user ana.",
+        "Before the next run, give a private key file under SFTP sign-in " +
+          "(choose Replace if a password is saved). If you have none, ask " +
+          "the server's administrator.",
+      ],
+    ])(
+      "states %s with this page's step, and no other",
+      (
+        _name,
+        error,
+        statement,
+        step = "Before the next run, give the right key or password under " +
+          "SFTP sign-in (choose Replace if one is saved), or ask the " +
+          "server's administrator whether the account accepts it.",
+      ) => {
+        const failure = classifyAgainstOneRecord(
+          error,
+          stored,
+          undefined,
+          NOW,
+          false,
+        );
+        expect(failure).toMatchObject({
+          kind: "sftp-sign-in",
+          title: "Could not sign in to the SFTP server",
+          recovery: "none",
+        });
+        expect(failure.message.split("\n")[0]).toBe(
+          `${statement} ${step} Repeated failed sign-ins can lock the account.`,
+        );
+        expect(failure.message).not.toMatch(/try again|temporary|re-invite/i);
+        expect(failure.reportedCause).toBeUndefined();
+        expect(managedRunReinvites(failure)).toBe(false);
+      },
+    );
+  });
 });
 
 describe("classifyManagedRunFailure: an SFTP server refusing connections", () => {
@@ -2699,6 +2918,9 @@ describe("the launch error a classified state shows", () => {
     "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",
     "role-taken": "withheld",
+    "sftp-sign-in": "withheld",
+    "sftp-sign-in-key-unusable": "withheld",
+    "sftp-sign-in-missing": "withheld",
     "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",
@@ -2989,21 +3211,19 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
     },
   };
 
-  test("with a proposal stored, the alert points at applying it and offers no retry", () => {
+  test("with a proposal stored, the alert points at reviewing it and offers no retry", () => {
     const failure = managedRunFailureFromRecord(terms, stored, NOW);
-    expect(failure?.message).toMatch(
-      /Apply or decline theirs on this exchange's page/,
-    );
+    expect(failure?.message).toMatch(/Review theirs on this exchange's page/);
     expect(failure?.recovery).toBe("none");
   });
 
-  test("with none stored, the alert says their terms were declined and names no Apply control", () => {
+  test("with none stored, the alert says to run again, never that they were declined, and names no Apply control", () => {
     const failure = managedRunFailureFromRecord(terms, undefined, NOW);
     expect(failure?.title).toBe("The run could not be completed");
     expect(failure?.message).toMatch(
-      /theirs were declined, .* To apply theirs, run it again and accept them\. To have your partner apply yours, choose Make a terms update/,
+      /this run did not take theirs on\. .* To apply theirs, run it again and accept them\. To have your partner apply yours, choose Make a terms update/,
     );
-    expect(failure?.message).not.toMatch(/Apply or decline/);
+    expect(failure?.message).not.toMatch(/Review theirs|declined/);
     expect(failure?.recovery).toBe("retry");
   });
 });

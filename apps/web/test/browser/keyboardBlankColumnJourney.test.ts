@@ -1,6 +1,13 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -9,7 +16,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { MatchingColumnBlankError } from "@alcove/errors/errors";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -22,9 +29,11 @@ import {
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebInviterScreen } from "@web/WebInviterScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,
@@ -37,8 +46,10 @@ import {
 } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
+import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
+import { listenForStatus } from "./spokenStatus";
 
 import type * as FileCoverageModule from "@exchange/useFileCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -113,13 +124,14 @@ async function chooseFile(csv = CSV): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File([csv], "clients.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
 }
 
 async function inviteToColumns(): Promise<void> {
@@ -222,6 +234,7 @@ afterEach(async () => {
 });
 
 test("invite: the blank column stops the page until it may be blank", async () => {
+  const spoken = listenForStatus();
   await inviteToColumns();
   await expect.element(checkbox()).not.toBeChecked();
   expect(described()).toContain(PROBLEM);
@@ -229,8 +242,18 @@ test("invite: the blank column stops the page until it may be blank", async () =
     "Your partner's software may be able to tell that a column had no values.",
   );
   await expect
-    .element(page.getByTestId("blank-columns-announcement"))
-    .toMatchTextContent(PROBLEM);
+    .poll(() => spoken.heard())
+    .toContainEqual(expect.stringContaining(`Problem: ${PROBLEM}`));
+  // Said last, after every line that arrives with the step.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(spoken.heard().at(-1)).toContain(`Problem: ${PROBLEM}`);
+  expect(spoken.heard().filter((text) => text.includes(PROBLEM))).toHaveLength(
+    1,
+  );
+  expect(spoken.heard()).toContainEqual(
+    expect.stringContaining("No columns will be sent"),
+  );
+  spoken.stop();
   await expectStepAccessible(app.container);
 
   await toggle(mayBeBlank);
@@ -287,7 +310,8 @@ const cleaningRow = () => page.getByRole("button", { name: /^Cleaning/ });
 /** The Cleaning tab's card, announcement and count, once the file is swept. */
 async function expectCleaningTab(shown: Shown): Promise<void> {
   if (shown === "stops") {
-    await expect.element(alarm()).toMatchTextContent(PROBLEM);
+    // More than one field can read the blank column, each with its own alarm.
+    await expect.element(alarm().first()).toMatchTextContent(PROBLEM);
     await expect.element(headerWarning().first()).toBeInTheDocument();
     await expect
       .element(page.getByText(/Coverage warning: Social Security number/))
@@ -386,6 +410,58 @@ test("accept: the blank column holds the start until it may be blank", async () 
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
 });
 
+test("accept: the verdict states the blank column, spoken once and last", async () => {
+  const spoken = listenForStatus();
+  await acceptToColumns();
+  const verdict = page.getByTestId("verdict");
+  await expect
+    .element(verdict)
+    .toMatchTextContent("A column used for matching is blank");
+  await expect.element(verdict).toMatchTextContent(PROBLEM);
+  expect(verdict.element().textContent).not.toContain("keys can match");
+  await vi.waitFor(() =>
+    expect(
+      spoken
+        .heard()
+        .filter((text) => /columns (will be )?sent|for matching/.test(text)),
+    ).toEqual([
+      expect.stringMatching(/columns (will be )?sent/),
+      expect.stringMatching(/^Problem: Column "\u2068ssn\u2069" produces no/),
+    ]),
+  );
+
+  await toggle(mayBeBlank);
+  await expect.element(verdict).toMatchTextContent(/All \d+ keys can match/);
+  await expect
+    .poll(() => spoken.heard().at(-1))
+    .toMatch(/^All \d+ linkage keys can be satisfied by your columns\.$/);
+  spoken.stop();
+});
+
+test("accept: a check that does not end speaks what the page says, not the old problem", async () => {
+  await acceptToColumns();
+  const region = () =>
+    page.getByTestId("verdict-announcement").element().textContent;
+  await expect.poll(region).toContain(`Problem: ${PROBLEM}`);
+
+  sweep.held = "pending";
+  onTestFinished(restoreConnectivity);
+  setConnectivity(false);
+  await userEvent.click(
+    page.getByRole("combobox", {
+      name: `How column ${isolatedColumnName("first_name")} is used`,
+      exact: true,
+    }),
+  );
+  await userEvent.click(
+    page.getByRole("option", { name: "Used to match - sent to your partner" }),
+  );
+  await expect
+    .poll(region)
+    .toMatch(/^All \d+ linkage keys can be satisfied by your columns\. /);
+  expect(region().endsWith(` ${OFFLINE_EXCHANGE_REASON}`)).toBe(true);
+});
+
 test.each(["pending", "failed"] as const)(
   "a sweep of the file that is %s holds neither seat",
   async (held) => {
@@ -436,7 +512,7 @@ test("invite: starting over after a stopped run keeps the file and offers the ch
   await activate(control("button", /^Start over/));
 
   await expectHeadingFocused(/Review/);
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank);
   await expect.element(checkbox()).toBeChecked();
@@ -457,7 +533,7 @@ test("invite: a stopped run's column is listed only while a key turned on reads 
   await expectHeadingFocused(/Review/);
 
   await toggleSsnKeys();
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   expect(checkbox().query()).toBeNull();
   expect(page.getByText(PROBLEM).query()).toBeNull();
@@ -465,7 +541,7 @@ test("invite: a stopped run's column is listed only while a key turned on reads 
   await activate(control("button", "Continue to review & create"));
   await expectHeadingFocused(/Review/);
   await toggleSsnKeys();
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await expect.element(checkbox()).not.toBeChecked();
   await toggle(mayBeBlank);

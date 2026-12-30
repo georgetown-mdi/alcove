@@ -5,12 +5,12 @@
  * half is {@link ./managedExchangeRun.ts}.
  *
  * Sequence: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Persist-before-success
- * ordering". {@link storeRotatedSecret} is the write core's terms exchange awaits
- * at this side's point in the store order, so the ordering is a property of
- * the control flow.
+ * ordering". {@link storeRotatedSecret} is the write the library's terms
+ * exchange awaits at this side's point in the store order, so the ordering is a
+ * property of the control flow.
  */
 
-import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
+import { rotatedKeyExpires } from "@alcove/session/keyFile";
 
 import type {
   ManagedExchangeFailureKind,
@@ -33,7 +33,7 @@ export interface RotationWriteBack {
 
 /**
  * Compute the rotation write-back for a run. With `tokenMaxAgeDays` set,
- * `expires` is restamped by core's {@link rotatedKeyExpires}, the rule the CLI
+ * `expires` is restamped by @alcove/session's {@link rotatedKeyExpires}, the rule the CLI
  * key file uses; without it, `expires` is `null`.
  *
  * @throws {RangeError} as {@link rotatedKeyExpires} does, prefixed with

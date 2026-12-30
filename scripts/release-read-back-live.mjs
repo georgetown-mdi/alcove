@@ -2,7 +2,7 @@
 // The behavioural test of release-read-back.mjs, run against what a past
 // release published: `node scripts/release-read-back-live.mjs`.
 // verify-release.yaml runs it on a pull request touching the verifier, its
-// workflow or docs/RELEASES.md, so a check removed, loosened or made
+// workflow or docs/VERIFYING_A_RELEASE.md, so a check removed, loosened or made
 // non-failing fails here rather than after the next release. Four cases:
 //
 //   1. GOOD_RELEASE passes, run as a partner runs it, in a process of its own,
@@ -13,15 +13,15 @@
 //      image index, which no release signed or attested.
 //   3. A moved tag fails: MOVED_VERSION's tags naming GOOD_RELEASE's digests,
 //      which are signed, but under GOOD_RELEASE's identity. The regexp
-//      docs/RELEASES.md publishes would accept them.
+//      docs/VERIFYING_A_RELEASE.md publishes would accept them.
 //   4. A tag naming another artifact's digest fails: GOOD_RELEASE with its
 //      `-fips` tags naming its default image's digest, whose signature and
 //      attestation verify.
 //
-// Cases 2 to 4 stand in for the registry's tag lookup, and case 3 for the
-// record and the files of a version with no release: the cosign calls and the
-// digests they name are real. Needs `cosign` on the PATH and the network, and
-// sends GH_TOKEN, when set, with the reads of the notes.
+// Cases 2 to 4 stand in for the registry's tag lookup, and case 3 for
+// MOVED_VERSION's record and files: the cosign calls and the digests they name
+// are real. Needs `cosign` on the PATH and the network, and sends GH_TOKEN,
+// when set, with the reads of the notes.
 // Exit 0 when every case holds, 1 otherwise.
 
 import { spawnSync } from "node:child_process";

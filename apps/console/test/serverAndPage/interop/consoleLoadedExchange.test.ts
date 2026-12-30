@@ -19,7 +19,7 @@ import {
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { stringify as stringifyYaml } from "yaml";
 
@@ -37,7 +37,7 @@ import { TERMS_DIFFER_STOPPED } from "@alcove/failure-causes/termsDifference";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
-import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
+import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { openMountedConfiguration } from "@jobs/configLoad";
 import { payloadReceiveTakenConsoleNotice } from "@jobs/payloadReceiveTakenNotice";
@@ -64,7 +64,7 @@ import type { CliRun } from "@alcove/testkit/cliParty";
 import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 import type { JobTermsApplyRequest } from "@alcove/console-job-api/termsUpdate";
-import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
+import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 
 /**
@@ -873,10 +873,11 @@ describe("payload columns a console run of the opened configuration takes", () =
         .filter((event) => event.source === "payloadReceiveTaken")
         .map((event) => event.message),
     ).toEqual([
-      payloadReceiveTakenConsoleNotice("exchange", {
-        columns: ["county"],
-        columnCount: 1,
-      }),
+      payloadReceiveTakenConsoleNotice(
+        "exchange",
+        { columns: ["county"], columnCount: 1 },
+        "declared",
+      ),
     ]);
     expect(await manager.deleteJob(taking.record.id)).toBe(true);
 

@@ -5,7 +5,7 @@ import type {
   ConfigShowSetting,
 } from "@alcove/cli-contract";
 import { turnEntryWrittenIndexes } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { payloadColumnWrittenIndexes } from "@alcove/linkage-terms/linkageTermsSchema";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
@@ -115,9 +115,9 @@ function listAt(
 
 /**
  * The lists of mappings the configuration reads to a different number of
- * entries than the file wrote, with each read entry's written index as core
- * reads it: a `turn` entry joining several urls with commas reads to one
- * entry each, and a repeated payload column reads to the first.
+ * entries than the file wrote, with each read entry's written index as the
+ * library reads it: a `turn` entry joining several urls with commas reads to
+ * one entry each, and a repeated payload column reads to the first.
  */
 const REREAD_LISTS: ReadonlyArray<{
   keys: readonly string[];

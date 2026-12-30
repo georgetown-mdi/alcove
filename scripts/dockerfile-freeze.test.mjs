@@ -328,7 +328,7 @@ const EXPECTED_NPMRC_COPY = "COPY .npmrc package.json package-lock.json ./";
 const STAGED_RUNTIME_FOLDER = "/runtime";
 const STAGING_RUN = `--mount=type=cache,target=/root/.npm node scripts/stage-runtime.mjs /build ${STAGED_RUNTIME_FOLDER}`;
 const EXPECTED_PRODUCTION_INSTALL =
-  "npm ci --omit=dev --omit=optional -w packages/core -w apps/cli";
+  "npm ci --omit=dev --omit=optional -w apps/cli";
 const SMOKE_SCOPE_STEP =
   "- name: Measure the image's production node_modules scope";
 
@@ -737,7 +737,8 @@ for (const {
 // directories are handed over is the whole substance of running unprivileged:
 // /work is where the CLI writes its result and rotated key file, and the console
 // cannot boot at all without a scratch directory under root-owned /run. Prose in
-// docs/DEPLOYMENT.md tells operators the uid a bind mount must be writable by, so
+// docs/RUNNING_THE_CONTAINER.md tells operators the uid a bind mount
+// must be writable by, so
 // a silent change of it, or of what the account may write, is a change to
 // documented deployment behavior rather than an implementation detail.
 //

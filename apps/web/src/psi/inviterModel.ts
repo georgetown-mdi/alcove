@@ -5,11 +5,6 @@
  */
 
 import {
-  CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-  COUNT_ONLY_DISCLOSURE_STATEMENT,
-} from "@alcove/core/consent/consentFacts";
-import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
 } from "@alcove/standardization/builtInLinkageTerms";
@@ -18,11 +13,11 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { formatCount } from "@alcove/failure-causes/formatCount";
+import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
-import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -33,6 +28,7 @@ import {
   notAllowedBlank,
   sweptBlankColumns,
 } from "./blankColumns";
+import { builtInCleaningMatch, isBuiltInCleaning } from "./builtInCleaning";
 
 import {
   COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
@@ -40,10 +36,17 @@ import {
   buildAdvancedTerms,
   commonIdNames,
   commonIdsToBind,
+  inferDateInputFormat,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
 
+import {
+  DUPLICATE_MATCHES_LABEL,
+  OWN_DUPLICATE_MATCHES,
+} from "./deduplicateChoice";
+
 import { directionForOutput } from "./authoring/advancedInviteTypes";
+import { firstProblemNamed } from "./firstProblemNamed";
 
 import {
   LINKAGE_STRATEGY_LABEL,
@@ -63,6 +66,7 @@ import {
   identifierProblem,
   identifiersStoppedSending,
   metadataLabelingRows,
+  seedRows,
   stoppedSendingNotice,
 } from "./inviterEditor";
 
@@ -70,6 +74,7 @@ import {
   MATCHING_METHOD_LABEL,
   MATCHING_METHOD_LABELS,
   RESULTS_DIRECTION_LABELS,
+  countedNoun,
   lifetimeNoun,
 } from "./formatting";
 
@@ -101,10 +106,6 @@ interface InviterRailFact {
   fact?: string;
   tone?: "attention";
   target: Extract<SpineTarget, "cleaning" | "keys" | "agreement">;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /**
@@ -213,10 +214,12 @@ export function draftStoppedColumns(
 }
 
 /** The Problems entries of a screen that offers the "May be blank" checkbox:
- * one per blank column not allowed to be. */
+ * one per blank column not allowed to be. `offersLastFourType` is
+ * {@link blankColumnsStep}'s. */
 export function blankColumnProblems(
   editor: InviterEditor | undefined,
   rates: ReadonlyMap<string, FieldValueCoverage> | null,
+  offersLastFourType = false,
 ): Array<SpineProblem> {
   if (editor === undefined) return [];
   return notAllowedBlank(
@@ -224,7 +227,7 @@ export function blankColumnProblems(
     editor.draft.allowedBlankColumns,
   ).map((column) => ({
     key: column.name,
-    message: blankColumnsProblem([column]),
+    message: blankColumnsProblem([column], offersLastFourType),
     target: "columns",
   }));
 }
@@ -256,9 +259,9 @@ export function inviterCleaningAttention(
     failingFieldCount,
     railValue:
       failingFieldCount > 0
-        ? `${plural(failingFieldCount, "field")} failing`
+        ? `${countedNoun(failingFieldCount, "field")} failing`
         : toBind > 0
-          ? `${plural(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
+          ? `${countedNoun(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
           : unavailable
             ? "Coverage unavailable"
             : undefined,
@@ -306,13 +309,45 @@ export function openedTermsStated(
 /** The cleaning summary ("3 fields") shared by the Customize fact and the
  * check-your-answers row, so the two surfaces cannot disagree. */
 function cleaningFact({ standardization }: StatedTerms): string {
-  return plural(standardization.length, "field");
+  return countedNoun(standardization.length, "field");
+}
+
+/** Whether each field `stated` cleans has the cleaning Alcove fills in for it
+ * and its column, and each field a key reads is cleaned. Which columns are used
+ * is not a matter of cleaning, so a column left out changes nothing here. */
+function cleaningIsFilledIn(
+  csv: AcquiredCsv,
+  { linkageTerms, metadata, standardization }: StatedTerms,
+): boolean {
+  const cleaned = new Map(
+    standardization.map((entry) => [entry.output, entry]),
+  );
+  const read = referencedLinkageFieldNames(linkageTerms.linkageKeys);
+  return authoredLinkageFields(metadata, standardization)
+    .filter(({ name }) => cleaned.has(name) || read.has(name))
+    .every(({ name, type }) => {
+      const cleaning = cleaned.get(name);
+      const column = metadata.find((each) => each.name === cleaning?.input);
+      return isBuiltInCleaning(
+        builtInCleaningMatch(type, cleaning ?? {}, {
+          columnType: column?.type,
+          dateInputFormat:
+            column?.type === "date_of_birth"
+              ? inferDateInputFormat(
+                  [column],
+                  seedRows(csv),
+                  csv.dateInputFormats,
+                )
+              : undefined,
+        }),
+      );
+    });
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
  * check-your-answers row. */
 function keysFact({ linkageTerms }: StatedTerms): string {
-  return plural(linkageTerms.linkageKeys.length, "key");
+  return countedNoun(linkageTerms.linkageKeys.length, "key");
 }
 
 /** What the keys were selected with: the built-in rule choice
@@ -521,40 +556,60 @@ const BEFORE_ACTION: Record<InviterCreateAction, string> = {
   start: "before you can start the exchange.",
 };
 
-/** The sentence a live region speaks for the problems the work column lists
- * above the step heading, read apart from that list. */
+/** The sentence a live region speaks for `count` problems the work column lists
+ * above the step heading, read apart from that list; `first` is the message of
+ * the first of them. */
 export function problemsAboveAnnouncement(
   count: number,
   action: InviterCreateAction = "create",
+  first?: string,
 ): string {
-  return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}`;
+  return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}${firstProblemNamed(count, first)}`;
+}
+
+/** The `listed` problems that step 2's region for edits speaks of: all but the
+ * `blankColumns` entries among them ({@link blankColumnProblems}), which that
+ * step speaks from a region of their own. */
+export function problemsWithoutBlankColumns(
+  listed: ReadonlyArray<SpineProblem>,
+  blankColumns: ReadonlyArray<SpineProblem>,
+): Array<SpineProblem> {
+  return listed.filter((problem) => !blankColumns.includes(problem));
 }
 
 /**
- * What step 2's polite region says when the matching method changes: the
- * identifier columns the change stopped sending, then, when it added problems,
- * how many the work column now lists. Those problems render above the step
- * heading and name a fix on another tab, out of view of the choice that raised
- * them. `otherProblemCount` counts the listed problems `spineProblems` does not
- * produce.
+ * What step 2's polite region says of the problems an edit there raised: how
+ * many of `listed` are not among `listedBefore`, and the first of those, or ""
+ * where there are none. The list renders above the step heading, out of view
+ * of the choice that added to it. `listedBefore` is the messages listed before
+ * the edit, undefined where there is no edit to speak of.
  */
-export function methodChangeAnnouncement(
+export function raisedProblemsAnnouncement(
+  listedBefore: ReadonlyArray<string> | undefined,
+  listed: ReadonlyArray<SpineProblem>,
+  action: InviterCreateAction = "create",
+): string {
+  if (listedBefore === undefined) return "";
+  const raised = listed.filter(
+    ({ message }) => !listedBefore.includes(message),
+  );
+  return raised.length === 0
+    ? ""
+    : problemsAboveAnnouncement(raised.length, action, raised[0].message);
+}
+
+/** What step 2's polite region says of the matching method changing: the
+ * identifier columns the change stopped sending, or "". */
+export function methodChangeNotice(
   before: InviterEditor,
   after: InviterEditor,
-  otherProblemCount: number,
 ): string {
-  const stopped = stoppedSendingNotice(
+  return stoppedSendingNotice(
     identifiersStoppedSending(
       metadataLabelingRows(before.draft),
       metadataLabelingRows(after.draft),
     ),
   );
-  const afterCount = spineProblems(after).length;
-  const raised =
-    afterCount > spineProblems(before).length
-      ? problemsAboveAnnouncement(afterCount + otherProblemCount)
-      : "";
-  return [stopped, raised].filter((part) => part !== "").join(" ");
 }
 
 /** What holds the create on the review step, in the reading order of the screen
@@ -598,14 +653,14 @@ export interface InviterCreateGates {
   /** Why the split rendezvous and the retain choice disagree, `undefined` when
    * they do not. Already a complete, remedy-naming sentence, used as-is. */
   splitDirectoryProblem: string | undefined;
-  /** Whether the file-handling card holds a combination core refuses. */
-  exchangeFilesBlocked: boolean;
-  /** Whether the connection-tuning card holds a value the run would refuse. */
-  connectionTuningBlocked: boolean;
-  /** Whether the diagnostics-and-recovery card holds an unconfirmed sweep. */
-  runDiagnosticsBlocked: boolean;
-  /** Whether the receipts card holds a combination the run would refuse. */
-  receiptsBlocked: boolean;
+  /** What the file-handling card holds that a run refuses. */
+  exchangeFilesProblems: ReadonlyArray<string>;
+  /** What the connection-tuning card holds that a run refuses. */
+  connectionTuningProblems: ReadonlyArray<string>;
+  /** What the diagnostics-and-recovery card waits for, an unconfirmed sweep. */
+  runDiagnosticsProblems: ReadonlyArray<string>;
+  /** What the receipts card holds that a run refuses. */
+  receiptsProblems: ReadonlyArray<string>;
   /** Whether the opened configuration's other settings hold a value a save
    * cannot send. */
   otherSettingsBlocked: boolean;
@@ -621,6 +676,8 @@ export interface InviterCreateGates {
    * cards above are collapsed disclosures whose own notice is invisible until
    * opened, while a spine problem is already listed in the work column. */
   problemCount: number;
+  /** The message of the first of them, as the work column lists it. */
+  firstProblem?: string | undefined;
 }
 
 /** The create gate and the two sentences that state it: what the step shows
@@ -641,6 +698,15 @@ function heldCreate(
 ): InviterCreateStatus {
   return { ready: false, statusLine, announcement };
 }
+
+/** The cards that hold the create on their own problems, in the screen's
+ * order, by what each one's settings are called. */
+const CARD_PROBLEMS = [
+  ["exchangeFilesProblems", "file-handling"],
+  ["connectionTuningProblems", "connection-tuning"],
+  ["runDiagnosticsProblems", "diagnostics-and-recovery"],
+  ["receiptsProblems", "receipts-and-record-keeping"],
+] as const;
 
 /**
  * The review step's create gate with both of its sentences, derived together
@@ -699,26 +765,15 @@ export function inviterCreateStatus(
     );
   if (gates.splitDirectoryProblem !== undefined)
     return heldCreate(gates.splitDirectoryProblem, gates.splitDirectoryProblem);
-  if (gates.exchangeFilesBlocked)
+  const card = CARD_PROBLEMS.find(([field]) => gates[field].length > 0);
+  if (card !== undefined) {
+    const [field, settings] = card;
+    const first = firstProblemNamed(gates[field].length, gates[field][0]);
     return heldCreate(
-      "Resolve the file-handling settings above to continue.",
-      `Resolve the file-handling settings above ${before}`,
+      `Resolve the ${settings} settings above to continue.${first}`,
+      `Resolve the ${settings} settings above ${before}${first}`,
     );
-  if (gates.connectionTuningBlocked)
-    return heldCreate(
-      "Resolve the connection-tuning settings above to continue.",
-      `Resolve the connection-tuning settings above ${before}`,
-    );
-  if (gates.runDiagnosticsBlocked)
-    return heldCreate(
-      "Resolve the diagnostics-and-recovery settings above to continue.",
-      `Resolve the diagnostics-and-recovery settings above ${before}`,
-    );
-  if (gates.receiptsBlocked)
-    return heldCreate(
-      "Resolve the receipts-and-record-keeping settings above to continue.",
-      `Resolve the receipts-and-record-keeping settings above ${before}`,
-    );
+  }
   if (gates.otherSettingsBlocked)
     return heldCreate(
       "Correct the other settings in alcove.yaml above to continue.",
@@ -731,8 +786,8 @@ export function inviterCreateStatus(
     );
   if (gates.problemCount > 0)
     return heldCreate(
-      `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.`,
-      problemsAboveAnnouncement(gates.problemCount, action),
+      `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.${firstProblemNamed(gates.problemCount, gates.firstProblem)}`,
+      problemsAboveAnnouncement(gates.problemCount, action, gates.firstProblem),
     );
   return action === "start"
     ? {
@@ -769,43 +824,23 @@ interface AnswersRow {
 
 /**
  * The disclosures the partner's terms panel (`InvitationTerms`) states for
- * `terms`, grouped by the review row each sits under: the count-only tier
- * under the matching method, the reported-count line under the result
- * direction where both parties receive the count, the strategy note under the
- * linkage strategy, and the missing-field condition lines under the keys.
+ * `terms`, grouped by the review row each sits under: what a count-only run
+ * reveals under the matching method, the strategy note under the linkage
+ * strategy, and the missing-field condition lines under the keys.
  */
 function answersDisclosures(terms: LinkageTerms): {
   matchingMethod: Array<AnswersNote>;
-  results: Array<AnswersNote>;
   linkageStrategy: Array<AnswersNote>;
   keys: Array<AnswersNote>;
 } {
-  const countOnly = terms.algorithm === "psi-c";
-  const bothReceive =
-    terms.output.expectsOutput && terms.output.shareWithPartner;
-  const strategyNote = runsSinglePassLink(terms)
-    ? SINGLE_PASS_TERMS_STATEMENT
-    : terms.linkageStrategy === "single-pass"
-      ? COUNT_ONLY_DECLARED_STRATEGY_STATEMENT
-      : undefined;
   return {
-    matchingMethod: countOnly
-      ? [
-          COUNT_ONLY_DISCLOSURE_STATEMENT,
-          CONSENT_FACTS.countOnlyResult.note,
-          CONSENT_FACTS.countOnlyRoundDisclosures.note,
-          ...(termsDeclareCandidateSet(terms)
-            ? [CONSENT_FACTS.countOnlyCandidateSets.note]
-            : []),
-          CONSENT_FACTS.countOnlyInputChoice.note,
-        ].map((statement) => ({ statement }))
-      : [],
-    results:
-      countOnly && bothReceive
-        ? [{ statement: CONSENT_FACTS.countOnlyReportedCount.note }]
+    matchingMethod:
+      terms.algorithm === "psi-c"
+        ? [{ statement: COUNT_ONLY_DISCLOSURE_STATEMENT }]
         : [],
-    linkageStrategy:
-      strategyNote !== undefined ? [{ statement: strategyNote }] : [],
+    linkageStrategy: runsSinglePassLink(terms)
+      ? [{ statement: SINGLE_PASS_TERMS_STATEMENT }]
+      : [],
     keys: summarizeInvitation({ linkageTerms: terms }).conditionLines.map(
       (line) => ({ statement: line.statement, keyNames: line.keyNames }),
     ),
@@ -845,7 +880,7 @@ export function answersRows(
     },
     {
       label: "Your file",
-      value: `${sanitizeForDisplay(csv.fileName)} - ${formatCount(csv.rowCount)} rows`,
+      value: `${sanitizeForDisplay(csv.fileName)} - ${countedNoun(csv.rowCount, "row")}`,
       mono: true,
       changeTarget: "file",
     },
@@ -858,7 +893,6 @@ export function answersRows(
     {
       label: "Results go to",
       value: RESULTS_DIRECTION_LABELS[directionForOutput(terms.output)],
-      notes: disclosures.results,
       changeTarget: "columns",
     },
     {
@@ -869,7 +903,11 @@ export function answersRows(
     },
     {
       label: "Cleaning",
-      value: `${cleaningFact(stated)}, filled in from your file`,
+      value: `${cleaningFact(stated)}, ${
+        cleaningIsFilledIn(csv, stated)
+          ? "filled in from your file"
+          : "set by you"
+      }`,
       changeTarget: "cleaning",
     },
     {
@@ -889,6 +927,12 @@ export function answersRows(
     {
       label: "Rules selected",
       value: rulesSelectedFact(editor),
+      changeTarget: "keys",
+    },
+    {
+      label: DUPLICATE_MATCHES_LABEL,
+      value:
+        OWN_DUPLICATE_MATCHES[terms.deduplicate ? "allowed" : "notAllowed"],
       changeTarget: "keys",
     },
     {

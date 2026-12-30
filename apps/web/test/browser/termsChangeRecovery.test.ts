@@ -21,6 +21,8 @@ import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 import { createAppMount } from "./renderApp";
 import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
 
+import type { BackToEditing } from "@console/useOpenedConfiguration";
+
 const JOB_ID = "job-1";
 
 const app = createAppMount();
@@ -59,7 +61,7 @@ function stubApply(
 /** Render the recovery over a proposal the console can apply, and apply it. */
 async function applyProposal(
   onUnconfirmed: () => void = () => undefined,
-  review: { onReviewApplied?: () => void; reviewHeldReason?: string } = {},
+  review: { reviewApplied?: BackToEditing; reviewHeldReason?: string } = {},
 ): Promise<void> {
   app.render(
     createElement(TermsChangeRecovery, {
@@ -76,7 +78,7 @@ async function applyProposal(
       canApply: true,
       onApplied: () => undefined,
       onUnconfirmed,
-      onReviewApplied: () => undefined,
+      reviewApplied: () => Promise.resolve(undefined),
       ...review,
     }),
   );
@@ -114,9 +116,9 @@ describe("TermsChangeRecovery: an applied change", () => {
 
   test("the applied terms cannot be reviewed while a start is under way", async () => {
     stubApply({ status: "applied" });
-    const onReviewApplied = vi.fn();
+    const reviewApplied = vi.fn<BackToEditing>();
     await applyProposal(undefined, {
-      onReviewApplied,
+      reviewApplied,
       reviewHeldReason: START_UNDER_WAY_HOLD,
     });
 
@@ -128,7 +130,29 @@ describe("TermsChangeRecovery: an applied change", () => {
       .element(review)
       .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
     await review.click({ force: true });
-    expect(onReviewApplied).not.toHaveBeenCalled();
+    expect(reviewApplied).not.toHaveBeenCalled();
+  });
+
+  test("the run stays, with the reason, while the file does not open for the review", async () => {
+    stubApply({ status: "applied" });
+    const notOpened = "There is no alcove.yaml in your working folder.";
+    const reviewApplied = vi
+      .fn<BackToEditing>()
+      .mockResolvedValueOnce(notOpened)
+      .mockResolvedValue(undefined);
+    await applyProposal(undefined, { reviewApplied });
+    const review = page.getByRole("button", {
+      name: REVIEW_APPLIED_TERMS_LABEL,
+    });
+    await review.click();
+    await expect.element(page.getByText(notOpened)).toBeVisible();
+
+    await review.click();
+    await expect.element(page.getByText(notOpened)).not.toBeInTheDocument();
+    expect(reviewApplied.mock.calls).toEqual([
+      [REVIEW_APPLIED_TERMS_LABEL],
+      [REVIEW_APPLIED_TERMS_LABEL],
+    ]);
   });
 });
 
@@ -153,9 +177,9 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       { interactive: true },
     );
     // The announced sentence stays the sentence alone.
-    expect(page.getByRole("status").element().textContent).not.toContain(
-      "docker",
-    );
+    const announced = page.getByRole("status");
+    await expect.element(announced).toMatchTextContent("with the command");
+    expect(announced.element().textContent).not.toContain("docker");
   });
 
   test("names the installed alcove in PowerShell, and no container, on Windows", async () => {
@@ -168,9 +192,9 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     expect(app.container.textContent).toContain(
       "In PowerShell, from your working folder:",
     );
-    expect(page.getByRole("status").element().textContent).toContain(
-      "with the command below. Then",
-    );
+    await expect
+      .element(page.getByRole("status"))
+      .toMatchTextContent("with the command below. Then");
     expect(app.container.textContent).not.toMatch(/docker|podman/i);
   });
 
@@ -238,7 +262,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     test("the failure shows once, when it says so", async () => {
       const answer = await applyUnconfirmed();
       await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
-      expect(failure().query()).toBeNull();
+      expect(failure().element().textContent).toBe("");
 
       answer();
       await expect
@@ -254,10 +278,10 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
 
     test("the container's commands show after the time limit, and a later answer changes nothing", async () => {
       const answer = await applyUnconfirmed();
-      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS - 1);
-      expect(failure().query()).toBeNull();
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
+      expect(failure().element().textContent).toBe("");
 
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
       await expect
         .element(failure())
         .toMatchTextContent("with the command below for your system. Then");
@@ -292,7 +316,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       const onUnconfirmed = vi.fn();
       await applyProposal(onUnconfirmed);
 
-      await expect.element(page.getByRole("status")).toBeInTheDocument();
+      await expect.element(page.getByRole("status")).toMatchTextContent(/\w/);
       expect(onUnconfirmed).toHaveBeenCalledTimes(unconfirmed);
     },
   );

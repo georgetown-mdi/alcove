@@ -3,14 +3,14 @@ import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
   serializeKeyFile,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
   keyStoreLocation,
   type VaultKeyStoreConfig,
-} from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/keyStore";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   KEY_FORMAT_NEWER_FACT,

@@ -2,10 +2,10 @@ import { expect } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /** Two single-element keys, one per name field: the acceptor's terms for a
@@ -89,7 +89,9 @@ export async function reachReviewCreate({
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
   }
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })

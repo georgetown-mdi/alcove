@@ -9,13 +9,13 @@ import {
   CONNECTION_BLOCK_DOC_URL,
   FILE_SYNC_INACTIVITY_LINES,
   POLL_INTERVAL_LINES,
-} from "@alcove/core/config/connectionGuidance";
+} from "@alcove/exchange-file/connectionGuidance";
 import {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
-} from "@alcove/core/config/endpointProducer";
-import { annotateUnsetPayloadReceive } from "@alcove/core/config/exchangeDocument";
-import { atLowestExchangeFileVersion } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/endpointProducer";
+import { annotateUnsetPayloadReceive } from "@alcove/exchange-file/exchangeDocument";
+import { atLowestExchangeFileVersion } from "@alcove/exchange-file/exchangeSpec";
 import { identifierTypedColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
@@ -25,7 +25,7 @@ import {
 import { commentBlock, commentKey } from "@alcove/document-schema/yamlComments";
 import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -483,9 +483,10 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 
 # allowed_blank_columns: columns of your input file that may be blank in every
 # row. A run stops before it connects when a column it matches on has no value
-# in any row, unless that column is listed here. Alcove does not tell your
-# partner about this setting, but your partner's software may be able to tell
-# that the column had no values.
+# in any row, or when a Social Security number column holds only the last four
+# digits, unless that column is listed here. Alcove does not tell your partner
+# about this setting, but your partner's software may be able to tell that the
+# column had no values.
 # allowed_blank_columns:
 #   - phone
 

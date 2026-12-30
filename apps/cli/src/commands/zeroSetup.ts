@@ -2,17 +2,25 @@ import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { assertDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  redactAndRenderWarning,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 
 import {
   announceRetainMode,
@@ -36,7 +44,7 @@ import {
   commandLineLiteralCredentials,
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
-import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
+import { NEW_KEY_FILE_HELP } from "../keyFile";
 import { optionalIdentity } from "../partyIdentity";
 import {
   payloadReceiveFillConfirmation,
@@ -67,6 +75,7 @@ import {
   connectionFromURL,
 } from "../connectionFromUrl";
 import { folderSourcesFromUrl } from "../connection/folderSources";
+import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import { isNetworkFolderPath } from "../networkFolder";
 import {
   addCommonBootstrapOptions,
@@ -106,6 +115,7 @@ import { BareInvocationError, unknownCommandMessage } from "../usageHints";
 import { positionalAt, refuseSurplusPositionals } from "../util/positionals";
 import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
@@ -123,12 +133,12 @@ export const QUICK_EXCHANGE_USAGE =
   "Run 'alcove COMMAND --help' for a command's own options. Without a\n" +
   "command, alcove runs a quick exchange through the server or shared\n" +
   "folder at URL; the options below are the quick exchange's. A quick\n" +
-  "exchange never sends a column Alcove recognizes as a linkage key or\n" +
-  "an id, such as ssn, phone, id, or case_number. It sends your partner\n" +
-  "every other column for each matched record. The display before the\n" +
-  "run lists the columns sent and the ones held back. Each step waits\n" +
-  "up to one poll interval (--polling-frequency), so even a small\n" +
-  "practice run takes a minute or more.";
+  "exchange never sends a column whose name Alcove recognizes, such as\n" +
+  "ssn, #ssn, #zip, phone, id, or case_number. It sends your partner\n" +
+  "every other column for each matched record. The display\n" +
+  "before the run lists the columns sent and the ones held back. Each\n" +
+  "step waits up to one poll interval (--polling-frequency), so even a\n" +
+  "small practice run takes a minute or more.";
 
 /**
  * The refusal of a quick exchange at a `ws://` or `wss://` URL: the parties
@@ -160,8 +170,8 @@ export function existingFilesIgnoredWarning(paths: readonly string[]): string {
   const noun = paths.length === 1 ? "file" : "files";
   return (
     `Not using the existing ${noun} ${paths.join(", ")}: this quick exchange ` +
-    "takes its terms from the input file and sends every column it does not " +
-    "recognize as a key or id. To run with your saved configuration, use " +
+    "takes its terms from the input file and sends every column whose name " +
+    "Alcove does not recognize. To run with your saved configuration, use " +
     "'alcove exchange'."
   );
 }
@@ -184,11 +194,12 @@ export function builder(cmd: Argv): Argv {
               "Both parties run the quick exchange against the same server URL.\n" +
               "Linkage terms are inferred from each party's input file. No\n" +
               "configuration files are required or written unless --save is given.\n" +
-              "A quick exchange never sends a column Alcove recognizes as a\n" +
-              "linkage key or an id, such as ssn, phone, id, or case_number. It\n" +
-              "sends your partner every other column for each matched record.\n" +
-              "The display before the run lists the columns sent and the ones\n" +
-              "held back. To choose the columns sent, write a configuration with\n" +
+              "A quick exchange never sends a column whose name Alcove\n" +
+              "recognizes, such as ssn, #ssn, #zip, phone, id, or\n" +
+              "case_number. It sends your partner every other column for each\n" +
+              "matched record. The display before the run lists the columns sent\n" +
+              "and the ones held back. To choose the columns sent, write a\n" +
+              "configuration with\n" +
               "'alcove init URL INPUT_FILE' and run 'alcove exchange'. Each step\n" +
               "waits up to one poll interval (--polling-frequency), so even a\n" +
               "small practice run takes a minute or more.\n" +
@@ -213,7 +224,7 @@ export function builder(cmd: Argv): Argv {
             ")",
           "key-file":
             "where to write the key file when --save is given (default: " +
-            DEFAULT_KEY_FILE_HELP +
+            NEW_KEY_FILE_HELP +
             ")",
         },
       ),
@@ -495,15 +506,17 @@ async function prepareDataset(
   // this read's changed positions with them: a header the removal emptied is
   // refused naming the removal rather than the header-row causes. The direct
   // mode declares every column, so the run raises no undeclared-columns notice.
-  const prepared = preparedWhereBlankAllowedIn("command-line", () =>
-    prepareForExchange(
-      allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
-      identity,
-      rawRows,
-      columns,
-      sanitizedColumnPositions,
-      "direct",
-    ),
+  const prepared = preparedWhereBlankAllowedIn(
+    "quick-exchange-command-line",
+    () =>
+      prepareForExchange(
+        allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
+        identity,
+        rawRows,
+        columns,
+        sanitizedColumnPositions,
+        "direct",
+      ),
   );
   // Apply the operator's --linkage-strategy and --deduplicate onto the terms
   // prepareForExchange authored (a no-op for cascade and for the closed
@@ -741,33 +754,18 @@ function unsavedBootstrapNotice(params: {
   configLeftOnDisk: boolean;
   configFile: string;
   keyFile: string;
-}): string {
+}): MessageWithOperatorText {
   if (!params.save)
-    return (
-      "the exchange completed and its results are written, but the " +
-      "post-exchange bootstrap step did not complete; this run was asked to " +
-      "save nothing, and the exchange must not be re-run"
-    );
+    return messageWithOperatorText`the exchange completed and its results are written, but the post-exchange bootstrap step did not complete; this run was asked to save nothing, and the exchange must not be re-run`;
+  const configFile = operatorSuppliedText(params.configFile);
+  const keyFile = operatorSuppliedText(params.keyFile);
   if (params.configLeftOnDisk)
-    return (
-      `the exchange completed and its results are written, but the key file ` +
-      `at ${params.keyFile} did not reach disk, so no recurring exchange is ` +
-      `set up; the configuration at ${params.configFile} was written and ` +
-      `could not be removed, so move or remove it, then run 'alcove invite' ` +
-      `and share the invitation with your partner. Do not re-run this ` +
-      `exchange`
-    );
+    return messageWithOperatorText`the exchange completed and its results are written, but the key file at ${keyFile} did not reach disk, so no recurring exchange is set up; the configuration at ${configFile} was written and could not be removed, so move or remove it, then run 'alcove invite' and share the invitation with your partner. Do not re-run this exchange`;
   const files =
     params.sharedSecret !== undefined
-      ? `the configuration at ${params.configFile} and the key file at ` +
-        `${params.keyFile}`
-      : `the configuration at ${params.configFile}`;
-  return (
-    `the exchange completed and its results are written, but ${files} did ` +
-    "not reach disk, so no recurring exchange is set up; do not re-run this " +
-    "exchange. Run 'alcove invite' and share the invitation with your " +
-    "partner instead"
-  );
+      ? messageWithOperatorText`the configuration at ${configFile} and the key file at ${keyFile}`
+      : messageWithOperatorText`the configuration at ${configFile}`;
+  return messageWithOperatorText`the exchange completed and its results are written, but ${files} did not reach disk, so no recurring exchange is set up; do not re-run this exchange. Run 'alcove invite' and share the invitation with your partner instead`;
 }
 
 export async function handler(argv: Arguments): Promise<void> {
@@ -933,6 +931,7 @@ export async function handler(argv: Arguments): Promise<void> {
         emitPrepareRefusal(eventStreamEmitter, prepared.rowCount, err);
         throw err;
       }
+      await refuseMissingUrlFolders(connection, options.outboundPath);
       // Show what this run discloses and matches on, all of it inferred from
       // the input file above, before the host-key step below can contact the
       // server. Placed after every check that reads this party's own files, so
@@ -1097,7 +1096,9 @@ export async function handler(argv: Arguments): Promise<void> {
                 configFile: options.configFile,
                 keyFile: options.keyFile,
               });
-              log.error(`${notice}: ${sanitizeErrorForDisplay(err)}`);
+              log.error(
+                `${redactAndRenderWarning(notice)}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
+              );
               if (filledPayloadReceive !== undefined)
                 reportPayloadReceiveFill({
                   columns: filledPayloadReceive,

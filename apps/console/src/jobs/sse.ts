@@ -3,16 +3,17 @@ import type { BufferedEvent, JobRecord } from "./jobManager";
 /**
  * Render one server-sent-events frame: an `id:` line holding the monotonic
  * event id (echoed by a browser's EventSource as `Last-Event-ID` on
- * reconnect) and a `data:` line containing the JSON event, closed by the
- * blank line that ends a frame. A manager-composed event can embed raw
- * partner-chosen bytes -- a newline, a carriage return, a forged `data:`
- * line -- but `JSON.stringify` escapes every newline class in the
+ * reconnect) and a `data:` line containing the JSON event with the time the
+ * console took it in as its `relayedAt`, in place of any the event held,
+ * closed by the blank line that ends a frame. A manager-composed event can
+ * embed raw partner-chosen bytes -- a newline, a carriage return, a forged
+ * `data:` line -- but `JSON.stringify` escapes every newline class in the
  * serialized string, so the frame boundary here stays this function's own
  * `\n`. Pinned end to end by
  * `apps/console/test/serverAndPage/jobWarningFraming.unit.test.ts`.
  */
-export function renderSseFrame(id: number, event: unknown): string {
-  return `id: ${id}\ndata: ${JSON.stringify(event)}\n\n`;
+export function renderSseFrame({ id, at, event }: BufferedEvent): string {
+  return `id: ${id}\ndata: ${JSON.stringify({ ...event, relayedAt: at })}\n\n`;
 }
 
 /**
@@ -122,8 +123,8 @@ export function createJobEventStream({
       }
 
       const encoder = new TextEncoder();
-      const push = (id: number, event: unknown): void => {
-        controller.enqueue(encoder.encode(renderSseFrame(id, event)));
+      const push = (entry: BufferedEvent): void => {
+        controller.enqueue(encoder.encode(renderSseFrame(entry)));
       };
       const finish = (): void => {
         release();
@@ -135,13 +136,13 @@ export function createJobEventStream({
       };
 
       const subscription = manager.subscribe(record, afterId, (entry) => {
-        push(entry.id, entry.event);
+        push(entry);
         if (entry.event.type === "result" || entry.event.type === "error")
           finish();
       });
       unsubscribe = subscription.unsubscribe;
 
-      for (const entry of subscription.replay) push(entry.id, entry.event);
+      for (const entry of subscription.replay) push(entry);
 
       // When the terminal event is already in the replay, the job is done;
       // close the stream rather than hold an idle connection open.

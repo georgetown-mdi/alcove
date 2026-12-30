@@ -342,7 +342,10 @@ describe("fileDependencyIntegrity", () => {
   it("ignores a workspace's own local file: link, which has no integrity", () => {
     const lock = {
       packages: {
-        "node_modules/@alcove/core": { resolved: "packages/core", link: true },
+        "node_modules/@alcove/exchange": {
+          resolved: "packages/exchange",
+          link: true,
+        },
       },
     };
     expect(fileDependencyIntegrity(dir, lock)).toEqual(nothingToCompare);

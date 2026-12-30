@@ -145,7 +145,7 @@ describe("block-worktree-deletions hook", () => {
   it("refuses a deletion inside a worktree this session does not own", () => {
     expectBlocked([
       `rm -rf ${SIBLING}`,
-      `rm -rf ${SIBLING}/packages/core/src`,
+      `rm -rf ${SIBLING}/packages/exchange/src`,
       `rm ${SIBLING}/notes.md`,
       `rmdir ${SIBLING}/dist`,
     ]);
@@ -173,7 +173,7 @@ describe("block-worktree-deletions hook", () => {
     expectAllowed([
       "rm -rf node_modules",
       "rm -rf ./apps/web/dist",
-      `rm -rf ${OWN}/packages/core/dist`,
+      `rm -rf ${OWN}/packages/exchange/dist`,
       "find dist -name '*.map' -delete",
     ]);
   });
@@ -394,7 +394,7 @@ describe("block-worktree-deletions hook", () => {
   });
 
   it("works in the tree it is standing in, and in no other", () => {
-    expectAllowed(["rm -rf packages/core/src", "rm -rf ./dist"], {
+    expectAllowed(["rm -rf packages/exchange/src", "rm -rf ./dist"], {
       cwd: SIBLING,
     });
     // Standing in one tree buys nothing in another, and nothing in the tree

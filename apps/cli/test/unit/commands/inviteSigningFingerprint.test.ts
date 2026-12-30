@@ -5,22 +5,23 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import {
   handler as inviteHandler,
   validateInvite,
 } from "../../../src/commands/invite";
+import { mintedInvitation } from "../../mintedInvitation";
 import { saveConfig } from "../../../src/config";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { captureProcessExit } from "../../exitCapture";
@@ -78,7 +79,7 @@ async function inviteFrom(
     acceptTimeout: 900,
     log,
   });
-  return decodeInvitation(ready.invitation);
+  return decodeInvitation((await mintedInvitation(ready)).invitation);
 }
 
 test("validateInvite: a certificate-mode config states its identity's fingerprint for the acceptor to pin", async () => {

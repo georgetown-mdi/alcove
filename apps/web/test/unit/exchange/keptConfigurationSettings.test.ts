@@ -79,7 +79,7 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
       ],
       terms: [
         { key: "linkage_terms.identity", value: "Kept Org", problems: [] },
-        { key: "metadata[0].name", value: "dob", problems: [] },
+        { key: "metadata", value: '"dob"', problems: [] },
         { key: "standardization.fields", value: "[]", problems: [] },
       ],
       settings: [
@@ -91,6 +91,69 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
         },
       ],
     });
+  });
+
+  test("names each list of the terms on one row, by its entries", () => {
+    const entry = (
+      key: string,
+      value: ConfigShowSetting["value"],
+      source: ConfigShowSetting["source"] = "file",
+    ): ConfigShowSetting => ({ key, source, value });
+    const { terms } = keptSettingGroups([
+      entry("linkage_terms.linkage_fields[0].name", "ssn"),
+      entry("linkage_terms.linkage_fields[0].type", "ssn"),
+      entry("linkage_terms.linkage_keys[0].name", 'SSN, "full"'),
+      entry("linkage_terms.linkage_keys[0].elements[0].field", "ssn"),
+      entry("linkage_terms.linkage_keys[0].elements[0].transform[0].params", {
+        length: 4,
+      }),
+      entry("linkage_terms.linkage_keys[1].name", "last\u001b"),
+      entry("linkage_terms.payload.receive[0].name", "date", "invitation"),
+      entry("linkage_terms.payload.receive[1].name", "county", "invitation"),
+      entry("metadata[0].name", "ssn"),
+      entry("metadata[0].is_payload", false),
+      entry("metadata[1].name", "renewal"),
+      entry("metadata[1].is_payload", true),
+      entry("standardization[0].output", "ssn"),
+      entry("standardization[0].input", "SSN"),
+    ]);
+    expect(terms.map(({ key, value }) => [key, value])).toEqual([
+      ["linkage_terms.linkage_fields", '"ssn"'],
+      ["linkage_terms.linkage_keys", '"SSN, ""full""", "last\\x1b"'],
+      [
+        "linkage_terms.payload.receive",
+        '"date", "county" (recorded from your partner\'s invitation)',
+      ],
+      ["metadata", '"ssn", "renewal" (sent to your partner)'],
+      ["standardization", '"ssn"'],
+    ]);
+  });
+
+  test("does not call an ignored column sent, whatever its is_payload", () => {
+    const { terms } = keptSettingGroups([
+      { key: "metadata[0].name", source: "file", value: "ssn" },
+      { key: "metadata[0].role", source: "file", value: "ignored" },
+      { key: "metadata[0].is_payload", source: "file", value: true },
+    ]);
+    expect(terms.map(({ key, value }) => [key, value])).toEqual([
+      ["metadata", '"ssn"'],
+    ]);
+  });
+
+  test("keeps the full key of a setting in a list that has a problem", () => {
+    const { terms } = keptSettingGroups([
+      { key: "metadata[0].name", source: "file", value: "dob" },
+      {
+        key: "metadata[1].name",
+        source: "file",
+        value: "REPLACE_WITH_COLUMN",
+        problems: ["placeholder"],
+      },
+    ]);
+    expect(terms.map(({ key }) => key)).toEqual([
+      "metadata",
+      "metadata[1].name",
+    ]);
   });
 
   test.each(CONFIG_SETTING_PROBLEMS)(
@@ -299,10 +362,10 @@ describe("the create step", () => {
         connectionSettingsBlocked: false,
         allowedRelaysBlocked: false,
         splitDirectoryProblem: undefined,
-        exchangeFilesBlocked: false,
-        connectionTuningBlocked: false,
-        runDiagnosticsBlocked: false,
-        receiptsBlocked: false,
+        exchangeFilesProblems: [],
+        connectionTuningProblems: [],
+        runDiagnosticsProblems: [],
+        receiptsProblems: [],
         otherSettingsBlocked: false,
         openedRelayBlocked: false,
         signingIdentityDivergence: undefined,
@@ -407,10 +470,10 @@ describe("the console's Run over a kept alcove.yaml", () => {
       connectionSettingsBlocked: false,
       allowedRelaysBlocked: false,
       splitDirectoryProblem: undefined,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
       otherSettingsBlocked: false,
       openedRelayBlocked: false,
       signingIdentityDivergence: undefined,
@@ -491,7 +554,7 @@ describe("the steps over a kept alcove.yaml", () => {
     ).toBe(SHOWN);
     expect(keptSettingGroups(SETTINGS).terms.map((row) => row.key)).toEqual([
       "linkage_terms.identity",
-      "metadata[0].name",
+      "metadata",
       "standardization.fields",
     ]);
   });

@@ -10,16 +10,21 @@ import {
   SHARED_SIGNING_KEY_CONSEQUENCE,
   UNUSED_SHARED_SIGNING_KEY_REMEDY,
 } from "@alcove/failure-causes/sharedSigningKey";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import type {
+  MessageWithOperatorText,
+  OperatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
@@ -117,14 +122,14 @@ export function sharedFolderHolding(
 
 /** What the key in use risks in the shared folder and how to replace it.
  * `copy` is the file the run reads it from, where the shared one is a copy. */
-function sharedKeyInUseAccount(copy?: string): string {
-  return (
-    `${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, ` +
-    (copy === undefined ? "" : `move ${copy} somewhere else, `) +
-    "make a new key outside the shared folder with alcove signing " +
-    "fingerprint, and set signing.identity_file to the new file if your " +
-    `configuration names the old one. ${NEW_SIGNING_KEY_TRUST}`
-  );
+function sharedKeyInUseAccount(
+  copy?: OperatorSuppliedText,
+): MessageWithOperatorText {
+  const move =
+    copy === undefined
+      ? ""
+      : messageWithOperatorText`move ${copy} somewhere else, `;
+  return messageWithOperatorText`${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, ${move}make a new key outside the shared folder with alcove signing fingerprint, and set signing.identity_file to the new file if your configuration names the old one. ${NEW_SIGNING_KEY_TRUST}`;
 }
 
 /**
@@ -143,7 +148,7 @@ export function runFilesInSharedFolderWarnings(params: {
   signingIdentityFilePath?: string;
   ownSigningIdentityFiles?: OwnSigningIdentityFiles;
   logFilePath?: string;
-}): string[] {
+}): MessageWithOperatorText[] {
   const {
     connection,
     output,
@@ -156,9 +161,17 @@ export function runFilesInSharedFolderWarnings(params: {
   if (connection.channel !== "filedrop") return [];
   const holding = (filePath: string): string | undefined =>
     sharedFolderHolding(connection, filePath);
-  // An invitation may have written the shared folder's path.
-  const shownFolder = redactAndSanitizeForDisplay;
-  const warnings: string[] = [];
+  // Each path is cut to the per-value budget, so none crowds out the remedy. An
+  // invitation may have written the shared folder's path, which stays unmarked
+  // and is shown as the run opens it: its forward slashes are not escaped.
+  const own = (filePath: string): OperatorSuppliedText =>
+    operatorSuppliedText(shownPath(filePath));
+  const folder = (folderPath: string): string =>
+    redactAndFitUnescaped(
+      normalizeFiledropPath(folderPath),
+      DEFAULT_MAX_DISPLAY_LENGTH,
+    );
+  const warnings: MessageWithOperatorText[] = [];
   const runFolderShared =
     output !== undefined || writeRecord
       ? holding(runArtifactFolder(output))
@@ -166,24 +179,14 @@ export function runFilesInSharedFolderWarnings(params: {
   if (runFolderShared !== undefined)
     warnings.push(
       output !== undefined
-        ? `the output folder ${shownPath(output)} is inside the shared folder ` +
-            `${shownFolder(runFolderShared)}, so anyone who can read that folder, ` +
-            "your partner included, can read the result, the exchange " +
-            "record, and its keys. Name an output folder outside it."
-        : `the working directory is inside the shared folder ` +
-            `${shownFolder(runFolderShared)}, so anyone who can read that folder, ` +
-            "your partner included, can read the exchange record and its " +
-            "keys written there. Run from a folder outside it, or name an " +
-            "output folder outside it.",
+        ? messageWithOperatorText`the output folder ${own(output)} is inside the shared folder ${folder(runFolderShared)}, so anyone who can read that folder, your partner included, can read the result, the exchange record, and its keys. Name an output folder outside it.`
+        : messageWithOperatorText`the working directory is inside the shared folder ${folder(runFolderShared)}, so anyone who can read that folder, your partner included, can read the exchange record and its keys written there. Run from a folder outside it, or name an output folder outside it.`,
     );
   const keyFileShared =
     keyFilePath !== undefined ? holding(keyFilePath) : undefined;
   if (keyFilePath !== undefined && keyFileShared !== undefined)
     warnings.push(
-      `the key file ${shownPath(keyFilePath)} is inside the shared folder ` +
-        `${shownFolder(keyFileShared)}, so anyone who can read that folder, your ` +
-        "partner included, can read the shared secret it holds. Move it " +
-        "outside the folder and pass its new path with --key-file.",
+      messageWithOperatorText`the key file ${own(keyFilePath)} is inside the shared folder ${folder(keyFileShared)}, so anyone who can read that folder, your partner included, can read the shared secret it holds. Move it outside the folder and pass its new path with --key-file.`,
     );
   const identityFileShared =
     signingIdentityFilePath !== undefined
@@ -192,13 +195,11 @@ export function runFilesInSharedFolderWarnings(params: {
   // A leftover key is warned of first: with the key in use moved away and a
   // leftover still beside the configuration, the command that makes a new key
   // would take the leftover.
-  const leftoverKeyWarnings: string[] = [];
-  const keyInUseWarnings: string[] = [];
+  const leftoverKeyWarnings: MessageWithOperatorText[] = [];
+  const keyInUseWarnings: MessageWithOperatorText[] = [];
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
     keyInUseWarnings.push(
-      `the signing key file ${shownPath(signingIdentityFilePath)} is ` +
-        `inside the shared folder ${shownFolder(identityFileShared)}. ` +
-        sharedKeyInUseAccount(),
+      messageWithOperatorText`the signing key file ${own(signingIdentityFilePath)} is inside the shared folder ${folder(identityFileShared)}. ${sharedKeyInUseAccount()}`,
     );
   const warnedOf = new Set(
     signingIdentityFilePath === undefined
@@ -213,22 +214,18 @@ export function runFilesInSharedFolderWarnings(params: {
     const shared = holding(identityFile);
     if (shared === undefined || warnedOf.has(canonical)) continue;
     warnedOf.add(canonical);
-    const found =
-      `the signing key file ${shownPath(identityFile)} is inside the shared ` +
-      `folder ${shownFolder(shared)}.`;
+    const found = messageWithOperatorText`the signing key file ${own(identityFile)} is inside the shared folder ${folder(shared)}.`;
     if (canonical === canonicalKeyInUse)
       keyInUseWarnings.push(
-        `${found} This run does not sign with it. ${sharedKeyInUseAccount()}`,
+        messageWithOperatorText`${found} This run does not sign with it. ${sharedKeyInUseAccount()}`,
       );
     else if (keyInUse !== undefined && sameFileContent(identityFile, keyInUse))
       keyInUseWarnings.push(
-        `${found} It is a copy of your signing key ${shownPath(keyInUse)}. ` +
-          sharedKeyInUseAccount(shownPath(keyInUse)),
+        messageWithOperatorText`${found} It is a copy of your signing key ${own(keyInUse)}. ${sharedKeyInUseAccount(own(keyInUse))}`,
       );
     else
       leftoverKeyWarnings.push(
-        `${found} This run does not sign with it. ` +
-          `${SHARED_SIGNING_KEY_CONSEQUENCE} ${UNUSED_SHARED_SIGNING_KEY_REMEDY}`,
+        messageWithOperatorText`${found} This run does not sign with it. ${SHARED_SIGNING_KEY_CONSEQUENCE} ${UNUSED_SHARED_SIGNING_KEY_REMEDY}`,
       );
   }
   warnings.push(...leftoverKeyWarnings, ...keyInUseWarnings);
@@ -236,10 +233,7 @@ export function runFilesInSharedFolderWarnings(params: {
     logFilePath !== undefined ? holding(logFilePath) : undefined;
   if (logFilePath !== undefined && logFileShared !== undefined)
     warnings.push(
-      `the log file ${shownPath(logFilePath)} is inside the shared folder ` +
-        `${shownFolder(logFileShared)}, so anyone who can read that folder, your ` +
-        "partner included, can read what this run logs. Name a log file " +
-        "outside it with --log-file.",
+      messageWithOperatorText`the log file ${own(logFilePath)} is inside the shared folder ${folder(logFileShared)}, so anyone who can read that folder, your partner included, can read what this run logs. Name a log file outside it with --log-file.`,
     );
   return warnings;
 }

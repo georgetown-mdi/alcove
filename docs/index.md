@@ -4,7 +4,7 @@ title: "Alcove"
 
 # Alcove
 
-Alcove is open-source software that lets two organizations find the people they have in common, and optionally exchange data about them, without either one revealing the records the other does not have; each learns how many records the other holds.
+Alcove is open-source software that lets two organizations find the people they have in common, and optionally exchange data about them, without either one revealing the records the other does not have.
 It performs privacy-preserving record linkage (PPRL) with a cryptographic protocol called private set intersection (PSI).
 
 ## Three ways to use Alcove
@@ -31,7 +31,10 @@ How many records each one handles, and roughly how long an exchange takes: [How 
 ## User guides
 
 - [Documentation index](README.md), with a reading guide for each role: analysts, invited partners, program officers, security reviewers, compliance officers, and IT staff.
-- [Deployment](DEPLOYMENT.md), for IT staff hosting Alcove or its supporting services, with the [network requirements](DEPLOYMENT.md#network-requirements) of each role: the hosts, ports, and protocols a deployment opens.
+- [When a run fails](WHEN_A_RUN_FAILS.md), for whoever looks after a command line exchange: what each exit code calls for, and recovery.
+- [Deployment](DEPLOYMENT.md), for IT staff hosting Alcove or its supporting services.
+- [Network and firewall requirements](NETWORK_REQUIREMENTS.md), for a network team: the hosts, ports, and protocols each role opens.
+- [Running the container](RUNNING_THE_CONTAINER.md), for IT staff running the image: Docker, Kubernetes, and Helm.
 - [Shared responsibility](SHARED_RESPONSIBILITY.md), where an agency security review starts.
 - [Security design](SECURITY_DESIGN.md), [compliance](COMPLIANCE.md), and [privacy](../PRIVACY.md).
 
@@ -39,7 +42,8 @@ How many records each one handles, and roughly how long an exchange takes: [How 
 
 - [Changelog](../CHANGELOG.md): what Alcove does, and what changes in each release.
 - [Releases on GitHub](https://github.com/georgetown-mdi/alcove/releases): the published versions.
-- [Releases](RELEASES.md): the versioning policy, the container images each release publishes, and how to verify them.
+- [Releases](RELEASES.md): the versioning policy and the container images each release publishes.
+- [Verifying a release](VERIFYING_A_RELEASE.md): how to check a release before you run it, and what the SBOM covers.
 - [Roadmap](ROADMAP.md): what is planned next.
 
 ## Security

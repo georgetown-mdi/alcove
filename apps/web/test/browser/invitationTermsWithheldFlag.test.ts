@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { InvitationTerms } from "@components/InvitationTerms";
@@ -15,9 +15,9 @@ import { createAppMount } from "./renderApp";
 
 import type { ReactNode } from "react";
 
-import type * as InvitationSummaryModule from "@alcove/core/consent/invitationSummary";
+import type * as InvitationSummaryModule from "@alcove/consent/invitationSummary";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The two withholding flags the mocked summarizer answers with, read fresh on
@@ -31,8 +31,8 @@ const forced = vi.hoisted(() => ({
 // InvitationTerms summarizes the terms it is handed, so a summary that
 // contradicts those terms can only reach the screen by answering for the
 // summarizer. Every other export passes through, so the fixtures and the
-// asserted copy stay core's own.
-vi.mock("@alcove/core/consent/invitationSummary", async (importOriginal) => {
+// asserted copy stay the library's own.
+vi.mock("@alcove/consent/invitationSummary", async (importOriginal) => {
   const actual = await importOriginal<typeof InvitationSummaryModule>();
   return {
     ...actual,
@@ -141,7 +141,7 @@ async function renderedText(node: ReactNode): Promise<string> {
 }
 
 describe("InvitationTerms: the deduplicate variant's one input", () => {
-  test("the sole-receiver deduplicating variant follows core's resolved flag against the terms rendered beside it", async () => {
+  test("the sole-receiver deduplicating variant follows the library's resolved flag against the terms rendered beside it", async () => {
     // The screen states the exchange's own non-receipt only where the run
     // holds it, and the whole of what it reads that from is
     // acceptorTableWithheld. Both documents here render under the OPPOSITE
@@ -149,17 +149,17 @@ describe("InvitationTerms: the deduplicate variant's one input", () => {
     // verdict from the strategy and the payload request -- faithful to the
     // protocol rule until that rule grows a condition -- shows the other
     // sentence and fails.
-    const core = await vi.importActual<typeof InvitationSummaryModule>(
-      "@alcove/core/consent/invitationSummary",
+    const actual = await vi.importActual<typeof InvitationSummaryModule>(
+      "@alcove/consent/invitationSummary",
     );
 
     // Non-vacuity: each fixture contradicts the flag it renders under, so
     // neither case can pass by the two agreeing.
     expect(
-      core.summarizeInvitation(tokenFor(CASCADE_TERMS)).acceptorTableWithheld,
+      actual.summarizeInvitation(tokenFor(CASCADE_TERMS)).acceptorTableWithheld,
     ).toBe(false);
     expect(
-      core.summarizeInvitation(tokenFor(WITHHOLDING_TERMS))
+      actual.summarizeInvitation(tokenFor(WITHHOLDING_TERMS))
         .acceptorTableWithheld,
     ).toBe(true);
 
@@ -197,25 +197,25 @@ describe("InvitationTerms: the deduplicate variant's one input", () => {
 });
 
 describe("InvitationTerms: the own-membership variant's one input", () => {
-  test("the honest-helper membership sentence follows core's resolved flag against the terms rendered beside it", async () => {
+  test("the honest-helper membership sentence follows the library's resolved flag against the terms rendered beside it", async () => {
     // What a non-receiving partner learns of its own records is stated as a
     // disclosure only where the run returns that party its half of the table,
     // and the whole of what this seat reads that from is inviterTableWithheld.
     // Both documents render under the OPPOSITE flag to the one their own terms
     // derive, so a screen re-deriving the verdict from the strategy and the
     // payload declaration shows the other sentence and fails.
-    const core = await vi.importActual<typeof InvitationSummaryModule>(
-      "@alcove/core/consent/invitationSummary",
+    const actual = await vi.importActual<typeof InvitationSummaryModule>(
+      "@alcove/consent/invitationSummary",
     );
 
     // Non-vacuity: each fixture contradicts the flag it renders under, so
     // neither case can pass by the two agreeing.
     expect(
-      core.summarizeInvitation(tokenFor(HELPER_CASCADE_TERMS))
+      actual.summarizeInvitation(tokenFor(HELPER_CASCADE_TERMS))
         .inviterTableWithheld,
     ).toBe(false);
     expect(
-      core.summarizeInvitation(tokenFor(HELPER_WITHHOLDING_TERMS))
+      actual.summarizeInvitation(tokenFor(HELPER_WITHHOLDING_TERMS))
         .inviterTableWithheld,
     ).toBe(true);
 

@@ -9,29 +9,42 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
+import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@exchange/exchangeFilesModel";
+import { SAVED_WITHOUT_SFTP_SIGN_IN } from "@web/ManageExchangeOffer";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import {
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
+} from "@psi/runWarnings";
+import {
   clearManagedExchanges,
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
-import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { connectionRows } from "@recurring/managedDetailModel";
+import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
+import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
+import { storedSignIn } from "../utils/sftpSignInFixtures";
+
 import { captureDownloads } from "./captureDownloads";
 import { createAppMount } from "./renderApp";
+import { keptInBrowser } from "./keptInBrowser";
 import { openDisclosure } from "./collapsePanels";
+import { signInWithKeyFile } from "./signInWithKeyFile";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
@@ -40,6 +53,7 @@ import type {
   CliSftpPartyRerunOptions,
 } from "../devServer/sftpCliParty";
 import type { AppMount } from "./renderApp";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { SshTarget } from "../devServer/sshTargetCommands";
@@ -52,6 +66,7 @@ declare module "vitest/internal/browser" {
     ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
     ageSharedDirectoryHello: (targetId: number, ageMs: number) => Promise<void>;
+    dropRelayedSessions: (targetId: number) => Promise<void>;
     makeFolder: (targetId: number, name: string) => Promise<void>;
     sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }
@@ -96,12 +111,27 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
   };
 });
 
+/** The page a case reloads, whose SFTP session ends with it: `cut` leaves
+ * every later file operation of its run unanswered, and `gone` then refuses
+ * them all, since a reload here keeps the page's memory, where the next run
+ * waits for this one's close. `atPartner` cuts it as its
+ * run meets the partner, and `atWrite` before that run's write of this number,
+ * counted from its hello. */
+const reloadedPage = vi.hoisted(() => ({
+  cut: undefined as (() => void) | undefined,
+  gone: undefined as (() => void) | undefined,
+  atPartner: false,
+  atWrite: undefined as number | undefined,
+}));
+
 // The browser party polls as fast as the CLI party does
-// (test/devServer/sftpCliParty.ts): at the core default interval each exchange
+// (test/devServer/sftpCliParty.ts): at the default interval each exchange
 // takes about two minutes. The saved connection stays the one the run signed
 // in over, which the override does not reach.
 vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
   const actual = await importOriginal<typeof SftpRunConnection>();
+  const { BrowserSftpTransport } =
+    await import("@psi/transport/browserSsh/browserSftpTransport");
   return {
     ...actual,
     openSftpRunConnection: (
@@ -109,6 +139,20 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
     ) =>
       actual.openSftpRunConnection({
         ...options,
+        // Only the inviter's page is reloaded, and only it keeps a run.
+        ...(options.runRecord !== undefined && {
+          transport: (transportOptions) =>
+            cuttableTransport(new BrowserSftpTransport(transportOptions)),
+        }),
+        ...(options.runRecord !== undefined && {
+          runRecord: {
+            ...options.runRecord,
+            partnerMet: (id: string, partnerId: string) => {
+              options.runRecord?.partnerMet(id, partnerId);
+              if (reloadedPage.atPartner) reloadedPage.cut?.();
+            },
+          },
+        }),
         connection: {
           ...options.connection,
           options: { ...options.connection.options, pollIntervalMs: 200 },
@@ -117,11 +161,50 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
   };
 });
 
+/** `transport`, until {@link reloadedPage} cuts it. */
+function cuttableTransport(
+  transport: FileTransportClient,
+): FileTransportClient {
+  let cut = false;
+  let writes = 0;
+  const unanswered = new Promise<never>((_, reject) => {
+    reloadedPage.gone = () => reject(new Error("the page was reloaded"));
+  });
+  unanswered.catch(() => {});
+  reloadedPage.cut = () => {
+    cut = true;
+    void transport.end();
+  };
+  return new Proxy(transport, {
+    get(target, member) {
+      const operation = Reflect.get(target, member) as unknown;
+      if (typeof operation !== "function") return operation;
+      return (...args: Array<unknown>) => {
+        if (member === "put" && ++writes === reloadedPage.atWrite)
+          reloadedPage.cut?.();
+        return cut
+          ? unanswered
+          : (operation as (...a: Array<unknown>) => unknown).apply(
+              target,
+              args,
+            );
+      };
+    },
+  });
+}
+
 // A native sshd takes a password on Linux only, so this skips elsewhere; the
 // run's prerequisite gate (test/requireTestPrerequisites.ts) names a missing
 // sshd.
 const passwordTest = test.skipIf(
   !(await commands.sshPasswordTargetAvailable()),
+);
+
+const keyFileTest = test.skipIf(
+  !(
+    (await commands.sshTargetAvailable()) &&
+    (await commands.sshKeyFileToolsAvailable())
+  ),
 );
 
 /** A whole exchange over files both parties poll every 200 ms, a cold WASM
@@ -135,6 +218,12 @@ const CUT_RUN_INACTIVITY_TIMEOUT_SECONDS = 30;
 
 const TEST_PASSWORD = "example-test-password";
 
+const typePassword = () =>
+  userEvent.fill(
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+    TEST_PASSWORD,
+  );
+
 const app = createAppMount();
 /** The other party's page, where both parties are in this browser. */
 const partnerApp = createAppMount();
@@ -147,7 +236,7 @@ beforeAll(() => commands.requireFreshCliBuild());
  * why that side stopped. */
 async function expectCompletedWith(cliId: number): Promise<void> {
   const heading = page.getByRole("heading", { level: 1 });
-  const ended = page.getByText("Exchange failed");
+  const ended = page.getByText("Exchange stopped");
   await expect
     .poll(
       () =>
@@ -166,23 +255,26 @@ async function expectCompletedWith(cliId: number): Promise<void> {
   });
 }
 
-/** Save the exchange the screen completed, and authorize the sign-in key line
- * the page shows on the target's account. */
-async function saveAndAuthorize(
-  targetId: number,
-): Promise<ManagedExchangeRecord> {
+/** Save the exchange the screen completed. */
+async function saveInScreen(): Promise<ManagedExchangeRecord> {
   await page
     .getByRole("button", { name: "Save as a recurring exchange" })
     .click();
   await expect
     .element(page.getByText("Saved as a recurring exchange."))
     .toBeInTheDocument();
-  const line =
-    document.querySelector(`.${styles.handoffCode}`)?.textContent ?? "";
-  expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
-  await commands.authorizeSshKey(targetId, line);
+  await expect
+    .element(page.getByText(SAVED_WITHOUT_SFTP_SIGN_IN))
+    .toBeInTheDocument();
   const [saved] = await listManagedExchanges();
   app.unmount();
+  return saved;
+}
+
+/** {@link saveInScreen}, with the password remembered for later runs. */
+async function saveWithPassword(): Promise<ManagedExchangeRecord> {
+  const saved = await saveInScreen();
+  await rememberManagedSftpCredential(saved, { password: TEST_PASSWORD });
   return saved;
 }
 
@@ -303,7 +395,9 @@ async function fillSftpStep(
     page.elementLocator(fileInput as HTMLElement),
     new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("input.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("input.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -352,6 +446,7 @@ async function shownInvitation(): Promise<string> {
 async function createInScreen(
   target: SshTarget,
   fileHandling?: CliSftpFileHandling,
+  signIn: () => Promise<void> = typePassword,
 ): Promise<string> {
   await fillSftpStep(
     target,
@@ -361,10 +456,7 @@ async function createInScreen(
     fileHandling === "kept-files",
   );
   await userEvent.fill(page.getByLabelText("Username"), target.username);
-  await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
-    TEST_PASSWORD,
-  );
+  await signIn();
   await page.getByRole("button", { name: "Create invitation" }).click();
 
   const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
@@ -386,7 +478,7 @@ async function saveFileInScreen(
   await fillSftpStep(target, folders, keepFiles);
   await userEvent.fill(page.getByLabelText("Username"), target.username);
   await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     TEST_PASSWORD,
   );
   await userEvent.fill(
@@ -445,7 +537,7 @@ async function acceptInScreen(
 
   await userEvent.fill(screen.getByLabelText("Username"), username);
   await userEvent.fill(
-    screen.getByLabelText("Password", { exact: true }),
+    screen.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     TEST_PASSWORD,
   );
   await screen.getByRole("button", { name: "Start exchange" }).click();
@@ -457,12 +549,15 @@ async function acceptInScreen(
 
 afterEach(async () => {
   cutAfterStore.controller = undefined;
+  reloadedPage.atPartner = false;
+  reloadedPage.atWrite = undefined;
   partnerApp.unmount();
   app.unmount();
   window.location.hash = "";
   writeSftpRelaySetting(undefined);
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await clearManagedExchanges();
+  window.sessionStorage.clear();
 });
 
 describe("the hosted inviter screen against a real SFTP server", () => {
@@ -494,7 +589,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
 
       await expectCompletedWith(cli.id);
 
-      const saved = await saveAndAuthorize(target.id);
+      const saved = await saveWithPassword();
       expect(saved.side).toBe("inviter");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       await expectRerunCompletes(saved.id, cli.id);
@@ -561,7 +656,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
           expect(cli.acceptedConnection).toContain(line);
 
         await expectCompletedWith(cli.id);
-        const saved = await saveAndAuthorize(target.id);
+        const saved = await saveWithPassword();
         expect(saved.exchangeFile.connection).toMatchObject({
           channel: "sftp",
           server: ownFolders(target.remoteRoot),
@@ -627,6 +722,447 @@ describe("the hosted inviter screen against a real SFTP server", () => {
       },
       2 * EXCHANGE_TEST_TIMEOUT_MS,
     );
+});
+
+/** Load the invite page as a reload does, in the tab whose run was cut. */
+async function reload(): Promise<void> {
+  app.unmount();
+  reloadedPage.gone?.();
+  reloadedPage.atPartner = false;
+  reloadedPage.atWrite = undefined;
+  app.render(createElement(InviterScreen));
+  await expect
+    .element(
+      page.getByRole("heading", { name: "Your invitation is still open" }),
+    )
+    .toBeInTheDocument();
+}
+
+/** Take the offered invitation up again: the sign-in, the file, and the
+ * server's key, which only the closed page had confirmed. */
+async function resumeInScreen(
+  target: SshTarget,
+  signIn: () => Promise<void> = typePassword,
+): Promise<void> {
+  await signIn();
+  const fileInput = document.querySelector('input[aria-label$=" again"]');
+  await userEvent.upload(
+    page.elementLocator(fileInput as HTMLElement),
+    new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+  );
+  await expect
+    .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }))
+    .toMatchTextContent(target.hostKeyFingerprints.ed25519 ?? "");
+  await page.getByRole("button", { name: "Trust this key" }).click();
+}
+
+/** The names under the shared directory. */
+const sharedNames = async (target: SshTarget): Promise<Array<string>> =>
+  Object.keys(await commands.sharedDirectoryFiles(target.id));
+
+const FILE_HANDLINGS = [
+  ["in one folder, its files removed", undefined],
+  ["in one folder, its files kept", "kept-files"],
+  ["in separate folders", "separate-folders"],
+] as const;
+
+describe("an invitation over SFTP offered back after a reload", () => {
+  async function startTarget(
+    fileHandling: CliSftpFileHandling | undefined,
+  ): Promise<SshTarget> {
+    const target = await commands.startSshTarget({
+      origin: location.origin,
+      password: TEST_PASSWORD,
+      tls: true,
+      captureRelayBytes: true,
+    });
+    cleanups.push(() => commands.stopSshTarget(target.id));
+    if (fileHandling === "separate-folders")
+      for (const folder of ["from-cli", "to-cli"])
+        await commands.makeFolder(target.id, folder);
+    return target;
+  }
+
+  /** The hello of a waiting run other than `earlier`'s. */
+  async function nextHello(
+    target: SshTarget,
+    earlier?: string,
+  ): Promise<string> {
+    let hello: string | undefined;
+    await expect
+      .poll(
+        async () =>
+          (hello = (await sharedNames(target)).find(
+            (file) => /-hello-\d+\.json$/.test(file) && file !== earlier,
+          )),
+        { timeout: 30_000 },
+      )
+      .toBeDefined();
+    return hello ?? "";
+  }
+
+  /** Cut the run's connection, then try again with the password, which the
+   * page dropped with the run. */
+  async function dropAndRetry(target: SshTarget): Promise<void> {
+    await commands.dropRelayedSessions(target.id);
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect.element(retry, { timeout: 60_000 }).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("SFTP password"), TEST_PASSWORD);
+    await retry.click();
+  }
+
+  passwordTest(
+    "clears the hello of a run whose connection dropped, on Try again and after a reload, and completes the exchange",
+    async () => {
+      const target = await startTarget(undefined);
+      const encoded = await createInScreen(target);
+      const first = await nextHello(target);
+      await dropAndRetry(target);
+      const second = await nextHello(target, first);
+      expect(await sharedNames(target)).toEqual([second]);
+
+      await commands.dropRelayedSessions(target.id);
+      await expect
+        .element(page.getByRole("button", { name: "Try again" }), {
+          timeout: 60_000,
+        })
+        .toBeInTheDocument();
+      expect(await sharedNames(target)).toEqual([second]);
+      await reload();
+      await resumeInScreen(target);
+      const third = await nextHello(target, second);
+      expect(await sharedNames(target)).toEqual([third]);
+
+      const cli = await commands.startCliSftpParty(target.id, {
+        seat: "acceptor",
+        invitation: encoded,
+        remotePath: target.remoteRoot,
+      });
+      cleanups.push(() => commands.stopCliSftpParty(cli.id));
+      await expectCompletedWith(cli.id);
+      expect(await sharedNames(target)).toEqual([]);
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  for (const [name, fileHandling] of FILE_HANDLINGS)
+    passwordTest(
+      `ends the run of a partner a dropped connection left, on Try again, and completes with its next one ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        const encoded = await createInScreen(target, fileHandling);
+        await nextHello(target);
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "acceptor",
+          invitation: encoded,
+          remotePath: target.remoteRoot,
+          ...(fileHandling !== undefined && { fileHandling }),
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        await expect
+          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
+            timeout: 60_000,
+          })
+          .toContain('"partnerId":');
+        await dropAndRetry(target);
+        const ended = await commands.cliSftpPartyOutcome(cli.id);
+        expect(ended.exitCode, ended.output).not.toBe(0);
+        expect(ended.killedOnDeadline).toBe(false);
+        await expect
+          .element(page.getByText(PARTNER_RUN_ENDED_RUN_NOTICE))
+          .toBeInTheDocument();
+
+        await commands.rerunCliSftpParty(cli.id);
+        await expectCompletedWith(cli.id);
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
+  for (const [name, fileHandling] of FILE_HANDLINGS)
+    passwordTest(
+      `takes the password and the file again and completes the exchange ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        const encoded = await createInScreen(target, fileHandling);
+        await expect
+          .poll(async () => (await sharedNames(target)).join(), {
+            timeout: 30_000,
+          })
+          .toMatch(/-hello-\d+\.json/);
+        const [firstHello] = await sharedNames(target);
+        reloadedPage.cut?.();
+        for (const storage of [sessionStorage, localStorage])
+          expect(JSON.stringify({ ...storage })).not.toContain(TEST_PASSWORD);
+
+        await reload();
+        await expect
+          .element(page.getByText(target.serverHost, { exact: true }))
+          .toBeInTheDocument();
+        await expect
+          .element(page.getByText(target.username, { exact: true }))
+          .toBeInTheDocument();
+        await expect
+          .element(page.getByRole("button", { name: "Choose file again" }))
+          .toBeDisabled();
+        await resumeInScreen(target);
+        await expect
+          .element(
+            page.getByRole("heading", { name: "Waiting for your partner" }),
+          )
+          .toBeInTheDocument();
+        expect(await shownInvitation()).toBe(encoded);
+        await expect
+          .poll(async () =>
+            (await sharedNames(target)).some(
+              (file) => /-hello-\d+\.json$/.test(file) && file !== firstHello,
+            ),
+          )
+          .toBe(true);
+
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "acceptor",
+          invitation: encoded,
+          remotePath: target.remoteRoot,
+          ...(fileHandling !== undefined && { fileHandling }),
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        await expectCompletedWith(cli.id);
+        expect(sessionStorage.length).toBe(0);
+        const left = await sharedNames(target);
+        if (fileHandling === undefined) expect(left).toEqual([]);
+        else expect(left).toContain(firstHello);
+      },
+      2 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
+  for (const [name, fileHandling, when, cutAt] of [
+    ...FILE_HANDLINGS.map(
+      ([handling, value]) =>
+        [
+          handling,
+          value,
+          "as it met the first wait",
+          { atPartner: true },
+        ] as const,
+    ),
+    [
+      "in one folder, its files removed",
+      undefined,
+      "once the exchange was encrypted",
+      { atWrite: 4 },
+    ],
+  ] as const)
+    passwordTest(
+      `ends the run of a partner the reload left ${when}, and completes with its next one ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        Object.assign(reloadedPage, cutAt);
+        const encoded = await createInScreen(target, fileHandling);
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "acceptor",
+          invitation: encoded,
+          remotePath: target.remoteRoot,
+          ...(fileHandling !== undefined && { fileHandling }),
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        await expect
+          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
+            timeout: 60_000,
+          })
+          .toContain('"partnerId":');
+        if ("atWrite" in cutAt)
+          await new Promise((resolve) => setTimeout(resolve, 5_000));
+
+        await reload();
+        await resumeInScreen(target);
+        const ended = await commands.cliSftpPartyOutcome(cli.id);
+        expect(ended.exitCode, ended.output).not.toBe(0);
+        expect(ended.killedOnDeadline).toBe(false);
+        await expect
+          .element(page.getByText(PARTNER_RUN_ENDED_RUN_NOTICE))
+          .toBeInTheDocument();
+
+        if ("atPartner" in cutAt) {
+          expect(ended.output).toContain("Run the same command again");
+          expect(ended.output).not.toContain("A retry with this key file");
+        }
+
+        await commands.rerunCliSftpParty(cli.id);
+        await expectCompletedWith(cli.id);
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
+  for (const [name, fileHandling] of FILE_HANDLINGS)
+    passwordTest(
+      `tells a web partner whose run the reload ended to try again, which completes the exchange ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        reloadedPage.atPartner = true;
+        const encoded = await createInScreen(target, fileHandling);
+        await acceptInScreen(
+          encoded,
+          target.username,
+          target.hostKeyFingerprints.ed25519 ?? "",
+          partnerApp,
+        );
+        await expect
+          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
+            timeout: 60_000,
+          })
+          .toContain('"partnerId":');
+
+        await reload();
+        await resumeInScreen(target);
+        const accepting = page.getByTestId("accepting-party");
+        await expect
+          .element(accepting.getByText("Exchange stopped"), { timeout: 60_000 })
+          .toBeInTheDocument();
+        expect(partnerApp.container.textContent).toContain(
+          "A message in the folder ended this run",
+        );
+        expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
+          encoded,
+        );
+
+        await userEvent.fill(
+          accepting.getByLabelText("SFTP password"),
+          TEST_PASSWORD,
+        );
+        await accepting.getByRole("button", { name: "Try again" }).click();
+        for (const mount of [app, partnerApp])
+          await expect
+            .poll(() => mount.container.querySelector("h1")?.textContent, {
+              timeout: EXCHANGE_TEST_TIMEOUT_MS - 30_000,
+              interval: 1_000,
+            })
+            .toBe("Exchange complete");
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+});
+
+describe("the hosted inviter screen with a private key file", () => {
+  /** A server that takes keys only, and an encrypted key file its account
+   * accepts. */
+  async function encryptedKeySignIn() {
+    const target = await commands.startSshTarget({
+      origin: location.origin,
+      tls: true,
+    });
+    cleanups.push(() => commands.stopSshTarget(target.id));
+    const { text, publicLine } = await commands.makeSshKeyFile({
+      kind: "ed25519",
+      encrypted: true,
+    });
+    await commands.authorizeSshKey(target.id, publicLine);
+    return {
+      target,
+      signIn: () => signInWithKeyFile(text, KEY_FILE_PASSPHRASE),
+      expectNothingKept: async () => {
+        const kept = await keptInBrowser();
+        const lines = text.trim().split("\n").slice(1, -1);
+        expect(lines.length).toBeGreaterThan(3);
+        for (const secret of [KEY_FILE_PASSPHRASE, "id_example", ...lines])
+          expect(kept).not.toContain(secret);
+      },
+    };
+  }
+
+  /** Accept `invitation` with the CLI, and wait for both sides to complete. */
+  async function completeWithCli(
+    target: SshTarget,
+    invitation: string,
+  ): Promise<number> {
+    const cli = await commands.startCliSftpParty(target.id, {
+      seat: "acceptor",
+      invitation,
+      remotePath: target.remoteRoot,
+    });
+    cleanups.push(() => commands.stopCliSftpParty(cli.id));
+    await expectCompletedWith(cli.id);
+    return cli.id;
+  }
+
+  keyFileTest(
+    "signs in with an encrypted file, completes the exchange, and keeps nothing of it, saved or not",
+    async () => {
+      const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
+      const encoded = await createInScreen(target, undefined, signIn);
+      await completeWithCli(target, encoded);
+      await expectNothingKept();
+
+      const saved = await saveInScreen();
+      expect(await keptInBrowser()).toContain(saved.id);
+      await expectNothingKept();
+      expect(await storedSignIn(saved.id)).toBeUndefined();
+    },
+    2 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  keyFileTest(
+    "forgets the file at a reload, asks for it again, and completes the exchange",
+    async () => {
+      const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
+      const encoded = await createInScreen(target, undefined, signIn);
+      await expect
+        .poll(async () => (await sharedNames(target)).join(), {
+          timeout: 30_000,
+        })
+        .toMatch(/-hello-\d+\.json/);
+      expect(sessionStorage.length).toBeGreaterThan(0);
+      await expectNothingKept();
+      reloadedPage.cut?.();
+
+      await reload();
+      await expect
+        .element(page.getByRole("radio", { name: "Password" }))
+        .toBeChecked();
+      expect(page.getByText(/ is open\.$/).query()).toBeNull();
+      await expect
+        .element(
+          page.getByText(/ or choose your private key file again, then /),
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: "Choose file again" }))
+        .toBeDisabled();
+      await resumeInScreen(target, signIn);
+      await completeWithCli(target, encoded);
+      await expectNothingKept();
+    },
+    2 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  keyFileTest(
+    "is offered beside the retry where the server takes no password, on the same invitation",
+    async () => {
+      const target = await commands.startSshTarget({
+        origin: location.origin,
+        tls: true,
+      });
+      cleanups.push(() => commands.stopSshTarget(target.id));
+      const keyFile = await commands.makeSshKeyFile({ kind: "ecdsa-p256" });
+      await commands.authorizeSshKey(target.id, keyFile.publicLine);
+
+      await createInScreen(target);
+      const retry = page.getByRole("button", { name: "Try again" });
+      await expect.element(retry, { timeout: 30_000 }).toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText(/Choose a private key file to sign in with instead/),
+        )
+        .toBeInTheDocument();
+      await signInWithKeyFile(keyFile.text);
+      await retry.click();
+      await expect
+        .poll(async () => (await sharedNames(target)).join(), {
+          timeout: 30_000,
+        })
+        .toMatch(/-hello-\d+\.json/);
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("the exchange file the hosted inviter screen saves", () => {
@@ -735,9 +1271,8 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
       await expectCompletedWith(cli.id);
 
       // Saved, the exchange keeps the connection the run signed in over, the
-      // key it checked, and the relay it dialed, and no password; its sign-in
-      // key is the line the page shows.
-      const saved = await saveAndAuthorize(target.id);
+      // key it checked, and the relay it dialed, and no password.
+      const saved = await saveWithPassword();
       expect(saved.side).toBe("acceptor");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       expect(saved.exchangeFile.connection).toMatchObject({
@@ -806,7 +1341,7 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
           target.hostKeyFingerprints.ed25519 ?? "",
         );
         await expectCompletedWith(cli.id);
-        const saved = await saveAndAuthorize(target.id);
+        const saved = await saveWithPassword();
         expect(saved.exchangeFile.connection).toMatchObject({
           channel: "sftp",
           server: ownFolders(target.remoteRoot),

@@ -9,14 +9,15 @@ import type { SftpConnectConfig } from "ssh2-sftp-client";
 import type { WriteStreamOptions } from "ssh2";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import {
+  ExplainHostKeyRefusal,
   FileInfo,
   FileTransportClient,
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
-import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
-import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
+} from "@alcove/file-sync/fileSyncConnection";
+import { isProtocolTempName } from "@alcove/file-sync/fileSyncNames";
+import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
@@ -79,8 +80,9 @@ import {
 } from "./sftpPeerIdentification";
 import { SSH_WIRE_TRACE_LOGGER_NAME, sshWireTrace } from "./sftpWireTrace";
 import type { SshWireTrace } from "./sftpWireTrace";
+import { signInErrorWithoutServerText } from "./sftpSignInText";
 import { isFailedSignIn, watchDialEnding } from "./sftpDialEnding";
-import type { DialEnding } from "./sftpDialEnding";
+import type { DialEnding, DialEndingWatch } from "./sftpDialEnding";
 import {
   explainDialFailure,
   explainFolderOpenFailure,
@@ -119,6 +121,7 @@ import {
   cycleRedialDeclinedWarning,
   deadSessionOperationError,
   forcedIdleReleaseWarning,
+  hostKeyRefusedLaterError,
   idleReleaseDeclinedWarning,
   idleReleaseDidNotCloseWarning,
   indeterminateWriteError,
@@ -188,8 +191,9 @@ const FORCED_CLOSE_TIMEOUT_MS = 1_000;
 const TRANSITION_ACQUIRE_TIMEOUT_MS = 10_000;
 
 /**
- * Deletes core's rendezvous entry sweep can put on the shared ssh2 `Client` in
- * one fan, counted into {@link SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS}. Twice
+ * Deletes `@alcove/file-sync`'s rendezvous entry sweep can put on the shared
+ * ssh2 `Client` in one fan, counted into
+ * {@link SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS}. Twice
  * {@link MAX_DIRECTORY_ENTRIES}: the sweep merges the inbound and outbound
  * listings' leftovers into one fan, and the same term also covers the entry
  * scan's three narrower delete fans ahead of it, none of which stacks on
@@ -223,7 +227,7 @@ const PERSISTENT_SHARED_CLIENT_LISTENERS_PER_EVENT = 2;
  * every fan that reaches it at its own bound simultaneously.
  *
  * The terms are SUMMED rather than maxed, so nothing here rests on two fans
- * being unable to overlap: core's rendezvous entry sweep
+ * being unable to overlap: `@alcove/file-sync`'s rendezvous entry sweep
  * ({@link MAX_SPLIT_SCOPE_ENTRY_SWEEP_DELETES}) issues its deletes through the
  * same recovery chokepoint that can set the connection-per-poll cleanup drain
  * ({@link MAX_DEFERRED_CLEANUP_DELETES}) running, and both stack on what runs
@@ -387,7 +391,7 @@ type AbandonedTransitionDisposition =
 // Exhaustive over the transition kinds, so a sixth kind cannot be added without
 // stating what happens when its wait expires. Every value is this package's own
 // behavior, which this package's tests drive -- nothing here asserts how
-// packages/core forwards a call, which apps/cli cannot observe.
+// packages/file-sync forwards a call, which apps/cli cannot observe.
 const ABANDONED_TRANSITION_DISPOSITION: Record<
   SessionTransitionKind,
   AbandonedTransitionDisposition
@@ -449,7 +453,7 @@ type SessionTransition<T> =
 // ssh2 do not read it.
 type AdapterConnectOptions = SftpConnectConfig & { retries?: number };
 
-// Core's PutOptions admits `encoding: null` (raw bytes, every frame write) and
+// @alcove/file-sync's PutOptions admits `encoding: null` (raw bytes, every frame write) and
 // a string `mode`, which ssh2's WriteStreamOptions typing omits; the options
 // reach ssh2's write stream unchanged.
 function writeStreamOptionsOf(
@@ -462,10 +466,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   private client: Ssh2SftpClient;
   private options: AdapterConnectOptions | undefined;
   // The FULL, unmodified options the last connect() was called with -- including
-  // the alcove-specific maxReconnectAttempts that connect() strips before
-  // storing this.options, plus the enforcing hostVerifier and the stored
-  // credentials. Retained so mid-exchange session recovery can re-dial through
-  // connect() with the same host-key pin, credentials, and reconnect bound,
+  // the alcove-specific maxReconnectAttempts and explainHostKeyRefusal that
+  // connect() strips before storing this.options, plus the enforcing
+  // hostVerifier and the stored credentials. Retained so mid-exchange session
+  // recovery can re-dial through connect() with the same host-key pin,
+  // credentials, and reconnect bound,
   // which this.options alone cannot reconstruct. Undefined until the first
   // connect(): a server-driven op reaching the recovery path before any connect
   // has nothing to re-dial with, and the recovery guard treats that as terminal.
@@ -483,8 +488,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // and tells the operator a second time about one close. Never cleared (terminal
   // is terminal), so a rejection is shared by every caller rather than
   // re-attempted: what it reports is ssh2-sftp-client's own end() raising, which
-  // core logs at debug, and the connection that end() failed to close has already
-  // been closed from this side by the time any caller can see it.
+  // file-sync logs at debug, and the connection that end() failed to close has
+  // already been closed from this side by the time any caller can see it.
   private terminalClose: Promise<void> | undefined;
   // The tail of the session-transition queue. Every acquire chains onto it and
   // replaces it SYNCHRONOUSLY at the call, so transitions run in the order their
@@ -549,14 +554,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // succeeds. Written through recordCycleRedialFailure().
   private lastCycleRedialFailure: unknown;
   // How the latest dial attempt failed, by this side's own evidence; undefined
-  // for one that did not, or that this side cannot vouch for. Written and read
-  // under the transition lock.
+  // for one that did not, or that this side cannot vouch for. A host key
+  // refused on the connection a dial opened is written here too.
   private lastDialEnding: DialEnding | undefined;
-  // The failure of the dial whose sign-in the server refused, or whose key this
-  // side could not sign with. Set, no later dial of this adapter, a teardown's
-  // included, offers the credential again: it is the one the run read at its
-  // start, and repeats can lock the account.
-  private signInFailure: { readonly failure: unknown } | undefined;
+  // The latest dial's watch, whose host-key checks go on for as long as the
+  // connection it opened.
+  private lastDialWatch: DialEndingWatch | undefined;
+  // Whether that dial's key exchange completed and its sign-in did not succeed.
+  private lastDialSignInUnfinished = false;
+  // The failure of such a dial, whatever ended it, or of a connection refused
+  // for its host key. Set, this adapter dials no more, a teardown's included,
+  // and its operations fail with it: the credential is the one the run read at
+  // its start and repeats can lock the account, and the server at that address
+  // has shown a key the pins do not allow.
+  private finalFailure: { readonly failure: unknown } | undefined;
   // The per-operation liveness bound (ms) every server-driven op is held to. See
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
@@ -604,7 +615,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     } = {},
   ) {
     this.log = getLoggerForVerbosity("sftp-adapter", options.verbosity ?? 1);
-    this.wireTrace = sshWireTrace(sshWireTraceLog);
+    const signingIn = (): boolean =>
+      this.lastDialWatch?.signInUnfinished() === true;
+    this.wireTrace = sshWireTrace(sshWireTraceLog, signingIn);
     // ssh2-sftp-client's bare constructor installs default callbacks that
     // console.error/console.log the underlying ssh2 Client's error/end/close
     // events whenever they fire outside a high-level operation it initiated.
@@ -612,8 +625,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // where the diagnostic goes; the handled-flag bookkeeping and this.sftp
     // cleanup run inside globalListener regardless. The error message is
     // server-controlled, so it is rendered through sanitizeErrorForDisplay
-    // before logging. end/close are benign out-of-band lifecycle signals, so
-    // they go to trace.
+    // before logging, and is not shown while a sign-in is under way. end/close
+    // are benign out-of-band lifecycle signals, so they go to trace.
     //
     // An error is logged at ERROR only while a session is still held, the
     // state in which the exchange can lose one; the library has not cleared
@@ -627,7 +640,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       error: (err: unknown) => {
         const line =
           `ssh2 client error outside an operation: ` +
-          sanitizeErrorForDisplay(err);
+          sanitizeErrorForDisplay(
+            (signingIn() ? signInErrorWithoutServerText(err) : undefined) ??
+              err,
+          );
         if (this.hasLiveSession()) this.log.error(line);
         else this.log.trace(line);
       },
@@ -1070,7 +1086,36 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             body,
             spec.recovery === "reissued" ? spec.reissue : undefined,
           );
-    return run.finally(settled);
+    return run
+      .catch(async (error: unknown) => {
+        const refusal = await this.hostKeyRefusal(error);
+        throw refusal === undefined ? error : refusal.failure;
+      })
+      .finally(settled);
+  }
+
+  // The failure of a host key refused on the latest dial's connection, recorded
+  // as final and reported over `error`; undefined where none was. Waits for the
+  // checks begun on it: the server can end the connection before one answers.
+  private async hostKeyRefusal(
+    error?: unknown,
+  ): Promise<{ readonly failure: unknown } | undefined> {
+    if (
+      this.finalFailure === undefined &&
+      (await this.lastDialWatch?.hostKeyRefused()) === true
+    ) {
+      this.lastDialEnding = "host-key-refused";
+      this.finalFailure ??= { failure: this.explainHostKeyRefusal(error) };
+    }
+    return this.lastDialEnding === "host-key-refused"
+      ? this.finalFailure
+      : undefined;
+  }
+
+  private explainHostKeyRefusal(error: unknown): unknown {
+    const explain = this.originalConnectOptions?.["explainHostKeyRefusal"] as
+      ExplainHostKeyRefusal | undefined;
+    return explain?.(error) ?? error ?? hostKeyRefusedLaterError();
   }
 
   // Bracket one ATTEMPT of a server-driven operation with the heartbeat's
@@ -1318,7 +1363,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   // The connection-per-poll session precondition, applied at the recovery
   // chokepoint. Which operations it covers, why it is adapter-owned rather than
-  // spread over core's call sites, and its best-effort contract are in
+  // spread over file-sync call sites, and its best-effort contract are in
   // docs/spec/SFTP_SESSION_RECOVERY.md, "Operations concurrent with a re-dial
   // or a release".
   private reestablishAfterIdleRelease(): Promise<void> | undefined {
@@ -1677,9 +1722,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     held: HeldSessionTransition,
   ): Promise<void> {
     this.assertTransitionHeld("ssh2-sftp-client's connect()", held);
-    if (this.signInFailure !== undefined) throw this.signInFailure.failure;
+    await this.hostKeyRefusal();
+    if (this.finalFailure !== undefined) throw this.finalFailure.failure;
     // Withhold the key-exchange algorithms this process cannot perform, at the
-    // one point every dial passes through -- the first connect, core's host-key
+    // one point every dial passes through -- the first connect, the host-key
     // probe, each recovery re-dial, and the connection-per-poll cycle-start
     // reconnect. Constraining here rather than in the public connect() covers the
     // last two, which enter with the retained options and never through
@@ -1693,10 +1739,14 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     );
     this.originalConnectOptions = options;
     const maxReconnects = this.operativeMaxReconnectAttempts();
-    // Exclude the alcove-specific key before handing options to ssh2.
+    // Exclude the alcove-specific keys before handing options to ssh2.
     // FileTransportClient uses Record<string,unknown> so the interface stays
     // transport-agnostic; cast here is intentional.
-    const { maxReconnectAttempts: _, ...rest } = options;
+    const {
+      maxReconnectAttempts: _,
+      explainHostKeyRefusal: __,
+      ...rest
+    } = options;
     const connectOptions = rest as AdapterConnectOptions;
     // Route the SSH stack's own diagnostics into Alcove's logger for the
     // life of the connection this dial opens, at the trace level and nowhere
@@ -1712,11 +1762,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // recovery re-dial takes covers every transport this adapter establishes.
     this.watchTransportLifecycle();
     // Install the keyboard-interactive answer handler BEFORE connecting, so it is
-    // registered by the time ssh2 negotiates auth. core sets tryKeyboard only
-    // alongside a password (schema-refined), so the password guard here is a
-    // safety check for a direct adapter caller: with no password there is
-    // nothing to answer prompts with, so the handler is skipped and the method
-    // falls through to whatever other auth (if any) the options have.
+    // registered by the time ssh2 negotiates auth. `@alcove/file-sync` sets
+    // tryKeyboard only alongside a password (schema-refined), so the password
+    // guard here is a safety check for a direct adapter caller: with no
+    // password there is nothing to answer prompts with, so the handler is
+    // skipped and the method falls through to whatever other auth (if any) the
+    // options have.
     if (
       connectOptions.tryKeyboard === true &&
       typeof connectOptions.password === "string"
@@ -1773,7 +1824,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         explainKexNegotiationFailure(err, unavailablePrimitives),
         connectOptions,
       );
-      if (isFailedSignIn(this.lastDialEnding)) this.signInFailure = { failure };
+      if (this.lastDialSignInUnfinished) this.finalFailure ??= { failure };
       throw failure;
     }
 
@@ -1953,6 +2004,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     held: HeldSessionTransition,
   ): Promise<void> {
     this.lastDialEnding = undefined;
+    this.lastDialSignInUnfinished = false;
     const internals = this.client as unknown as Ssh2SftpClientInternals;
     const watch = watchSubsystemOpen(
       internals.client,
@@ -1975,6 +2027,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       internals.client,
       connectOptions.hostVerifier,
     );
+    this.lastDialWatch = dialEnding;
     const { hostVerifier } = dialEnding;
     const watchedOptions =
       hostVerifier === undefined
@@ -1983,18 +2036,25 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     try {
       await Promise.race([this.client.connect(watchedOptions), watch.expired]);
     } catch (error: unknown) {
-      // Read before the close below, which can bring a later event.
-      this.lastDialEnding = dialEnding.ending();
+      this.lastDialSignInUnfinished = dialEnding.signInUnfinished();
       // The dial that lost that race is still parked on a socket that is still
       // WRITABLE, which every later dial on this shared client would defer
       // behind forever (docs/spec/SFTP_STACK.md#dial-bounds-and-session-transition-serialization). Closed, and that close
       // waited out, before the rejection is reported: no caller can observe the
       // failure over a transport that is still open, nor over one whose close
       // this side still owes.
-      if (error instanceof SubsystemOpenTimeoutError)
-        await this.closeUnansweredDial(held);
-      else await this.closeFailedDial(held, socketBeforeDial, dialClose);
-      throw error;
+      const ending = await dialEnding.ending(
+        error instanceof SubsystemOpenTimeoutError
+          ? this.closeUnansweredDial(held)
+          : this.closeFailedDial(held, socketBeforeDial, dialClose),
+      );
+      // A teardown destroys the connection beneath a dial in flight, which is no
+      // server's drop.
+      this.lastDialEnding =
+        ending === "sign-in-dropped" && this.session.isClosing
+          ? undefined
+          : ending;
+      throw dialEnding.reportable(error);
     } finally {
       watch.cancel();
       dialClose.cancel();
@@ -2127,10 +2187,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // What the dial sequence hands its caller when the dial failed: the rejection
-  // it already had, one naming the server a first dial did not reach or the
-  // user any dial was refused (see ./sftpFailureCause), or one re-raised with
-  // what a bounded, credential-free read of the peer's first bytes says about it
-  // (see ./sftpPeerIdentification, which owns the gate, the read and the copy).
+  // it already had, `@alcove/file-sync`'s refusal of the host key, one naming
+  // the server a first dial did not reach or the user any dial failed to sign
+  // in (see ./sftpFailureCause), or one re-raised
+  // with what a bounded, credential-free read of the peer's first bytes says
+  // about it (see ./sftpPeerIdentification, which owns the gate, the read and
+  // the copy).
   // Why it is done at this one layer, and the constraints the read runs under,
   // are in docs/spec/SFTP_CONNECTION.md, "SFTP host-key verification", under
   // "Diagnosing a peer that never identifies itself".
@@ -2138,8 +2200,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     error: unknown,
     connectOptions: AdapterConnectOptions,
   ): Promise<unknown> {
+    const refusal = await this.hostKeyRefusal(error);
+    if (refusal !== undefined) return refusal.failure;
     if (this.session.isClosing || this.session.isTearingDown) return error;
-    if (this.lastDialEnding === "sign-in-refused")
+    if (isFailedSignIn(this.lastDialEnding))
       return explainDialFailure(error, connectOptions, this.lastDialEnding);
     if (this.isFatalDialError(error)) return error;
     // A re-dial that did not reach the server is left as it stands: the run had
@@ -2152,9 +2216,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const endpoint = peerProbeTargetFromConnectOptions(connectOptions);
     if (endpoint === undefined) return error;
     this.session.spendPeerAnswerDiagnosis();
-    // The per-attempt connect budget core sets from serverConnectTimeoutMs, which
-    // the read is clamped to; a direct adapter caller that set none leaves the
-    // read on its own default.
+    // The per-attempt connect budget `@alcove/file-sync` sets from
+    // serverConnectTimeoutMs, which the read is clamped to; a direct adapter
+    // caller that set none leaves the read on its own default.
     const connectBudgetMs =
       typeof connectOptions.readyTimeout === "number"
         ? connectOptions.readyTimeout
@@ -2164,8 +2228,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   /**
    * Marks the start of the connection's close()/teardown (see
-   * {@link SftpSessionState.isTearingDown}). Core calls it at the top of
-   * close(), and the
+   * {@link SftpSessionState.isTearingDown}). The connection calls it at the
+   * top of close(), and the
    * authenticated abort-marker write calls it before issuing its put() -- which
    * can race close() -- so whichever teardown op re-dials first is exempt from
    * the mid-exchange reconnection cap. An idempotent latch; the connectionless
@@ -2213,6 +2277,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // close above waits the drain out first, so what is dropped here is only
       // what a transport this side could not close still had to say.
       this.wireTrace?.detach();
+      // No operation may have followed a refused key, so it is read here too.
+      await this.hostKeyRefusal();
     }
   }
 
@@ -2255,8 +2321,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // Forced FIRST, then reported: no caller can observe this rejection over a
     // socket still alive, including the ones sharing the memo, since the memoized
     // promise does not settle until the destroy above has run. What the rejection
-    // reports is unchanged from an unbounded await -- core logs it at debug and the
-    // exit code is untouched -- so it is not swallowed here.
+    // reports is unchanged from an unbounded await -- the connection logs it at
+    // debug and the exit code is untouched -- so it is not swallowed here.
     if (outcome.status === "failed") throw outcome.error;
   }
 
@@ -2307,9 +2373,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // process is left holding no half-open socket.
   //
   // Nothing here throws, and every degraded branch is a warning that names what
-  // broke, with the ssh2 reading behind it logged at debug: core treats end() as
-  // best-effort and logs a rejection at debug, so a throw would be invisible and
-  // would accomplish nothing.
+  // broke, with the ssh2 reading behind it logged at debug: the connection
+  // treats end() as best-effort and logs a rejection at debug, so a throw would
+  // be invisible and would accomplish nothing.
   private async forceCloseTerminalTransport(
     held: HeldSessionTransition,
     ending: Promise<unknown>,
@@ -2391,8 +2457,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // is nothing left to wait for after it: `destroyed` reads back in the same tick.
   //
   // Nothing here throws, and every degraded branch is a warning naming what broke,
-  // on exactly the terms the terminal close's forced branch states: core treats
-  // end() as best-effort and logs a rejection at debug.
+  // on exactly the terms the terminal close's forced branch states: the
+  // connection treats end() as best-effort and logs a rejection at debug.
   private forceCloseAbandonedTeardown(): void {
     this.assertAbandonedTeardownMayForceClose();
     // This teardown never ran a body, so it is this destroy rather than
@@ -2875,8 +2941,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // transient dial failure returns false (skip the cycle), not a throw",
           // holds this arm, and ephemeralSessionExchange.test.ts drives the
           // consequence end to end. Nothing here bounds a streak that never
-          // resolves: core ends a waiting receive at the inactivity budget
-          // (docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting counts").
+          // resolves: the connection ends a waiting receive at the inactivity
+          // budget (docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting
+          // counts").
           this.recordCycleRedialFailure(error);
           this.log.info(
             "ephemeral SFTP re-dial failed; skipping this poll cycle and " +
@@ -2889,9 +2956,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // Counted apart from the idle release's decline (warnIdleReleaseDeclined) though
-  // core drives both signals once per poll cycle: one stuck transition declines
-  // both, and a shared count would pace each line on the other's occurrences and
-  // misstate both numbers.
+  // the poll loop drives both signals once per poll cycle: one stuck transition
+  // declines both, and a shared count would pace each line on the other's
+  // occurrences and misstate both numbers.
   private warnCycleRedialDeclined(): void {
     const count = this.ledger.countDeclinedCycleRedial();
     this.ledger.pacedInfo(count, () =>
@@ -2907,7 +2974,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   //
   // A sign-in the server refused, or one this side's key could not sign, fails
   // again with the same credential, and offering a refused password on every
-  // attempt or poll can lock the account.
+  // attempt or poll can lock the account. A server can also refuse a credential
+  // by dropping the connection or by not answering, so a dial that ends between
+  // the key exchange and the end of the sign-in ends the run too.
   //
   // A host-key verification failure means the server is presenting a different or
   // unknown key -- a trust-boundary fault (possible MITM) that must fail loudly
@@ -3543,14 +3612,14 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // ssh2-sftp-client does not expose exclusive file creation; access the
     // underlying SFTP session (via the Ssh2SftpClientInternals interface) to
     // open with SSH_FXF_WRITE | SSH_FXF_CREAT | SSH_FXF_EXCL
-    // (0x2A). SSH_FXF_EXCL is part of the core SFTPv3 protocol and requires no
-    // server extension. Numeric flags are used directly instead of a string alias
-    // ('wx') because SFTPWrapper's string-to-openmask translator is not part of
-    // the public API contract, and an unrecognized string would silently degrade
-    // to a non-exclusive open. The null check below guards against a closed or
-    // prematurely-ended session; an API rename is caught at connect time by the
-    // check in connect(). The open-failure status handling is at the point of use
-    // below.
+    // (0x2A). SSH_FXF_EXCL is part of the core SFTPv3 protocol and requires
+    // no server extension. Numeric flags are used directly instead of a string
+    // alias ('wx') because SFTPWrapper's string-to-openmask translator is not
+    // part of the public API contract, and an unrecognized string would
+    // silently degrade to a non-exclusive open. The null check below guards
+    // against a closed or prematurely-ended session; an API rename is caught at
+    // connect time by the check in connect(). The open-failure status handling
+    // is at the point of use below.
     const { sftp } = this.client as unknown as Ssh2SftpClientInternals;
     if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     // SSH_FXF_WRITE (0x02) | SSH_FXF_CREAT (0x08) | SSH_FXF_EXCL (0x20)

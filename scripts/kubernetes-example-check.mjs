@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Applies the Kubernetes manifests docs/DEPLOYMENT.md hands the operator to a
-// kind cluster and runs three exchanges and `alcove doctor mount` through them,
-// under the Pod Security "restricted" profile: once as the image's own user
-// (no runAsUser) and once as a random uid with gid 0, the way OpenShift's
-// restricted-v2 SCC starts a pod. Every pod, the fixtures' included, takes the
-// doc's hardened settings (hardeningGaps) and its emptyDir scratch volumes.
+// Applies the Kubernetes manifests docs/RUNNING_THE_CONTAINER.md hands the
+// operator to a kind cluster and runs three exchanges and `alcove doctor mount`
+// through them, under the Pod Security "restricted" profile: once as the
+// image's own user (no runAsUser) and once as a random uid with gid 0, the way
+// OpenShift's restricted-v2 SCC starts a pod. Every pod, the fixtures'
+// included, takes the doc's hardened settings (hardeningGaps) and its emptyDir
+// scratch volumes.
 // Then the same two identities install the Helm chart in charts/alcove, run
 // three exchanges through it, and upgrade, uninstall and reinstall it around
 // the key claim (runChartPass), and read the mode the CLI reports for a
@@ -43,7 +44,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const REPOSITORY_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DEPLOYMENT_DOC = join(REPOSITORY_ROOT, "docs", "DEPLOYMENT.md");
+const CONTAINER_DOC = join(REPOSITORY_ROOT, "docs", "RUNNING_THE_CONTAINER.md");
 const SECTION_HEADING = "### Kubernetes and OpenShift";
 const DEFAULT_CLUSTER = "alcove-k8s-check";
 const JOB_TIMEOUT_MS = 600_000;
@@ -64,7 +65,7 @@ const IDENTITY_FILE = "alcove-signing-identity.json";
 export function exampleManifests(markdown, heading = SECTION_HEADING) {
   const lines = markdown.split("\n");
   const start = lines.indexOf(heading);
-  if (start === -1) throw new Error(`no "${heading}" in ${DEPLOYMENT_DOC}`);
+  if (start === -1) throw new Error(`no "${heading}" in ${CONTAINER_DOC}`);
   const blocks = [];
   let block = null;
   for (const line of lines.slice(start + 1)) {
@@ -335,15 +336,15 @@ export function identityModeWarned(log) {
 
 /**
  * The failures in what the CLI reported reading the signing identity: from a
- * Secret mounted directly at defaultMode 0600, docs/DEPLOYMENT.md states the
- * fsGroup ownership pass leaves it at 0640, which the CLI warns about; from
- * the chart's owner-only copy it must not warn.
+ * Secret mounted directly at defaultMode 0600, docs/RUNNING_THE_CONTAINER.md
+ * states the fsGroup ownership pass leaves it at 0640, which the CLI warns
+ * about; from the chart's owner-only copy it must not warn.
  */
 export function signingIdentityFailures({ direct, chart }) {
   const failures = [];
   if (direct !== "0640") {
     failures.push(
-      `the CLI reported a Secret mounted at defaultMode 0600 as ${direct ?? "giving no permission warning"}, where docs/DEPLOYMENT.md states 0640`,
+      `the CLI reported a Secret mounted at defaultMode 0600 as ${direct ?? "giving no permission warning"}, where docs/RUNNING_THE_CONTAINER.md states 0640`,
     );
   }
   if (chart !== undefined) {
@@ -1028,10 +1029,11 @@ export function chartValues(image, operatorConfig, identity) {
 }
 
 /**
- * One pass of the chart under one pod identity, in the order docs/DEPLOYMENT.md
- * gives the operator: install, provision by upgrade, upgrade back to the
- * schedule. Then: an upgrade after a rotation leaves the key file as it was,
- * and `helm uninstall` leaves its claim, which a reinstall takes back.
+ * One pass of the chart under one pod identity, in the order
+ * docs/RUNNING_THE_CONTAINER.md gives the operator: install, provision by
+ * upgrade, upgrade back to the schedule. Then: an upgrade after a rotation
+ * leaves the key file as it was, and `helm uninstall` leaves its claim, which a
+ * reinstall takes back.
  */
 async function runChartPass(kubectl, helm, image, pass) {
   const { namespace, identity, node } = pass;
@@ -1323,7 +1325,7 @@ async function main(argv) {
     await run("kind", ["load", "docker-image", image, "--name", cluster]);
     const created = await kubectl(
       ["create", "--dry-run=client", "-o", "json", "-f", "-"],
-      { input: exampleManifests(readFileSync(DEPLOYMENT_DOC, "utf8")) },
+      { input: exampleManifests(readFileSync(CONTAINER_DOC, "utf8")) },
     );
     const docObjects = jsonDocuments(created.stdout);
     const helm = helmFor(`kind-${cluster}`);

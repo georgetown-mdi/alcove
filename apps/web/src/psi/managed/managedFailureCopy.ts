@@ -25,18 +25,18 @@ import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
+import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 
 import { NO_KNOWN_MISS_CAUSES } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 
@@ -284,6 +284,16 @@ export const PARTNER_REFUSED_SET_PROBLEM =
 export const PARTNER_REFUSED_SET_REMEDY =
   "Their run reported why it refused; ask your partner to fix the cause " +
   "on their side.";
+
+/** The title over a run that could not sign in to its SFTP server; shared by
+ * the one-shot exchange, the recurring one, and the console. */
+export const SFTP_SIGN_IN_REFUSED_TITLE =
+  "Could not sign in to the SFTP server";
+
+/** The step for an SFTP sign-in key this browser cannot use. */
+export const REPLACE_SFTP_SIGN_IN_KEY_STEP =
+  "Under SFTP sign-in on this page, choose Replace and give your private key " +
+  "file or password.";
 
 /** The web app's remedy for an SFTP server refusing connections: the server
  * sees the SFTP relay's address, not this browser's. */

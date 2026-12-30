@@ -12,8 +12,8 @@ import "@mantine/core/styles.css";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+} from "@alcove/signing/signingIdentity";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -34,6 +34,11 @@ import {
   TERMINATED_RECORD_LEAD,
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
+import {
+  REOPEN_CONFIGURATION_HINT,
+  REOPEN_CONFIGURATION_LABEL,
+  START_OPENED_EXCHANGE_LABEL,
+} from "@console/mountedConfiguration";
 import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
@@ -60,6 +65,7 @@ import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSetting
 import { RECEIPT_MISSING_LEAD } from "@console/ReceiptDownload";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { generateInvitation } from "@psi/invitation";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { isolatedColumnName } from "@components/ColumnName";
 import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
@@ -87,14 +93,17 @@ import {
   expectReattachedRunLeftForStartPage,
   failedEvents,
   forgetOwnRun,
+  lapseInvitation,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { failureArea, failureBox, failureControlNames } from "./failureArea";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
+import { listenForStatus } from "./spokenStatus";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
@@ -151,6 +160,18 @@ const CLIENTS_FIRST_ROWS = {
   ],
 };
 
+const OPENED_CONFIGURATION = {
+  configured: true,
+  present: true,
+  document: {
+    channel: "sftp",
+    server: { host: "sftp.corrected.example", username: "county" },
+    linkageTerms: getDefaultLinkageTerms("Dana Okafor"),
+  },
+  carriedThrough: [],
+  warnings: [],
+};
+
 interface CapturedRequest {
   url: string;
   method: string;
@@ -185,6 +206,8 @@ interface StubOptions {
   /** The `GET /api/jobs/config/values` body; unset, the working folder holds no
    * alcove.yaml. */
   configShow?: unknown;
+  /** The status that read answers with; a 200 or 400 holds `configShow`. */
+  configShowStatus?: number;
   /** When set, `POST /api/jobs/invitation` is refused as an `alcove invite`
    * run over a kept alcove.yaml that exited non-zero, writing this. */
   invitationRefusal?: string;
@@ -255,6 +278,11 @@ function stubJobApi(options: StubOptions = {}): {
   setJobStatus: (status: string) => void;
   setWebrtc: (server: unknown) => void;
   setConfigShow: (body: unknown, status?: number) => void;
+  /** What `GET /api/jobs/config`, the read that opens alcove.yaml, answers
+   * from then on; before, the folder holds none. */
+  setConfiguration: (body: unknown, status?: number) => void;
+  /** Refuse every later `POST /api/jobs`, naming `reason`. */
+  refuseCreates: (reason: string) => void;
   holdConfigShow: () => () => void;
   emitEvent: (event: object) => void;
   closeEvents: () => void;
@@ -265,6 +293,7 @@ function stubJobApi(options: StubOptions = {}): {
   releaseRendezvous: () => void;
 } {
   const captured: Array<CapturedRequest> = [];
+  let createRefusal: string | undefined;
   const encoder = new TextEncoder();
   let sse: ReadableStreamDefaultController<Uint8Array> | undefined;
   const realFetch = window.fetch.bind(window);
@@ -292,8 +321,9 @@ function stubJobApi(options: StubOptions = {}): {
   let profile: unknown = options.profile ?? CLIENTS_PROFILE;
   let webrtc: unknown = options.webrtc ?? { configured: false };
   let configShow: unknown = options.configShow ?? { present: false };
-  let configShowStatus = 200;
+  let configShowStatus = options.configShowStatus ?? 200;
   let configShowHold: Promise<void> | undefined;
+  let configuration = () => jsonResponse({ configured: true, present: false });
   // The run status the job's GET status endpoint reports (the discard poll reads
   // it); a test flips it to a terminal value to let a discard complete promptly.
   let jobStatus = "running";
@@ -409,10 +439,11 @@ function stubJobApi(options: StubOptions = {}): {
             boundIdentity: "Dana Okafor",
           }),
         );
+      if (url === "/api/jobs/config") return Promise.resolve(configuration());
       if (url === "/api/jobs/config/values") {
         const answer = () =>
-          configShowStatus === 200
-            ? jsonResponse(configShow)
+          configShowStatus === 200 || configShowStatus === 400
+            ? jsonResponse(configShow, configShowStatus)
             : new Response(null, { status: configShowStatus });
         return configShowHold !== undefined
           ? configShowHold.then(answer)
@@ -436,6 +467,8 @@ function stubJobApi(options: StubOptions = {}): {
           { sftp: options.sftp, rendezvous: options.rendezvous },
         );
       }
+      if (url === "/api/jobs" && createRefusal !== undefined)
+        return Promise.resolve(jsonResponse({ reason: createRefusal }, 400));
       if (url === "/api/jobs")
         return Promise.resolve(
           conflictHeld(options.conflict, captured)
@@ -546,6 +579,12 @@ function stubJobApi(options: StubOptions = {}): {
     setConfigShow: (body, status = 200) => {
       configShow = body;
       configShowStatus = status;
+    },
+    setConfiguration: (body, status = 200) => {
+      configuration = () => jsonResponse(body, status);
+    },
+    refuseCreates: (reason) => {
+      createRefusal = reason;
     },
     holdConfigShow: () => {
       let release: () => void = () => undefined;
@@ -666,7 +705,7 @@ async function turnLocklessRendezvousOn() {
 async function awaitStraightThroughRecovery(label: string): Promise<void> {
   await expect
     .element(page.getByRole("button", { name: label }))
-    .not.toHaveAttribute("aria-haspopup");
+    .not.toHaveAttribute("data-asks-first");
 }
 
 describe("console inviter file picker states", () => {
@@ -707,6 +746,35 @@ describe("console inviter file picker states", () => {
     expect(
       page.getByText("No usable files in your folder", { exact: true }).query(),
     ).toBeNull();
+  });
+
+  test.each([
+    [
+      "the working folder says runs' files are left out",
+      false,
+      "Place your input CSV in your folder, then refresh. Folders, " +
+        "dot-prefixed files, and the result, record, receipt, and log files " +
+        "that runs write are not listed. To use an earlier result as your " +
+        "input, rename it.",
+    ],
+    [
+      "a separate input folder says nothing of runs' files",
+      true,
+      "Place your input CSV in your input folder, then refresh. Folders and " +
+        "dot-prefixed files are not listed.",
+    ],
+  ])("an empty listing of %s", async (_name, separate, text) => {
+    stubJobApi({
+      listing: {
+        configured: true,
+        files: [],
+        separateFromWorkingFolder: separate,
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByText(text, { exact: true }))
+      .toBeInTheDocument();
   });
 
   test("a populated listing shows the file rows", async () => {
@@ -872,6 +940,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "rendezvous-folder",
         folderName: "rendezvous-folder",
       },
@@ -888,6 +957,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "work",
         folderName: "work",
         sharesDataRoot: true,
@@ -923,6 +993,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "work",
         folderName: "work",
         sharesDataRoot: true,
@@ -955,6 +1026,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "agency-a-agency-b",
         folderName: "agency-a-agency-b",
         sharesDataRoot: false,
@@ -1278,7 +1350,7 @@ describe("console inviter file-handling gate", () => {
 
     await page.getByLabelText("Keep every exchange file").click();
     await expect
-      .element(page.getByText("Both sides must set this"))
+      .element(page.getByText("Both sides must set this", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect
@@ -1434,16 +1506,16 @@ describe("console inviter file-handling gate", () => {
     await turnRetainModeOn();
 
     // Retain mode requires timestamped filenames; stating them off is a
-    // combination core refuses, caught before the terms are sealed.
+    // combination the library refuses, caught before the terms are sealed.
     await userEvent.selectOptions(
       page.getByLabelText("Timestamped filenames"),
       "off",
     );
     await expect
       .element(
-        page.getByText("retain_files requires timestamp_in_filename", {
-          exact: false,
-        }),
+        page.getByText(
+          /^"Keep every exchange file" needs timestamped filenames\./,
+        ),
       )
       .toBeInTheDocument();
     await expect
@@ -1454,13 +1526,15 @@ describe("console inviter file-handling gate", () => {
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
       .element(
-        page.getByText("Resolve the file-handling settings above to continue."),
+        page.getByText(
+          /^Resolve the file-handling settings above to continue\. The problem: "Keep every exchange file" needs/,
+        ),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can create.",
+          /^Resolve the file-handling settings above before you can create\. The problem: "Keep every exchange file" needs/,
         ),
       )
       .toBeInTheDocument();
@@ -1513,14 +1587,14 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above to continue.",
+          /^Resolve the diagnostics-and-recovery settings above to continue\. The problem: /,
         ),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above before you can create.",
+          /^Resolve the diagnostics-and-recovery settings above before you can create\. The problem: /,
         ),
       )
       .toBeInTheDocument();
@@ -1542,6 +1616,7 @@ describe("console inviter split-rendezvous retain gate", () => {
   /** A console mounted with two rendezvous folders, both of them named. */
   const SPLIT_RENDEZVOUS = {
     configured: true,
+    hasOwnSharedFolder: true,
     split: true,
     locator: "from-partner",
     folderName: "from-partner",
@@ -1911,7 +1986,7 @@ describe("console inviter over WebRTC", () => {
     );
     await page.getByRole("button", { name: "Set address and relay" }).click();
     await expect
-      .element(page.getByText("Enroll this exchange at your relay"))
+      .element(page.getByText("Enroll this exchange at your relay").last())
       .toBeInTheDocument();
     await expect
       .element(page.getByText(/run alcove relay enroll in that folder/))
@@ -1961,7 +2036,7 @@ describe("console inviter over WebRTC", () => {
     });
   });
 
-  test("sets a WebSocket relay beside the server, refuses one core refuses on its own field, and names it in the invitation", async () => {
+  test("sets a WebSocket relay beside the server, refuses one the library refuses on its own field, and names it in the invitation", async () => {
     const ownRelay = {
       turn: ["turns:relay.example.org:443?transport=tcp"],
       websocket: "wss://wsrelay.example.org/relay",
@@ -2300,6 +2375,16 @@ describe("console inviter mint and run", () => {
         ),
       ).toBe(true),
     );
+    // The wait names the partner, with the invitation still there to share.
+    const statusPanel = page.getByRole("region", { name: "Status" });
+    await expect.element(statusPanel).toMatchTextContent("Getting ready");
+    api.emitEvent({ v: 1, type: "waitingForPartner" });
+    await expect
+      .element(statusPanel)
+      .toMatchTextContent("Waiting for your partner");
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
     // Advancing past the wait flips the phase to the active run; the keep-open
     // callout persists through it.
     api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });
@@ -2372,12 +2457,19 @@ describe("console inviter mint and run", () => {
       .element(warningsRegion)
       .toMatchTextContent("The exchange reported a warning");
 
-    // The result completes the run on the console's endpoint.
+    // The result completes the run on the console's endpoint. Its one spoken
+    // line has the warning in it, which its own region no longer says.
+    const status = listenForStatus();
     api.emitEvent({ v: 1, type: "result", resultWritten: true });
     api.closeEvents();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
+    await expect
+      .poll(() => status.heard().join("\n"))
+      .toMatch(/^Exchange complete.*The exchange reported a warning\.$/m);
+    status.stop();
+    expect(warningsRegion.element().textContent).toBe("");
   });
 
   test("a filedrop invitation holds the shared folder's name the console reported", async () => {
@@ -2385,6 +2477,7 @@ describe("console inviter mint and run", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "alcove",
         folderName: "alcove",
       },
@@ -2451,7 +2544,7 @@ describe("console inviter mint and run", () => {
 function ledgerHowItRuns(): string | null | undefined {
   const ledger = document.querySelector('aside[aria-label="This exchange"]');
   const row = Array.from(ledger?.querySelectorAll("dt") ?? []).find(
-    (term) => term.childNodes[0].textContent === "How it runs",
+    (term) => term.childNodes[0].childNodes[0].textContent === "How it runs",
   );
   return row?.nextElementSibling?.textContent;
 }
@@ -2481,6 +2574,7 @@ describe("console inviter names its transport in How it runs", () => {
         sftp: { configured: false },
         rendezvous: {
           configured: true,
+          hasOwnSharedFolder: true,
           locator: "alcove",
           folderName: "alcove",
         },
@@ -2617,7 +2711,7 @@ describe("console inviter run teardown and abandonment", () => {
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
       .click();
-    await expectOwnRunLost(api, "Your invitation is ready");
+    await expectOwnRunLost(api, "Exchange may still be running");
     await expect
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
@@ -2664,9 +2758,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("held", [
-      "Start over with a fresh invitation",
-    ]);
+    await expectChangedPartnerPin("setUpHere", ["Go back to editing"]);
   });
 
   test("a trust over a file changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
@@ -2679,7 +2771,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile(["Start over with a fresh invitation"]);
+    await expectTrustOverChangedFile(["Go back to editing"]);
   });
 
   test("start over from a failed run discards it, freeing the slot", async () => {
@@ -2726,6 +2818,197 @@ describe("console inviter run teardown and abandonment", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  test.each([
+    { cause: { kind: "sftp-sign-in-refused", username: "county" } },
+    { cause: { kind: "sftp-sign-in-unfinished", username: "county" } },
+    { cause: { kind: "sftp-folder-missing", path: "/exchange" } },
+    {
+      cause: {
+        kind: "sftp-host-key-changed",
+        presented: `SHA256:${"A".repeat(43)}`,
+      },
+    },
+    { cause: { kind: "sftp-host-key-not-pinned" } },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "dr.example.gov",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      retried: true,
+    },
+    {
+      cause: { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
+      retried: true,
+    },
+  ])(
+    "$cause.kind on a run set up here goes back to editing once alcove.yaml opens, and keeps the run until then",
+    async ({ cause, retried = false }) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubJobApi({
+        sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await reachRunningRun(api);
+      api.setJobStatus("failed");
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
+
+      await expect.element(failureBox()).toBeInTheDocument();
+      expect(failureBox().element().textContent).not.toContain("start page");
+      expect(failureControlNames()).toEqual([
+        REOPEN_CONFIGURATION_LABEL,
+        ...(retried ? ["Try again"] : []),
+      ]);
+      const discarded = () =>
+        api.captured.filter((r) => r.method === "DELETE").map((r) => r.url);
+      const back = page.getByRole("button", {
+        name: REOPEN_CONFIGURATION_LABEL,
+      });
+      await expect
+        .element(page.getByText(REOPEN_CONFIGURATION_HINT))
+        .toBeVisible();
+
+      api.setConfiguration({ error: "Set metadata[0].type to ssn." }, 400);
+      await back.click();
+      await expect
+        .element(page.getByText(/Set metadata\[0\]\.type to ssn\./))
+        .toBeVisible();
+      await expect.element(back).toBeEnabled();
+      expect(discarded()).toEqual([]);
+
+      api.setConfiguration(OPENED_CONFIGURATION);
+      await back.click();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Review & create");
+      await expect
+        .element(page.getByText("sftp.corrected.example", { exact: false }))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
+        )
+        .toBeEnabled();
+      expect(discarded()).toEqual(["/api/jobs/job-7"]);
+      await page.getByRole("button", { name: /Your file/ }).click();
+      await expect.element(page.getByText("Selected")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("clients.csv", { exact: true }).first())
+        .toBeInTheDocument();
+    },
+  );
+
+  test.each([
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "dr.example.gov",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      kept: "dr.example.gov port 2222",
+    },
+    {
+      cause: { kind: "sftp-folder-missing", path: "/exchange" },
+      kept: "Ask your partner or the server's administrator which folder to use.",
+    },
+  ])(
+    "$cause.kind on a run set up here whose invitation expired offers both ways on",
+    async ({ cause, kept }) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubJobApi({
+        sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await reachRunningRun(api);
+      lapseInvitation();
+      api.setJobStatus("failed");
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
+
+      await expect.element(failureBox()).toMatchTextContent(kept);
+      await expect
+        .element(await failureArea())
+        .toMatchTextContent(
+          "Your invitation has expired. If your partner has not joined this " +
+            "exchange yet, choose Start over with a fresh invitation and " +
+            "send your partner the new invitation. Before you create the " +
+            "new one, move ",
+        );
+      expect(failureControlNames()).toEqual([
+        REOPEN_CONFIGURATION_LABEL,
+        "Start over with a fresh invitation",
+      ]);
+      await page
+        .getByRole("button", { name: "Start over with a fresh invitation" })
+        .click();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Review & create");
+    },
+  );
+
+  test("alcove.yaml changed after a stop, then tried again, goes back to editing", async () => {
+    expectConsole(
+      "error",
+      "RelayedTerminalError: temporary connection problem",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachRunningRun(api);
+    api.setJobStatus("failed");
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "temporary connection problem",
+    });
+    api.closeEvents();
+    await awaitStraightThroughRecovery("Try again");
+
+    api.refuseCreates("working-folder-configuration-present");
+    api.setConfiguration(OPENED_CONFIGURATION);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect
+      .element(
+        page.getByText(
+          "The alcove.yaml or .alcove.key in your working folder is not as " +
+            "this exchange left it, or the console restarted.",
+        ),
+      )
+      .toBeVisible();
+    expect(failureControlNames()).toEqual([REOPEN_CONFIGURATION_LABEL]);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+    await expect
+      .element(page.getByText("sftp.corrected.example", { exact: false }))
+      .toBeInTheDocument();
   });
 
   test.each(RETRY_CASES)(
@@ -2926,11 +3209,11 @@ describe("console inviter picker re-profile", () => {
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     // Re-profile the same file with the same columns: the draft is preserved.
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
-        page.getByText("your customizations are unchanged", { exact: false }),
+        page.getByText("Your changes to the terms are kept.", { exact: false }),
       )
       .toBeInTheDocument();
 
@@ -2944,7 +3227,7 @@ describe("console inviter picker re-profile", () => {
         { column: "email", values: ["a@x.gov", "b@x.gov"] },
       ],
     });
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
@@ -3445,6 +3728,7 @@ describe("console inviter partner accept kit", () => {
         sftp: { configured: false },
         rendezvous: {
           configured: true,
+          hasOwnSharedFolder: true,
           locator: "alcove",
           folderName: "alcove",
         },
@@ -3484,7 +3768,11 @@ describe("console inviter partner accept kit", () => {
       // name: the locator still mints, and the sheet asks for no name check.
       stubJobApi({
         sftp: { configured: false },
-        rendezvous: { configured: true, locator: "rendezvous" },
+        rendezvous: {
+          configured: true,
+          hasOwnSharedFolder: true,
+          locator: "rendezvous",
+        },
       });
       app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
@@ -3710,7 +3998,7 @@ describe("console inviter exchange record on a terminated run", () => {
       )
       .toBeInTheDocument();
     // The keys half is offered, and offered accurately: this run wrote no result
-    // file, so there is nothing for the salts beside the record to open.
+    // file to check the record against, and the keys are private all the same.
     await expect
       .element(
         page.getByRole("link", {
@@ -3811,11 +4099,12 @@ describe("console inviter exchange record on a terminated run", () => {
     app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
 
-    // The recovery advertises the dialog it opens, which is how this test presses
-    // the confirming form without racing the ask it is holding open.
-    await expect
-      .element(page.getByRole("button", { name: "Try again" }))
-      .toHaveAttribute("aria-haspopup", "dialog");
+    // The recovery is marked while it asks first, which is how this test presses
+    // the confirming form without racing the ask it is holding open. A screen
+    // reader is not told of a pop up.
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect.element(retry).toHaveAttribute("data-asks-first");
+    await expect.element(retry).not.toHaveAttribute("aria-haspopup");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect
       .element(page.getByText(PENDING_RECORD_CONFIRM_BODY))
@@ -3896,7 +4185,7 @@ describe("console inviter exchange record on a terminated run", () => {
 
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
-      .toHaveAttribute("aria-haspopup", "dialog");
+      .toHaveAttribute("data-asks-first");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect
       .element(page.getByText(PENDING_RECORD_CONFIRM_BODY))
@@ -3951,6 +4240,93 @@ describe("console inviter exchange record on a terminated run", () => {
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.method === "DELETE")).toBe(true),
     );
+  });
+});
+
+describe("console inviter names the files already in the working folder on step 1", () => {
+  test("with a key file, says no invitation can be created, with the two ways on, and holds nothing back", async () => {
+    stubJobApi({
+      configShow: { present: false, filesKept: ["alcove.yaml", ".alcove.key"] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const title = page.getByText(
+      "Your working folder already has alcove.yaml and .alcove.key",
+    );
+    await expect.element(title).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/choose Open configuration in my folder below/))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          /move alcove\.yaml and \.alcove\.key out of your working folder/,
+        ),
+      )
+      .toBeInTheDocument();
+    await reachReviewCreate();
+    expect(title.query()).toBeNull();
+  });
+
+  test.each([
+    { files: ["alcove.yaml"], named: "alcove.yaml" },
+    {
+      files: ["alcove.yaml", ".alcove.key"],
+      named: "alcove.yaml and .alcove.key",
+    },
+  ])(
+    "over $named where alcove.yaml cannot be read, says so and not that its terms are used",
+    async ({ files, named }) => {
+      stubJobApi({
+        configShowStatus: 400,
+        configShow: {
+          error:
+            "The console could not read the alcove.yaml in your working folder.",
+          detail: "bad indentation",
+          filesKept: files,
+        },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await expect
+        .element(page.getByText(`Your working folder already has ${named}`))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(/The console could not read alcove\.yaml/))
+        .toBeInTheDocument();
+      expect(page.getByText(/uses that file's terms/).query()).toBeNull();
+    },
+  );
+
+  test("with none there, says nothing of them", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByRole("button", { name: "Select clients.csv" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByText(/^Your working folder already has/).query(),
+    ).toBeNull();
+  });
+});
+
+describe("console inviter with its working folder standing in for a shared folder", () => {
+  test("starts on SFTP and still offers the shared folder", async () => {
+    stubJobApi({
+      rendezvous: {
+        configured: true,
+        locator: "work",
+        folderName: "work",
+        sharesDataRoot: true,
+        hasOwnSharedFolder: false,
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await expect
+      .element(page.getByLabelText("Over SFTP, run here"))
+      .toBeChecked();
+    await expect
+      .element(page.getByLabelText("Over a shared folder, run here"))
+      .toBeEnabled();
   });
 });
 
@@ -4069,7 +4445,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     const problems = () =>
       document.querySelector('section[aria-label="Problems"]');
     // The coverage sweep is debounced, so its problems arrive after the step.
-    await expect.poll(problems, { timeout: 5000 }).not.toBeNull();
+    await expect.poll(problems).not.toBeNull();
     await expect.element(run).toBeDisabled();
 
     api.setConfigShow(KEPT_FILE);
@@ -4186,9 +4562,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     app.render(createElement(ConsoleInviterScreen));
     await reachRunOverUncoveredInput();
     expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
-    await page
-      .getByRole("button", { name: "Matching & sharing", exact: true })
-      .click();
+    await page.getByRole("button", { name: /^Matching & sharing\b/ }).click();
     await expect
       .element(
         page.getByText(

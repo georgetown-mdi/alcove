@@ -1,0 +1,33 @@
+{
+  "name": "@alcove/relay",
+  "version": "0.1.0",
+  "description": "Reaching a partner through a relay: the TURN and WebSocket relay credentials, the check of a relay, and the race between a direct and a relayed connection",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection": "file:../../packages/connection",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/failure-causes": "file:../../packages/failure-causes",
+    "@alcove/relay-protocol": "file:../../packages/relay-protocol",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "@alcove/webrtc": "file:../../packages/webrtc",
+    "loglevel": "^1.9.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit"
+  }
+}

@@ -14,13 +14,14 @@ import {
 //
 // A failure's alert is composed from the lifecycle's category alone, which is
 // what keeps relayed terminal text inert: a rendezvous directory is
-// partner-writable and core's foreign-file terminal names the offending files
-// verbatim, so a filename an untrusted party chose -- holding the CLI's own
-// refusal wording -- reaches a seat inside a message this app composed no part
-// of. It can never select a title or the copy that tells an operator what to do,
-// because no per-run value reaches that choice. A seat that decorated the
-// composed failure -- retitling it, splicing a fragment of the terminal into its
-// message, reading a member off it to render alone -- would reopen exactly that.
+// partner-writable and the library's foreign-file terminal names the offending
+// files verbatim, so a filename an untrusted party chose -- holding the CLI's
+// own refusal wording -- reaches a seat inside a message this app composed no
+// part of. It can never select a title or the copy that tells an operator what
+// to do, because no per-run value reaches that choice. A seat that decorated
+// the composed failure -- retitling it, splicing a fragment of the terminal
+// into its message, reading a member off it to render alone -- would reopen
+// exactly that.
 //
 // The unit pins in
 // apps/console/test/serverAndPage/jobRunDiagnostics.unit.test.ts and

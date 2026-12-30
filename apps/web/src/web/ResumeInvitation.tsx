@@ -1,7 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, FileButton, Group, PasswordInput } from "@mantine/core";
+import {
+  Alert,
+  Box,
+  Button,
+  FileButton,
+  Group,
+  PasswordInput,
+} from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
+
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
@@ -16,13 +25,17 @@ import {
   RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
   resumeSigning,
 } from "@psi/browserSigning";
+import { TRANSPORT_RAIL_NOTES, isCliTransport } from "@psi/transportChooser";
 import {
   TURN_PROVIDER_TOKEN_LABEL,
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
+import { BusyButton } from "@components/BusyButton";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
+import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -34,9 +47,12 @@ import {
 } from "@exchange/pendingInvitation";
 import { TopBar } from "@exchange/TopBar";
 import { WorkShell } from "@exchange/WorkShell";
+import { downloadAcceptKit } from "@exchange/createFromSteps";
+import { sftpSignInStep } from "@exchange/sftpSignIn";
 import { timelineSteps } from "@exchange/exchangeRun";
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
+import { SftpSignInFields } from "./SftpSignInFields";
 import { TURN_PROVIDER_TOKEN_RESUMED } from "./TurnProviderFields";
 import { WebInviterExchangeSection } from "./WebInviterExchangeSection";
 import { useWebInviterExchange } from "./useWebInviterExchange";
@@ -44,8 +60,10 @@ import { useWebInviterExchange } from "./useWebInviterExchange";
 import type { AlertContent } from "@components/csvIntake";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
 import type { PendingInvitation } from "@exchange/pendingInvitation";
 import type { ResumeSigning } from "@psi/browserSigning";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /**
  * The offer, on the inviter's file step, to wait again on an invitation this
@@ -58,14 +76,18 @@ import type { ResumeSigning } from "@psi/browserSigning";
  * identity's file, matched by certificate fingerprint and stored as the
  * signed-receipt card's load stores it; a file holding another identity
  * stores nothing. An invitation whose own relay names a Cloudflare TURN key
- * takes its API token again before the file. When the invitation expires, the offer removes the kept
- * entry and gives way to a sentence saying so.
+ * takes its API token again before the file, and one over SFTP the password or
+ * private key file it signs in with. When the invitation expires, the offer
+ * removes the kept entry and gives way to a sentence saying so.
  */
 export function ResumeInvitationOffer({
   pending,
   turnToken,
   onTurnTokenChange,
+  sftpSignIn,
+  onSftpSignInChange,
   onResume,
+  onExpired,
   onDiscard,
 }: {
   pending: PendingInvitation;
@@ -73,12 +95,18 @@ export function ResumeInvitationOffer({
    * which the kept entry does not hold. */
   turnToken: string;
   onTurnTokenChange: (token: string) => void;
+  /** What the invitation's SFTP run signs in with, which the kept entry does
+   * not hold. */
+  sftpSignIn: SftpSignIn;
+  onSftpSignInChange: (signIn: SftpSignIn) => void;
   /** Run the invitation on the file chosen again, signing with `signer`
    * where it is defined. */
   onResume: (
     invitation: GeneratedInvitation,
     signer: BrowserSigningIdentity | undefined,
   ) => void;
+  /** Drop what was typed or opened for the invitation, which has expired. */
+  onExpired: () => void;
   onDiscard: () => void;
 }) {
   const headingId = useId();
@@ -94,20 +122,27 @@ export function ResumeInvitationOffer({
   const [loadedIdentityName, setLoadedIdentityName] = useState<string>();
   const resetIdentityChoice = useRef<() => void>(null);
   const chooseFileButton = useRef<HTMLButtonElement>(null);
-  const tokenField = useRef<HTMLInputElement>(null);
+  const secretField = useRef<HTMLElement>(null);
+  const takeSecretField = (node: HTMLElement | null) => {
+    secretField.current = node;
+  };
   const { fileName, signingFingerprint } = pending;
+  const sftpServer = pending.hostedSftp?.connection.server;
   const { expires, ownRelay } = pending.invitation;
   const turnKeyId = runNeedsTurnToken(pending.invitation)
     ? ownRelay?.provider?.keyId
     : undefined;
   const tokenProblem =
     turnKeyId === undefined ? undefined : turnProviderTokenProblem(turnToken);
+  const secretMissing =
+    tokenProblem !== undefined ||
+    (sftpServer !== undefined && sftpSignInStep(sftpSignIn) !== undefined);
 
   useEffect(() => {
     if (loadedIdentityName === undefined) return;
-    if (tokenProblem !== undefined) tokenField.current?.focus();
+    if (secretMissing) secretField.current?.focus();
     else chooseFileButton.current?.focus();
-    // On the load alone: typing the token must not move the focus.
+    // On the load alone: typing the secret must not move the focus.
   }, [loadedIdentityName]);
 
   useEffect(() => {
@@ -128,6 +163,7 @@ export function ResumeInvitationOffer({
       onInvitationExpiry(expires, () => {
         clearPendingInvitation();
         setExpired(true);
+        onExpired();
       }),
     [expires],
   );
@@ -148,6 +184,14 @@ export function ResumeInvitationOffer({
       }
       if (outcome.kind === "expired") {
         setExpired(true);
+        onExpired();
+        return;
+      }
+      if (outcome.kind === "not-loaded") {
+        setAlert({
+          title: "The file could not be read",
+          message: outcome.message,
+        });
         return;
       }
       setAlert(
@@ -264,17 +308,42 @@ export function ResumeInvitationOffer({
             <span className={styles.mono}>{turnKeyId}</span>. Enter its API
             token before you choose the file.
           </p>
-          <PasswordInput
-            ref={tokenField}
+          <ErrorAfterLeavingField
+            input={PasswordInput}
+            ref={takeSecretField}
             label={TURN_PROVIDER_TOKEN_LABEL}
             description={TURN_PROVIDER_TOKEN_RESUMED}
             autoComplete="off"
             visibilityToggleFocusable
             value={turnToken}
+            // The line above asks for the token, so an empty one is no error.
             error={turnToken === "" ? undefined : tokenProblem}
             mb="sm"
             onChange={(event) => onTurnTokenChange(event.currentTarget.value)}
           />
+        </>
+      )}
+      {sftpServer !== undefined && !identityMissing && (
+        <>
+          <p className={styles.small}>
+            This invitation uses the SFTP server{" "}
+            <span className={styles.mono}>
+              {sanitizeForDisplay(sftpServer.host)}
+            </span>{" "}
+            with the username{" "}
+            <span className={styles.mono}>
+              {sanitizeForDisplay(sftpServer.username ?? "")}
+            </span>
+            . Enter the password or choose your private key file again, then
+            choose your CSV file.
+          </p>
+          <Box mb="sm">
+            <SftpSignInFields
+              firstRef={takeSecretField}
+              signIn={sftpSignIn}
+              onChange={onSftpSignInChange}
+            />
+          </Box>
         </>
       )}
       <Group>
@@ -286,32 +355,33 @@ export function ResumeInvitationOffer({
             disabled={loadingIdentity}
           >
             {(props) => (
-              <Button {...props} loading={loadingIdentity}>
+              <BusyButton {...props} busy={loadingIdentity}>
                 Load signing key file
-              </Button>
+              </BusyButton>
             )}
           </FileButton>
         ) : (
           <FileButton
             accept=".csv,text/csv"
             onChange={(file) => void readChosenFile(file)}
-            disabled={signing === undefined || tokenProblem !== undefined}
+            disabled={signing === undefined || secretMissing}
             inputProps={{ "aria-label": `Choose ${fileName} again` }}
           >
             {(props) => (
-              <Button
+              <BusyButton
                 {...props}
                 ref={chooseFileButton}
-                loading={reading}
-                disabled={signing === undefined || tokenProblem !== undefined}
+                busy={reading}
+                disabled={signing === undefined || secretMissing}
               >
                 Choose file again
-              </Button>
+              </BusyButton>
             )}
           </FileButton>
         )}
         <Button
           variant="default"
+          ref={focusHeadingWhenGone}
           disabled={reading || loadingIdentity}
           onClick={onDiscard}
         >
@@ -379,13 +449,13 @@ export function ResumeInvitationElsewhere({
         invitation below.
       </p>
       <Group>
-        <Button
+        <BusyButton
           variant="default"
-          loading={checking}
+          busy={checking}
           onClick={() => void checkAgain()}
         >
           Check again
-        </Button>
+        </BusyButton>
       </Group>
     </section>
   );
@@ -425,6 +495,7 @@ export function ResumedInvitationRun({
   signer,
   turnToken,
   onTurnTokenChange,
+  hostedSftp,
   onLeave,
 }: {
   invitation: GeneratedInvitation;
@@ -437,9 +508,14 @@ export function ResumedInvitationRun({
   /** The API token typed for the TURN key the invitation names. */
   turnToken: string;
   onTurnTokenChange: (token: string) => void;
+  /** The SFTP run the invitation is over; absent where it is over WebRTC. */
+  hostedSftp?: HostedSftpRunState;
   /** Leave this run for a fresh setup. */
   onLeave: () => void;
 }) {
+  const transport = hostedSftp === undefined ? "browser" : "sftp";
+  const retainFiles = hostedSftp?.run?.connection.options?.retainFiles === true;
+  const endpoint = invitation.connectionEndpoint;
   const {
     run,
     outputs,
@@ -452,7 +528,9 @@ export function ResumedInvitationRun({
   } = useWebInviterExchange({
     invitation,
     inviterName,
-    channel: "browser",
+    channel: transport,
+    options: { retainFiles, locklessRendezvous: retainFiles },
+    ...(hostedSftp?.run !== undefined ? { hostedSftp: hostedSftp.run } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(signer !== undefined ? { signer: signer.handle } : {}),
     turnToken: { token: turnToken, dropToken: () => onTurnTokenChange("") },
@@ -466,6 +544,7 @@ export function ResumedInvitationRun({
       ...(signer !== undefined
         ? { signingFingerprint: signer.fingerprint }
         : {}),
+      ...(hostedSftp?.run !== undefined ? { hostedSftp: hostedSftp.run } : {}),
     },
     outputs,
     failure,
@@ -482,7 +561,7 @@ export function ResumedInvitationRun({
         <TopBar
           navLabel="Exchange progress"
           steps={timelineSteps(run)}
-          transportNote="Browser"
+          transportNote={TRANSPORT_RAIL_NOTES[transport]}
         />
       }
     >
@@ -495,7 +574,19 @@ export function ResumedInvitationRun({
         runRecord={runRecord}
         warnings={warnings}
         notices={notices}
-        partnerAcceptsByCli={false}
+        partnerAcceptsByCli={isCliTransport(transport)}
+        {...(endpoint?.channel === "sftp"
+          ? {
+              onDownloadAcceptKit: () => {
+                const { relayUrl: _relay, ...located } = endpoint;
+                downloadAcceptKit({
+                  endpoint: located,
+                  retainFiles,
+                  locklessRendezvous: retainFiles,
+                });
+              },
+            }
+          : {})}
         listeningUntil={listeningUntil}
         resumableAfterReload
         resumed
@@ -508,10 +599,21 @@ export function ResumedInvitationRun({
               },
             }
           : {})}
+        {...(hostedSftp !== undefined
+          ? {
+              runSecret: {
+                kind: "sftp-sign-in",
+                value: hostedSftp.signIn,
+                onChange: hostedSftp.setSignIn,
+              },
+              serverRefusalNotice: hostedSftp.serverRefusalNotice,
+            }
+          : {})}
         onTryAgain={tryAgain}
         onStartOver={onLeave}
         onAbandon={() => undefined}
       />
+      {hostedSftp?.hostKeyDialog}
     </WorkShell>
   );
 }

@@ -132,8 +132,8 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * The transport matrix for a build ({@link AvailableTransports}). Hosted offers
  * browser, SFTP and filedrop, defaulting to browser. The console disables
  * Browser, runs filedrop here as a server job when `JOB_RENDEZVOUS_DIR` is set,
- * adds `webrtc` as a server job, and defaults to SFTP, else filedrop when
- * mounted, else SFTP for its own authoring.
+ * adds `webrtc` as a server job, and defaults to SFTP, else filedrop when a
+ * shared folder was set up for the console, else SFTP for its own authoring.
  *
  * `sftpConfigured` means authored-and-complete; an unconfigured SFTP card still
  * offers to run here with `authoringRequired` set. On a hosted build
@@ -146,6 +146,8 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * no connection authored here.
  * An opened filedrop configuration runs over the folders its file names, so
  * its card needs no shared folder mounted here.
+ * `ownSharedFolder` is false where the working folder stands in for a shared
+ * folder nobody set up: its card is still offered, and is not the default.
  */
 export function availableTransports(
   consoleBuild: boolean,
@@ -153,6 +155,7 @@ export function availableTransports(
   rendezvousConfigured: boolean,
   sftpSaveFilePreferred = false,
   openedChannel?: OpenedChannel,
+  ownSharedFolder = rendezvousConfigured,
 ): AvailableTransports {
   const profile: DeploymentProfile = consoleBuild ? "console" : "hosted";
   const order = consoleBuild ? CONSOLE_TRANSPORT_ORDER : HOSTED_TRANSPORT_ORDER;
@@ -182,7 +185,7 @@ export function availableTransports(
       ? openedChannel
       : sftpConfigured
         ? "sftp"
-        : rendezvousConfigured
+        : rendezvousConfigured && ownSharedFolder
           ? "filedrop"
           : "sftp";
   return { options, defaultTransport };
@@ -395,7 +398,7 @@ export function transportChooserCopy(
         ? "Runs the alcove.yaml you opened here, connecting to the SFTP server it names, shown below. Your file is read on this console, not uploaded from your browser."
         : (openedChannelDisables("sftp") ??
           (sftpRunsInBrowser
-            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts in the Alcove web app, in the console, or on the command line. Keep this tab open until the exchange finishes."
+            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password or your private key file. Your partner accepts in the Alcove web app, in the console, or on the command line. Keep this tab open until the exchange finishes."
             : sftpRunsHere
               ? sftpAuthoringRequired
                 ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."

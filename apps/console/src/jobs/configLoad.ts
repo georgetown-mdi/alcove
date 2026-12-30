@@ -12,8 +12,8 @@
  *
  * A document the shared exchange-file schema rejects, an unread key included
  * (docs/spec/EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
- * honor"), is refused, naming any setting to fix as the file spells it (core's
- * `exchangeDocumentRefusal.ts`).
+ * honor"), is refused, naming any setting to fix as the file spells it (the
+ * library's `exchangeDocumentRefusal.ts`).
  *
  * A shared secret or its expiry in the `authentication` block is taken out
  * before the schema reads the document, as `alcove exchange` takes it out, so
@@ -48,7 +48,7 @@ import {
   exchangeFileRefusedAsNewer,
   possiblyNewerSettingIssues,
   safeParseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
@@ -60,15 +60,15 @@ import {
   refusedDocumentFields,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
-} from "@alcove/core/config/exchangeDocumentRefusal";
+} from "@alcove/exchange-file/exchangeDocumentRefusal";
 import {
   readConfigAsWritten,
   takeInjectedAuth,
 } from "@alcove/party-files/configAsWritten";
 import { UsageError } from "@alcove/errors/errors";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 import { turnEntryHasAccount } from "@alcove/party-files/turnEntriesEdit";
 
 import {
@@ -119,7 +119,7 @@ import type {
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";

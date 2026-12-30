@@ -152,7 +152,7 @@ export const VERIFIERS = [
   {
     script: "verify-native-wire-vectors.mjs",
     reason:
-      "replays psi-engine-wire-vectors.json through the vendored NATIVE addon selected for the runtime, proving native/WASM interop rather than the file's provenance (which generate-psi-engine-wire-vectors.mjs above supplies). Run against the musl build by native_alpine.yaml and the installed Windows build by native_package.yaml; packages/core/test/psi/psiEngineWireVectorsNative.test.ts reimplements the same comparison in-process rather than running this script.",
+      "replays psi-engine-wire-vectors.json through the vendored NATIVE addon selected for the runtime, proving native/WASM interop rather than the file's provenance (which generate-psi-engine-wire-vectors.mjs above supplies). Run against the musl build by native_alpine.yaml and the installed Windows build by native_package.yaml; packages/psi/test/psiEngineWireVectorsNative.test.ts reimplements the same comparison in-process rather than running this script.",
   },
 ];
 
@@ -166,7 +166,7 @@ export const UNGENERATED_VECTORS = [
   {
     vectors: "psi-prebuild-manifest.json",
     reason:
-      "the hand-maintained expected side of packages/core/test/psiPrebuildManifest.test.ts, which re-derives the same facts from the committed lib/*.tgz. Deriving it from that tarball here would pin the tarball against itself.",
+      "the hand-maintained expected side of packages/psi/test/psiPrebuildManifest.repository.test.ts, which re-derives the same facts from the committed lib/*.tgz. Deriving it from that tarball here would pin the tarball against itself.",
   },
 ];
 
@@ -181,7 +181,7 @@ export const vectorsInputs = () => ({
       ({ generator }) => `${VECTORS_DIRECTORY}/${generator}`,
     ),
     "packages/testkit/package.json",
-    ...packageSourceInputs("packages/core"),
+    ...packageSourceInputs("packages/exchange"),
   ],
 });
 

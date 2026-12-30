@@ -6,7 +6,6 @@
   "license": "Apache-2.0",
   "author": "Vincent Dorie <vdorie@gmail.com>",
   "workspaces": [
-    "packages/core",
     "packages/*",
     "apps/*"
   ],
@@ -70,6 +69,7 @@
     "check:prebuild-provenance": "node scripts/verify-prebuild-provenance.mjs",
     "audit:production": "node scripts/npm-audit-retry.mjs",
     "typecheck": "node scripts/cached-checks.mjs typecheck",
+    "typecheck:project": "node node_modules/typescript-7/bin/tsc --noEmit -p",
     "test": "npm run test --workspaces --if-present",
     "test:libraries": "node scripts/test-libraries.mjs",
     "test:scripts": "vitest run --project claude-scripts --project scripts --project hooks --project harness",
@@ -95,6 +95,7 @@
     "prettier": "^3.10.3",
     "semver": "^7.8.6",
     "typescript": "^6.0.3",
+    "typescript-7": "npm:typescript@7.1.2",
     "vitepress": "^1.6.4",
     "vitest": "^5.0.5",
     "yaml": "^2.9.1"

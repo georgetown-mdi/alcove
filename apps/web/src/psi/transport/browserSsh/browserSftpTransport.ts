@@ -11,7 +11,7 @@ import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
   fittedCauseLink,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
 import { TimeoutError, withTimeout } from "@alcove/connection-settings/promise";
 import {
   failureCauseSentence,
@@ -19,8 +19,8 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
-import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
+import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SFTP_MAX_READ_BYTES, SftpClient } from "./sftp/sftpClient";
@@ -30,8 +30,13 @@ import {
   SftpNoSuchFileError,
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
-import { connectBrowserSsh, onHostKeyFromVerifier } from "./browserSshClient";
+import {
+  connectBrowserSsh,
+  onHostKeyFromVerifier,
+  signInCredentialKind,
+} from "./browserSshClient";
 import { BrowserSftpPasswordMissingError } from "./browserSftpSignInRefusal";
+import { BrowserSshSignInUnfinishedError } from "./browserSshErrors";
 import { Buffer } from "./sshLibrary";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
 
@@ -50,15 +55,16 @@ import type {
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 import type { SftpChannel } from "./sftp/sftpClient";
 
 /**
  * A `FileTransportClient` over the browser SFTP client, so a page can run a
  * file-sync exchange on an SFTP server through its SFTP relay. Its bounds are
- * the CLI adapter's, at core's figures: docs/spec/TRANSPORT_BOUNDS.md, Browser
- * SFTP transport bounds. A dropped session is not re-dialed:
- * docs/spec/SFTP_SESSION_RECOVERY.md, The browser SFTP transport.
+ * the CLI adapter's, at `@alcove/file-sync`'s figures:
+ * docs/spec/TRANSPORT_BOUNDS.md, Browser SFTP transport bounds. A dropped
+ * session is not re-dialed: docs/spec/SFTP_SESSION_RECOVERY.md, The browser
+ * SFTP transport.
  */
 
 /** What the transport uses of {@link SftpClient}. */
@@ -103,7 +109,8 @@ export type BrowserSftpTransportOptions = BrowserSshCredential & {
 
 /**
  * The connect deadline ran out before an SFTP session was established, tagged
- * with the `sftp-connect-timed-out` cause its message states.
+ * with the `sftp-connect-timed-out` cause its message states. One that runs out
+ * during the sign-in is a {@link BrowserSshSignInUnfinishedError} instead.
  */
 export class BrowserSftpConnectTimeoutError extends TimeoutError {
   constructor(
@@ -574,10 +581,17 @@ export class BrowserSftpTransport implements FileTransportClient {
     const timeoutMs = connectTimeoutMs(options["readyTimeout"]);
 
     const { handshake } = dialing;
+    let signingIn = false;
     const timer = setTimeout(
       () =>
         handshake.abort(
-          new BrowserSftpConnectTimeoutError("handshake", timeoutMs),
+          signingIn
+            ? new BrowserSshSignInUnfinishedError(
+                username,
+                signInCredentialKind(credential),
+                { timedOutMs: timeoutMs },
+              )
+            : new BrowserSftpConnectTimeoutError("handshake", timeoutMs),
         ),
       timeoutMs,
     );
@@ -588,6 +602,9 @@ export class BrowserSftpTransport implements FileTransportClient {
         relayUrl: this.options.relayUrl,
         username,
         onHostKey: onHostKeyFromVerifier(verify),
+        onSigningIn: (value) => {
+          signingIn = value;
+        },
         signal: handshake.signal,
       });
     } finally {

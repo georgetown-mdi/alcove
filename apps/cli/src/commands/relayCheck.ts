@@ -3,8 +3,8 @@ import type { Argv, Arguments } from "yargs";
 import {
   relayHostStatement,
   relayHostStatementLines,
-} from "@alcove/core/relayCheck";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+} from "@alcove/relay/relayCheck";
+import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import { settingsUnreadByRelayCommands } from "@alcove/party-files/configFilePaths";
 

@@ -160,7 +160,7 @@ const OTHER_ROLE: Record<RendezvousRole, RendezvousRole> = {
 // `close()` with no arguments sends one.
 const NORMAL_CLOSE_CODES = new Set([1000, 1005]);
 
-/** The form of a relay key core derives a proof key from. */
+/** The form of a relay key the library derives a proof key from. */
 const RELAY_KEY_PATTERN = /^[0-9a-f]{64}$/;
 
 /**

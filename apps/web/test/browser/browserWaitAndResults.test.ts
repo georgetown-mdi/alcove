@@ -17,14 +17,19 @@ import {
 } from "@psi/transport/waitForConnection";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { HELD_ID_RUN_NOTICE } from "@psi/runWarnings";
+import { INVITATION_DISCARDED } from "@web/useResumableInvitation";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
+import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { timeOfDayLabel } from "@exchange/exchangeRun";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { clickAsSafari } from "./safariClicks";
 import { encodeAcceptToken } from "./acceptFixtures";
 import { expectConsole } from "./expectedConsole";
+import { failureArea } from "./failureArea";
+import { listenForStatus } from "./spokenStatus";
 
 import {
   TEST_RUN_COMPLETION,
@@ -135,7 +140,9 @@ async function createInvitation() {
     ),
     inviterFile(),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -237,6 +244,40 @@ describe("a wait for an id the coordination server still holds", () => {
   );
 });
 
+describe("the create step's data file", () => {
+  async function chooseXls(content: BlobPart) {
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([content], "clients.xls", { type: "application/vnd.ms-excel" }),
+    );
+  }
+
+  test("a real .xls is refused by its first bytes", async () => {
+    await chooseXls(
+      new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]),
+    );
+    await expect
+      .element(page.getByText(SPREADSHEET_OR_ZIP_FILE_MESSAGE))
+      .toBeInTheDocument();
+  });
+
+  test("a text file named .xls is read", async () => {
+    await chooseXls(INVITER_CSV);
+    await expect
+      .element(page.getByText("clients.xls", { exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeEnabled();
+  });
+});
+
 describe("the inviting seat's wait for its partner", () => {
   test("the share screen states the time the listening wait actually ends", async () => {
     await createInvitation();
@@ -290,7 +331,7 @@ describe("the inviting seat's wait for its partner", () => {
       error: new PartnerNoShowError("nobody arrived", waitedUntil),
     });
 
-    const alert = page.getByRole("alert");
+    const alert = await failureArea();
     await expect
       .element(alert)
       .toMatchTextContent(containing("Your partner did not connect"));
@@ -327,17 +368,19 @@ describe("the accepting seat's wait for its partner", () => {
       error: new PartnerNoShowError("nobody answered", new Date()),
     });
 
-    const alert = page.getByRole("alert");
+    const alert = await failureArea();
     await expect
       .element(alert)
-      .toMatchTextContent(containing("Your partner's page did not answer"));
-    await expect
-      .element(alert)
-      .toMatchTextContent(containing("It may have closed"));
+      .toMatchTextContent(containing("Your partner did not connect"));
     await expect
       .element(alert)
       .toMatchTextContent(
-        containing("Ask your partner to open their invitation page"),
+        containing(
+          "Ask your partner to open their invitation page or start their " +
+            "command again, then choose Keep waiting. If they no longer have " +
+            "that page, or their alcove invite command was waiting for you " +
+            "and has stopped, ask them for a new invitation.",
+        ),
       );
     expect(alert.element().textContent).not.toContain(
       "temporary connection problem",
@@ -438,6 +481,34 @@ describe("waiting again on an invitation after a reload", () => {
     ).toBeNull();
     expect(window.sessionStorage.getItem(PENDING_KEY)).toBeNull();
   });
+
+  test.each([
+    ["by key", "key"],
+    ["by click", "click"],
+    ["by click in Safari, which gives a clicked button no focus", "safari"],
+  ])(
+    "discarding %s says so and gives the focus to the page's heading",
+    async (_name, way) => {
+      await createInvitation();
+      app.unmount();
+      app.render(createElement(InviterScreen));
+      const discard = page.getByRole("button", { name: "Discard invitation" });
+      await expect.element(discard).toBeEnabled();
+      const undo = way === "safari" ? clickAsSafari() : () => undefined;
+      const status = listenForStatus();
+      if (way === "key") {
+        (discard.element() as HTMLElement).focus();
+        await userEvent.keyboard("{Enter}");
+      } else await userEvent.click(discard);
+      undo();
+      expect(discard.query()).toBeNull();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toHaveFocus();
+      expect(status.heard()).toContain(INVITATION_DISCARDED);
+      status.stop();
+    },
+  );
 
   test("a failure the invitation cannot retry removes it before any start over, and a reload offers nothing", async () => {
     expectConsole("error", "Error: kex failed");

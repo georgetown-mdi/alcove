@@ -1,20 +1,21 @@
 import {
   EXCHANGE_RECORD_VERSION,
   buildExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 
 import type {
+  BuiltExchangeRecord,
   CommittedPayload,
   ExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * Real exchange records for the accounting-of-disclosures suites, built through
- * core's own {@link buildExchangeRecord} rather than hand-written object literals.
+ * @alcove/records's own {@link buildExchangeRecord} rather than hand-written object literals.
  * The accounting's contract is that every fact it shows is a field of the record
  * the run produced, so a fixture that invented the record could not test it: a
- * field core stops deriving would keep passing against a literal.
+ * field `@alcove/records` stops deriving would keep passing against a literal.
  *
  * Shared by the Node unit suites and the browser suite, which need the same
  * records.
@@ -22,9 +23,9 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The exchange-record version `offset` ordinals from this build's -- a later
- * format at `1`, an earlier one at `-1` -- derived from core's own constant so a
- * fixture stays relative to wherever the literal stands rather than pinning a
- * version that stops being the neighbour when core's moves.
+ * format at `1`, an earlier one at `-1` -- derived from `@alcove/records`'s own
+ * constant so a fixture stays relative to wherever the literal stands rather
+ * than pinning a version that stops being the neighbour when that moves.
  *
  * Throws when the constant holds no ordinal to count from. The split that tells
  * a stranded accounting from a stale page reads that same shape, so a fixture
@@ -135,6 +136,14 @@ function partnerTermsFor(
 export async function disclosureRecord(
   overrides: DisclosureRecordOverrides = {},
 ): Promise<ExchangeRecord> {
+  return (await builtDisclosure(overrides)).record;
+}
+
+/** Build one run's record with its verification keys and agreed terms, as the
+ * run that built it holds them. */
+export async function builtDisclosure(
+  overrides: DisclosureRecordOverrides = {},
+): Promise<BuiltExchangeRecord> {
   const agreement =
     overrides.legalAgreement === null
       ? undefined
@@ -147,7 +156,7 @@ export async function disclosureRecord(
     algorithm: overrides.algorithm ?? LOCAL_TERMS.algorithm,
     ...(agreement !== undefined ? { legalAgreement: agreement } : {}),
   };
-  const built = await buildExchangeRecord({
+  return buildExchangeRecord({
     localTerms,
     contributedLinkageFields: localTerms.linkageFields.map(
       (field) => field.name,
@@ -171,5 +180,4 @@ export async function disclosureRecord(
     associationTable: [[0], [0]],
     createdAt: overrides.createdAt ?? "2026-07-01T09:00:00.000Z",
   });
-  return built.record;
 }

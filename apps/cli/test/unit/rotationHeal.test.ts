@@ -9,7 +9,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { TermsRotation } from "@alcove/core/protocolSetup";
+import type { TermsRotation } from "@alcove/exchange/protocolSetup";
 
 const mockState = vi.hoisted(() => ({
   warnings: [] as string[],
@@ -59,12 +59,13 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { ConnectionError } = await vi.importActual<
     typeof import("@alcove/errors/errors")
   >("@alcove/errors/errors");
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   const runExchange = async (
     _conn: unknown,
     role: HandshakeRole,
@@ -110,9 +111,9 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+vi.mock("@alcove/exchange/failureRecords", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/exchange/failureRecords")>();
+    await importActual<typeof import("@alcove/exchange/failureRecords")>();
   return {
     ...actual,
     exchangeRecordFromFailure: vi.fn().mockReturnValue(undefined),
@@ -120,9 +121,9 @@ vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/payloadExchange")>();
+    await importActual<typeof import("@alcove/exchange/payloadExchange")>();
   return {
     ...actual,
     buildOutputTableRows: vi
@@ -136,10 +137,10 @@ import {
   LocalCopyBehindError,
   PartnerCopyBehindError,
 } from "@alcove/errors/errors";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/core/connection/fileSyncConnection";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/file-sync/fileSyncConnection";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   invitedKeyContents,

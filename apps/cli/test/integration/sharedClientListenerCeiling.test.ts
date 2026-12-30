@@ -5,7 +5,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test } from "vitest";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { MAX_DIRECTORY_ENTRIES } from "../../src/connection/listingGuard";
@@ -23,7 +23,7 @@ import { connectParty, type ConnectedParty } from "../sftpServer/connectParty";
 // ssh2-sftp-client brackets every operation with one 'end', one 'close' and one
 // 'error' listener on the ONE ssh2 Client the adapter holds for its whole life,
 // removed when that operation settles. Concurrent operations stack listeners
-// linearly, and the fans this transport really issues -- core's per-entry
+// linearly, and the fans this transport really issues -- file-sync's per-entry
 // directory sweeps and the cleanup drain's re-issue -- run past Node's default
 // ceiling of 10, so the adapter raises it at construction to
 // SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS. The cases here hold three things that
@@ -43,7 +43,7 @@ const TEST_TIMEOUT_MS = 240_000;
 const srv = sftpServer();
 
 // Widths driven against the ceiling: the one at which the default of 10 was
-// first crossed, a fan the size of core's real sweeps, and the widest this
+// first crossed, a fan the size of file-sync's real sweeps, and the widest this
 // transport has been driven to at all.
 const FAN_WIDTHS = [9, 40, 512] as const;
 
@@ -303,8 +303,8 @@ async function plantDeletables(
   return targets;
 }
 
-// The shape core's rendezvous entry sweep and connection cleanup both issue: one
-// never-reject delete per file, fanned out in a single turn.
+// The shape file-sync's rendezvous entry sweep and connection cleanup both
+// issue: one never-reject delete per file, fanned out in a single turn.
 async function fanSafeDelete(party: Party, targets: string[]): Promise<void> {
   await withCapturedLogs(
     async () =>
@@ -416,7 +416,7 @@ inProcessOnly(
     expect(SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS).toBeGreaterThan(
       nodeEvents.defaultMaxListeners,
     );
-    // Both fan bounds at once, not the wider of the two: core's entry sweep
+    // Both fan bounds at once, not the wider of the two: the entry sweep
     // merges an inbound and an outbound listing into ONE delete fan, so a split
     // scope feeds it two separately-refused listings, and the deletes it issues
     // reach the same chokepoint that sets the cleanup drain running. Written out
@@ -649,13 +649,14 @@ for (const ephemeralSessions of [false, true])
     `a whole exchange puts no more beside a fan than the term allows ` +
       `(ephemeralSessions=${ephemeralSessions})`,
     async () => {
-      // What holds CONCURRENT_OPERATIONS_BESIDE_A_FAN up. Nothing constrains core
-      // to the concurrency that term enumerates, so it is measured instead: a
-      // rendezvous, a polled exchange and both teardowns are driven in each
-      // session mode, and the headroom either client spends is held within the
-      // term. A best-effort safety margin over the shapes driven rather than a proof
-      // that no shape exceeds it -- and what an excess would cost is one spurious
-      // stderr line, since nothing reads this value for control flow.
+      // What holds CONCURRENT_OPERATIONS_BESIDE_A_FAN up. Nothing constrains
+      // file-sync to the concurrency that term enumerates, so it is measured
+      // instead: a rendezvous, a polled exchange and both teardowns are driven
+      // in each session mode, and the headroom either client spends is held
+      // within the term. A best-effort safety margin over the shapes driven
+      // rather than a proof that no shape exceeds it -- and what an excess
+      // would cost is one spurious stderr line, since nothing reads this value
+      // for control flow.
       const outcome = await driveExchange({ ephemeralSessions });
 
       expect(outcome.failures).toEqual([]);

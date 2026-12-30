@@ -1,14 +1,25 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  parseExchangeRecord,
+  parseVerificationKeys,
+} from "@alcove/records/exchangeRecord";
+import { parseAgreedTerms } from "@alcove/records/agreedTerms";
+
+import {
   chooseManagedWorkingDirectory,
   removeBackupFromWorkingFolder,
+  runFilesStamp,
   storedWorkingDirectoryUsable,
   workingDirectoryGrantSupported,
+  writeBackupToWorkingFolder,
   writeResultsToWorkingDirectory,
+  writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 import { runResultsFileName } from "@psi/parkedResults";
+
+import { builtDisclosure } from "../../utils/disclosureFixtures";
 
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
 
@@ -59,7 +70,9 @@ function fakeFolder(failWrite?: Error, holding: Array<string> = []) {
       const create = options?.create === true;
       opened.push({ fileName, create });
       if (!create && !names.has(fileName))
-        return Promise.reject(new Error("this folder holds no such entry"));
+        return Promise.reject(
+          new DOMException("no such entry", "NotFoundError"),
+        );
       names.add(fileName);
       return Promise.resolve({
         createWritable: () =>
@@ -79,7 +92,7 @@ function fakeFolder(failWrite?: Error, holding: Array<string> = []) {
     removeEntry: (fileName: string) =>
       names.delete(fileName)
         ? Promise.resolve()
-        : Promise.reject(new Error("this folder holds no such entry")),
+        : Promise.reject(new DOMException("no such entry", "NotFoundError")),
   };
   return {
     written,
@@ -453,5 +466,207 @@ describe("removing the previous automatic backup from the folder", () => {
     ).resolves.toMatchObject({ kind: "remove-failed" });
     expect(ungranted.names.has(PREVIOUS)).toBe(true);
     expect(permission.requested).toBe(false);
+  });
+});
+
+describe("a folder that cannot say whether it holds a name", () => {
+  /** A folder refusing every lookup made without `create`, and taking every
+   * write, over the file of that name it holds. */
+  function undecidedFolder() {
+    const created: Array<string> = [];
+    const removed: Array<string> = [];
+    const handle = {
+      name: "Riverbend results",
+      getFileHandle: (fileName: string, options?: { create?: boolean }) => {
+        if (options?.create !== true)
+          return Promise.reject(
+            new DOMException("the disk did not answer", "NotReadableError"),
+          );
+        created.push(fileName);
+        return Promise.resolve({
+          createWritable: () => Promise.reject(new Error("the disk is full")),
+        });
+      },
+      removeEntry: (fileName: string) => {
+        removed.push(fileName);
+        return Promise.resolve();
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    return { handle, created, removed };
+  }
+
+  test.each([
+    [
+      "results",
+      (handle: FileSystemDirectoryHandle) =>
+        writeResultsToWorkingDirectory(
+          handle,
+          "alcove-results-2026-03-01.csv",
+          new Blob([RESULTS_CSV]),
+          fakePermission("granted"),
+        ),
+    ],
+    [
+      "record",
+      async (handle: FileSystemDirectoryHandle) =>
+        writeRunRecordToWorkingFolder(
+          { workingDirectoryHandle: handle },
+          await builtDisclosure(),
+          fakePermission("granted"),
+        ),
+    ],
+    [
+      "backup",
+      (handle: FileSystemDirectoryHandle) =>
+        writeBackupToWorkingFolder(
+          { workingDirectoryHandle: handle },
+          "alcove-backup-Riverbend.json",
+          new Blob(["{}\n"]),
+          fakePermission("granted"),
+        ),
+    ],
+  ])(
+    "takes no %s: nothing is overwritten or removed, and the write is reported as not made",
+    async (_kind, write) => {
+      vi.stubGlobal("FileSystemDirectoryHandle", class {});
+      const folder = undecidedFolder();
+
+      await expect(write(folder.handle)).resolves.toMatchObject({
+        kind: "write-failed",
+        error: { name: "NotReadableError" },
+      });
+      expect(folder.created).toEqual([]);
+      expect(folder.removed).toEqual([]);
+    },
+  );
+});
+
+describe("a run's record in its working folder", () => {
+  const STEM = "alcove-record-2026-07-01T09-00-00-000Z";
+
+  function holding(folder: ReturnType<typeof fakeFolder>) {
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+    return { workingDirectoryHandle: folder.handle };
+  }
+
+  test("goes in under the command line's names, keys first, never prompting", async () => {
+    const audit = await builtDisclosure({ outcome: "receipt-swap-terminated" });
+    const folder = fakeFolder();
+    const permission = fakePermission("granted");
+
+    await expect(
+      writeRunRecordToWorkingFolder(holding(folder), audit, permission),
+    ).resolves.toEqual({
+      kind: "written",
+      directoryName: "Riverbend results",
+    });
+
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      `${STEM}.keys.json`,
+      `${STEM}.json`,
+      `${STEM}.terms.json`,
+    ]);
+    const [keys, record, terms] = folder.written.map(
+      (file) => JSON.parse(file.text) as unknown,
+    );
+    expect(parseVerificationKeys(keys)).toEqual(audit.keys);
+    expect(parseExchangeRecord(record)).toEqual(audit.record);
+    expect(parseExchangeRecord(record).outcome).toBe("receipt-swap-terminated");
+    expect(parseAgreedTerms(terms)).toEqual(audit.agreedTerms);
+    expect(permission.requested).toBe(false);
+    expect(new Set(permission.modes)).toEqual(new Set(["readwrite"]));
+  });
+
+  test.each([".json", ".keys.json", ".terms.json"])(
+    "writes nothing beside a %s the folder already holds, so no run's keys sit beside another's record",
+    async (held) => {
+      const folder = fakeFolder(undefined, [`${STEM}${held}`]);
+      const write = await writeRunRecordToWorkingFolder(
+        holding(folder),
+        await builtDisclosure(),
+        fakePermission("granted"),
+      );
+      expect(write.kind).toBe("write-failed");
+      expect(folder.written).toEqual([]);
+      expect([...folder.names]).toEqual([`${STEM}${held}`]);
+    },
+  );
+
+  test("keeps one run's three files together where two runs share a stamp", async () => {
+    const [first, second] = [await builtDisclosure(), await builtDisclosure()];
+    expect(first.record.bindingNonce).not.toBe(second.record.bindingNonce);
+    const folder = fakeFolder();
+    const record = holding(folder);
+
+    const writes = await Promise.all(
+      [first, second].map((audit) =>
+        writeRunRecordToWorkingFolder(record, audit, fakePermission("granted")),
+      ),
+    );
+
+    expect(writes.map(({ kind }) => kind)).toEqual(["written", "write-failed"]);
+    const [keys, written] = folder.written.map(
+      (file) => JSON.parse(file.text) as unknown,
+    );
+    expect(folder.written).toHaveLength(3);
+    expect(parseVerificationKeys(keys)).toEqual(first.keys);
+    expect(parseExchangeRecord(written)).toEqual(first.record);
+  });
+
+  test("says the files are not all there where only the keys landed", async () => {
+    const folder = fakeFolder();
+    const real = folder.handle;
+    const refusing = {
+      name: real.name,
+      getFileHandle: (name: string, options?: { create?: boolean }) =>
+        options?.create === true && name === `${STEM}.json`
+          ? Promise.reject(new Error("the disk is full"))
+          : real.getFileHandle(name, options),
+      removeEntry: (name: string) => real.removeEntry(name),
+    } as unknown as FileSystemDirectoryHandle;
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+
+    const write = await writeRunRecordToWorkingFolder(
+      { workingDirectoryHandle: refusing },
+      await builtDisclosure(),
+      fakePermission("granted"),
+    );
+
+    expect(write.kind).toBe("write-failed");
+    expect([...folder.names]).toEqual([`${STEM}.keys.json`]);
+  });
+
+  test("classifies each way it can fail rather than rejecting", async () => {
+    const audit = await builtDisclosure();
+    await expect(
+      writeRunRecordToWorkingFolder({}, audit, fakePermission("granted")),
+    ).resolves.toEqual({ kind: "no-folder" });
+
+    const ungranted = fakeFolder();
+    const permission = fakePermission("prompt");
+    await expect(
+      writeRunRecordToWorkingFolder(holding(ungranted), audit, permission),
+    ).resolves.toEqual({ kind: "ungranted", state: "prompt" });
+    expect(permission.requested).toBe(false);
+    expect(ungranted.opened).toEqual([]);
+
+    const full = fakeFolder(new Error("the disk is full"));
+    await expect(
+      writeRunRecordToWorkingFolder(
+        holding(full),
+        audit,
+        fakePermission("granted"),
+      ),
+    ).resolves.toMatchObject({ kind: "write-failed" });
+    expect([...full.names]).toEqual([]);
+  });
+
+  test("shares its stamp with the run's results, which take the run's own instant without it", async () => {
+    const runAt = "2026-07-01T09:00:07.000Z";
+    const audit = await builtDisclosure();
+    expect(runResultsFileName("Riverbend", runFilesStamp(audit, runAt))).toBe(
+      "alcove-results-Riverbend-2026-07-01T09-00-00-000Z.csv",
+    );
+    expect(runFilesStamp(undefined, runAt)).toBe(runAt);
   });
 });

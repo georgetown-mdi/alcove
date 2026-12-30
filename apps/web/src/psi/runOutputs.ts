@@ -1,22 +1,22 @@
 import {
   countIsPartnerReported,
   undeclaredColumnsForOwnResult,
-} from "@alcove/core/exchange";
-import {
-  serializeExchangeRecord,
-  serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import { buildOutputTableRows } from "@alcove/core/payloadExchange";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+} from "@alcove/exchange/exchange";
+import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { serializeAgreedTerms } from "@alcove/core/records/agreedTerms";
-import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
+import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
+
+import { exchangeRecordFiles } from "./exchangeRecordFiles";
 
 import type { ExchangeOutputs, RecordDownloads } from "./exchangeLifecycle";
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { JobExchangeRecordOffer } from "./jobClient/jobExchangeRecord";
-import type { OutputTableRows } from "@alcove/core/payloadExchange";
+import type { OutputTableRows } from "@alcove/exchange/payloadExchange";
 import type { SignedRunReceipt } from "./signedRunReceipt";
 
 /** The console run's downloadable artifacts: the lifecycle's outputs widened with
@@ -127,8 +127,8 @@ export function buildRunOutputs(
                 ),
                 matchedRecordCount: table.rowCount,
                 // How the closure grouped those pairs, carried through from
-                // the run rather than recomputed from the table: core hands
-                // one to a party that ran the closure over a many-to-many
+                // the run rather than recomputed from the table: the library
+                // hands one to a party that ran the closure over a many-to-many
                 // table -- both parties under the cascade, the receiver alone
                 // under single-pass -- and none otherwise.
                 entityClusters: result.entityClusters,
@@ -187,16 +187,13 @@ function recordDownloadsFor(
   audit: BuiltExchangeRecord,
   jsonUrl: (text: string) => string,
 ): RecordDownloads {
-  const stamp = recordFileStamp(audit.record.createdAt);
+  const { record, keys, terms } = exchangeRecordFiles(audit);
   return {
-    recordUrl: jsonUrl(serializeExchangeRecord(audit.record)),
-    recordFileName: `alcove-record-${stamp}.json`,
-    keysUrl: jsonUrl(serializeVerificationKeys(audit.keys)),
-    keysFileName: `alcove-record-${stamp}.keys.json`,
-    terms: {
-      url: jsonUrl(serializeAgreedTerms(audit.agreedTerms)),
-      fileName: `alcove-record-${stamp}.terms.json`,
-    },
+    recordUrl: jsonUrl(record.content),
+    recordFileName: record.fileName,
+    keysUrl: jsonUrl(keys.content),
+    keysFileName: keys.fileName,
+    terms: { url: jsonUrl(terms.content), fileName: terms.fileName },
   };
 }
 

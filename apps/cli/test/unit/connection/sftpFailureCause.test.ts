@@ -67,6 +67,22 @@ describe("a refused sign-in", () => {
     });
   });
 
+  test.each(["sign-in-refused", "sign-in-dropped"] as const)(
+    "shows the username of %s as typed and escapes the server's text",
+    (ending) => {
+      const username = "COUNTY\\ana";
+      const failure = explainDialFailure(
+        new Error("getConnection: refused by a\\b"),
+        { ...SERVER, username },
+        ending,
+      );
+      const shown = sanitizeErrorForDisplay(failure);
+      expect(shown).toContain(username);
+      expect(shown).not.toContain("COUNTY\\\\ana");
+      expect(shown).toContain("a\\\\b");
+    },
+  );
+
   test("strips a private key pasted as the username", () => {
     const failure = explainDialFailure(
       REFUSED,
@@ -75,6 +91,45 @@ describe("a refused sign-in", () => {
     );
     expect(sanitizeErrorForDisplay(failure)).not.toContain("c2VjcmV0LWJ5dGVz");
   });
+});
+
+describe("a sign-in the server did not finish", () => {
+  const offered = { ...SERVER, password: PASSWORD, readyTimeout: 30_000 };
+
+  test("is the server's drop whatever code the error has", () => {
+    const failure = explainDialFailure(
+      withCode("ECONNREFUSED"),
+      offered,
+      "sign-in-dropped",
+    );
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    });
+    expect((failure as Error).message).toBe(
+      "The connection to the SFTP server ended during the sign-in for user ana.",
+    );
+    expect(sanitizeErrorForDisplay(failure)).not.toContain(PASSWORD);
+  });
+
+  test("states the connect timeout that ended it", () => {
+    expect(
+      failureCauseOf(
+        explainDialFailure(new Error("any"), offered, "sign-in-timed-out"),
+      ),
+    ).toEqual({
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+      timedOutMs: 30_000,
+    });
+  });
+});
+
+test("a key this side cannot sign with takes no cause", () => {
+  const failure = new Error("Error signing data with key");
+  expect(explainDialFailure(failure, SERVER, "key-cannot-sign")).toBe(failure);
 });
 
 describe("a server not reached", () => {

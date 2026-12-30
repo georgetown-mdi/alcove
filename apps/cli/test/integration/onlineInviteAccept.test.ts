@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -17,13 +18,13 @@ import {
 import logLibrary from "loglevel";
 import YAML from "yaml";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
@@ -271,6 +272,7 @@ async function runOnlineRoundTrip(params: {
   });
   expect(inviteReady.mode).toBe("online");
   if (inviteReady.mode !== "online") return;
+  const issued = await inviteReady.mintInvitation();
   // Pre-pin the host key on the built sftp connection, standing in for an
   // operator who pinned it out-of-band (the sftp:// URL cannot hold it). With a
   // pin present, runOnlineBootstrap's first-use establishHostKeyTrust is a no-op
@@ -290,7 +292,7 @@ async function runOnlineRoundTrip(params: {
   // pre-existing config, so a fresh one will be written (reuseExistingConfig false).
   const acceptResolved = resolveAcceptPositionals([
     url,
-    inviteReady.invitation,
+    issued.invitation,
     acceptInput,
     acceptOut,
   ]);
@@ -321,7 +323,7 @@ async function runOnlineRoundTrip(params: {
         dataSpec: inviteReady.dataSpec,
         prepared: inviteReady.prepared,
         sharedSecret: inviteReady.sharedSecret,
-        expires: inviteReady.expires,
+        expires: issued.expires,
         keyPath: inviteOptions.keyFile,
         configPath: inviteOptions.configFile,
         output: inviteReady.output,
@@ -433,10 +435,11 @@ async function runOnlineRoundTrip(params: {
   // record defaults to true in the shipped CLI, so a successful online exchange
   // writes a self-attested record plus its private verification-keys file. This is the only
   // layer of the record path nothing else covers end to end: the helpers and the
-  // runProtocol write-wiring are unit-tested, and core tests the record building,
-  // but only here does a real two-party PSI exchange produce a real audit that is
-  // then serialized to disk through the CLI's default. Assert both files exist and
-  // the record round-trips as JSON naming this exchange's participants.
+  // runProtocol write-wiring are unit-tested, and library tests the record
+  // building, but only here does a real two-party PSI exchange produce a real
+  // audit that is then serialized to disk through the CLI's default. Assert
+  // both files exist and the record round-trips as JSON naming this exchange's
+  // participants.
   const inviteRecord = recordIn(inviteOut);
   const acceptRecord = recordIn(acceptOut);
   for (const party of [
@@ -519,6 +522,98 @@ test("filedrop: online invite + accept round-trip authenticates, finds the inter
   });
 }, 60_000);
 
+test("filedrop: an online invite ignores a hello 20 minutes old in a retain folder, and an accept at the default peer timeout meets the invite's", async () => {
+  const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
+  const url = pathToFileURL(dropDir).href;
+  const inviteInput = path.join(work, "invite-input.csv");
+  fs.writeFileSync(inviteInput, INVITE_CSV);
+  const acceptInput = path.join(work, "accept-input.csv");
+  fs.writeFileSync(acceptInput, ACCEPT_CSV);
+  const oldHello = `${randomUUID()}-hello-2.json`;
+  fs.writeFileSync(path.join(dropDir, oldHello), "{}");
+  const writtenAt = new Date(Date.now() - 20 * 60_000);
+  fs.utimesSync(path.join(dropDir, oldHello), writtenAt, writtenAt);
+  const hellos = (): string[] =>
+    fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
+
+  const inviteOptions = { ...testOptions("invite"), retainFiles: true };
+  const acceptOptions = {
+    ...testOptions("accept"),
+    retainFiles: true,
+    peerTimeout: undefined,
+  };
+  const inviteReady = await validateInvite({
+    resolved: resolveInvitePositionals([
+      url,
+      inviteInput,
+      outputFolder("invite"),
+    ]),
+    options: inviteOptions,
+    log,
+  });
+  expect(inviteReady.mode).toBe("online");
+  if (inviteReady.mode !== "online") return;
+  const issued = await inviteReady.mintInvitation();
+  const acceptReady = await validateAccept({
+    resolved: resolveAcceptPositionals([
+      url,
+      issued.invitation,
+      acceptInput,
+      outputFolder("accept"),
+    ]),
+    options: acceptOptions,
+    log,
+  });
+  expect(acceptReady.mode).toBe("online");
+  if (acceptReady.mode !== "online") return;
+
+  const [results] = await withCapturedLogs(async () => {
+    const inviting = runOnlineBootstrap({
+      connection: inviteReady.connection,
+      dataSpec: inviteReady.dataSpec,
+      prepared: inviteReady.prepared,
+      sharedSecret: inviteReady.sharedSecret,
+      expires: undefined,
+      issueInvitation: async () => ({
+        expires: issued.expires,
+        waitSeconds: inviteReady.times.waitSeconds,
+        waitEnd: inviteReady.times.waitEnd,
+      }),
+      keyPath: inviteOptions.keyFile,
+      configPath: inviteOptions.configFile,
+      output: inviteReady.output,
+      verbosity: 0,
+      loggerName: "invite",
+      writePlainLine: () => {},
+    });
+    await Promise.race([
+      inviting,
+      vi.waitFor(() => expect(hellos()).toHaveLength(2), { timeout: 10_000 }),
+    ]);
+    const accepting = runOnlineBootstrap({
+      connection: acceptReady.connection,
+      dataSpec: acceptReady.dataSpec,
+      prepared: acceptReady.prepared,
+      sharedSecret: acceptReady.token.sharedSecret,
+      expires: acceptReady.token.expires,
+      keyPath: acceptOptions.keyFile,
+      configPath: acceptOptions.configFile,
+      output: acceptReady.output,
+      verbosity: 0,
+      loggerName: "accept",
+      writePlainLine: () => {},
+      meetYoungestPartnerHello: true,
+    });
+    return Promise.all([inviting, accepting]);
+  });
+
+  expect(results.map((result) => result.outcome)).toEqual([
+    "completed",
+    "completed",
+  ]);
+  expect(hellos()).toContain(oldHello);
+}, 60_000);
+
 // --- Failure paths: filedrop --------------------------------------------------
 //
 // The security-relevant invariant across all three is expectNoPersistedFiles: a
@@ -560,7 +655,8 @@ test("filedrop: an expired invitation aborts the accept and the inviter's handsh
   });
   expect(inviteReady.mode).toBe("online");
   if (inviteReady.mode !== "online") return;
-  const expiresMs = new Date(inviteReady.expires).getTime();
+  const issued = await inviteReady.mintInvitation();
+  const expiresMs = new Date(issued.expires).getTime();
   await new Promise<void>((r) =>
     setTimeout(r, Math.max(0, expiresMs - Date.now()) + 200),
   );
@@ -569,11 +665,7 @@ test("filedrop: an expired invitation aborts the accept and the inviter's handsh
   // connection, prompt, or write -- the accept aborts at validation.
   await expect(
     validateAccept({
-      resolved: resolveAcceptPositionals([
-        url,
-        inviteReady.invitation,
-        acceptInput,
-      ]),
+      resolved: resolveAcceptPositionals([url, issued.invitation, acceptInput]),
       options: acceptOptions,
       log,
     }),
@@ -590,7 +682,7 @@ test("filedrop: an expired invitation aborts the accept and the inviter's handsh
       dataSpec: inviteReady.dataSpec,
       prepared: inviteReady.prepared,
       sharedSecret: inviteReady.sharedSecret,
-      expires: inviteReady.expires,
+      expires: issued.expires,
       keyPath: inviteOptions.keyFile,
       configPath: inviteOptions.configFile,
       output: inviteReady.output,
@@ -626,7 +718,8 @@ test("filedrop: a tampered invitation is rejected at accept validation, persisti
   });
   expect(inviteReady.mode).toBe("online");
   if (inviteReady.mode !== "online") return;
-  const valid = inviteReady.invitation;
+  const issued = await inviteReady.mintInvitation();
+  const valid = issued.invitation;
   const i = Math.floor(valid.length / 2);
   const tampered =
     valid.slice(0, i) + (valid[i] === "A" ? "B" : "A") + valid.slice(i + 1);
@@ -669,10 +762,11 @@ test("filedrop: a shared-secret mismatch aborts the handshake, persisting no con
   });
   expect(inviteReady.mode).toBe("online");
   if (inviteReady.mode !== "online") return;
+  const issued = await inviteReady.mintInvitation();
   const acceptReady = await validateAccept({
     resolved: resolveAcceptPositionals([
       url,
-      inviteReady.invitation,
+      issued.invitation,
       acceptInput,
       acceptOut,
     ]),
@@ -719,7 +813,7 @@ test("filedrop: a shared-secret mismatch aborts the handshake, persisting no con
           dataSpec: inviteReady.dataSpec,
           prepared: inviteReady.prepared,
           sharedSecret: inviteReady.sharedSecret,
-          expires: inviteReady.expires,
+          expires: issued.expires,
           keyPath: inviteOptions.keyFile,
           configPath: inviteOptions.configFile,
           output: inviteReady.output,
@@ -788,8 +882,8 @@ test("filedrop: a shared-secret mismatch aborts the handshake, persisting no con
   expect(advisories).toHaveLength(authenticationFailures);
   for (const message of advisories)
     expect(message).toContain(
-      "Authentication failed, and a retry with this key file fails the " +
-        "same way. Ask your partner for a new invitation",
+      " retry with this key file fails the same way. Ask your partner for a " +
+        "new invitation",
     );
 }, 60_000);
 
@@ -816,10 +910,11 @@ test("filedrop: a terms refusal on an online invite and accept names a fresh inv
   });
   expect(inviteReady.mode).toBe("online");
   if (inviteReady.mode !== "online") return;
+  const issued = await inviteReady.mintInvitation();
   const acceptReady = await validateAccept({
     resolved: resolveAcceptPositionals([
       url,
-      inviteReady.invitation,
+      issued.invitation,
       acceptInput,
       outputFolder("accept"),
     ]),
@@ -851,7 +946,7 @@ test("filedrop: a terms refusal on an online invite and accept names a fresh inv
           dataSpec: inviteReady.dataSpec,
           prepared: inviterPrepared,
           sharedSecret: inviteReady.sharedSecret,
-          expires: inviteReady.expires,
+          expires: issued.expires,
           keyPath: inviteOptions.keyFile,
           configPath: inviteOptions.configFile,
           output: inviteReady.output,
@@ -1028,10 +1123,11 @@ describe("sftp", () => {
       });
       expect(inviteReady.mode).toBe("online");
       if (inviteReady.mode !== "online") return;
+      const issued = await inviteReady.mintInvitation();
       const acceptReady = await validateAccept({
         resolved: resolveAcceptPositionals([
           url,
-          inviteReady.invitation,
+          issued.invitation,
           acceptInput,
           acceptOut,
         ]),
@@ -1085,7 +1181,7 @@ describe("sftp", () => {
                   dataSpec: inviteReady.dataSpec,
                   prepared: inviteReady.prepared,
                   sharedSecret: inviteReady.sharedSecret,
-                  expires: inviteReady.expires,
+                  expires: issued.expires,
                   keyPath: inviteOptions.keyFile,
                   configPath: inviteOptions.configFile,
                   output: inviteReady.output,
@@ -1206,10 +1302,11 @@ describe("sftp", () => {
       });
       expect(inviteReady.mode).toBe("online");
       if (inviteReady.mode !== "online") return;
+      const issued = await inviteReady.mintInvitation();
       const acceptReady = await validateAccept({
         resolved: resolveAcceptPositionals([
           url,
-          inviteReady.invitation,
+          issued.invitation,
           acceptInput,
           outputFolder("fc-accept"),
         ]),
@@ -1273,11 +1370,12 @@ describe("sftp", () => {
       });
       expect(inviteReady.mode).toBe("online");
       if (inviteReady.mode !== "online") return;
+      const issued = await inviteReady.mintInvitation();
       const accept = () =>
         validateAccept({
           resolved: resolveAcceptPositionals([
             url,
-            inviteReady.invitation,
+            issued.invitation,
             acceptInput,
             outputFolder("kp-accept"),
           ]),

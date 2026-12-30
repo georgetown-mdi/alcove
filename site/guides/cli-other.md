@@ -58,7 +58,7 @@ From a new folder holding only your input file, run this without `-it`, so the l
 alcove invite --identity "Northside Health Plan" https://psi.alcoveproject.org/ input.csv ./ > link.txt
 ```
 
-`link.txt` holds an accept link several thousand characters long, `https://psi.alcoveproject.org/accept#...`. The command then waits 15 minutes for your partner; leave it running.
+`link.txt` holds an accept link several thousand characters long, `https://psi.alcoveproject.org/accept#...`. The command then waits 1 hour for your partner, until the invitation expires; leave it running. For another time, add `--expires-in`, for example `--expires-in 2h`.
 
 ### 2. Send your partner the link
 
@@ -70,7 +70,7 @@ The exchange runs as soon as your partner accepts.
 
 You should see: `exchange complete: 10 records matched, result written to` a file in this folder, with your own count. `alcove.yaml` and `.alcove.key` are saved beside it.
 
-If your partner does not accept within 15 minutes, the invitation lapses. Run the command again for a new link.
+If your partner does not accept before the invitation expires, the command stops. Run the command again for a new link.
 
 Later runs use `alcove exchange input.csv ./` from the same folder, at a time you both agree on.
 
@@ -89,4 +89,4 @@ Later runs use `alcove exchange input.csv ./` from the same folder, at a time yo
 | `alcove.yaml` | After a browser invitation: the terms and the coordination server. A quick exchange writes none. | Keep; not secret |
 | `.alcove.key` | After a browser invitation: the shared secret, which changes after every run. A quick exchange writes none. | Keep private |
 
-More detail: [How a WebRTC invitation names its server](../../docs/CLI.md#inviting-over-webrtc), [What STUN discloses, and how to use your own](../../docs/CLI.md#stun-and-what-it-discloses).
+More detail: [How a WebRTC invitation names its server](../../docs/CLI.md#inviting-over-webrtc), [What STUN discloses, and how to use your own](../../docs/CLI.md#stun-and-what-it-discloses), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

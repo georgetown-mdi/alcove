@@ -15,8 +15,8 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { KeyFileSchema } from "@alcove/core/config/keyFile";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { KeyFileSchema } from "@alcove/session/keyFile";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -84,7 +84,7 @@ const WORKING_FOLDER_FILES_FAULT_MESSAGES: Record<
  * Thrown when a run cannot run over or write its files in the working
  * folder: `present` when an inviter's run finds an `alcove.yaml` or
  * `.alcove.key` there that its invitation's mint did not leave, or a retry
- * finds its `alcove.yaml` changed, `unwritable` when the folder refused the
+ * finds its files changed, `unwritable` when the folder refused the
  * write, `absent` when an inviter's run finds neither file its invitation's
  * mint left. `heldByConsoleExchange` says both files are there with the
  * bytes an earlier exchange on this console left. Nothing is left behind.

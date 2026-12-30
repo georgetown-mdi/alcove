@@ -67,6 +67,9 @@ function mount() {
 const fileA = new File(["a"], "a.csv");
 const fileB = new File(["b"], "b.csv");
 
+const FILE_GONE =
+  "The file may have been moved or deleted since you chose it. Choose it again.";
+
 describe("useSupersedingCsvRead", () => {
   test("a read whose header names every column is accepted and handed to accept", async () => {
     const { read } = mount();
@@ -120,24 +123,26 @@ describe("useSupersedingCsvRead", () => {
     expect(acceptCalls).toBe(0);
   });
 
-  test("a read error is a failed outcome carrying the error", async () => {
+  test.each([
+    ["a parse fault", new Error("parse blew up"), "parse blew up"],
+    ["a file that is gone", new TypeError("network error"), FILE_GONE],
+  ])("%s is a failed outcome that says so", async (_name, error, message) => {
     const { read } = mount();
-    const error = new Error("parse blew up");
     const outcome = read(fileA, undefined, () => undefined);
     parseCalls[0].reject(error);
-    const result = await outcome;
-    expect(result).toEqual({ kind: "failed", error });
-    expect(result.kind === "failed" && result.error).toBe(error);
+    await expect(outcome).resolves.toEqual({ kind: "failed", message });
   });
 
-  test("a throw from accept is a failed outcome", async () => {
+  test("a throw from accept keeps its own message, whatever its name", async () => {
     const { read } = mount();
-    const error = new Error("screen could not seed");
     const outcome = read(fileA, undefined, () => {
-      throw error;
+      throw new TypeError("columns is not iterable");
     });
     parseCalls[0].resolve(["id"]);
-    await expect(outcome).resolves.toEqual({ kind: "failed", error });
+    await expect(outcome).resolves.toEqual({
+      kind: "failed",
+      message: "columns is not iterable",
+    });
   });
 
   test("an older read that resolves after a newer one started is dropped as superseded", async () => {

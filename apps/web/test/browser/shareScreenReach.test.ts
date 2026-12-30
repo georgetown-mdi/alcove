@@ -17,7 +17,9 @@ import {
   REPLACE_INVITATION_BODY,
   REPLACE_INVITATION_LABEL,
 } from "@exchange/InviterExchangeSection";
+import { INVITATION_FILE_DOWNLOAD_LABEL } from "@exchange/invitationFile";
 import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
+import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { initialRun } from "@exchange/exchangeRun";
@@ -29,6 +31,7 @@ import {
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 import type { GeneratedInvitation, OpenedExchangeRun } from "@psi/invitation";
 import type { ComponentProps } from "react";
@@ -70,27 +73,31 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
   );
 }
 
+/** Expect each of `texts` on the page, after the one before it. */
+function expectInOrder(...texts: Array<string>): void {
+  const places = texts.map((text) => app.container.textContent.indexOf(text));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+}
+
 describe("share screen reach warning", () => {
+  /** The box titled `title`, not the hidden region that speaks its title. */
+  const notice = (title: string) =>
+    page.getByText(title, { exact: true }).last();
+
   test("an invitation created on loopback says it only works on this device", async () => {
+    const status = listenForStatus();
     renderShareScreen("http://localhost:3000");
-    await expect
-      .element(page.getByText("This invitation only works on this device"))
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByRole("status", {
-          name: "This invitation only works on this device",
-        }),
-      )
-      .toBeInTheDocument();
+    const title = "This invitation only works on this device";
+    await expect.element(notice(title)).toBeVisible();
+    await expect.poll(() => status.heard()).toContain(title);
+    status.stop();
   });
 
   test("an invitation created on a private address says it only works on the local network", async () => {
     renderShareScreen("http://192.168.1.20:3000");
     await expect
-      .element(
-        page.getByText("This invitation only works on your local network"),
-      )
+      .element(notice("This invitation only works on your local network"))
       .toBeInTheDocument();
     expect(
       page.getByText("This invitation only works on this device").query(),
@@ -100,9 +107,7 @@ describe("share screen reach warning", () => {
   test("an invitation created on a .corp name says it only works on the local network", async () => {
     renderShareScreen("http://alcove.corp:3000");
     await expect
-      .element(
-        page.getByText("This invitation only works on your local network"),
-      )
+      .element(notice("This invitation only works on your local network"))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
       "This page runs on an address only your network reaches",
@@ -120,16 +125,38 @@ describe("share screen reach warning", () => {
   test("a command-line partner is pointed at the code, which names no address", async () => {
     renderShareScreen("http://127.0.0.1:3000", true);
     await expect
-      .element(
-        page.getByText("Send your partner the invitation as text", {
-          exact: true,
-        }),
-      )
+      .element(notice("Send your partner the invitation as text"))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByTestId("limited-reach-announcement"))
+      .toHaveTextContent("Send your partner the invitation as text");
     expect(app.container.textContent).toContain(
       "The link opens only on this device.",
     );
     expect(app.container.textContent).not.toContain("only works on");
+    expectInOrder(
+      "Invitation as text",
+      INVITATION_FILE_DOWNLOAD_LABEL,
+      "Invitation as a link",
+    );
+  });
+
+  test("a command-line partner who can open the link has it first", async () => {
+    renderShareScreen("https://psi.alcoveproject.org", true);
+    await expect
+      .element(page.getByText("Invitation as a link"))
+      .toBeInTheDocument();
+    expectInOrder("Invitation as a link", "Invitation as text");
+  });
+
+  test("the web app's own run asks for the tab to stay open", async () => {
+    renderShareScreen("https://psi.alcoveproject.org");
+    await expect
+      .element(page.getByText("Keep this tab open.", { exact: true }))
+      .toBeVisible();
+    expect(app.container.textContent).toContain(
+      "Keep this tab open while your partner accepts.",
+    );
   });
 
   test("a shared link comes with one line on mail that rewrites links", async () => {
@@ -210,7 +237,7 @@ describe("share screen for a console WebRTC invitation", () => {
         reattaching: false,
         onTryAgain: () => {},
         onStartOver: () => {},
-        onReopenConfiguration: () => {},
+        backToEditing: () => Promise.resolve(undefined),
         onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
         ...parts,
@@ -230,6 +257,11 @@ describe("share screen for a console WebRTC invitation", () => {
     await expect.element(page.getByText(peerWindowBody)).toBeVisible();
     await expect
       .element(page.getByText(CONSOLE_REPLACE_INVITATION_BODY))
+      .toBeVisible();
+    // The console runs it, so the page need not stay open.
+    expect(app.container.textContent).not.toContain("Keep this tab open");
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
       .toBeVisible();
   });
 
@@ -302,6 +334,11 @@ describe("an unanswered coordination server the invitation names", () => {
     await expect
       .element(page.getByText(coordinationServerUnreachableMessage(SERVER)))
       .toBeVisible();
+    // The page's heading says that the run stopped, not that the invitation it
+    // still shows is ready.
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toHaveTextContent("Exchange stopped");
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
       .toBeEnabled();

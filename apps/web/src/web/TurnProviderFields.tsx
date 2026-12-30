@@ -8,6 +8,7 @@ import {
 } from "@psi/transport/providerTurn";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import styles from "@styles/app.module.css";
+import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
 import type {
@@ -96,16 +97,38 @@ export function TurnProviderFields({
   keyIdRef?: Ref<HTMLInputElement>;
 }) {
   const errorProps = errorsAnnounced ? { errorProps: { role: "alert" } } : {};
+  const waits = !errorsAnnounced;
+  const keyId = useErrorAfterLeaving(text.keyId, errors.keyId, {
+    waits,
+    emptied: text.token !== "",
+  });
+  const token = useErrorAfterLeaving(text.token, errors.token, {
+    waits,
+    emptied: text.keyId !== "",
+  });
   return (
-    <Stack gap="xs">
+    <Stack
+      gap="xs"
+      // One of the two typed alone is what makes the other wrong, so an error
+      // waits only until the focus has left both.
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        keyId.onLeave();
+        token.onLeave();
+      }}
+    >
       <p className={styles.small}>{TURN_PROVIDER_INTRO}</p>
       <TextInput
         ref={keyIdRef}
         label={TURN_PROVIDER_KEY_ID_LABEL}
         value={text.keyId}
-        error={errors.keyId}
+        error={keyId.error}
         {...errorProps}
-        onChange={(event) => onChange({ keyId: event.currentTarget.value })}
+        onBlur={keyId.onLeave}
+        onChange={(event) => {
+          keyId.onType();
+          onChange({ keyId: event.currentTarget.value });
+        }}
       />
       <PasswordInput
         label={TURN_PROVIDER_TOKEN_LABEL}
@@ -113,9 +136,13 @@ export function TurnProviderFields({
         autoComplete="off"
         visibilityToggleFocusable
         value={text.token}
-        error={errors.token}
+        error={token.error}
         {...errorProps}
-        onChange={(event) => onChange({ token: event.currentTarget.value })}
+        onBlur={token.onLeave}
+        onChange={(event) => {
+          token.onType();
+          onChange({ token: event.currentTarget.value });
+        }}
       />
     </Stack>
   );

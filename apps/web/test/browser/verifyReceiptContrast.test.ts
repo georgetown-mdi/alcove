@@ -13,16 +13,16 @@ import {
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
 import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 
@@ -33,7 +33,7 @@ import { clickSettled } from "./collapsePanels";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The verify screen's states past its initial mount, which the route sweep
@@ -147,12 +147,14 @@ async function mountVerifyScreen(scheme: "light" | "dark"): Promise<void> {
  * card. A disclosure panel's inputs enter the DOM a commit after it opens, so
  * the input is polled for. */
 async function uploadTo(label: string, chosen: File): Promise<void> {
-  const selector = `[aria-label="${label}"] input[type="file"]`;
+  const selector = `input[type="file"][aria-label^="${label}"]`;
   await expect.poll(() => document.querySelector(selector)).not.toBeNull();
   const input = document.querySelector(selector);
   if (input === null) throw new Error(`the '${label}' input left the DOM`);
   await userEvent.upload(page.elementLocator(input), chosen);
-  await expect.element(page.getByText(chosen.name)).toBeInTheDocument();
+  await expect
+    .element(page.getByText(chosen.name, { exact: true }))
+    .toBeInTheDocument();
 }
 
 /** Every element with a text node of its own matching `text`, each measured

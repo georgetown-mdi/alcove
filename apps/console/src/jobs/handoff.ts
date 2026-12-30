@@ -22,7 +22,7 @@ import type {
   JobExchangeIntent,
   JobZeroSetupIntent,
 } from "@alcove/console-job-api/intentSchemas";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import type {
   HandoffKeptCredential,

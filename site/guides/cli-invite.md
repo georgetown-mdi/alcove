@@ -14,7 +14,7 @@ Write the agreed terms into a configuration, create the invitation from it, and 
 
 ### 1. Make a folder for this partner
 
-Make one folder for this exchange, put your input file in it as `input.csv`, and run every command below from that folder. It will hold the configuration (`alcove.yaml`), the key file (`.alcove.key`) and each run's results.
+Make one folder for this exchange, put your input file in it as `input.csv`, and run every command below from that folder. It will hold the configuration (`alcove.yaml`), the key file (`.alcove.key`) and each run's results. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 > [!WARNING]
 > Keep this folder between runs, and run the exchange from one machine only. The key file changes after every run; if it is lost or a stale copy runs, both of you must start over with a new invitation.
@@ -212,10 +212,10 @@ You should see: `exchange complete: 10 records matched, result written to` the r
 - **Your partner never arrives:** after 1 hour (10 minutes on WebRTC) the run exits 69 and says your partner did not arrive. The key file is unchanged; run again.
 - **No direct connection (WebRTC):** the run exits 69 and says you were both online but your networks blocked a direct connection. Ask your partner to turn on a relay: in the web app, **Use this site's relay server**, shown beside **Try again**; on the command line or the console, `turn` in their `alcove.yaml`. Then both of you run again with the same key files. If they cannot, add `turn` on your side as in step 2; they need no new invitation.
 - **Your partner does not send a column you asked for:** at a terminal the run asks whether to go on without it. Answer `N` to stop, ask your partner to send it, then both run again. With no terminal, the run exits 64 and prints the `alcove terms apply` command that goes on without it.
-- **The server refuses your password or key:** the run stops at the first refusal and exits 69 with `The SFTP server refused the password for user` (or `the key`) and your username. Fix the credential; running again unchanged does not help.
+- **The server refuses your password or key:** the run stops at the first refusal and exits 69 with `The SFTP server refused the password for user` (or `the key`) and your username. Fix the credential; running again unchanged does not help. If it closes the connection during the sign-in instead, the run says so and stops too: check the credential before you run again.
 - **The folder is not on the server:** the run exits 69 with `The folder ... does not exist on the SFTP server.` Ask your partner or the server's administrator which folder to use and correct the path; running again unchanged does not help.
-- **The run is interrupted, on either side:** if this run's results file is already there, the exchange had completed: do not run it again. A run you stop with Ctrl-C during the exchange stops your partner's run too. After a crash or a lost connection, tell your partner, and stop the run that is left with Ctrl-C: it can wait up to 1 hour. Then both run again with the same key files. If a run then stops and names a file left in the exchange folder, both stop again, then one of you runs first with `--sweep-exchange-files` added, which clears the leftover files: `alcove exchange --sweep-exchange-files input.csv ./`. The other then runs the usual command.
-- **Any other failure** prints the error and the next step, and exits with a code from [Exit codes](./cli-schedule.md#exit-codes).
+- **The run is interrupted, on either side:** if this run's results file is already there, the exchange had completed: do not run it again. A run you stop with Ctrl-C during the exchange stops your partner's run too, unless it stops before the two runs have verified each other, or cannot write to the exchange folder. If your partner had started, it then warns that their run may not know: tell them to stop it. After a crash or a lost connection, tell your partner, and stop the run that is left with Ctrl-C: it can wait up to 1 hour. Then both run again with the same key files. If a run then stops and names a file left in the exchange folder, both stop again, then one of you runs first with `--sweep-exchange-files` added, which clears the leftover files: `alcove exchange --sweep-exchange-files input.csv ./`. The other then runs the usual command.
+- **Any other failure** prints the error and the next step, and exits with a code from [Exit codes](./cli-schedule.md#exit-codes). More on each: [When a run fails](../../docs/WHEN_A_RUN_FAILS.md).
 
 ## Practice, then go live
 
@@ -260,7 +260,7 @@ This one command prints the invitation, waits for your partner to accept, and ru
 == Linux
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --accept-timeout 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
 ```
 
 == Windows
@@ -270,18 +270,18 @@ Not tested on Windows. Let your partner invite from the console instead.
 == macOS
 
 ```sh
-docker run --rm -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --accept-timeout 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+docker run --rm -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
 ```
 
 == Podman
 
 ```sh
-podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --accept-timeout 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
 ```
 
 :::
 
-`--accept-timeout` is how long it waits for your partner to accept (15 minutes without it). Set `--expires-in` at least as long, or the invitation expires first. The fingerprint is the server's, from [Read the fingerprint](#3-read-the-fingerprint). Leave the command running and send `invitation.txt`: it already holds the whole invitation.
+`--expires-in` is how long your partner has to accept, and how long the command waits for them (1 hour without it). The fingerprint is the server's, from [Read the fingerprint](#3-read-the-fingerprint). Leave the command running and send `invitation.txt`: it already holds the whole invitation.
 
 You should see: `exchange complete: 10 records matched, result written to` the results file, and the command exits 0. It saves `alcove.yaml`, with the password as `"@passwd"` and the fingerprint pinned, and `.alcove.key`, so later runs use `alcove exchange input.csv ./` from this folder.
 

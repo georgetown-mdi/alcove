@@ -40,13 +40,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE_PURL = "pkg:github/georgetown-mdi/alcove";
-const SHIPPED = [
-  "packages/core",
-  "apps/cli",
-  "apps/web",
-  "apps/console",
-  "packages/sftp-relay",
-];
+const SHIPPED = ["apps/cli", "apps/web", "apps/console", "packages/sftp-relay"];
 const SCOPE = SHIPPED.flatMap((workspace) => ["-w", workspace]);
 
 /**

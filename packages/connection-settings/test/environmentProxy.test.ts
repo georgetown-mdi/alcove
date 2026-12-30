@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -26,6 +34,7 @@ import {
   proxyFailureSteps,
   useEnvironmentProxy,
 } from "../src/environmentProxy.ts";
+import { stubNameLookup } from "./stubNameLookup.ts";
 import type { ProxyNotice } from "../src/environmentProxy.ts";
 
 const PASSWORD = "pr0xy-secret";
@@ -37,6 +46,7 @@ let closedPort: number;
 let portHolder: net.Socket;
 let portHolderPeer: net.Server;
 let installedAuthorities: string[];
+let lookups: ReturnType<typeof stubNameLookup>;
 let undo: () => void = () => undefined;
 
 /** Answer an upgrade as a WebSocket server does, and nothing after it. */
@@ -92,6 +102,7 @@ function useProxy(
 }
 
 beforeAll(async () => {
+  lookups = stubNameLookup();
   // Each answer closes its connection, so no test is given one an earlier test
   // opened.
   plain = http.createServer((request, response) => {
@@ -126,10 +137,12 @@ afterEach(async () => {
   undo();
   undo = () => undefined;
   vi.unstubAllEnvs();
+  lookups.asked.length = 0;
   await proxy.close();
 });
 
 afterAll(() => {
+  lookups.restore();
   portHolder.destroy();
   portHolderPeer.close();
   tls.setDefaultCACertificates(installedAuthorities);
@@ -203,6 +216,33 @@ test("http and ws connections go through the proxy HTTP_PROXY names", async () =
   expect(proxyFailureSteps()).toEqual([]);
 });
 
+// Windows reads one variable under either spelling, so both are set alike here.
+test.each([
+  ["win32", "HTTP_PROXY"],
+  ["linux", "http_proxy"],
+] as const)(
+  "on %s, a proxy both spellings give is named by %s",
+  async (platform, named) => {
+    const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+    onTestFinished(() => {
+      Object.defineProperty(process, "platform", real);
+    });
+    Object.defineProperty(process, "platform", { ...real, value: platform });
+    proxy = await startConnectProxy({ refuse: true });
+    const url = `http://${proxy.address}`;
+    const notices = useProxy({ HTTP_PROXY: url, http_proxy: url });
+
+    await fetch("http://peers.invalid/");
+
+    expect(notices.map(({ text }) => text)).toEqual([
+      expect.stringContaining(`${proxy.address}, which ${named} names`),
+    ]);
+    expect(proxyFailureSteps()).toEqual([
+      expect.stringContaining(`${proxy.address}, which ${named} names`),
+    ]);
+  },
+);
+
 // A name only the proxy reaches: a connection to it fails where it is dialed
 // directly.
 test.each([
@@ -224,6 +264,7 @@ test.each([
   await expect(fetch(`http://${target}/`)).rejects.toThrow();
   expect(await dialWebSocket(`ws://${target}/`)).toBe(false);
 
+  expect(new Set(lookups.asked)).toEqual(new Set([PROXIED_HOST]));
   expect(proxy.reached).toEqual([]);
   expect(notices).toEqual([]);
   expect(
@@ -276,13 +317,16 @@ test.each(["agency.example", ".agency.example"])(
       await dialWebSocket(`ws://${host}/`);
     }
 
+    expect(new Set(lookups.asked)).toEqual(
+      new Set(["agency.example", "vault.agency.example"]),
+    );
     expect(proxy.reached).toEqual([]);
     expect((await fetch("http://notagency.example/")).status).toBe(403);
     expect(proxy.reached).toEqual(["notagency.example"]);
   },
 );
 
-// The limit docs/CLI.md states beside NO_PROXY.
+// The limit docs/WHEN_A_RUN_FAILS.md states beside NO_PROXY.
 test("fetch reaches another 127 address through the proxy unless NO_PROXY lists it", async () => {
   proxy = await startConnectProxy({ refuse: true });
   useProxy({ HTTP_PROXY: `http://${proxy.address}` });
@@ -450,6 +494,7 @@ test("an http connection goes direct where HTTP_PROXY names no proxy and HTTPS_P
     fetch(`http://${PROXIED_HOST}:${portOf(plain)}/`),
   ).rejects.toThrow();
 
+  expect(lookups.asked).toEqual([PROXIED_HOST]);
   expect(proxy.reached).toEqual([]);
   expect(notices.map(({ level }) => level)).toEqual(["warn"]);
   expect(process.env["HTTP_PROXY"]).toContain(PASSWORD);

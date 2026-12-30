@@ -2,15 +2,26 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import {
+  decodeTermsUpdate,
+  encodeTermsUpdate,
+  termsUpdateFor,
+} from "@alcove/exchange-file/termsUpdate";
+import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
-import { decodeTermsUpdate } from "@alcove/core/config/termsUpdate";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
+
+// @ts-ignore this is really there
+import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import "@mantine/core/styles.css";
 
@@ -26,9 +37,16 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms";
+import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
+  ACCEPT_TERMS_CHANGE_LABEL,
+  DECLINE_TERMS_CHANGE_LABEL,
+  termsLead,
+} from "@recurring/managedTermsChangeModel";
+import {
+  APPLY_TERMS_UPDATE_LABEL,
   CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   IDENTIFIER_COLUMN_NOTE,
@@ -48,9 +66,15 @@ import {
   TERMS_UPDATE_FILE_NOTE,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
+  TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
+  TERMS_UPDATE_NOT_MADE_TEXT,
+  unnamedInputColumnText,
 } from "@recurring/managedTermsUpdateModel";
-import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
+import {
+  CHOOSE_TERMS_INPUT_FILE_LABEL,
+  TERMS_INPUT_COVERS_TEXT,
+} from "@recurring/managedTermsReviewModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
@@ -62,11 +86,16 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { expectNoAxeViolations } from "./axeScan";
 import { holdRunLockElsewhere } from "./runLockReadings";
+import { listenForStatus } from "./spokenStatus";
 
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const LINKAGE_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
 
@@ -116,6 +145,22 @@ function renderSection(
   onChanged: () => void = () => undefined,
 ): void {
   app.render(createElement(ManagedTermsUpdate, { record, onChanged }));
+}
+
+/** What each status region that holds text says. */
+function statusText(): Array<string> {
+  return page
+    .getByRole("status")
+    .elements()
+    .map((element) => element.textContent)
+    .filter((text) => text !== "");
+}
+
+/** The status region that says `text`, once one does. */
+async function regionSaying(text: string): Promise<Element> {
+  const region = page.getByRole("status").filter({ hasText: text });
+  await expect.element(region).toBeInTheDocument();
+  return region.element();
 }
 
 describe("changing a saved exchange's terms", () => {
@@ -218,6 +263,75 @@ describe("changing a saved exchange's terms", () => {
     }
   });
 
+  test("each save of the columns is said in the same region, and Save keeps the focus", async () => {
+    const created = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(savedExchange()),
+    );
+    // The page reads the stored exchange again after each save.
+    const onChanged = vi.fn(() => {
+      void getManagedExchange(created.id).then((stored) =>
+        renderSection(runnableManagedExchangeOrRefuse(stored!), onChanged),
+      );
+    });
+    renderSection(created, onChanged);
+    const save = page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
+    await expect.element(save).toBeInTheDocument();
+    const button = save.element();
+    const regions = page.getByRole("status").elements();
+    const status = listenForStatus();
+    try {
+      for (const saves of [1, 2, 3]) {
+        const before = status.heard().length;
+        await userEvent.click(page.getByRole("checkbox", { name: "county" }));
+        await userEvent.click(save);
+        await expect.poll(() => onChanged.mock.calls.length).toBe(saves);
+        const region = await regionSaying(SENT_COLUMNS_SAVED_TEXT);
+        // The choice starts again over the columns read back.
+        await expect.element(save).toHaveAttribute("aria-disabled", "true");
+        await flushPendingUpdates();
+        expect(regions).toContain(region);
+        expect(status.heard().slice(before)).toEqual([SENT_COLUMNS_SAVED_TEXT]);
+        expect(document.activeElement).toBe(button);
+      }
+    } finally {
+      status.stop();
+    }
+  });
+
+  test("making a terms update is said each time, and so is one that cannot be made", async () => {
+    const record = savedRecord();
+    renderSection(record);
+    const make = page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL });
+    await expect.element(make).toBeInTheDocument();
+    const regions = page.getByRole("status").elements();
+    const status = listenForStatus();
+    try {
+      for (let made = 0; made < 2; made++) {
+        const before = status.heard().length;
+        await userEvent.click(make);
+        await expect
+          .poll(() => status.heard().slice(before))
+          .toEqual([TERMS_UPDATE_MADE_TEXT]);
+        expect(regions).toContain(await regionSaying(TERMS_UPDATE_MADE_TEXT));
+        await expect.element(make).toHaveFocus();
+      }
+
+      expectConsole(
+        "error",
+        "UsageError: the shared secret is not a base64url-encoded 32-byte value",
+      );
+      renderSection({ ...record, sharedSecret: "not a secret" });
+      const before = status.heard().length;
+      await userEvent.click(make);
+      await expect
+        .poll(() => status.heard().slice(before))
+        .toEqual([TERMS_UPDATE_NOT_MADE_TEXT]);
+      expect(regions).toContain(await regionSaying(TERMS_UPDATE_NOT_MADE_TEXT));
+    } finally {
+      status.stop();
+    }
+  });
+
   test("starts the column choice again when the stored columns change", async () => {
     const record = savedRecord();
     renderSection(record);
@@ -242,36 +356,36 @@ describe("changing a saved exchange's terms", () => {
   });
 });
 
+/** A folder in browser storage holding `input` as its input file, or no
+ * input file. */
+async function folder(
+  name: string,
+  input: string | undefined,
+): Promise<FileSystemDirectoryHandle> {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry(name, { recursive: true }).catch(() => undefined);
+  const directory = await root.getDirectoryHandle(name, { create: true });
+  if (input !== undefined) await writeInput(directory, input);
+  return directory;
+}
+
+async function writeInput(
+  directory: FileSystemDirectoryHandle,
+  input: string,
+): Promise<void> {
+  const file = await directory.getFileHandle(MANAGED_INPUT_FILE_NAME, {
+    create: true,
+  });
+  const writable = await file.createWritable();
+  await writable.write(input);
+  await writable.close();
+}
+
 describe("sending a column new in the input file", () => {
   beforeEach(clearManagedExchanges);
   afterEach(clearManagedExchanges);
 
   const HEADER = [...LINKAGE_COLUMNS, "notes", "county"].join(",");
-
-  /** A folder in browser storage holding `input` as its input file, or no
-   * input file. */
-  async function folder(
-    name: string,
-    input: string | undefined,
-  ): Promise<FileSystemDirectoryHandle> {
-    const root = await navigator.storage.getDirectory();
-    await root.removeEntry(name, { recursive: true }).catch(() => undefined);
-    const directory = await root.getDirectoryHandle(name, { create: true });
-    if (input !== undefined) await writeInput(directory, input);
-    return directory;
-  }
-
-  async function writeInput(
-    directory: FileSystemDirectoryHandle,
-    input: string,
-  ): Promise<void> {
-    const file = await directory.getFileHandle(MANAGED_INPUT_FILE_NAME, {
-      create: true,
-    });
-    const writable = await file.createWritable();
-    await writable.write(input);
-    await writable.close();
-  }
 
   async function chooseInputFile(file: File): Promise<void> {
     await expect
@@ -506,6 +620,15 @@ describe("sending a column new in the input file", () => {
     await expect.element(newColumn("county")).toBeEnabled();
   });
 
+  test("says a chosen file is a spreadsheet or a zip file, and how to make a CSV", async () => {
+    renderSection(savedRecord());
+    await chooseInputFile(new File(["PK\u0003\u0004\n"], "march.csv"));
+    expect(
+      await regionSaying(SPREADSHEET_OR_ZIP_FILE_MESSAGE),
+    ).toHaveTextContent(SPREADSHEET_OR_ZIP_FILE_MESSAGE);
+    expect(page.getByText(NEW_COLUMNS_FILE_UNREADABLE_TEXT).query()).toBeNull();
+  });
+
   test("a folder with no input file shows the declared columns and no error", async () => {
     expectConsole(
       "error",
@@ -519,7 +642,7 @@ describe("sending a column new in the input file", () => {
     await expect.element(fileControl()).toBeInTheDocument();
     await expect.element(newColumn("notes")).toBeChecked();
     await expect.element(newColumn("county")).not.toBeChecked();
-    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    expect(statusText()).toEqual([]);
     expect(page.getByRole("checkbox").elements()).toHaveLength(METADATA.length);
   });
 });
@@ -602,9 +725,8 @@ describe("a save from a page older than the stored terms", () => {
 
   /** The status lines shown, once a save's has rendered. */
   async function statusLines(): Promise<Array<string>> {
-    const status = page.getByRole("status");
-    await expect.element(status.first()).toBeInTheDocument();
-    return status.elements().map((element) => element.textContent);
+    await expect.poll(statusText).not.toEqual([]);
+    return statusText();
   }
 
   async function saveColumns(changed: string): Promise<void> {
@@ -668,7 +790,7 @@ describe("a save from a page older than the stored terms", () => {
     );
 
     await userEvent.click(page.getByRole("checkbox", { name: "county" }));
-    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    await expect.poll(statusText).toEqual([]);
   });
 
   test("a save refused by terms that send no columns still says so once the columns are gone", async () => {
@@ -722,7 +844,9 @@ describe("applying a partner's terms update", () => {
 
   /** Agency B, which accepted Agency A's terms while A sent only `notes`. */
   async function storedAgencyB(
-    metadata: Metadata = inferMetadata(LINKAGE_COLUMNS, []),
+    metadata: Metadata | "inferred" = inferMetadata(LINKAGE_COLUMNS, []),
+    workingDirectoryHandle?: FileSystemDirectoryHandle,
+    standardization?: Standardization,
   ): Promise<RunnableManagedExchangeRecord> {
     const { linkageTerms } = await decodeTermsUpdate(
       CLI_TERMS_UPDATE,
@@ -742,14 +866,322 @@ describe("applying a partner's terms update", () => {
             { ...linkageTerms, payload: { send: [{ name: "notes" }] } },
             "Agency B",
           ),
-          metadata,
+          ...(metadata !== "inferred" && { metadata }),
+          ...(standardization !== undefined && { standardization }),
           expectedPartnerDeduplicate: false,
         }),
         side: "acceptor",
         sharedSecret: CLI_TERMS_UPDATE_SECRET,
+        ...(workingDirectoryHandle !== undefined && { workingDirectoryHandle }),
       }),
     );
   }
+
+  /** Agency A's update adding a phone number to what is matched on. */
+  async function updateAddingPhone(): Promise<string> {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    return encodeTermsUpdate(
+      termsUpdateFor(
+        {
+          ...linkageTerms,
+          linkageFields: [
+            ...linkageTerms.linkageFields,
+            { name: "phone", type: "phone_number" },
+          ],
+          linkageKeys: [
+            ...linkageTerms.linkageKeys,
+            { name: "phone alone", elements: [{ field: "phone" }] },
+          ],
+        },
+        undefined,
+      ),
+      CLI_TERMS_UPDATE_SECRET,
+    );
+  }
+
+  async function checkUpdate(update: string): Promise<void> {
+    await userEvent.fill(page.getByLabelText(TERMS_UPDATE_INPUT_LABEL), update);
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+  }
+
+  const acceptButton = () =>
+    page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL });
+  /** Accept, and the lead naming it, are there or not as one. */
+  async function expectLead(offered: boolean): Promise<void> {
+    await expect
+      .element(page.getByText(termsLead("update", offered), { exact: true }))
+      .toBeVisible();
+    if (offered) await expect.element(acceptButton()).toBeVisible();
+    else await expect.element(acceptButton()).not.toBeInTheDocument();
+  }
+  const noPhoneColumn = () =>
+    page.getByText(/no column this exchange can use for: Phone number/);
+
+  async function chooseTermsInputFile(text: string): Promise<void> {
+    await expect
+      .element(
+        page.getByRole("button", { name: CHOOSE_TERMS_INPUT_FILE_LABEL }),
+      )
+      .toBeVisible();
+    const inputs = document.querySelectorAll(
+      'input[type="file"][accept*=".csv"]',
+    );
+    await userEvent.upload(
+      page.elementLocator(inputs[inputs.length - 1]),
+      new File([text], "clients.csv"),
+    );
+  }
+
+  const PERSON = {
+    first_name: "Ada",
+    last_name: "Lovelace",
+    dob: "1965-12-10",
+    ssn: "123456781",
+  };
+
+  /** How many pairs a run of Agency B's `exchangeFile` over `row` finds against
+   * Agency A under `partnerTerms`, whose record is `partnerRow`. */
+  async function pairsFound(
+    exchangeFile: ExchangeSpec,
+    row: Record<string, string>,
+    partnerTerms: LinkageTerms,
+    partnerRow: Record<string, string>,
+  ): Promise<number> {
+    const sent = partnerTerms.payload?.send?.map(({ name }) => name) ?? [];
+    const partner = prepareManagedRerunExchange(
+      {
+        ...exchangeFile,
+        linkageTerms: partnerTerms,
+        expectedPartnerDeduplicate: undefined,
+        metadata: [
+          ...inferMetadata(Object.keys(partnerRow), []),
+          ...sent.map((name) => ({
+            name,
+            type: "other" as const,
+            role: "payload" as const,
+            isPayload: true,
+          })),
+        ],
+        standardization: undefined,
+      },
+      [
+        {
+          ...partnerRow,
+          ...Object.fromEntries(sent.map((name) => [name, "value"])),
+        },
+      ],
+      [...Object.keys(partnerRow), ...sent],
+    );
+    const own = prepareManagedRerunExchange(
+      exchangeFile,
+      [row],
+      Object.keys(row),
+    );
+    const psiLibrary = await PSI();
+    const [partnerEnd, ownEnd] = createMessagePipe();
+    const [, result] = await Promise.all([
+      runExchange(partnerEnd, "initiator", partner, { psiLibrary }),
+      runExchange(ownEnd, "responder", own, { psiLibrary }),
+    ]);
+    return result.associationTable?.[0].length ?? 0;
+  }
+
+  test("with no folder, asks for the input file, saves a new field the file has on Accept, and a run matches on it", async () => {
+    const columns = [...LINKAGE_COLUMNS, "phone"];
+    const metadata = inferMetadata(columns, []);
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    // The stated cleaning has no phone number to clean yet.
+    const record = await storedAgencyB(
+      metadata,
+      undefined,
+      getDefaultStandardization(metadata, linkageTerms, {
+        dateInputFormat: "YYYY-MM-DD",
+      }).filter(({ output }) => output !== "phone"),
+    );
+    renderSection(record);
+    await checkUpdate(update);
+
+    await expectLead(false);
+    await chooseTermsInputFile(`${columns.join(",")}\n`);
+    await expectLead(true);
+    await expect.element(page.getByText(TERMS_INPUT_COVERS_TEXT)).toBeVisible();
+    await expectNoAxeViolations(app.container);
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(saved.metadata).toEqual(metadata);
+
+    // The two records agree on the phone number alone, written two ways.
+    expect(
+      await pairsFound(
+        saved,
+        { ...PERSON, phone: "202-555-0143" },
+        linkageTerms,
+        {
+          first_name: "Grace",
+          last_name: "Hopper",
+          dob: "1966-12-09",
+          ssn: "123456782",
+          phone: "(202) 555-0143",
+        },
+      ),
+    ).toBe(1);
+  });
+
+  test("a new field the file has no column for is named, Accept is not offered, and the exchange runs on its old terms", async () => {
+    const directory = await folder(
+      "terms-update-no-column",
+      `${[...LINKAGE_COLUMNS, "daytime"].join(",")}\n`,
+    );
+    const record = await storedAgencyB(undefined, directory);
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+
+    await expect.element(noPhoneColumn()).toBeVisible();
+    await expect.element(page.getByText(/Nothing was changed/)).toBeVisible();
+    await expectLead(false);
+    await expectNoAxeViolations(app.container);
+    await userEvent.click(
+      page.getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL }),
+    );
+
+    const kept = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(kept).toEqual(record.exchangeFile);
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    expect(
+      await pairsFound(
+        kept,
+        { ...PERSON, daytime: "202-555-0143" },
+        { ...linkageTerms, payload: { send: [{ name: "notes" }] } },
+        PERSON,
+      ),
+    ).toBe(1);
+  });
+
+  test.each([
+    ["declares its columns", undefined],
+    ["takes them from the file", "inferred" as const],
+  ])(
+    "a file with none of its columns is said to be the wrong one where the exchange %s",
+    async (_, metadata) => {
+      renderSection(await storedAgencyB(metadata));
+      await checkUpdate(await updateAddingPhone());
+      await chooseTermsInputFile("alpha,beta\n");
+      await expect
+        .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+        .toBeVisible();
+      await expect.element(noPhoneColumn()).not.toBeInTheDocument();
+      await expect.element(acceptButton()).not.toBeInTheDocument();
+    },
+  );
+
+  test("a date of birth only a key's condition reads does not block, and is stated", async () => {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const fieldOfType = (type: string) =>
+      linkageTerms.linkageFields.find((field) => field.type === type)!.name;
+    const directory = await folder(
+      "terms-update-condition",
+      "first_name,last_name,ssn\n",
+    );
+    renderSection(await storedAgencyB("inferred", directory));
+    await checkUpdate(
+      await encodeTermsUpdate(
+        termsUpdateFor(
+          {
+            ...linkageTerms,
+            linkageKeys: [
+              {
+                name: "last name, no date",
+                elements: [{ field: fieldOfType("last_name") }],
+                condition: { missingField: fieldOfType("date_of_birth") },
+              },
+            ],
+          },
+          undefined,
+        ),
+        CLI_TERMS_UPDATE_SECRET,
+      ),
+    );
+    await expect
+      .element(page.getByText(/no column for date of birth, so every record/))
+      .toBeVisible();
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+  });
+
+  test("says which column of the input file has no name, for the folder's file and a chosen one, and takes a corrected file", async () => {
+    const header = [...LINKAGE_COLUMNS, "phone"].join(",");
+    const directory = await folder("terms-update-unnamed", `${header},\n`);
+    renderSection(await storedAgencyB("inferred", directory));
+    await checkUpdate(await updateAddingPhone());
+
+    await expect
+      .element(page.getByText(unnamedInputColumnText(6)))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/ask your partner/i))
+      .not.toBeInTheDocument();
+    await chooseTermsInputFile(`,${header}\n`);
+    await expect
+      .element(page.getByText(unnamedInputColumnText(1)))
+      .toBeVisible();
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+
+    await chooseTermsInputFile(`${header}\n`);
+    await expect.element(acceptButton()).toBeVisible();
+  });
+
+  test("reads the folder's file, and saves nothing where that file changed before Accept", async () => {
+    expectConsole("error", /the terms change was not applied|input-changed/);
+    const columns = [...LINKAGE_COLUMNS, "phone"];
+    const directory = await folder(
+      "terms-update-columns",
+      `${columns.join(",")}\n`,
+    );
+    const record = await storedAgencyB(inferMetadata(columns, []), directory);
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+
+    await expect.element(acceptButton()).toBeVisible();
+    await expect
+      .element(
+        page.getByRole("button", { name: CHOOSE_TERMS_INPUT_FILE_LABEL }),
+      )
+      .not.toBeInTheDocument();
+    await writeInput(directory, `${LINKAGE_COLUMNS.join(",")}\n`);
+    await userEvent.click(acceptButton());
+
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NOT_APPLIED_TEXT["input-changed"]))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+    await expect.element(noPhoneColumn()).toBeVisible();
+  });
 
   test("shows the change an update from the command line makes and saves it on Accept", async () => {
     const record = await storedAgencyB();
@@ -784,6 +1216,173 @@ describe("applying a partner's terms update", () => {
         await getManagedExchange(record.id)
       )?.exchangeFile.linkageTerms.payload?.receive?.map(({ name }) => name),
     ).toEqual(["notes", "county"]);
+  });
+
+  test("an update that stops giving the partner the result names the columns it no longer receives", async () => {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    renderSection(
+      await storedAgencyB([
+        ...inferMetadata(LINKAGE_COLUMNS, []),
+        { name: "visits", type: "other", role: "payload", isPayload: true },
+      ]),
+    );
+    await checkUpdate(
+      await encodeTermsUpdate(
+        termsUpdateFor(
+          {
+            ...linkageTerms,
+            output: { expectsOutput: false, shareWithPartner: true },
+          },
+          undefined,
+        ),
+        CLI_TERMS_UPDATE_SECRET,
+      ),
+    );
+    await expect
+      .element(
+        page.getByText(
+          "With these terms, your partner no longer receives these columns " +
+            "from you: visits.",
+        ),
+      )
+      .toBeVisible();
+    await expectLead(true);
+  });
+
+  test("an update matching the stored terms says so, and still says that the partner's deduplicate is on where none is recorded", async () => {
+    const created = savedExchange();
+    const { linkageTerms, expectedPartnerDeduplicate } = created.exchangeFile;
+    expect(expectedPartnerDeduplicate).toBeUndefined();
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(created),
+    );
+    const update = await encodeTermsUpdate(
+      termsUpdateFor(
+        {
+          ...deriveAcceptedLinkageTerms(linkageTerms, "Agency B"),
+          deduplicate: true,
+        },
+        inferMetadata(LINKAGE_COLUMNS, []),
+      ),
+      record.sharedSecret,
+    );
+    renderSection(record);
+
+    await userEvent.fill(page.getByLabelText(TERMS_UPDATE_INPUT_LABEL), update);
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+
+    await expect
+      .element(
+        page.getByText(
+          "several of your partner's records can match one of yours",
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(termsLead("update-unchanged", true)))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(termsLead("update", true)))
+      .not.toBeInTheDocument();
+  });
+
+  test("a good update gives the focus to the text above Accept, and Accept and Decline to the section's first line", async () => {
+    renderSection(await storedAgencyB());
+    const accept = page.getByRole("button", {
+      name: ACCEPT_TERMS_CHANGE_LABEL,
+    });
+    const input = page.getByLabelText(TERMS_UPDATE_INPUT_LABEL);
+    const differs = page.getByText(termsLead("update", true));
+    const lead = page.getByText(APPLY_TERMS_UPDATE_LABEL, { exact: true });
+    async function check(): Promise<void> {
+      await userEvent.fill(input, CLI_TERMS_UPDATE);
+      await userEvent.click(
+        page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+      );
+      await expect.element(differs).toHaveFocus();
+    }
+    await expect.element(input).toBeInTheDocument();
+    const regions = page.getByRole("status").elements();
+    const status = listenForStatus();
+    try {
+      await check();
+      expect(
+        differs.element().compareDocumentPosition(accept.element()) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // The focus speaks it, so no region does.
+      expect(status.heard()).toEqual([]);
+      await userEvent.click(
+        page.getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL }),
+      );
+      await expect.element(lead).toHaveFocus();
+
+      await check();
+      await userEvent.click(accept);
+      await expect
+        .poll(() => status.heard())
+        .toEqual([TERMS_UPDATE_APPLIED_TEXT]);
+      expect(regions).toContain(await regionSaying(TERMS_UPDATE_APPLIED_TEXT));
+      await expect.element(lead).toHaveFocus();
+    } finally {
+      status.stop();
+    }
+  });
+
+  test("an update typed back to the one checked leaves the focus in the box", async () => {
+    renderSection(await storedAgencyB());
+    const input = page.getByLabelText(TERMS_UPDATE_INPUT_LABEL);
+    const accept = page.getByRole("button", {
+      name: ACCEPT_TERMS_CHANGE_LABEL,
+    });
+    await userEvent.fill(input, CLI_TERMS_UPDATE);
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+    await expect.element(accept).toBeInTheDocument();
+
+    await userEvent.fill(input, `${CLI_TERMS_UPDATE}x`);
+    await expect.element(accept).not.toBeInTheDocument();
+    await expect.element(input).toHaveFocus();
+    await userEvent.fill(input, CLI_TERMS_UPDATE);
+    await expect.element(accept).toBeInTheDocument();
+    await expect.element(input).toHaveFocus();
+  });
+
+  test("a wrong text is said at each check, and Check update keeps the focus", async () => {
+    expectConsole(
+      "error",
+      "ManagedTermsUpdateNotAppliedError: the terms update was not applied to this exchange: format",
+    );
+    renderSection(await storedAgencyB());
+    const check = page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL });
+    await expect.element(check).toBeInTheDocument();
+    const regions = page.getByRole("status").elements();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_UPDATE_INPUT_LABEL),
+      "not a terms update",
+    );
+    const status = listenForStatus();
+    try {
+      for (let checked = 0; checked < 2; checked++) {
+        const before = status.heard().length;
+        await userEvent.click(check);
+        await expect
+          .poll(() => status.heard().slice(before))
+          .toEqual([TERMS_UPDATE_NOT_APPLIED_TEXT.format]);
+        expect(regions).toContain(
+          await regionSaying(TERMS_UPDATE_NOT_APPLIED_TEXT.format),
+        );
+        await expect.element(check).toHaveFocus();
+      }
+    } finally {
+      status.stop();
+    }
   });
 
   test("applying an update clears a failed save of the columns", async () => {

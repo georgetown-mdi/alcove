@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { Select, Stack, Table, Text, VisuallyHidden } from "@mantine/core";
 
-import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
+import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/consent/consentFacts";
 import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 
 import {
@@ -180,7 +180,7 @@ export function MetadataGrid({
 
   return (
     <Stack gap="xs">
-      <div className={styles.columnGridFrame}>
+      <div>
         <Table
           className={styles.columnGrid}
           withTableBorder

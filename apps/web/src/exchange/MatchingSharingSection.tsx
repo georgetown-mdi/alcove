@@ -11,9 +11,13 @@ import {
 
 import { blankColumnsProblem, notAllowedBlank } from "@psi/blankColumns";
 
+import {
+  AFTER_OTHER_LINES_MS,
+  useDeferredAnnouncement,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { BlankColumnRow } from "@components/BlankColumnRow";
-import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
   disclosedColumnNames,
@@ -53,8 +57,9 @@ const SEMANTIC_TYPES = Object.keys(SEMANTIC_TYPE_LABELS) as Array<SemanticType>;
  * produces and for whom ({@link ExchangeProducesField}), then what each column
  * is and what it is used for, which together decide exactly what the partner
  * can ever see. Presentational over the host's draft; edits go up through the
- * callbacks, and the single-identifier rule's demotions and what a method
- * change stopped sending or raised come back down as `announcement`.
+ * callbacks, and the single-identifier rule's demotions, what a method change
+ * stopped sending, and the problems an edit raised come back down as
+ * `announcement`.
  *
  * The grid's row headers and its two control labels, the chip list, the summary
  * its live region speaks, and the demotion `announcement` its caller composes all
@@ -137,7 +142,7 @@ export function MatchingSharingSection({
   /** The "May be blank" checkbox under each blank column
    * ({@link BlankColumnRow}); absent where the app offers none. */
   blankColumns?: BlankColumnsControl;
-  /** The notice from the last column or method edit, announced politely and
+  /** The notice from the last edit on this step, announced politely and
    * rendered under the table; empty when that edit changed nothing else. */
   announcement: string;
   onContinue: () => void;
@@ -189,8 +194,11 @@ export function MatchingSharingSection({
     blankColumns?.blank ?? [],
     blankColumns?.allowed,
   );
-  const blankAnnouncement = useDeferredAnnouncement(
-    blank.length === 0 ? "" : `Problem: ${blankColumnsProblem(blank)}`,
+  const blankAnnouncement = useSpokenAfterOthers(
+    blank.length === 0
+      ? ""
+      : `Problem: ${blankColumnsProblem(blank, blankColumns?.offersLastFourType)}`,
+    AFTER_OTHER_LINES_MS,
   );
   return (
     <>
@@ -204,7 +212,7 @@ export function MatchingSharingSection({
       />
       <h2>How each column is used</h2>
       <p>Confirm what each column is and what it is used for.</p>
-      <div className={`${styles.tableScroll} ${styles.columnGridFrame}`}>
+      <div className={styles.tableScroll}>
         <table className={`${styles.dataTable} ${styles.columnGrid}`}>
           <caption className={styles.visuallyHidden}>
             Your columns: type and use

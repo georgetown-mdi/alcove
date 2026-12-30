@@ -94,7 +94,7 @@ the rest of this record stands.
   acceptor's review says the exchange may connect through it where it names
   the TURN url ([DEPLOYMENT.md](../DEPLOYMENT.md#the-default-relay)).
 - **The demo site lists it in every browser exchange**, as the 2026-10-14
-  default had it for production ([DEPLOYMENT.md](../DEPLOYMENT.md#the-demo-site)).
+  default had it for production ([infra/hosted/README.md](../../infra/hosted/README.md#the-demo-site)).
 
 Taken from the relay measurement rather than measured again: TURN over TLS on
 443 relays a UDP-blocked CLI party, through TLS interception once the
@@ -213,7 +213,7 @@ What the sources say about each difference:
   SOCKS proxying or fall back to TCP proxying [V6], the proxy mode RFC 8828
   describes [F10]. Measured 2026-12-25 on local container networks whose only
   way out was an explicit proxy
-  ([DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)):
+  ([NETWORK_REQUIREMENTS.md](../NETWORK_REQUIREMENTS.md#behind-an-http-proxy-or-with-only-tcp-443-out)):
   headless Chromium given the proxy, with that policy not set, reached the relay
   over TURN over TLS through it. The CLI's TURN client did not go through the
   proxy, with `HTTPS_PROXY` in use; that exchange completed over the
@@ -222,7 +222,7 @@ What the sources say about each difference:
 **Advisory:** TLS on 443 usually passes without anyone filing a request, which
 is its advantage over SFTP. When it fails, it fails in the gateway -- a system
 neither exchange operator runs -- and the CLI reports it only as
-[no relay candidate gathered](../CLI.md#when-a-webrtc-exchange-does-not-connect).
+[no relay candidate gathered](../WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect).
 The request to make of a partner's network team is "allow, and do not inspect,
 TLS to this relay name on 443", made at the point in onboarding where the SFTP
 rule would be requested, not after the first failed exchange.
@@ -251,7 +251,7 @@ the data sharing agreement, as the SFTP server does.
 - A TURN relay forwards ciphertext and stores nothing beyond transmission, which
   is the transmission side of that line. That reading is an inference: no source
   found names TURN or a media relay, and the determination is the deploying
-  agency's, as [COMPLIANCE.md](../COMPLIANCE.md#hipaa-considerations) already
+  agency's, as [COMPLIANCE_PRIVACY_LAWS.md](../COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations) already
   states.
 
 **What the vendors say of themselves.** Read 2026-09-21; each vendor's

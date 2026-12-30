@@ -6,48 +6,96 @@
 
 import type { ConnectConfig } from "ssh2";
 
+import {
+  addTextNotShownNotice,
+  disconnectHidesText,
+  signInErrorWithoutServerText,
+} from "./sftpSignInText";
+
 /**
  * Why a dial ended, by this side's own evidence:
  *
  * - `host-key-refused`: the dial's verifier refused a host key the server
- *   presented, so no credential went to the holder of that key.
+ *   presented, at the first key exchange or a later one, whatever else ended
+ *   the dial.
  * - `sign-in-refused`: the key exchange completed, so the server had proved a
  *   key the verifier accepted, and ssh2 then ran out of sign-in methods.
  * - `key-cannot-sign`: the server accepted the public key, and signing with the
  *   private key failed here. A password may have been refused before it.
- * - `connect-timed-out`: ssh2's connect timer, `readyTimeout`, ended the dial.
+ * - `sign-in-dropped`: the connection ended after the key exchange and before
+ *   the sign-in had succeeded, for no reason above. A server that refuses a
+ *   credential by dropping the connection ends a dial this way.
+ * - `sign-in-timed-out`: ssh2's connect timer, `readyTimeout`, ended the dial in
+ *   that same time.
+ * - `connect-timed-out`: that timer ended the dial before the key exchange had
+ *   completed, so the dial offered no credential.
  */
 export type DialEnding =
   | "host-key-refused"
   | "sign-in-refused"
   | "key-cannot-sign"
+  | "sign-in-dropped"
+  | "sign-in-timed-out"
   | "connect-timed-out";
 
-/** Whether the dial's sign-in failed in a way it fails again with the same
- * credential, so that no later dial may offer it. */
+const FAILED_SIGN_INS: ReadonlySet<DialEnding | undefined> = new Set([
+  "sign-in-refused",
+  "key-cannot-sign",
+  "sign-in-dropped",
+  "sign-in-timed-out",
+]);
+
+/** Whether the ending is that of a sign-in that did not succeed. */
 export const isFailedSignIn = (ending: DialEnding | undefined): boolean =>
-  ending === "sign-in-refused" || ending === "key-cannot-sign";
+  FAILED_SIGN_INS.has(ending);
 
 type HostVerifier = NonNullable<ConnectConfig["hostVerifier"]>;
 
-/** `verifier` with each refusal it gives, by callback or by return value,
- * reported to `onRefusal` before ssh2 has it. */
-function reportingRefusals(
-  verifier: HostVerifier,
-  onRefusal: () => void,
-): HostVerifier {
+/**
+ * `verifier` with its answers, by callback or by return value, recorded before
+ * ssh2 has them. `refused` waits for every check begun, since a check answers
+ * asynchronously and the connection can end first. The wait has no bound of its
+ * own, so `verifier` must answer every key it is given.
+ */
+function recordingAnswers(verifier: HostVerifier): {
+  hostVerifier: HostVerifier;
+  refused(): Promise<boolean>;
+} {
+  let refused = false;
+  const unanswered = new Set<Promise<void>>();
   const verify = verifier as (
     key: Buffer,
     settle: (permitted: boolean) => void,
   ) => boolean | void;
-  return ((key: Buffer, settle: (permitted: boolean) => void) => {
-    const answer = verify(key, (permitted) => {
-      if (permitted === false) onRefusal();
-      settle(permitted);
-    });
-    if (answer === false) onRefusal();
-    return answer;
-  }) as HostVerifier;
+  return {
+    hostVerifier: ((key: Buffer, settle: (permitted: boolean) => void) => {
+      let markAnswered!: () => void;
+      const answered = new Promise<void>((resolve) => {
+        markAnswered = resolve;
+      });
+      unanswered.add(answered);
+      const record = (permitted: boolean): void => {
+        if (permitted === false) refused = true;
+        unanswered.delete(answered);
+        markAnswered();
+      };
+      const answer = verify(key, (permitted) => {
+        record(permitted);
+        settle(permitted);
+      });
+      if (answer !== undefined) record(answer);
+      return answer;
+    }) as HostVerifier,
+    async refused() {
+      while (unanswered.size > 0) await Promise.all(unanswered);
+      return refused;
+    },
+  };
+}
+
+/** ssh2's handlers of a server's messages, of which one is read. */
+interface MessageHandlers {
+  DISCONNECT?(protocol: unknown, reason: number, description: unknown): void;
 }
 
 /** The ssh2 `Client` members a dial is watched through. */
@@ -56,18 +104,38 @@ interface DialEndingTarget {
     event: "error" | "handshake" | "ready",
     listener: (detail?: unknown) => void,
   ): void;
+  on?(event: "change password", listener: (prompt?: unknown) => void): void;
   removeListener?(
-    event: "error" | "handshake" | "ready",
+    event: "change password" | "error" | "handshake" | "ready",
     listener: (detail?: unknown) => void,
   ): void;
+  /** ssh2's own, made anew for each dial. */
+  _protocol?: { _handlers?: MessageHandlers };
 }
 
-/** One watched dial. */
+/** One watched dial, and the connection it opened. */
 export interface DialEndingWatch {
   /** The verifier to dial with in place of the one given; undefined for none. */
   readonly hostVerifier: HostVerifier | undefined;
-  /** The ending read so far; undefined for one this side cannot vouch for. */
-  ending(): DialEnding | undefined;
+  /** Why the dial, which has failed, ended; undefined for one this side cannot
+   * vouch for. Read from the events up to the call, and, once `closed` has
+   * settled, from the answer of every host-key check: the server can present a
+   * key until its connection is closed. */
+  ending(closed: Promise<void>): Promise<DialEnding | undefined>;
+  /** Whether a check has refused a host key the server presented on this
+   * connection, once every check begun has answered. A later key exchange can
+   * bring one after the dial succeeded, so it reads on past {@link cancel}. */
+  hostKeyRefused(): Promise<boolean>;
+  /** Whether the key exchange completed and the sign-in did not succeed before
+   * the dial ended, whatever ended it: a credential may have been offered on
+   * it. */
+  signInUnfinished(): boolean;
+  /** The dial's `rejection` as it may be reported: an error without the
+   * server's own text in its place, where ssh2 ended the dial during the sign-in
+   * on one that can hold some, and with a notice where the sign-in did not
+   * succeed and the server sent text that is not shown. Ask once {@link ending}
+   * has settled: the server can send some until its connection is closed. */
+  reportable(rejection: unknown): unknown;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
 }
@@ -75,47 +143,88 @@ export interface DialEndingWatch {
 /**
  * Watch the dial about to be made on `client` with `hostVerifier`. Only the
  * first `error` is read, the one ssh2-sftp-client rejects the dial with. A
- * refused host key is read from the verifier's own verdict, not from an event.
+ * refused host key is read from the verifier's own answer, not from an event,
+ * and a connection dropped during the sign-in from `handshake` without `ready`,
+ * since ssh2 raises no `error` where the server just closes it.
  */
 export function watchDialEnding(
   client: DialEndingTarget | undefined,
   hostVerifier?: HostVerifier,
 ): DialEndingWatch {
   let ending: DialEnding | undefined;
-  let hostKeyRefused = false;
+  const checks = hostVerifier && recordingAnswers(hostVerifier);
   let keyExchanged = false;
   let signedIn = false;
+  // Set at the first `error`, or as the ending is asked for. The connection can
+  // stay open after that, and a sign-in that succeeds on it is not the dial's.
+  let failed = false;
+  let withoutServerText: Error | undefined;
+  let textNotShown = false;
+  const signInUnfinished = (): boolean => keyExchanged && !signedIn;
+  const hostKeyRefused = async (): Promise<boolean> =>
+    (await checks?.refused()) ?? false;
+  // Read from ssh2's handler: it raises no event for a disconnect with reason
+  // 11, and words an `error` itself for one without a description.
+  const watchDisconnect = (): void => {
+    const handlers = client?._protocol?._handlers;
+    const handle = handlers?.DISCONNECT;
+    if (handlers === undefined || handle === undefined) return;
+    handlers.DISCONNECT = (protocol, reason, description) => {
+      textNotShown ||= signInUnfinished() && disconnectHidesText(description);
+      handle(protocol, reason, description);
+    };
+  };
+  const onChangePassword = (prompt: unknown): void => {
+    textNotShown ||=
+      signInUnfinished() && typeof prompt === "string" && prompt !== "";
+  };
   const onHandshake = (): void => {
     keyExchanged = true;
+    watchDisconnect();
   };
   const onReady = (): void => {
-    signedIn = true;
+    signedIn = !failed;
   };
   const onError = (detail: unknown): void => {
+    failed = true;
+    if (signInUnfinished())
+      withoutServerText = signInErrorWithoutServerText(detail);
     const { level, code } = (detail ?? {}) as {
       level?: unknown;
       code?: unknown;
     };
     // A keepalive timeout has the same level, but only after 'ready'.
-    if (level === "client-timeout" && !signedIn) ending = "connect-timed-out";
+    if (level === "client-timeout" && !signedIn)
+      ending = keyExchanged ? "sign-in-timed-out" : "connect-timed-out";
     // A key this side could not sign with has the same level as a refused
     // sign-in, and a `code`.
     else if (level === "client-authentication" && keyExchanged)
       ending = code === undefined ? "sign-in-refused" : "key-cannot-sign";
   };
   client?.once?.("handshake", onHandshake);
+  client?.on?.("change password", onChangePassword);
   client?.once?.("ready", onReady);
   client?.once?.("error", onError);
 
   return {
-    hostVerifier:
-      hostVerifier &&
-      reportingRefusals(hostVerifier, () => {
-        hostKeyRefused = true;
-      }),
-    ending: () => (hostKeyRefused ? "host-key-refused" : ending),
+    hostVerifier: checks?.hostVerifier,
+    async ending(closed) {
+      failed = true;
+      const byEvents =
+        ending ?? (signInUnfinished() ? "sign-in-dropped" : undefined);
+      await closed;
+      return (await hostKeyRefused()) ? "host-key-refused" : byEvents;
+    },
+    hostKeyRefused,
+    signInUnfinished,
+    reportable(rejection) {
+      const failure = withoutServerText ?? rejection;
+      if (textNotShown && signInUnfinished()) addTextNotShownNotice(failure);
+      return failure;
+    },
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
+      client?.removeListener?.("change password", onChangePassword);
       client?.removeListener?.("ready", onReady);
       client?.removeListener?.("error", onError);
     },

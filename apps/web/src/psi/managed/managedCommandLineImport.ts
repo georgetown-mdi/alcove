@@ -10,7 +10,7 @@
  * The file is untrusted structured input and is read exactly as the artifact's
  * embedded document is: the shared sensitive-YAML chokepoint (bounded parse,
  * errors naming the path and a syntax error's position), then the shared
- * `@alcove/core` exchange-file schema. What reaches storage is the schema's own
+ * `@alcove/exchange-file` schema. What reaches storage is the schema's own
  * parse result with two fields taken out of it, so no key the schema does not
  * name can ride into the record.
  *
@@ -75,9 +75,10 @@ import { ZodError } from "zod";
 
 import {
   KeyFileSchema,
+  MAX_KEY_FILE_BYTES,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import {
   MAX_RELAY_LOCATOR_URLS,
   isTurnProviderEntry,
@@ -93,19 +94,19 @@ import {
   refusedDocumentFields,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
-} from "@alcove/core/config/exchangeDocumentRefusal";
+} from "@alcove/exchange-file/exchangeDocumentRefusal";
 import {
   exchangeFileRefusedAsNewer,
   parseExchangeSpec,
   possiblyNewerSettingIssues,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 
 import {
   MAX_RELAY_URLS,
@@ -143,22 +144,17 @@ import type {
   ManagedSigningIdentityField,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { z } from "zod";
-
-/** Upper bound, in bytes, on a configuration file this import will read, applied
- * before the bounded parse. The same cap the backup artifact takes: both are
- * small operator-held documents, and one control reads either. */
-export const MAX_CONFIGURATION_IMPORT_BYTES = 1_000_000;
 
 /** Upper bound, in bytes, on a key file this app will read, applied before the
  * sensitive parse's own structural bound. The file holds two secrets, a few
  * instants, and at most {@link ROTATION_HISTORY_MAX_ENTRIES} history entries,
  * so anything larger is not the file the operator meant to choose. */
-export const MAX_KEY_FILE_IMPORT_BYTES = 10_000;
+export const MAX_KEY_FILE_IMPORT_BYTES = MAX_KEY_FILE_BYTES;
 
 /** The key-file fields an import reads. A previous secret is not one, so the
  * import names it among the fields it drops. */
@@ -598,7 +594,7 @@ interface ImportedOwnRelay {
 /**
  * The record's own relay: the document's TURN, STUN, and WebSocket relay
  * urls, and a provider's TURN key, named by its id alone, its API token
- * dropped. A provider entry the command line would not mint from, as core's
+ * dropped. A provider entry the command line would not mint from, as @alcove/relay's
  * `providerTurnEntryToMint` judges it for the same configuration without the
  * entries {@link relaySettingsUsedHere} takes out, is not kept.
  */

@@ -51,13 +51,19 @@ export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
  */
 export function separateStorageNote(offer: InstallOffer): string | undefined {
   if (offer !== "instructions") return undefined;
-  return "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange then signs in with a new key, which the SFTP server's administrator must add.";
+  return "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange there asks for your private key file or password again.";
 }
 
 /** One line of the keep-running checklist. `done` is present only for an item
  * this page can see; the others are the operator's to keep. */
 export interface KeepRunningItem {
-  id: "install" | "startAtSignIn" | "stayAwake" | "browserProfile" | "folder";
+  id:
+    | "install"
+    | "startAtSignIn"
+    | "stayAwake"
+    | "browserProfile"
+    | "sftpSignIn"
+    | "folder";
   instruction: string;
   done?: boolean;
 }
@@ -65,12 +71,15 @@ export interface KeepRunningItem {
 /**
  * The keep-running checklist for this browser. `folderGrantSupported` is
  * whether this browser can hold a folder at all; `hasWorkingFolder` is whether
- * it holds one for this exchange.
+ * it holds one for this exchange. `sftpSignInSaved` is whether it holds what
+ * the exchange signs in to its SFTP server with, absent for one that does not
+ * run over SFTP.
  */
 export function keepRunningChecklist(options: {
   installedRuntime: boolean;
   folderGrantSupported: boolean;
   hasWorkingFolder: boolean;
+  sftpSignInSaved?: boolean;
 }): Array<KeepRunningItem> {
   return [
     {
@@ -91,6 +100,15 @@ export function keepRunningChecklist(options: {
       instruction:
         "Use this same browser profile in an ordinary window, not an Incognito or Guest window.",
     },
+    ...(options.sftpSignInSaved === undefined
+      ? []
+      : [
+          {
+            id: "sftpSignIn" as const,
+            instruction: "Save your SFTP key or password under SFTP sign-in.",
+            done: options.sftpSignInSaved,
+          },
+        ]),
     options.folderGrantSupported
       ? {
           id: "folder",

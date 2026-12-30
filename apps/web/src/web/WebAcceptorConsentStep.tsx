@@ -1,13 +1,14 @@
 import { useRef } from "react";
 
-import { Anchor, Button, Text } from "@mantine/core";
-import { Dropzone } from "@mantine/dropzone";
+import { Anchor, Button } from "@mantine/core";
 
 import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 
+import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { byteSizeLabel } from "@psi/formatting";
+import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
 import { AcceptorConsentStep } from "@exchange/AcceptorConsentStep";
@@ -59,32 +60,21 @@ export function WebAcceptorConsentStep({
       fileMissingText="A file is needed before the exchange can be set up. Drag one into the box above, or select it to browse."
       intake={
         <>
-          <Dropzone
-            className={styles.dropzone}
+          <FileDropzone
+            label="Your data file"
+            chosenName={file?.name}
+            prompt="Drag your CSV here, or select to browse"
+            maxMb={maxMb}
             disabled={!delimiter.ok}
             openRef={openFilePicker}
-            onDrop={(files) => {
-              const chosen = files.at(0);
-              if (chosen !== undefined) onFile(chosen);
-            }}
+            onFile={onFile}
+            refusal={rejectionMessage}
             onReject={onReject}
             accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
             maxSize={MAX_CSV_FILE_BYTES}
-            multiple={false}
             loading={parsing}
-            aria-label="Your data file"
             mt="md"
-          >
-            <p>
-              <strong>Drag your CSV here, or select to browse</strong>
-            </p>
-            <p className={styles.dropzoneMax}>(Max file size: {maxMb} MB)</p>
-          </Dropzone>
-          {rejectionMessage !== undefined && (
-            <Text role="alert" c="error" size="sm" mt="xs">
-              {rejectionMessage}
-            </Text>
-          )}
+          />
           {sampleOffered && file === undefined && (
             <p className={`${styles.small} ${styles.sub}`}>
               You created this invitation from sample data in this browser.{" "}
@@ -92,6 +82,7 @@ export function WebAcceptorConsentStep({
                 inherit
                 component="button"
                 type="button"
+                ref={focusHeadingWhenGone}
                 onClick={onChooseSample}
               >
                 Use the sample partner file

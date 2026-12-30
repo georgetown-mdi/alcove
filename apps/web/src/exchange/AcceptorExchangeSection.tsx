@@ -1,4 +1,4 @@
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 
 import styles from "@styles/app.module.css";
 
@@ -61,8 +61,10 @@ export interface AcceptorExchangeSectionProps {
  * no settings change resolves takes the fresh-invitation link instead, named
  * for the start page where the console no longer holds the invitation. A
  * failure fixed in this party's SFTP connection or TURN key offers no fresh
- * invitation, and one whose step is outside this app offers no action, or the
- * start page alone. Each app passes in what only it shows.
+ * invitation, one fixed by opening the run's files offers one only where the
+ * invitation expired before a retry, and one whose step is outside this app
+ * offers no action, or the start page alone. Each app passes in what only it
+ * shows.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -75,10 +77,12 @@ export function AcceptorExchangeSection({
   onFixColumns,
   onAbandon,
   freshInvitationNote,
+  recoveryHeldReason,
   heldRun,
   runNotice,
   stoppedHeading = "Exchange stopped",
   keepOpen,
+  runOutlivesPage = false,
   failureLead,
   beforeRetry,
   afterRetry,
@@ -91,11 +95,17 @@ export function AcceptorExchangeSection({
   RunSectionParts & {
     /** Shown above the link to a fresh invitation. */
     freshInvitationNote?: ReactNode;
+    /** Why no way on from a failure can be chosen yet. */
+    recoveryHeldReason?: string | undefined;
   }) {
   const phase = outputs !== undefined ? "done" : "running";
   const recovering =
     heldRun !== undefined && (heldRun.reattaching || heldRun.reattachedRun);
-  const recovery = { recordConfirm, folder: discardFolder };
+  const recovery = {
+    heldReason: recoveryHeldReason,
+    recordConfirm,
+    folder: discardFolder,
+  };
 
   // A failure the hook will not retry routes to the fresh-invitation link.
   const invitationRuns = acceptorRetryAllowed(
@@ -103,18 +113,21 @@ export function AcceptorExchangeSection({
     new Date(),
   );
   const retryable = failure?.retry === "offered" && invitationRuns;
-  // A shared name is changed on the columns step too, so it returns there
-  // beside the retry while the invitation can still run.
+  // A shared name and the SFTP connection are changed on the columns step too,
+  // so each returns there beside the retry while the invitation can still run.
   const columnsCanResolve =
     (failure?.category === "config" &&
+      failure.opensFilesAgain !== true &&
       failure.settingsCannotResolve !== true &&
       failure.changeTurnKeyStep === undefined) ||
-    (failure?.sharedName === true && retryable);
+    ((failure?.sharedName === true || failure?.connectionMayResolve === true) &&
+      retryable);
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
     failure.connectionLost !== true &&
     failure.changeSftpConnection !== true &&
+    (failure.opensFilesAgain !== true || failure.retry === "offered") &&
     (failure.changeTurnKeyStep === undefined || !invitationRuns) &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
@@ -143,6 +156,8 @@ export function AcceptorExchangeSection({
   if (heldRun?.reattachedRun === true && failure !== undefined)
     return heldRun.failed(retryable ? onTryAgain : undefined);
 
+  const matchingLine = run.matching && describeResolvedMatching(run.matching);
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -150,13 +165,13 @@ export function AcceptorExchangeSection({
       </h1>
       {/* Run status rather than a notice: the pair the terms exchange fixed
           is shown beneath the heading from the moment it is known until the
-          run completes. */}
-      {phase !== "done" && run.matching !== undefined && (
-        <p className={styles.sub}>{describeResolvedMatching(run.matching)}</p>
+          run completes, where a party turned deduplication on. */}
+      {phase !== "done" && matchingLine !== undefined && (
+        <p className={styles.sub}>{matchingLine}</p>
       )}
       {runNotice}
       {failure !== undefined && (
-        <FailureAlert failure={failure}>
+        <FailureAlert failure={failure} underStoppedHeading>
           {failureLead}
           {retryable && (
             <>
@@ -169,8 +184,9 @@ export function AcceptorExchangeSection({
               {afterRetry}
             </>
           )}
-          {/* A prepare-time fault in this party's own settings, or a name it
-              likely shares with its partner: the acceptor changes it on the
+          {/* A prepare-time fault in this party's own settings, a name it
+              likely shares with its partner, or an SFTP connection that may
+              be wrong: the acceptor changes it on the
               confirm-columns step with every input intact. */}
           {columnsCanResolve && (
             <FailureRecoveryButton
@@ -209,7 +225,9 @@ export function AcceptorExchangeSection({
           torn down), so it outlives no failure. */}
       {phase === "running" && failure === undefined && !recovering && (
         <div className={styles.callout}>
-          <p className={styles.calloutLead}>Keep this tab open.</p>
+          {!runOutlivesPage && (
+            <p className={styles.calloutLead}>Keep this tab open.</p>
+          )}
           {keepOpen.map((paragraph, index) => (
             <p key={index} className={styles.small}>
               {paragraph}

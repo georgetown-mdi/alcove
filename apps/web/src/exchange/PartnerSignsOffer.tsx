@@ -1,7 +1,7 @@
 import { Checkbox, Stack, Text } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import styles from "@styles/app.module.css";
 
 import {
@@ -122,10 +122,7 @@ export function LoadEarlierSigningKey({
 
   return (
     <>
-      <LoadSigningKeyButton
-        disabled={busy}
-        onFile={(file) => void load(file)}
-      />
+      <LoadSigningKeyButton busy={busy} onFile={(file) => void load(file)} />
       {chosen !== undefined && (
         <Text size="sm" role="status" className={styles.wrapLongText}>
           {`You sign as "${chosen.name}".`}

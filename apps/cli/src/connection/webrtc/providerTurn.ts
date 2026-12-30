@@ -5,13 +5,13 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { mintRunRelayCredential } from "@alcove/core/relayCredential";
+import { mintRunRelayCredential } from "@alcove/relay/relayCredential";
 import {
   mintProviderTurnCredential,
   providerTurnEntryToMint,
   TURN_PROVIDER_MINT_HOSTS,
   turnProviderMintFailureCause,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 
 import {
   DEFAULT_CHANNEL_OPEN_TIMEOUT_MS,
@@ -31,7 +31,7 @@ import type {
   MintedTurnServer,
   TurnProviderMintOutcome,
   TurnProviderTransport,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 
 /**
  * The servers a run minted for the provider `turn` entry it uses

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { termsStandingOf } from "../../src/termsStanding";

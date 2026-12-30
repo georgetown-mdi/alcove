@@ -1,4 +1,4 @@
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
@@ -28,7 +28,7 @@ function scriptedConnection(
 }
 
 /**
- * This party's end of an in-memory pipe wrapped in core's
+ * This party's end of an in-memory pipe wrapped in @alcove/session's
  * {@link EncryptedMessageConnection} as the initiator -- the connection the
  * web handshake hands its caller -- and the partner's raw end beneath the
  * wrap, where the wire frames are seen and injected. `seal` returns the

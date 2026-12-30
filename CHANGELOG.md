@@ -8,13 +8,25 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ## [Unreleased]
 
+### Added
+
+- A one-off SFTP exchange in the web app can sign in with your own SSH private key file, with or without a passphrase, in place of a password. See `docs/WEB_APP.md`.
+- A saved SFTP exchange in the web app signs in with your own SSH private key file or password, in place of a key Alcove makes. Saving it in the browser is your choice, and scheduled runs need it. An exchange that has a key Alcove made keeps running with it until you replace it. See `docs/MANAGED_EXCHANGE.md`.
+
+### Changed
+
+- The engine for transform regular expressions, re2js, is updated to 2.12.0, which refuses a pattern with groups nested more than 250 deep. It also corrects how it measures very large patterns, so a few with large counted repeats change between accepted and refused. See `docs/spec/TRANSFORM_REGEX_DIALECT.md`.
+- A quick exchange sends fewer columns: id columns written as one word, such as `CaseID` or `StudentID`, are held back. Any run that infers your columns from the file can label your rows with one. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
+- Recurring exchanges in the web app: each run writes its exchange record, the record's verification keys and the agreed terms into the exchange's folder, where it has one. Protect that folder as you protect the results. A backup now holds the accounting of disclosures. See `docs/MANAGED_EXCHANGE.md`.
+- A column named `#ssn` is matched on, as `SSN #` is, and a quick exchange no longer sends `#ssn`, `#address`, `#street_address`, or a ZIP code column such as `#zip`. If a file has a `#ssn` column, both parties update: an earlier version does not match on it and reads it as a column to send in a quick exchange. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
+
 ## [0.9.0-beta.3] - 2026-12-28
 
 ### Added
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
 - A linkage field of type `common_id` (Common ID) matches on an ID number both partners hold. A column named `Common ID`, `CIN`, or `Medicaid ID` gets the type, and is picked as your record identifier only when it is the file's only ID column and no key matches on it. See `docs/EXCHANGE_REFERENCE.md`.
-- Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/DEPLOYMENT.md`.
+- Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/RUNNING_THE_CONTAINER.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 - The web app creates and accepts an SFTP invitation that uses separate folders, or whose inviter keeps the exchange files, and saves the exchange as recurring. It imports an `alcove.yaml` with either setting to run here. See `docs/WEB_APP.md`.
 - Preview: a Windows installer for Alcove without a container, with the `alcove` command and the console. The release's notes say whether it has the installer. It is not signed, so Windows warns you when you install it. The container image stays the recommended default. See `docs/NATIVE_INSTALL.md`.
@@ -36,7 +48,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - BREAKING: `alcove invite` no longer has a provisioning endpoint make a new server: `mode: create` of `connection.server.provision` is removed. A configuration that has it keeps working where it has the server's address. For a new server, make it with your own script and put its address in the file before you run `alcove invite`. See `docs/EXCHANGE_REFERENCE.md`.
 - BREAKING: `alcove signing fingerprint --export-certificate` is removed and refused as an unknown option, so update saved commands. The console and the web app no longer save the certificate file, and the web app's Verify page no longer takes it: it checks a signed receipt with each party's fingerprint. See `docs/CLI.md` and `docs/WEB_APP.md`.
 - BREAKING: `alcove identity fingerprint --upgrade`, and **Upgrade** in the console and the web app, are removed, and a partner's saved fingerprint no longer moves to their new signing key by itself. To add an ML-DSA-87 key, make a new signing key and, in the web app, choose it on each exchange. The next run with each partner stops until they check the new fingerprint with you and trust it. Both of you keep a note of the old fingerprint: receipts the old key signed verify only with it. See `docs/CLI.md` and `docs/WEB_APP.md`.
-- BREAKING: the hosted web app's coordination server and relays are at `signal.`, `turn.`, `relay.` and `registrar.alcoveproject.org`. A network that allows their `data-bridge.org` names must add these. Change those names in each `alcove.yaml` and saved exchange, and replace invitations that hold them, within 90 days of this release. See `docs/DEPLOYMENT.md`.
+- BREAKING: the hosted web app's coordination server and relays are at `signal.`, `turn.`, `relay.` and `registrar.alcoveproject.org`. A network that allows their `data-bridge.org` names must add these. Change those names in each `alcove.yaml` and saved exchange, and replace invitations that hold them, within 90 days of this release. See `docs/NETWORK_REQUIREMENTS.md`.
 - Birth dates written as `MMDDYYYY` numbers are read, also where a spreadsheet dropped the leading zero. Before, a column of them gave no usable value. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 - More column names are recognized, such as `Surname`, `Given Name`, `Birth Date`, and `Patient Last Name`. A quick exchange matches on those columns and no longer sends them to the partner. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 - The command line and the console use the proxy `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` name without `NODE_USE_ENV_PROXY=1`; `NODE_USE_ENV_PROXY=0` turns it off. See `docs/CLI.md`.
@@ -65,7 +77,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - The web app signs exchange receipts, recurring runs included, with a signing identity it makes or loads from a command line identity file. See `docs/WEB_APP.md`.
 - In exchanges that sign receipts, a partner's signing identity is pinned, and a changed one stops the run before any of your data is sent until you check it with your partner and trust it. See `docs/CLI.md`.
 - The console accepts SFTP and shared-folder invitations as well as WebRTC ones, and its launchers run the exchange it set up from cron or Task Scheduler. See `docs/CONSOLE.md`.
-- The CLI runs on Kubernetes, with a signed Helm chart published with each release, and can keep the shared secret in Vault or OpenBao in place of a key file. See `docs/DEPLOYMENT.md`.
+- The CLI runs on Kubernetes, with a signed Helm chart published with each release, and can keep the shared secret in Vault or OpenBao in place of a key file. See `docs/RUNNING_THE_CONTAINER.md`.
 
 ### Changed
 
@@ -95,13 +107,13 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - The `single-pass` linkage strategy runs every agreed key in one PSI exchange for a high-latency channel, a consented disclosure tradeoff against the default per-key `cascade`. See `docs/EXCHANGE_REFERENCE.md`.
 - Count-only (`psi-c`) exchanges, intended only for research, show both parties only the number of records in common. See `docs/EXCHANGE_REFERENCE.md`.
 - Linkage values are standardized before matching: each semantic type has a default pipeline, used when an exchange authors no `standardization` block, and every transform regular expression is evaluated under one RE2 dialect on both parties. Release 0.1.0 had neither, so no default pipeline or pattern meaning changed from it. See `docs/spec/DEFAULT_STANDARDIZATION.md` and `docs/spec/PROTOCOL.md`.
-- The container image is published in a default and a FIPS variant (`X.Y.Z-fips`, with the CMVP-validated OpenSSL FIPS provider for Amazon Linux 2023), at `docker.io/gumdi/alcove` and `ghcr.io/georgetown-mdi/alcove`, signed with Cosign and with build provenance attested. Each release also attaches a signed manifest of the hosted web app's files. See `docs/RELEASES.md` and `docs/COMPLIANCE.md`.
+- The container image is published in a default and a FIPS variant (`X.Y.Z-fips`, with the CMVP-validated OpenSSL FIPS provider for Amazon Linux 2023), at `docker.io/gumdi/alcove` and `ghcr.io/georgetown-mdi/alcove`, signed with Cosign and with build provenance attested. Each release also attaches a signed manifest of the hosted web app's files. See `docs/RELEASES.md` and `docs/COMPLIANCE_CRYPTOGRAPHY.md`.
 - Two builds use the highest protocol version both support, and refuse with the cause named before any data moves when they share none; from 1.0.0, a version is retired only at a major release. See `docs/RELEASES.md`.
 
 ### Changed
 
 - BREAKING: the product is renamed Alcove, from psilink: the command is `alcove`, not `psi-link`, and the container image moves from `docker.io/vdorie/psi-link`, which takes no new release, to `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`. See `docs/notes/rename-to-alcove.md`.
-- BREAKING: the container image runs unprivileged as uid 1000 instead of root. A bind-mounted working directory must be writable by uid 1000: run the container as your own account with `--user`, or `chown -R 1000:1000` the directory. See `docs/DEPLOYMENT.md`.
+- BREAKING: the container image runs unprivileged as uid 1000 instead of root. A bind-mounted working directory must be writable by uid 1000: run the container as your own account with `--user`, or `chown -R 1000:1000` the directory. See `docs/RUNNING_THE_CONTAINER.md`.
 - BREAKING: the exchange record format starts at version 1 in this release, so the web app does not read a record an earlier hosted build wrote. A recurring exchange whose accounting of disclosures an earlier build stored says so on its page: download the stored records, then start a fresh accounting so its runs file their records again. See `docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md`.
 - BREAKING: the web app opens on the browser's recurring exchanges once one exists and on the quick path otherwise, and the legacy web interface is removed. See `docs/WEB_APP.md`.
 

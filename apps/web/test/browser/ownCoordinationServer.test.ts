@@ -4,7 +4,7 @@ import { afterEach, expect, inject, test } from "vitest";
 
 import Peer from "peerjs";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import {
@@ -19,7 +19,7 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * A browser inviter naming another coordination server in its invitation's

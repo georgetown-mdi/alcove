@@ -26,10 +26,11 @@ import type {
   JobApiClient,
   JobRunStatus,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { ExchangeDriverEvents } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -115,19 +116,21 @@ export function runStateEvents(
   return {
     signal,
     onStages: (stages) => setRun((current) => runWithStages(current, stages)),
-    onStage: (stageId) =>
-      setRun((current) => runWithStage(current, stageId, new Date())),
+    onStage: (stageId, at = new Date()) =>
+      setRun((current) => runWithStage(current, stageId, at)),
     onResult: (generated, completion) => {
       setOutputs(generated);
       setRotatedSecret?.(completion?.rotatedSecret);
-      setRun((current) => runWithCompletion(current, new Date()));
+      setRun((current) =>
+        runWithCompletion(current, completion?.finishedAt ?? new Date()),
+      );
     },
     onWarning: (message) =>
       setWarnings((current) => appendSanitizedRunWarning(current, message)),
     onWarningWithdrawn: (message) =>
       setWarnings((current) => withdrawRunWarning(current, message)),
     ...(setNotices !== undefined && {
-      onNotice: (message: string) =>
+      onNotice: (message: string | MessageWithOperatorText) =>
         setNotices((current) => appendSanitizedRunWarning(current, message)),
     }),
     onResolvedMatching: (matching) =>

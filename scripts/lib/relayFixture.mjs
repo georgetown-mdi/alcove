@@ -313,8 +313,8 @@ export const listed = (key) => `${key}[${REALM}]`;
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 /**
- * The managed-exchange record's max-age ceiling, read from core rather than
- * restated, so the module's bound cannot drift from the record's.
+ * The managed-exchange record's max-age ceiling, read from the library rather
+ * than restated, so the module's bound cannot drift from the record's.
  */
 export const MAX_TOKEN_MAX_AGE_DAYS = Number(
   /export const MAX_TOKEN_MAX_AGE_DAYS = (\d+);/.exec(
@@ -609,8 +609,8 @@ export const startOpenRegistrar = (
   );
 
 /**
- * The routine rotation and revocation, each signed by core's helper and sent
- * with no relay-owner token.
+ * The routine rotation and revocation, each signed by the library's helper and
+ * sent with no relay-owner token.
  */
 export const proven = async (
   port,

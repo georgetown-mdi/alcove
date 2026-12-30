@@ -4,7 +4,7 @@ import { afterEach, describe, expect, inject, test, vi } from "vitest";
 
 import Peer from "peerjs";
 
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
@@ -15,7 +15,7 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type { PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * A run whose id the coordination server holds for another connection, in real

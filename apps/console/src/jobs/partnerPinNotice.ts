@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 /**
@@ -25,10 +25,10 @@ export const PARTNER_CERTIFICATE_PINNED_SOURCE = "partnerCertificatePinned";
  * emits the warning this answers, so the value is on file by the time it is
  * read.
  *
- * Re-validated against core's canonical shape: what comes back is a digest the
- * CLI derived, but it arrives through a file, and only a canonical value is
- * shown. Any read or parse failure answers `undefined` -- the notice then
- * states the pin without the value rather than failing the run, which has
+ * Re-validated against `@alcove/signing`'s canonical shape: what comes back is
+ * a digest the CLI derived, but it arrives through a file, and only a canonical
+ * value is shown. Any read or parse failure answers `undefined` -- the notice
+ * then states the pin without the value rather than failing the run, which has
  * already disclosed nothing and may still finish.
  */
 export function recordedPartnerFingerprint(

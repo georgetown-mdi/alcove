@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { EXCHANGE_RECORD_VERSION } from "@alcove/core/records/exchangeRecord";
+import { EXCHANGE_RECORD_VERSION } from "@alcove/records/exchangeRecord";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 
 import {
@@ -9,7 +9,9 @@ import {
   appendDisclosureRecord,
   appendToStoredDisclosureAccounting,
   classifyRefusedDisclosureAccounting,
+  mergeIntoStoredDisclosureAccounting,
   parseDisclosureAccounting,
+  parseImportedDisclosureAccounting,
   parseStoredDisclosureAccounting,
   storedEntriesAheadOfThisBuild,
   storedEnvelopeAheadOfThisBuild,
@@ -35,8 +37,8 @@ import type { DisclosureAccounting } from "../../../src/psi/disclosureAccounting
  * one run's self-attested exchange record, verbatim, and the append that files it.
  *
  * A test asserting a summary of the record, rather than deep equality with what
- * core produced, would leave a derived-and-drifting store passing -- so this
- * suite checks the verbatim property directly.
+ * `@alcove/records` produced, would leave a derived-and-drifting store passing
+ * -- so this suite checks the verbatim property directly.
  */
 
 describe("the disclosure accounting's entries", () => {
@@ -47,8 +49,8 @@ describe("the disclosure accounting's entries", () => {
 
     expect(accounting.version).toBe(DISCLOSURE_ACCOUNTING_VERSION);
     expect(accounting.entries).toHaveLength(1);
-    // Deep equality against core's own artifact: no field is dropped, renamed, or
-    // summarized on its way into the accounting.
+    // Deep equality against `@alcove/records`'s own artifact: no field is
+    // dropped, renamed, or summarized on its way into the accounting.
     expect(accounting.entries[0]).toEqual(record);
   });
 
@@ -82,8 +84,8 @@ describe("the disclosure accounting's entries", () => {
 
   test("two runs with identical terms are two entries, told apart by their own binding nonces", async () => {
     // Same terms, same instant: what separates the two records is the per-exchange
-    // binding nonce core generates locally for each, which is exactly what the
-    // append matches on.
+    // binding nonce `@alcove/records` generates locally for each, which is
+    // exactly what the append matches on.
     const first = await disclosureRecord();
     const second = await disclosureRecord();
     expect(second.bindingNonce).not.toBe(first.bindingNonce);
@@ -159,10 +161,10 @@ describe("reading a stored accounting", () => {
 /**
  * Assumption under test: a moved exchange-record version literal invalidates the
  * stored entries but leaves the envelope intact, so entries come back verbatim
- * through the envelope-only read. The bump is derived from core's constant, so
- * it stays non-current as that constant moves. Limit: a real bump also moves
- * the record's field set, so a real entry could fail for more than the version
- * alone.
+ * through the envelope-only read. The bump is derived from `@alcove/records`'s
+ * constant, so it stays non-current as that constant moves. Limit: a real bump
+ * also moves the record's field set, so a real entry could fail for more than
+ * the version alone.
  */
 describe("a moved exchange-record version leaves the stored entries recoverable", () => {
   /** A stored accounting whose entries hold a record version this build does not
@@ -225,11 +227,12 @@ describe("a moved exchange-record version leaves the stored entries recoverable"
  * Which direction a refused entry's version differs in separates a stranded
  * accounting (this build is ahead -- the app-upgrade case the destructive
  * recovery exists for) from a stale page (this build is behind). Both directions
- * are driven from core's own constant, not a hard-coded literal beside it.
+ * are driven from `@alcove/records`'s own constant, not a hard-coded literal
+ * beside it.
  *
- * {@link neighbouringRecordVersion} throws rather than falling back when core's
- * literal holds no ordinal to count from, so a broken ordering cannot pass
- * silently.
+ * {@link neighbouringRecordVersion} throws rather than falling back when
+ * `@alcove/records`'s literal holds no ordinal to count from, so a broken
+ * ordering cannot pass silently.
  */
 describe("telling a stranded accounting from a stale page", () => {
   /** A stored accounting holding exactly these entries. */
@@ -652,5 +655,102 @@ describe("an accounting a later build files", () => {
       stored: { version: DISCLOSURE_ACCOUNTING_VERSION, entries },
       migrationFailure: expect.any(FormatMigrationError),
     });
+  });
+});
+
+describe("a backup's accounting", () => {
+  const JULY = "2026-07-01T09:00:00.000Z";
+  const AUGUST = "2026-08-01T09:00:00.000Z";
+  const SEPTEMBER = "2026-09-01T09:00:00.000Z";
+  const OCTOBER = "2026-10-01T09:00:00.000Z";
+
+  const accountingOf = (...entries: ReadonlyArray<unknown>) => ({
+    version:
+      DISCLOSURE_ACCOUNTING_VERSION as typeof DISCLOSURE_ACCOUNTING_VERSION,
+    entries,
+  });
+  const runsAt = (...instants: ReadonlyArray<string>) =>
+    Promise.all(instants.map((createdAt) => disclosureRecord({ createdAt })));
+
+  test("merges into a stored one with every run of both, one entry per run, in run order", async () => {
+    const [july, august, september, october] = await runsAt(
+      JULY,
+      AUGUST,
+      SEPTEMBER,
+      OCTOBER,
+    );
+
+    const merged = mergeIntoStoredDisclosureAccounting(
+      accountingOf(july, september),
+      accountingOf(july, august, october),
+    );
+
+    expect(merged).toEqual(accountingOf(july, august, september, october));
+    expect(parseDisclosureAccounting(merged).entries).toHaveLength(4);
+  });
+
+  test("a run both hold keeps the stored entry, and one the file repeats is added once", async () => {
+    const [july, august] = await runsAt(JULY, AUGUST);
+    const altered = { ...july, recordsExposed: july.recordsExposed + 1 };
+
+    expect(
+      mergeIntoStoredDisclosureAccounting(
+        accountingOf(july),
+        accountingOf(altered, august, august),
+      ),
+    ).toEqual(accountingOf(july, august));
+  });
+
+  test("each side keeps its own order where a clock moved back between its runs", async () => {
+    const [july, august, september] = await runsAt(JULY, AUGUST, SEPTEMBER);
+
+    const merged = mergeIntoStoredDisclosureAccounting(
+      accountingOf(september, july),
+      accountingOf(august),
+    );
+
+    expect(merged).toEqual(accountingOf(august, september, july));
+  });
+
+  test("with none stored it is the file's own entries", async () => {
+    const [july, august] = await runsAt(JULY, AUGUST);
+
+    expect(
+      mergeIntoStoredDisclosureAccounting(
+        undefined,
+        accountingOf(july, august),
+      ),
+    ).toEqual(accountingOf(july, august));
+  });
+
+  test("a stored one this build cannot read refuses the merge", async () => {
+    const [july] = await runsAt(JULY);
+
+    for (const stored of [
+      accountingOf({ not: "a record" }),
+      { version: "alcove-disclosure-accounting/v99", entries: [] },
+      "damaged",
+    ])
+      expect(() =>
+        mergeIntoStoredDisclosureAccounting(stored, accountingOf(july)),
+      ).toThrow();
+  });
+
+  test("is validated entry by entry, and stores nothing the record format does not name", async () => {
+    const [july] = await runsAt(JULY);
+
+    expect(
+      parseImportedDisclosureAccounting(
+        accountingOf({ ...july, planted: "text" }),
+      ),
+    ).toEqual(accountingOf(july));
+    for (const raw of [
+      accountingOf(july, { ...july, createdAt: "yesterday" }),
+      { ...accountingOf(july), planted: true },
+      { entries: [july] },
+      [july],
+      "damaged",
+    ])
+      expect(() => parseImportedDisclosureAccounting(raw)).toThrow();
   });
 });

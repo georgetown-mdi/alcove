@@ -14,12 +14,15 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "What arrived when the exchange finished: the records you both hold " +
       "and any columns your partner sent.",
     "Matched on":
-      "The fields used to decide whether your record and your partner's " +
-      "record are the same, tried in order. Only cryptographic fingerprints " +
-      "of these fields are compared; the values themselves are not revealed.",
+      "The names of the matching keys used to decide whether your record and " +
+      "your partner's record are the same, tried in order. Only " +
+      "cryptographic fingerprints of each key's fields are compared; the " +
+      "values themselves are not revealed.",
     Expires:
       "When the invitation stops working. If it expires before the exchange " +
-      "runs, a new invitation is needed.",
+      "runs, a new invitation is needed. If your partner made it with a " +
+      "command that waits for you, it stops working when that command does, " +
+      "which can be sooner.",
     "Results go to":
       "Who receives the result when the exchange finishes: the matched " +
       "records, or only the count.",
@@ -33,6 +36,17 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "files on an SFTP server or shared folder, and whether this browser " +
       "or the command-line tool runs it.",
   };
+
+/** The "Matched on" explanation where the keys are the partner's: a name the
+ * partner wrote does not say which fields its key uses. */
+export const PARTNER_NAMED_KEYS_INFO =
+  "The matching keys used to decide whether your record and your partner's " +
+  "record are the same, tried in order. Your partner named them. A key that " +
+  "is not one of Alcove's built-in keys is followed by the fields it matches " +
+  "on. Matching strategies, in the invitation's terms, lists the fields of " +
+  "every key. " +
+  "Only cryptographic fingerprints of those fields are compared; the values " +
+  "themselves are not revealed.";
 
 /** The "How it runs" explanation on the console, where the server runs every
  * exchange and the browser does no exchange work. */

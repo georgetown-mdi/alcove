@@ -2,12 +2,12 @@ import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
 import {
   decodeInvitation,
   isInvitationExpired,
-} from "@alcove/core/config/invitation";
-import { adoptedTermsRefusals } from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange-file/invitation";
+import { adoptedTermsRefusals } from "@alcove/exchange/linkageTermsNegotiation";
 import { countOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
-import { resolveLinkageCardinality } from "@alcove/core/exchange";
+import { refuseUnusableInvitation } from "@alcove/exchange-file/unusableInvitation";
+import { resolveLinkageCardinality } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type {
@@ -22,8 +22,8 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+} from "@alcove/exchange-file/invitation";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -171,7 +171,7 @@ function invitationEveryRunRefusals(linkageTerms: LinkageTerms): Array<string> {
 }
 
 /** Why no exchange under an invitation could succeed, given the CLI's or
- * core's `reasons`. */
+ * the library's `reasons`. */
 export function everyExchangeRefusedText(
   reasons: ReadonlyArray<string>,
 ): string {
@@ -269,8 +269,8 @@ const CHECK_IDENTITY = "you";
 /**
  * Whether the accepting party may declare a `deduplicate` of its own against
  * this invitation: only a party that receives the result may, and the
- * count-only shape refuses it outright. Both are core's own rules, so the
- * control is offered exactly where the accept would take the value.
+ * count-only shape refuses it outright. Both are the library's own rules, so
+ * the control is offered exactly where the accept would take the value.
  */
 export function acceptorMaySetDeduplicate(linkageTerms: LinkageTerms): boolean {
   return (

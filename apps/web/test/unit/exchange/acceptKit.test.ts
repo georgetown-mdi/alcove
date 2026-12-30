@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, test } from "vitest";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   INVITATION_FILE_ARGUMENT,
@@ -336,7 +336,7 @@ describe("accept kit, sftp credential", () => {
   test("the account placeholder is the one the CLI refuses unreplaced", () => {
     // The CLI refuses any connection value starting with REPLACE_WITH_
     // (`configPlaceholderFields` in apps/cli/src/config.ts, whose unit test
-    // pins core's SSH username placeholder as caught).
+    // pins the library's SSH username placeholder as caught).
     expect(PLACEHOLDER_SSH_USERNAME.startsWith("REPLACE_WITH_")).toBe(true);
     expect(sheet(SFTP)).toContain(
       `--server-username ${PLACEHOLDER_SSH_USERNAME} `,
@@ -462,17 +462,18 @@ describe("accept kit, the two registries", () => {
 
 describe("accept kit, checking the image", () => {
   /** The release's own `cosign verify` command on Docker Hub by tag, from
-   * docs/RELEASES.md's Container image section, joined onto one line. */
+   * docs/VERIFYING_A_RELEASE.md's Container image section, joined onto one
+   * line. */
   function publishedVerifyCommand(): string {
-    const releases = readFileSync(
+    const page = readFileSync(
       fileURLToPath(
-        new URL("../../../../../docs/RELEASES.md", import.meta.url),
+        new URL("../../../../../docs/VERIFYING_A_RELEASE.md", import.meta.url),
       ),
       "utf8",
     );
     const block =
       /cosign verify \\\n(?:.*\\\n)*?\s*docker\.io\/gumdi\/alcove:X\.Y\.Z\n/.exec(
-        releases.slice(releases.indexOf("### Container image")),
+        page.slice(page.indexOf("## Container image")),
       );
     expect(block).not.toBeNull();
     return (block?.[0] ?? "").trim().replace(/\s*\\\n\s*/g, " ");

@@ -14,9 +14,9 @@ import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchin
  * React and no I/O.
  *
  * The setting is LOCAL: it adds a last `matched_on_key` column to this party's
- * OWN result file (core's `include_matching_key`); nothing is added to what the
- * partner receives, to either party's consent display, or to the agreed terms.
- * See docs/EXCHANGE_REFERENCE.md, `include_matching_key`.
+ * OWN result file (the library's `include_matching_key`); nothing is added to
+ * what the partner receives, to either party's consent display, or to the
+ * agreed terms. See docs/EXCHANGE_REFERENCE.md, `include_matching_key`.
  */
 
 /** The terms the control is graded against. */
@@ -28,8 +28,8 @@ export interface MatchingKeyTerms {
 
 /**
  * Why the column cannot be written for these terms, or `undefined` where it
- * can: core's own predicate, so the control offers exactly what the config
- * parse admits.
+ * can: the library's own predicate, so the control offers exactly what the
+ * config parse admits.
  */
 export function matchingKeyWithheldReason(
   terms: MatchingKeyTerms,
@@ -68,7 +68,7 @@ export const MATCHING_KEY_LOCAL_NOTICE =
   "partner is sent nothing extra, sees no change in what they agree to, and " +
   "their own result file is untouched.";
 
-/** Why the control is unavailable, in the order core grades the reasons:
+/** Why the control is unavailable, in the order the library grades the reasons:
  * what happened, then what to do where the operator can act. */
 export const MATCHING_KEY_WITHHELD_COPY: Record<
   MatchingKeyUnavailableReason,

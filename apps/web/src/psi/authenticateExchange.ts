@@ -5,16 +5,16 @@ import {
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { authenticateConnection } from "@alcove/core/auth";
-import { detectSupportedVersions } from "@alcove/core/kex";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { authenticateConnection } from "@alcove/session/auth";
+import { detectSupportedVersions } from "@alcove/session/kex";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 
-import type { AuthResult, RotationState } from "@alcove/core/auth";
+import type { AuthResult, RotationState } from "@alcove/session/auth";
 import type { ConnectionErrorKind } from "@alcove/errors/errors";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 
 // ConnectionError kinds that are not a peer-trust problem and pass through
 // unchanged; every other handshake failure is re-tagged `security`.
@@ -27,7 +27,7 @@ const NON_TRUST_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
 /** What {@link authenticateExchange} hands its caller: the handshake's result
  * and the connection the exchange runs on. */
 export interface AuthenticatedExchange extends AuthResult {
-  /** The message connection wrapped in core's
+  /** The message connection wrapped in @alcove/session's
    * {@link EncryptedMessageConnection}, so every frame after the key exchange
    * crosses as an AEAD envelope. The caller runs the exchange on it and closes
    * it, never the bare connection beneath it. */
@@ -35,14 +35,14 @@ export interface AuthenticatedExchange extends AuthResult {
 }
 
 /**
- * Run core's P-256 (NNpsk0) authenticated key exchange
+ * Run @alcove/session's P-256 (NNpsk0) authenticated key exchange
  * ({@link authenticateConnection}, shared with the CLI) over the data channel
  * before any PSI frame, offering suite 4 where this page's Web Crypto has
  * ML-KEM-1024, requesting application-layer encryption, and wrap the
- * connection in core's {@link EncryptedMessageConnection} keyed from the
+ * connection in @alcove/session's {@link EncryptedMessageConnection} keyed from the
  * session key (docs/spec/CHANNEL_SECURITY.md, "Which channels request it"). It
- * neither derives nor stores the next secret: core's terms exchange does both,
- * from the returned `nextSecretInputs`.
+ * neither derives nor stores the next secret: the library's terms exchange does
+ * both, from the returned `nextSecretInputs`.
  *
  * A trust failure -- a wrong secret, a malformed or expired credential, or a
  * `protocol` error from the peer -- is re-tagged as a `security`
@@ -56,7 +56,7 @@ export interface AuthenticatedExchange extends AuthResult {
  * @param mc            The open message connection.
  * @param exchangeRole  This party's role, the same one passed to `runExchange`.
  * @param sharedSecret  The invitation's base64url shared secret.
- * @param expires       The invitation's `expires` (ISO 8601); core checks it
+ * @param expires       The invitation's `expires` (ISO 8601); it is checked
  *                      before the handshake and again at the terms
  *                      exchange, before each store. Omit when unbounded.
  * @param rotationHistory The verifiers of the secrets this side retired,
@@ -64,8 +64,8 @@ export interface AuthenticatedExchange extends AuthResult {
  *                      one-shot exchange.
  * @param previous      The previous secret a managed record holds after a run
  *                      cut between the two saves of a rotation, and its own
- *                      `expires`; core offers it only while it has not
- *                      expired. Omitted for a one-shot exchange.
+ *                      `expires`; `@alcove/session` offers it only while it has
+ *                      not expired. Omitted for a one-shot exchange.
  * @returns The {@link AuthenticatedExchange}; both peers derive the same
  *          `sessionKey`.
  * @throws {ConnectionError} of kind `"security"` on a trust failure; of kind
@@ -136,7 +136,7 @@ function hasNonTrustConnectionError(error: unknown): boolean {
   );
 }
 
-/** Whether `error` itself states its own next step (core's
+/** Whether `error` itself states its own next step (the library's
  * `statesItsOwnNextStep`), as the credential and expiry errors do: a display
  * layer may show it (sanitized) in place of fixed copy, with no second
  * advisory. */

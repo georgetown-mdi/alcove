@@ -17,8 +17,8 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
 ## What existed, checked at staging 9232a4c74
 
 - **PSI already runs off the thread that owns the connection.**
-  The browser runs it in Web Workers (`apps/web/src/psi/workers/psiCryptoController.ts`, `psiWorkerPool.ts`), the CLI in a worker thread (`apps/cli/src/psiWorkerHost.ts`, core `psi/psiWorkerEngine.ts`).
-  No thread move is needed, and the sender lives in core alone.
+  The browser runs it in Web Workers (`apps/web/src/psi/workers/psiCryptoController.ts`, `psiWorkerPool.ts`), the CLI in a worker thread (`apps/cli/src/psiWorkerHost.ts`, `packages/psi/src/psiWorkerEngine.ts`).
+  No thread move is needed, and the sender lives in the library alone.
 - **Sends must not overlap.**
   `EncryptedMessageConnection` supports one `send()` at a time, since two would race its per-direction sequence counter, which is the AES-GCM nonce.
   A timer-driven send needs a queue in front of it.
@@ -29,7 +29,7 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
 ## Measurements
 
 Run 2026-11-08 in the development container (aarch64 Linux, 10 CPUs, Node v26.13.0) with a local script, not kept in the tree.
-It drives core's `InProcessPsiEngine` through `observeProcessedElements` for each of the four identifier-revealing operations and records the gap between consecutive progress reports.
+It drives `@alcove/psi`'s `InProcessPsiEngine` through `observeProcessedElements` for each of the four identifier-revealing operations and records the gap between consecutive progress reports.
 Commands: `node measure.mjs native 200000`, `node measure.mjs native 2000000`, `node measure.mjs wasm 100000`.
 The one-minute load average was 1.2 to 11 during the runs.
 
@@ -62,11 +62,11 @@ What the figures decide:
 ## The design as built
 
 - **The message.**
-  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); the first frame is the bare `{"working":true}`, and each frame after it carries the sender's percent of the operation in flight when one is (`packages/core/src/internal/exchange/psiPhase.ts`, `packages/core/src/exchange/stillWorking.ts`). It travels inside the encrypted stream like every frame after the key exchange.
+  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); the first frame is the bare `{"working":true}`, and each frame after it carries the sender's percent of the operation in flight when one is (`packages/exchange/src/internal/psiPhase.ts`, `packages/exchange/src/stillWorking.ts`). It travels inside the encrypted stream like every frame after the key exchange.
 - **Which connections send it.**
   An optional connection member, `exchangesStillWorkingFrames`, which the CLI and web data-channel and WebSocket relay connections state and the encryption layer forwards.
   A file-sync connection states none, so no still-working frame is sent there, and one that arrives fails the awaited frame's parse as a `protocol` error.
-- **The sending side** (`packages/core/src/exchange/stillWorking.ts`).
+- **The sending side** (`packages/exchange/src/stillWorking.ts`).
   A layer over the connection, built just before the PSI phase.
   It sends one frame when the phase starts, before the PSI engine is built, then one whenever 30 s pass with nothing sent.
   Every send goes through one queue, so no two overlap.

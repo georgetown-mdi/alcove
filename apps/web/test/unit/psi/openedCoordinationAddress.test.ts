@@ -4,8 +4,8 @@ import Peer from "peerjs";
 import {
   UnusableInvitationError,
   refuseUnusableInvitation,
-} from "@alcove/core/config/unusableInvitation";
-import { bareSignalingAuthority } from "@alcove/core/rendezvous";
+} from "@alcove/exchange-file/unusableInvitation";
+import { bareSignalingAuthority } from "@alcove/connection-settings/signalingServerAddress";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 /**

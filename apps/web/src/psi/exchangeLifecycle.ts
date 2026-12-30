@@ -9,13 +9,13 @@ import {
 import {
   classifyFailure,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
-import { breaksRoleTieOnIdentity } from "@alcove/core/protocolSetup";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
-import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
+} from "@alcove/connection/failureClass";
+import { breaksRoleTieOnIdentity } from "@alcove/exchange/protocolSetup";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import { exchangeRecordFromFailure } from "@alcove/exchange/failureRecords";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { runExchange } from "@alcove/core/exchange";
-import { settledPartnerWait } from "@alcove/core/exchange/stepTimeLeft";
+import { runExchange } from "@alcove/exchange/exchange";
+import { settledPartnerWait } from "@alcove/exchange/stepTimeLeft";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -35,19 +35,22 @@ import type { PeerCloseOutcome } from "./transport/waitForPeerClose";
 import type { RunConnection } from "./transport/runConnection";
 import type { WebRtcPathHooks } from "./transport/relayFallback";
 
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
-import type { ProcessState, PsiProgress } from "@alcove/core/psi/participant";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import type { ProcessState, PsiProgress } from "@alcove/psi/participant";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { ExchangeErrorCategory } from "@alcove/cli-contract";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 const log = getLogger("exchangeLifecycle");
 
@@ -99,7 +102,7 @@ export const CLOSE_OUTCOME_WARNINGS: Record<
   "run-aborted": FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING,
 };
 
-/** A single rendered stage in the progress UI (a superset of core's
+/** A single rendered stage in the progress UI (a superset of @alcove/exchange's
  * `ExchangeStageDefinition`, adding the UI {@link ProcessState}). */
 export interface StageDefinition {
   id: string;
@@ -322,7 +325,7 @@ interface CountOnlyExchangeOutputs extends ExchangeOutputsBase {
   kind: "counted";
   intersectionCount: number;
   /** Whether the count arrived as the PARTNER's report rather than as a figure this
-   * party computed (`countIsPartnerReported` in `@alcove/core`). The sender seat of
+   * party computed (`countIsPartnerReported` in `@alcove/exchange`). The sender seat of
    * a both-entitled count-only run reads a number it cannot check, so the UI shows
    * the trust-contingent caveat; the receiver computed its own and does
    * not. */
@@ -366,17 +369,17 @@ export interface ExchangeFailure {
   category: ExchangeErrorCategory;
   error: unknown;
   /** The self-attested record of a run that had already sent this party's
-   * payload: the one core hands back on a run that then failed
+   * payload: the one the library hands back on a run that then failed
    * ({@link exchangeRecordFromFailure}), or a completed run's own when
    * building its local outputs threw. Absent when the run owed no record or
-   * core could not build one (docs/spec/EXCHANGE_RECORD.md, When a record is
-   * owed). */
+   * the library could not build one (docs/spec/EXCHANGE_RECORD.md, When a
+   * record is owed). */
   record?: BuiltExchangeRecord;
 }
 
-/** The record core attached to a failed run, if any. Guarded because the lookup
- * walks the error's `cause` chain, and a throwing accessor there must not replace
- * the run's own failure. */
+/** The record the library attached to a failed run, if any. Guarded because the
+ * lookup walks the error's `cause` chain, and a throwing accessor there must
+ * not replace the run's own failure. */
 function recordFromFailure(error: unknown): BuiltExchangeRecord | undefined {
   try {
     return exchangeRecordFromFailure(error);
@@ -407,10 +410,11 @@ interface RunExchangeLifecycleOptions<
    * reaches the PSI exchange. */
   sharedSecret: string;
   /** The invitation's `expires` (ISO 8601), if present, threaded
-   * alongside `sharedSecret` into the authenticated key exchange so core's pre-
-   * and post-handshake expiry guards evaluate it -- an invitation that lapses
-   * before or during the handshake fails closed before any PSI frame. Undefined
-   * for an unbounded credential, leaving the guards no-op. */
+   * alongside `sharedSecret` into the authenticated key exchange so the
+   * library's pre- and post-handshake expiry guards evaluate it -- an
+   * invitation that lapses before or during the handshake fails closed before
+   * any PSI frame. Undefined for an unbounded credential, leaving the guards
+   * no-op. */
   expires?: string;
   /** This party's signing identity. Given, the run signs a receipt with the
    * partner, adopting the certificate the partner presents at the terms
@@ -430,13 +434,13 @@ interface RunExchangeLifecycleOptions<
   /** A non-fatal, operator-relevant notice raised mid-run. Two sources, arriving
    * at opposite ends of the run: the deduplicating cardinality and the pair-table
    * projection, raised right after the terms resolve and before the first round,
-   * composed by core ({@link describeResolvedRunShape}); and the clean close
-   * ending on any exit that has no delivery signal rather than on the peer's close
-   * ({@link CLOSE_OUTCOME_WARNINGS}), which is raised only on a run that reported
-   * its result. Optional: an owner with no warning sink omits it and the
-   * notice is dropped. Never a terminal; the run still ends in exactly one
-   * `onResult`/`onError`, and a notice raised during teardown arrives after
-   * that one. */
+   * composed by the library ({@link describeResolvedRunShape}); and the clean
+   * close ending on any exit that has no delivery signal rather than on the
+   * peer's close ({@link CLOSE_OUTCOME_WARNINGS}), which is raised only on a
+   * run that reported its result. Optional: an owner with no warning sink omits
+   * it and the notice is dropped. Never a terminal; the run still ends in
+   * exactly one `onResult`/`onError`, and a notice raised during teardown
+   * arrives after that one. */
   onWarning?: (message: string) => void;
   /** A notice raised through {@link onWarning} that no longer describes the
    * run, such as a wait it has come out of. Optional. */
@@ -482,13 +486,13 @@ interface RunExchangeLifecycleOptions<
  *   raises no alert -- the results are available and there is nothing for the
  *   operator to act on.
  * - **The exchange-vs-output distinction survives.** A failure from
- *   acquire/open/run is `"exchange"`, except a failure the core
+ *   acquire/open/run is `"exchange"`, except a failure the library
  *   classifier reads as a trust-boundary failure, behind transport wraps or
  *   bare, which is `"security"` so the UI shows an authentication failure
  *   rather than a retryable transport drop; a `generateOutput` throw (the exchange already
  *   succeeded) is `"output"`; a teardown-only throw raises neither.
  * - **A failure after this party's payload send keeps the record.** Both a
- *   run failure core attached a record to and an `"output"` failure of a
+ *   run failure the library attached a record to and an `"output"` failure of a
  *   completed run report it on {@link ExchangeFailure.record}, so the owner
  *   can still offer it for download.
  * - **The broker socket drops on the first inbound frame** on the PeerJS
@@ -646,9 +650,9 @@ export async function runExchangeLifecycle<
     }
     // Released after the close, which may still have the final frame in
     // flight on its ceiling path (the send/close delivery contract; see
-    // docs/COMMUNICATION.md and the Connection interface in core): the PeerJS
-    // release frees the broker id and leaves the data channel alive, never
-    // destroying the peer.
+    // docs/COMMUNICATION.md and the Connection interface in the library): the
+    // PeerJS release frees the broker id and leaves the data channel alive,
+    // never destroying the peer.
     try {
       release();
     } catch (err) {
@@ -751,7 +755,8 @@ export async function runExchangeLifecycle<
       // responsive and the WebRTC peer keepalives keep firing during a round.
       // runExchange disposes this engine on every exchange-end path
       // (success, error, abort), which terminates the workers -- no leak. psiLibrary
-      // above stays the in-process fallback core requires; each worker loads its own.
+      // above stays the in-process fallback the library requires; each worker
+      // loads its own.
       psiEngineFactory: browserPsiEngineFactory(),
       onStage: emitStage,
       // What the agreed terms resolved to, named for the operator after the
@@ -759,10 +764,10 @@ export async function runExchangeLifecycle<
       // name it. The resolved pair goes to the status slot, since it states the
       // run's own terms and is reported on every run; the deduplicating
       // cardinality and the pair-table projection are notices, and take the
-      // slot this seat's transport warnings take. Core composes each and raises
-      // none -- the advisory is a front end's discretion (docs/spec/DEDUPLICATING_MATCHES.md,
-      // The both-sided expansion has no ceiling of its own) -- and the owning
-      // hook escapes what it folds.
+      // slot this seat's transport warnings take. The library composes each and
+      // raises none -- the advisory is a front end's discretion
+      // (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided expansion has no
+      // ceiling of its own) -- and the owning hook escapes what it folds.
       onProtocolConfirmed: (_partnerTerms, _resolvedRole, runShape) => {
         const { localDeduplicate, partnerDeduplicate, cardinality } = runShape;
         emitResolvedMatching({

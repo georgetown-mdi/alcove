@@ -160,8 +160,8 @@ describe("describeDecodeError", () => {
 
   test("redacts private-key material a decode failure's message holds", () => {
     // The sink pairs escaping with redaction, as every other display sink in
-    // core does, rather than on a reading of which of today's decode failures
-    // can hold a file-derived value.
+    // the library does, rather than on a reading of which of today's decode
+    // failures can hold a file-derived value.
     const body = "k".repeat(200);
     const out = describeDecodeError(
       new Error(

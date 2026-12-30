@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { Button, Textarea } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import styles from "@styles/app.module.css";
@@ -79,7 +80,7 @@ export function TermsUpdateApply({
   onPastedChange: (pasted: string) => void;
   onApply: () => void;
   /** Open the configuration again, offered where the file changed since it
-   * was opened. */
+   * was opened, or the steps do not show the applied terms. */
   onReopen: () => void;
   /** Ask again what the update given would change. */
   onPreviewAgain: () => void;
@@ -106,6 +107,7 @@ export function TermsUpdateApply({
       : termsPreviewWarningNotice(previewOutcome);
   const reopenOffered =
     outcome?.kind === "configuration-changed" ||
+    (outcome?.kind === "applied" && outcome.stepsBehindFile === true) ||
     previewOutcome?.kind === "configuration-changed";
   const withheldReason =
     state.status === "applying"
@@ -174,9 +176,9 @@ export function TermsUpdateApply({
             {TERMS_PREVIEW_RETRY_LABEL}
           </Button>
         )}
-      <Button
+      <BusyButton
         variant="default"
-        loading={state.status === "applying"}
+        busy={state.status === "applying"}
         disabled={heldReason !== undefined || !termsApplyOffered(preview)}
         {...(withheldReason !== undefined
           ? { "aria-describedby": withheldReasonId }
@@ -184,7 +186,7 @@ export function TermsUpdateApply({
         onClick={onApply}
       >
         {APPLY_TERMS_LABEL}
-      </Button>
+      </BusyButton>
       {withheldReason !== undefined && (
         <p id={withheldReasonId} className={styles.small}>
           {withheldReason}

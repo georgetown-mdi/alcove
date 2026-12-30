@@ -41,7 +41,7 @@ name: CodeQL
 #
 # Neither language needs a build step (build-mode: none): CodeQL extracts the
 # sources directly, so unlike the build/test workflows this neither runs the
-# ./.github/actions/setup prologue nor runs Bazel.
+# ./.github/actions/setup prologue nor builds the engine.
 
 on:
   # Manual trigger for an on-demand full-tree scan (PR runs are diff-informed);
@@ -116,7 +116,7 @@ jobs:
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: c-cpp
-          # Extracts the sources without the engine's Bazel build.
+          # Extracts the sources without building the engine.
           build-mode: none
           config-file: ./.github/codeql/codeql-config.yml
           queries: security-extended

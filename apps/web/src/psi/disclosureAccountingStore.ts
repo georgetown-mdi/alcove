@@ -15,7 +15,7 @@
  * still leaves the accounting behind.
  *
  * A deleted managed exchange takes its accounting with it, in the same one-step
- * delete transaction (see {@link ./managedExchangeStore.ts}).
+ * delete transaction (see {@link ./managed/managedExchangeStore.ts}).
  *
  * An accounting at an earlier version is migrated on read, the envelope and each
  * entry, and the append writes the envelope at the current version with the
@@ -29,7 +29,7 @@
  * which this page being behind is enough to explain.
  */
 
-import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
@@ -45,15 +45,14 @@ import type {
   DisclosureAccounting,
   RefusedDisclosureAccounting,
 } from "./disclosureAccounting";
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 
 /** Read the stored accounting value under `id`, unparsed, or `undefined` when the
- * exchange has none. The one place the disclosure store is read from: every
- * reading of an accounting is this one round trip, held afterwards to whichever
- * parse the caller needs.
+ * exchange has none. Every reading of an accounting on its own is this one round
+ * trip, held afterwards to whichever parse the caller needs.
  *
  * @throws if the database does not open, or the transaction does not complete. */
-function readStoredValue(id: string): Promise<unknown> {
+export function readStoredDisclosureAccounting(id: string): Promise<unknown> {
   return runTransaction(
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
     "readonly",
@@ -76,7 +75,7 @@ export type DisclosureAccountingRead =
   /** The stored value could not be obtained: the database did not open (private
    * mode with storage blocked, an engine without IndexedDB, or a version-change
    * open transiently held off by another tab's older connection -- see
-   * {@link ./managedExchangeStore.ts}), or the read transaction did not complete.
+   * {@link ./managed/managedExchangeStore.ts}), or the read transaction did not complete.
    * Nothing is known about what is stored, so no recovery is offered on it. */
   | { kind: "unavailable" }
   /** The store was read and holds no accounting for this exchange: nothing has
@@ -117,7 +116,7 @@ export async function readDisclosureAccounting(
 ): Promise<DisclosureAccountingRead> {
   let raw: unknown;
   try {
-    raw = await readStoredValue(id);
+    raw = await readStoredDisclosureAccounting(id);
   } catch {
     return { kind: "unavailable" };
   }
@@ -133,8 +132,8 @@ export async function readDisclosureAccounting(
  * Delete one managed exchange's accounting of disclosures, leaving the exchange
  * itself -- its terms, its stored secret, its schedule, its run bookkeeping, and
  * its local sibling state -- untouched. Scoped to the disclosure store alone,
- * unlike {@link ./managedExchangeStore.ts}'s delete, which removes the exchange
- * and takes the accounting with it.
+ * unlike {@link ./managed/managedExchangeStore.ts}'s delete, which removes the
+ * exchange and takes the accounting with it.
  *
  * This is the second half of the recovery from a stored accounting this build
  * cannot read, a failed migration or damage: the read failure is also an APPEND failure (the append re-reads
@@ -143,8 +142,8 @@ export async function readDisclosureAccounting(
  * the unreadable value restores appendability; the next run starts a fresh
  * accounting.
  *
- * DESTRUCTIVE and irreversible: the entries are the exchange's disclosure history
- * and nothing else holds them. It is never a read's side effect -- the surface
+ * DESTRUCTIVE and irreversible: the entries are the exchange's disclosure history,
+ * and nothing else in this browser holds them. It is never a read's side effect -- the surface
  * that offers it confirms explicitly and offers the export first. Idempotent: a
  * reset of an exchange with no accounting resolves without error.
  */

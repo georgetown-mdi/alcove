@@ -3,12 +3,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing/minimalExchange";
+} from "@alcove/exchange/testing/minimalExchange";
 import { StandardizedDataset } from "@alcove/standardization/standardization";
 
 import {
@@ -25,12 +25,12 @@ import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
 import type * as BuiltInLinkageTermsModule from "@alcove/standardization/builtInLinkageTerms";
-import type * as ExchangeModule from "@alcove/core/exchange";
-import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
-import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
-import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type * as ExchangeModule from "@alcove/exchange/exchange";
+import type * as FailureRecordsModule from "@alcove/exchange/failureRecords";
+import type * as FirstRoundCapacityModule from "@alcove/exchange/firstRoundCapacity";
+import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
 
 import type { ManagedInputSource } from "../../../src/psi/managed/managedInputHandle.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
@@ -166,7 +166,7 @@ vi.mock("@psi/runOutputs", () => ({
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importOriginal) => {
   const actual = await importOriginal<typeof FirstRoundCapacityModule>();
   return {
     ...actual,
@@ -174,7 +174,7 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   const actual = await importOriginal<typeof PsiBackendModule>();
   return {
     ...actual,
@@ -187,7 +187,7 @@ vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
   const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
     await vi.importActual<typeof BuiltInLinkageTermsModule>(
@@ -205,7 +205,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+vi.mock("@alcove/exchange/failureRecords", async (importOriginal) => {
   const actual = await importOriginal<typeof FailureRecordsModule>();
   return {
     ...actual,

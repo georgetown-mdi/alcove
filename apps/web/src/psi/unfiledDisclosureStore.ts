@@ -33,7 +33,7 @@
 
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
@@ -58,7 +58,7 @@ import type {
   StoredUnfiledDisclosures,
   UnfiledDisclosure,
 } from "./unfiledDisclosure";
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ManagedStoreTransaction } from "./managed/managedExchangeStore";
 import type { StoredDisclosureAccounting } from "./disclosureAccounting";
 

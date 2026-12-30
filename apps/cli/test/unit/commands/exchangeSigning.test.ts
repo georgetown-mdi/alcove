@@ -13,19 +13,19 @@ import {
 import {
   generateSigningIdentity,
   computeCertificateFingerprint,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { SigningConfig } from "@alcove/core/config/signing";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { SigningConfig } from "@alcove/signing/signing";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import {
   signReceiptContent,
   verifyReceiptSignature,
-} from "@alcove/core/records/signedReceipt";
-import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import {
@@ -229,10 +229,10 @@ test.skipIf(process.platform === "win32")(
   "the exchange path reads an identity on a read-only directory and writes nothing",
   async () => {
     // The custody property CLI.md, EXCHANGE_REFERENCE.md, SECURITY_DESIGN.md, and
-    // DEPLOYMENT.md all publish, and the whole reason the identity gets a mount of
-    // its own: an exchange reads the file and writes neither it, its directory,
-    // nor anything beside it. record verify's half of the same claim is pinned in
-    // verifyReceipt.test.ts; this is the exchange half.
+    // RUNNING_THE_CONTAINER.md all publish, and the whole reason the identity
+    // gets a mount of its own: an exchange reads the file and writes neither it,
+    // its directory, nor anything beside it. record verify's half of the same
+    // claim is pinned in verifyReceipt.test.ts; this is the exchange half.
     const mount = fs.mkdtempSync(path.join(dir, "mount-"));
     const identityPath = path.join(mount, "alcove-signing-identity.json");
     saveSigningIdentity(identityPath, identity, { exclusive: true });
@@ -337,7 +337,7 @@ test("certificate mode with no pin resolves as a first contact", async () => {
 // The loaded certificate is bound to "Party A" throughout; only the terms
 // identity handed to the resolver varies. A diverging run cannot leave both
 // parties holding a verifiable receipt on either handshake role -- driven end
-// to end in packages/core/test/records/signedReceiptEndToEnd.test.ts -- so this
+// to end in packages/exchange/test/signedReceiptEndToEnd.test.ts -- so this
 // boundary refuses it before any credential, terms, or data are sent.
 
 /** A certificate-mode block over the identity saved for this test. */
@@ -356,9 +356,9 @@ test("refuses when the loaded identity diverges from the run's terms identity", 
     "Party A, Agency A, a@agency-a.gov",
     configPath(),
   );
-  // An OperatorConfigError, as its certificate-mode siblings in core are: the
-  // CLI classifies it as a configuration error (exit 64) and the message is
-  // composed only of this operator's own content.
+  // An OperatorConfigError, as its certificate-mode siblings in the library
+  // are: the CLI classifies it as a configuration error (exit 64) and the
+  // message is composed only of this operator's own content.
   await expect(rejection).rejects.toThrow(OperatorConfigError);
   const message = await rejection.catch(
     (err: unknown) => (err as Error).message,
@@ -548,7 +548,7 @@ test("resolves when the loaded identity matches the run's terms identity", async
 
 test("resolves when the run has no terms identity", async () => {
   // Nothing to diverge from. A certificate-mode run that names no party is
-  // unrunnable for its own reason and is refused ahead of this boundary, by core's
+  // unrunnable for its own reason and is refused ahead of this boundary, by @alcove/exchange's
   // assertCertificateModeNamesLocalParty inside prepareForExchange -- so this
   // branch must not restate that refusal in a second spelling.
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));

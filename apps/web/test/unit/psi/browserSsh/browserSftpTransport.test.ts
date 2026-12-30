@@ -15,9 +15,13 @@ import {
   SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 
 import {
   BrowserSftpConnectTimeoutError,
@@ -33,6 +37,7 @@ import {
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { SFTP_MAX_READ_BYTES } from "@psi/transport/browserSsh/sftp/sftpClient";
+import { SIGN_IN_KEY_STEP } from "@psi/transport/browserSsh/browserSshErrors";
 import { SftpOpenFlags } from "@psi/transport/browserSsh/sftp/sftpPacket";
 
 import type {
@@ -590,6 +595,56 @@ describe("connect", () => {
       const error = await connecting;
       expect(error).toBeInstanceOf(BrowserSftpConnectTimeoutError);
       expect(error).toMatchObject({ phase: "handshake", timeoutMs: bound });
+    },
+  );
+
+  test.each([
+    {
+      when: "while the sign-in is unanswered",
+      states: [true],
+      cause: {
+        kind: "sftp-sign-in-unfinished",
+        username: CONNECT_OPTIONS.username,
+        credential: "key",
+        timedOutMs: CONNECT_OPTIONS.readyTimeout,
+      },
+      message:
+        "The connection to the SFTP server ended during the sign-in for user " +
+        "alice: the sign-in did not finish within 30 seconds. " +
+        SIGN_IN_KEY_STEP,
+    },
+    {
+      when: "once the server has accepted the sign-in",
+      states: [true, false],
+      cause: {
+        kind: "sftp-connect-timed-out",
+        phase: "handshake",
+        timedOutMs: CONNECT_OPTIONS.readyTimeout,
+      },
+      message: failureCauseSentence({
+        kind: "sftp-connect-timed-out",
+        phase: "handshake",
+        timedOutMs: 30_000,
+      }),
+    },
+  ])(
+    "states a deadline that runs out $when",
+    async ({ states, cause, message }) => {
+      const { transport } = harness({
+        dial: (options) => {
+          for (const signingIn of states) options.onSigningIn?.(signingIn);
+          return new Promise((_, reject) =>
+            options.signal?.addEventListener("abort", () =>
+              reject(options.signal?.reason as Error),
+            ),
+          );
+        },
+      });
+      const connecting = failure(transport.connect(CONNECT_OPTIONS));
+      await vi.advanceTimersByTimeAsync(CONNECT_OPTIONS.readyTimeout);
+      const error = await connecting;
+      expect(failureCauseOf(error)).toEqual(cause);
+      expect((error as Error).message).toBe(message);
     },
   );
 

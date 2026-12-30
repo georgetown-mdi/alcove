@@ -2575,7 +2575,7 @@ test("the identity private-key refusal names the field by path, not the value", 
 });
 
 // --- The labels a terms document cannot state --------------------------------
-// The one answer both certificate-divergence dispositions read -- core's
+// The one answer both certificate-divergence dispositions read -- the library's
 // exchange refusal and the CLI's warning -- about the label a signing
 // certificate is bound to. It must agree with the schema above on every rule
 // that schema holds `identity` to -- its own content rules, its length cap, and

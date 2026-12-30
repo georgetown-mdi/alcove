@@ -8,7 +8,7 @@ Alcove is for two organizations that each hold records about people and need to 
   It is designed to work within the policy and infrastructure constraints typical of government agencies.
 - It grew out of a community of practice between California homeless Continuums of Care and Managed Care Organizations spanning twelve counties ([About](about.md)).
 - It is designed for personal information.
-  Health records and education records can be suitable under the conditions the [compliance guide](../docs/COMPLIANCE.md#intended-use-and-data-classification) sets out.
+  Whether it suits health records or education records rests on your agency's own determination under its rules and its data sharing agreement ([compliance guide](../docs/COMPLIANCE.md#intended-use-and-data-classification)).
   Alcove has not been assessed for criminal justice information or federal tax information.
 
 ## People in those organizations
@@ -25,7 +25,7 @@ To run an exchange, [choose a guide](guides/index.md).
 
 ## What stays with your organization
 
-- Your organization runs the software and is the only controller of the data it processes.
+- Your organization runs the software and decides what data it processes.
 - The decision to disclose, its legal basis, the data sharing agreement, and the risk assessment stay with your organization.
   Alcove runs the exchange the two parties set up and does not decide whether a disclosure is lawful.
 

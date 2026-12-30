@@ -12,7 +12,7 @@ import {
 } from "../../../src/psi/transport/defaultRelayRefusal.js";
 
 import type { DefaultRelayRefusalCause } from "../../../src/psi/transport/defaultRelayRefusal.js";
-import type { RelayEnrollmentAnswer } from "@alcove/core/relayRegistrarClient";
+import type { RelayEnrollmentAnswer } from "@alcove/relay/relayRegistrarClient";
 
 // Which refusal a failed enrollment at the default relay is, read from the
 // registrar's own answer, and how the app states it.
@@ -42,7 +42,7 @@ function registrarMessage(name: string): string {
 function failed(answer?: RelayEnrollmentAnswer) {
   return {
     kind: "failed" as const,
-    detail: "the detail core composed",
+    detail: "the detail the library composed",
     ...(answer !== undefined && { answer }),
   };
 }

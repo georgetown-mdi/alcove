@@ -8,7 +8,10 @@
  * whenever that grant or write does not hold, it keeps the results CSV here, beside the record it ran from, until the operator
  * returns for it. A run that signed a receipt files it by the same rule in a
  * write of its own, so the receipt and the results can land in different
- * places; the run's entry says where each went.
+ * places; the run's entry says where each went. A run's exchange record goes to
+ * the folder too, and where the folder did not take it the entry says so; its
+ * files are never kept here. Nor is any file of a run the operator started:
+ * where its page was left, an entry names the files nothing kept.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -28,8 +31,8 @@
  * caller.
  */
 
-import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { MS_PER_DAY } from "@alcove/session/msPerDay";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { z } from "zod";
 
 import { parseStoredInstant } from "./managed/managedExchangeRecord";
@@ -68,6 +71,13 @@ interface ParkedRunEntry {
   /** The two counts the run declared at the terms exchange, where their product
    * is what bounds its pair table ({@link PairTableFactors}). */
   pairTableFactors?: PairTableFactors;
+  /** Why the working folder does not hold all of the run's exchange record, its
+   * verification keys and its agreed terms, where the run built them and the
+   * folder did not take them. */
+  recordNotWritten?: ParkedResultsFallback;
+  /** Set where the accounting of disclosures refused the run's record, so no
+   * surface says that it holds the disclosure. */
+  disclosureNotFiled?: true;
 }
 
 /** Where a scheduled run's signed receipt went: into the granted folder, or
@@ -152,13 +162,44 @@ export interface TooLargeRunResults extends ParkedRunEntry {
   receipt?: RunReceiptDelivery;
 }
 
+/** A run that left neither results nor a receipt here and whose exchange record
+ * the working folder did not take whole: a scheduled run, or one the operator
+ * started and left the page of, which has no surface to say so on. */
+export interface RunRecordNotWritten extends ParkedRunEntry {
+  kind: "record-not-written";
+  recordNotWritten: ParkedResultsFallback;
+  /** Set where the run stopped after it sent, rather than completing. */
+  stopped?: true;
+  /** Set where the operator started the run and left its page. */
+  attended?: true;
+}
+
+/** A completed run the operator started and left the page of, whose results or
+ * signed receipt nothing kept: the working folder did not take them, or none was
+ * held. The entry says so and holds nothing of the files. */
+export interface RunFilesNotKept extends ParkedRunEntry {
+  kind: "files-not-kept";
+  /** This entry holds no count. */
+  pairTableFactors?: never;
+  /** Set where the run built a results file that was not kept. */
+  resultsNotKept?: true;
+  /** Set where the run signed a receipt that was not kept. */
+  receiptNotKept?: true;
+  /** Why the working folder did not take them, where one was held
+   * ({@link ParkedResultsFallback}): the results' own cause where both are
+   * missing. */
+  fallback?: ParkedResultsFallback;
+}
+
 /** One entry of a managed exchange's parked results. */
 export type ParkedResultsEntry =
   | ParkedRunResults
   | WrittenRunResults
   | RefusedRunResults
   | TooLargeRunResults
-  | RunReceiptOnly;
+  | RunReceiptOnly
+  | RunRecordNotWritten
+  | RunFilesNotKept;
 
 /** One managed exchange's parked results, oldest run first. */
 export interface ParkedResults {
@@ -203,8 +244,16 @@ const receiptDeliverySchema: ZodType<RunReceiptDelivery> = z.discriminatedUnion(
 /** The fields every entry holds, spread into each shape below: the union is
  * `.strict()` shape by shape, so a shared base has to be spread rather than
  * extended. */
-const runEntryFields = {
+const uncountedRunEntryFields = {
   runAt: z.iso.datetime(),
+  recordNotWritten: fallbackSchema.optional(),
+  disclosureNotFiled: z.literal(true).optional(),
+};
+
+/** {@link uncountedRunEntryFields} and the declared record counts, which every
+ * shape but `files-not-kept` may hold. */
+const runEntryFields = {
+  ...uncountedRunEntryFields,
   pairTableFactors: pairTableFactorsSchema.optional(),
 };
 
@@ -253,6 +302,24 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       matchedRecordCount: z.int().min(0).optional(),
       fallback: fallbackSchema.optional(),
       receipt: receiptDeliverySchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...runEntryFields,
+      kind: z.literal("record-not-written"),
+      recordNotWritten: fallbackSchema,
+      stopped: z.literal(true).optional(),
+      attended: z.literal(true).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...uncountedRunEntryFields,
+      kind: z.literal("files-not-kept"),
+      resultsNotKept: z.literal(true).optional(),
+      receiptNotKept: z.literal(true).optional(),
+      fallback: fallbackSchema.optional(),
     })
     .strict(),
 ]);
@@ -349,9 +416,10 @@ export function exchangeLabelFileFragment(label: string): string {
 }
 
 /**
- * The name a scheduled run's results file takes: the exchange's own label and the
- * run's instant, made filesystem-safe the same way the record downloads are
- * stamped ({@link ./runOutputs.ts}). It names the file both ways the results can
+ * The name a run's results file takes: the exchange's own label and the instant
+ * the run's files are stamped with ({@link ./managed/managedWorkingDirectory.ts},
+ * `runFilesStamp`), made filesystem-safe the same way the record files are
+ * ({@link ./exchangeRecordFiles.ts}). It names the file both ways the results can
  * reach the operator, so two runs collide neither in the working folder nor
  * in the downloads folder a parked copy lands in, and an operator who granted one
  * folder to two exchanges reads whose results a file holds off its name.
@@ -359,16 +427,16 @@ export function exchangeLabelFileFragment(label: string): string {
  * Two runs at the same millisecond, or two exchanges whose labels reduce to the
  * same fragment and run at it, still name one file; the later write takes it.
  */
-export function runResultsFileName(label: string, runAt: string): string {
+export function runResultsFileName(label: string, stampedAt: string): string {
   const slug = exchangeLabelFileFragment(label);
-  const stamp = recordFileStamp(runAt);
+  const stamp = recordFileStamp(stampedAt);
   return `alcove-results-${slug === "" ? "" : `${slug}-`}${stamp}.csv`;
 }
 
-/** The name a scheduled run's signed receipt takes, stamped like its results
+/** The name a run's signed receipt takes, stamped like its results
  * file ({@link runResultsFileName}) so the two sort together. */
-export function runReceiptFileName(label: string, runAt: string): string {
+export function runReceiptFileName(label: string, stampedAt: string): string {
   const slug = exchangeLabelFileFragment(label);
-  const stamp = recordFileStamp(runAt);
+  const stamp = recordFileStamp(stampedAt);
   return `alcove-receipt-${slug === "" ? "" : `${slug}-`}${stamp}.json`;
 }

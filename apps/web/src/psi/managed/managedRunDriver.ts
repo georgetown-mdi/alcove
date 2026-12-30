@@ -3,10 +3,10 @@
  * platform boundary the pure orchestration in {@link ./managedRun.ts} gates,
  * out of the same building blocks the one-shot flows compose -- the
  * rendezvous, the peer message connection, the authenticated handshake,
- * core's `runExchange`, and the run-outputs builder -- with the durable
- * rotation persist handed to core's terms exchange as its store, before any
- * payload round (the persist-before-success ordering {@link runManagedRerun}
- * inherits from {@link runManagedExchange}).
+ * @alcove/exchange's `runExchange`, and the run-outputs builder -- with the durable
+ * rotation persist handed to the library's terms exchange as its store, before
+ * any payload round (the persist-before-success ordering {@link
+ * runManagedRerun} inherits from {@link runManagedExchange}).
  *
  * It reuses the one-shot flows' primitives rather than their hooks: the one-shot
  * `runExchangeLifecycle` bundles the handshake and the data exchange into one
@@ -18,21 +18,22 @@
  *
  * The PSI/handshake role is the side's, mirroring the one-shot flows: the inviter
  * is the responder (it listens), the acceptor the initiator (it dials). The
- * next secret the persist-before-success write advances is the one core's
- * terms exchange derives; the current stored secret is what authenticates
- * and derives the rendezvous id, fresh this run.
+ * next secret the persist-before-success write advances is the one the
+ * library's terms exchange derives; the current stored secret is what
+ * authenticates and derives the rendezvous id, fresh this run.
  */
 
 import {
   InternalConsistencyError,
   PeerAbortError,
+  UsageError,
   causeChainSome,
 } from "@alcove/errors/errors";
 import {
   TermsChangeRefusedError,
   breaksRoleTieOnIdentity,
   releasableTermsRotation,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -40,17 +41,18 @@ import {
 import {
   describeResolvedRunShape,
   projectPairTable,
-} from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/pairTableProjection";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+} from "@alcove/exchange/failureRecords";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
+import { columnValues } from "@alcove/standardization/date";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -95,10 +97,9 @@ import {
   persistManagedRunPayloadReceiveFill,
 } from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
+import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSentColumnsEditable } from "./managedRecordTerms";
-import { managedSftpRunTarget } from "./managedExchangeRecord";
-import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 
 import {
@@ -110,31 +111,35 @@ import {
 } from "./managedRendezvous";
 
 import {
+  MANAGED_SFTP_RECORD_REFUSALS,
+  openManagedSftpRunConnection,
+} from "./managedSftpRun";
+import {
   managedRelayRegistrarForRun,
   registerRotatedManagedRelayKey,
   retryPendingManagedRelayRegistration,
 } from "./managedRelayRegistration";
+import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import { acquireValidatedManagedInput } from "./managedInputHandle";
 
 import type {
   BuiltExchangeRecord,
   ExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type { DataConnection } from "peerjs";
-import type { ExchangeResult } from "@alcove/core/exchange";
+import type { ExchangeResult } from "@alcove/exchange/exchange";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { NextSecretInputs } from "@alcove/core/nextSecret";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";
 import type { PairTableFactors } from "../resultSizeProjection";
@@ -143,9 +148,14 @@ import type {
   ManagedExchangeRunResult,
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
+import type {
+  ManagedTermsChangeAsk,
+  ManagedTermsRunInput,
+} from "./managedTermsProposal";
 import type { RunAbortMarker, RunConnection } from "../transport/runConnection";
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
+import type { GivenSftpSignIn } from "./managedSftpRun";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRerunOptions } from "./managedRun";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
@@ -185,7 +195,7 @@ interface ManagedRerunCarried {
     maxAgeDays: number | null;
   };
   /** What the terms exchange derives the next secret from, until the data
-   * exchange takes it into the rotation it hands core
+   * exchange takes it into the rotation it hands the library
    * ({@link takeNextSecretInputs}). */
   nextSecretInputs?: NextSecretInputs;
   /** The next secret, once the terms exchange has stored it: a run that
@@ -283,11 +293,18 @@ export interface ManagedRunDriverConfig {
   /** The two record counts this run declared at the terms exchange, reported once
    * the terms are agreed on and before the first round, and only where the agreed
    * cardinality makes the pair table their product (`projectPairTable` in
-   * `@alcove/core`). An unattended run keeps them beside what it leaves, so the
+   * `@alcove/exchange`). An unattended run keeps them beside what it leaves, so the
    * next visit can project how large a result a further run on these terms would
    * produce ({@link ../resultSizeProjection.ts}). Optional: an attended run has the
    * operator present when its own result arrives and omits it. */
   onPairTableFactors?: (factors: PairTableFactors) => void;
+  /** The exchange record the run built, with its private verification keys and
+   * agreed terms: once at most, on a run that completed or one that stopped
+   * after it sent. It is reported once the accounting has taken it or refused
+   * it, which `filed` says, and before the run settles, so a caller writes it to
+   * the working folder afterwards. Optional: a caller with no folder omits it,
+   * and the keys are dropped. */
+  onDisclosureRecord?: OnDisclosureRecord;
   /** What the run's enrollment at the default relay came to, once it ends:
    * the refusal where it failed, `undefined` where it confirmed. Optional: an
    * attended run shows the refusal as a notice and omits it, and a scheduled
@@ -299,7 +316,12 @@ export interface ManagedRunDriverConfig {
    * scheduled run, with nobody to ask -- the run refuses the change and keeps
    * it for the next visit to apply or decline
    * ({@link ./managedTermsProposal.ts}). */
-  decideTermsChange?: (change: TermsChange) => Promise<boolean>;
+  decideTermsChange?: ManagedTermsChangeAsk;
+  /** What the operator gave to sign in to the SFTP server with, and the
+   * server it is for. Omitted, the run signs in with what this browser
+   * remembers
+   * ({@link openManagedSftpRunConnection}). */
+  sftpSignIn?: GivenSftpSignIn;
   /** Asks the operator whether to trust an SFTP server key the exchange has
    * no pin for, on an exchange that runs over SFTP. An attended run supplies
    * it. Omitted -- a scheduled run -- a record with no pin is refused before
@@ -353,9 +375,11 @@ export function runManagedExchangeInBrowser(
     onPartnerReached,
     onResolvedMatching,
     onPairTableFactors,
+    onDisclosureRecord,
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
+    sftpSignIn,
     confirmPresentedKey,
     onServerRefusalWait,
   } = config;
@@ -412,6 +436,10 @@ export function runManagedExchangeInBrowser(
   };
   signal.addEventListener("abort", cutRunOnCancel);
 
+  // The input file as a terms change reads it, held for the question an
+  // attended run asks.
+  let termsInput: ManagedTermsRunInput | undefined;
+
   // The registrar this run registers at, decided before it connects.
   let runRegistrar: RelayRegistrar | undefined;
 
@@ -428,6 +456,15 @@ export function runManagedExchangeInBrowser(
           current.exchangeFile,
           source,
         );
+        if (decideTermsChange !== undefined)
+          termsInput = {
+            record: current,
+            header: managedInputHeaderOf(
+              current.exchangeFile,
+              acquired.columns,
+              (column) => columnValues(acquired.rows, column),
+            ),
+          };
         const prepared = prepareManagedRerunExchange(
           current.exchangeFile,
           acquired.rows,
@@ -449,6 +486,8 @@ export function runManagedExchangeInBrowser(
       // partner, and yield the rotated secret plus the held exchange resources.
       handshake: async (input, beginKeyExchange, current) => {
         const sftpRun = managedSftpRunTarget(current) !== undefined;
+        if (sftpSignIn !== undefined && !sftpRun)
+          throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
         if (!sftpRun) assertManagedRendezvousPossible(current);
         // The identity is read before any contact, so a key this browser no
         // longer holds is named here rather than at the partner's refusal.
@@ -467,6 +506,7 @@ export function runManagedExchangeInBrowser(
               signal,
               onRunNotice: emitRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
+              ...(sftpSignIn !== undefined && { given: sftpSignIn }),
               ...(confirmPresentedKey !== undefined && {
                 confirmPresentedKey,
               }),
@@ -674,9 +714,9 @@ export function runManagedExchangeInBrowser(
               // resolved pair goes to the status slot, on every run; the
               // deduplicating cardinality and the pair-table projection are
               // notices and take this wiring's notice slot, where the shape
-              // raises them. Core composes each and raises none -- a front end's
-              // discretion (docs/spec/DEDUPLICATING_MATCHES.md, "The both-sided expansion has
-              // no ceiling of its own").
+              // raises them. The library composes each and raises none -- a
+              // front end's discretion (docs/spec/DEDUPLICATING_MATCHES.md,
+              // "The both-sided expansion has no ceiling of its own").
               onProtocolConfirmed: (_partnerTerms, _resolvedRole, runShape) => {
                 const { localDeduplicate, partnerDeduplicate, cardinality } =
                   runShape;
@@ -721,6 +761,8 @@ export function runManagedExchangeInBrowser(
                 () => {
                   termsTakenOnRef.current = true;
                 },
+                undefined,
+                () => termsInput,
               ),
               beforePayloadSend: async () => {
                 mayHaveSentAt = new Date().toISOString();
@@ -741,6 +783,7 @@ export function runManagedExchangeInBrowser(
             result,
             takeMayHaveSentAt(),
             onWarning,
+            onDisclosureRecord,
           );
           if (previousSecretKept.current)
             emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
@@ -781,10 +824,11 @@ export function runManagedExchangeInBrowser(
             error,
             takeMayHaveSentAt(),
             onWarning,
+            onDisclosureRecord,
           );
           if (exchangeCompleted && isPartnerProtocolRefusal(error))
             throw new ManagedPartnerDataUnusableError({ cause: error });
-          // Core refuses a change it cannot continue under even once the
+          // The library refuses a change it cannot continue under even once the
           // stored exchange took it on; that run's account is the new terms.
           throw termsTakenOnRef.current &&
             error instanceof TermsChangeRefusedError
@@ -981,6 +1025,10 @@ export function runManagedExchangeInBrowser(
   }
 }
 
+/** Takes the record a run built, and whether the accounting of disclosures
+ * took it ({@link ManagedRunDriverConfig.onDisclosureRecord}). */
+type OnDisclosureRecord = (audit: BuiltExchangeRecord, filed: boolean) => void;
+
 /** The notice a run raises when its disclosure could not be filed: the exchange
  * itself completed and its results stand, but this browser holds no record of what
  * it disclosed, and the remedy -- downloading the record offered beside the results
@@ -1096,18 +1144,20 @@ async function noteUnfiledDisclosure(
  * ({@link noteUnfiledDisclosure}).
  *
  * A result with no audit appends nothing and raises
- * {@link DISCLOSURE_RECORD_UNBUILT_WARNING} instead: the exchange disclosed, core
- * could not build the record for it, and the accounting stays short an entry with
- * core's own warning going to the operator log, which an unattended run discards.
- * The notice is raised here rather than from the completion surface, which a run
- * whose outputs also fail to build never reaches. The shortfall is noted for that
- * run too, holding no record, since the accounting is short an entry either way.
+ * {@link DISCLOSURE_RECORD_UNBUILT_WARNING} instead: the exchange disclosed,
+ * the library could not build the record for it, and the accounting stays short
+ * an entry with the library's own warning going to the operator log, which an
+ * unattended run discards. The notice is raised here rather than from the
+ * completion surface, which a run whose outputs also fail to build never
+ * reaches. The shortfall is noted for that run too, holding no record, since
+ * the accounting is short an entry either way.
  */
 async function appendDisclosure(
   id: string,
   result: Pick<ExchangeResult, "audit" | "recordOwedButUnbuilt">,
   mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
+  onDisclosureRecord: OnDisclosureRecord | undefined,
 ): Promise<void> {
   const { audit } = result;
   if (audit === undefined) {
@@ -1122,30 +1172,34 @@ async function appendDisclosure(
   } catch (error) {
     log.error("managed re-run: filing the disclosure record failed:", error);
     onWarning?.(DISCLOSURE_NOT_FILED_WARNING);
+    onDisclosureRecord?.(audit, false);
     await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
     return;
   }
+  onDisclosureRecord?.(audit, true);
   await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 
 /**
  * File the disclosure a run that FAILED had already made. The record-owed region
- * opens at this party's payload send, so core hands the run's self-attested record
- * back on the failure rather than discarding it, and the entry lands in the
- * accounting on the same terms a completed run's does -- an operator cancelling a
- * run, or a transport drop cutting one, does not undo the payload frames the
- * transport already holds (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
- * The entry states which it is through the record's own `outcome`.
+ * opens at this party's payload send, so the library hands the run's
+ * self-attested record back on the failure rather than discarding it, and the
+ * entry lands in the accounting on the same terms a completed run's does -- an
+ * operator cancelling a run, or a transport drop cutting one, does not undo the
+ * payload frames the transport already holds (docs/spec/EXCHANGE_RECORD.md,
+ * When a record is owed). The entry states which it is through the record's own
+ * `outcome`.
  *
  * A failure that carries no record files nothing, which covers all three ways one
  * arrives: the run stopped before the region opened, so nothing was disclosed;
- * core could not build the record for a disclosure that did occur; or the exchange
- * completed and a local step past it threw, whose record the completed path has
- * already filed. Core tells the middle case from the other two, and that case
- * raises {@link STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING}: the accounting is
- * short an entry for a disclosure that happened, and core's own warning at the
- * failed build goes to the operator log, which an unattended run discards. The
- * other two raise nothing, since neither leaves the accounting missing anything.
+ * the library could not build the record for a disclosure that did occur; or
+ * the exchange completed and a local step past it threw, whose record the
+ * completed path has already filed. The library tells the middle case from the
+ * other two, and that case raises {@link
+ * STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING}: the accounting is short an entry
+ * for a disclosure that happened, and the library's own warning at the failed
+ * build goes to the operator log, which an unattended run discards. The other
+ * two raise nothing, since neither leaves the accounting missing anything.
  *
  * Best-effort, as the completed path's append is: the run is failing, so a failed
  * append can neither undo the disclosure nor make the outcome worse, and the run
@@ -1158,17 +1212,18 @@ async function appendDisclosure(
  * accounting is short an entry with no record to retain.
  *
  * Both questions are asked of the failure's `cause` chain and both are guarded, so
- * a throwing accessor -- an error whose own chain raises while core walks it --
- * cannot replace the run's failure. That throw takes the log alone and no notice:
- * what it leaves unknown is whether a record was owed at all, which either notice
- * would assert; the entry the run left before it sent stands, since it asserts
- * neither.
+ * a throwing accessor -- an error whose own chain raises while the library
+ * walks it -- cannot replace the run's failure. That throw takes the log alone
+ * and no notice: what it leaves unknown is whether a record was owed at all,
+ * which either notice would assert; the entry the run left before it sent
+ * stands, since it asserts neither.
  */
 async function fileTerminatedDisclosure(
   id: string,
   error: unknown,
   mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
+  onDisclosureRecord: OnDisclosureRecord | undefined,
 ): Promise<void> {
   let audit: BuiltExchangeRecord | undefined;
   let owedButUnbuilt = false;
@@ -1198,9 +1253,11 @@ async function fileTerminatedDisclosure(
       failure,
     );
     onWarning?.(STOPPED_DISCLOSURE_NOT_FILED_WARNING);
+    onDisclosureRecord?.(audit, false);
     await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
     return;
   }
+  onDisclosureRecord?.(audit, true);
   await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 

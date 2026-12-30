@@ -7,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type * as FailureRecords from "@alcove/core/exchange/failureRecords";
-import type * as PayloadExchange from "@alcove/core/payloadExchange";
+import type * as FailureRecords from "@alcove/exchange/failureRecords";
+import type * as PayloadExchange from "@alcove/exchange/payloadExchange";
 import type * as FileUtils from "@alcove/party-files/fileUtils";
 import type * as Logger from "@alcove/untrusted-text/logger";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -51,7 +51,7 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual = await importActual<typeof PayloadExchange>();
   const exchangePayloads: typeof actual.exchangePayloads = (
     conn,
@@ -86,7 +86,7 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   return { ...actual, exchangePayloads };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+vi.mock("@alcove/exchange/failureRecords", async (importActual) => {
   const actual = await importActual<typeof FailureRecords>();
   return {
     ...actual,
@@ -103,14 +103,21 @@ vi.mock("../../src/recordFile", async (importActual) => {
   const actual = await importActual<typeof RecordFile>();
   const writeExchangeRecord: typeof actual.writeExchangeRecord = (...args) =>
     mockState.recordWriteFails
-      ? { kind: "failed", message: "the exchange record could not be written" }
+      ? {
+          kind: "failed",
+          message: messageWithOperatorText`the exchange record could not be written`,
+        }
       : actual.writeExchangeRecord(...args);
   return { ...actual, writeExchangeRecord };
 });
 
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { ConnectionError, PeerAbortError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import {
+  messageWithOperatorText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 
 import type { EventStreamEmitter } from "../../src/eventStream";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
@@ -272,10 +279,14 @@ const recordsWritten = (): number =>
   fs.readdirSync(outA).filter((n) => /^alcove-record-.*Z\.json$/.test(n))
     .length;
 
-const unfinishedRuns = (events: Array<[string, string]>): string[] =>
+const unfinishedRuns = (
+  events: Array<[string, string | MessageWithOperatorText]>,
+): string[] =>
   events
     .filter(([source]) => source === "unfinishedRun")
-    .map(([, message]) => message);
+    .map(([, message]) =>
+      typeof message === "string" ? message : message.text,
+    );
 
 describe("the note a run saves", () => {
   test.each([

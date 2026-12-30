@@ -7,7 +7,7 @@ import { EXIT_CODE_TABLE } from "../src/exitCodes.ts";
 import { specTableRows } from "../src/testSupport.ts";
 
 const DOC_PATH = fileURLToPath(
-  new URL("../../../docs/CLI.md", import.meta.url),
+  new URL("../../../docs/WHEN_A_RUN_FAILS.md", import.meta.url),
 );
 const TABLE_HEADING = "## Exit codes";
 
@@ -19,7 +19,7 @@ function cellsAfterCode(description: string): Array<string> {
     .filter((cell, index, cells) => index < cells.length - 1 || cell !== "");
 }
 
-describe("the CLI.md exit-code table", () => {
+describe("the WHEN_A_RUN_FAILS.md exit-code table", () => {
   const rows = specTableRows(readFileSync(DOC_PATH, "utf8"), TABLE_HEADING);
 
   it("lists exactly the codes EXIT_CODE_TABLE declares, in its order", () => {

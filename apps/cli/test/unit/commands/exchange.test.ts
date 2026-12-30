@@ -9,11 +9,11 @@ import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import YAML from "yaml";
-import { assertSharedSecretReadyForHandshake } from "@alcove/core/auth";
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { assertSharedSecretReadyForHandshake } from "@alcove/session/auth";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
@@ -21,26 +21,27 @@ import {
   RoundSetLimitError,
   UsageError,
 } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   camelizeKeys,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import { computeTermsHash } from "@alcove/records/exchangeRecord";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import {
   loadSigningIdentity,
   saveSigningIdentity,
 } from "@alcove/party-files/signingIdentityFile";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import {
   announceRetainMode,
   readConfigLinkageSource,
@@ -104,6 +105,13 @@ const mockState = vi.hoisted(() => ({
   errors: [] as string[],
 }));
 
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
+
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
     await importActual<typeof import("@alcove/untrusted-text/logger")>();
@@ -123,11 +131,9 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     // Stub prepareForExchange so the handler tests below reach the post-exchange
@@ -148,8 +154,8 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     assertSharedSecretReadyForHandshake: vi.fn(
@@ -158,8 +164,9 @@ vi.mock("@alcove/core/auth", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { StandardizedDataset } =
     await import("@alcove/standardization/standardization");
   return {
@@ -1673,6 +1680,26 @@ test("loadConfig rejects an unrecognized key in the authentication block", () =>
   expect(() => loadConfig(baseOptions())).toThrow("not a valid exchange spec");
 });
 
+test.skipIf(process.platform === "win32")(
+  "loadConfig reports a readable key file as information to a run that saves the next secret, and warns elsewhere",
+  () => {
+    fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    fs.chmodSync(keyFile, 0o644);
+    const reported = (lines: string[]): string[] =>
+      lines.filter((line) => line.includes("has permissions 0644"));
+
+    loadConfig(baseOptions());
+    expect(reported(mockState.warnings)).toHaveLength(1);
+    expect(reported(mockState.infos)).toEqual([]);
+
+    mockState.warnings.length = 0;
+    loadConfig(baseOptions(), undefined, undefined, { savesNextSecret: true });
+    expect(reported(mockState.warnings)).toEqual([]);
+    expect(reported(mockState.infos)).toHaveLength(1);
+  },
+);
+
 test("loadConfig hard-stops an expired token before any exchange", () => {
   // (c) An `expires` in the past aborts at load time with the re-invite step,
   // before any connection or key exchange. UsageError -> exit 64.
@@ -1695,8 +1722,9 @@ test("loadConfig hard-stops an expired token before any exchange", () => {
     stage: "before-handshake",
   });
   expect((thrown as Error).message).toBe(
-    `the shared secret in ${keyFile} expired at 2020-01-01T00:00:00.000Z, ` +
-      "so no exchange was attempted.",
+    `the shared secret in ${keyFile} expired ` +
+      `${localTimeText("2020-01-01T00:00:00.000Z")}, so no exchange was ` +
+      "attempted.",
   );
   // The step is the event's `nextStep` and the line beneath the message.
   const message = nextStepBeneathFailure(thrown) ?? "";
@@ -1788,7 +1816,9 @@ test("tokenExpiringAdvisory warns with the reloaded expiry when rotation did not
     },
   );
   expect(msg).toContain("expiring soon");
-  expect(msg).toContain("2026-01-05T00:00:00.000Z");
+  expect(msg).toContain(
+    `(expires ${localTimeText("2026-01-05T00:00:00.000Z")})`,
+  );
   // The reworded message no longer over-claims a failed-rotation cause.
   expect(msg).not.toContain("did not complete a successful key rotation");
 });
@@ -1818,7 +1848,7 @@ test("tokenExpiringAdvisory reports a lapsed token as expired, directing to re-i
       expires: "2025-12-31T00:00:00.000Z",
     },
   );
-  expect(msg).toContain("expired at 2025-12-31T00:00:00.000Z");
+  expect(msg).toContain(`expired ${localTimeText("2025-12-31T00:00:00.000Z")}`);
   expect(msg).toContain("Ask your partner for a new invitation");
   expect(msg).not.toContain("Run a successful");
 });
@@ -2037,9 +2067,9 @@ test("handler warns when an expiring-soon token is not refreshed by a failed exc
 });
 
 test("handler: a result file the exchange could not write exits 73, not 69", async () => {
-  // The costly case docs/CLI.md publishes: the exchange completed, the result did
-  // not reach disk, and a supervisor that retries conducts a SECOND exchange with
-  // this party's data. runProtocol stamps that error with the persistence-loss
+  // The costly case docs/WHEN_A_RUN_FAILS.md publishes: the exchange completed, the
+  // result did not reach disk, and a supervisor that retries conducts a SECOND
+  // exchange with this party's data. runProtocol stamps that error with the persistence-loss
   // code (protocol.test.ts drives the real stamp against a real write failure);
   // what is measured here is the code the COMMAND reports. A boundary that maps
   // every non-usage error to 69 passes every other test here and fails this one.
@@ -2193,6 +2223,41 @@ test.each([
       vi.mocked(runProtocol).mock.calls[0]?.[0].fileSyncRuntime
         ?.inactivityTimeoutSetInConfiguration,
     ).toBe(source === "configuration");
+  },
+);
+
+test.each([
+  { given: [], options: [] },
+  {
+    given: ["--server-password", "x", "--server-port", "2222"],
+    options: ["--server-password", "--server-port"],
+  },
+  { given: ["--retain-files"], options: ["--retain-files"] },
+  { given: ["--no-retain-files"], options: ["--retain-files"] },
+])(
+  "handler: given $given, the run is told which settings came from options",
+  async ({ given, options }) => {
+    fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    const input = path.join(dir, "in.csv");
+    fs.writeFileSync(input, "ssn\n123456789\n");
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    await builder(yargs([]))
+      .command("$0 <input>", "", (parser) => parser, handler as never)
+      .parseAsync([
+        input,
+        "--config-file",
+        configFile,
+        "--key-file",
+        keyFile,
+        "--log-level",
+        "silent",
+        ...given,
+      ]);
+    expect(
+      vi.mocked(runProtocol).mock.calls[0]?.[0].fileSyncRuntime?.settingOptions,
+    ).toEqual(new Set(options));
   },
 );
 
@@ -2406,10 +2471,9 @@ test("handler: neither one leaves the run with no chosen delimiter, which reads 
   ).toBeUndefined();
 });
 
-test("handler: naming nothing reads commas, so a pipe file refuses and names the remedy", async () => {
+test("handler: naming nothing reads commas, so a pipe file refuses and names its separator", async () => {
   // A pipe-separated file is one column under the comma default, which cannot
-  // satisfy the terms, so the run refuses before anything is sent and the
-  // refusal names the delimiter and the detect choice.
+  // satisfy the terms, so the run refuses before anything is sent.
   const exitSpy = captureProcessExit();
   try {
     await expect(delimiterReachingTheRun(undefined, undefined)).rejects.toThrow(
@@ -2417,9 +2481,10 @@ test("handler: naming nothing reads commas, so a pipe file refuses and names the
     );
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
     const reported = mockState.errors.join("\n");
-    expect(reported).toContain("single column");
-    expect(reported).toContain("CSV delimiter");
-    expect(reported).toContain("detect");
+    expect(reported).toContain(
+      'this CSV read as a single column because its fields are separated by "|"',
+    );
+    expect(reported).toContain('Set the CSV delimiter to "|"');
   } finally {
     exitSpy.mockRestore();
   }
@@ -3226,7 +3291,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
   {
     name: "that does not exist",
     seed: () => undefined,
-    says: "does not exist; to create one",
+    says: "does not exist. If your partner sent you an invitation",
   },
   {
     name: "that is not YAML",
@@ -3543,10 +3608,10 @@ test("handler: --event-stream on a config with a duplicate credential key names 
 // --- handler: the exit code each error boundary reports ----------------------
 // Each boundary below routes its caught error through the one exitCodeForError
 // (src/util/exit.ts): one error per class it distinguishes, planted at the
-// module call the boundary wraps, against the code docs/CLI.md's exit-code table
-// states. The other commands' boundaries: exitBoundaryMapping.test.ts. These say
-// what a boundary reports for an error that reaches it, and nothing about which
-// classes can reach it.
+// module call the boundary wraps, against the code the table in
+// docs/WHEN_A_RUN_FAILS.md states. The other commands' boundaries:
+// exitBoundaryMapping.test.ts. These say what a boundary reports for an error
+// that reaches it, and nothing about which classes can reach it.
 
 /** Run the handler, asserting it exits with `code` and never reaches the
  * exchange. */
@@ -3710,9 +3775,9 @@ test("handler: certificate mode with no partner pin runs as a first contact", as
   // It is also the passing side of the writability pre-flight below: the
   // configuration sits in a writable directory, so the run that will adopt a
   // pin is handed the file it will record it into.
-  const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
-  );
+  const actual = await vi.importActual<
+    typeof import("@alcove/exchange/exchange")
+  >("@alcove/exchange/exchange");
   fs.writeFileSync(
     configFile,
     YAML.stringify({
@@ -3727,7 +3792,9 @@ test("handler: certificate mode with no partner pin runs as a first contact", as
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n223456789\n");
 
-  vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
+  vi.mocked(prepareForExchange).mockImplementationOnce(
+    actual.prepareForExchange,
+  );
   vi.mocked(runProtocol).mockReset();
   await handler({
     _: [],
@@ -3849,16 +3916,16 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
 );
 
 test("handler: certificate mode with an unnamed party exits 64 before runProtocol", async () => {
-  // The sibling of the pin gate above: the refusal is core's alone
+  // The sibling of the pin gate above: the refusal is the library's alone
   // (assertCertificateModeNamesLocalParty, in prepareForExchange), so this
   // drives the REAL prepare, not the stub. `linkage_terms.identity` is
   // optional, so only the signing configuration makes the terms below
   // unrunnable -- the call site has to be reached ahead of the run that holds
   // credentials, terms, and data, and its remedy has to reach the operator as
   // exit 64.
-  const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
-  );
+  const actual = await vi.importActual<
+    typeof import("@alcove/exchange/exchange")
+  >("@alcove/exchange/exchange");
   const { identity: _named, ...unnamedTerms } = minimalLinkageTerms;
   fs.writeFileSync(
     configFile,
@@ -3876,7 +3943,9 @@ test("handler: certificate mode with an unnamed party exits 64 before runProtoco
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
 
-  vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
+  vi.mocked(prepareForExchange).mockImplementationOnce(
+    actual.prepareForExchange,
+  );
   vi.mocked(runProtocol).mockReset();
   const exitSpy = captureProcessExit();
   try {
@@ -3902,10 +3971,10 @@ test("handler: certificate mode with an unnamed party exits 64 before runProtoco
 test("handler: an unnamed party that signs nothing runs unchanged", async () => {
   // The other half of the gate, and the property the optional identity exists
   // for: nothing is asked of an unnamed run that configures no receipt. Drives
-  // the same real prepare, so the pass is core's own and not the stub's.
-  const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
-  );
+  // the same real prepare, so the pass is the library's own and not the stub's.
+  const actual = await vi.importActual<
+    typeof import("@alcove/exchange/exchange")
+  >("@alcove/exchange/exchange");
   const { identity: _named, ...unnamedTerms } = minimalLinkageTerms;
   fs.writeFileSync(
     configFile,
@@ -3915,7 +3984,9 @@ test("handler: an unnamed party that signs nothing runs unchanged", async () => 
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n223456789\n");
 
-  vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
+  vi.mocked(prepareForExchange).mockImplementationOnce(
+    actual.prepareForExchange,
+  );
   vi.mocked(runProtocol).mockReset();
   vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
   const exitSpy = captureProcessExit();
@@ -4013,7 +4084,7 @@ test("handler: an input that cannot satisfy the agreed terms exits 64 with no ho
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     expect(mockState.errors.join("\n")).toContain(
-      "cannot satisfy every linkage key the configuration declares",
+      "this CSV has no column of type ssn for linkage field ssn, so the one",
     );
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
@@ -4884,7 +4955,7 @@ test("prepareDataset: an input the heap can never hold is refused before the pre
   vi.mocked(prepareForExchange).mockClear();
   const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
     ...v8.getHeapStatistics(),
-    heap_size_limit: 100,
+    heap_size_limit: 1,
   });
   try {
     const refusal: unknown = await prepareDataset(
@@ -4929,13 +5000,7 @@ test("prepareDataset: refuses (UsageError) naming the field when the CSV satisfi
   ).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(UsageError);
   expect((err as Error).message).toMatch(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
-  // The field is named on a labelled link of its own -- terms content is
-  // partner-chosen on the sibling accept path -- so it is the rendered chain the
-  // operator reads that has to hold it, not the summary.
-  expect(sanitizeErrorForDisplay(err)).toContain(
-    "this CSV has no column of type ssn for linkage field ssn",
+    /^this CSV has no column of type ssn for linkage field ssn, so /,
   );
 });
 
@@ -4954,13 +5019,9 @@ test("prepareDataset: refuses when only some of the committed keys are satisfiab
   expect(err).toBeInstanceOf(UsageError);
   const rendered = sanitizeErrorForDisplay(err);
   expect(rendered).toContain(
-    "1 of the 2 agreed linkage keys cannot be produced from this input's " +
-      "columns",
+    "this CSV has no column of type ssn for linkage field ssn, so 1 of the " +
+      "2 agreed linkage keys cannot be produced from this input's columns",
   );
-  expect(rendered).toContain(
-    "this CSV has no column of type ssn for linkage field ssn",
-  );
-  expect(rendered).toContain("linkage key the CSV cannot produce: SSN");
   expect(mockState.warnings).toHaveLength(0);
 });
 
@@ -4976,9 +5037,7 @@ test("prepareDataset: an explicit standardization remap satisfies a field the co
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
+  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
 
   // ...but a remap binding ssn <- ssn_source makes the field producible, so the
   // same CSV proceeds with no block and no warning. This is the exchange-path
@@ -5020,9 +5079,7 @@ test("prepareDataset: an explicit metadata type satisfies a column whose name do
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
+  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
 
   // ...but the config's explicit metadata types patient_number as ssn, exactly as
   // the exchange will, so the same CSV proceeds with no block and no warning. The
@@ -5068,9 +5125,7 @@ test("prepareDataset: an explicit metadata type that retypes the column away blo
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
+  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
 });
 
 // --- prepareDataset: recurring terms commitment ------------------------------

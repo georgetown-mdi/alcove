@@ -8,17 +8,17 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { KeyFileSchema } from "@alcove/core/config/keyFile";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { KeyFileSchema } from "@alcove/session/keyFile";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+} from "@alcove/signing/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -26,7 +26,7 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   loadSigningIdentity,
   saveSigningIdentity,
@@ -287,12 +287,12 @@ describe("validateAccept: an input the heap can never hold", () => {
   });
   const shortOfMemory = { kind: "memory-shortfall", check: "own-input" };
 
-  // Under what one record takes through an exchange, and over what it takes to
-  // read.
+  // Under what one record takes in an exchange. An accept that runs none weighs
+  // nothing.
   beforeEach(() => {
     vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
       ...v8.getHeapStatistics(),
-      heap_size_limit: 100,
+      heap_size_limit: 1,
     });
   });
   afterEach(() => {

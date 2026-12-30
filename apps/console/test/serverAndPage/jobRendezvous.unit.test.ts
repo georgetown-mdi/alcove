@@ -11,7 +11,8 @@ import {
   renderedDisplayCost,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/exchange-file/invitation";
+import { isProtocolGrammarName } from "@alcove/file-sync/fileSyncNames";
 
 import { MAX_INPUT_NAME_LENGTH } from "@alcove/console-job-api/workInputName";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
@@ -555,9 +556,10 @@ describe("the split rendezvous a second mount provisions", () => {
   });
 
   test("an outbound leg NESTED in the inbound one is refused too", () => {
-    // Core's own distinctness refine is textual same-directory only, so nesting --
-    // which would have this party read its own writes as the partner's just the
-    // same -- is caught here, where the console's mounts are known.
+    // The library's own distinctness refine is textual same-directory only, so
+    // nesting -- which would have this party read its own writes as the
+    // partner's just the same -- is caught here, where the console's mounts are
+    // known.
     expect(
       resolveJobRendezvousProvisioning({
         JOB_RENDEZVOUS_DIR: "/mnt/share",
@@ -721,9 +723,9 @@ describe("the split rendezvous a second mount provisions", () => {
   });
 
   test("two mounts ending in the same segment are refused at boot, not at mint", () => {
-    // Core refuses a filedrop endpoint whose halves resolve alike, and the console
-    // mints single-segment locators; without this the operator would meet core's
-    // refusal at the mint with nothing to act on.
+    // The library refuses a filedrop endpoint whose halves resolve alike, and
+    // the console mints single-segment locators; without this the operator
+    // would meet the library's refusal at the mint with nothing to act on.
     const problem = resolveJobRendezvousProvisioning({
       JOB_RENDEZVOUS_DIR: "/mnt/in/alcove",
       JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/out/alcove",
@@ -1565,6 +1567,29 @@ const foreignNames = [
 describe("rendezvousStartupWarnings emptiness branch", () => {
   test("an empty rendezvous directory is the silent case", () => {
     expect(contentWarnings([])).toEqual([]);
+  });
+
+  test("files the exchange starts with in the folder are not reported", () => {
+    const tolerated = [
+      "console-abort-67.json",
+      "partner-abort-67.json",
+      "temp-4f1c1a52-6d3e-4b7e-9a57-0d4b2f6a9c11.tmp",
+    ];
+    for (const entry of tolerated)
+      expect(isProtocolGrammarName(entry), entry).toBe(true);
+    expect(contentWarnings(tolerated)).toEqual([]);
+    const [lead, listing] = contentWarnings([
+      ...tolerated,
+      "console-partner-lock.json",
+    ]);
+    expect(lead).toContain("an exchange refuses to start on");
+    expect(listing).toBe("the shared folder holds console-partner-lock.json");
+  });
+
+  test("an abort marker is reported to a run that keeps its files", () => {
+    expect(
+      contentWarnings(["partner-abort-67.json"], SWEEP_OFF, true),
+    ).toHaveLength(2);
   });
 
   test("a completed retain-mode run is reported to the next exchange", () => {

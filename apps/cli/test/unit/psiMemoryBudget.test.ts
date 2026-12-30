@@ -23,7 +23,7 @@ import {
   joinedSetMemoryCheck,
   joinedSetRoomBytes,
   type HeldMemoryReadings,
-  INPUT_BYTES_PER_RECORD,
+  INPUT_FIXED_PART_RECORDS,
   inputMemoryNeedBytes,
   memoryWarning,
   partnerRoundShortfall,
@@ -118,12 +118,12 @@ describe("the budget", () => {
   // Each party's peak in the whole runs the input's figure covers:
   // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
   it.each([
-    ["starter", 2_000_000, 3_007_074_304],
-    ["joiner", 2_000_000, 3_032_420_352],
-    ["starter", 2_000_000, 2_945_327_104],
-    ["joiner", 2_000_000, 2_966_728_704],
-    ["starter", 4_000_000, 5_336_178_688],
-    ["joiner", 4_000_000, 5_246_492_672],
+    ["starter", 250_000, 564_383_744],
+    ["joiner", 250_000, 500_883_456],
+    ["starter", 1_000_000, 956_440_576],
+    ["joiner", 1_000_000, 890_822_656],
+    ["starter", 2_000_000, 1_495_764_992],
+    ["joiner", 2_000_000, 1_485_885_440],
   ])(
     "covers the %s's peak in a whole run over %i records, %i bytes",
     (_party, records, peakBytes) => {
@@ -133,7 +133,14 @@ describe("the budget", () => {
     },
   );
 
-  it("counts the matching and the input a record", () => {
+  it("counts a small input a share of the fixed part, and a large one all of it", () => {
+    expect(inputMemoryNeedBytes(0)).toBe(0);
+    expect(inputMemoryNeedBytes(1_000)).toBeCloseTo(560_000);
+    expect(inputMemoryNeedBytes(INPUT_FIXED_PART_RECORDS)).toBe(140_000_000);
+    expect(inputMemoryNeedBytes(1_000_000)).toBe(320_000_000);
+  });
+
+  it("counts the matching and the input", () => {
     const { matchingBytes, inputBytes, needBytes } = assessPsiMemory(
       { roundElements: 3_000, inputRecords: 1_000 },
       {
@@ -145,7 +152,7 @@ describe("the budget", () => {
       },
     );
     expect(matchingBytes).toBe(psiRoundMemoryNeedBytes(3_000));
-    expect(inputBytes).toBe(1_000 * INPUT_BYTES_PER_RECORD);
+    expect(inputBytes).toBe(inputMemoryNeedBytes(1_000));
     expect(needBytes).toBe(matchingBytes + inputBytes);
   });
 
@@ -368,14 +375,14 @@ describe("the partner's round", () => {
     expect(memoryWarning([shortfall!])).toBe(
       "This run may run out of memory before it finishes: matching the up to " +
         "2,000,000 values your partner sends for a linkage key needs about " +
-        "2.03 GB of memory, and this container's limit is 0.51 GB. If it " +
+        "1.29 GB of memory, and this container's limit is 0.51 GB. If it " +
         "does, give the container more memory, or ask your partner to split " +
         "their input into smaller files.",
     );
   });
 
   it("passes the per-set maximum on a host with exactly the memory a round of it and this party's input need", () => {
-    // The core figure is held to the per-set maximum, so a host sized for it
+    // The library figure is held to the per-set maximum, so a host sized for it
     // admits every partner.
     const need =
       psiRoundMemoryNeedBytes(MAX_PSI_DECODE_ELEMENTS) +

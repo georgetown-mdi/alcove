@@ -9,7 +9,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 
-import { isDualCertificate } from "@alcove/core/records/signingIdentity";
+import { isDualCertificate } from "@alcove/signing/signingIdentity";
 
 import { alertRoleFor } from "@theme";
 
@@ -28,7 +28,14 @@ import {
 
 import styles from "@styles/app.module.css";
 
+import {
+  AFTER_EVERY_LINE_MS,
+  useSpokenAfterOthers,
+} from "./useDeferredAnnouncement";
 import { AsyncConfirmButton } from "./AsyncConfirmButton";
+import { BusyButton } from "./BusyButton";
+import { StatusRegion } from "./StatusRegion";
+import { focusHeadingWhenGone } from "./focusWhenGone";
 import { triggerBlobDownload } from "./blobDownload";
 
 import type { Ref } from "react";
@@ -45,10 +52,17 @@ const HEADING_ID = "signing-identities-heading";
 /** How long a copied fingerprint's button and announcement say so. */
 const COPIED_MS = 1500;
 
+/** A new identity whose file is offered. */
+export interface OfferedIdentity {
+  identity: BrowserSigningIdentity;
+  /** How many times its file has been saved. */
+  timesSaved: number;
+}
+
 /** What the last make or load that succeeded left to say. */
 type Outcome =
   | { kind: "none" }
-  | { kind: "made"; identity: BrowserSigningIdentity; written: boolean }
+  | ({ kind: "made" } & OfferedIdentity)
   | { kind: "loaded"; name: string; added: boolean };
 
 /** The title of a refused or failed make or load. */
@@ -69,7 +83,8 @@ function keepOffer(current: Outcome): Outcome {
  * that make a new identity or load one from the command line's identity file.
  * A new identity's file is offered until Done, a make or load that succeeds,
  * or the section unmounting; a refused or failed one leaves it offered, its
- * alert shown beside the refusal.
+ * alert shown beside the refusal. One status region, on the page throughout,
+ * says that a key was made, loaded, or saved to a file.
  */
 export function SigningIdentities({
   onChanged,
@@ -83,26 +98,31 @@ export function SigningIdentities({
   const [refusal, setRefusal] = useState<{ title: string; message: string }>();
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"make" | "load">();
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
   const resetFileChoice = useRef<() => void>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const spokenOffer = useSpokenIdentityOffer(
+    outcome.kind === "made" ? outcome : undefined,
+  );
 
-  const reload = useCallback(() => {
-    void listSigningIdentities().then(
-      (entries) => {
-        setUnreadable(false);
-        setListing(entries);
-      },
-      () => setUnreadable(true),
-    );
-  }, []);
+  const reload = useCallback(
+    () =>
+      listSigningIdentities().then(
+        (entries) => {
+          setUnreadable(false);
+          setListing(entries);
+        },
+        () => setUnreadable(true),
+      ),
+    [],
+  );
 
   useEffect(() => {
     unmounted.current = false;
-    reload();
+    void reload();
     return () => {
       unmounted.current = true;
       offer.current?.discard();
@@ -116,8 +136,8 @@ export function SigningIdentities({
   }
 
   function settle() {
-    setBusy(false);
-    reload();
+    setBusy(undefined);
+    void reload();
     onChanged?.();
   }
 
@@ -125,7 +145,7 @@ export function SigningIdentities({
     setRefusal(undefined);
     setNameError(undefined);
     setOutcome(keepOffer);
-    setBusy(true);
+    setBusy("make");
     void createSigningIdentity(name)
       .then(
         (made) => {
@@ -134,7 +154,7 @@ export function SigningIdentities({
             return;
           }
           replaceOffer(made.file);
-          setOutcome({ kind: "made", identity: made.identity, written: false });
+          setOutcome({ kind: "made", identity: made.identity, timesSaved: 0 });
           setName("");
         },
         (error: unknown) => {
@@ -164,7 +184,8 @@ export function SigningIdentities({
       return;
     }
     setRefusal(undefined);
-    setBusy(true);
+    setOutcome(keepOffer);
+    setBusy("load");
     const unusableBefore = new Set(
       (listing ?? []).flatMap((entry) =>
         entry.kind === "unusable" ? [entry.storedUnder] : [],
@@ -199,7 +220,7 @@ export function SigningIdentities({
       current.contents(),
       "application/json",
     );
-    setOutcome({ ...outcome, written: true });
+    setOutcome({ ...outcome, timesSaved: outcome.timesSaved + 1 });
   }
 
   return (
@@ -236,22 +257,36 @@ export function SigningIdentities({
               }
               entry={entry}
               onDeleted={() => {
-                reload();
+                const reloaded = reload();
                 onChanged?.();
+                return reloaded;
               }}
             />
           ))}
         </ul>
       )}
-      <OutcomeAlert
-        outcome={outcome}
-        onWrite={writeFile}
-        onDone={() => {
-          replaceOffer(undefined);
-          setOutcome(NO_OUTCOME);
-          heading.current?.focus();
-        }}
-      />
+      <StatusRegion>
+        {outcome.kind === "loaded" && (
+          <Alert color="success" role="presentation" mb="sm">
+            {outcome.added
+              ? `Loaded "${outcome.name}".`
+              : `"${outcome.name}" is already in this browser.`}
+          </Alert>
+        )}
+        {spokenOffer !== "" && <VisuallyHidden>{spokenOffer}</VisuallyHidden>}
+      </StatusRegion>
+      {outcome.kind === "made" && (
+        <NewIdentityFileOffer
+          name={outcome.identity.name}
+          written={outcome.timesSaved > 0}
+          onWrite={writeFile}
+          onDone={() => {
+            replaceOffer(undefined);
+            setOutcome(NO_OUTCOME);
+            heading.current?.focus();
+          }}
+        />
+      )}
       {refusal !== undefined && (
         <Alert
           color="error"
@@ -277,12 +312,18 @@ export function SigningIdentities({
         accept="application/json,.json"
         onChange={load}
         resetRef={resetFileChoice}
-        disabled={busy}
+        disabled={busy !== undefined}
       >
         {(props) => (
-          <Button mt="sm" variant="default" disabled={busy} {...props}>
+          <BusyButton
+            mt="sm"
+            variant="default"
+            busy={busy === "load"}
+            disabled={busy === "make"}
+            {...props}
+          >
             Load a signing key from a file
-          </Button>
+          </BusyButton>
         )}
       </FileButton>
     </section>
@@ -302,7 +343,7 @@ function IdentityRow({
   onDeleted,
 }: {
   entry: SigningIdentityListing;
-  onDeleted: () => void;
+  onDeleted: () => Promise<void>;
 }) {
   const storedUnder =
     entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder;
@@ -311,28 +352,24 @@ function IdentityRow({
       <div className={styles.savedRowMain}>
         {entry.kind === "usable" ? (
           <>
-            <span className={styles.savedRowLabel}>{entry.identity.name}</span>
-            <span
+            <p className={styles.savedRowLabel}>{entry.identity.name}</p>
+            <p
               className={`${styles.small} ${styles.mono} ${styles.wrapAnywhere}`}
             >
               {entry.identity.fingerprint}
-            </span>
+            </p>
             {!isDualCertificate(entry.identity.handle.certificate) && (
-              <span className={styles.small}>
-                Signs with ECDSA P-256 alone.
-              </span>
+              <p className={styles.small}>Signs with ECDSA P-256 alone.</p>
             )}
           </>
         ) : (
           <>
-            <span
+            <p
               className={`${styles.small} ${styles.mono} ${styles.wrapAnywhere}`}
             >
               {entry.storedUnder}
-            </span>
-            <span className={styles.small}>
-              {UNUSABLE_STORED_IDENTITY_MESSAGE}
-            </span>
+            </p>
+            <p className={styles.small}>{UNUSABLE_STORED_IDENTITY_MESSAGE}</p>
           </>
         )}
       </div>
@@ -372,7 +409,7 @@ function IdentityRow({
           failureText="Deleting it from this browser failed. Nothing was deleted; try again."
           onConfirm={async () => {
             await deleteSigningIdentity(storedUnder);
-            onDeleted();
+            await onDeleted();
           }}
         >
           <p>
@@ -387,41 +424,31 @@ function IdentityRow({
   );
 }
 
-function OutcomeAlert({
-  outcome,
-  onWrite,
-  onDone,
-}: {
-  outcome: Outcome;
-  onWrite: () => void;
-  onDone: () => void;
-}) {
-  switch (outcome.kind) {
-    case "none":
-      return null;
-    case "loaded":
-      return (
-        <Alert color="success" mb="sm">
-          {outcome.added
-            ? `Loaded "${outcome.name}".`
-            : `"${outcome.name}" is already in this browser.`}
-        </Alert>
-      );
-    case "made":
-      return (
-        <NewIdentityFileOffer
-          name={outcome.identity.name}
-          written={outcome.written}
-          onWrite={onWrite}
-          onDone={onDone}
-        />
-      );
-  }
+/**
+ * What a status region says of a new identity's offer, which is outside the
+ * region: that the key was made and what can only be done now, then each save
+ * of its file. The region is empty before each, so that a sentence in the words
+ * of the last one is a change, and the sentence comes after the page's other
+ * lines, such as the one saying that the invitation can be created.
+ */
+export function useSpokenIdentityOffer(
+  offered: OfferedIdentity | undefined,
+): string {
+  const occurrence =
+    offered === undefined
+      ? ""
+      : `${offered.identity.fingerprint} ${offered.timesSaved}`;
+  const due = useSpokenAfterOthers(occurrence, AFTER_EVERY_LINE_MS);
+  if (offered === undefined || due !== occurrence) return "";
+  return offered.timesSaved === 0
+    ? `The signing key "${offered.identity.name}" was made. To use it outside this browser, save it to a file. You can only do this now.`
+    : `The signing key "${offered.identity.name}" was saved to a file. Keep the file private.`;
 }
 
 /**
  * The offer of a new identity's file: saving it, and how the
- * command line uses it once saved. Shown until Done, which drops the file.
+ * command line uses it once saved. Shown until Done, which drops the file. A
+ * status region outside it says what it offers ({@link useSpokenIdentityOffer}).
  */
 export function NewIdentityFileOffer({
   name,
@@ -437,7 +464,7 @@ export function NewIdentityFileOffer({
   return (
     <Alert
       color={written ? "success" : "info"}
-      role={alertRoleFor(written ? "success" : "info")}
+      role="presentation"
       title={`Made "${name}"`}
       mb="sm"
     >
@@ -465,7 +492,7 @@ export function NewIdentityFileOffer({
         <Button variant="default" onClick={onWrite}>
           {written ? "Save again" : "Save to a file"}
         </Button>
-        <Button variant="subtle" onClick={onDone}>
+        <Button ref={focusHeadingWhenGone} variant="subtle" onClick={onDone}>
           {written ? "Done" : "Done without saving"}
         </Button>
       </div>
@@ -484,7 +511,7 @@ function NewIdentityForm({
   name: string;
   error: string | undefined;
   inputRef: Ref<HTMLInputElement>;
-  busy: boolean;
+  busy: "make" | "load" | undefined;
   onNameChange: (name: string) => void;
   onMake: () => void;
 }) {
@@ -503,9 +530,14 @@ function NewIdentityForm({
         error={error}
         onChange={(event) => onNameChange(event.currentTarget.value)}
       />
-      <Button type="submit" mt="sm" disabled={busy}>
+      <BusyButton
+        type="submit"
+        mt="sm"
+        busy={busy === "make"}
+        disabled={busy === "load"}
+      >
         Make a new signing key
-      </Button>
+      </BusyButton>
     </form>
   );
 }

@@ -7,29 +7,29 @@ import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_VERSION,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   serializeDualSignedRecord,
   SIGNED_RECEIPT_VERSION,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
 import * as fileUtils from "@alcove/party-files/fileUtils";
 import * as identityFile from "@alcove/party-files/signingIdentityFile";
 
@@ -234,7 +234,7 @@ function sampleSpec(): ExchangeSpec {
 const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   {
     name: "exchange: a config file that does not exist",
-    says: ["does not exist; to create one"],
+    says: ["does not exist. If your partner sent you an invitation"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       return {
@@ -306,7 +306,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   },
   {
     name: "exchange: a shared secret that has expired",
-    says: ["expired at"],
+    says: [" expired "],
     drive: async () => {
       const configFile = backslashedPath("alcove.yaml");
       writeFiledropConfig(configFile);
@@ -1220,10 +1220,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "invite: the key file an offline mint wrote beside a kept config",
-    says: [
-      "derived the invitation's linkage terms from",
-      "ensure the connection block in",
-    ],
+    says: ["derived the invitation's linkage terms from"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       saveConfig(filePath, {

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 import {
   AuthenticationError,
   ConnectionError,
@@ -25,12 +25,12 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   ParkedRelay,
   WebRtcPathFailure,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
-// The CLI's side of core's fallback race: what it resolves with, which
-// failure stays fatal, what it closes and how it logs. The race itself is
-// held in packages/core/test/connection/relayFallback.test.ts.
+// The CLI's side of `@alcove/relay`'s fallback race: what it resolves with,
+// which failure stays fatal, what it closes and how it logs. The race itself is
+// held in packages/relay/test/relayFallback.test.ts.
 
 const webRtcDials = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
@@ -339,7 +339,7 @@ const BROKER = {
 };
 
 test("an empty relay list opens WebRTC alone and dials no relay socket", async () => {
-  const socketFactory = vi.fn((): WebSocket => {
+  const createSocket = vi.fn((): WebSocket => {
     throw new Error("no relay socket may be dialed");
   });
   void openWebRtcWithRelayFallback(
@@ -349,13 +349,13 @@ test("an empty relay list opens WebRTC alone and dials no relay socket", async (
       sharedSecret: "secret",
     },
     [],
-    { socketFactory },
+    { createSocket },
   );
   await settle();
   expect(webRtcDials).toHaveLength(1);
   expect(webRtcDials[0]).not.toHaveProperty("onPathFailed");
   expect(webRtcDials[0]).not.toHaveProperty("webSocketRelayListed");
-  expect(socketFactory).not.toHaveBeenCalled();
+  expect(createSocket).not.toHaveBeenCalled();
 });
 
 /** Open an acceptor's run whose one relay opens after a WebRTC path failure. */
@@ -494,7 +494,7 @@ async function runWithUnansweredPairing(
     ],
     {
       redialIntervalMs: 5,
-      socketFactory: () => {
+      createSocket: () => {
         const socket = new DrivenSocket();
         sockets.push(socket);
         return socket as unknown as WebSocket;
@@ -589,7 +589,7 @@ async function runWithTwoDials(
     })),
     {
       redialIntervalMs: 5,
-      socketFactory: () => {
+      createSocket: () => {
         const socket = new DrivenSocket();
         const entry = { socket, exchangeId: "" };
         socket.send = (data?: unknown) => {
@@ -687,7 +687,7 @@ test("a relay that opens after a partner there did not answer is closed where th
 
 test("a listed relay is dialed as the WebRTC rendezvous starts", async () => {
   const dialed: string[] = [];
-  const socketFactory = vi.fn((url: string): WebSocket => {
+  const createSocket = vi.fn((url: string): WebSocket => {
     dialed.push(url);
     const socket = new EventTarget() as unknown as WebSocket;
     Object.assign(socket, { readyState: 0, close: () => {}, send: () => {} });
@@ -710,7 +710,7 @@ test("a listed relay is dialed as the WebRTC rendezvous starts", async () => {
         role: "acceptor",
       },
     ],
-    { socketFactory },
+    { createSocket },
   );
   opening.catch(() => {});
   await vi.waitFor(() => expect(dialed).toEqual(["wss://relay.test/relay"]));

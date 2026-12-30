@@ -5,6 +5,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
+import { Collapse } from "@mantine/core";
+
 // The step checks read the page's background, which this stylesheet paints.
 import "@mantine/core/styles.css";
 
@@ -80,6 +82,38 @@ test("the step checks leave focus on the control the journey reached", async () 
   await expectStepAccessible(app.container);
 
   await expect.element(button).toHaveFocus();
+});
+
+// A closing panel is hidden from assistive technology before it leaves the
+// layout: until its transition's end handler runs, its button is focusable
+// inside hidden content.
+test("the step checks wait for a closing panel to leave the page", async () => {
+  const panel = (expanded: boolean) =>
+    createElement(
+      "main",
+      null,
+      createElement("h1", null, "Confirm your columns"),
+      createElement(
+        Collapse,
+        // Long enough that the panel is still closing when the checks start.
+        { expanded, transitionDuration: 60_000 },
+        createElement("button", { type: "button" }, "Start exchange"),
+      ),
+    );
+  app.render(panel(true));
+  await expect
+    .element(page.getByRole("button", { name: "Start exchange" }))
+    .toBeVisible();
+  app.render(panel(false));
+  await expect
+    .poll(() =>
+      app.container
+        .getAnimations({ subtree: true })
+        .some((animation) => animation instanceof CSSTransition),
+    )
+    .toBe(true);
+
+  await expectStepAccessible(app.container);
 });
 
 const DARK_ONLY_FAILURES = [

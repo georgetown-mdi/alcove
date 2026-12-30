@@ -8,24 +8,25 @@ import {
   comparableVerdict,
   packWithLibrary,
   preScanVerdict,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
 import type {
   FrameVerdict,
   WebrtcFrameFixture,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
-import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
+import type { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import type { ConnectionError } from "@alcove/errors/errors";
 import type { DataConnection } from "peerjs";
 
 // This app's receive path (src/psi/transport/boundedReassembly.ts) reads every
-// datagram PeerJS's data channel delivers through core's reassembler, which calls
-// the structural pre-scan (packages/connection/src/binaryPackBounds.ts) on
-// each datagram and on each frame its chunks assemble into. The fixture set
-// imported from core, also driven by the CLI's own parity suite, is driven
+// datagram PeerJS's data channel delivers through `@alcove/webrtc`'s
+// reassembler, which calls the structural pre-scan
+// (packages/connection/src/binaryPackBounds.ts) on each datagram and on each
+// frame its chunks assemble into. The fixture set imported from
+// `@alcove/webrtc`, also driven by the CLI's own parity suite, is driven
 // through that path here, and every divergence fails -- including a rule that
 // fires on a whole frame but not the same frame in chunks.
 

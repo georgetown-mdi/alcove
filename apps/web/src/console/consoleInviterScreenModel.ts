@@ -1,19 +1,26 @@
 import {
   INVITER_SCREEN_INITIAL,
   NO_FILE,
+  draftCanBeMatched,
   inviterScreenReducer,
+  unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import {
   RUN_DIAGNOSTICS_DEFAULT,
   runDiagnosticsAfterRetarget,
 } from "@psi/runDiagnosticsModel";
 import { availableTransports, transportOffered } from "@psi/transportChooser";
-import { editorWithIdentity, editorWithTransport } from "@psi/inviterEditor";
+import {
+  editorFromCsv,
+  editorWithIdentity,
+  editorWithTransport,
+} from "@psi/inviterEditor";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { isJobChannel } from "@alcove/console-job-api/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { normalizeLinkageTermsText } from "@psi/linkageTermsText";
 import { ownColumnsField } from "@psi/ownColumnsModel";
+import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -47,6 +54,7 @@ import {
 } from "./loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "./connectionTuningModel";
 import { openedOwnSettings } from "./configurationHandBack";
+import { profiledCsv } from "./consoleAcquiredCsv";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
@@ -78,6 +86,7 @@ import type {
   MountedConfigurationState,
 } from "./mountedConfiguration";
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
+import type { EditedRun } from "./editedRunHandover";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
 
 /**
@@ -235,6 +244,54 @@ export const CONSOLE_INVITER_SCREEN_INITIAL: ConsoleInviterScreenState = {
   openedConfigurationKeys: undefined,
   openedOwnSettings: undefined,
 };
+
+/** The action that takes `profile`, a mounted file the console read by
+ * `delimiter`, as the acquired file, with the draft its columns give `name`. */
+export function consoleFileSeeded({
+  name,
+  profile,
+  delimiter,
+}: {
+  name: string;
+  profile: ProfiledJobInput;
+  delimiter: string | undefined;
+}): Extract<ConsoleInviterScreenAction, { type: "console-file-seeded" }> {
+  const stripped = profile.sanitizedColumnPositions;
+  const acquired = profiledCsv(profile);
+  const editor = editorFromCsv(name, acquired);
+  return {
+    type: "console-file-seeded",
+    source: profile,
+    delimiter,
+    acquired,
+    editor,
+    notice: stripped.length > 0 ? sanitizedColumnsAlert(stripped) : undefined,
+    alert: draftCanBeMatched(editor.draft) ? undefined : unmatchableFileAlert(),
+  };
+}
+
+/** The console's create screen as it first shows: empty, or holding the file
+ * and the opened configuration of a stopped accept. */
+export function consoleInviterScreenStart(
+  handedOver: EditedRun | undefined,
+): ConsoleInviterScreenState {
+  if (handedOver === undefined) return CONSOLE_INVITER_SCREEN_INITIAL;
+  const { answer, file, delimiter } = handedOver;
+  const resolution = resolveCsvDelimiter(delimiter);
+  const actions: Array<ConsoleInviterScreenAction> = [
+    { type: "delimiter-chosen", choice: delimiter },
+    consoleFileSeeded({
+      name: "",
+      profile: file,
+      delimiter: resolution.ok ? resolution.delimiter : undefined,
+    }),
+    { type: "mounted-configuration-read", answer },
+  ];
+  return actions.reduce(
+    consoleInviterScreenReducer,
+    CONSOLE_INVITER_SCREEN_INITIAL,
+  );
+}
 
 /** Everything that moves the console's create screen. */
 export type ConsoleInviterScreenAction =
@@ -793,6 +850,8 @@ function applyAction(
       return {
         ...state,
         ...readingAgain(state),
+        // Closing the configuration again is announced only as a change.
+        editorAnnouncement: "",
       };
     case "mounted-configuration-read": {
       // A sealed draft is an invitation already minted from other terms: the
@@ -1004,7 +1063,7 @@ function applyAction(
       // A sealed draft is an invitation already minted over the records the
       // load put on the run: dropping them here would compose a run whose
       // commitment about what this party discloses is gone, with nothing left
-      // for core to enforce at prepare time.
+      // for the library to enforce at prepare time.
       if (state.editor?.sealed === true) return state;
       return {
         ...state,

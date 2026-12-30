@@ -48,12 +48,12 @@ import {
   declaresLaterFormatVersion,
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/session/keyFile";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
-import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/relay/relayRegistrarClient";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
+import { StoredRecordExchangeSpecSchema } from "@alcove/exchange-file/exchangeSpec";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { z } from "zod";
@@ -82,11 +82,11 @@ import type {
 } from "../transport/ownRelaySetting";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { DefaultRelayRefusalCause } from "../transport/defaultRelayRefusal";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
-import type { KeyFile } from "@alcove/core/config/keyFile";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { KeyFile } from "@alcove/session/keyFile";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
 
@@ -95,10 +95,10 @@ import type { ZodType } from "zod";
  * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
  * value. The literal moves for any change a page production has served would
  * refuse, or would read past and lose state by; a version production has not
- * served takes later changes. What v9 to v12 added, and the two
+ * served takes later changes. What v9 to v13 added, and the two
  * fields exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v12";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v13";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
@@ -117,6 +117,9 @@ const MANAGED_EXCHANGE_V10 = "alcove-managed-exchange/v10";
 
 /** The v11 literal, which production builds wrote. */
 const MANAGED_EXCHANGE_V11 = "alcove-managed-exchange/v11";
+
+/** The v12 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V12 = "alcove-managed-exchange/v12";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
@@ -164,6 +167,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V12,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
     ]),
     unchangedStatement: "The saved exchange was not changed.",
     failureRemedy:
@@ -181,7 +189,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * added: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Export artifact.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v6";
+  "alcove-managed-exchange-backup/v7";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in
@@ -253,6 +261,29 @@ export function managedSftpRunTarget(
   const { connection } = record.exchangeFile;
   if (connection.channel !== MANAGED_SFTP_CHANNEL) return undefined;
   return { connection, relayUrl: record.sftpRelayUrl };
+}
+
+const DEFAULT_SFTP_PORT = 22;
+
+/** Whether both records run over SFTP here and sign in to the same host and port
+ * under the same user name through the same relay, which decides the server a
+ * run reaches. */
+export function sameSftpAccountAndRelay(
+  one: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  other: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): boolean {
+  const target = managedSftpRunTarget(one);
+  const otherTarget = managedSftpRunTarget(other);
+  if (target === undefined || otherTarget === undefined) return false;
+  const { server } = target.connection;
+  const { server: otherServer } = otherTarget.connection;
+  return (
+    server.host === otherServer.host &&
+    (server.port ?? DEFAULT_SFTP_PORT) ===
+      (otherServer.port ?? DEFAULT_SFTP_PORT) &&
+    server.username === otherServer.username &&
+    new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href
+  );
 }
 
 /** Whether `exchangeFile` runs over SFTP and names a credential, a reference
@@ -472,6 +503,9 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "shared-name",
   "message-write-unconfirmed",
   "sftp-connections-refused",
+  "sftp-sign-in",
+  "sftp-sign-in-key-unusable",
+  "sftp-sign-in-missing",
   "other-run-files",
   "no-direct-connection",
   "terms-change",
@@ -684,7 +718,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v12 literal; a reader migrates an earlier version or refuses it (see
+  /** The v13 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -857,7 +891,7 @@ export interface ManagedExchangeRecord {
  *
  * Within these bounds, the next window off any anchor the schema admits lands on
  * a calendar `Intl` can format, so no display has a fallback for a recurrence
- * whose instants no calendar has (see {@link ../recurring/scheduleSurfacingModel.ts}).
+ * whose instants no calendar has (see {@link ../../recurring/scheduleSurfacingModel.ts}).
  */
 export const scheduleSchema: ZodType<ManagedExchangeSchedule> = z.object({
   anchor: z.iso.datetime(),
@@ -905,10 +939,17 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   singleColumnInput: z.literal(true).optional(),
   blankColumns: z
     .array(
-      z.strictObject({
-        name: z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)),
-        type: z.enum(MATCHING_VALUE_TYPES),
-      }),
+      z
+        .strictObject({
+          name: z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)),
+          type: z.enum(MATCHING_VALUE_TYPES),
+          lastFourOnly: z.literal(true).optional(),
+        })
+        .refine(
+          ({ type, lastFourOnly }) =>
+            lastFourOnly === undefined || type === "ssn",
+          { message: "a last-four mark stands only beside the type ssn" },
+        ),
     )
     .min(1)
     .optional(),
@@ -1050,7 +1091,7 @@ export function withSessionDerivedSigningOff(document: unknown): unknown {
  * half. Guards the read path against a hand-edited or corrupted store;
  * composition never produces the block (see `composeManagedExchangeFile`,
  * ./managedRecordBuild.ts).
- * A relay url list holding a url core refuses is kept as stored
+ * A relay url list holding a url the library refuses is kept as stored
  * ({@link StoredRecordExchangeSpecSchema}), and {@link managedRelayUrlHold}
  * holds the record's runs while it stands.
  */
@@ -1211,8 +1252,8 @@ function sftpDocumentStatesNoLiteralCredential(
  * stating such a part is a configuration only, and the narrowing that
  * withholds its run is the same one. `sftpRelayUrl` is held exactly beside a
  * secret on sftp, and such a record states a credential only as an `@path`,
- * which its runs do not read, since they sign in with this browser's key,
- * and none of the webrtc relay fields. `side` is
+ * which its runs do not read, since they sign in with what this browser
+ * remembers or is given, and none of the webrtc relay fields. `side` is
  * held exactly when the connection is webrtc or the record runs over sftp.
  *
  * The last binds a browser signing identity to a `certificate` signing block,
@@ -1229,7 +1270,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
       .string()
       .check(maxCodeUnits(MAX_SFTP_RELAY_URL_LENGTH))
       .refine((url) => sftpRelayUrlRefusal(url, "sftpRelayUrl") === undefined, {
-        message: "sftpRelayUrl must be an SFTP relay url core accepts",
+        message: "sftpRelayUrl must be an SFTP relay url the library accepts",
       })
       .optional(),
     workingDirectoryHandle: z.custom<FileSystemDirectoryHandle>().optional(),
@@ -1369,7 +1410,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v12 record.
+ * @throws {ZodError} if the value is not a valid v13 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1455,7 +1496,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v12 records, and
+ * A per-entry read of the stored list: the entries that parsed as v13 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1535,7 +1576,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v12 record.
+ * @throws {ZodError} if the value is not a valid v13 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,
@@ -1582,7 +1623,7 @@ export type StoredRelayUrlPosition =
   { entry: number; url?: number } | { pastLimit: number };
 
 /**
- * A relay url a stored record holds that core refuses, which holds the
+ * A relay url a stored record holds that the library refuses, which holds the
  * record's runs ({@link managedRelayUrlHold}), by the setting it is in, since
  * that decides the fix: the exchange's own relay, edited in its Connection
  * settings; a list of the exchange file it was set up with; or a list of the
@@ -1626,7 +1667,7 @@ function storedRelayUrlPosition(
 
 /**
  * What holds `record`'s runs, scheduled and attended alike: the first relay
- * url it holds that core refuses, looked for in its own relay
+ * url it holds that the library refuses, looked for in its own relay
  * ({@link ownRelayUrlProblem}), then its exchange file's TURN and STUN lists,
  * then those of the relay its partner's invitation named. In the first two a
  * port no relay is dialed on is refused too ({@link relayUrlPortRefusal}); one

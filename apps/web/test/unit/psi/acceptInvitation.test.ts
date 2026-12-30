@@ -4,12 +4,12 @@ import { ZodError } from "zod";
 import {
   prepareForExchange,
   resolveLinkageCardinality,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   acceptorDeduplicateRefusal,
@@ -23,7 +23,7 @@ import { selectExchangeDriver } from "../../../src/psi/exchangeDriverSelection.j
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { DeploymentProfile } from "@utils/clientConfig";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -462,8 +462,8 @@ describe("prepareAcceptedInvitation", () => {
     ).rejects.toThrow();
   });
 
-  // The guard reads core's own verdict, and both strategies this build ships
-  // match a deduplicating term, so both are admitted.
+  // The guard reads the library's own verdict, and both strategies this build
+  // ships match a deduplicating term, so both are admitted.
   test.each(["cascade", "single-pass"] as const)(
     "admits a deduplicating term under %s",
     async (linkageStrategy) => {
@@ -704,7 +704,7 @@ describe("the accepting party's own deduplicate at the seat", () => {
     // seat takes the value the operator sets rather than refusing it. The seat
     // reads the run's own boundary, so the day a strategy pairs none it refuses
     // here without a second edit; that boundary's own refusal is driven where
-    // it lives (packages/core).
+    // it lives (packages/exchange).
     for (const linkageStrategy of ["cascade", "single-pass"] as const) {
       const terms: LinkageTerms = {
         ...invitationTerms,

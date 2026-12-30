@@ -8,7 +8,6 @@ import { createElement } from "react";
 
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
@@ -20,7 +19,7 @@ import {
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
   missingFieldConditionStatement,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
@@ -34,7 +33,7 @@ import {
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/consent/declaredNameBound";
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
@@ -51,18 +50,20 @@ import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 import {
   BEL,
   ESC,
-  HOSTILE_IDENTITY,
   PRINTABLE_ASCII,
   RLO,
-  hostileSource,
-  hostileTerms,
-  hostileVariants,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
+import {
+  HOSTILE_IDENTITY,
+  hostileSource,
+  hostileTerms,
+  hostileVariants,
+} from "@alcove/consent/testing/displayEscapingFixtures";
 import { activate, control as namedControl } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import {
@@ -80,7 +81,7 @@ import type {
   LinkageStrategy,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 
 // Terms with two linkage keys whose breadth differs -- an exact key and a
 // first-initial-truncated one -- plus a constrained field, payload columns, and a
@@ -100,7 +101,7 @@ const terms: LinkageTerms = {
     {
       name: "first_name",
       type: "first_name",
-      constraints: { allowedCharacters: "A-Z " },
+      constraints: { allowedCharacters: "A-Z'" },
     },
     { name: "last_name", type: "last_name" },
     { name: "dob", type: "date_of_birth" },
@@ -134,30 +135,12 @@ const terms: LinkageTerms = {
   },
 };
 
-// The count-only headline, spelled out as the whole sentence rather than read from
-// COUNT_ONLY_DISCLOSURE_STATEMENT. What it SAYS is critical: it is the sentence an
-// acceptor could act on -- treating an exchange as safe to run because only a count
-// is revealed -- so an edit here must be made on this surface too, not merely
-// followed. The CLI accept prompt pins it against the same terms document
-// (apps/cli/test/unit/commands/accept.test.ts), so a copy edit on one surface forces the
-// same change on the other, rather than a silent divergence.
+// The whole of what a count-only exchange says it reveals, spelled out rather than
+// read from COUNT_ONLY_DISCLOSURE_STATEMENT: an acceptor could act on it, so an edit
+// has to be made here too. The CLI accept prompt pins the same sentence
+// (apps/cli/test/unit/invitationDisplay.test.ts).
 const COUNT_ONLY_HEADLINE =
-  "Only the number of records you have in common is revealed, not which " +
-  "records match.";
-
-// The five tier notes rendered beside that headline, read from the shared table.
-// All five, so the tier is measured whole rather than sampled: a half of the
-// count-only claim reaching an acceptor without the half that bounds it is the error
-// the shared table exists to prevent. The headline is not in the list -- it is
-// shared wording the two surfaces place differently, so its placement is a
-// fact about this screen and is asserted as one.
-const COUNT_ONLY_TIER_NOTES = [
-  CONSENT_FACTS.countOnlyResult.note,
-  CONSENT_FACTS.countOnlyRoundDisclosures.note,
-  CONSENT_FACTS.countOnlyReportedCount.note,
-  CONSENT_FACTS.countOnlyInputChoice.note,
-  CONSENT_FACTS.countOnlyNoPayload.note,
-];
+  "Alcove shows only how many records you have in common, never which ones.";
 
 // The whole no-payload sentence, spelled out here rather than imported from
 // OUTBOUND_SEND_NO_PAYLOAD_SENTENCE, so a copy edit that drops the reason -- or the
@@ -218,21 +201,22 @@ async function renderTerms(
     }),
   );
   // The screen's disclosures commit behind the always-visible core, so a read
-  // of the whole container taken straight after the render sees the core alone.
-  // Gating here leaves every read below -- the synchronous ones included --
-  // taken against the committed screen.
+  // of the whole container taken straight after the render sees the core
+  // alone. Gating here leaves every read below -- the synchronous ones included
+  // -- taken against the committed screen.
   await readyDisclosures(app.container);
 }
 
-// A named direction/governance group in the always-visible core. The core is tiered
-// into labelled groups (role=group + aria-labelledby) -- "What you disclose", "What
-// you receive", "What the exchange produces", and the legal-agreement governance
-// group -- so a fact is asserted against the tier it belongs to rather than against
-// the whole container. Locating by role+name (not a bare [role=group] querySelector)
-// keeps an absence assertion from false-matching the similarly-worded lines elsewhere
-// on the screen: the "You will receive the matched result" line in Result sharing,
-// and the "Your partner will send:" / "Your partner requests from you:" detail lines
-// inside "Other details".
+// A named direction/governance group in the always-visible core. The core is
+// tiered into labelled groups (role=group + aria-labelledby) -- "What you
+// disclose", "What you receive", "What the exchange produces", and the
+// legal-agreement governance group -- so a fact is asserted against the tier it
+// belongs to rather than against the whole container. Locating by role+name
+// (not a bare [role=group] querySelector) keeps an absence assertion from
+// false-matching the similarly-worded lines elsewhere on the screen: the "You
+// will receive the matched result" line in Result sharing, and the "Your
+// partner will send:" / "Your partner requests from you:" detail lines inside
+// "Other details".
 function group(name: string) {
   return page.getByRole("group", { name });
 }
@@ -441,9 +425,10 @@ describe("InvitationTerms: per-key matching disclosures", () => {
     // The function name is partner free text, so a lead composed around it states
     // an effect on matching this version cannot know and does not perform -- and a
     // name chosen to look like an effect is then indistinguishable from one. The
-    // shared note is what stands in the consequence's place, read from core so
-    // this screen and the CLI accept prompt cannot drift on what an unexplained
-    // rule is called; the name still renders, as technical identity beneath it.
+    // shared note is what stands in the consequence's place, read from the
+    // library so this screen and the CLI accept prompt cannot drift on what an
+    // unexplained rule is called; the name still renders, as technical identity
+    // beneath it.
     const unrecognized = "org_internal_rule";
     await renderTerms({
       ...terms,
@@ -1042,9 +1027,9 @@ describe("InvitationTerms: the counterparty identity is flagged unverified at co
     await renderTerms(terms, perspective ? { perspective } : undefined);
   }
 
-  // Read from core rather than transcribed: the note is the consent fact's own
-  // copy, and a literal here would let the screen drift from it while this
-  // suite stayed green.
+  // Read from the library rather than transcribed: the note is the consent
+  // fact's own copy, and a literal here would let the screen drift from it
+  // while this suite stayed green.
   const noteText = CONSENT_FACTS.invitingParty.note;
 
   test("the unverified-identity note appears on the acceptor review screen", async () => {
@@ -1118,7 +1103,7 @@ describe("InvitationTerms: result sharing is stated from the viewer's perspectiv
     // matter of trusting the partner -- so its "No" has the enforced caveat.
     expect(app.container.textContent).toContain("You are sent no result");
     // The partner receives here (Yes): no non-receipt caveat, but the partner "Yes"
-    // is the accountable disclosure, so it has the brief governance pointer.
+    // is the disclosure itself, so it has the brief governance pointer.
     expect(app.container.textContent).not.toContain(
       "Alcove cannot stop your partner from receiving the result",
     );
@@ -1174,9 +1159,7 @@ describe("InvitationTerms: result sharing is stated from the viewer's perspectiv
     await expect.element(page.getByText("Result sharing")).toBeInTheDocument();
     // The screen states the count-only headline for any psi-c invitation, so the
     // membership line would contradict it in the same tier.
-    expect(app.container.textContent).toContain(
-      "Only the number of records you have in common is revealed",
-    );
+    expect(app.container.textContent).toContain(COUNT_ONLY_HEADLINE);
     expect(app.container.textContent).not.toContain(
       "learns which of its own records are in your data",
     );
@@ -1219,7 +1202,7 @@ describe("InvitationTerms: result sharing is stated from the viewer's perspectiv
   test("a symmetric both-receive exchange marks only the partner's disclosure", async () => {
     // Both parties receive: no withholding, so no non-receipt caveat renders.
     // The viewer's own "Yes" (receiving your own result) stays unqualified; the partner's "Yes" has the brief governance pointer,
-    // since it is the accountable disclosure of your result to them.
+    // since it is the disclosure of your result to them.
     await renderOutput({ expectsOutput: true, shareWithPartner: true });
     await expect.element(page.getByText("Result sharing")).toBeInTheDocument();
     expect(app.container.textContent).toContain(
@@ -1261,8 +1244,8 @@ describe("InvitationTerms: the exchange's retained files", () => {
     await expect.element(group(PRODUCES)).toBeInTheDocument();
     expect(group(PRODUCES).element().textContent).toContain("Exchange files");
     expect(group(PRODUCES).element().textContent).toContain(RETAIN_LINE);
-    // The caveat is core's, verbatim, so this screen and the CLI accept prompt
-    // cannot word one disclosure two ways.
+    // The caveat is the library's, verbatim, so this screen and the CLI accept
+    // prompt cannot word one disclosure two ways.
     expect(group(PRODUCES).element().textContent).toContain(
       CONSENT_FACTS.retainedFiles.note,
     );
@@ -1315,7 +1298,7 @@ describe("InvitationTerms: the exchange's retained files", () => {
 describe("InvitationTerms: the relay a webrtc invitation names", () => {
   const PRODUCES = "What the exchange produces";
 
-  test("the relay's urls are named before consent, with core's note verbatim", async () => {
+  test("the relay's urls are named before consent, with the library's note verbatim", async () => {
     await renderTerms(terms, {
       connectionEndpoint: {
         channel: "webrtc",
@@ -1432,12 +1415,12 @@ describe("InvitationTerms: always-visible egress and legal-agreement facts, tier
 
   test("the legal agreement is promoted whole into its own governance group, outside the 'Other details' disclosure", async () => {
     // The module terms attach a legal agreement. Its governance-critical substance
-    // -- reference, PURPOSE, and expiry -- is shown in the core as its own labelled
-    // group (named by a short fixed "Legal agreement" aria-label, distinct from its
-    // lead sentence so a screen reader does not read that sentence twice), not a bare
-    // "attaches an agreement" flag, since the purpose is the field a 164.528 accounting
-    // / FERPA exception turns on (docs/COMPLIANCE.md) and must be clear at the
-    // consent point.
+    // -- reference, PURPOSE, and expiry -- is shown in the core as its own
+    // labelled group (named by a short fixed "Legal agreement" aria-label,
+    // distinct from its lead sentence so a screen reader does not read that
+    // sentence twice), not a bare "attaches an agreement" flag, since the
+    // exchange record copies all three (docs/spec/EXCHANGE_RECORD.md) and they
+    // must be clear at the consent point.
     await render(terms);
     await expect.element(toggle("Other details")).toBeInTheDocument();
 
@@ -1498,7 +1481,7 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
   }
 
   test("the constraint is shown always-visible, outside the 'Other details' disclosure", async () => {
-    // The module terms have a first_name field with allowedCharacters "A-Z ".
+    // The module terms have a first_name field with allowedCharacters "A-Z'".
     await render(terms);
     await expect.element(toggle("Other details")).toBeInTheDocument();
 
@@ -1507,7 +1490,7 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     const constraints = group(GROUP);
     await expect.element(constraints).toBeInTheDocument();
     expect(constraints.element().textContent).toContain("First name");
-    expect(constraints.element().textContent).toContain("A-Z ");
+    expect(constraints.element().textContent).toContain("A-Z'");
 
     // ... and OUTSIDE the "Other details" panel, which holds its collapsed content
     // even while hidden: the class is not also dimmed there.
@@ -1525,11 +1508,13 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     await expect.element(constraints).toBeInTheDocument();
     const classNode = Array.from(
       constraints.element().querySelectorAll("*"),
-    ).find((el) => el.children.length === 0 && el.textContent.trim() === "A-Z");
+    ).find(
+      (el) => el.children.length === 0 && el.textContent.trim() === "A-Z'",
+    );
     expect(classNode).toBeTruthy();
     // A known non-dimmed core line: the always-visible "Matching on ..." summary is
-    // a plain size="sm" Text in the core, so its resolved color is the body text
-    // color the class must share (not the muted dimmed token).
+    // a plain size="sm" Text in the core, so its resolved color is the body
+    // text color the class must share (not the muted dimmed token).
     const coreLine = page.getByText(
       "Matching on SSN, last name, date of birth, first name.",
     );
@@ -1581,6 +1566,24 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     );
     // The class is not dressed up as a plain-language "limited to" guarantee.
     expect(constraints.element().textContent).not.toContain("limited to");
+  });
+
+  test("no constraints group where the only class is the built-in one", async () => {
+    await render({
+      ...terms,
+      linkageFields: terms.linkageFields.map((field) =>
+        field.name === "first_name"
+          ? {
+              name: "first_name",
+              type: "first_name",
+              constraints: { allowedCharacters: "A-Z " },
+            }
+          : field,
+      ),
+    });
+    await expect.element(toggle("Other details")).toBeInTheDocument();
+    expect(group(GROUP).query()).toBeNull();
+    expect(app.container.textContent).not.toContain("A-Z");
   });
 
   test("no constraints group when no field declares an allowed-character class", async () => {
@@ -2132,14 +2135,15 @@ describe("InvitationTerms: every labelled tier is announced through one shared b
 });
 
 describe("InvitationTerms: the always-visible facts are tiered into labelled direction groups", () => {
-  // The a11y contract for the re-tiered core: each disclosure-relevant fact sits in a
-  // labelled group (role=group + aria-labelledby) named for its disclosure direction
+  // The a11y contract for the re-tiered core: each disclosure-relevant
+  // fact sits in a labelled group (role=group + aria-labelledby) named for its
+  // disclosure direction
   // -- "What you disclose", "What you receive", "What the exchange produces" -- or, for
   // the cross-cutting legal agreement, its own governance group. A screen reader then
   // announces each fact under the tier it belongs to rather than as a flat run of
   // sibling sentences. The "Other details" toggle is separately self-describing (its
-  // own summary), asserted below. Pinning the grouping so the core cannot regress to
-  // one undifferentiated list.
+  // own summary), asserted below. Pinning the grouping so the core cannot
+  // regress to one undifferentiated list.
   async function render(
     linkageTerms: LinkageTerms,
     options?: {
@@ -2378,9 +2382,9 @@ describe("InvitationTerms: the declared payload lists are bounded by count", () 
   // and an unreadable one.
   const PANEL_CEILING = 8_000;
 
-  // The declaration at core's own ceiling, every name long enough to spend the whole
-  // escaped display allowance: the shape that decides whether the acceptor can still
-  // read the terms it is consenting to.
+  // The declaration at the library's own ceiling, every name long enough to
+  // spend the whole escaped display allowance: the shape that decides whether
+  // the acceptor can still read the terms it is consenting to.
   function flooded(prefix: string): Array<string> {
     return Array.from(
       { length: MAX_PAYLOAD_ENTRIES },
@@ -2542,9 +2546,10 @@ describe("InvitationTerms: the declared payload lists are bounded by count", () 
     // name past the cut is not painted at all and would measure nothing.
     const HOSTILE_NAMES = [countLine, "site, cohort", "risk; score"];
 
-    // Flooded to core's ceiling like the checks above, so the count line the
-    // declaration produces is the sentence the mimic is written as, but with short
-    // filler names: what this measures is placement, not rendered size.
+    // Flooded to the library's ceiling like the checks above, so the count line
+    // the declaration produces is the sentence the mimic is written as, but
+    // with short filler names: what this measures is placement, not rendered
+    // size.
     function ledByHostileNames(prefix: string): Array<string> {
       return Array.from({ length: MAX_PAYLOAD_ENTRIES }, (_, index) =>
         index < HOSTILE_NAMES.length
@@ -2647,23 +2652,29 @@ describe("InvitationTerms: the linkage strategy is shown at the consent point", 
       linkageStrategy: "single-pass",
     });
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(
-      `Single-pass. ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`,
-    );
+    await expect
+      .element(page.getByText("Single-pass.", { exact: true }))
+      .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("matches in a single pass");
     expect(app.container.textContent).not.toContain("so it may be you");
   });
 });
 
 describe("InvitationTerms: the missing-field condition under each algorithm", () => {
-  test("count-only terms state what their rounds disclose, not the psi disclosure", async () => {
+  test("count-only terms state the pairs the key matches alone", async () => {
     await renderTerms(COUNT_ONLY_PROBE_TERMS);
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
-    );
+    await expect
+      .element(
+        page
+          .getByText(missingFieldConditionStatement("date of birth", "psi-c"), {
+            exact: true,
+          })
+          .first(),
+      )
+      .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
-      missingFieldConditionStatement("date of birth", "psi"),
+      "which of the two records had none",
     );
   });
 
@@ -2672,9 +2683,6 @@ describe("InvitationTerms: the missing-field condition under each algorithm", ()
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain(
       missingFieldConditionStatement("date of birth", "psi"),
-    );
-    expect(app.container.textContent).not.toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
     );
   });
 });
@@ -2716,11 +2724,7 @@ describe("InvitationTerms: matching on several values per record", () => {
     },
   );
 
-  test("states the count-only fact in place of the psi one for a splitting key", async () => {
-    // A count-only round runs the candidate set, and states what its own run
-    // discloses over it beside the matching method rather than the `psi`
-    // sentence. Driven off the count-only probe with a splitting element on
-    // its one key.
+  test("states nothing on candidates for a splitting key under count-only", async () => {
     await renderTerms({
       ...COUNT_ONLY_PROBE_TERMS,
       linkageKeys: [
@@ -2737,8 +2741,8 @@ describe("InvitationTerms: matching on several values per record", () => {
     });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     await readyPanel("Other details");
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyCandidateSets.note,
+    expect(app.container.textContent).not.toContain(
+      "Several values per record",
     );
     expect(app.container.textContent).not.toContain(
       CONSENT_FACTS.fanOutCandidates.note,
@@ -2759,88 +2763,41 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
   // The consent-integrity invariant this locks in: a sentence that qualifies a
   // headline renders at the SAME visibility level as that headline, never one expand
   // down, so a reader can never see a headline as in force while what qualifies it
-  // is hidden. Which level that is follows the HEADLINE's disclosure weight --
-  // psi-c's headline states a disclosure GUARANTEE (count only, no identifiers), so
-  // it and the tier bounding it are always-visible in the core; the deduplicate and
-  // fuzzy headlines state match behavior/breadth, so they and their qualifying
-  // sentences sit one expand down together. These assert placement against the
+  // is hidden. The deduplicate and fuzzy headlines state match behavior/breadth, so
+  // they and their qualifying sentences sit one expand down together, with one line
+  // stating duplicate matching while that panel is closed. These assert placement against the
   // accessibility tree (which panel the text lives in), not styling.
   async function renderCaveatTerms(overrides?: Partial<LinkageTerms>) {
     await renderTerms({ ...terms, ...overrides });
   }
 
-  test("the count-only tier states the disclosure, in the words the CLI accept prompt shows", async () => {
-    // A count-only run reveals no identifier, so the psi consequence must not reach
-    // this screen; what does is the headline plus every sentence that bounds it.
-    //
-    // Rendered from core's shared consent probe -- the same terms document the CLI's
-    // pin uses -- so the two pins measure one set of sentences against one input.
+  test("a count-only invitation states what it reveals in one sentence, above both disclosures", async () => {
+    // Rendered from the library's shared consent probe -- the same terms
+    // document the CLI's pin uses -- so the two pins measure one sentence
+    // against one input.
     await renderTerms(COUNT_ONLY_PROBE_TERMS);
-    await expect
-      .element(group("What the exchange produces"))
-      .toBeInTheDocument();
+    const produces = group("What the exchange produces");
+    await expect.element(produces).toBeInTheDocument();
+    expect(produces.element().textContent).toContain(COUNT_ONLY_HEADLINE);
+    // A count-only run reveals no identifier, so the psi consequence must not
+    // reach this screen.
     expect(app.container.textContent).not.toContain(
       "records you have in common are revealed to whoever receives the result",
-    );
-    // Spelled out because it is shared wording the two surfaces place differently --
-    // this screen renders it as its matching-method headline, the CLI accept prompt
-    // beneath the algorithm it names -- so its presence here is a fact about this
-    // screen and is asserted as one.
-    expect(app.container.textContent).toContain(COUNT_ONLY_HEADLINE);
-    // Every sentence of the tier, which IS the cross-surface invariant -- the CLI's
-    // pin asserts the same five against its own prompt.
-    for (const copy of COUNT_ONLY_TIER_NOTES)
-      expect(app.container.textContent).toContain(copy);
-  });
-
-  test("the count-only tier is always-visible in the core, not one expand down", async () => {
-    // psi-c states a disclosure guarantee, so the sentences that bound it sit in the
-    // always-visible core; the module terms' deduplicate caveat sits one expand down
-    // in "Other details" -- exactly the differentiated-but-consistent rule. The
-    // count-only document has deduplicate false, so the pair is measured across
-    // the two renders rather than one.
-    await renderTerms(COUNT_ONLY_PROBE_TERMS);
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-
-    // Both disclosures start collapsed, yet the bound is clear: it is in the
-    // always-visible core, so the acceptor cannot treat the count-only guarantee as
-    // unqualified without also meeting what it does not cover.
-    expect(
-      toggle("Other details").element().getAttribute("aria-expanded"),
-    ).toBe("false");
-    expect(
-      toggle("Matching strategies").element().getAttribute("aria-expanded"),
-    ).toBe("false");
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    );
-
-    // Structurally in the core, not inside either disclosure (accessibility tree,
-    // not styling): the sentence is within neither the "Other details" panel nor the
-    // "Matching strategies" panel, both of which hold their collapsed content even
-    // while hidden.
-    expect((await readyPanel("Other details")).textContent).not.toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    );
-    expect((await readyPanel("Matching strategies")).textContent).not.toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
     );
   });
 
   test("the deduplicate disclosure statement sits with its headline inside 'Other details', co-hidden", async () => {
     // deduplicate on (module terms). By the rule the statement sits one expand down
     // WITH the headline it qualifies: both are inside the collapsed "Other details"
-    // panel, so a reader who does not expand it sees neither -- the headline is
-    // never visible as in force while what it costs is hidden. It is the same
-    // sentence the CLI accept prompt prints, read from core.
+    // panel. It is the same sentence the CLI accept prompt prints, read from
+    // the library.
     await renderCaveatTerms();
     await expect.element(toggle("Other details")).toBeInTheDocument();
 
     // The collapse hides its content from assistive tech while closed ...
     const collapse = await readyCollapse("Other details");
     expect(collapse.getAttribute("aria-hidden")).toBe("true");
-    // ... and BOTH the headline and the sentence qualifying it live inside it, so
-    // neither leaks into the always-visible core ahead of the other.
+    // ... and BOTH the headline and the sentence qualifying it live inside it.
     expect(collapse.textContent).toContain(
       "More than one of the inviting party's records",
     );
@@ -2895,8 +2852,8 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
     // The third shape: the sole-receiver output under single-pass with no
     // column requested of the accepting party, which is the one combination
     // the exchange closes itself. The screen reads which of the two sentences
-    // that is from core's resolution of the run, so the register a reader is
-    // told stays the register the run holds.
+    // that is from the library's resolution of the run, so the register a
+    // reader is told stays the register the run holds.
     await renderCaveatTerms({
       linkageStrategy: "single-pass",
       output: { expectsOutput: true, shareWithPartner: false },
@@ -2923,12 +2880,12 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
     );
   });
 
-  // The other half of the cross-surface pin: core's consent classification names
-  // the sentence a surface MUST render for a term whose variant turns on a
-  // disclosure, and the CLI accept prompt's coverage test is held to the same
-  // strings. Driving this screen from the same list is what stops either surface
-  // dropping one while still moving its output enough to pass the representation
-  // check.
+  // The other half of the cross-surface pin: the library's consent
+  // classification names the sentence a surface MUST render for a term whose
+  // variant turns on a disclosure, and the CLI accept prompt's coverage test is
+  // held to the same strings. Driving this screen from the same list is what
+  // stops either surface dropping one while still moving its output enough to
+  // pass the representation check.
   const pinnedDisclosureProbes = consentRepresentationProbes().filter(
     (probe) =>
       probe.requiredVariantCopy !== undefined &&
@@ -3021,7 +2978,7 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
     // from the strategy's name, and both strategies this build ships match one --
     // so an invitation naming the other still states the disclosure. That the
     // withholding follows a `false` verdict is driven over the whole verdict
-    // table in core's invitationSummary.test.ts, which can flip one.
+    // table in the library's invitationSummary.test.ts, which can flip one.
     await renderCaveatTerms({ linkageStrategy: "single-pass" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     const collapse = await readyCollapse("Other details");
@@ -3073,9 +3030,10 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
     });
     await expect.element(toggle("Matching strategies")).toBeInTheDocument();
 
-    // Behind the matching disclosure, not in the core: the annotation is within
-    // the collapsed "Matching strategies" panel (which holds the nested key detail
-    // even while hidden), so it is never shown always-visible like the psi-c caveat.
+    // Behind the matching disclosure, not in the core: the annotation is
+    // within the collapsed "Matching strategies" panel (which holds the nested
+    // key detail even while hidden), so it is never shown always-visible like
+    // the psi-c caveat.
     expect((await readyPanel("Matching strategies")).textContent).toContain(
       "adjacent years",
     );
@@ -3114,9 +3072,6 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
       "given name, family name, and date of birth",
     );
     expect(panel.textContent).toContain("may be matched in either order");
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyCandidateSets.note,
-    );
   });
 
   test("a swap the run applies shows its note unqualified", async () => {
@@ -3156,7 +3111,7 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
     await expect.element(toggle("Other details")).toBeInTheDocument();
     // The caveat renders nowhere on the screen. container includes the collapsed
     // panels' mounted content, so this also covers the detail levels, not just the
-    // core.
+    // library.
     expect(app.container.textContent).not.toContain(
       PROPOSED_NOT_APPLIED_NOTES.fuzzyComparisons,
     );
@@ -3201,8 +3156,8 @@ describe("InvitationTerms: the send-columns chip list is named by its visible ca
 });
 
 describe("InvitationTerms: no partner-controlled byte reaches the screen", () => {
-  // The render half of the display-escaping property core's unit suite asserts
-  // by walking the whole summarizeInvitation return value
+  // The render half of the display-escaping property the library's unit suite
+  // asserts by walking the whole summarizeInvitation return value
   // (invitationSummaryBrand, alongside the summarizer it walks). That walk
   // exempts exactly one position,
   // InvitationKeySummary.id -- the raw partner key name, left unsanitized as the
@@ -3355,8 +3310,8 @@ describe("InvitationTerms: the accepting party's own deduplicate", () => {
   // The seat where this party authors its own side renders the control inside the
   // duplicate-matches block, beside the invitation's own value, so the pair the
   // two settings make is read where it is set.
-  // The pair sentence core resolves for the probe base's output shape, where
-  // both parties are entitled to the result.
+  // The pair sentence the library resolves for the probe base's output shape,
+  // where both parties are entitled to the result.
   const pairSentence = (inviter: boolean, acceptor: boolean): string =>
     describeDeduplicatePair({
       inviterDeduplicate: inviter,
@@ -3400,6 +3355,43 @@ describe("InvitationTerms: the accepting party's own deduplicate", () => {
     await expect.element(toggle("Other details")).toBeInTheDocument();
     const collapse = await readyCollapse("Other details");
     expect(collapse.textContent).toContain(pairSentence(true, true));
+  });
+
+  test.each([
+    {
+      inviter: true,
+      acceptor: false,
+      line: "More than one of the inviting party's records may match a single one of the accepting party's records.",
+    },
+    {
+      inviter: false,
+      acceptor: true,
+      line: "Several of your records can match one partner record.",
+    },
+    {
+      inviter: true,
+      acceptor: true,
+      line:
+        "More than one of the inviting party's records may match a single one of the accepting party's records. " +
+        "Several of your records can match one partner record.",
+    },
+  ])(
+    "one line states who turned it on while 'Other details' is closed (inviter $inviter, acceptor $acceptor)",
+    async ({ inviter, acceptor, line }) => {
+      renderWithControl(acceptor, { deduplicate: inviter });
+      const stated = page.getByText(line, { exact: true });
+      await expect.element(stated).toBeVisible();
+      await toggle("Other details").click();
+      await expect.element(stated).not.toBeInTheDocument();
+    },
+  );
+
+  test("no line is shown while 'Other details' is closed where neither party turned it on", async () => {
+    renderWithControl(false, { deduplicate: false });
+    await expect.element(toggle("Other details")).toBeInTheDocument();
+    const collapse = await readyCollapse("Other details");
+    const outside = app.container.textContent.replace(collapse.textContent, "");
+    expect(outside).not.toMatch(/may match|can match one partner record/);
   });
 
   test("the checkbox reports the operator's selection", async () => {
@@ -3518,8 +3510,8 @@ describe("InvitationTerms: the accepting party's own deduplicate", () => {
     // The one combination in this direction the exchange closes itself:
     // single-pass, the accepting party the only party entitled to the result,
     // and an invitation declaring no column of its own to send. WHICH of the two
-    // facts renders is core's resolution of the run, not a reading of the
-    // strategy made here.
+    // facts renders is the library's resolution of the run, not a reading of
+    // the strategy made here.
     renderWithControl(true, {
       deduplicate: false,
       linkageStrategy: "single-pass",

@@ -2,17 +2,21 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
+import {
+  PeerJsFrameEncoder,
+  packCloseSentinel,
+} from "@alcove/webrtc/peerjsWire";
 import { BROWSER_QUEUE_BYTE_CAPACITY } from "@alcove/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 
 import type { DataConnection } from "peerjs";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 /** The underlying `RTCDataChannel` PeerJS exposes on an open connection. A
  * flushing close leaves it open - the PEER closes it when it reads the close
@@ -53,9 +57,9 @@ class FakeDataConnection extends EventEmitter {
   });
 
   // The PeerJS receive internal openPeerMessageConnection replaces to read every
-  // datagram through core's bounded reassembler (see boundedReassembly.ts).
-  // Modeled here so the install assertion passes; the read itself is exercised
-  // in boundedReassembly.test.ts.
+  // datagram through `@alcove/webrtc`'s bounded reassembler (see
+  // boundedReassembly.ts). Modeled here so the install assertion passes; the
+  // read itself is exercised in boundedReassembly.test.ts.
   _handleDataMessage = (_message: unknown) => {};
 
   // The PeerJS send internals openPeerMessageConnection replaces so an outbound
@@ -208,8 +212,8 @@ describe("openPeerMessageConnection", () => {
   });
 
   test("does not size-bound a delivered non-binary frame", async () => {
-    // A parsed object/array is not byte-measured here (core's count bounds govern
-    // it); the byte bound only refuses binary frames.
+    // A parsed object/array is not byte-measured here (the library's count
+    // bounds govern it); the byte bound only refuses binary frames.
     const { fake, conn } = makeConn();
     const mc = await openPeerMessageConnection(conn, {
       inboundFrames: () => boundedInboundFramesWithBounds({ maxFrameBytes: 1 }),
@@ -758,6 +762,62 @@ describe("openPeerMessageConnection", () => {
     // wait at all, so the assertion below would pass there vacuously.
     expect(fake.close).toHaveBeenCalledWith({ flush: true });
     expect(onCloseOutcome.mock.calls).toEqual([["channel-not-open"]]);
+  });
+
+  /** The outcomes a close reports on a connection `end` ends after its last
+   * message is sent. */
+  async function outcomesOfCloseAfter(
+    end: (
+      fake: FakeDataConnection,
+      connection: MessageConnection,
+    ) => void | Promise<void>,
+  ) {
+    const { fake, conn } = makeConn();
+    // As PeerJS does: a hard close ends the open state and emits `close`.
+    fake.close.mockImplementation((options?: { flush?: boolean }) => {
+      if (options?.flush || !fake.open) return;
+      fake.open = false;
+      fake.emit("close");
+    });
+    const onCloseOutcome = vi.fn();
+    const mc = await openPeerMessageConnection(conn, { onCloseOutcome });
+    await mc.send("last");
+    await end(fake, mc);
+    await mc.close();
+    await mc.close();
+    return onCloseOutcome.mock.calls;
+  }
+
+  const readSentinel = (fake: FakeDataConnection) =>
+    fake._handleDataMessage({ data: packCloseSentinel() });
+
+  test.each<[string, (fake: FakeDataConnection) => void]>([
+    [
+      "a lost link",
+      (fake) => {
+        fake.emit("error", new Error("Negotiation of connection failed."));
+        fake.close();
+      },
+    ],
+    ["a channel closed with no sentinel", (fake) => fake.close()],
+  ])(
+    "a connection ended by %s before its close reports the last message unconfirmed once",
+    async (_label, end) => {
+      expect(await outcomesOfCloseAfter(end)).toEqual([["channel-not-open"]]);
+    },
+  );
+
+  test("a partner that closed cleanly before this side's close is reported as nothing", async () => {
+    expect(await outcomesOfCloseAfter(readSentinel)).toEqual([]);
+  });
+
+  test("a link lost once the partner's answer showed it had read every message is reported as nothing", async () => {
+    expect(
+      await outcomesOfCloseAfter((fake, mc) => {
+        mc.markAllSentRead?.();
+        fake.emit("error", new Error("Negotiation of connection failed."));
+      }),
+    ).toEqual([]);
   });
 
   test("an error teardown reports nothing", async () => {

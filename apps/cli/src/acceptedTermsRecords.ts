@@ -18,12 +18,17 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderWarning,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 
 import {
   refuseLocalWriteFault,
@@ -120,15 +125,12 @@ export function diffKeptLinkageTerms(params: {
  * What a lost write of the acceptance record leaves in force, for a run that
  * continues past the loss with the configuration it kept.
  */
-function acceptanceRecordLossNotice(configPath: string): string {
-  return (
-    `the exchange continues and the existing configuration at ` +
-    `${configPath} stands, but recording the duplicate ` +
-    `matching your partner declared in it failed; the next ` +
-    `'alcove exchange' holds your partner to the value that ` +
-    `configuration already records, and to no value if it records ` +
-    `none`
-  );
+function acceptanceRecordLossNotice(
+  configPath: string,
+): MessageWithOperatorText {
+  return messageWithOperatorText`the exchange continues and the existing configuration at ${operatorSuppliedText(
+    configPath,
+  )} stands, but recording the duplicate matching your partner declared in it failed; the next 'alcove exchange' holds your partner to the value that configuration already records, and to no value if it records none`;
 }
 
 /**
@@ -150,7 +152,9 @@ export function writeAcceptanceRecordReportingLoss(
     return true;
   } catch (err) {
     const notice = acceptanceRecordLossNotice(configPath);
-    report.log.warn(`${notice}: ${sanitizeErrorForDisplay(err)}`);
+    report.log.warn(
+      `${redactAndRenderWarning(notice)}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
+    );
     reportPersistenceLoss(notice, report.eventStream);
     return false;
   }

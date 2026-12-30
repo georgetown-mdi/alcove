@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   Alert,
@@ -30,6 +30,8 @@ import {
   SftpUsernameField,
   SplitDirectoryField,
 } from "@components/SftpServerFields";
+import { BusyButton } from "@components/BusyButton";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
@@ -44,9 +46,12 @@ import {
   READ_FINGERPRINT_LABEL,
   buildAuthoringRequest,
   passphraseChosen,
+  sameSftpServer,
+  savedFingerprintsHeld,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
-  sftpFormError,
+  sftpFormErrors,
+  withFingerprintsOfItsServer,
   withLocatorDirectories,
   withPastedAddress,
 } from "./sftpConnectionForm";
@@ -57,7 +62,9 @@ import type {
   SftpAcceptInvitation,
   SftpConnectionFormValues,
   SftpDirectoriesMismatch,
+  SftpFormError,
   SftpFormField,
+  SftpFormWithHeldFingerprints,
 } from "./sftpConnectionForm";
 import type {
   ProbePeerAnswer,
@@ -76,6 +83,12 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
  */
 export type ProbeCeremony = "exchange" | "direct";
 
+/** What the form says once a changed address or port took the fingerprint it
+ * opened with out of the field. */
+export const FINGERPRINT_OF_ANOTHER_SERVER =
+  "The saved fingerprint was removed: it belongs to the server address and " +
+  "port you changed. Enter the new server's fingerprint.";
+
 /**
  * The console's SFTP connection authoring form, shared by both the invite side
  * ({@link SftpConnectionCard}) and the accept side
@@ -87,7 +100,8 @@ export type ProbeCeremony = "exchange" | "direct";
  * form saves is the connection the exchange uses. Where its directories cannot
  * meet the invitation's, a warning offers the invitation's directories in one
  * click. No invitation field can ever flow into the username, credential, or
- * fingerprint -- the operator's fields start empty regardless.
+ * fingerprint: those start empty, or as the operator's own saved connection
+ * holds them.
  */
 export function SftpAuthoringForm({
   initial,
@@ -101,8 +115,8 @@ export function SftpAuthoringForm({
   onCancel,
 }: {
   initial: SftpConnectionFormValues;
-  /** Editing an existing connection (its credential-free locator is prefilled),
-   * as opposed to authoring a fresh one. */
+  /** Editing an existing connection (everything but its sign-in method and
+   * credential is prefilled), as opposed to authoring a fresh one. */
   isEdit: boolean;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
@@ -124,11 +138,27 @@ export function SftpAuthoringForm({
   onAuthored?: (connection: SftpConnectionProjection) => void;
   onCancel: () => void;
 }) {
-  const [values, setValues] = useState<SftpConnectionFormValues>(initial);
-  const [attempted, setAttempted] = useState(false);
+  const [opened] = useState<SftpConnectionFormValues>(initial);
+  const [{ values, held }, setForm] = useState<SftpFormWithHeldFingerprints>({
+    values: initial,
+    held: [],
+  });
+  const formRef = useRef<HTMLDivElement>(null);
+  // The errors the last press of Save found. One is shown until its field no
+  // longer has it, and a new one waits for the next press, so none appears
+  // while a value is being typed. None is an alert: the first takes the focus,
+  // which reads it, and an alert would cut that off.
+  const [raised, setRaised] = useState<ReadonlyArray<SftpFormError>>([]);
+  const [focusError, setFocusError] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(initial.port !== "");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  const pressedSaveRef = useRef<Element>(null);
+  useEffect(() => {
+    if (submitError !== undefined && focusNotMovedFrom(pressedSaveRef.current))
+      submitErrorRef.current?.focus();
+  }, [submitError]);
   const separateFolders = values.outboundDirectory !== undefined;
 
   // Revealing the form leaves keyboard focus on document.body; send it to the
@@ -154,28 +184,60 @@ export function SftpAuthoringForm({
       ? undefined
       : sftpDirectoriesMismatch(values, invitation);
 
-  const error = sftpFormError(values, directExchange, openedFile?.kept);
+  const errors = sftpFormErrors(values, directExchange, openedFile?.kept);
+  const shownErrors = errors.filter((error) =>
+    raised.some(
+      ({ field, message }) =>
+        field === error.field && message === error.message,
+    ),
+  );
+  if (shownErrors.length < raised.length) setRaised(shownErrors);
   const fieldError = (field: SftpFormField): string | undefined =>
-    attempted && error?.field === field ? error.message : undefined;
+    shownErrors.find((error) => error.field === field)?.message;
+
+  useEffect(() => {
+    if (!focusError) return;
+    setFocusError(false);
+    formRef.current
+      ?.querySelector<HTMLElement>("[aria-invalid=true], [data-field-error]")
+      ?.focus();
+  }, [focusError]);
 
   const update = (patch: Partial<SftpConnectionFormValues>): void => {
-    setValues((current) => ({ ...current, ...patch }));
+    setForm((current) => ({
+      ...current,
+      values: { ...current.values, ...patch },
+    }));
     setSubmitError(undefined);
   };
+  const updateServer = (
+    change: (current: SftpConnectionFormValues) => SftpConnectionFormValues,
+  ): void =>
+    setForm((current) =>
+      withFingerprintsOfItsServer(current, change(current.values), opened),
+    );
+  const fingerprintRemoved =
+    savedFingerprintsHeld(held, opened).length > 0 &&
+    values.hostKeyFingerprint.trim() === "" &&
+    !sameSftpServer(values, opened);
+  const removalAnnouncement = useDeferredAnnouncement(
+    fingerprintRemoved ? FINGERPRINT_OF_ANOTHER_SERVER : "",
+  );
 
   async function submit(): Promise<void> {
-    if (openedFile !== undefined && error === undefined) {
+    if (errors.length > 0) {
+      setRaised(errors);
+      // The port is under the Advanced section, which opens to show its error.
+      if (errors.some(({ field }) => field === "port")) setAdvancedOpen(true);
+      setFocusError(true);
+      return;
+    }
+    if (openedFile !== undefined) {
       openedFile.onUse(values);
       return;
     }
     const body = buildAuthoringRequest(values, directExchange);
-    if (body === undefined) {
-      setAttempted(true);
-      // The port lives under a collapsed Advanced section; open it so a blocking
-      // port error is visible rather than silently no-opping Save.
-      if (error?.field === "port") setAdvancedOpen(true);
-      return;
-    }
+    if (body === undefined) return;
     setSubmitting(true);
     setSubmitError(undefined);
     const result = await putSftpConnection(body);
@@ -184,7 +246,6 @@ export function SftpAuthoringForm({
       onAuthored?.(result.connection);
       return;
     }
-    setAttempted(true);
     setSubmitError(
       result.kind === "invalid"
         ? result.message
@@ -195,11 +256,10 @@ export function SftpAuthoringForm({
   }
 
   return (
-    <Stack gap="sm" mt="xs">
+    <Stack ref={formRef} gap="sm" mt="xs">
       {isEdit && (
         <Text size="sm" c="dimmed">
-          Re-enter the username, fingerprint, and credential - they are never
-          stored in the browser.
+          Choose the sign-in method and credential again.
         </Text>
       )}
       {openedFile !== undefined && (
@@ -226,9 +286,9 @@ export function SftpAuthoringForm({
         required
         value={values.host}
         error={fieldError("host")}
-        onChange={(host) => setValues((current) => ({ ...current, host }))}
+        onChange={(host) => updateServer((current) => ({ ...current, host }))}
         onPastedAddress={(pasted) =>
-          setValues((current) => withPastedAddress(current, pasted))
+          updateServer((current) => withPastedAddress(current, pasted))
         }
       />
       <SftpUsernameField
@@ -261,10 +321,20 @@ export function SftpAuthoringForm({
         <DirectoriesMismatchWarning
           mismatch={directoriesMismatch}
           onUseInvitation={() => {
-            setValues(withLocatorDirectories(values, invitation.locator));
-            setSubmitError(undefined);
+            update(withLocatorDirectories(values, invitation.locator));
           }}
         />
+      )}
+      <VisuallyHidden
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="fingerprint-removed-announcement"
+      >
+        {removalAnnouncement}
+      </VisuallyHidden>
+      {fingerprintRemoved && (
+        <Text size="sm">{FINGERPRINT_OF_ANOTHER_SERVER}</Text>
       )}
       <SftpServerFingerprintField
         ref={fingerprintRef}
@@ -308,12 +378,17 @@ export function SftpAuthoringForm({
         >
           {advancedOpen ? "Hide advanced" : "Advanced"}
         </Button>
-        <Collapse expanded={advancedOpen}>
+        {/* No transition: Save focuses the port in the render that opens this,
+            and an animated Collapse still hides it then. */}
+        <Collapse expanded={advancedOpen} transitionDuration={0}>
           <Box mt="xs">
             <SftpPortField
               value={values.port}
               error={fieldError("port")}
-              onChange={(port) => update({ port })}
+              onChange={(port) => {
+                updateServer((current) => ({ ...current, port }));
+                setSubmitError(undefined);
+              }}
             />
           </Box>
         </Collapse>
@@ -321,6 +396,8 @@ export function SftpAuthoringForm({
 
       {submitError !== undefined && (
         <Alert
+          ref={submitErrorRef}
+          tabIndex={-1}
           role="alert"
           color="error"
           icon={<IconAlertCircle aria-hidden />}
@@ -331,9 +408,15 @@ export function SftpAuthoringForm({
       )}
 
       <Group gap="sm">
-        <Button loading={submitting} onClick={() => void submit()}>
+        <BusyButton
+          busy={submitting}
+          onClick={(event) => {
+            pressedSaveRef.current = event.currentTarget;
+            void submit();
+          }}
+        >
           {openedFile === undefined ? "Save connection" : "Use this connection"}
-        </Button>
+        </BusyButton>
         <Button variant="default" onClick={onCancel} disabled={submitting}>
           Cancel
         </Button>
@@ -449,6 +532,7 @@ function CredentialField({
       <CredentialSourceField
         source={values.source}
         error={error}
+        errorTakesFocus
         onWindows={onWindows}
         pickerOpen={pickerOpen}
         onPickerOpen={() => setPickerOpen(true)}
@@ -473,6 +557,7 @@ function CredentialField({
           <CredentialSourceField
             source={values.passphrase}
             error={passphraseError}
+            errorTakesFocus
             onWindows={onWindows}
             pickerOpen={passphrasePickerOpen}
             onPickerOpen={() => setPassphrasePickerOpen(true)}
@@ -487,14 +572,8 @@ function CredentialField({
           label="Answer the server's login prompts with this password"
           description="Only for a server that refuses the direct password method but asks for it as a prompt. The same password, sent a different way - it cannot answer a one-time code."
           checked={values.keyboardInteractive}
-          // Checkbox takes the error as a node rather than through the
-          // `errorProps` the text inputs have, so the live-region role that
-          // announces every other blocking error is set on the node itself.
-          error={
-            keyboardInteractiveError !== undefined ? (
-              <span role="alert">{keyboardInteractiveError}</span>
-            ) : undefined
-          }
+          aria-invalid={keyboardInteractiveError !== undefined}
+          error={keyboardInteractiveError}
           onChange={(event) =>
             onChange({ keyboardInteractive: event.currentTarget.checked })
           }
@@ -536,31 +615,29 @@ type ProbeState =
   | ({ phase: "error" } & ProbeErrorCopy);
 
 /**
- * What the probe's polite region says in each phase. Fixed sentences that
- * interpolate nothing, so the announced run is the console's own voice by
- * construction rather than by an escaping argument -- the peer's own bytes and
- * the diagnosis they belong to stay on the visible surfaces below. A phase
+ * What the probe's polite region says in each phase: fixed sentences that
+ * interpolate no value, a failure's with the sentences that give its reason
+ * ({@link ProbeErrorCopy}), so the announced run is the console's own voice by
+ * construction. The peer's own bytes stay on the visible surface below. A phase
  * change has to transit a distinct value: a region set to the text it already
  * holds has not changed, and a repeated outcome would be silent.
  */
-const PROBE_ANNOUNCEMENT: Record<ProbeState["phase"], string> = {
+const PROBE_ANNOUNCEMENT: Record<
+  Exclude<ProbeState["phase"], "error">,
+  string
+> = {
   idle: "",
   probing: "Reading the fingerprint from the server...",
   presented:
     "The server presented a fingerprint. Compare it with the value whoever " +
     "runs the server published.",
-  error: "Reading the fingerprint failed. You can still paste it above.",
 };
 
-/**
- * Whether a settle destroyed the operator's focus anchor, which is the only
- * thing a focus move here repairs -- announcing is the polite region's job. The
- * probe can run for ~15 s, and an operator who moved to another field while it
- * ran must not be yanked back to the result.
- */
-function focusAnchorLost(anchor: HTMLElement | null): boolean {
-  const active = document.activeElement;
-  return active === null || active === document.body || active === anchor;
+function probeAnnouncement(state: ProbeState): string {
+  return state.phase === "error"
+    ? `Reading the fingerprint failed. ${state.spoken} You can still paste ` +
+        "the fingerprint above."
+    : PROBE_ANNOUNCEMENT[state.phase];
 }
 
 /**
@@ -593,7 +670,7 @@ function HostKeyProbe({
   // Names the presented panel from its own visible lead line, so the panel that
   // focus lands on has something to say for itself.
   const presentedLabelId = useId();
-  const announcement = useDeferredAnnouncement(PROBE_ANNOUNCEMENT[state.phase]);
+  const announcement = useDeferredAnnouncement(probeAnnouncement(state));
   // Dismissing the presented result unmounts its focused button, so focus is
   // returned to the probe trigger (mirroring the fill path, which sends focus to
   // the fingerprint field). The flag arms the restoration for the idle render the
@@ -611,16 +688,16 @@ function HostKeyProbe({
     setOutOfBandChecked(false);
   }, [host, port]);
 
-  // Focus repair only: the polite region above is what announces. Probing
-  // disables the trigger the operator pressed, so the browser drops focus to
-  // <body> for the duration -- a presented result, whose trigger has unmounted,
-  // takes focus so a keyboard user can act on it, and every other settle hands
-  // focus back to the re-enabled trigger. A dismiss back to idle unmounts its own
-  // focused button and takes the same restoration.
-  useEffect(() => {
+  // Focus only: the polite region above is what announces. The trigger keeps
+  // the focus while the probe runs and after a failure, and takes it where the
+  // press left it on nothing, as in Safari. A presented result takes it in the
+  // trigger's place, so a keyboard user can act on it, and a dismiss back to
+  // idle, which unmounts its own focused button, gives it back. A layout effect,
+  // so it comes before the heading a removed BusyButton gives the focus to.
+  useLayoutEffect(() => {
     const restoreTrigger = restoreTriggerFocusRef.current;
     restoreTriggerFocusRef.current = false;
-    if (!focusAnchorLost(triggerRef.current)) return;
+    if (!focusNotMovedFrom(triggerRef.current)) return;
     if (state.phase === "presented") presentedRef.current?.focus();
     else if (
       state.phase === "error" ||
@@ -698,6 +775,7 @@ function HostKeyProbe({
             {ceremony === "direct" ? (
               <>
                 <Alert
+                  role="note"
                   color="warn"
                   icon={<IconAlertCircle aria-hidden />}
                   title="This host key is the only thing protecting your records"
@@ -749,17 +827,17 @@ function HostKeyProbe({
       ) : (
         <>
           <div>
-            <Button
+            <BusyButton
               ref={triggerRef}
               variant="subtle"
               size="compact-sm"
               className={styles.wrapLabel}
-              loading={state.phase === "probing"}
-              disabled={host === undefined || state.phase === "probing"}
+              busy={state.phase === "probing"}
+              disabled={host === undefined}
               onClick={() => void runProbe()}
             >
               {READ_FINGERPRINT_LABEL}
-            </Button>
+            </BusyButton>
             {host === undefined &&
               disabledReason !== undefined &&
               state.phase === "idle" && (
@@ -848,7 +926,15 @@ const PROBE_PEER_ANSWER_SHAPE_COPY: Record<ProbePeerAnswerShape, string> = {
  */
 interface ProbeErrorCopy {
   message: string;
+  /** What the announcing region says for `message`: a sentence fixed in this
+   * repository, holding no value from outside it. */
+  spoken: string;
   peerExcerpt?: string;
+}
+
+/** The copy of a failure whose sentence is fixed here, spoken as it is shown. */
+function spokenAsShown(message: string): ProbeErrorCopy {
+  return { message, spoken: message };
 }
 
 /**
@@ -865,27 +951,27 @@ interface ProbeErrorCopy {
  */
 export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
   if (answer.kind === "connectionsRefused")
-    return {
-      message:
-        `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
+    return spokenAsShown(
+      `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
         SFTP_CONNECTIONS_REFUSED_REMEDY,
-    };
+    );
   if (answer.kind === "closedUnanswered")
-    return {
-      message:
-        "The server accepted the connection and then closed it without " +
+    return spokenAsShown(
+      "The server accepted the connection and then closed it without " +
         "identifying itself. An SSH server sends its identification string " +
         "first, so the connection was most likely stopped in front of the " +
         "server - a firewall or gateway that does not allow this machine's " +
         "address is the usual cause. Ask whoever administers the server " +
         "whether this machine may reach the SFTP port.",
-    };
+    );
   return {
-    message:
+    ...spokenAsShown(
       `${PROBE_PEER_ANSWER_SHAPE_COPY[answer.shape]} Check that the address ` +
-      "and port name the SFTP service, and that no proxy stands in front of " +
-      "them. An SSH server with a long banner, or one that identifies itself " +
-      "late, reads this way too. The first bytes it sent are shown below.",
+        "and port name the SFTP service, and that no proxy stands in front " +
+        "of them. An SSH server with a long banner, or one that identifies " +
+        "itself late, reads this way too. The first bytes it sent are shown " +
+        "below.",
+    ),
     peerExcerpt: answer.excerpt,
   };
 }
@@ -896,33 +982,33 @@ export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
 function probeErrorCopy(result: ProbeSftpHostKeyResult): ProbeErrorCopy {
   switch (result.kind) {
     case "invalid":
-      return { message: result.message };
-    case "busy":
       return {
-        message:
-          "Another read is already running; wait a moment and try again.",
+        message: result.message,
+        spoken: "The console refused the server address or port.",
       };
+    case "busy":
+      return spokenAsShown(
+        "Another read is already running; wait a moment and try again.",
+      );
     case "unreachable":
       // A probe the console diagnosed says what answered instead; without one
       // the address really is all there is to check.
       return result.peerAnswer !== undefined
         ? probePeerAnswerCopy(result.peerAnswer)
-        : {
-            message:
-              "Could not reach the server to read its fingerprint. Check the " +
+        : spokenAsShown(
+            "Could not reach the server to read its fingerprint. Check the " +
               "address and that the server is reachable.",
-          };
+          );
     case "timeout":
-      return { message: "Reading the fingerprint took too long. Try again." };
+      return spokenAsShown("Reading the fingerprint took too long. Try again.");
     case "disabled":
-      return {
-        message:
-          "Reading the fingerprint from the server is not available here.",
-      };
+      return spokenAsShown(
+        "Reading the fingerprint from the server is not available here.",
+      );
     case "ok":
     case "error":
-      return {
-        message: "Could not read the fingerprint from the server. Try again.",
-      };
+      return spokenAsShown(
+        "Could not read the fingerprint from the server. Try again.",
+      );
   }
 }

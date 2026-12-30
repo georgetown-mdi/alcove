@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { managedImportGrantNotice } from "@recurring/managedImportGrantNotice";
+import {
+  managedBackupImportedNotices,
+  managedImportGrantNotice,
+} from "@recurring/managedImportGrantNotice";
 
 // What an import tells the operator about the grant it could not bring. The
 // notice names only a grant the import is actually missing: an import that
@@ -23,5 +26,35 @@ describe("the import grant notice", () => {
     // The revive-in-place case: the record kept the grants it already had, so an
     // import that says anything here would be saying it about nothing.
     expect(managedImportGrantNotice([])).toBeUndefined();
+  });
+});
+
+describe("the backup import notice", () => {
+  test.each([
+    [
+      "unreadable",
+      "because it is damaged or from a version of this app that this one cannot read",
+    ],
+    ["left-out", "was too large for the file"],
+    ["stored-unreadable", "The saved copy's accounting of disclosures cannot"],
+  ] as const)(
+    "an accounting not restored (%s) has a notice of its own, after the folder's",
+    (cause, reason) => {
+      const alone = managedBackupImportedNotices([], cause);
+      expect(alone.map(({ title }) => title)).toEqual([
+        "The accounting of disclosures was not restored",
+      ]);
+      expect(alone[0].lead).toContain("The exchange was imported.");
+      expect(alone[0].lead).toContain(reason);
+
+      expect(managedBackupImportedNotices(["working-folder"], cause)).toEqual([
+        managedImportGrantNotice(["working-folder"]),
+        ...alone,
+      ]);
+    },
+  );
+
+  test("a restore that brought everything says nothing", () => {
+    expect(managedBackupImportedNotices([], undefined)).toEqual([]);
   });
 });

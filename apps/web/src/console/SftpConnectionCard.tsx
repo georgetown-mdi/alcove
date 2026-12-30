@@ -5,13 +5,18 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
-import { EMPTY_SFTP_FORM } from "./sftpConnectionForm";
+import { EMPTY_SFTP_FORM, sftpFormFromConnection } from "./sftpConnectionForm";
+import {
+  SavedConnectionAnnouncement,
+  SftpCredentialWarnings,
+} from "./SftpCredentialWarnings";
 import { SftpAuthoringForm } from "./SftpAuthoringForm";
-import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
 import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
+import { usePickerFocus } from "./stageFocus";
 
 import type { ProbeCeremony } from "./SftpAuthoringForm";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
@@ -75,6 +80,16 @@ export function SftpConnectionCard({
   onCleared: () => void;
 }) {
   const [formOpen, setFormOpen] = useState(false);
+  const [saved, setSaved] = useState<SftpConnectionProjection>();
+  // Once the form has been open, a refusal comes back as a new alert, which
+  // speaks for itself.
+  const [formWasOpened, setFormWasOpened] = useState(false);
+  const { triggerRef } = usePickerFocus(formOpen);
+  const openForm = () => {
+    setSaved(undefined);
+    setFormWasOpened(true);
+    setFormOpen(true);
+  };
 
   // A connection saved for an exchange can hold what a quick exchange refuses,
   // so the direct path states job create's refusal here instead of calling it
@@ -86,9 +101,17 @@ export function SftpConnectionCard({
     directRefusal !== undefined ? "refused" : "ready";
   const ready = status === "ready";
 
+  const announcement = (
+    <SavedConnectionAnnouncement
+      saved={saved}
+      refusal={formWasOpened ? undefined : directRefusal}
+    />
+  );
+
   if (connection !== null && !formOpen)
     return (
       <Stack gap="xs" mt="xs">
+        {announcement}
         <Group gap="xs" align="center">
           <Badge color={STATUS_BADGES[status].color} variant="light">
             {STATUS_BADGES[status].label}
@@ -118,14 +141,28 @@ export function SftpConnectionCard({
         </Text>
         <SftpCredentialWarnings
           warnings={connection.credentialWarnings ?? []}
+          spoken={false}
         />
         <Group gap="sm">
-          <Button size="xs" variant="default" onClick={() => setFormOpen(true)}>
+          <Button
+            ref={triggerRef}
+            size="xs"
+            variant="default"
+            onClick={openForm}
+          >
             Edit connection
           </Button>
-          <Button size="xs" variant="subtle" color="error" onClick={onCleared}>
+          <BusyButton
+            size="xs"
+            variant="subtle"
+            color="error"
+            onClick={() => {
+              setSaved(undefined);
+              onCleared();
+            }}
+          >
             Clear connection
-          </Button>
+          </BusyButton>
         </Group>
       </Stack>
     );
@@ -133,9 +170,10 @@ export function SftpConnectionCard({
   if (!formOpen)
     return (
       <Stack gap="xs" mt="xs">
+        {announcement}
         <Text size="sm">No SFTP connection set up for this exchange yet.</Text>
         <Group gap="sm">
-          <Button size="xs" onClick={() => setFormOpen(true)}>
+          <Button ref={triggerRef} size="xs" onClick={openForm}>
             Add connection
           </Button>
         </Group>
@@ -143,35 +181,25 @@ export function SftpConnectionCard({
     );
 
   return (
-    <SftpAuthoringForm
-      initial={initialFormFor(connection, loadedForm)}
-      isEdit={connection !== null}
-      onWindows={onWindows}
-      probeCeremony={probeCeremony}
-      directExchange={directExchange}
-      onAuthored={(authored) => {
-        setFormOpen(false);
-        onAuthored(authored);
-      }}
-      onCancel={() => setFormOpen(false)}
-    />
+    <Stack gap={0}>
+      {announcement}
+      <SftpAuthoringForm
+        initial={
+          connection !== null
+            ? sftpFormFromConnection(connection)
+            : (loadedForm ?? EMPTY_SFTP_FORM)
+        }
+        isEdit={connection !== null}
+        onWindows={onWindows}
+        probeCeremony={probeCeremony}
+        directExchange={directExchange}
+        onAuthored={(authored) => {
+          setFormOpen(false);
+          setSaved(authored);
+          onAuthored(authored);
+        }}
+        onCancel={() => setFormOpen(false)}
+      />
+    </Stack>
   );
-}
-
-/** Seed the form from an existing connection's locator (host, port, and whichever
- * remote-directory form it holds -- the shared `path`, or the split pair, whose
- * inbound half seeds the remote-directory field); the username and credential are
- * not recoverable from the credential-free projection, so an edit re-enters them. */
-function initialFormFor(
-  connection: SftpConnectionProjection | null,
-  loadedForm: SftpConnectionFormValues | undefined,
-): SftpConnectionFormValues {
-  if (connection === null) return loadedForm ?? EMPTY_SFTP_FORM;
-  return {
-    ...EMPTY_SFTP_FORM,
-    host: connection.host,
-    port: connection.port !== undefined ? String(connection.port) : "",
-    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
-    outboundDirectory: connection.outboundPath,
-  };
 }

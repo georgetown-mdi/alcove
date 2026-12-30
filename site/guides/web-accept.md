@@ -13,7 +13,7 @@ Review your partner's invitation at [psi.alcoveproject.org](https://psi.alcovepr
 ## Before you open the link
 
 - **Ask your partner for a web app invitation.** The web app accepts an invitation your partner created with **Live, in this browser** or **Over SFTP, in this browser**, or a WebRTC or SFTP invitation from the console or the command line ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)). The web app does not run a shared-folder exchange, and refuses an invitation that names no server ([If the link does not open](#if-the-link-does-not-open)). Which app accepts what: [Your partner uses a different app](./index.md#your-partner-uses-a-different-app).
-- For an SFTP invitation, have ready your username and password on your partner's server, and the `wss://` address of your organization's SFTP relay unless the invitation names one. Have the server's fingerprint too if its administrator gave you one; it starts `SHA256:`.
+- For an SFTP invitation, have ready your username on your partner's server with its password or your private key file, and the `wss://` address of your organization's SFTP relay unless the invitation names one. Have the server's fingerprint too if its administrator gave you one; it starts `SHA256:`.
 - **Agree on a time.** Your partner must be ready while you accept and run. Over WebRTC their page waits 10 minutes, and they can choose **Keep waiting** to listen again. Over SFTP your run waits up to 1 hour, or until the invitation expires if that is sooner.
 - **Know what you agreed on.** Check each term against [Agree on terms](./agree-on-terms.md) as you go.
 
@@ -35,7 +35,7 @@ Alcove does not verify the name shown: your partner typed it. If the invitation 
 Read each section against what you agreed on:
 
 - **What you will send to your partner**: the columns that leave your file, for matched records only.
-- **Matching method**: a list of matched records, or "Only the number of records you have in common is revealed" for a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)).
+- **Matching method**: a list of matched records, or "Alcove shows only how many records you have in common, never which ones." for a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)).
 - **Result sharing**: "You will receive the matched result" and "Your partner (the inviter) will receive the result", each Yes or No ([Who receives the result](./agree-on-terms.md#who-receives-the-result)).
 - **Matching strategies**: the fields you match on. If the screen says some keys are marked less certain, open **Matching strategies** to see which ([What you match on](./agree-on-terms.md#what-you-match-on)).
 
@@ -52,7 +52,7 @@ Screen: Step 2 of 3 - Consent & your file
 
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
-Drag your CSV onto the page, or select it to browse. Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
+Drag your CSV onto the page, or select it to browse. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 Choose **Accept and continue**.
 
@@ -62,6 +62,7 @@ Screen: Step 3 of 3 - Confirm your columns
 
 Check that the screen says every key can match, such as "All 30 keys can match".
 If the screen says a column "produces no" value "in any row", Alcove found no usable value in it, so **Start exchange** waits. Go back and choose a corrected file or, if the column is meant to be empty, tick **May be blank** under it.
+If it says the column "holds only the last four digits" of a Social Security number, the keys that need the full number would find nothing. Go back and choose a file with full numbers, or tick **May be blank** to match without them.
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
 <!--@include: ./_id-column.md#app-->
@@ -75,7 +76,7 @@ A use ending "sent to your partner" sends that column for matched records. If yo
 For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and its directory, or the folder each of you writes to, fixed from the invitation:
 
 - Choose **Set SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
-- Enter your **Username** and **Password**. The password is used for this run only.
+- Enter your **Username**. Under **Sign in with**, enter your **SFTP password**, or choose **Private key file** and then your file, with its passphrase if it has one. Alcove uses it for this run only.
 - Enter the **Server fingerprint** if you have one. Left blank, the run shows the key the server presents and asks whether to trust it, so check it against the one from the server's administrator.
 
 ### 5. Start the exchange
@@ -85,13 +86,15 @@ Choose **Start exchange**. The status panel shows **Connecting to your partner**
 > [!WARNING]
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.
 
-Over WebRTC, if your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
+Over WebRTC, if your partner's side is not waiting, the screen shows **Your partner did not connect**. Ask your partner to open their invitation page or start their command again, then choose **Keep waiting**. If they no longer have that page, or their `alcove invite` command was waiting for you and has stopped, ask them for a new invitation.
 
 If the screen shows **Your networks did not allow a direct connection**, turn on **Use this site's relay server** in the alert, ask your partner to start their side again, then choose **Try again**. The run uses the same invitation, name and file, so you do not enter them again. If your partner sends a new invitation, accept that one instead and turn the relay on there.
 
 If the screen shows **Your partner asked for a column you do not send**, choose **Back to your columns**, set that column to be sent to your partner, ask your partner to start their side again, and start the exchange. If your partner made the invitation in the web app for a single exchange, that invitation cannot run again: ask for a new one, accept it, and set the column there.
 
-On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
+On SFTP, if the screen shows **A message in the folder ended this run**, your partner may have started their side again: choose **Try again** to run with the same invitation. If that run ends the same way, ask your partner for a new invitation.
+
+On SFTP, after a declined server key or a dropped connection, the alert asks for your password or key file again beside **Try again**. After a refused password or key file, or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.
 
@@ -116,7 +119,7 @@ Two outcomes have no `results.csv`:
 
 To run the same exchange again with this partner, follow [Run it on a schedule](./web-schedule.md) before you leave this screen: the save offer appears only here.
 
-More detail: [How to check a record against your files later](../../docs/WEB_APP.md#checking-a-record-later).
+More detail: [How to check a record against your files later](../../docs/WEB_APP.md#checking-a-record-later), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).
 
 ## If the link does not open
 

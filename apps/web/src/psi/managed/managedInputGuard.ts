@@ -10,7 +10,7 @@ import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisf
 
 import { failedRun } from "./managedRunRotate";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "./managedExchangeRecord";
 

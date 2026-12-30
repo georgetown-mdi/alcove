@@ -8,7 +8,7 @@ import { ConnectionError } from "@alcove/errors/errors";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { raceOffsetStarts } from "@alcove/core/testing/connection/relayFallbackStarts";
+import { raceOffsetStarts } from "@alcove/relay/testing/relayFallbackStarts";
 
 import {
   openWebSocketRelayConnection,
@@ -23,7 +23,7 @@ import type {
 } from "../../../src/psi/transport/websocketRelayConnection.js";
 import type { AddressInfo } from "node:net";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { OffsetStartParty } from "@alcove/core/testing/connection/relayFallbackStarts";
+import type { OffsetStartParty } from "@alcove/relay/testing/relayFallbackStarts";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "../../../src/psi/transport/runConnection.js";
@@ -237,6 +237,41 @@ describe("the transport through the real relay", () => {
     await closing;
     await initiator.connection.close();
     expect(outcomes).toEqual(["acceptor:peer-closed"]);
+  });
+
+  test("a partner that read the final frame and closed first leaves nothing to report", async () => {
+    const outcomes: Array<string> = [];
+    const { initiator, responder } = await wrappedPair(outcomes);
+
+    await responder.connection.send("final");
+    await expect(initiator.connection.receive()).resolves.toBe("final");
+    await initiator.connection.close();
+    await responder.connection.terminated?.();
+    await responder.connection.close();
+    expect(outcomes.filter((of) => of.startsWith("acceptor"))).toEqual([]);
+  });
+
+  test("a partner dropped before this side closes leaves the final frame reported unconfirmed", async () => {
+    const outcomes: Array<string> = [];
+    const sockets: Array<WebSocket> = [];
+    const [, acceptor] = await Promise.all([
+      openParty("inviter", {
+        createSocket: () => {
+          const socket = new WebSocket(relay.url);
+          sockets.push(socket);
+          return socket;
+        },
+      }),
+      openParty("acceptor", {
+        onCloseOutcome: (outcome) => outcomes.push(outcome),
+      }),
+    ]);
+
+    await acceptor.send("final");
+    for (const socket of sockets) socket.close(4000);
+    await acceptor.terminated?.();
+    await acceptor.close();
+    expect(outcomes).toEqual(["peer-gone"]);
   });
 });
 

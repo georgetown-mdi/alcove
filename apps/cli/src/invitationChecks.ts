@@ -4,7 +4,7 @@
 // (docs/spec/CLI_STDOUT_LINES.md#the-invitation-review-line).
 
 import { UsageError } from "@alcove/errors/errors";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 

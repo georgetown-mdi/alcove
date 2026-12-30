@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
+import { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -29,10 +29,10 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { defaultRelayNotEnrolledNotice } from "@psi/transport/defaultRelayRefusal";
 
 import type { DataConnection } from "peerjs";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type Peer from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 import type {
   ManagedRendezvousFlows,

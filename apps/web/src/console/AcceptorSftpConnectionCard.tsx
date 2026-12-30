@@ -4,6 +4,7 @@ import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
 import {
@@ -11,33 +12,23 @@ import {
   SftpAuthoringForm,
 } from "./SftpAuthoringForm";
 import {
-  EMPTY_SFTP_FORM,
+  SavedConnectionAnnouncement,
+  SftpCredentialWarnings,
+} from "./SftpCredentialWarnings";
+import {
   sftpDirectoriesMismatch,
+  sftpFormFromConnection,
   sftpFormFromLocator,
   withLocatorDirectories,
 } from "./sftpConnectionForm";
-import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
+import { usePickerFocus } from "./stageFocus";
 
 import type {
   SftpConnectionFormValues,
   SftpEndpointLocator,
 } from "./sftpConnectionForm";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
-
-/** The form's locator fields as an authored connection holds them; its
- * credential is not readable, so an edit re-enters it. */
-function formFromConnection(
-  connection: SftpConnectionProjection,
-): SftpConnectionFormValues {
-  return {
-    ...EMPTY_SFTP_FORM,
-    host: connection.host,
-    port: connection.port !== undefined ? String(connection.port) : "",
-    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
-    outboundDirectory: connection.outboundPath,
-  };
-}
 
 /**
  * The accept-side SFTP connection surface: the operator sets up their own
@@ -86,6 +77,13 @@ export function AcceptorSftpConnectionCard({
   onCleared: () => void;
 }) {
   const [form, setForm] = useState<SftpConnectionFormValues>();
+  const [saved, setSaved] = useState<SftpConnectionProjection>();
+  const { triggerRef } = usePickerFocus(form !== undefined);
+  const openForm = (values: SftpConnectionFormValues) => {
+    setSaved(undefined);
+    setForm(values);
+  };
+  const announcement = <SavedConnectionAnnouncement saved={saved} />;
 
   if (connection !== null && form === undefined) {
     const mismatch = sftpDirectoriesMismatch(
@@ -94,6 +92,7 @@ export function AcceptorSftpConnectionCard({
     );
     return (
       <Stack gap="xs" mt="xs">
+        {announcement}
         <Group gap="xs" align="center">
           <Badge color="success" variant="light">
             Ready to try
@@ -115,26 +114,39 @@ export function AcceptorSftpConnectionCard({
           <DirectoriesMismatchWarning
             mismatch={mismatch}
             onUseInvitation={() =>
-              setForm(
-                withLocatorDirectories(formFromConnection(connection), locator),
+              openForm(
+                withLocatorDirectories(
+                  sftpFormFromConnection(connection),
+                  locator,
+                ),
               )
             }
           />
         )}
         <SftpCredentialWarnings
           warnings={connection.credentialWarnings ?? []}
+          spoken={false}
         />
         <Group gap="sm">
           <Button
+            ref={triggerRef}
             size="xs"
             variant="default"
-            onClick={() => setForm(formFromConnection(connection))}
+            onClick={() => openForm(sftpFormFromConnection(connection))}
           >
             Edit connection
           </Button>
-          <Button size="xs" variant="subtle" color="error" onClick={onCleared}>
+          <BusyButton
+            size="xs"
+            variant="subtle"
+            color="error"
+            onClick={() => {
+              setSaved(undefined);
+              onCleared();
+            }}
+          >
             Clear connection
-          </Button>
+          </BusyButton>
         </Group>
       </Stack>
     );
@@ -143,6 +155,7 @@ export function AcceptorSftpConnectionCard({
   if (form === undefined)
     return (
       <Stack gap="xs" mt="xs">
+        {announcement}
         <Text size="sm">
           Your partner named this server:{" "}
           <span className={styles.mono}>
@@ -152,9 +165,10 @@ export function AcceptorSftpConnectionCard({
           account and confirm the server fingerprint.
         </Text>
         <Button
+          ref={triggerRef}
           size="xs"
           style={{ alignSelf: "flex-start" }}
-          onClick={() => setForm(sftpFormFromLocator(locator))}
+          onClick={() => openForm(sftpFormFromLocator(locator))}
         >
           Set up connection
         </Button>
@@ -162,17 +176,21 @@ export function AcceptorSftpConnectionCard({
     );
 
   return (
-    <SftpAuthoringForm
-      initial={form}
-      isEdit={connection !== null}
-      onWindows={onWindows}
-      invitation={{ locator, keepsFiles: invitationKeepsFiles }}
-      probeCeremony="exchange"
-      onAuthored={(authored) => {
-        setForm(undefined);
-        onAuthored(authored);
-      }}
-      onCancel={() => setForm(undefined)}
-    />
+    <Stack gap={0}>
+      {announcement}
+      <SftpAuthoringForm
+        initial={form}
+        isEdit={connection !== null}
+        onWindows={onWindows}
+        invitation={{ locator, keepsFiles: invitationKeepsFiles }}
+        probeCeremony="exchange"
+        onAuthored={(authored) => {
+          setForm(undefined);
+          setSaved(authored);
+          onAuthored(authored);
+        }}
+        onCancel={() => setForm(undefined)}
+      />
+    </Stack>
   );
 }

@@ -35,8 +35,8 @@ Each of you sets a use for every column in your own file. The inviter does it on
 | --- | --- | --- |
 | **Used to match - not sent** | Builds the matching keys. The value never leaves your machine. | Usual: names, date of birth, SSN and other identifiers. |
 | **Used to match - sent to your partner** | Builds the keys, and sends the value to your partner for matched records. | Your partner agreed to receive that identifier. |
-| **Unique record identifier - not sent** | Labels your own records in your result file. | Usual: your own ID column, whatever it is called. |
-| **Unique record identifier - sent to your partner** | Labels your records, and sends the ID to your partner for matched records. | Your partner needs your ID to follow up on each match. |
+| **Record identifier - not sent** | Labels your own records in your result file. | Usual: your own ID column, whatever it is called. |
+| **Record identifier - sent to your partner** | Labels your records, and sends the ID to your partner for matched records. | Your partner needs your ID to follow up on each match. |
 | **Sent to your partner** | Not matched on. Sent to your partner for matched records. | Your partner agreed to receive that column, such as an enrollment date. |
 | **Ignored** | Not matched on and not sent. | Usual: every other column. |
 
@@ -69,7 +69,7 @@ Choose under **Matching method**, at the top of **Matching & sharing**.
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Reveal the matched identifiers (standard)** | Matches records and writes a result file of matched records. | Usual: you will act on the matched records. |
-| **Reveal only the count (psi-c)** | Reports how many records you have in common across every key. Neither of you is shown which records matched, and no columns are sent either way. | You only need the size of the overlap, such as to decide whether a data sharing agreement is worth making. |
+| **Reveal only the count (psi-c)** | Reports how many records you have in common across every key. Neither of you is shown which records matched, and no columns are sent either way. | You only need the size of the overlap. |
 
 This choice is the same for both of you: Alcove cannot give one of you a list and the other only a count. Under **Only you**, your partner sees neither a list nor a count (a command line debug log shows the count); if you agreed to tell them how many matched, tell them yourself.
 
@@ -79,12 +79,7 @@ A count only is the choice for a question such as "how many of our clients are a
 
 Only one of you computes the count. Under **You and your partner**, the other is sent that number, which Alcove does not check.
 
-The party that computes the count learns more than the count. Its copy of Alcove learns how many records matched on each key and how the keys overlap. From which keys its own records have values for, it can narrow a match to a few of its own records, or to one, and so learn that the other party holds that record. Alcove does not show this to that party.
-
-> [!WARNING]
-> Your partner can learn whether one person is in your data by choosing which records to ask about. A crafted list, or a second run differing by one record, turns a count into an answer about one person. A partner that computes the count can also leave a different set of fields blank on each of its records and learn, in one run, which of them are in your data. Alcove does not check what your partner contributes.
-
-Against a partner that contributes its real file, a count only shows neither of you which records matched.
+A count-only exchange needs a legal agreement too, as every exchange does. What a party could work out beyond the count: [Count-only exchanges](../../docs/SECURITY_DESIGN.md#count-only-exchanges).
 
 ## What each party learns
 
@@ -108,18 +103,18 @@ The defaults suit most exchanges. These notes matter only if you change a settin
 - **Linkage strategy.** Leave it at **Cascade**. With **Single-pass**, every key is matched against every record, so the receiving side observes matches on weaker keys that the cascade would have filtered out. A count-only exchange runs the same rounds under either strategy, so the choice changes nothing it discloses.
 - **Single-pass and one receiver.** With **Single-pass**, a party that receives no result can work out which of its own records matched if it sends columns, and cannot if the terms say it sends none.
 - **Duplicate matches.** **Allow several of your records to match one partner record** is off by default. Turning it on lets more of the accepting party's records match, and each match discloses that record's membership and any columns it sends.
-- **Keys that run only where a date of birth is missing.** Five broader matching rules match a name with a phone number or email only where one record has no valid date of birth. A match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth. A count-only exchange writes no result, and its rounds do not tell your partner how many of your records have no valid date of birth, but the software of the party that computes the count learns, for each match through one of these keys, which of the two records had none.
+- **Keys that run only where a date of birth is missing.** Five broader matching rules match a name with a phone number or email only where one record has no valid date of birth. In an exchange that produces a list, a match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth.
 
 The coordination server, the STUN server (Google's, unless your settings, the invitation, or the site's relay server, where the exchange uses it, name another; a site relay server that your Allowed relays leave out is not asked) and any relay or relay registrar of a WebRTC exchange see both parties' network addresses and connection times, never the exchange's content. A relay also sees how much traffic it carries. The SFTP server or shared folder of an invited exchange sees the exchange's data only encrypted, and sees when each file is written. None of them sees the identifiers you match on. In the web app, the site's host (Cloudflare) also sees your network address when it serves the page.
 
-More detail: [What the coordination server, relays and SFTP server can observe](../../PRIVACY.md#what-supporting-services-can-observe), [Why record counts are revealed](../../docs/SECURITY_DESIGN.md#private-set-intersection), [What a count-only exchange protects](../../docs/SECURITY_DESIGN.md#count-only-exchanges-and-the-pre-agreement-assumption).
+More detail: [What the coordination server, relays and SFTP server can observe](../../PRIVACY.md#what-supporting-services-can-observe), [Why record counts are revealed](../../docs/SECURITY_DESIGN.md#private-set-intersection), [What a count-only exchange protects](../../docs/SECURITY_DESIGN.md#count-only-exchanges).
 
 ## Timing
 
 | | Web app | Console | Command line |
 | --- | --- | --- | --- |
 | The invitation lasts | 1 hour by default; up to 1 year | 1 hour by default; up to 1 year | 1 hour by default; up to 365 days |
-| Each side waits for the other | 1 hour over SFTP; 10 minutes over WebRTC. Either ends sooner if the invitation expires first. Then **Keep waiting** to wait again, while the invitation is valid | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC |
+| Each side waits for the other | 1 hour over SFTP; 10 minutes over WebRTC. Either ends sooner if the invitation expires first. Then **Keep waiting** to wait again, while the invitation is valid | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC. An online `alcove invite` waits until its invitation expires |
 
 The web app and console offer 1 hour, 6 hours, 1 day, 7 days, 30 days and 1 year. The invitation's lifetime is how long your partner has to accept it and run the first exchange.
 
@@ -150,14 +145,14 @@ Each use on **How it is used** is a pair of values in `metadata`:
 | --- | --- | --- |
 | **Used to match - not sent** | `linkage` | `false` |
 | **Used to match - sent to your partner** | `linkage` | `true` |
-| **Unique record identifier - not sent** | `identifier` | `false` |
-| **Unique record identifier - sent to your partner** | `identifier` | `true` |
+| **Record identifier - not sent** | `identifier` | `false` |
+| **Record identifier - sent to your partner** | `identifier` | `true` |
 | **Sent to your partner** | `payload` | `true` |
 | **Ignored** | `ignored` | `false` |
 
 A column left out of `metadata` is not sent.
 
-More detail: [Which settings each app can change](../../docs/EXCHANGE_REFERENCE.md#where-each-setting-is-edited), [The output setting](../../docs/EXCHANGE_REFERENCE.md#linkage_termsoutput).
+More detail: [Which settings each app can change](../../docs/EXCHANGE_REFERENCE.md#where-each-setting-is-edited), [The output setting](../../docs/EXCHANGE_REFERENCE.md#linkage_termsoutput), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).
 
 ## A checklist for your partner
 

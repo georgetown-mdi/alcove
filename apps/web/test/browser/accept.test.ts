@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -14,7 +14,7 @@ import "@mantine/core/styles.css";
 import {
   CONSENT_FACTS,
   describeDeduplicatePair,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -28,11 +28,11 @@ import {
   RoundSetLimitError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -48,6 +48,7 @@ import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM } from "@exchange/acceptorModel";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
+import { AFTER_OTHER_LINES_MS } from "@components/useDeferredAnnouncement";
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
 
@@ -82,6 +83,7 @@ import styles from "@styles/app.module.css";
 // the literal FSI/PDI/marker expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts, which is critical for all of
 // them.
+import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { MetadataGrid } from "@components/MetadataGrid";
@@ -89,10 +91,11 @@ import { MetadataGrid } from "@components/MetadataGrid";
 import { SEMANTIC_TYPE_LABELS, applyDisclosure } from "@psi/metadataEditing";
 
 import { acceptorTerms, encodeAcceptToken } from "./acceptFixtures";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { removeOwnRelay, setOwnRelay } from "./connectionSettings";
-import { createAppMount } from "./renderApp";
 import { expandFieldCards } from "./fieldCards";
 import { expectConsole } from "./expectedConsole";
+import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { visualOrderWithin } from "./visualOrder";
 
@@ -105,10 +108,11 @@ import {
 
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { ComponentProps } from "react";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // Capture what the router boundary was navigated to, so the lobby paste test
 // can assert the target and hash.
@@ -149,6 +153,8 @@ const csvLoadHarness = vi.hoisted(() => ({
   fail: undefined as Error | undefined,
   called: 0,
   lastSignal: undefined as AbortSignal | undefined,
+  /** The file and separator of the last read. */
+  lastRead: undefined as { name: string; delimiter?: string } | undefined,
   resolve: undefined as ((value: unknown) => void) | undefined,
 }));
 vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
@@ -156,9 +162,15 @@ vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
   return {
     ...actual,
     loadCSVFileOffMainThread: (
-      file: unknown,
-      options?: { signal?: AbortSignal },
+      file: File,
+      options?: { signal?: AbortSignal; delimiter?: string },
     ) => {
+      csvLoadHarness.lastRead = {
+        name: file.name,
+        ...(options?.delimiter !== undefined && {
+          delimiter: options.delimiter,
+        }),
+      };
       csvLoadHarness.called += 1;
       csvLoadHarness.lastSignal = options?.signal;
       if (csvLoadHarness.fail !== undefined)
@@ -326,6 +338,7 @@ afterEach(() => {
   csvLoadHarness.fail = undefined;
   csvLoadHarness.called = 0;
   csvLoadHarness.lastSignal = undefined;
+  csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
   launchHarness.last = undefined;
@@ -781,14 +794,25 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await reachConsent();
     const accept = page.getByRole("button", { name: "Accept and continue" });
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(
+        "Check the box above to consent before you continue.",
+      );
 
     // Consent alone is not enough.
     await userEvent.click(page.getByRole("checkbox"));
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(
+        "Enter your name or agency above to continue.",
+      );
 
     // A name completes the gate.
     await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
     await expect.element(accept).toBeEnabled();
+    expect(accept.element().hasAttribute("aria-describedby")).toBe(false);
 
     // Clearing consent re-disables it.
     await userEvent.click(page.getByRole("checkbox"));
@@ -801,14 +825,20 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await userEvent.click(page.getByRole("checkbox"));
 
     // A name pasted out of a spreadsheet cell, still holding the separator.
-    // The run adopts this value as this party's terms identity, which core
-    // refuses outright -- so the fault is named at the field the operator can
-    // still fix rather than showing up once the exchange is under way.
+    // The run adopts this value as this party's terms identity, which the
+    // library refuses outright -- so the fault is named at the field the
+    // operator can still fix rather than showing up once the exchange is under
+    // way.
     await userEvent.fill(page.getByLabelText("Your name"), "County\tHealth");
     await expect
-      .element(page.getByText(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM))
-      .toBeInTheDocument();
+      .element(page.getByLabelText("Your name"))
+      .toHaveAccessibleDescription(
+        expect.stringContaining(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM),
+      );
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM);
 
     // Correcting it clears the refusal and re-opens the gate.
     await userEvent.fill(page.getByLabelText("Your name"), "County Health");
@@ -829,7 +859,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     expect(csvLoadHarness.called).toBe(0);
 
@@ -875,7 +905,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
         csvFile("first_name,last_name\nAlice,Smith\n"),
       );
       await expect
-        .element(page.getByText("cohort_intake.csv"))
+        .element(page.getByText("cohort_intake.csv", { exact: true }))
         .toBeInTheDocument();
       await consentAndName();
       // Consent given but not yet committed.
@@ -905,7 +935,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       csvFile("first_name,last_name\nAlice,Smith\nBob,Jones\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     // The metadata line names a byte size (KB/MB), never a "rows" count -- the
     // file is held unparsed, so no row count exists at this step.
@@ -941,6 +971,20 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     expect(document.body.textContent).not.toContain("Cara");
   });
 
+  test("a press with no file chosen moves the focus to what to do, the second time too", async () => {
+    await reachConsent();
+    await consentAndName();
+    const accept = page.getByRole("button", { name: "Accept and continue" });
+    const refusal = page.getByRole("group", { name: "Choose a data file" });
+    await accept.click();
+    await expect.element(refusal).toHaveFocus();
+    const first = refusal.element();
+    accept.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => first.isConnected).toBe(false);
+    await expect.element(refusal).toHaveFocus();
+  });
+
   test("an unreadable CSV shows the could-not-read alert and preserves every input", async () => {
     await reachConsent();
     await consentAndName();
@@ -950,7 +994,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
 
     // The parse fails; the alert appears and no step transition occurs.
@@ -958,9 +1002,16 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
     );
-    await expect
-      .element(page.getByText("Could not read your file"))
-      .toBeInTheDocument();
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: "Could not read your file" });
+    await expect.element(refusal).toHaveFocus();
+    // The same refusal of a second press, by key, takes the focus again.
+    const accept = page.getByRole("button", { name: "Accept and continue" });
+    await expect.element(accept).toBeEnabled();
+    accept.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(refusal).toHaveFocus();
     expect(
       page.getByRole("heading", { name: "Confirm your columns" }).query(),
     ).toBeNull();
@@ -974,8 +1025,133 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       (page.getByLabelText("Your name").element() as HTMLInputElement).value,
     ).toBe("Sam Alvarez");
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
+  });
+});
+
+describe("acceptor screen: the separator changed while the file is read", () => {
+  const separator = () =>
+    page.getByRole("combobox", { name: "How your file separates fields" });
+  const accept = () =>
+    page.getByRole("button", { name: "Accept and continue" });
+  const choose = (name: string, content: string) =>
+    userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([content], name, { type: "text/csv" }),
+    );
+  const atHeading = (heading: string) =>
+    expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent(heading);
+
+  async function consentToFile(name: string, content: string) {
+    window.location.hash = await encodeAcceptToken();
+    app.render(createElement(WebAcceptorScreen));
+    await userEvent.click(
+      page.getByRole("button", { name: "Continue: consent & your file" }),
+    );
+    await atHeading("Consent & your file");
+    await consentAndName();
+    await choose(name, content);
+  }
+  /** Accepts, with a read that does not end by itself. */
+  async function acceptHeldOpen(name: string) {
+    csvLoadHarness.defer = true;
+    await accept().click();
+    await vi.waitFor(() =>
+      expect(csvLoadHarness.lastRead).toEqual({ name, delimiter: "," }),
+    );
+    csvLoadHarness.defer = false;
+  }
+
+  test("a first file is read by the separator shown", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    const signal = csvLoadHarness.lastSignal;
+    expect(separator().element().hasAttribute("disabled")).toBe(false);
+
+    await separator().selectOptions(";");
+    expect(signal?.aborted).toBe(true);
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "a.csv", delimiter: ";" });
+    await expect
+      .element(
+        page.getByRole("combobox", {
+          name: `How column ${isolatedColumnName("last_name")} is used`,
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a file replacing one already read is read, not the earlier one", async () => {
+    await consentToFile("a.csv", "first_name,last_name\nAnn,Lee\n");
+    await accept().click();
+    await atHeading("Confirm your columns");
+    window.history.back();
+    await atHeading("Consent & your file");
+    await choose("b.csv", "first_name;last_name\nCara;Cole\n");
+    await acceptHeldOpen("b.csv");
+
+    await separator().selectOptions(";");
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "b.csv", delimiter: ";" });
+  });
+
+  test("a read by the new separator that fails leaves the focus on the separator", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    csvLoadHarness.fail = new Error("torn mid-read");
+    (separator().element() as HTMLElement).focus();
+
+    await separator().selectOptions(";");
+    await expect
+      .element(
+        page.getByRole("alert").filter({ hasText: "Could not read your file" }),
+      )
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect.element(separator()).toHaveFocus();
+  });
+
+  test("a read that fails leaves the focus in a field the person moved to", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    const name = page.getByLabelText("Your name");
+    (name.element() as HTMLElement).focus();
+
+    csvLoadHarness.resolve?.(Promise.reject(new Error("torn mid-read")));
+    await expect
+      .element(
+        page.getByRole("alert").filter({ hasText: "Could not read your file" }),
+      )
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect.element(name).toHaveFocus();
+  });
+
+  test("an empty Other ends the read, and the person accepts once the character is typed", async () => {
+    await consentToFile("a.csv", "first_name~last_name\nAnn~Lee\n");
+    await acceptHeldOpen("a.csv");
+    const signal = csvLoadHarness.lastSignal;
+
+    await separator().selectOptions(CSV_DELIMITER_OTHER);
+    expect(signal?.aborted).toBe(true);
+    await expect.element(accept()).toBeDisabled();
+    expect(document.querySelector(".mantine-LoadingOverlay-root")).toBeNull();
+
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Field separator character" }),
+      "~",
+    );
+    await expect.element(accept()).toBeEnabled();
+    await atHeading("Consent & your file");
+    await accept().click();
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "a.csv", delimiter: "~" });
   });
 });
 
@@ -1098,7 +1274,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       csvFile(content),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -1111,7 +1287,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
   test("a blocked file shows the exact block copy and disables Start exchange", async () => {
     await reachColumns("notes\nhello\n");
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Start exchange" }))
@@ -1175,7 +1353,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // one Select per missing type.
     await reachColumns("alpha,beta\nAlice,Smith\n");
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByText("Map a column to each missing field"))
@@ -1215,13 +1395,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .toBeEnabled();
   });
 
-  test("the blocked-reason region is mounted and silent while nothing blocks launch", async () => {
-    // The region exists before it has anything to say: assistive tech observes a
-    // live region from the moment it is in the document, so a reason that arrives
-    // later is an empty -> non-empty transition rather than a region mounting with
-    // its text already in place, which is announced unreliably.
+  test("the step's region is mounted before its text, and says nothing holds the launch where nothing does", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    const region = page.getByTestId("launch-blocked-reason");
+    const region = page.getByTestId("verdict-announcement");
     await expect.element(region).toBeInTheDocument();
     expect(region.element().getAttribute("role")).toBe("status");
     expect(region.element().textContent).toBe("");
@@ -1229,11 +1405,14 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeEnabled();
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
+    await expect
+      .poll(() => region.element().textContent)
+      .toBe("All 2 linkage keys can be satisfied by your columns.");
   });
 
   test("a reason arising mid-session appears in the region already mounted", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    const region = page.getByTestId("launch-blocked-reason").element();
+    const region = page.getByTestId("verdict-announcement").element();
     expect(region.textContent).toBe("");
 
     // Retype both matching columns to Other: no key can match, so a gate the
@@ -1250,23 +1429,32 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       );
     }
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
 
     // The SAME node, not a replacement: a remounted region is a fresh one whose
     // text was present at mount, which is the announcement this fix exists to
     // avoid, and an identity check is the only thing that tells the two apart.
-    expect(page.getByTestId("launch-blocked-reason").element()).toBe(region);
-    expect(region.textContent).toBe(
-      "Set your columns to the missing field types above before you can start.",
-    );
+    const reason =
+      "Set your columns to the missing field types above before you can start.";
+    await expect
+      .poll(() => region.textContent)
+      .toBe(
+        "This file cannot match yet. No agreed linkage key can be satisfied " +
+          `by your columns yet. ${reason}`,
+      );
+    expect(page.getByTestId("verdict-announcement").element()).toBe(region);
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
+    const line = page.getByTestId("launch-blocked-reason").element();
+    expect(line.textContent).toBe(reason);
     expect(
       document.getElementById(
         start.element().getAttribute("aria-describedby") ?? "",
       ),
-    ).toBe(region);
+    ).toBe(line);
   });
 
   test("a file with two identifier columns opens with one identifier and the launch open", async () => {
@@ -1290,9 +1478,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
           exact: true,
         })
         .element() as HTMLInputElement;
-    expect(useOf("Medicaid ID").value).toBe(
-      "Unique record identifier - not sent",
-    );
+    expect(useOf("Medicaid ID").value).toBe("Record identifier - not sent");
     expect(useOf("last_name").value).toBe("Used to match - not sent");
   });
 
@@ -1522,9 +1708,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // string sink, where no element can hold it.
     //
     // The file's header holds an override; the name every sink here shows
-    // is the one core's parse boundary stripped it from, so this drives both halves
-    // at once -- what the acceptor's own read does to the header, and how the row
-    // then shows it.
+    // is the one the library's parse boundary stripped it from, so this drives
+    // both halves at once -- what the acceptor's own read does to the header,
+    // and how the row then shows it.
     const hostileHeader = "notes\u202Eevil";
     const sanitized = "notesevil";
     await reachColumns(
@@ -1601,7 +1787,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Consent & your file");
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     // No re-parse happened on the way back.
     expect(
@@ -1731,7 +1917,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Consent & your file");
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByLabelText("Your name"))
@@ -2126,7 +2312,7 @@ describe("acceptor columns step: the send summary is gated on the inviting party
   // The acceptor's partner IS the inviting party, so the fact is the invitation's own
   // expectsOutput -- the same fact the consent screen's outbound block reads
   // (apps/web/test/browser/invitationTerms.test.ts pins it there), rendering the same
-  // sentence from @alcove/core.
+  // sentence from @alcove/consent.
   const noResultForInviter: LinkageTerms = {
     ...acceptorTerms,
     output: { expectsOutput: false, shareWithPartner: true },
@@ -2238,9 +2424,9 @@ describe("acceptor columns step: the send summary is gated on the inviting party
 
 describe("acceptor columns step: an invitation that lists no columns to receive", () => {
   // An invitation holding a present-but-empty `payload.receive` is the inviting
-  // party listing no column to receive. Core offers the marked columns to that
-  // party's run as a terms change, so the step states them and leaves the
-  // launch open.
+  // party listing no column to receive. The library offers the marked columns
+  // to that party's run as a terms change, so the step states them and leaves
+  // the launch open.
   const acceptsNoColumns: LinkageTerms = {
     ...acceptorTerms,
     payload: { receive: [] },
@@ -2333,6 +2519,90 @@ describe("acceptor columns step: an invitation that lists no columns to receive"
         .element()
         .getAttribute("aria-describedby"),
     ).toBeNull();
+  });
+});
+
+describe("acceptor columns step: what its live region says", () => {
+  const columns = ["first_name", "last_name"];
+  const columnsState = acceptorInitialColumnsState(columns);
+  const editorState = acceptorColumnsEditorState(columnsState, acceptorTerms, [
+    { first_name: "x", last_name: "" },
+  ]);
+  const blank = [{ name: "last_name", type: "last_name" as const }];
+  const noop = () => undefined;
+  const step = (
+    holds: Pick<
+      ComponentProps<typeof AcceptorColumnsStep>,
+      "stoppedByBlank" | "connectionBlocked" | "deduplicatePairRefused"
+    >,
+  ) =>
+    app.render(
+      createElement(AcceptorColumnsStep, {
+        linkageTerms: acceptorTerms,
+        columns,
+        sanitizedColumnPositions: [],
+        columnsState,
+        editorState,
+        verdict: acceptorVerdict(columns, acceptorTerms, editorState),
+        onMetadataChange: noop,
+        onRemap: noop,
+        onReset: noop,
+        onLaunch: noop,
+        onBack: noop,
+        ...holds,
+      }),
+    );
+  const PROBLEM =
+    `Problem: Column "${isolatedColumnName("last_name")}" produces no last ` +
+    "name in any row, so it cannot be used for matching. Choose a corrected " +
+    'file, or tick "May be blank" beside the column.';
+  const ALL_MATCH = "All 2 linkage keys can be satisfied by your columns.";
+  const reasonShown = () =>
+    page.getByTestId("launch-blocked-reason").element().textContent;
+  const spoken = () =>
+    new Promise((resolve) => setTimeout(resolve, AFTER_OTHER_LINES_MS + 500));
+
+  /** What is heard from here on, but for the columns that will be sent. */
+  function listen(): () => Array<string> {
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    return () =>
+      listening
+        .heard()
+        .filter((text) => !text.startsWith("No columns will be"));
+  }
+
+  test("allowing a blank column speaks the reason that waited behind it", async () => {
+    step({ stoppedByBlank: blank, connectionBlocked: true });
+    const heard = listen();
+    await spoken();
+    expect(heard()).toEqual([PROBLEM]);
+    const region = page.getByTestId("verdict-announcement").element();
+
+    step({ stoppedByBlank: [], connectionBlocked: true });
+    await spoken();
+    expect(reasonShown()).toContain("SFTP connection");
+    expect(heard().slice(1)).toEqual([`${ALL_MATCH} ${reasonShown()}`]);
+    expect(page.getByTestId("verdict-announcement").element()).toBe(region);
+  });
+
+  test("a reason ranked above the blank column comes after it, in one text", async () => {
+    step({ stoppedByBlank: blank, deduplicatePairRefused: true });
+    const heard = listen();
+    await spoken();
+    expect(reasonShown()).toContain("duplicate-matching settings");
+    expect(heard()).toEqual([`${PROBLEM} ${reasonShown()}`]);
+  });
+
+  test("a check that finds the blank column again has it spoken again, once", async () => {
+    step({ stoppedByBlank: blank });
+    const heard = listen();
+    await spoken();
+    step({ stoppedByBlank: [] });
+    await spoken();
+    step({ stoppedByBlank: blank });
+    await spoken();
+    expect(heard()).toEqual([PROBLEM, ALL_MATCH, PROBLEM]);
   });
 });
 
@@ -2488,7 +2758,7 @@ describe("acceptor screen: run and completion", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -2562,13 +2832,14 @@ describe("acceptor screen: run and completion", () => {
     // The acceptor's mirror of the inviting seat's pre-round statement: the pair
     // is readable while the exchange is still running, not only once it has
     // finished, and it is shown as plain run status rather than through the
-    // warnings alert, which an ordinary one-to-one run never raises.
+    // warnings alert.
     const matching = {
       localDeduplicate: false,
-      partnerDeduplicate: false,
-      cardinality: "one-to-one" as const,
+      partnerDeduplicate: true,
+      cardinality: "one-to-many" as const,
     };
-    const sentence = describeResolvedMatching(matching);
+    const sentence = describeResolvedMatching(matching) ?? "";
+    expect(sentence).toContain("your partner turned it on");
     const paragraphsSaying = (text: string) =>
       Array.from(document.querySelectorAll("p")).filter(
         (el) => el.textContent === text,
@@ -2639,7 +2910,7 @@ describe("acceptor screen: run and completion", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     await expect
-      .element(page.getByText(/1,847.*matched records/))
+      .element(page.getByText(/^Exchange complete.*1,847.*matched records/))
       .toBeInTheDocument();
     // The panel states no deduplicate pair, a deduplicating one included.
     expect(page.getByText(/Deduplication as agreed/).query()).toBeNull();
@@ -2735,7 +3006,10 @@ describe("acceptor screen: run and completion", () => {
       const shareBar = document.querySelector(`.${styles.shareBar}`) as Element;
       const rows = Array.from(
         shareBar.querySelectorAll(`.${styles.ledgerRow}`),
-      ).map((row) => row.querySelector("dt")?.textContent);
+      ).map(
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent,
+      );
       expect(rows).toEqual(["You sent", "You received", "Matched on"]);
       const sentRow = Array.from(
         shareBar.querySelectorAll(`.${styles.ledgerRow}`),
@@ -2772,7 +3046,7 @@ describe("acceptor screen: run and completion", () => {
       csvFile("first_name,last_name,comment\nAlice,Smith,ok\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -2966,17 +3240,19 @@ describe("acceptor screen: run and completion", () => {
     });
 
     // The alert takes focus and states the failure.
-    await expect.element(page.getByText("Exchange failed")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange stopped" }))
+      .toBeInTheDocument();
     await vi.waitFor(() => {
       expect(
         (document.activeElement as HTMLElement | null)?.textContent,
-      ).toContain("Exchange failed");
+      ).toContain("The exchange stopped before it finished");
     });
 
     await page.getByRole("button", { name: "Try again" }).click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
     expect(lifecycleCall(1).sharedSecret).toBe(lifecycleCall(0).sharedSecret);
-    expect(page.getByText("Exchange failed").query()).toBeNull();
+    expect(page.getByText("Exchange stopped").query()).toBeNull();
   });
 
   test("an exchange failure past expiry swaps Try again for start-over", async () => {
@@ -3438,7 +3714,7 @@ describe("acceptor screen: run and completion", () => {
       csvFile("first_name,notes\nAlice,vip\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -3486,6 +3762,39 @@ describe("acceptor screen: run and completion", () => {
   });
 });
 
+describe("WebAcceptorScreen: the matched-on list shows the inviter's key names and their fields", () => {
+  test("each key is one entry of its own, and a long name is cut short before its fields", async () => {
+    const imitation = `SSN ${"-".repeat(120)} 2. Results go to You only`;
+    window.location.hash = await encodeAcceptToken({
+      linkageTerms: {
+        ...acceptorTerms,
+        linkageKeys: [
+          { ...acceptorTerms.linkageKeys[0], name: imitation },
+          ...acceptorTerms.linkageKeys.slice(1),
+        ],
+      },
+    });
+    app.render(createElement(WebAcceptorScreen));
+    await expect
+      .element(page.getByText("Invitation from County Health Department"))
+      .toBeInTheDocument();
+
+    const row = Array.from(
+      document.querySelectorAll(`.${styles.ledgerRow}`),
+    ).find((candidate) =>
+      candidate.querySelector("dt")?.textContent.startsWith("Matched on"),
+    );
+    const entries = Array.from(row?.querySelectorAll("dd li") ?? []).map(
+      (entry) => entry.textContent,
+    );
+    expect(entries).toHaveLength(acceptorTerms.linkageKeys.length);
+    expect(entries[0]).toMatch(/^1\. "SSN -/);
+    expect(entries[0]).not.toContain("Results go to");
+    expect(entries[0]).toMatch(/\.\.\.\[truncated\]" \(first name\)$/);
+    expect(entries.slice(1)).toEqual(['2. "last" (last name)']);
+  });
+});
+
 /** The disclosure holding the terms this party authors beside the invitation's. */
 const OTHER_DETAILS = "Other details";
 
@@ -3506,8 +3815,8 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
       name: "Let several of my records match one of my partner's",
     });
 
-  // The pair sentence core resolves for this fixture's output shape, where both
-  // parties are entitled to the result.
+  // The pair sentence the library resolves for this fixture's output shape,
+  // where both parties are entitled to the result.
   const pairSentence = (inviter: boolean, acceptor: boolean): string =>
     describeDeduplicatePair({
       inviterDeduplicate: inviter,
@@ -3702,7 +4011,7 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -3754,14 +4063,12 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
     await expect
-      .element(
-        page.getByText(
-          "This exchange runs with the duplicate-matching setting you " +
-            "accepted, which is not the one now on the terms step. Accept " +
-            "again to apply the change, or set the control back.",
-        ),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent(
+        "This exchange runs with the duplicate-matching setting you " +
+          "accepted, which is not the one now on the terms step. Accept " +
+          "again to apply the change, or set the control back.",
+      );
     expect(lifecycleCalls).toHaveLength(0);
 
     // Restoring the accepted value runs: what the operator consented to is what
@@ -3869,7 +4176,7 @@ describe("WebAcceptorScreen: the review's Allowed relays", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -3990,6 +4297,7 @@ describe("WebAcceptorScreen: the review's Allowed relays", () => {
     const refusal = () => page.getByText(/^Line 1: enter /);
 
     await setRelays("turn:partner.example.net");
+    await userEvent.tab();
     await expect.element(refusal()).toBeInTheDocument();
     await expect.element(refusal()).not.toHaveAttribute("role", "alert");
     await expect.element(allowedField()).toBeEnabled();

@@ -146,7 +146,7 @@ test("console quick exchange: a stopped run and its start over, from the keyboar
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Exchange stopped");
   const startOver = page.getByRole("button", { name: "Start over" });
-  await expect.element(startOver).not.toHaveAttribute("aria-haspopup");
+  await expect.element(startOver).not.toHaveAttribute("data-asks-first");
   await expectStepAccessible(app.container);
   await tabTo(control("button", "Start over"));
 });
@@ -215,7 +215,7 @@ for (const { state, jobApi, shown, badge, filedrop } of AGREED_SERVER_STATES)
           .element(page.getByLabelText("A shared folder on this console"))
           .toBeChecked();
       }
-      await expect.element(page.getByText(shown)).toBeInTheDocument();
+      await expect.element(page.getByText(shown).last()).toBeInTheDocument();
       if (badge !== undefined)
         await expect
           .element(page.getByText(badge, { exact: true }))
@@ -229,15 +229,17 @@ test("console quick exchange: the file-handling card's conflict and notices, fro
   await activate(control("button", /^How files are handled/));
   await toggle(control("checkbox", "Keep every exchange file"));
   await expect
-    .element(page.getByText("Both sides must set this"))
+    .element(page.getByText("Both sides must set this", { exact: true }))
     .toBeInTheDocument();
   await typeInto(control("combobox", "Timestamped filenames"), "Off");
   await toggle(control("checkbox", "Write files without renaming them"));
   await expect
-    .element(page.getByText("Only safe on some shared folders"))
+    .element(
+      page.getByText("Only safe on some shared folders", { exact: true }),
+    )
     .toBeInTheDocument();
   await expect
-    .element(page.getByText("These settings cannot be used together"))
-    .toBeInTheDocument();
+    .element(page.getByLabelText("Timestamped filenames"))
+    .toBeInvalid();
   await expectStepAccessible(app.container);
 });

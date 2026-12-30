@@ -177,7 +177,7 @@ describe("collecting and printing the signals", () => {
         {
           workflows: [
             { id: 1, name: "Nightly Platform Tests", state: "active" },
-            { id: 2, name: "Core Stress Tests", state: "active" },
+            { id: 2, name: "Stress Tests", state: "active" },
             { id: 3, name: "Retired Probe", state: "disabled_manually" },
           ],
         },
@@ -247,7 +247,7 @@ describe("collecting and printing the signals", () => {
     expect(text).toContain(
       "- Nightly Platform Tests: 2 in a row, latest https://example.test/runs/12\n",
     );
-    expect(text).not.toContain("Core Stress Tests");
+    expect(text).not.toContain("Stress Tests");
     expect(text).toContain(
       "- medium glob GHSA-test (engine/package-lock.json), opened 2026-12-17: https://example.test/dependabot/1\n",
     );

@@ -5,7 +5,7 @@
   // test/ -- the bundler emits, and vitest transpiles with esbuild without type
   // checking. This config closes that gap: `tsc -p tsconfig.test.json` checks
   // src + test together with no emit. A workspace package they import, such as
-  // @alcove/core, is read from its source, which names its own modules with
+  // @alcove/exchange, is read from its source, which names its own modules with
   // their `.ts` extension.
   "extends": "./tsconfig.json",
   "compilerOptions": {

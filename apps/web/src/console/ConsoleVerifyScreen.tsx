@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text, VisuallyHidden } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { alertRoleFor } from "@theme";
-
+import { BusyButton } from "@components/BusyButton";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { WorkShell } from "@exchange/WorkShell";
 import { fetchJobInputs } from "@psi/jobClient/workInputClient";
 import { postConsoleVerify } from "@psi/jobClient/verifyReceiptClient";
+import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
 import styles from "@styles/app.module.css";
 
@@ -27,6 +28,7 @@ import {
 } from "./consoleVerifyModel";
 import { InputFolderPicker } from "./InputFolderPicker";
 import { SecretsFilePicker } from "./SecretsFilePicker";
+import { useListing } from "./useListing";
 
 import type { ConsoleVerifyView } from "./consoleVerifyModel";
 import type { JobInputsResult } from "@psi/jobClient/workInputClient";
@@ -51,9 +53,12 @@ export function ConsoleVerifyScreen() {
   const [choosing, setChoosing] = useState<
     VerifyFileField | typeof INPUT_FOLDER_SLOT
   >();
-  const [inputListing, setInputListing] = useState<JobInputsResult | "loading">(
-    "loading",
-  );
+  const {
+    listing: inputListing,
+    refreshing: inputsRefreshing,
+    read: readInputs,
+    readAgain: readInputsAgain,
+  } = useListing<JobInputsResult>();
   // Whether a separate input folder is mounted, as the last listing that
   // answered said, so a refresh in flight or one that fails keeps the choice
   // and its picker on screen.
@@ -84,22 +89,15 @@ export function ConsoleVerifyScreen() {
 
   // The input step's listing, read to learn whether a separate input folder
   // is mounted and, when it is, to offer its files for the input.
-  const listingId = useRef(0);
-  const loadInputListing = useCallback(async () => {
-    const id = ++listingId.current;
-    setInputListing("loading");
-    const result = await fetchJobInputs();
-    if (id !== listingId.current) return;
-    setInputListing(result);
-    if (result.kind === "listing")
-      setSeparateInputFolder(result.listing.separateFromWorkingFolder === true);
-  }, []);
   useEffect(() => {
-    void loadInputListing();
-    return () => {
-      listingId.current++;
-    };
-  }, [loadInputListing]);
+    void readInputs(fetchJobInputs);
+  }, [readInputs]);
+  useEffect(() => {
+    if (inputListing !== "loading" && inputListing.kind === "listing")
+      setSeparateInputFolder(
+        inputListing.listing.separateFromWorkingFolder === true,
+      );
+  }, [inputListing]);
   function setFile(field: VerifyFileField, subPath: Array<string> | undefined) {
     setFiles((held) => {
       const { [field]: _dropped, ...rest } = held;
@@ -124,11 +122,17 @@ export function ConsoleVerifyScreen() {
   const inputChosen =
     files.input !== undefined || inputFolderFile !== undefined;
   const oneCsvChosen = inputChosen !== (files.result !== undefined);
-  const canVerify =
-    record !== undefined &&
-    !oneCsvChosen &&
-    !running &&
-    (!inputChosen || delimiter.ok);
+  const missingLine = oneCsvChosen
+    ? "Choose both your input and your result, or neither."
+    : record === undefined
+      ? "Choose the exchange record or signed receipt to verify."
+      : inputChosen && !delimiter.ok
+        ? "To verify, enter the field separator your file uses."
+        : undefined;
+  const canVerify = missingLine === undefined && !running;
+  const checkingLine = running ? "Checking..." : "";
+  const inputsLine = missingLine ?? "Ready to verify.";
+  const spokenInputsLine = useSettledAfterTyping(inputsLine);
 
   async function verify() {
     if (record === undefined) return;
@@ -196,7 +200,7 @@ export function ConsoleVerifyScreen() {
                     disabled={running}
                     onClick={() => {
                       setChoosing(INPUT_FOLDER_SLOT);
-                      void loadInputListing();
+                      void readInputs(fetchJobInputs);
                     }}
                   >
                     Choose from input folder
@@ -241,7 +245,8 @@ export function ConsoleVerifyScreen() {
               {offerInputFolder && choosing === INPUT_FOLDER_SLOT && (
                 <InputFolderPicker
                   listing={inputListing}
-                  onRefresh={() => void loadInputListing()}
+                  refreshing={inputsRefreshing}
+                  onRefresh={() => void readInputsAgain(fetchJobInputs)}
                   onSelect={chooseInputFolderFile}
                 />
               )}
@@ -282,24 +287,30 @@ export function ConsoleVerifyScreen() {
         )}
       </Stack>
       <div className={styles.workFoot}>
-        <Button disabled={!canVerify} onClick={() => void verify()}>
+        <BusyButton
+          busy={running}
+          disabled={!canVerify}
+          onClick={() => void verify()}
+        >
           Verify
-        </Button>
-        <p role="status" className={styles.statusLine}>
-          {running
-            ? "Checking..."
-            : oneCsvChosen
-              ? "Choose both your input and your result, or neither."
-              : record === undefined
-                ? "Choose the exchange record or signed receipt to verify."
-                : "Ready to verify."}
+        </BusyButton>
+        {/* Two regions, so that the inputs' line is not spoken again over the
+            verdict as the check ends. */}
+        <VisuallyHidden role="status" data-testid="inputs-announcement">
+          {spokenInputsLine}
+        </VisuallyHidden>
+        <VisuallyHidden role="status" data-testid="checking-announcement">
+          {checkingLine}
+        </VisuallyHidden>
+        <p className={styles.statusLine} data-testid="verify-status">
+          {checkingLine || inputsLine}
         </p>
       </div>
-      <div ref={viewRef} tabIndex={-1} data-testid="verdict">
+      <div data-testid="verdict">
         {view !== undefined && (
           <>
-            <Alert
-              role={alertRoleFor(view.color)}
+            <FocusedAlert
+              ref={viewRef}
               color={view.color}
               title={view.title}
               mt="md"
@@ -307,7 +318,7 @@ export function ConsoleVerifyScreen() {
               <Text size="sm" style={{ whiteSpace: "pre-line" }}>
                 {view.message}
               </Text>
-            </Alert>
+            </FocusedAlert>
             {view.report !== undefined && (
               <pre className={styles.mono} style={{ whiteSpace: "pre-wrap" }}>
                 {view.report}

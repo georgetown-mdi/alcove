@@ -10,11 +10,11 @@ import {
   CONSENT_FACTS,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   OUTBOUND_SEND_NO_PAYLOAD_SENTENCE,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 
-import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import { COUNT_ONLY_PROBE_TERMS } from "@alcove/consent/testing/linkageTermConsentCoverage";
 import { createAppMount } from "./renderApp";
 
 import type { ComponentProps, ReactNode } from "react";
@@ -22,10 +22,10 @@ import type { ComponentProps, ReactNode } from "react";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // What this file measures is the renderer: which count-only sentences the consent
-// screen shows, in which tier, for which entitlements. The whole tier is reached
-// from the algorithm alone, so every rendering here is driven from a psi-c terms
-// document with nothing forced. The CLI accept prompt's half of the same pairs is
-// in apps/cli/test/unit/commands/accept.test.ts.
+// screen shows, in which tier, for which entitlements. They follow from the
+// algorithm alone, so every rendering here is driven from a psi-c terms document
+// with nothing forced. The CLI accept prompt's half of the same pairs is in
+// apps/cli/test/unit/invitationDisplay.test.ts.
 
 const app = createAppMount();
 
@@ -103,26 +103,28 @@ function tier(name: string) {
   return page.getByRole("group", { name });
 }
 
-describe("InvitationTerms: the count-only tier a psi-c invitation renders", () => {
-  test("states what the run reveals, what it still discloses, and what it does not bound -- all with the headline", async () => {
-    renderCountOnly();
-    await expect
-      .element(tier("What the exchange produces"))
-      .toBeInTheDocument();
-    const produces = tier("What the exchange produces").element().textContent;
-    expect(produces).toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
-    expect(produces).toContain(CONSENT_FACTS.countOnlyResult.note);
-    expect(produces).toContain(CONSENT_FACTS.countOnlyRoundDisclosures.note);
-    // The bound belongs beside the guarantee it qualifies, by the placement rule
-    // the screen applies to a disclosure guarantee: a reader who takes "only a
-    // number" for the safe option must not be able to reach that reading without
-    // meeting this.
-    expect(produces).toContain(CONSENT_FACTS.countOnlyInputChoice.note);
-    // And the psi consequence is gone: a count-only run reveals no identifier.
-    expect(app.container.textContent).not.toContain(
-      "shared identifiers of records you have in common are revealed",
-    );
-  });
+describe("InvitationTerms: the count-only text a psi-c invitation renders", () => {
+  test.each([
+    { expectsOutput: true, shareWithPartner: true },
+    { expectsOutput: false, shareWithPartner: true },
+    { expectsOutput: true, shareWithPartner: false },
+  ])(
+    "states what the run reveals in one sentence, and nothing under it (inviter receives: $expectsOutput, acceptor receives: $shareWithPartner)",
+    async (output) => {
+      renderCountOnly({ output });
+      await expect
+        .element(tier("What the exchange produces"))
+        .toBeInTheDocument();
+      expect(
+        tier("What the exchange produces").element().textContent,
+      ).toContain(
+        `Matching method${COUNT_ONLY_DISCLOSURE_STATEMENT}Result sharing`,
+      );
+      expect(app.container.textContent).not.toContain(
+        "shared identifiers of records you have in common are revealed",
+      );
+    },
+  );
 
   test("names the algorithm, not the result entitlement, as the reason no columns leave", async () => {
     // Both parties are entitled to the count here, so the entitlement-driven
@@ -140,34 +142,6 @@ describe("InvitationTerms: the count-only tier a psi-c invitation renders", () =
     );
     expect(app.container.textContent).not.toContain(
       "you will confirm exactly which of its columns",
-    );
-  });
-
-  test("caveats the reported count only where both parties are entitled to one", async () => {
-    // Where both are entitled, one party is sent the other's tally and Alcove does
-    // not check it. Where exactly one is, that party is the receiver by the role
-    // rule and computes its own, so a line saying a count was reported would name a
-    // frame the run does not send.
-    renderCountOnly();
-    await expect
-      .element(tier("What the exchange produces"))
-      .toBeInTheDocument();
-    expect(tier("What the exchange produces").element().textContent).toContain(
-      CONSENT_FACTS.countOnlyReportedCount.note,
-    );
-
-    app.unmount();
-    renderCountOnly({
-      output: { expectsOutput: false, shareWithPartner: true },
-    });
-    await expect
-      .element(tier("What the exchange produces"))
-      .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(
-      CONSENT_FACTS.countOnlyReportedCount.note,
-    );
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
     );
   });
 
@@ -191,17 +165,12 @@ describe("InvitationTerms: the count-only tier a psi-c invitation renders", () =
     );
     // Not the whole branch going missing: the partner's "No" is still stated.
     expect(produces).toContain("will receive the result: No");
-    // And what a count-only round DOES disclose is stated in its place, from the
-    // tier rather than from a softened version of the claim.
-    expect(produces).toContain(CONSENT_FACTS.countOnlyResult.note);
-    expect(produces).toContain(CONSENT_FACTS.countOnlyRoundDisclosures.note);
   });
 
-  test("refuses terms that declare a payload column rather than state the tier's guarantee beside them", async () => {
+  test("refuses terms that declare a payload column rather than state that none is sent beside them", async () => {
     // The invitation is partner-controlled, and a psi-c document declaring a send or
-    // a receive is one the spec refuses. Rendered, it would put "A count-only
-    // exchange sends no data columns in either direction" directly beside "You
-    // will receive 1 data column from your partner" / "Your partner requests 1 data
+    // a receive is one the spec refuses. Rendered, it would put "No columns are
+    // sent in either direction." directly beside "You will receive 1 data column from your partner" / "Your partner requests 1 data
     // column from you" -- a guarantee stated over the declaration that contradicts
     // it; the conforming document below is the positive control.
     //

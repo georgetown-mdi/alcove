@@ -10,11 +10,11 @@ This is design rationale. Nothing here binds an implementation; the normative ro
 
 ## What psi-c is for
 
-Two agencies deciding whether to build a linkage want one number before they negotiate: how many people do we both have? A count-only exchange answers that and nothing else. It is a **pre-agreement** instrument, and that is the fact from which most of the decisions below follow. The exchange that establishes the business case runs before the data-sharing agreement exists -- so it runs at the point where the honest-but-curious assumption the rest of the system leans on is least supported, and where a disclosure is least recoverable if it turns out to have been more than the parties intended.
+Two agencies sometimes want one number: how many people do we both have? A count-only exchange answers that and nothing else. It needs a legal agreement, as a `psi` exchange does, though the agreement may be one that is easier to reach (the maintainer, 2026-12-28).
 
-That is also why the project's design text has always called the PPRL using PSI operational and PSI-C intended only for research, and why the spec says so again: the instrument informs a decision about data sharing, and it is not a production linkage with its output withheld.
+The project's design text has always called the PPRL using PSI operational and PSI-C intended only for research, and the spec says so again: it is not a production linkage with its output withheld.
 
-The number is only useful if it is comparable to the linkage it is used to justify. A linkage runs every agreed key, and a later key matches records an earlier one misses, so a count over one key understates the overlap a real linkage would find, by an amount neither party can see.
+The number is only useful if it is comparable to a linkage over the same keys. A linkage runs every agreed key, and a later key matches records an earlier one misses, so a count over one key understates the overlap a real linkage would find, by an amount neither party can see.
 
 ## Provenance: the maintainer's design and the one-key narrowing
 
@@ -30,7 +30,7 @@ The design review's analysis was correct in its mechanism. A permutation held ac
 
 It understated the scale. It described the attack as one value at a time, one record bound per round. A receiver that gives each of its records its own pattern of real values and dummies across the keys attributes most matched slots in one run, by leaving fields blank in its own input, with no modified software. And even from genuine inputs the receiver's own key coverage narrows a slot: a slot matched on a set of keys belongs to a record with values for all of them. [PSI_C.md](../spec/PSI_C.md#threat-model-scope-of-the-count-only-claim) states both.
 
-What it decided was a scoping question, not a feasibility one: whether the comparable count is worth that disclosure. The review traded the count's comparability away on an unmeasured judgment that the pre-agreement question rarely needs more than one key. The maintainer made the opposite trade, and the spec states the disclosure in full rather than avoiding the construction that causes it.
+What it decided was a scoping question, not a feasibility one: whether the comparable count is worth that disclosure. The review traded the count's comparability away on an unmeasured judgment that the question rarely needs more than one key. The maintainer made the opposite trade, and the spec states the disclosure in full rather than avoiding the construction that causes it.
 
 ## Why the library's revealing mode, with Alcove applying the permutation
 
@@ -52,7 +52,7 @@ Two counts fit "a consistent permutation":
 - **The union of slots**: the receiver's records matched on at least one key. It needs the permutation alone. It over-counts against a linkage when two of the receiver's records match one sender record on different keys, and it depends on which party is the receiver. In the probe above, one receiver record matched different sender records on the two keys; the union counted three records where a one-to-one linkage pairs two.
 - **The one-to-one cascade replayed over pseudonyms**: the sender also gives its records stable pseudonyms, through a per-round index table over a padded setup, and the receiver's engine replays the cascade in key order over slots and pseudonyms. Its size is that of a true one-to-one linkage, as the May text says, and over keys with no candidate set it does not depend on which party is the receiver.
 
-The replay was taken: it is the count comparable to the linkage it is used to justify, which is the instrument's purpose. The index table is the single-pass index table's idea, keyed by pseudonym instead of by row, so that sender row order -- which can be meaningful, a file sorted by name or date -- does not reach the receiver.
+The replay was taken: it is the count comparable to a linkage over the same keys, which is the instrument's purpose. The index table is the single-pass index table's idea, keyed by pseudonym instead of by row, so that sender row order -- which can be meaningful, a file sorted by name or date -- does not reach the receiver.
 
 **Uniqueness over the whole dataset.** The `psi` cascade applies its uniqueness rule to the records still unmatched at each key, so a value repeated within one dataset can take part once an earlier key matches all but one of its holders. Neither party knows on the wire which of its records matched, so matching that rule would mean sending every holder and resolving the repetition in the replay, where the receiver would see its own repeated values as one setup element matched by several slots, tying those slots to records it knows share a value. The whole-dataset rule avoids that. Its cost is a count that can differ from a `psi` run's where values repeat within a dataset, in either direction, which the spec states.
 
@@ -62,7 +62,7 @@ The ruling names two mechanics as following from the design rather than being ch
 
 Two more are this note's own reading, proposed with the spec rather than taken from the design text:
 
-- **Round values are prefixed with the round's position.** One exchange uses one PSI key a party for all its rounds (`packages/core/src/psi/psiEngine.ts`). Without separation a value appearing under two keys -- a record whose two keys realize to the same string, or one record's key 1 equal to another's key 2 -- encrypts to the same element in both rounds, and the receiver, which knows where its own values coincide, could link those slots to records. A fresh key per round would also close it; the prefix is simpler and keeps one engine per exchange.
+- **Round values are prefixed with the round's position.** One exchange uses one PSI key a party for all its rounds (`packages/psi/src/psiEngine.ts`). Without separation a value appearing under two keys -- a record whose two keys realize to the same string, or one record's key 1 equal to another's key 2 -- encrypts to the same element in both rounds, and the receiver, which knows where its own values coincide, could link those slots to records. A fresh key per round would also close it; the prefix is simpler and keeps one engine per exchange.
 - **Each run draws its own permutations.** A recurring exchange reusing one would let the receiver line up slots across runs, which turns the differencing attack into a per-slot one.
 
 ## The alternative weighed: one round of key blocks
@@ -81,7 +81,7 @@ One choice the ruling left open, the spec makes: uniqueness is tested over the r
 
 **Candidate sets were held back at that ruling**, to follow on a count rule of their own, which [the next section](#candidate-sets-one-count-rule-for-psi-and-psi-c) records. While they were held back, count-only over the built-in default keys, which include a swap key, was refused. That stage is built, so count-only runs on the defaults.
 
-Two things were not part of the ruling. `deduplicate` stays refused: what a count means under a many-to-X cardinality is not defined. And how often coverage singles out a record on genuine data is unmeasured; measuring it on a realistic dataset before consent copy states a limit is proposed, as is a receiver-side warning when a coverage class is small, neither of them built.
+Two things were not part of the ruling. `deduplicate` stays refused: what a count means under a many-to-X cardinality is not defined. And how often coverage singles out a record on genuine data is unmeasured; measuring it on a realistic dataset is proposed, as is a receiver-side warning when a coverage class is small, neither of them built.
 
 ## Candidate sets: one count rule for psi and psi-c
 
@@ -120,7 +120,7 @@ The receiver computes the count; the sender learns nothing about it from the rou
 
 The consequence to state plainly is that the sender's copy of the count is the receiver's word. Alcove does not stop a receiver that reports a different number. That is the same posture as the association-table return leg under `psi`, where the sender's half of the pairing likewise arrives as the receiver's report, so this is not a new class of trust -- but it is stated rather than left for a reader to assume a mutually-computed figure.
 
-**Where that is stated, and to whom.** The consent tier states it to both seats at accept time, because acceptance cannot tell either party which seat it will take -- the role follows from record counts neither side has exchanged yet. The completion surfaces can: by then the seat is resolved, so the sender's number shows the caveat again where it is read, and the receiver's does not. Repeating it for a receiver would be worse than redundant -- it would be false, since a receiver's count comes from its own engine, not from a partner. That asymmetry is the reason the caveat lives at the seat rather than beside every count: a warning that fires on the enforced case teaches an operator to discount it on the trust-contingent one.
+**Where that is stated, and to whom.** The specification and [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#count-only-exchanges) state it; the terms shown before an exchange do not. The completion surfaces state it at the sender's seat, where the number is read, and not at the receiver's: a receiver's count comes from its own engine, not from a partner, so there the caveat would be false. A warning that fires on the enforced case teaches an operator to discount it on the trust-contingent one.
 
 "Where it is read" is more than one place. A completed exchange states the count twice: once in the result surface, which shows the full caveat, and once in the disclosure ledger's receive row, which is the condensed record of what the exchange did and the part an operator is most likely to skim or screenshot. A ledger that repeated the figure without saying who produced it would put the number in front of the reader stripped of the fact that qualifies it, and the shorter copy would be the more durable one. So the receive row closes with its own row-sized provenance clause on a partner-reported count -- what produced the number -- while the result surface keeps the sentence explaining what that means. The two are one vocabulary at two lengths rather than two wordings of the caveat, and the receiver's row, like the receiver's result surface, shows neither.
 
@@ -132,7 +132,7 @@ It was not adopted, for two reasons. It doubles the elliptic-curve work of the e
 
 The count-only property protects the sender against a receiver that contributes a genuine dataset, up to what that receiver's own key coverage narrows. It does not protect the sender against a receiver that chooses its input set: a pattern of real values and dummies across the keys attributes most matched records in one run, one live candidate padded with values the sender cannot hold turns a count of 0 or 1 into a membership answer, and two runs differing in one record do the same by subtraction. All three sit a step beyond honest-but-curious, all three are accepted rather than prevented, and [PSI_C.md](../spec/PSI_C.md#threat-model-scope-of-the-count-only-claim) says so in the specification rather than in a footnote.
 
-Stating it there is by design. A count-only exchange reads, to a non-specialist, like the safe option -- and it is offered specifically to program officers weighing whether to share data at all, who are the readers least equipped to supply the missing caveat themselves. An algorithm whose selling point is "you learn only a number" has to state, in the same place, what a partner can do with the freedom to decide which numbers to ask for. The accurate framing is that psi-c bounds what the protocol shows the operator, not what a determined partner's software can arrange to learn.
+The terms a person reads before a count-only exchange state none of this. They say that Alcove shows only how many records the parties have in common, never which ones, and that no columns are sent. The maintainer cut the rest on 2026-12-28, since partners run such an exchange under a signed legal agreement. The accurate framing is that psi-c bounds what the protocol shows the operator, not what a determined partner's software can arrange to learn.
 
 ## See also
 

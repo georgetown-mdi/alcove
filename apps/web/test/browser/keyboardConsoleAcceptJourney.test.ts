@@ -203,10 +203,10 @@ test("console accept over SFTP: terms, consent, working-folder file and the conn
 
   await expectHeadingFocused("Confirm your columns");
   await expect
-    .element(
-      page.getByText("Set up the SFTP connection above before you can start."),
-    )
-    .toBeInTheDocument();
+    .element(page.getByTestId("launch-blocked-reason"))
+    .toHaveTextContent(
+      "Set up the SFTP connection above before you can start.",
+    );
   await expectStepAccessible(app.container);
 
   await activate(control("button", "Set up connection"));

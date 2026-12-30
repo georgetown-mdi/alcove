@@ -73,7 +73,7 @@ it matters. Lead with the user-facing outcome, not the implementation.
 ## Affected areas
 
 - For small, focused tasks: list each file with a short note on what changes.
-- For broad tasks (rename, large refactor, cross-cutting change): group by area or pattern instead of listing every file (e.g. "all TypeScript sources importing `@alcove/core`", "CI workflow files under `.github/workflows/`"). Only call out specific files when there is something non-obvious about how they are affected.
+- For broad tasks (rename, large refactor, cross-cutting change): group by area or pattern instead of listing every file (e.g. "all TypeScript sources importing `@alcove/errors`", "CI workflow files under `.github/workflows/`"). Only call out specific files when there is something non-obvious about how they are affected.
 - New files: list them if you can predict them confidently; otherwise omit.
 
 ## Implementation notes
@@ -161,7 +161,7 @@ Two GitHub Projects under the `georgetown-mdi` org; pick one per task:
 
 **Product (9)** -- work that changes what Alcove does or how a user interacts with it:
 
-- New protocol behavior, new channels, new config schema fields (anywhere under `packages/core/src/`).
+- New protocol behavior, new channels, new config schema fields (anywhere in the library packages under `packages/`).
 - New or changed CLI commands and flags (`apps/cli/src/commands/`, `apps/cli/src/config.ts`, `apps/cli/src/keyFile.ts`).
 - Web app behavior (`apps/web/src/`).
 - Bug fixes that affect end-user behavior of the protocol, CLI, or web app.
@@ -362,8 +362,8 @@ Projects, each with its finish line:
 - **Console as a view of the command line** (board 9): the console's
   page, in `apps/web/src/console/`, shows the CLI's answers in place of its
   own checks and shares whole screens with the web app.
-- **Split into packages** (boards 9 and 10): `packages/core` is gone and its
-  code sits in packages named for a subject; `apps/web` and `apps/cli` are in
+- **Split into packages** (boards 9 and 10): the library sits in packages
+  named for a subject; `apps/web` and `apps/cli` are in
   folders named for a subject; and the relay host runs only files from the
   signed archive.
 - **Project infrastructure under code** (board 10): every cloud resource Alcove

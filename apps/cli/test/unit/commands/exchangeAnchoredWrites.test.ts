@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/exchange";
@@ -20,6 +20,13 @@ import { captureStdio } from "../../loggingTestSupport";
 // the certificate pin a first authenticated contact records -- is refused
 // before it connects where the file reaches that value through a YAML anchor,
 // since the write itself would refuse it only once the partner was reached.
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
 
 vi.mock("../../../src/protocol", async (importActual) => ({
   ...(await importActual<typeof import("../../../src/protocol")>()),

@@ -19,11 +19,12 @@ import { withInfoLevelLogs } from "../loggingTestSupport";
 // A partner-side drop tears every operation the adapter has on the wire, not
 // just the one whose recovery re-dial runs. The adapter issues concurrent
 // operations of its own -- a `send()` resuming from the protocol
-// continuation runs alongside the poll cycle, and core's cleanup and
-// rendezvous sweeps fan a delete out with `Promise.all`/`Promise.allSettled`
-// -- so a single cut routinely lands on several. The cases here drive that
-// partner for real and hold the OTHER operations to settling on their own
-// tear, with their own correct results where the recovery re-issues them.
+// continuation runs alongside the poll cycle, and `@alcove/file-sync`'s cleanup
+// and rendezvous sweeps fan a delete out with
+// `Promise.all`/`Promise.allSettled` -- so a single cut routinely lands on
+// several. The cases here drive that partner for real and hold the OTHER
+// operations to settling on their own tear, with their own correct results
+// where the recovery re-issues them.
 //
 // Which operation enters recovery first is a property of the operation KIND rather
 // than of issue order, because the two routes are torn a full event apart: a
@@ -78,8 +79,8 @@ const READ_CAP_BYTES = 64 * 1024 * 1024;
 // first READ and the pair is never concurrent at all.
 const LISTING_ENTRIES = 200;
 
-// Files for the fan-out cases. Both shapes core actually produces are a fan of
-// per-file deletes issued in one turn: the rendezvous orphan sweep's
+// Files for the fan-out cases. Both shapes file-sync actually produces are a
+// fan of per-file deletes issued in one turn: the rendezvous orphan sweep's
 // `Promise.allSettled` over `delete`, and the connection cleanup's `Promise.all`
 // over the never-reject `safeDelete`.
 const FAN_OUT_FILES = 40;

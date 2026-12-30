@@ -1,22 +1,28 @@
 import { getFips } from "node:crypto";
 
-import { authenticateConnection, deriveAbortToken } from "@alcove/core/auth";
+import {
+  authenticateConnection,
+  deriveAbortToken,
+  isExpired,
+} from "@alcove/session/auth";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import {
   InternalConsistencyError,
   OperatorConfigError,
   PeerAbortError,
   causeChainSome,
   ConnectionError,
+  HostKeyRefusedError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
-import { describeExchangeStages, runExchange } from "@alcove/core/exchange";
+import { describeExchangeStages, runExchange } from "@alcove/exchange/exchange";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
+} from "@alcove/exchange/failureRecords";
 import {
   annotate,
   annotationKey,
@@ -28,36 +34,42 @@ import {
   firstLinkBehindTransportWraps,
   isPartnerNextSecretStoreFailure,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
-import { describeKexSuite, detectSupportedVersions } from "@alcove/core/kex";
+} from "@alcove/connection/failureClass";
+import { describeKexSuite, detectSupportedVersions } from "@alcove/session/kex";
+import {
+  partnerAbortedKeyExchange,
+  partnerStoppedKeyExchange,
+} from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
-} from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/pairTableProjection";
 import { sendLocalFaultAbort } from "@alcove/connection/partnerAbortFrame";
 import {
+  partnerStoppedAtTerms,
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
-} from "@alcove/core/psi/singlePassLink";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
+} from "@alcove/psi/singlePassLink";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
+
+import { signingKeyHandleFromIdentity } from "@alcove/signing/signingIdentity";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
+  redactAndRenderWarning,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -65,7 +77,7 @@ import {
   sanitizeForDisplay,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
 import type {
   Authentication,
   ConnectionConfig,
@@ -77,18 +89,18 @@ import type {
   PreparedExchange,
   ExchangeBootstrapResult,
   ExchangeStageDefinition,
-} from "@alcove/core/exchange";
-import type { PartnerCertificatePinRecorder } from "@alcove/core/exchange/signingChecks";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+} from "@alcove/exchange/exchange";
+import type { PartnerCertificatePinRecorder } from "@alcove/exchange/signingChecks";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   ReleasableTermsRotation,
   TermsChange,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import type {
   SigningIdentity,
   SigningKeyHandle,
-} from "@alcove/core/records/signingIdentity";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+} from "@alcove/signing/signingIdentity";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 
 import {
   AUTHENTICATION_FAILED_EXIT_CODE,
@@ -97,6 +109,7 @@ import {
   type ErrorPhase,
 } from "@alcove/cli-contract";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -105,6 +118,8 @@ import {
   bothSweptStep,
   configurationStepIncomplete,
   failureRemedy,
+  FILE_HANDLING_OPTIONS,
+  hostKeyRefusedWarning,
   isConfigAppearedLate,
   keyFileStateStep,
   keyFileStepBeforeNextRun,
@@ -113,14 +128,18 @@ import {
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markRemedyContext,
+  markRemedyForRun,
   type KeptHostKeyPin,
   markSigningKey,
+  metYoungestOfSeveralStep,
   missingReceiptWarning,
   remedyAboveSetupStep,
   type ArrivalWait,
+  type InvitationWaitEnd,
   type OnlineSetupConfiguration,
   type OnlineSetupState,
   type RotationStanding,
+  type RunRemedyContext,
 } from "./failureRemedy";
 import {
   markQuickExchangeContactColumns,
@@ -140,7 +159,11 @@ import {
   reportInvitationRelayEnrollment,
 } from "./invitationRelayEnrollment";
 import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
-import { rotationWriteContents, type KeyFile } from "./keyFile";
+import {
+  rotationWriteContents,
+  warnOfKeyFilesLeftReadable,
+  type KeyFile,
+} from "./keyFile";
 import type { FolderSources } from "./connection/folderSources";
 import type { KeyStore } from "./keyStore";
 import {
@@ -193,6 +216,7 @@ import {
 import {
   exitCodeForError,
   fixedNextStep,
+  renderFailureForOperator,
   withCommandsToCopyBeneath,
   withExitCode,
 } from "./util/exit";
@@ -332,9 +356,9 @@ export interface FileSyncRuntimeOptions {
   sweepExchangeFiles?: boolean;
   /** `--force-retain-sweep`: permit the sweep to wipe a retain-mode transcript. */
   forceRetainSweep?: boolean;
-  /** A first accept: meet the only unanswered partner hello in a kept folder
-   * whatever its age (docs/spec/FILE_SYNC_MODES.md, "A first accept"). */
-  meetLonePartnerOfAnyAge?: boolean;
+  /** A first accept: meet the youngest unanswered partner hello in a kept
+   * folder whatever its age (docs/spec/FILE_SYNC_MODES.md, "A first accept"). */
+  meetYoungestPartnerHello?: boolean;
   /** What named each shared folder of a `filedrop` run, for its folder
    * failures to state; a folder absent here is named by its path alone. */
   folderSources?: FolderSources;
@@ -345,6 +369,9 @@ export interface FileSyncRuntimeOptions {
    * `--inactivity-timeout`'s, so a run it ends during matching can say to
    * remove the line. */
   inactivityTimeoutSetInConfiguration?: boolean;
+  /** The options, each as `--name`, given in place of a setting of the run's
+   * configuration, which a failure's next step names. */
+  settingOptions?: ReadonlySet<string>;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * (see eventStream.ts and docs/spec/CLI_EVENTS.md). Unset (the default)
@@ -476,9 +503,9 @@ function createStageTimer(
   };
 }
 
-// The single-pass stages core does not enumerate, since which of them a party
-// passes through follows the role the handshake resolves. Listed in the order
-// either role passes them, so the `stages` event names every id a `stage`
+// The single-pass stages the library does not enumerate, since which of them a
+// party passes through follows the role the handshake resolves. Listed in the
+// order either role passes them, so the `stages` event names every id a `stage`
 // event can hold.
 const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
   {
@@ -495,16 +522,9 @@ const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
   },
 ];
 
-/** A notice as stderr shows it: redacted and escaped at the warning budget. */
-function shownNotice(message: string) {
-  return redactAndSanitizeForDisplay(message, {
-    maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  });
-}
-
 /**
- * The callback a signing run gives core for a first-contact pin: record it
- * into `configPath` and state it, with the qualifier where the pinned
+ * The callback a signing run gives the library for a first-contact pin: record
+ * it into `configPath` and state it, with the qualifier where the pinned
  * certificate's ML-DSA-87 self-signature was not checked, on stderr and on
  * the event stream. A failed write throws, which stops the run.
  * @internal exported for testing
@@ -521,7 +541,7 @@ export function partnerCertificatePinHandler(
       configPath,
       selfSignature,
     );
-    log.info(shownNotice(message));
+    log.info(redactAndRenderWarning(message));
     emit((e) => e.partnerCertificatePinned(message, selfSignature));
   };
 }
@@ -718,8 +738,8 @@ async function runExchangeStage(params: {
       // phase's live progress. Counts and durations only -- no value from
       // either party's data reaches the display.
       onPsiProgress: (progress) => psiProgress.report(progress),
-      // The partner's figure, an integer core checked, on the live line and
-      // fd 3 alike; a run without a terminal logs no line for it.
+      // The partner's figure, an integer the library checked, on the live line
+      // and fd 3 alike; a run without a terminal logs no line for it.
       onPartnerProgress: (percent) => {
         psiProgress.partnerProgress(percent);
         emit((e) => e.partnerProgress(percent));
@@ -855,12 +875,13 @@ async function runExchangeStage(params: {
             e.warning("unnamedPartnerRecord", UNNAMED_PARTNER_ACCOUNTING_NOTE),
           );
         } else log.info(...line);
-        log.info("role:", resolvedRole);
+        log.debug("role:", resolvedRole);
         // Each party's deduplicate value comes from its own document, so the
         // pair -- and the cardinality it resolves to -- exists only now. Stated
-        // on the info line beside the role rather than on the warning channel
-        // below: it is what every run proceeds on, not an exception to it.
-        log.info(describeResolvedMatching(runShape));
+        // on an info line rather than on the warning channel
+        // below: it is what the run proceeds on, not an exception to it.
+        const resolvedMatching = describeResolvedMatching(runShape);
+        if (resolvedMatching !== undefined) log.info(resolvedMatching);
 
         // What the agreed terms actually resolved to, named here because
         // nothing earlier states it: the consent surfaces show each
@@ -869,9 +890,10 @@ async function runExchangeStage(params: {
         // many rows the result holds -- is decided only now. Both
         // notices also take the machine-interface warning event, the only
         // sink a supervisor that discards stderr (or a console watching
-        // the run) reads at all. Composed by core so the CLI and browser
+        // the run) reads at all. Composed by the library so the CLI and browser
         // cannot drift; both strings are first-party prose over integers
-        // core formats itself, so neither includes partner-authored text.
+        // the library formats itself, so neither includes partner-authored
+        // text.
         const { cardinalityNotice, pairTableAdvisory } =
           describeResolvedRunShape(runShape);
         for (const [source, notice] of [
@@ -1041,7 +1063,10 @@ async function openRunTransport(params: {
       {
         ...build.webRtcDial.options,
         signal: interrupted.signal,
-        onRegistered: onSignalingRegistered,
+        onRegistered: () => {
+          onSignalingRegistered?.();
+          emit((e) => e.waitingForPartner());
+        },
         onPartnerReached: () => {
           psiProgress.partnerReached();
           emit((e) => e.partnerReached());
@@ -1106,9 +1131,8 @@ async function openRunTransport(params: {
         // (it comes from the invitation endpoint, charset-unconstrained), so
         // escape it before it reaches the operator's terminal.
         redactAndSanitizeForDisplay(connection.server.host),
-        "with options",
-        connection.options,
       );
+      log.debug("connection options:", connection.options);
     }
     // The prepare block builds the connection and its bridge together on
     // every file-sync channel; the check is what licenses the rest of the
@@ -1144,6 +1168,7 @@ async function openRunTransport(params: {
     }
 
     log.info("synchronizing");
+    emit((e) => e.waitingForPartner());
     await fileSyncConn.synchronize({
       selectVersions: selectVersionsAtRendezvous,
     });
@@ -1216,7 +1241,7 @@ async function clearRotationInFlightMarker(
     log.info(
       `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
         "key exchange as in flight, because removing " +
-        `that record failed: ${sanitizeErrorForDisplay(err)}`,
+        `that record failed: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
     );
   }
 }
@@ -1441,7 +1466,7 @@ async function runConfigWrite(params: {
     log.error(
       "writing the configuration after the terms exchange failed; the " +
         "rotated key is saved and the exchange will continue: " +
-        sanitizeErrorForDisplay(writeErr),
+        sanitizeErrorForDisplay(withOwnPathMarked(writeErr)),
     );
     // A supervisor that discards stderr on a run that completes would
     // otherwise have nothing to tell it the setup is half provisioned.
@@ -1562,8 +1587,10 @@ async function authenticateRun(params: {
     },
     await detectSupportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {
+    // A refused host key says nothing about the secret, so a marker stays.
     if (
       isTrustBoundaryFailure(classifyFailure(err)) &&
+      !(err instanceof HostKeyRefusedError) &&
       !beganWithEmptyKeyStore(auth)
     )
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
@@ -1613,7 +1640,7 @@ async function authenticateRun(params: {
           log.warn(
             "could not remove the previous shared secret from " +
               `${keyStoreWords(keyStore.kind).lead}${location}: ` +
-              sanitizeErrorForDisplay(failure),
+              sanitizeErrorForDisplay(withOwnPathMarked(failure)),
           );
         }
       },
@@ -1770,6 +1797,13 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
+/** What a stopped or failed run warns of where its partner's run was not
+ * told. */
+const PARTNER_NOT_TOLD =
+  "your partner's run may not know that this run stopped, and can go on " +
+  "waiting. Tell your partner to stop that run before either of you runs " +
+  "the exchange again.";
+
 /**
  * Tell a waiting partner that this run has ended, unless the exchange completed
  * or this run ended on the partner's abort: the abort marker once the key
@@ -1804,6 +1838,47 @@ async function tellPartnerRunEnded(params: {
       );
   else if (!stopped && build.transport !== undefined && run.termsAgreed)
     await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
+}
+
+/**
+ * Warn the operator of a stopped or failed run that met its partner's run where
+ * nothing tells the partner of the end: at once where no abort marker or abort
+ * frame is written or being written, else once every such write has failed.
+ * Starts the marker write where the run is armed and none was started. The
+ * returned call gives a warning still waiting on a write, for a run about to
+ * end. The warning is logged once at most.
+ */
+function tellPartnerOrWarn(params: {
+  build: PreparedTransport;
+  run: RunLifecycle;
+  log: ReturnType<typeof getLogger>;
+}): () => void {
+  const { build, run, log } = params;
+  const { fileSync } = build;
+  if (
+    fileSync?.peerId === undefined ||
+    run.exchangeComplete ||
+    run.partnerEndedRun ||
+    run.partnerAborted ||
+    fileSync.abortFrameWritten
+  )
+    return () => {};
+  let owed = true;
+  const warn = (): void => {
+    if (owed) log.warn(PARTNER_NOT_TOLD);
+    owed = false;
+  };
+  const writes: Promise<void>[] = [];
+  if (fileSync.abortArmed)
+    writes.push(fileSync.writeAbortMarker(STOPPED_RUN_MARKER_BUDGET_MS));
+  if (fileSync.abortFrameSending !== undefined)
+    writes.push(fileSync.abortFrameSending);
+  if (writes.length === 0) warn();
+  else
+    void Promise.any(writes).then(() => {
+      owed = false;
+    }, warn);
+  return warn;
 }
 
 /**
@@ -1867,6 +1942,12 @@ interface RunLifecycle {
   exchangeComplete: boolean;
   /** Set as the run's failure is found to be the partner's own abort. */
   partnerEndedRun: boolean;
+  /** Set as the run's failure is found to be the partner's abort of the key
+   * exchange or the terms exchange, so the partner's run is not waiting. */
+  partnerAborted: boolean;
+  /** Set as the run states what to do about a refused SFTP host key, or ends
+   * on a failure that does, so it is stated once. */
+  hostKeyStepStated: boolean;
   /**
    * Set once the output stage returned with every local artifact a run owes --
    * the result file, the exchange record, the receipt, and whatever the
@@ -2208,7 +2289,7 @@ export interface RunProtocolOptions {
   /**
    * Records the `payload.receive` a run fills from the partner's declared
    * send set, where the terms leave it unset (`onPayloadReceiveFilled` in
-   * `@alcove/core`): the caller writes it into the configuration the run
+   * `@alcove/exchange`): the caller writes it into the configuration the run
    * governs. Called at the terms exchange, before any key or payload moves; a
    * throw stops the run. Omit it on a run with no configuration to record
    * into, which then accepts whatever the partner sends.
@@ -2223,7 +2304,7 @@ export interface RunProtocolOptions {
   /**
    * Asks whether to take the payload columns the partner's terms declare it
    * sends, on a run holding no list of the columns it receives
-   * (`onPayloadReceiveFill` in `@alcove/core`): accepting takes them, and
+   * (`onPayloadReceiveFill` in `@alcove/exchange`): accepting takes them, and
    * `recordPayloadReceiveFill` then records them; a decline ends the run on
    * its refusal. Called before any key or payload moves. Omit it on an
    * unattended run, which takes them without asking.
@@ -2233,7 +2314,7 @@ export interface RunProtocolOptions {
   ) => Promise<PayloadReceiveFillAnswer>;
   /**
    * Settles partner terms that differ from this party's at the terms
-   * exchange (`onTermsChange` in `@alcove/core`): resolving takes them on and
+   * exchange (`onTermsChange` in `@alcove/exchange`): resolving takes them on and
    * continues the run, a throw refuses. Called before any key or payload
    * moves. Omit it on a run with no configuration to record into, which then
    * refuses every difference.
@@ -2278,6 +2359,8 @@ export interface RunProtocolOptions {
    * bounded by `--peer-timeout`.
    */
   arrivalWait?: ArrivalWait;
+  /** What ends an `online-invitation` wait, named in the same remedy. */
+  invitationWaitEnd?: InvitationWaitEnd;
   /**
    * Called once, on a webrtc connection, when the coordination server first
    * accepts this party's registration; never on the file-sync channels. An
@@ -2320,6 +2403,7 @@ export async function runProtocol(
     undeclaredColumnsWarned = false,
     memoryBudgetReported = false,
     arrivalWait = "exchange",
+    invitationWaitEnd,
     onSignalingRegistered,
   } = options;
   const log = getLogger(loggerName);
@@ -2357,6 +2441,10 @@ export async function runProtocol(
   // undefined until its stage assigns it, and the webrtc channel has no client
   // or file-sync connection to assign at all.
   const build: PreparedTransport = {};
+  const settingOptions =
+    auth === null || onlineSetup?.kept === false
+      ? FILE_HANDLING_OPTIONS
+      : fileSyncRuntime.settingOptions;
 
   const stageTimer = createStageTimer(emit);
 
@@ -2404,6 +2492,7 @@ export async function runProtocol(
       verbosity,
       logFile,
       fileSyncRuntime,
+      settingOptions,
       log,
       emit,
     });
@@ -2442,6 +2531,8 @@ export async function runProtocol(
     rotation: undefined,
     exchangeComplete: false,
     partnerEndedRun: false,
+    partnerAborted: false,
+    hostKeyStepStated: false,
     outputsWritten: false,
     signalReceived: undefined,
     configWriteError: undefined,
@@ -2492,6 +2583,13 @@ export async function runProtocol(
             outputsWritten: run.outputsWritten,
           }),
         );
+      // Read once every layer is closed, so a refusal at any moment of the run
+      // is stated, and once.
+      const refusedHostKey = build.fileSync?.hostKeyRefusal;
+      if (refusedHostKey !== undefined && !run.hostKeyStepStated) {
+        run.hostKeyStepStated = true;
+        log.warn(hostKeyRefusedWarning(refusedHostKey));
+      }
       logTransportCounters(build.client, log);
     } finally {
       process.off("SIGINT", onSigint);
@@ -2517,11 +2615,20 @@ export async function runProtocol(
       { kind: "interrupted", exchangeComplete: run.exchangeComplete },
     );
     if (step !== undefined) log.warn(step);
+    warnOfKeyFilesLeftReadable();
+  }
+  // Set by the first signal, or as the run fails: the warning that the partner
+  // may not know that this run ended, which may still wait on a write when the
+  // run ends.
+  let warnOfUntoldPartner: (() => void) | undefined;
+  function endStoppedProcess(exitCode: number): void {
+    warnOfUntoldPartner?.();
+    endProcess(exitCode);
   }
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
     exitAtOnce: (signal) =>
-      endProcess(
+      endStoppedProcess(
         signal === "SIGINT" ? INTERRUPTED_EXIT_CODE : TERMINATED_EXIT_CODE,
       ),
   };
@@ -2570,6 +2677,9 @@ export async function runProtocol(
       log.info(`caught ${signal}, stopping`);
       offerExitAtOnceWhilePsiWorkersStop(psiWorkerExitWait);
       logKeyFileStateOnInterrupt();
+      // Before the cleanup, whose close can wait on the partner long enough for
+      // a second signal to end the process.
+      warnOfUntoldPartner ??= tellPartnerOrWarn({ build, run, log });
       await cleanup();
     } catch (cleanupErr: unknown) {
       log.debug(
@@ -2580,7 +2690,7 @@ export async function runProtocol(
       // Exiting while the PSI worker is inside a native masking call aborts
       // the process instead of exiting at exitCode.
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
-      endProcess(exitCode);
+      endStoppedProcess(exitCode);
     }
   }
   // 128 + the signal number (130, 143): the conventional exit codes for a
@@ -2844,14 +2954,21 @@ export async function runProtocol(
     // what reads the abort itself: the echo gate and the disclosed record.
     const reported =
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
-    markRemedyContext(err, {
+    const remedyContext: RunRemedyContext = {
       arrivalWait,
+      invitationWaitEnd,
+      invitationExpired:
+        arrivalWait === "online-invitation" && auth?.expires !== undefined
+          ? isExpired(auth.expires, Date.now())
+          : undefined,
+      acceptingInvitation: onlineSetup?.accepting === true,
       // A quick exchange, which runs without authentication, and an online
       // setup take the address and credentials from the command line.
       sftpSettings:
         auth === null || onlineSetup !== undefined
           ? "command-line"
           : "configuration",
+      settingOptions,
       keptHostKeyPin: onlineSetup?.keptHostKeyPin,
       // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
@@ -2863,7 +2980,8 @@ export async function runProtocol(
         connection.channel === "webrtc" && connection.role === "acceptor",
       keyStoreKind: auth?.keyStore.kind,
       noConfiguration: onlineSetup !== undefined && !onlineSetup.kept,
-    });
+    };
+    markRemedyContext(err, remedyContext);
     if (signing !== null)
       markSigningKey(err, signingKeyArgument(signing.identityFilePath));
     markInactivityLimitRun(err, {
@@ -2899,6 +3017,14 @@ export async function runProtocol(
         : unsentColumnsContext?.standing;
     if (termsStanding !== undefined && typeof err === "object" && err !== null)
       markTermsStanding(err, termsStanding);
+    // An unverified partner's step is logged below in place of the key-file
+    // state line, which the terminal event leaves out too.
+    const youngestMet = build.fileSync?.metYoungestOfSeveral;
+    const metYoungestStep = metYoungestOfSeveralStep(youngestMet, err);
+    const partnerNotVerified =
+      failureCauseOf(reported)?.kind === "partner-not-verified";
+    if (metYoungestStep !== undefined && !partnerNotVerified)
+      markRemedyForRun(err, metYoungestStep);
 
     // Walks the `cause` chain for a PeerAbortError, so tellPartnerRunEnded
     // still recognizes one even behind a future wrap. That a later
@@ -2908,6 +3034,8 @@ export async function runProtocol(
       err,
       (link) => link instanceof PeerAbortError,
     );
+    run.partnerAborted =
+      partnerAbortedKeyExchange(err) || partnerStoppedAtTerms(err);
 
     // The swap is the last step of runExchange, and this side parks on that
     // receive until the peer timeout, so a drop there is otherwise
@@ -2934,11 +3062,16 @@ export async function runProtocol(
         connection.channel !== "webrtc" &&
         connection.options?.inactivityTimeoutMs === undefined,
     });
-    if (receiptWarning !== undefined) log.info(receiptWarning);
+    // Its step is for a partner this run verified, which one that picked a
+    // partner file may not have met.
+    const pickUnverified =
+      youngestMet !== undefined && run.keyExchangeSuite === undefined;
+    if (receiptWarning !== undefined && !pickUnverified)
+      log.info(receiptWarning);
 
     // The disclosure a terminated run already made outlives the failure that
     // stopped it: a run past its own payload send has handed this party's payload
-    // to the transport, so core hands the self-attested record of that
+    // to the transport, so the library hands the self-attested record of that
     // disclosure back on the error rather than discarding it
     // (docs/spec/PROTOCOL.md, Self-attested record). It is written here on the
     // same terms a completed run's is -- same destination, same owner-only pair
@@ -2953,9 +3086,9 @@ export async function runProtocol(
       // tell a supervisor not to re-run. This run failed and keeps its own
       // exit code, which a persistence-loss stamp would overwrite with the
       // opposite advice. Both losses take that same disposition: a record
-      // that could not be written, and one core could not build for a
-      // disclosure it made -- which core warns about on the operator log, a
-      // channel an unattended run discards, so the stream states it too.
+      // that could not be written, and one the library could not build for a
+      // disclosure it made -- which the library warns about on the operator
+      // log, a channel an unattended run discards, so the stream states it too.
       // The completed path reports the same pair through
       // writeExchangeOutputs's missingArtifacts.
       if (disclosedRecord !== undefined) {
@@ -2976,18 +3109,74 @@ export async function runProtocol(
       } else if (!run.exchangeComplete) unfinishedRunNote?.remove();
     }
 
-    // Core tags the rendezvous peer-wait and key-exchange handshake timeouts
-    // (see markPeerWaitTimeout), so every fact this inference rests on is local
-    // to the run in hand. The tag is also what excludes the sweep's own "may be
-    // partially swept" failure: that error is raised from inside the same
-    // synchronize() call, so "failed during synchronization" does not
-    // distinguish the two, but it is not a peer-wait timeout and is never
-    // tagged.
+    run.rotation?.release();
+    // Tell a waiting partner at once, so it does not wait out its full
+    // inactivity timeout. On a signal, doCleanup makes this call, so it fires
+    // here only on an organic fault. The await resolves the connection's abort
+    // decision to "write", which a teardown close() parked on that decision
+    // then awaits, so the marker lands before the shared transport is ended.
     //
-    // Emitted before the rotation line below rather than instead of it. A
+    // Fires for every terminal post-arm fault, a post-arm UsageError (an
+    // over-cap inbound frame, a hostile directory, a stalled server, a
+    // duplicate/malformed message) included. Those UsageErrors are peer- or
+    // environment-induced; the config-shaped ones (token expiry, bilateral
+    // mode mismatch, not-clean directory) are all detected pre-arm and never
+    // reach here armed.
+    //
+    // The marker holds no cause, so signalling on a UsageError discloses
+    // nothing the peer's own view of the teardown would not: the local
+    // party sees its specific error and exits 64, while the peer sees the
+    // cause-free "peer aborted" and exits 76.
+    if (run.signalReceived === undefined) {
+      await tellPartnerRunEnded({ build, run, log });
+      // A signal that arrived in that wait has set it.
+      warnOfUntoldPartner ??= tellPartnerOrWarn({ build, run, log });
+    }
+
+    const standing = rotationStanding(run);
+    // A responder that wrote its marker and then reached the terms exchange,
+    // where the run ended with neither side able to have stored, has nothing
+    // for the next run to report.
+    if (
+      standing === "unchanged" &&
+      run.handshakeRole === "responder" &&
+      run.rotation !== undefined &&
+      auth !== null &&
+      !beganWithEmptyKeyStore(auth) &&
+      build.keyStore !== undefined
+    )
+      await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
+    // The run ends on a refused host key even where the refusal came after the
+    // failure, on the connection the abort marker needed, or was absorbed on
+    // the way here: a scheduler that reads 69 would connect to that server
+    // again. A completed exchange keeps its own outcome. Read once, with no
+    // await from here to the terminal event, so every line below agrees with
+    // how the run ends, and doCleanup states a later refusal.
+    const refusedHostKey = run.exchangeComplete
+      ? undefined
+      : build.fileSync?.hostKeyRefusal;
+    const hostKeyRefused = refusedHostKey !== undefined;
+    // A failure the refused host key displaces keeps the steps it would have
+    // with no refusal, logged after the confirmation rather than on their own.
+    const firstFailureDisplaced =
+      refusedHostKey !== undefined &&
+      run.signalReceived === undefined &&
+      !causeChainSome(reported, (link) => link === refusedHostKey);
+    const stepsSeeRefusal = hostKeyRefused && !firstFailureDisplaced;
+
+    // The file-sync and session packages tag the rendezvous peer-wait and
+    // key-exchange handshake timeouts (see markPeerWaitTimeout), so every fact
+    // this inference rests on is local to the run in hand. The tag is also what
+    // excludes the sweep's own "may be partially swept" failure: that error is
+    // raised from inside the same synchronize() call, so "failed during
+    // synchronization" does not distinguish the two, but it is not a peer-wait
+    // timeout and is never tagged.
+    //
+    // Stated ahead of the rotation line below rather than instead of it. A
     // peer-wait or key-exchange timeout comes before either side can store,
     // so no rotation line follows it today; the order puts the specific
-    // likely cause first if one does.
+    // likely cause first if one does. It says to run again, so a run ending
+    // on the refused host key alone drops it.
     const bothSwept = bothSweptStep({
       deleteModeSweep:
         connection.channel !== "webrtc" &&
@@ -2995,7 +3184,11 @@ export async function runProtocol(
         connection.options?.retainFiles !== true,
       peerWaitTimedOut: isPeerWaitTimeout(err),
     });
-    if (bothSwept !== undefined) log.error(bothSwept);
+    const firstFailureSteps: string[] = [];
+    if (bothSwept !== undefined && !stepsSeeRefusal)
+      firstFailureSteps.push(bothSwept);
+    if (metYoungestStep !== undefined && partnerNotVerified)
+      firstFailureSteps.push(metYoungestStep);
 
     // The rotation line below states what the store order leaves the two
     // parties holding (rotationStanding), at error level because the
@@ -3006,7 +3199,7 @@ export async function runProtocol(
     // than printed beneath a step it contradicts. Marked wherever that
     // holds: the saveKeyFile-failure path, authenticateConnection's own
     // validation errors and the terms exchange's expiry refusal (see
-    // auth.ts and protocolSetup.ts), and core's terminal transport
+    // auth.ts and protocolSetup.ts), and the terminal transport
     // refusals. For an unmarked internal fault or partner refusal the
     // command boundary shows its fixed step (fixedNextStep), which rules
     // out a retry, so the line states the token state without prescribing
@@ -3021,25 +3214,12 @@ export async function runProtocol(
     const retryRuledOut =
       hintAlreadyEmitted ||
       authenticationFailed ||
+      stepsSeeRefusal ||
       fixedNextStep(reported) !== undefined;
-    run.rotation?.release();
-    const standing = rotationStanding(run);
     const partnerLeadUnstated =
       standing === "partner-may-lead" &&
       !run.rotationStoreBegan &&
       run.signalReceived === undefined;
-    // A responder that wrote its marker and then reached the terms exchange,
-    // where the run ended with neither side able to have stored, has nothing
-    // for the next run to report.
-    if (
-      standing === "unchanged" &&
-      run.handshakeRole === "responder" &&
-      run.rotation !== undefined &&
-      auth !== null &&
-      !beganWithEmptyKeyStore(auth) &&
-      build.keyStore !== undefined
-    )
-      await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
     const setup = onlineSetupState(run, build.keyStore, onlineSetup, reported);
     // The command boundary renders the step for an incomplete configuration
     // step beneath this error. With both files in place the line is logged
@@ -3063,31 +3243,24 @@ export async function runProtocol(
         {
           kind: "failed",
           errorStatesItsStep: retryRuledOut,
-          authenticationFailed: run.authStarted && authenticationFailed,
+          authenticationFailed:
+            run.authStarted && authenticationFailed && !stepsSeeRefusal,
+          partnerNotVerified,
+          // Only a hosted inviter ends its partner's run this way. An `alcove
+          // exchange` does not know its side over SFTP, so it reports it too.
+          partnerStoppedKeyExchange:
+            connection.channel === "sftp" &&
+            onlineSetup?.accepting !== false &&
+            partnerStoppedKeyExchange(reported),
+          hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
       );
-      if (rotationLine !== undefined) log.error(rotationLine);
+      if (rotationLine !== undefined && metYoungestStep === undefined)
+        firstFailureSteps.push(rotationLine);
     }
-    // Tell a waiting partner at once, so it does not wait out its full
-    // inactivity timeout. On a signal, doCleanup makes this call, so it fires
-    // here only on an organic fault. The await resolves the connection's abort
-    // decision to "write", which a teardown close() parked on that decision
-    // then awaits, so the marker lands before the shared transport is ended.
-    //
-    // Fires for every terminal post-arm fault, a post-arm UsageError (an
-    // over-cap inbound frame, a hostile directory, a stalled server, a
-    // duplicate/malformed message) included. Those UsageErrors are peer- or
-    // environment-induced; the config-shaped ones (token expiry, bilateral
-    // mode mismatch, not-clean directory) are all detected pre-arm and never
-    // reach here armed.
-    //
-    // The marker holds no cause, so signalling on a UsageError discloses
-    // nothing the peer's own view of the teardown would not: the local
-    // party sees its specific error and exits 64, while the peer sees the
-    // cause-free "peer aborted" and exits 76.
-    if (run.signalReceived === undefined)
-      await tellPartnerRunEnded({ build, run, log });
+    if (!firstFailureDisplaced)
+      for (const step of firstFailureSteps) log.error(step);
 
     // If a signal handler is mid-cleanup, it owns the exit code (130/143).
     // Swallowing the error here resolves runProtocol normally so the CLI
@@ -3110,7 +3283,14 @@ export async function runProtocol(
         sanitizeErrorForDisplay(reported),
         reported,
       );
-      const remedy = remedyAboveSetupStep(reported);
+      const statesHostKeyStep =
+        failureCauseOf(reported)?.kind === "sftp-host-key-changed";
+      // The cleanup can have warned of the refused key before this line.
+      const remedy =
+        statesHostKeyStep && run.hostKeyStepStated
+          ? undefined
+          : remedyAboveSetupStep(reported)?.text;
+      if (statesHostKeyStep) run.hostKeyStepStated = true;
       log.error(
         `error in flight when ${run.signalReceived} arrived: ` +
           (remedy === undefined ? inFlight : `${inFlight}\n${remedy}`),
@@ -3134,6 +3314,26 @@ export async function runProtocol(
         configWriteError: run.configWriteError,
       };
     }
+    run.hostKeyStepStated = hostKeyRefused;
+    const terminal =
+      refusedHostKey === undefined
+        ? reported
+        : markRemedyContext(refusedHostKey, remedyContext);
+    // A displaced failure states the setup step in its own line, in the
+    // wording that fits it.
+    if (
+      !firstFailureDisplaced &&
+      setup !== undefined &&
+      configurationStepIncomplete(setup)
+    )
+      markKeyFileSavedConfigNotWritten(terminal, setup);
+    if (firstFailureDisplaced)
+      log.error(
+        "this run failed before the SFTP server's host key was refused. " +
+          "Confirm that key with the server's administrator before you act " +
+          "on this first failure: " +
+          [renderFailureForOperator(reported), ...firstFailureSteps].join("\n"),
+      );
     // The single failure terminal event for an organic (non-signal) fault,
     // classified against the phase the run reached: "output" once the exchange
     // completed, otherwise "run" or "prepare". Exactly one terminal event fires
@@ -3148,7 +3348,7 @@ export async function runProtocol(
     // interrupt paths do, rather than propagating: it must not displace the
     // original fault.
     emitMetrics();
-    emit((e) => e.error(reported, terminalPhase));
+    emit((e) => e.error(terminal, terminalPhase));
     try {
       await doCleanup();
     } catch (cleanupErr: unknown) {
@@ -3157,15 +3357,18 @@ export async function runProtocol(
         sanitizeErrorForDisplay(cleanupErr),
       );
     }
+    // The close has settled a frame that was still being sent. A signal's
+    // handler gives the warning itself, as it ends the process.
+    if (run.signalReceived === undefined) warnOfUntoldPartner?.();
     // The error is rethrown holding whatever exit code its own thrower
     // gave it, and nothing is stamped here: only writeExchangeOutputs's
     // result-file write is the local write loss 73 names, while the rest of the
-    // output stage -- core's refusal of a partner payload that does not
+    // output stage -- the library's refusal of a partner payload that does not
     // fit the association table -- is not. Those keep no code, and the
     // boundaries map their class to 76. The `output` category on the
     // terminal event stays the finer-grained discriminator for a
     // supervisor that reads fd 3, covering the whole stage either way.
-    throw reported;
+    throw terminal;
   } finally {
     await doCleanup();
   }

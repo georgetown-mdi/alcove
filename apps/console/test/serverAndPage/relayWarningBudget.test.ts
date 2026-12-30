@@ -12,7 +12,7 @@ import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
+import { reconcileHostKeyFingerprints } from "@alcove/exchange/hostKeyReconciliation";
 
 import {
   createFetchJobApiClient,
@@ -26,7 +26,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { STUB_CLI_PATH, awaitJobTerminalState } from "../utils/jobFixtures";
 
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // A CLI warning is one composition, escaped once on its way to a console
@@ -50,7 +50,7 @@ const CONFIRM_STEP = "Confirm the server's current host key out-of-band";
 const EXPLANATION = /interception/;
 
 /**
- * The divergence notice as core composes it, with all four interpolated
+ * The divergence notice as the library composes it, with all four interpolated
  * fragments flooded -- both parties' key types and both fingerprints. The two
  * sides differ, so the reconciliation still finds a divergence to warn about.
  */
@@ -155,7 +155,9 @@ async function warningsAtSeat(
   events: Array<RelayEvent>,
 ): Promise<Array<string>> {
   const body = events
-    .map((event, index) => renderSseFrame(index + 1, event))
+    .map((event, index) =>
+      renderSseFrame({ id: index + 1, at: "2026-12-28T12:00:00.000Z", event }),
+    )
     .join("");
   const fetchImpl: typeof fetch = (input) =>
     Promise.resolve(
@@ -178,7 +180,8 @@ async function warningsAtSeat(
     onStage: () => undefined,
     onResult: () => undefined,
     onError: () => undefined,
-    onWarning: (message) => delivered.push(message),
+    onWarning: (message) =>
+      delivered.push(typeof message === "string" ? message : message.text),
   });
   return delivered;
 }
@@ -209,8 +212,8 @@ test("a relayed CLI warning reaches a console seat ending on its own clause", as
   expect(rendered.length).toBeGreaterThan(
     DEFAULT_MAX_DISPLAY_LENGTH + DISPLAY_TRUNCATION_MARKER.length,
   );
-  // One escape of core's composition, and no more: the seat shows what the
-  // CLI's own escape of it holds.
+  // One escape of the library's composition, and no more: the seat shows what
+  // the CLI's own escape of it holds.
   expect(rendered).toBe(
     sanitizeForDisplay(composed, {
       maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

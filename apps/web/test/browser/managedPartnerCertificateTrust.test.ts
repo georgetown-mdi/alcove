@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { divergentPartnerCertificateMessage } from "@alcove/core/exchange/signingChecks";
+import { divergentPartnerCertificateMessage } from "@alcove/exchange/signingChecks";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -52,9 +52,9 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
-// Core attaches the two fingerprints to the refusal it raises at the terms
-// exchange; the stubbed run's refusal is marked here instead.
-vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
+// The library attaches the two fingerprints to the refusal it raises at the
+// terms exchange; the stubbed run's refusal is marked here instead.
+vi.mock("@alcove/exchange/signingChecks", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -70,11 +70,11 @@ vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
 // The run is stubbed to the divergent refusal: nothing dials a partner.
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const { ReceiptVerificationError } =
-    await import("@alcove/core/records/signedReceipt");
+  const { ReceiptVerificationError } = await import("@alcove/errors/errors");
   const {
-    divergentPartnerCertificateMessage: coreDivergentPartnerCertificateMessage,
-  } = await import("@alcove/core/exchange/signingChecks");
+    divergentPartnerCertificateMessage:
+      libraryDivergentPartnerCertificateMessage,
+  } = await import("@alcove/exchange/signingChecks");
   const store = await import("@psi/managed/managedExchangeStore");
   return {
     ...actual,
@@ -94,7 +94,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
           0,
         );
       const error = new ReceiptVerificationError(
-        coreDivergentPartnerCertificateMessage({
+        libraryDivergentPartnerCertificateMessage({
           pinned: `${"P".repeat(42)}A`,
           presented: `${"Q".repeat(42)}A`,
         }),
@@ -169,13 +169,20 @@ describe("a run that refused a partner certificate other than the pin", () => {
 
     await expect
       .element(
-        page.getByText(
-          "Your partner presented a signing certificate other than the one",
-        ),
+        page
+          .getByLabelText("You need to settle something with your partner")
+          .getByText(
+            "Your partner presented a signing certificate other than the one",
+          ),
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("definition").getByText(PINNED))
+      .element(
+        page
+          .getByRole("definition")
+          .getByRole("code")
+          .filter({ hasText: PINNED }),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText(PRESENTED)).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
@@ -215,9 +222,11 @@ describe("a run that refused a partner certificate other than the pin", () => {
 
     await expect
       .element(
-        page.getByText(
-          "Your partner presented a signing certificate other than the one",
-        ),
+        page
+          .getByLabelText("You need to settle something with your partner")
+          .getByText(
+            "Your partner presented a signing certificate other than the one",
+          ),
       )
       .toBeInTheDocument();
     await flushPendingUpdates();

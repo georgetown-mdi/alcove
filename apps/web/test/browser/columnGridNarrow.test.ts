@@ -41,8 +41,7 @@ const metadata = (() => {
     "client_id",
     "identifier-sent",
   ).editor;
-  return editorWithColumnType(sent, csv, "notes", "other").editor.draft
-    .metadata;
+  return editorWithColumnType(sent, csv, "notes", "ssn4").editor.draft.metadata;
 })();
 
 const noop = () => undefined;
@@ -124,14 +123,14 @@ function cutChoices(): Array<string> {
 }
 
 describe.each(GRIDS)("%s column grid", (_name, node) => {
-  test.each([375, 600, 601, 760])(
+  test.each([375, 600, 601, 760, 793, 1081, 1117])(
     "shows each menu's whole choice at %i px",
     async (width) => {
       await page.viewport(width, 800);
       app.render(
         createElement(
           "div",
-          { className: styles.grid },
+          { className: `${styles.grid} ${styles.gridLedger}` },
           createElement("div", { className: styles.work }, node()),
         ),
       );
@@ -144,6 +143,67 @@ describe.each(GRIDS)("%s column grid", (_name, node) => {
           .toBeInTheDocument();
       for (const header of app.container.querySelectorAll("tbody th"))
         expect(getComputedStyle(header).textTransform).toBe("none");
+    },
+  );
+
+  /** Render the grid in a `width` px window, `scrollbar` px of it taken by a
+   * scrollbar, which the media ranges count in the window's width. */
+  async function renderAt(width: number, scrollbar = 0): Promise<void> {
+    await page.viewport(width, 800);
+    app.render(
+      createElement(
+        "div",
+        {
+          className: `${styles.grid} ${styles.gridLedger}`,
+          style: { marginInlineEnd: scrollbar },
+        },
+        createElement("div", { className: styles.work }, node()),
+      ),
+    );
+    await expect.element(page.getByRole("table")).toBeInTheDocument();
+  }
+
+  /** Whether the first row's two menus are on one line. */
+  function sideBySide(): boolean {
+    const [type, use] = [
+      ...app.container.querySelectorAll("tbody tr:first-child td"),
+    ].map((cell) => cell.getBoundingClientRect().top);
+    return type === use;
+  }
+
+  describe.each([0, 15])("with a %i px scrollbar", (scrollbar) => {
+    test.each([320, 349, 350, 375, 793, 1081, 1117])(
+      "stacks each row's menus with their whole choices at %i px",
+      async (width) => {
+        await renderAt(width, scrollbar);
+        expect(sideBySide()).toBe(false);
+        expect(cutChoices()).toEqual([]);
+        expect(lostContent(app.container)).toEqual([]);
+      },
+    );
+
+    test.each([794, 900, 992, 1080, 1118, 1200, 1280, 1366, 1400])(
+      "shows each menu's whole choice side by side at %i px",
+      async (width) => {
+        await renderAt(width, scrollbar);
+        expect(sideBySide()).toBe(true);
+        expect(cutChoices()).toEqual([]);
+        expect(lostContent(app.container)).toEqual([]);
+      },
+    );
+  });
+
+  test.each([320, 794, 1118])(
+    "wraps a long column name, leaving the menus their room, at %i px",
+    async (width) => {
+      await renderAt(width);
+      const table = app.container.querySelector("table")!;
+      const before = table.getBoundingClientRect().width;
+      app.container.querySelector("tbody th bdi")!.textContent =
+        "mothers_maiden_name_as_recorded_at_intake";
+      expect(table.getBoundingClientRect().width).toBe(before);
+      expect(cutChoices()).toEqual([]);
+      expect(lostContent(app.container)).toEqual([]);
     },
   );
 });

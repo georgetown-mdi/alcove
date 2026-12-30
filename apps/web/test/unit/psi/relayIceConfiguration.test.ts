@@ -7,8 +7,8 @@ import {
   deriveRelayKey,
   mintRelayCredential,
   mintRunRelayCredential,
-} from "@alcove/core/relayCredential";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+} from "@alcove/relay/relayCredential";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -23,8 +23,8 @@ import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js"
 import { relayForRun } from "../../../src/psi/transport/ownRelaySetting.js";
 import { relayWithDefaultForRun } from "../../../src/psi/transport/defaultRelay.js";
 
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-import type { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
+import type { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 
 import type { OwnRelayRead } from "../../../src/psi/transport/ownRelaySetting.js";
 import type Peer from "peerjs";

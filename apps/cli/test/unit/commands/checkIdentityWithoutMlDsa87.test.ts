@@ -7,7 +7,7 @@ import YAML from "yaml";
 import {
   generateSigningIdentity,
   isDualCertificate,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
@@ -18,9 +18,8 @@ import { captureStdio } from "../../loggingTestSupport";
 
 // The signing identity's load is put on a runtime that verifies ML-DSA-87 and
 // cannot sign with it, as signingIdentityFileMlDsa.test.ts puts it.
-vi.mock("@alcove/core/records/mlDsa87", async (importActual) => {
-  const actual =
-    await importActual<typeof import("@alcove/core/records/mlDsa87")>();
+vi.mock("@alcove/signing/mlDsa87", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/signing/mlDsa87")>();
   const cannotSign = { verifies: async () => true, signs: async () => false };
   return {
     ...actual,
@@ -28,9 +27,9 @@ vi.mock("@alcove/core/records/mlDsa87", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/records/signingIdentity", async (importActual) => {
+vi.mock("@alcove/signing/signingIdentity", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/records/signingIdentity")>();
+    await importActual<typeof import("@alcove/signing/signingIdentity")>();
   const cannotSign = { verifies: async () => true, signs: async () => false };
   return {
     ...actual,

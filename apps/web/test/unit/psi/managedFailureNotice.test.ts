@@ -38,7 +38,8 @@ const TIERS: Record<
   input: [
     FIX_HERE,
     ["failed", "missed"],
-    "The input file could not be read. Check that a CSV file is in place " +
+    "The input file could not be read. Check that a CSV file, not a " +
+      "spreadsheet, is in place " +
       "(input.csv in this exchange's folder, where it has one) and that " +
       "this app can still open the folder. " +
       "Later runs stop the same way until this is fixed.",
@@ -65,14 +66,13 @@ const TIERS: Record<
       "files, then open this app and set up one exchange for each. " +
       "Later runs stop the same way until this is fixed.",
   ],
-  // The evidence's change was declined, so running again is the step.
+  // The evidence stores no change to review, so running again is the step.
   "terms-change": [
     RUN_AGAIN,
     ["failed", "missed"],
-    "Your partner's linkage terms and yours differ, and theirs were " +
-      "declined, so this exchange is unchanged. Open this app and run it " +
-      "again to accept their terms, or send them a terms update with " +
-      "yours. Runs stop until one of you applies the other's.",
+    "Your partner's linkage terms and yours differ, and this run " +
+      "did not take theirs on. Open this app and run it again to accept " +
+      "their terms, or send them a terms update with yours. Runs stop until one of you applies the other's.",
   ],
   "turn-provider-credential": [
     FIX_HERE,
@@ -196,6 +196,30 @@ const TIERS: Record<
       "time, usually after failed sign-ins: it answered " +
       '"Not allowed at this time" where it should have identified itself. ' +
       "Wait a few minutes, then try again.",
+  ],
+  "sftp-sign-in": [
+    ["Could not sign in to the SFTP server", "none"],
+    ["failed", "missed"],
+    "The SFTP server refused the sign-in, or the connection ended before the " +
+      "sign-in finished. Open this app and replace the key or password under " +
+      "SFTP sign-in on the exchange's page, or ask the SFTP server's " +
+      "administrator.",
+  ],
+  "sftp-sign-in-key-unusable": [
+    FIX_HERE,
+    ["failed", "missed"],
+    "This browser could not sign with this exchange's SFTP sign-in key, so " +
+      "it did not try to sign in to the server. Open this app and, under " +
+      "SFTP sign-in on the exchange's page, choose Replace and give your " +
+      "private key file or password. Later runs stop the same way until this " +
+      "is fixed.",
+  ],
+  "sftp-sign-in-missing": [
+    ["Could not sign in to the SFTP server", "none"],
+    ["failed", "missed"],
+    "The run had no private key or password it could use for the exchange's " +
+      "SFTP server, so it did not connect. Open this app and save your " +
+      "private key or password under SFTP sign-in on the exchange's page.",
   ],
   "other-run-files": [
     RUN_AGAIN,

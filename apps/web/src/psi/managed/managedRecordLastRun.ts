@@ -79,6 +79,19 @@ export function recentRunsOf(
   return record.lastRun !== undefined ? [record.lastRun] : [];
 }
 
+/** What is shown of a record holding no `lastRun`. A new invitation drops the
+ * field and keeps the earlier runs, and so does taking on the partner's changed
+ * terms after the run that met them. */
+export function noLastRunText(
+  record: Pick<ManagedExchangeRecord, "lastRun" | "recentRuns">,
+): string {
+  const latest = recentRunsOf(record).at(0);
+  if (latest === undefined) return "No run since you saved it";
+  return latest.failureKind === "terms-change"
+    ? "No run since this exchange was last changed"
+    : "No run since the new invitation";
+}
+
 /** The newest of `runs`, newest first, that sent this party's records and got
  * partner data it could not use, or `undefined` where a run listed after it
  * succeeded. Read in list order rather than by stamp, so a stamp from a clock

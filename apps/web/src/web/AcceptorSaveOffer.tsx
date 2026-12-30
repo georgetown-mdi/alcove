@@ -158,10 +158,6 @@ export function AcceptorSaveOffer({
       refusal={manageOffer.refusal}
       sftp={channel === "sftp"}
       turnToken={manageOffer.turnToken ?? turnTokenSave(launched, turnToken)}
-      {...(manageOffer.status === "deposited" &&
-        manageOffer.authorizedKeysLine !== undefined && {
-          authorizedKeysLine: manageOffer.authorizedKeysLine,
-        })}
       signs={outputs.receipt !== undefined}
       onManage={(choices) => void manageExchange(choices)}
     />

@@ -12,8 +12,10 @@ import {
   type PathToSave,
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
+import { compareFileContent } from "@alcove/cli-contract/signing-identity-location";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
-import { serverProvisionOf } from "@alcove/core/config/serverProvision";
+import { MAX_KEY_FILE_BYTES } from "@alcove/session/keyFile";
+import { serverProvisionOf } from "@alcove/exchange-file/serverProvision";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -27,8 +29,8 @@ import type {
   ConnectionConfig,
   HttpAuth,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 
 import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
@@ -79,7 +81,7 @@ export function credentialSettingsReplacedBy(flags: {
  * `server.provision` block `--server-provision` replaces, the auth of one that
  * states `mode: create`, the `peer_id` `--peer-id` replaces, and the signing
  * identity file of a mode that signs with none. A path at one of them is
- * neither resolved nor refused, and neither is a value no run can use (core's
+ * neither resolved nor refused, and neither is a value no run can use (@alcove/exchange-file's
  * `unusableSettings`).
  */
 export function settingsUnreadBy(
@@ -371,9 +373,16 @@ function warnOfKeyFileOnlyInWorkingDirectory(
   );
 }
 
+/** The key file's default name, and the only one earlier releases looked for. */
+export const DEFAULT_KEY_FILE_NAME = ".alcove.key";
+
+/** The name of the web app's key file download, which a command reads where
+ * the configuration's folder holds no {@link DEFAULT_KEY_FILE_NAME}. */
+export const EXPORTED_KEY_FILE_NAME = "alcove.key";
+
 /**
  * Warn, once, where the key file `keyFile`, the default beside the
- * configuration file `configFile`, and the key file of that name in the
+ * configuration file `configFile`, and the `.alcove.key` in the
  * working directory are both there and are different files: the run uses
  * `keyFile`. On a `"read"`, where `keyFile` is not there and the working
  * directory holds one, warn of that one instead, before the command refuses
@@ -386,11 +395,14 @@ export function warnOfDefaultKeyFileConflict(
   keyFile: string,
   operation: "read" | "write",
 ): void {
-  const conflict = workingDirectoryConflict(
-    configFileFolder(configFile),
-    path.basename(keyFile),
-  );
-  if (conflict === undefined) return;
+  const folder = configFileFolder(configFile);
+  const byName = workingDirectoryConflict(folder, DEFAULT_KEY_FILE_NAME);
+  if (byName === undefined) return;
+  const conflict = {
+    inFolder: resolveWrittenPath(folder, path.basename(keyFile)),
+    inWorkingDirectory: byName.inWorkingDirectory,
+  };
+  if (namesSameFile(conflict.inFolder, conflict.inWorkingDirectory)) return;
   if (!fs.existsSync(conflict.inFolder)) {
     if (operation === "read")
       warnOfKeyFileOnlyInWorkingDirectory(configFile, conflict);
@@ -410,6 +422,34 @@ export function warnOfDefaultKeyFileConflict(
       `used ${shownPath(conflict.inWorkingDirectory)}, a different key ` +
       "file in the working directory. If you meant that file, name it with " +
       "--key-file.",
+  );
+}
+
+const keyFilesCompared = new Set<string>();
+
+/**
+ * Warn where the key file `keyFile`, the default beside the configuration file
+ * `configFile`, is the `.alcove.key` and an `alcove.key` beside it differs: the
+ * run uses the first. The two are compared once per process, since a run that
+ * saves its next secret makes two equal files differ.
+ */
+export function warnOfUnusedExportedKeyFile(
+  configFile: string,
+  keyFile: string,
+): void {
+  if (path.basename(keyFile) !== DEFAULT_KEY_FILE_NAME) return;
+  const folder = configFileFolder(configFile);
+  const used = resolveWrittenPath(folder, DEFAULT_KEY_FILE_NAME);
+  if (keyFilesCompared.has(used)) return;
+  keyFilesCompared.add(used);
+  const unused = resolveWrittenPath(folder, EXPORTED_KEY_FILE_NAME);
+  if (compareFileContent(used, unused, MAX_KEY_FILE_BYTES) !== "different")
+    return;
+  getLogger("config").warn(
+    `this run uses the key file ${shownPath(used)}, not ` +
+      `${shownPath(unused)}, which is beside it and differs. If you meant ` +
+      "that file, name it with --key-file; if you no longer need it, move it " +
+      "to another folder.",
   );
 }
 

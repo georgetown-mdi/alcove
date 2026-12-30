@@ -1,4 +1,6 @@
-import { Alert, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+
+import { Alert, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { CopyableCode } from "@components/CopyableCode";
@@ -16,6 +18,8 @@ import {
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ReactNode } from "react";
 
+const EXPOSURE_TITLE = "The shared folder holds your own files";
+
 /** The warning frame both shared-folder notices share. */
 function ExposureAlert({ children }: { children: ReactNode }) {
   return (
@@ -23,7 +27,7 @@ function ExposureAlert({ children }: { children: ReactNode }) {
       role="note"
       color="warn"
       icon={<IconAlertTriangle aria-hidden />}
-      title="The shared folder holds your own files"
+      title={EXPOSURE_TITLE}
       classNames={{ body: styles.wrapLongText }}
       mt="md"
     >
@@ -73,6 +77,27 @@ export function SharedFolderExposureNotice({
         </Text>
       )}
     </ExposureAlert>
+  );
+}
+
+/**
+ * Speaks {@link SharedFolderExposureNotice}'s title when the person chooses the
+ * shared folder, `chosen` turning true; a page that opens with it chosen shows
+ * the notice and says nothing. Keep it mounted beside the choice.
+ */
+export function SharedFolderExposureAnnouncement({
+  chosen,
+  rendezvous,
+}: {
+  chosen: boolean;
+  rendezvous: JobRendezvousConfig | undefined;
+}) {
+  const [openedChosen, setOpenedChosen] = useState(chosen);
+  if (openedChosen && !chosen) setOpenedChosen(false);
+  const speaks =
+    chosen && !openedChosen && sharedFolderExposure(rendezvous) !== undefined;
+  return (
+    <VisuallyHidden role="status">{speaks && EXPOSURE_TITLE}</VisuallyHidden>
   );
 }
 

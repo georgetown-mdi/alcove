@@ -31,8 +31,8 @@ import {
   generateSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
-} from "@alcove/core/records/signingIdentity";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import {
   loadSigningIdentity,
   saveSigningIdentity,

@@ -352,9 +352,11 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool: this browser reaches the server
   // through a relay, whose own failures it states.
   "sftp-server-unreachable": undefined,
-  // The browser's errors for these two state the step themselves
-  // (BrowserSshPasswordRefusedError, BrowserSftpFolderError).
+  // The browser's errors for these state the step themselves
+  // (BrowserSshAuthenticationRefusedError, BrowserSshPasswordRefusedError,
+  // BrowserSshSignInUnfinishedError, BrowserSftpFolderError).
   "sftp-sign-in-refused": undefined,
+  "sftp-sign-in-unfinished": undefined,
   "sftp-folder-missing": undefined,
   "sftp-key-exchange-unsupported": undefined,
   "sftp-connect-timed-out": ({ phase }) =>
@@ -398,10 +400,7 @@ const WEB_FAILURE_REMEDIES: {
  * by the one-shot exchange and the console. */
 export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
 
-/** The title over a run the SFTP server refused to sign in; shared by the
- * one-shot exchange and the console. */
-export const SFTP_SIGN_IN_REFUSED_TITLE =
-  "Could not sign in to the SFTP server";
+export { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
 
 /** The title over a run whose SFTP connect ran out of time. */
 const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";

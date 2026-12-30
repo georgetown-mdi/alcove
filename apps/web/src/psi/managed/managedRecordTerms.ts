@@ -9,6 +9,7 @@ import {
   undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
+import { canonicalString } from "@alcove/document-schema/canonical";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
@@ -17,15 +18,18 @@ import { z } from "zod";
 
 import { applyDisclosure } from "../metadataEditing";
 
+import { managedCleaningUnder } from "./managedTermsColumns";
 import { parseManagedExchangeRecord } from "./managedExchangeRecord";
+import { recentRunsOf } from "./managedRecordLastRun";
 
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type { DisclosureChoice } from "../metadataEditing";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { ManagedInputHeader } from "./managedTermsColumns";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import type { TermsUpdate } from "@alcove/core/config/termsUpdate";
+import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 
 /**
  * Record the `payload.receive` a run filled from the partner's declared send
@@ -64,7 +68,7 @@ export function applyManagedExchangePayloadReceiveFill(
  * change", and `alcove terms apply`):
  *
  * - `run`: an attended run took the change on at the terms exchange and
- *   continues under `adoptedTerms` (core's `TermsChange.adoptedTerms`), whose
+ *   continues under `adoptedTerms` (@alcove/exchange's `TermsChange.adoptedTerms`), whose
  *   `payload.receive` follows the partner's send set; the `deduplicate` this
  *   party holds the partner to is left as it was, since the change is not to
  *   it.
@@ -79,6 +83,10 @@ export function applyManagedExchangePayloadReceiveFill(
  * - `update`: the operator applied a partner's terms update, as `alcove
  *   apply` writes one: as `apply` with the update's `linkageTerms`.
  *
+ * An `apply` or an `update` that changes what is matched on also sets this
+ * party's own cleaning to the new terms, over the input file's `header`
+ * ({@link managedCleaningUnder}).
+ *
  * In every scope, a stored `includeMatchingKey` the new terms do not admit
  * (`matchingKeyUnavailableReason`) is dropped with the terms change
  * ({@link matchingKeyTurnedOffBy}), since the config parse refuses the key
@@ -86,8 +94,8 @@ export function applyManagedExchangePayloadReceiveFill(
  */
 export type ManagedTermsChangeWrite =
   | { scope: "run"; adoptedTerms: LinkageTerms; partnerTerms: LinkageTerms }
-  | { scope: "apply"; partnerTerms: LinkageTerms }
-  | { scope: "update"; update: TermsUpdate };
+  | { scope: "apply"; partnerTerms: LinkageTerms; header?: ManagedInputHeader }
+  | { scope: "update"; update: TermsUpdate; header?: ManagedInputHeader };
 
 /**
  * Record a partner's changed linkage terms into the record's exchange file
@@ -122,10 +130,16 @@ export function applyManagedExchangeTermsChange(
       identity,
       current.linkageTerms.deduplicate,
     );
+    const standardization = managedCleaningUnder(
+      current,
+      linkageTerms,
+      write.header,
+    );
     exchangeFile = {
       ...current,
       linkageTerms,
       expectedPartnerDeduplicate: partnerTerms.deduplicate,
+      ...(standardization !== undefined ? { standardization } : {}),
     };
   }
   if (
@@ -134,9 +148,44 @@ export function applyManagedExchangeTermsChange(
   )
     delete exchangeFile.includeMatchingKey;
   const next: ManagedExchangeRecord = { ...record, exchangeFile };
-  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change")
+  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change") {
+    next.recentRuns = [...recentRunsOf(record)];
     delete next.lastRun;
+  }
   return parseManagedExchangeRecord(next);
+}
+
+/**
+ * Whether two exchange documents hold the same terms, this party's own columns
+ * and cleaning, and the settings a terms change writes beside them: everything
+ * a review of the change shows, whatever else the documents hold.
+ */
+export function sameManagedTermsDocument(
+  a: ExchangeSpec,
+  b: ExchangeSpec,
+): boolean {
+  const comparable = (document: ExchangeSpec): string => {
+    const {
+      linkageTerms,
+      metadata,
+      standardization,
+      expectedPartnerDeduplicate,
+      includeMatchingKey,
+    } = document;
+    // The store's own form: a member stated as undefined is one not stated.
+    // eslint-disable-next-line no-restricted-properties -- text this call serialized itself
+    const stored: unknown = JSON.parse(
+      JSON.stringify({
+        linkageTerms,
+        metadata,
+        standardization,
+        expectedPartnerDeduplicate,
+        includeMatchingKey,
+      }),
+    );
+    return canonicalString(stored);
+  };
+  return comparable(a) === comparable(b);
 }
 
 /**

@@ -345,6 +345,16 @@ const rowFaultScenarios: Array<{ label: string; csv: string }> = [
   },
 ];
 
+test("a row fault in a file read by the wrong delimiter names the file's separator", async () => {
+  await expect(
+    loadCSVFile(Readable.from(["name;city\nAnn;Lee, MA\n"])),
+  ).rejects.toThrow(
+    'CSV parse failed: the file\'s fields are separated by ";", and it was ' +
+      'read with another delimiter. Set the CSV delimiter to ";", or to ' +
+      "`detect`, and try again.",
+  );
+});
+
 const faultGateDrivers: Array<{
   label: string;
   run: (stream: Readable) => Promise<unknown>;

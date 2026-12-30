@@ -1,7 +1,7 @@
 // The registration a run makes after its shared secret rotates, signed with
 // the relay key the registrar holds (docs/spec/RELAY_CREDENTIALS.md, "Registering the
 // rotated relay key"), and the retry of one the registrar did not confirm,
-// before the next run dials. The signed request and its retries are core's
+// before the next run dials. The signed request and its retries are @alcove/relay's
 // `registerRelayKey`; this module holds the key file and exit-code halves.
 
 import {
@@ -17,10 +17,10 @@ import {
   registerRelayKey,
   relayKeyNotRegisteredCause,
   relayRegistrationOutcomeDetail,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
-import type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
+import type { RelayRegistrationEnvironment } from "@alcove/relay/relayRegistrarClient";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -36,8 +36,8 @@ import {
 } from "./relayRegistrar";
 import { renderFailureForOperator, withExitCode } from "./util/exit";
 
-export { registerRelayKey } from "@alcove/core/relayRegistrarClient";
-export type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
+export { registerRelayKey } from "@alcove/relay/relayRegistrarClient";
+export type { RelayRegistrationEnvironment } from "@alcove/relay/relayRegistrarClient";
 
 /**
  * The failure a registration outcome other than `registered` becomes, for the

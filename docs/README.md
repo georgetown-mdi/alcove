@@ -4,7 +4,7 @@ title: "Alcove Documentation"
 
 # Alcove documentation
 
-Alcove is a privacy-preserving record linkage (PPRL) tool that enables partner agencies to identify shared members across administrative datasets without revealing the records they do not have in common; each learns how many records the other holds. It implements a private set intersection (PSI) protocol available both as a browser-based web application and a CLI, and is designed to work within the policy and infrastructure constraints typical of government agencies.
+Alcove is a privacy-preserving record linkage (PPRL) tool that enables partner agencies to identify shared members across administrative datasets without revealing the records they do not have in common. It implements a private set intersection (PSI) protocol available both as a browser-based web application and a CLI, and is designed to work within the policy and infrastructure constraints typical of government agencies.
 
 ## Role-based reading guide
 
@@ -13,16 +13,16 @@ Alcove is a privacy-preserving record linkage (PPRL) tool that enables partner a
 | Analyst running one exchange in the browser | [Invite with the web app](../site/guides/web-invite.md) | [Run it on a schedule](../site/guides/web-schedule.md), [WEB_APP.md](WEB_APP.md) |
 | Partner who received an invitation | [Accept with the web app](../site/guides/web-accept.md), or [Choose a guide](../site/guides/index.md) for another app | [WEB_APP.md](WEB_APP.md#accepting-an-invitation), [PRIVACY.md](../PRIVACY.md) |
 | Program officer evaluating the software | [DESIGN.md](DESIGN.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [COMPLIANCE.md](COMPLIANCE.md) |
-| Security reviewer or auditor | [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [PROTOCOL.md](spec/PROTOCOL.md), [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md), [COMPLIANCE.md](COMPLIANCE.md) |
+| Security reviewer or auditor | [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [PROTOCOL.md](spec/PROTOCOL.md), [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md), [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md), [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md) |
 | Compliance officer | [COMPLIANCE.md](COMPLIANCE.md) | [PRIVACY.md](../PRIVACY.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
-| Privacy reviewer | [PRIVACY.md](../PRIVACY.md) | [COMPLIANCE.md](COMPLIANCE.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
-| IT professional operationalizing an exchange | [Invite a partner](../site/guides/cli-invite.md), then [Schedule it](../site/guides/cli-schedule.md) | [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md), [DEPLOYMENT.md](DEPLOYMENT.md) |
+| Privacy reviewer | [PRIVACY.md](../PRIVACY.md) | [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
+| IT professional operationalizing an exchange | [Invite a partner](../site/guides/cli-invite.md), then [Schedule it](../site/guides/cli-schedule.md) | [CLI.md](CLI.md), [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md), [DEPLOYMENT.md](DEPLOYMENT.md), [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md), [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) |
 | Operator running one exchange from a graphical console on their own machine | [Start the console](../site/guides/console-start.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 | Analyst or IT professional with a Windows computer and no container engine | [NATIVE_INSTALL.md](NATIVE_INSTALL.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md) |
 | Operator running a recurring exchange from the browser | [Run it on a schedule](../site/guides/web-schedule.md) | [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) |
 | Developer contributing to the project | [DESIGN.md](DESIGN.md) | [PROTOCOL.md](spec/PROTOCOL.md), [COMMUNICATION.md](COMMUNICATION.md), [FILE_SYNC.md](spec/FILE_SYNC.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [TESTING.md](TESTING.md) |
 | Maintainer upgrading a pinned dependency | [CONTRIBUTING.md](../CONTRIBUTING.md#dependency-policy) | [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md), [SFTP_STACK.md](spec/SFTP_STACK.md), [WEBRTC_STACK.md](spec/WEBRTC_STACK.md), [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md), [PREBUILD_REVENDOR.md](PREBUILD_REVENDOR.md) |
-| Partner agency whose IT staff run the command line app | [Accept an invitation](../site/guides/cli-accept.md) | [CLI.md](CLI.md#your-first-recurring-exchange), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
+| Partner agency whose IT staff run the command line app | [Accept an invitation](../site/guides/cli-accept.md) | [CLI.md](CLI.md), [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 
 ## Glossary
 
@@ -52,23 +52,30 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 
 - [WEB_APP.md](WEB_APP.md) - running one exchange in the browser: creating or accepting an invitation, the results, and the exchange record
 - [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md) - running that exchange again on a schedule from the browser: saving, installing, the schedule, moving it, failed runs, the accounting of disclosures, and backups
-- [CLI.md](CLI.md) - IT staff running exchanges from the command line: a task index, a first recurring exchange, every command, scheduling, recovery, and exit codes
+- [CLI.md](CLI.md) - IT staff running exchanges from the command line: a task index, every command, and scheduling
+- [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md) - whoever looks after a command line exchange that failed: what each exit code calls for, recovery from a lost or out-of-step key file, and a WebRTC exchange that does not connect
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - every field of the exchange configuration file, `alcove.yaml`
 - [CONSOLE.md](CONSOLE.md) - running one exchange from the graphical console on your own machine: the container, its mounts and settings, and the hand-off to the command line
-- [DEPLOYMENT.md](DEPLOYMENT.md) - IT staff hosting Alcove: the supporting services, network requirements, how large an exchange can be, and the command line app under Docker
+- [DEPLOYMENT.md](DEPLOYMENT.md) - IT staff hosting Alcove: the supporting services and how large an exchange can be
+- [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md) - IT staff running the image: Docker, a FIPS base image, restricting outbound access, Kubernetes, Helm, and Vault
+- [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - a network or firewall team: every connection each role opens, and what works behind an HTTP proxy or with only TCP 443 out
 - [NATIVE_INSTALL.md](NATIVE_INSTALL.md) - installing the command line app and the console on Windows without a container, and what that gives up
 - [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md) - the SFTP settings for an agency required to use FIPS-approved cryptography, what they exclude, and the host-key gap
 - [DESIGN.md](DESIGN.md) - the whole picture: what Alcove does, its architecture, the configuration in summary, and the user journey
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - the PSI privacy guarantee, the threat model, authentication, channel security, and key rotation
 - [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) - what the project is responsible for and what the deploying agency is, per deployment
-- [COMPLIANCE.md](COMPLIANCE.md) - regulatory framings, data classification, and what a reviewer checks
+- [COMPLIANCE.md](COMPLIANCE.md) - for a program manager: a reviewer's usual questions, data classification, what stays with the agency, Section 508, and authority to operate
+- [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md) - the FIPS 140 position, the post-quantum and FIPS plan, and the algorithm inventory
+- [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md) - the NIST SP 800-53 control mapping, FedRAMP and StateRAMP, the supply chain, and export control
+- [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md) - HIPAA, FERPA, CJIS, IRS Publication 1075, state and local laws, and the privacy review
 - [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) - the accessibility conformance report (VPAT®, Section 508 edition, self-assessed) for procurement offices, answering WCAG 2.0 A and AA and the Section 508 provisions, generated from ACCESSIBILITY.md
 - [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md) - the accessibility conformance report (VPAT®, WCAG edition, self-assessed) for an agency held to WCAG 2.1, answering WCAG 2.1 A and AA for the web application and the console, generated from ACCESSIBILITY.md
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) - the accessibility self-assessment behind those reports: each WCAG 2.1 A and AA criterion and Section 508 provision, its evidence, and the open gaps
 - [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) - one page of facts, for counsel, about each service the project runs for the hosted web application
 - [COMMUNICATION.md](COMMUNICATION.md) - how an exchange proceeds: the channels, synchronization, the web invitation and consent screens, message delivery, error handling, and the supporting services
 - [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) - how the maintainer handles a reported vulnerability, behind [SECURITY.md](../SECURITY.md), and an incident on a service the project runs, with the tabletop exercise record
-- [RELEASES.md](RELEASES.md) - the versioning policy, the release checklist, and verifying the published artifacts
+- [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md) - checking a release before you run it: the signatures, build provenance, and source tag, and what the SBOM covers
+- [RELEASES.md](RELEASES.md) - the versioning policy and the release checklist
 - [PREBUILD_REVENDOR.md](PREBUILD_REVENDOR.md) - replacing the vendored native PSI build: the integrity controls, the procedure, and chain of custody
 - [TESTING.md](TESTING.md) - where a test goes, the integration backends and profiles, the console check, the browser suite, and coverage
 - [STATUS_COLOURS.md](STATUS_COLOURS.md) - the web app's status colours: the token table, the theme, and what a component names
@@ -140,8 +147,8 @@ The web application's interface has its own record outside this tree: [`design/w
 
 ## System architecture
 
-![Component diagram: the core protocol library, the two applications that supply what it leaves abstract, and the external transport boundary](img/architecture.svg)
+![Component diagram: the library, the applications that supply what it leaves abstract, and the external transport boundary](img/architecture.svg)
 
-One library, the packages under `packages/`, holds the protocol; the apps supply what it leaves abstract - the transport channel (`MessageConnection`) and the PSI compute backend (`PsiEngine`). Both apps ship in one Docker image. [DESIGN.md](DESIGN.md) narrates this architecture; the [spec tier](spec/README.md) holds the wire-level detail.
+One library, the packages under `packages/`, holds the protocol; the web and command line applications supply what it leaves abstract - the transport channel (`MessageConnection`) and the PSI compute backend (`PsiEngine`). The console runs the command line application, and those two ship in one Docker image. [DESIGN.md](DESIGN.md) narrates this architecture; the [spec tier](spec/README.md) holds the wire-level detail.
 
 To revise this diagram or add another figure to the docs, follow the `doc-figure` skill ([`.claude/skills/doc-figure/SKILL.md`](../.claude/skills/doc-figure/SKILL.md)).

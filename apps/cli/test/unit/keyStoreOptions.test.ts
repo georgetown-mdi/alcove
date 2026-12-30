@@ -10,7 +10,7 @@ import {
   DEFAULT_VAULT_KV_MOUNT,
   type KeyStoreConfig,
   KeyStoreConfigSchema,
-} from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/keyStore";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {
@@ -52,7 +52,7 @@ describe("the Vault flags", () => {
     expect([...named].sort()).toEqual(leafPaths(KeyStoreConfigSchema).sort());
   });
 
-  test("build the block core's schema validates, with the implied fields", () => {
+  test("build the block the library's schema validates, with the implied fields", () => {
     expect(
       keyStoreFromFlags(
         argv({

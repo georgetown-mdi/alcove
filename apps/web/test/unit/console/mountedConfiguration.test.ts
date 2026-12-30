@@ -11,10 +11,13 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
+  OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_SIGNALING_SERVER_NOTE,
   RELAY_ENROLLMENT_NOTICE,
   RELAY_OWNER_ENROLLMENT_NOTICE,
+  REOPEN_CONFIGURATION_HINT,
+  SAVE_OVER_OTHER_FILE_MESSAGE,
   SETTINGS_SAVED_REOPEN_REFUSED,
   USE_FILE_IDENTITY_LABEL,
   carriedThroughNotice,
@@ -30,6 +33,7 @@ import {
   credentialWarningNotice,
   credentialsToSupply,
   editedTermsWarning,
+  fileNotOpenedLine,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
   inlineCredentialNotice,
@@ -50,7 +54,6 @@ import {
   receiptsWithoutOpenedIdentity,
   runWithheldReason,
   runsOpenedConfiguration,
-  savedFileNotOpenedLine,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
   withConfigurationCheck,
@@ -453,8 +456,21 @@ describe("a webrtc configuration stating a relay", () => {
   });
 
   test("a start's refused read after its save shows the refusal escaped", () => {
-    expect(savedFileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
+    expect(fileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
       "The console could not open alcove.yaml again. a\\u202eb",
+    );
+  });
+
+  test("a file that did not open names the control on the screen that shows it", () => {
+    const label = "Review updated terms";
+    expect(fileNotOpenedLine({ kind: "absent" }, label)).toBe(
+      "The console could not open alcove.yaml again. There is no alcove.yaml " +
+        'in your working folder. Put it back, then choose "Review updated ' +
+        'terms" again.',
+    );
+    expect(fileNotOpenedLine({ kind: "unavailable" }, label)).toBe(
+      "The console could not open alcove.yaml again, because it could not " +
+        'read your working folder. Choose "Review updated terms" to try again.',
     );
   });
 
@@ -813,6 +829,12 @@ describe("the offer stands only while the steps it fills are editable", () => {
     ).toBe(true);
     expect(
       mountedConfigurationOfferable(
+        { status: "refused", error: "not a configuration" },
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      mountedConfigurationOfferable(
         mountedConfigurationRead(opened()).state,
         false,
       ),
@@ -956,6 +978,13 @@ describe("a webrtc configuration stating no relay settings", () => {
       /keeping the file's comments/,
     );
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/as alcove exchange does/);
+    for (const text of [
+      OPENED_EXCHANGE_RUNS_IN_PLACE,
+      OPENED_EXCHANGE_CONTINUES,
+    ])
+      expect(text).toMatch(
+        /No new invitation is made: your partner runs their side of this exchange too\.$/,
+      );
     expect(OPENED_SIGNALING_SERVER_NOTE).toMatch(/^From your alcove\.yaml/);
     expect(OPENED_SIGNALING_SERVER_NOTE).toContain(
       "edit connection.invitation_relay in alcove.yaml",
@@ -1280,7 +1309,10 @@ describe("an opened configuration whose key file would refuse its run", () => {
           "if the key file is somewhere else, run the configuration with " +
             "Alcove on the command line there",
         );
-        expect(notice?.message).toContain("start again with alcove invite");
+        expect(notice?.message).toMatch(
+          /make a new invitation for your partner to accept: choose "Close this configuration", then "Create invitation" on the Review & create step\. It uses the settings in your alcove\.yaml\.$/,
+        );
+        expect(notice?.message).not.toContain("alcove invite");
         expect(notice?.message).toContain(
           fault === "absent"
             ? "Put that key file, not an older copy, back beside alcove.yaml"
@@ -1328,4 +1360,11 @@ describe("an opened configuration whose key file would refuse its run", () => {
     expect(runsOpenedConfiguration(state)).toBe(true);
     expect(runsOpenedConfiguration(MOUNTED_CONFIGURATION_UNREAD)).toBe(false);
   });
+});
+
+test.each([
+  ["the line beside Go back to editing", REOPEN_CONFIGURATION_HINT],
+  ["a save the page refuses", SAVE_OVER_OTHER_FILE_MESSAGE],
+])("%s says that unsaved changes on the steps are lost", (_where, text) => {
+  expect(text).toContain("Changes on the steps that are not saved are lost.");
 });

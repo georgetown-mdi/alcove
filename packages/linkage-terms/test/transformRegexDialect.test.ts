@@ -5,6 +5,7 @@ import {
   findTransformRegexRefusal,
 } from "../src/transformRegexDialect.ts";
 
+import { LinkageTermsSchema } from "../src/linkageTermsSchema.ts";
 import type { LinkageTerms } from "../src/linkageTermsSchema.ts";
 import { patternWeightedSize } from "../src/linearRegex.ts";
 
@@ -43,6 +44,81 @@ describe("findTransformRegexRefusal", () => {
       ),
     ).toBe(true);
   });
+
+  // Each within the 1000-character source bound and, as re2js 2.11.0 compiled
+  // it, the weighted-size cap, so only the engine's own limit refuses it.
+  test.each([
+    ["251 capturing groups", "(".repeat(251) + ")".repeat(251) + "{0}", 505],
+    [
+      "251 groups, most of them non-capturing",
+      "(".repeat(20) + "(?:".repeat(231) + "a" + ")".repeat(251),
+      965,
+    ],
+    [
+      "an expression over the engine's size limit",
+      "(?:b{1000}d{1000}(?:" +
+        "()*".repeat(220) +
+        "c".repeat(300) +
+        "){1000}){0}",
+      991,
+    ],
+  ])("refuses %s, past an engine limit", (_name, pattern, length) => {
+    expect(pattern).toHaveLength(length);
+    expect(
+      findTransformRegexRefusal(
+        termsWith([{ function: "filter_regex", params: { pattern } }]),
+        { maxPatternLength: 1000 },
+      ),
+    ).toEqual({ reason: "nonconformant" });
+  });
+
+  test.each([
+    ["250 capturing groups", "(".repeat(250) + ")".repeat(250) + "{0}"],
+    [
+      "250 groups, most of them non-capturing",
+      "(".repeat(20) + "(?:".repeat(230) + "a" + ")".repeat(250),
+    ],
+  ])("admits %s nested, the engine's limit", (_name, pattern) => {
+    expect(
+      findTransformRegexRefusal(
+        termsWith([{ function: "filter_regex", params: { pattern } }]),
+        { maxPatternLength: 1000 },
+      ),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    ["251 capturing groups", "(".repeat(251) + ")".repeat(251) + "{0}"],
+    [
+      "251 groups, most of them non-capturing",
+      "(".repeat(20) + "(?:".repeat(231) + "a" + ")".repeat(251),
+    ],
+  ])(
+    "names deeply nested groups in the terms refusal of %s",
+    (_name, pattern) => {
+      const result = LinkageTermsSchema.safeParse({
+        date: "2025-01-01",
+        algorithm: "psi",
+        output: { expectsOutput: true, shareWithPartner: false },
+        deduplicate: false,
+        linkageFields: [{ name: "ssn", type: "ssn" }],
+        linkageKeys: [
+          {
+            name: "k",
+            elements: [
+              {
+                field: "ssn",
+                transform: [{ function: "filter_regex", params: { pattern } }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(result.success).toBe(false);
+      const messages = result.error?.issues.map((issue) => issue.message) ?? [];
+      expect(messages.join("\n")).toContain("deeply nested groups");
+    },
+  );
 
   test("refuses a split_on delimiter outside the dialect (lookahead)", () => {
     expect(

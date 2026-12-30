@@ -5,7 +5,7 @@
  * it too.
  */
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 /** An SFTP connection's `server` block, as @alcove/connection-settings types it. */
 export type SftpServer = Extract<

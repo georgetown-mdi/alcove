@@ -166,7 +166,7 @@ export function applyConnectionOverrides(
 
     // A passphrase decrypts an encrypted private key and is meaningless
     // without one; reject it up front with a flag-named message rather than
-    // the core schema's generic one. The key may come from
+    // the library schema's generic one. The key may come from
     // --server-private-key or the loaded config.
     if (
       server.privateKeyPassphrase !== undefined &&
@@ -342,7 +342,7 @@ export function applyConnectionOverrides(
     }
 
     // Retain mode is a hard precondition for a split directory; fail fast with
-    // a flag-named message rather than the core schema's generic one. The
+    // a flag-named message rather than the library schema's generic one. The
     // else branch above threw for webrtc, so result is a file-sync channel
     // here; the channel test re-narrows for the options read.
     if (
@@ -356,7 +356,7 @@ export function applyConnectionOverrides(
       );
   }
 
-  // Re-validate the merged connection through the core schema once, whenever
+  // Re-validate the merged connection through the library schema once, whenever
   // an override touched result.server or its directory paths, so every path
   // that can introduce an invalid value is caught here. The
   // outbound-path-specific rejections come from the same call with the same

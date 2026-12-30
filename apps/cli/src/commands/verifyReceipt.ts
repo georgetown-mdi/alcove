@@ -1,22 +1,22 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { loadCSVFile } from "@alcove/csv/file";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
-import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
+import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
+import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import {
   MAX_AGREED_TERMS_FILE_BYTES,
   parseAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_RECORD_MIGRATIONS,
   EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   deriveOurIdColumn,
   reconstructCommittedData,
@@ -26,20 +26,20 @@ import {
   resuppliedFilesAreFromAnotherRun,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core/records/recordVerification";
+} from "@alcove/records/recordVerification";
 import {
   readDualSignedRecord,
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "@alcove/core/records/signedReceiptVerification";
-import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
-import { verificationTerms } from "@alcove/core/records/verificationTerms";
+} from "@alcove/records/signedReceiptVerification";
+import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
+import { verificationTerms } from "@alcove/records/verificationTerms";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -49,18 +49,18 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type {
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type {
   CommitmentStatus,
   RecordVerificationReport,
   ResultSizeStatus,
   TermsHashStatus,
-} from "@alcove/core/records/recordVerification";
-import type { ReadDualSignedRecord } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/recordVerification";
+import type { ReadDualSignedRecord } from "@alcove/records/signedReceipt";
 import type {
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
@@ -74,8 +74,8 @@ import type {
   SignedReceiptVerdictGuidance,
   SignedReceiptVerdictParty,
   UnanchoredCertificateClause,
-} from "@alcove/core/records/signedReceiptVerification";
-import type { AgreedTermsFileDifference } from "@alcove/core/records/verificationTerms";
+} from "@alcove/records/signedReceiptVerification";
+import type { AgreedTermsFileDifference } from "@alcove/records/verificationTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -692,9 +692,9 @@ const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
 };
 
 // What an unanchored certificate says, one clause per finding the verdict
-// states. Which of them a run supports is core's decision: a check that did
-// not run, or one that ran and matched this very certificate, is not narrated
-// here as a check this certificate failed.
+// states. Which of them a run supports is the library's decision: a check that
+// did not run, or one that ran and matched this very certificate, is not
+// narrated here as a check this certificate failed.
 const UNANCHORED_CLAUSE_WORD: Record<UnanchoredCertificateClause, string> = {
   "no-pinned-value-matches": "no fingerprint you supplied matches it",
   "not-your-own-certificate": "it is not your own certificate",

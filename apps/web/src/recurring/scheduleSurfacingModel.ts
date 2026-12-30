@@ -7,7 +7,7 @@
  * the same count, in one voice.
  *
  * Every window instant is read through the schedule arithmetic in
- * {@link ../psi/managedSchedule.ts} and phrased for display exactly once, here.
+ * {@link ../psi/managed/managedSchedule.ts} and phrased for display exactly once, here.
  * The recurrence is UTC-millisecond arithmetic off the record's stored anchor; the
  * host zone enters only at that display boundary, where `Intl` renders the fixed
  * instant on the operator's own clock. Nothing here re-derives a window instant,
@@ -56,6 +56,11 @@ export {
   repeatedMissCoordination,
 } from "@psi/managed/managedFailureCopy";
 export type { RepeatedMissCoordination } from "@psi/managed/managedFailureCopy";
+
+/** What the schedule fields of an SFTP exchange say its runs need. */
+export const SCHEDULE_NEEDS_SIGN_IN_NOTE =
+  "Scheduled runs need your SFTP key or password saved in this browser, " +
+  "under SFTP sign-in on this page.";
 
 /** Where the recurrence stands at an instant: a window open right now that no
  * run has succeeded in yet, or the next one ahead. Both hold their instants

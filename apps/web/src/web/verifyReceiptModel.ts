@@ -1,7 +1,7 @@
 import {
   AGREED_TERMS_VERSION,
   parseAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
@@ -9,27 +9,27 @@ import {
   EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
   readDualSignedRecord,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/records/signedReceiptVerification";
 import {
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
   recordedVersionReadable,
-} from "@alcove/core/records/recordVerification";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+} from "@alcove/records/recordVerification";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
+import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -37,7 +37,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   AgreedTermsFileDifference,
   VerificationTerms,
-} from "@alcove/core/records/verificationTerms";
+} from "@alcove/records/verificationTerms";
 import type {
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
@@ -54,27 +54,27 @@ import type {
   SignedReceiptVerdictRunBinding,
   SignedRecordExpectationSources,
   UnanchoredCertificateClause,
-} from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/records/signedReceiptVerification";
 import type {
   CommitmentName,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type {
   CommitmentStatus,
   RecordVerificationReport,
   ResultSizeStatus,
   TermsHashStatus,
-} from "@alcove/core/records/recordVerification";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/recordVerification";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each
  * supplied JSON document into either a named parse failure or a parsed artifact,
- * and each of core's two verification reports -- the unsigned
+ * and each of the two verification reports -- the unsigned
  * {@link RecordVerificationReport} and the {@link DualSignedRecordVerificationReport}
  * -- into a plain-language verdict view-model. It is React-free and free of any I/O,
  * so the copy discipline the console requires -- the accurate ambiguity of a failed
@@ -83,12 +83,13 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
  * certificate does and does not support -- is tested here directly rather than
  * through the DOM.
  *
- * Both verdicts come from `@alcove/core` as-is. Neither the assignment of
+ * Both verdicts come from `@alcove/records` as-is. Neither the assignment of
  * anchoring values over the signed receipt's two certificate slots nor the
  * verdict decided over it -- the tier each row holds, the clauses an unanchored
  * slot supports, the remediation a run has earned -- is re-derived here: this
  * model supplies what the verifier holds and puts this page's words to the
- * decision core returns, which is the same decision the CLI renders.
+ * decision `@alcove/records` returns, which is the same decision the CLI
+ * renders.
  *
  * No private signing key is accepted, required, imported, or used on any path
  * here: each certificate slot is anchored by a fingerprint alone.
@@ -98,10 +99,10 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
  * {@link sanitizeErrorForDisplay} here, a certificate identity (free text its
  * holder chose) through {@link sanitizeForDisplay} here, the per-exchange
  * binder {@link signedVerdictViewModel} composes through
- * {@link sanitizeForDisplay} here, and a reconstruction warning as core
- * composed it -- fixed copy, with the one supplied column name escaped and
- * capped where it was interpolated -- which this model passes through
- * without a second pass. Nothing here echoes an unsanitized byte of a
+ * {@link sanitizeForDisplay} here, and a reconstruction warning as
+ * `@alcove/records` composed it -- fixed copy, with the one supplied column
+ * name escaped and capped where it was interpolated -- which this model passes
+ * through without a second pass. Nothing here echoes an unsanitized byte of a
  * supplied file.
  */
 
@@ -287,7 +288,7 @@ export function parseAgreedTermsDocument(text: string): AgreedTermsParseResult {
 
 /** Parse the signed receipt document, with the same phased outcomes as
  * {@link parseRecordDocument}. Shape only: every signature, certificate, and
- * anchoring check belongs to core's verification, which
+ * anchoring check belongs to `@alcove/records`'s verification, which
  * {@link verifySignedRecord} runs on the parsed record. */
 export function parseSignedRecordDocument(
   text: string,
@@ -379,7 +380,7 @@ export interface VerdictViewModel {
 }
 
 // The verbatim headline copy per outcome. The failed headline states the accurate
-// ambiguity core's own type docs require (recordVerification.ts): a commitment
+// ambiguity the report's own type docs require (recordVerification.ts): a commitment
 // mismatch means the record was altered OR the keys/input/result do not belong to
 // this exchange -- cryptographically indistinguishable -- so it never asserts
 // "tampered" alone. A failure holding no commitment mismatch at all takes
@@ -616,12 +617,13 @@ export function receiptTermsCauses(
 /**
  * Build the verdict view-model from a {@link RecordVerificationReport} and any
  * reconstruction warnings. A warning arrives already at the display boundary
- * -- core composes it as first-party copy and escapes the one supplied column
- * name it interpolates -- so it is rendered whole rather than charged to the
- * per-value cap, which would cut the sentence. Only the commitments the report
- * holds are shown; the mandatory pair is always present in a parsed record, and
- * the association table appears only when the record holds it. The result-size
- * row follows the same rule -- shown only where the record records a size.
+ * -- `@alcove/records` composes it as first-party copy and escapes the one
+ * supplied column name it interpolates -- so it is rendered whole rather than
+ * charged to the per-value cap, which would cut the sentence. Only the
+ * commitments the report holds are shown; the mandatory pair is always present
+ * in a parsed record, and the association table appears only when the record
+ * holds it. The result-size row follows the same rule -- shown only where the
+ * record records a size.
  *
  * Pass `signedRecordVerified` when the same run also verified a signed
  * receipt, so the standing caveat points at that verdict rather than telling the
@@ -783,8 +785,8 @@ export function partnerAnchorSource(
 
 /**
  * Verify a parsed signed receipt against what the verifier holds outside it.
- * The verdict is core's: this assembles the anchoring values and the expected
- * identities/terms hash and returns
+ * The verdict is `@alcove/records`'s: this assembles the anchoring values and
+ * the expected identities/terms hash and returns
  * {@link verifyDualSignedRecord}'s report unmodified, so which slot an anchoring
  * value reaches is decided in one place rather than re-derived per surface.
  *
@@ -874,16 +876,16 @@ const SIGNED_ROLE_LABELS: Record<SignedReceiptVerdictParty["role"], string> = {
   responder: "Responder",
 };
 
-// core reports no fingerprint for a certificate whose canonical bytes cannot be
-// produced (an identity string the canonical encoder refuses); that certificate is
-// reported with a failed binding, and this stands in for the absent value rather
-// than rendering nothing where a fingerprint belongs.
+// `@alcove/records` reports no fingerprint for a certificate whose canonical
+// bytes cannot be produced (an identity string the canonical encoder refuses);
+// that certificate is reported with a failed binding, and this stands in for
+// the absent value rather than rendering nothing where a fingerprint belongs.
 const UNCOMPUTABLE_FINGERPRINT = "could not be computed";
 
 /**
  * The label and any explanation one decided row holds. The tone is absent by
- * design: core's verdict grades every row, so a table here cannot colour two
- * rows reporting the same status differently from the CLI's.
+ * design: the library's verdict grades every row, so a table here cannot colour
+ * two rows reporting the same status differently from the CLI's.
  */
 interface RowCopy {
   status: string;
@@ -962,7 +964,7 @@ const ASSERTED_IDENTITY_COPY: Record<AssertedIdentityStatus, RowCopy> = {
   // Two states reach this row, and the copy has to hold for both: nothing was
   // loaded to state who the exchange was between, or something was and it names
   // fewer than two parties -- `linkage_terms.identity` is optional, so a loaded
-  // record or terms document legitimately holds none (see core's
+  // record or terms document legitimately holds none (see @alcove/records's
   // `signedRecordExpectations`). Naming only the first would send an operator
   // who already loaded their files back after them.
   "not-checked": {
@@ -987,7 +989,7 @@ const SIGNED_TERMS_COPY: Record<TermsHashStatus, RowCopy> = {
 };
 
 /**
- * Which terms a verification run held, as core's `verificationTerms` resolved
+ * Which terms a verification run held, as @alcove/records's `verificationTerms` resolved
  * them. This party's own come only from the agreed-terms file, which states
  * both halves, so a run short of terms holds the partner's half or neither.
  */
@@ -1094,9 +1096,9 @@ const PARTNER_PIN_ANCHOR_COPY: Record<PartnerAnchorSource, RowCopy> = {
 };
 
 // What an unanchored certificate says, one clause per finding the verdict
-// states. Which of them a run supports is core's decision: a check that did
-// not run, or one that ran and matched this very certificate, is not narrated
-// here as a check this certificate failed.
+// states. Which of them a run supports is `@alcove/records`'s decision: a check
+// that did not run, or one that ran and matched this very certificate, is not
+// narrated here as a check this certificate failed.
 const UNANCHORED_CLAUSE_COPY: Record<
   PartnerAnchorSource,
   Record<UnanchoredCertificateClause, string>
@@ -1317,11 +1319,11 @@ function guidanceLine(
 }
 
 /**
- * Build the signed verdict view-model over core's decided verdict: which tier
- * every row holds, which sentences an unanchored slot supports, and what
- * remediation the run has earned are decided there and rendered here, so this
- * page and the CLI cannot reach different verdicts on one receipt. What this
- * model owns is the words.
+ * Build the signed verdict view-model over `@alcove/records`'s decided verdict:
+ * which tier every row holds, which sentences an unanchored slot supports, and
+ * what remediation the run has earned are decided there and rendered here, so
+ * this page and the CLI cannot reach different verdicts on one receipt. What
+ * this model owns is the words.
  *
  * `termsSupplied` states which terms the run held, so a not-checked agreed-terms
  * hash names what it is short of. The default stands for a run that held none.
@@ -1407,8 +1409,9 @@ export async function pageSignedVerdict(sources: {
     recordReport === undefined &&
     agreedTermsFileFailures.length === 0
   ) {
-    // Without a record, core answers with the hash of the terms themselves, or
-    // one no record has where the canonical encoding refuses them.
+    // Without a record, `@alcove/records` answers with the hash of the terms
+    // themselves, or one no record has where the canonical encoding refuses
+    // them.
     const { expectedTermsHash } = await signedRecordExpectations({
       localTerms,
       partnerTerms,

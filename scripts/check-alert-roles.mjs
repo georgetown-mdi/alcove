@@ -13,8 +13,9 @@
 // expression.
 //
 // THE DOCUMENTED EXCEPTIONS are QUIET_ERROR_ALERTS below: an error Alert that is
-// visible only because a separate live region already announces its text, or
-// a standing note beside a control whose own status line announces the block.
+// visible only because a separate live region already announces its text, one
+// whose title is spoken because it takes the focus, or a standing note beside a
+// control whose own status line announces the block.
 // Each entry names the site by file, enclosing component and title, and states
 // where the announcement is made; an entry no site matches fails, so the list
 // cannot outlive the code it excuses.
@@ -68,6 +69,18 @@ const ANNOUNCED_ROLES = new Set(["alert", "status"]);
  */
 export const QUIET_ERROR_ALERTS = [
   {
+    file: "apps/web/src/components/FocusedAlert.tsx",
+    component: "FocusedAlert",
+    title: "(none)",
+    reason: "the page gives it the focus as it appears, which speaks it",
+  },
+  {
+    file: "apps/web/src/recurring/ManagedRunSurface.tsx",
+    component: "ManagedRunSurface",
+    title: "{stopShown.title}",
+    reason: "the page's own status region speaks the title and the reason",
+  },
+  {
     file: "apps/web/src/exchange/AcceptorColumnsStep.tsx",
     component: "AcceptorColumnsStep",
     title: "{verdict.title}",
@@ -99,6 +112,27 @@ export const QUIET_ERROR_ALERTS = [
     component: "MountedConfigurationCard",
     title: "{REFUSED_TITLE}",
     reason: "the card's status region announces the refusal",
+  },
+  {
+    file: "apps/web/src/web/VerifyReceiptScreen.tsx",
+    component: "ParseAlert",
+    title: "{title}",
+    reason:
+      "the dropzone's status region speaks the refusal after the file's name, once the file dialog has closed",
+  },
+  {
+    file: "apps/web/src/web/VerifyReceiptScreen.tsx",
+    component: "VerdictHeadline",
+    title: "{spokenTitle}",
+    reason:
+      "the title takes the focus as the verdict appears, which speaks it; beside the record's verdict, the signed one's status region does",
+  },
+  {
+    file: "apps/web/src/components/SigningIdentities.tsx",
+    component: "NewIdentityFileOffer",
+    title: '{`Made "${name}"`}',
+    reason:
+      "the StatusRegion beside it announces it; its color is success or info, never error",
   },
 ];
 

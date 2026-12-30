@@ -20,7 +20,7 @@ import {
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -45,6 +45,7 @@ import type { AttendedFolderWrite } from "./attendedFolderWriteModel";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
+import type { ManagedTermsWeighed } from "@psi/managed/managedTermsDecision";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
@@ -74,6 +75,10 @@ export interface LiveManagedRunFailure {
  * question; the surface's abort answers no. */
 export interface ManagedTermsChangeQuestion {
   change: TermsChange;
+  /** What accepting them does, where the run stops for the change. */
+  weighed: ManagedTermsWeighed | undefined;
+  /** Whether the change is stored for this page, where the run only stops. */
+  kept: boolean;
   /** Why accepting turns off the matched-key column, absent where it does
    * not. */
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;
@@ -86,8 +91,8 @@ export interface ManagedRunCompletion {
   finishedAt: Date;
   /** Why the store refused the run's success stamp, where it did. */
   unsavedReason: string | undefined;
-  /** The copy of the results written into the working folder, absent where the
-   * record holds no folder grant or the run left no file. */
+  /** The copies of the run's files written into the working folder, absent where
+   * the record holds no folder grant or the run left no file. */
   folderWrite: AttendedFolderWrite | undefined;
 }
 

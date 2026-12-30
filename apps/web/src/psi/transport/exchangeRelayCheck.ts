@@ -6,8 +6,8 @@
  * application's relay check.
  */
 
-import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { RELAY_CHECK_BOUND_MS } from "@alcove/relay/relayCheck";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
 
 import { relayPlanForRun, runRelayHosts } from "./runRelayPlan";
 import { parkWebSocketRelayConnection } from "./websocketRelayConnection";

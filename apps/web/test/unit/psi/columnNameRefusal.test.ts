@@ -33,7 +33,7 @@ import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
  * The three whole-document points that refuse a document over one column name --
@@ -271,9 +271,9 @@ describe("the console job create", () => {
 
 /**
  * The scan reads the block instead of the parse error, so what keeps the browser
- * from refusing a document core accepts (or passing one it refuses) is that the
- * two agree exactly. Swept over every rule and each rule's boundary, plus the
- * blocks the scenarios above use.
+ * from refusing a document the library accepts (or passing one it refuses) is
+ * that the two agree exactly. Swept over every rule and each rule's boundary,
+ * plus the blocks the scenarios above use.
  */
 const NAME_SAMPLES: Array<{ label: string; name: string }> = [
   { label: "a plain name", name: "notes" },
@@ -323,7 +323,7 @@ const PARITY_BLOCKS: Array<{ label: string; columns: Metadata }> = [
   },
 ];
 
-describe("the scan and core's schema refuse the same blocks", () => {
+describe("the scan and the library's schema refuse the same blocks", () => {
   test.each(PARITY_BLOCKS)(
     "$label is refused by both or by neither",
     ({ columns }) => {

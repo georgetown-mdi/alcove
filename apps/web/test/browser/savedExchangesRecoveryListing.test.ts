@@ -325,7 +325,7 @@ describe("read-failed recovery listing", () => {
       ...good,
       id: "zzz-later-record",
       label: "Lakeside annual",
-      schemaVersion: "alcove-managed-exchange/v13",
+      schemaVersion: "alcove-managed-exchange/v14",
     };
     await rawPut(later);
 
@@ -360,7 +360,7 @@ describe("read-failed recovery listing", () => {
     await rawPut({
       ...good,
       id: "zzz-later-record",
-      schemaVersion: "alcove-managed-exchange/v13",
+      schemaVersion: "alcove-managed-exchange/v14",
     });
     await rawPut({
       ...good,
@@ -391,7 +391,7 @@ describe("read-failed recovery listing", () => {
       ...first,
       id: "zzz-later-record",
       label: "Hidden newer exchange",
-      schemaVersion: "alcove-managed-exchange/v13",
+      schemaVersion: "alcove-managed-exchange/v14",
     });
     await expect(listManagedExchanges()).rejects.toThrow();
 
@@ -410,6 +410,9 @@ describe("read-failed recovery listing", () => {
     expect(laterRow.getByRole("button").all()).toHaveLength(0);
     expect(document.body.textContent).not.toContain("Hidden newer exchange");
 
+    await expect
+      .element(firstRow.getByRole("button", { name: "Open" }))
+      .toHaveAccessibleName(/^Open: .+/);
     await firstRow.getByRole("button", { name: "Open" }).click();
     await secondRow.getByRole("button", { name: "Open" }).click();
     expect(navigations).toEqual([
@@ -489,9 +492,11 @@ describe("recovery listing: the delete confirm's custody notes", () => {
         record.sharedSecret,
         "2026-07-10T09:00:00.000Z",
         {
-          kind: "folder",
-          folderName: "Riverbend exchange",
-          fileName: "folder-backed-up-backup.alcove.json",
+          savedAs: {
+            kind: "folder",
+            folderName: "Riverbend exchange",
+            fileName: "folder-backed-up-backup.alcove.json",
+          },
         },
       ),
     );

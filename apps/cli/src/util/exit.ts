@@ -31,24 +31,31 @@ import {
   classifyFailure,
   firstLinkBehindTransportWraps,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
-import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
+import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import {
+  markOwnValues,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import type { OlderVersionSide } from "@alcove/errors/errors";
-import type { FailureClass } from "@alcove/core/failureClass";
+import type { FailureClass } from "@alcove/connection/failureClass";
 
 import {
   configLeftWithoutKeyOf,
   configLeftWithoutKeyStep,
-  failureRemedy,
   isExchangeCompleted,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
+  markedFailureRemedy,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
   remedyAboveSetupStep,
 } from "../failureRemedy";
@@ -65,9 +72,9 @@ export const INTERNAL_FAULT_NEXT_STEP =
   "message and the version from 'alcove --version'. Retrying will not help.";
 
 /**
- * {@link INTERNAL_FAULT_NEXT_STEP} when core classifies `err` as an
+ * {@link INTERNAL_FAULT_NEXT_STEP} when the library classifies `err` as an
  * `internal-fault` ({@link classifyFailure}) and nothing in its cause chain
- * states its own next step (core's `statesItsOwnNextStep`); otherwise
+ * states its own next step (the library's `statesItsOwnNextStep`); otherwise
  * `undefined`. Such a fault's message already states its step, so adding
  * this one would give the operator two.
  */
@@ -125,7 +132,7 @@ export const VERSION_MISMATCH_NEXT_STEP: Readonly<
 };
 
 /**
- * {@link PARTNER_REFUSED_NEXT_STEP} when core's class for `err`
+ * {@link PARTNER_REFUSED_NEXT_STEP} when the library's class for `err`
  * ({@link classifyFailure}) is `partner-refused` or `receipt-not-verified`
  * and nothing in its cause chain states its own next step, or in its place
  * {@link UNUSABLE_PARTNER_DATA_NEXT_STEP} once the exchange had completed
@@ -156,11 +163,33 @@ function partnerRefusalNextStep(err: unknown): string | undefined {
  * exit-76 refusal, otherwise `undefined`.
  */
 export function fixedNextStep(err: unknown): string | undefined {
-  return (
-    internalFaultNextStep(err) ??
-    termsRefusalNextStep(err) ??
-    partnerRefusalNextStep(err)
-  );
+  return markedFixedNextStep(err)?.text;
+}
+
+function markedFixedNextStep(
+  err: unknown,
+): MessageWithOperatorText | undefined {
+  const internalFault = internalFaultNextStep(err);
+  if (internalFault !== undefined)
+    return messageWithOperatorText`${internalFault}`;
+  const termsRefusal = termsRefusalNextStep(err);
+  if (termsRefusal !== undefined) return termsRefusal;
+  const partnerRefusal = partnerRefusalNextStep(err);
+  return partnerRefusal === undefined
+    ? undefined
+    : messageWithOperatorText`${partnerRefusal}`;
+}
+
+/** `steps`, each on lines of its own. */
+function onLinesOfTheirOwn(
+  steps: ReadonlyArray<string | MessageWithOperatorText>,
+): MessageWithOperatorText {
+  return steps
+    .slice(1)
+    .reduce<MessageWithOperatorText>(
+      (above, step) => messageWithOperatorText`${above}\n${step}`,
+      messageWithOperatorText`${steps[0] ?? ""}`,
+    );
 }
 
 /**
@@ -213,30 +242,61 @@ export function proxySteps(err: unknown): string[] {
  * failed through the network's proxy adds {@link proxySteps} last.
  */
 export function nextStepBeneathFailure(err: unknown): string | undefined {
-  const leftConfig = configLeftWithoutKeyOf(err);
-  const steps = [
-    commandsToCopyBeneath(err),
-    nextStepForRun(err),
-    leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
-    ...proxySteps(err),
-  ].filter((step) => step !== undefined);
-  return steps.length === 0 ? undefined : steps.join("\n");
+  return markedNextStepBeneathFailure(err)?.text;
 }
 
-function nextStepForRun(err: unknown): string | undefined {
-  const fixed = fixedNextStep(err);
+/**
+ * {@link nextStepBeneathFailure} with this party's own paths, and the command
+ * lines that name one, marked, for the event stream's `nextStepSpans`. Each
+ * part is display-safe as given.
+ */
+export function markedNextStepBeneathFailure(
+  err: unknown,
+): MessageWithOperatorText | undefined {
+  const leftConfig = configLeftWithoutKeyOf(err);
+  const commands = commandsToCopyBeneath(err);
+  const steps = [
+    commands === undefined
+      ? undefined
+      : onLinesOfTheirOwn(
+          commands
+            .split("\n")
+            .map(
+              (line) => messageWithOperatorText`${operatorSuppliedText(line)}`,
+            ),
+        ),
+    nextStepForRun(err),
+    leftConfig === undefined
+      ? undefined
+      : markOwnValues(configLeftWithoutKeyStep(leftConfig), [
+          shownPath(leftConfig),
+        ]),
+    ...proxySteps(err),
+  ].filter((step) => step !== undefined);
+  return steps.length === 0 ? undefined : onLinesOfTheirOwn(steps);
+}
+
+function nextStepForRun(err: unknown): MessageWithOperatorText | undefined {
+  const fixed = markedFixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
-  if (setup === undefined) return fixed ?? failureRemedy(err);
+  if (setup === undefined) return fixed ?? markedFailureRemedy(err);
+  const markedSetupStep = (step: string): MessageWithOperatorText =>
+    markOwnValues(step, [
+      shownPath(setup.keyPath),
+      shownPath(setup.configPath),
+    ]);
   const kept = setup.state === "configuration-kept";
   // Exit 73 is a result lost after the exchange completed.
   const exchangeComplete =
     isExchangeCompleted(err) ||
     annotatedExitCode(err) === PERSISTENCE_LOSS_EXIT_CODE;
   if (kept && partnerCertificateCondition(err) === "absent")
-    return keyFileSavedConfigNotWrittenRemedy(
-      setup,
-      { kind: "failed", errorStatesItsStep: false, exchangeComplete },
-      { partnerUnsigned: true },
+    return markedSetupStep(
+      keyFileSavedConfigNotWrittenRemedy(
+        setup,
+        { kind: "failed", errorStatesItsStep: false, exchangeComplete },
+        { partnerUnsigned: true },
+      ),
     );
   const cause = failureCauseOf(err);
   const signingChoices =
@@ -245,18 +305,22 @@ function nextStepForRun(err: unknown): string | undefined {
     cause.certificate === "absent";
   // The partner's abort states no step of its own here: the setup step names
   // the new invitation beneath the signing choices.
-  const setupStep = keyFileSavedConfigNotWrittenRemedy(setup, {
-    kind: "failed",
-    errorStatesItsStep:
-      fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
-    exchangeComplete,
-  });
+  const setupStep = markedSetupStep(
+    keyFileSavedConfigNotWrittenRemedy(setup, {
+      kind: "failed",
+      errorStatesItsStep:
+        fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
+      exchangeComplete,
+    }),
+  );
   const before =
     fixed ??
     (signingChoices
       ? PARTNER_SIGNS_NO_CONFIGURATION_STEP
       : remedyAboveSetupStep(err));
-  return before === undefined ? setupStep : `${before}\n${setupStep}`;
+  return before === undefined
+    ? setupStep
+    : onLinesOfTheirOwn([before, setupStep]);
 }
 
 /**
@@ -303,7 +367,7 @@ const EXIT_CODE = annotationKey<number>("exit code");
 
 /**
  * `err`, annotated with the exit code {@link exitCodeForError} reports for it
- * when core's class for it has no code of its own.
+ * when the library's class for it has no code of its own.
  */
 export function withExitCode<E extends object>(err: E, exitCode: number): E {
   return annotate(err, EXIT_CODE, exitCode);
@@ -337,7 +401,7 @@ export function withPersistenceLossExitCode(err: unknown): unknown {
 }
 
 /**
- * The exit code each core {@link FailureClass} reports, or `undefined` for a
+ * The exit code each library {@link FailureClass} reports, or `undefined` for a
  * class with no code of its own, which {@link exitCodeForError} resolves from
  * {@link annotatedExitCode} or EX_UNAVAILABLE (69).
  */
@@ -364,10 +428,10 @@ function exitCodeForFailureClass(
 /**
  * The process exit code a caught command error reports:
  * {@link INPUT_NOT_FOUND_EXIT_CODE} (66) for an {@link InputNotFoundError}
- * and {@link STALE_KEY_FILE_EXIT_CODE} (65) for core's
+ * and {@link STALE_KEY_FILE_EXIT_CODE} (65) for the library's
  * `LocalCopyBehindError`, each bare or behind `transport`-kind wraps
- * ({@link firstLinkBehindTransportWraps}); else the code of core's class for
- * it ({@link classifyFailure}): EX_USAGE (64) for `usage-error`,
+ * ({@link firstLinkBehindTransportWraps}); else the code of the library's class
+ * for it ({@link classifyFailure}): EX_USAGE (64) for `usage-error`,
  * {@link INTERNAL_FAULT_EXIT_CODE} (70) for
  * `internal-fault`, {@link PARTNER_REFUSED_EXIT_CODE} (76) for
  * `partner-refused` and `receipt-not-verified`, and

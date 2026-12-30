@@ -5,14 +5,14 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   PayloadReceiveFillAnswer,
   PreparedExchange,
-} from "@alcove/core/exchange";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/exchange";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 vi.mock("../../../src/util/prompt", async () => {
@@ -158,6 +158,39 @@ test("each party states a linkage strategy difference from its own side", async 
   for (const { rendered } of sides)
     expect(rendered.endsWith(`\n${TERMS_REFUSAL_NEXT_STEPS.configured}`)).toBe(
       true,
+    );
+}, 30_000);
+
+test("the party whose partner refused reads the received columns that differ too", async () => {
+  const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
+  const receiving = (
+    strategy: LinkageTerms["linkageStrategy"],
+    column: string,
+  ): PreparedExchange =>
+    prepareForExchange(
+      {
+        linkageTerms: {
+          ...firstNameTerms,
+          identity: `${strategy} Co`,
+          linkageStrategy: strategy,
+          payload: { receive: [{ name: column }] },
+        },
+      },
+      `${strategy} Co`,
+      [{ first_name: "Bob" }],
+      ["first_name"],
+    );
+  const [rendered] = await withCapturedLogs(
+    () =>
+      Promise.all([
+        run("cascade", dropDir, receiving("cascade", "notes")),
+        run("single-pass", dropDir, receiving("single-pass", "phone")),
+      ]),
+    () => true,
+  );
+  for (const [index, column] of ["notes", "phone"].entries())
+    expect(rendered[index]).toContain(
+      `payload mismatch: your receive columns ["${column}"] do not match your partner's send columns []`,
     );
 }, 30_000);
 

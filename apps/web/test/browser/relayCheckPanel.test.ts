@@ -20,6 +20,7 @@ import {
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 
 import { createAppMount } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 const DIGEST = "a".repeat(64);
 const RELAY_HOST = "turn:relay.example.org:3478";
@@ -96,6 +97,66 @@ describe("RelayCheckPanel: a configuration that could not be read", () => {
     await expect
       .element(page.getByText(relayCheckVerdictSummary("ok")))
       .toBeInTheDocument();
+  });
+});
+
+describe("RelayCheckPanel: what a press gives a screen reader", () => {
+  test("focuses the hosts, then speaks the verdict and keeps the focus", async () => {
+    stubRelayCheck([AVAILABLE], VERDICT);
+    app.render(createElement(RelayCheckPanel));
+    await page.getByRole("button", { name: RELAY_CHECK_OPEN_LABEL }).click();
+    await expect
+      .element(page.getByText(AVAILABLE.statement.contactedHeading))
+      .toHaveFocus();
+
+    const listening = listenForStatus();
+    try {
+      await page.getByRole("button", { name: RELAY_CHECK_START_LABEL }).click();
+      await expect
+        .poll(() => listening.heard().at(-1))
+        .toContain(relayCheckVerdictSummary("ok"));
+    } finally {
+      listening.stop();
+    }
+    await expect
+      .element(page.getByRole("button", { name: RELAY_CHECK_AGAIN_LABEL }))
+      .toHaveFocus();
+  });
+
+  test("a second refusal in a row is spoken again, once the first has left its region", async () => {
+    stubRelayCheck(
+      [{ status: "unavailable", reason: "configuration-refused" }],
+      VERDICT,
+    );
+    app.render(createElement(RelayCheckPanel));
+    const again = page.getByRole("button", { name: RELAY_CHECK_AGAIN_LABEL });
+    const refusal = relayCheckUnavailableText("configuration-refused");
+    const listening = listenForStatus();
+    try {
+      for (const presses of [1, 2]) {
+        await again.click();
+        const pressedAt = performance.now();
+        await expect
+          .poll(() => listening.heard().filter((text) => text === refusal), {
+            interval: 10,
+          })
+          .toHaveLength(presses);
+        expect(performance.now() - pressedAt).toBeGreaterThan(150);
+        await expect.element(again).toHaveFocus();
+      }
+    } finally {
+      listening.stop();
+    }
+  });
+
+  test("Cancel focuses the button that opens it again", async () => {
+    stubRelayCheck([AVAILABLE], VERDICT);
+    app.render(createElement(RelayCheckPanel));
+    await page.getByRole("button", { name: RELAY_CHECK_OPEN_LABEL }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect
+      .element(page.getByRole("button", { name: RELAY_CHECK_OPEN_LABEL }))
+      .toHaveFocus();
   });
 });
 

@@ -6,7 +6,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 
 import {
   initialRun,
@@ -23,6 +23,7 @@ import { StatusPanel } from "@exchange/StatusPanel";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { ExchangeRun } from "@exchange/exchangeRun";
+import type { RunOutputs } from "@psi/runOutputs";
 
 // What the operator reads while waiting on a partner's crypto operation: the
 // partner's figure under the stage label, in its own status region apart from
@@ -48,7 +49,10 @@ function waitingRun(): ExchangeRun {
 
 async function mountedText(
   run: ExchangeRun,
-  flags: { done: boolean; halted: boolean } = { done: false, halted: false },
+  flags: { outputs: RunOutputs | undefined; halted: boolean } = {
+    outputs: undefined,
+    halted: false,
+  },
 ): Promise<string> {
   app.render(createElement(StatusPanel, { run, ...flags }));
   return await vi.waitFor(() => {
@@ -64,8 +68,8 @@ test("a waiting party reads the partner's figure in its own status region", asyn
   expect(text).toContain(
     "Waiting for your partner: their current calculation is 40% done",
   );
-  const stageLabel = app.container.querySelector("[aria-live]");
-  expect(stageLabel?.textContent).not.toContain(FIGURE_TEXT);
+  const stage = app.container.querySelector("[aria-live]");
+  expect(stage?.textContent).not.toContain(FIGURE_TEXT);
   const status = app.container.querySelector('[role="status"]');
   expect(status?.getAttribute("aria-atomic")).toBe("true");
   expect(status?.textContent).toBe(
@@ -73,19 +77,19 @@ test("a waiting party reads the partner's figure in its own status region", asyn
   );
 });
 
-test("a partner reached with no connection open replaces Getting ready in the announced label and the history", async () => {
+test("a partner reached with no connection open is spoken, and replaces Getting ready in the history", async () => {
   expect(await mountedText(initialRun())).toContain("Getting ready");
-  const label = app.container.querySelector('[aria-live="polite"]');
+  const spoken = app.container.querySelector('[aria-live="polite"]');
 
   app.render(
     createElement(StatusPanel, {
       run: runWithPartnerReached(initialRun()),
-      done: false,
+      outputs: undefined,
       halted: false,
     }),
   );
   await vi.waitFor(() =>
-    expect(label?.textContent).toBe(
+    expect(spoken?.textContent).toBe(
       "Reached your partner. Trying to connect to them",
     ),
   );
@@ -148,12 +152,15 @@ test("the figure is gone once the run completes or fails", async () => {
 
   expect(
     await mountedText(runWithCompletion(shown, new Date()), {
-      done: true,
+      outputs: { kind: "withheld" },
       halted: false,
     }),
   ).not.toContain(FIGURE_TEXT);
   expect(
-    await mountedText(runWithFailure(shown), { done: false, halted: true }),
+    await mountedText(runWithFailure(shown), {
+      outputs: undefined,
+      halted: true,
+    }),
   ).not.toContain(FIGURE_TEXT);
 });
 

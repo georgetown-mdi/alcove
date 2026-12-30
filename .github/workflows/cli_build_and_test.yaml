@@ -186,8 +186,8 @@ jobs:
           # its relays on loopback ephemeral ports and spawns its runner in a
           # fresh mkdtemp directory. It runs on this gate because the gate runs
           # on every pull request and every push to staging or main, and the
-          # relay checks each proof with core's code, which this gate's scope
-          # covers.
+          # relay checks each proof with the library's code, which this
+          # gate's scope covers.
           - suite: websocket relay
             command: npm run test:unit -w packages/websocket-relay
           # The PeerJS broker (packages/peerjs-broker): its realm, queues,
@@ -295,7 +295,7 @@ jobs:
   # allowlist), proving the pure-JS ssh2 adapter still negotiates and runs under
   # them. Additive and parallel: the in-process and native sshd legs of the
   # `suite` matrix above are unchanged. Integration tests import the adapter
-  # and @alcove/core from src (vitest transpiles), so no CLI build step is
+  # and the library from src (vitest transpiles), so no CLI build step is
   # needed. If the added CI minutes
   # prove too costly, trim this matrix -- the three hardened profiles are
   # independent legs.

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   AuthenticationError,
@@ -14,16 +14,21 @@ import {
   markStatesItsOwnNextStep,
   ProtocolRefusalError,
   StandardizationTermsError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
-import { isImplementedKexSuite } from "@alcove/core/kex";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { SIGNING_CERTIFICATE_VERSION } from "@alcove/core/records/signingIdentity";
+import { isImplementedKexSuite } from "@alcove/session/kex";
+
+import { SIGNING_CERTIFICATE_VERSION } from "@alcove/signing/signingIdentity";
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { assertLocalCertificateAuthorizesAgreedIdentity } from "@alcove/core/exchange/signingChecks";
+import { assertLocalCertificateAuthorizesAgreedIdentity } from "@alcove/exchange/signingChecks";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -32,6 +37,7 @@ import {
   EVENT_STREAM_VERSION,
   PERSISTENCE_LOSS_EXIT_CODE,
   WARNING_SOURCES,
+  isWarningSourceWithOwnText,
   ownProgressStep,
   type ErrorPhase,
   type StreamEvent,
@@ -48,6 +54,7 @@ import {
   buildPartnerReachedEvent,
   buildStageEvent,
   buildStagesEvent,
+  buildWaitingForPartnerEvent,
   buildWarningEvent,
   classifyTerminalError,
   openEventStream,
@@ -136,6 +143,7 @@ function validateEvent(event: unknown): event is StreamEvent {
           Number.isInteger(event[k] as number) &&
           (event[k] as number) >= 0,
       );
+    case "waitingForPartner":
     case "partnerReached":
       return Object.keys(event).length === 2;
     case "partnerProgress":
@@ -195,7 +203,7 @@ function validateEvent(event: unknown): event is StreamEvent {
 }
 
 // The repo's hostile-value strings: an ANSI/control ESC sequence and a
-// right-to-left override (RLO), mirroring packages/core's sanitize tests.
+// right-to-left override (RLO), mirroring packages/untrusted-text's sanitize tests.
 const ESC_INJECTION = "\x1b[31mEVIL\x1b[0m";
 const RLO_INJECTION = "user\u202eEVIL";
 
@@ -316,7 +324,10 @@ test("the result event states what the agreed deduplicate pair resolved to", () 
 
 // --- The terminal result event's entity-cluster summary ----------------------
 
-/** A two-cluster summary, the shape core composes for a `many-to-many` run. */
+/**
+ * A two-cluster summary, the shape `@alcove/psi` composes for a `many-to-many`
+ * run.
+ */
 const CLUSTER_SUMMARY = {
   clusterCount: 2,
   localRows: 3,
@@ -356,8 +367,9 @@ test("the result event has the cluster summary, and omits the field otherwise", 
   expect(validateEvent(grouped)).toBe(true);
   expect(grouped.entityClusters).toEqual(CLUSTER_SUMMARY);
 
-  // Every other cardinality leaves core composing none, which the event omits
-  // entirely rather than stating as a null a consumer has to read past.
+  // Every other cardinality leaves `@alcove/psi` composing none, which the
+  // event omits entirely rather than stating as a null a consumer has to read
+  // past.
   const ungrouped = buildResultEvent(ONE_TO_ONE, undefined, undefined, TABLE);
   expect("entityClusters" in ungrouped).toBe(false);
   expect(JSON.parse(JSON.stringify(ungrouped))).toEqual({
@@ -468,7 +480,7 @@ test("a written result states its row count and path, and stdout omits the path"
   expect("resultPath" in withheld).toBe(false);
 });
 
-test("the result path is escaped for display and the row count floored", () => {
+test("the result path keeps no control character and the row count is floored", () => {
   const event = buildResultEvent(ONE_TO_ONE, undefined, undefined, {
     matchedRows: -2.5,
     resultPath: `/data/${ESC_INJECTION}.csv`,
@@ -476,7 +488,7 @@ test("the result path is escaped for display and the row count floored", () => {
   expect(event.matchedRows).toBe(0);
   expect(event.resultPath).not.toContain("\x1b");
   expect(event.resultPath).toContain("/data/");
-  expect(event.resultPath).toContain("\\x1b");
+  expect(event.resultPath).toContain("<1b>");
 });
 
 test("a deep result path is not cut at the per-value display default", () => {
@@ -508,10 +520,13 @@ test("a stageEnd event pairs an id with a whole-millisecond duration", () => {
   expect(event.durationMs).toBe(512);
 });
 
-test("a partnerReached event has no field of its own", () => {
-  const event = buildPartnerReachedEvent();
-  expect(validateEvent(event)).toBe(true);
-  expect(event).toStrictEqual({ v: 1, type: "partnerReached" });
+test("a waitingForPartner and a partnerReached event have no field of their own", () => {
+  const waiting = buildWaitingForPartnerEvent();
+  expect(validateEvent(waiting)).toBe(true);
+  expect(waiting).toStrictEqual({ v: 1, type: "waitingForPartner" });
+  const reached = buildPartnerReachedEvent();
+  expect(validateEvent(reached)).toBe(true);
+  expect(reached).toStrictEqual({ v: 1, type: "partnerReached" });
 });
 
 test("a partnerProgress event states the partner's figure, and none to clear it", () => {
@@ -576,10 +591,11 @@ test("classifies a PREPARE-phase OperatorConfigError as config", () => {
 test("classifies a mid-RUN OperatorConfigError as config, agreeing with its exit code", () => {
   // The class contract is that a member's message is composed solely of this
   // party's own content, whatever phase raises it, so the type alone states the
-  // rule. What the category has to agree with is the exit code: core's local
-  // certificate/terms refusal is raised from the run phase and exits 64, the
-  // do-not-retry code, so reporting it under the retryable `exchange` bucket
-  // would have the two signals disagree on a fault every retry reproduces.
+  // rule. What the category has to agree with is the exit code: the library's
+  // local certificate/terms refusal is raised from the run phase and exits 64,
+  // the do-not-retry code, so reporting it under the retryable `exchange`
+  // bucket would have the two signals disagree on a fault every retry
+  // reproduces.
   let refusal: unknown;
   try {
     assertLocalCertificateAuthorizesAgreedIdentity(
@@ -844,7 +860,7 @@ test("classifies every other failure as exchange", () => {
 
 test("classifies a run-phase InternalConsistencyError as exchange", () => {
   // The class the single-pass send-time reply-cap safety check raises (pinned
-  // as what a triggered safety check throws in core's link.test.ts). The
+  // as what a triggered safety check throws in the library's link.test.ts). The
   // four categories have no internal-fault member, so it lands in the default
   // bucket beside the retryable transport faults; the exit code (70, pinned in
   // cli.test.ts) is where a supervisor sees the difference -- the mirror of a
@@ -1139,8 +1155,8 @@ test("openEventStream takes the fail-closed preflight before it hands back an em
 test("reportPersistenceLoss warns on the stream and sets the persistence-loss exit code", () => {
   // Both machine channels at once: a supervisor reading fd 3 gets the warning, a
   // supervisor reading only exit status gets 73 (EX_CANTCREAT) -- the literal the
-  // exit-code contract in docs/CLI.md publishes, and not the 69 that says the
-  // exchange did not happen and may be retried.
+  // exit-code contract in docs/WHEN_A_RUN_FAILS.md publishes, and not the 69 that
+  // says the exchange did not happen and may be retried.
   const cap = captureFd3Writes();
   const exitCodeBefore = process.exitCode;
   try {
@@ -1310,4 +1326,56 @@ test("a terminal error closes the stream as a terminal result does", () => {
   expect(cap.lines().map((l) => (JSON.parse(l) as StreamEvent).type)).toEqual([
     "error",
   ]);
+});
+
+describe("a warning that marks this side's own path", () => {
+  const OWN = "C:\\work\\results";
+  const marked = messageWithOperatorText`the output folder ${operatorSuppliedText(
+    OWN,
+  )} is inside ${"C:\\share"}`;
+
+  test("shows the path as typed, escapes the rest, and states the parts", () => {
+    const event = buildWarningEvent("runFilesInSharedFolder", marked);
+    expect(event.message).toBe(
+      `the output folder ${OWN} is inside C:\\\\share`,
+    );
+    expect(event.unescapedMessage).toBe(marked.text);
+    expect(event.unescapedMessageSpans).toEqual([
+      { text: "the output folder ", operatorSupplied: false },
+      { text: OWN, operatorSupplied: true },
+      { text: " is inside ", operatorSupplied: false },
+      { text: "C:\\share", operatorSupplied: false },
+    ]);
+  });
+
+  test("states no parts where nothing in the message is marked", () => {
+    expect(
+      buildWarningEvent("runFilesInSharedFolder", marked.text),
+    ).not.toHaveProperty("unescapedMessageSpans");
+  });
+
+  test("states no parts of a text the cut shortened", () => {
+    const long = messageWithOperatorText`${marked}${"x".repeat(WARNING_MESSAGE_MAX_DISPLAY_LENGTH)}`;
+    const event = buildWarningEvent("runFilesInSharedFolder", long);
+    expect(event).not.toHaveProperty("unescapedMessageSpans");
+    expect(event.unescapedMessage).toContain(DISPLAY_TRUNCATION_MARKER);
+  });
+
+  test.each(
+    WARNING_SOURCES.filter((source) => !isWarningSourceWithOwnText(source)),
+  )("ignores the mark on %s", (source) => {
+    const event = buildWarningEvent(source, marked);
+    expect(event).not.toHaveProperty("unescapedMessageSpans");
+    expect(event.message).toContain("C:\\\\work\\\\results");
+  });
+});
+
+test("a Windows result path is stated as typed", () => {
+  const resultPath = "C:\\work\\results\\alcove-results.csv";
+  expect(
+    buildResultEvent(ONE_TO_ONE, undefined, undefined, {
+      matchedRows: 1,
+      resultPath,
+    }).resultPath,
+  ).toBe(resultPath);
 });

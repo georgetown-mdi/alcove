@@ -958,7 +958,7 @@ const vector = {
     "both behind notices are recorded once. computeKexKeys, " +
     "responderConfirmTag, initiatorConfirmTag, deriveKeyAgreement, the " +
     "rotation functions and the history functions " +
-    "in packages/core/src reproduce them from these inputs; kex.test.ts " +
+    "in packages/session/src reproduce them from these inputs; kex.test.ts " +
     "checks that on Node and apps/web's browser suite checks the same file " +
     "against the browser build in real Chromium. The chaining key and " +
     "confirmation key are flag-independent (the flag is MixHash'd into h only) " +

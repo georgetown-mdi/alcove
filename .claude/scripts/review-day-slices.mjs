@@ -101,10 +101,10 @@ const BOUNDARIES = [
   {
     id: "L2-protocol",
     paths: [
-      "packages/core/src/psi/",
-      "packages/core/src/exchange/",
-      "packages/core/src/exchange.ts",
-      "packages/core/src/consent/",
+      "packages/psi/src/",
+      "packages/session/src/",
+      "packages/exchange/src/",
+      "packages/consent/src/",
       "packages/large-collections/src/shardedMap.ts",
       "apps/cli/src/protocol.ts",
       "apps/cli/src/invitationDecode.ts",
@@ -159,18 +159,16 @@ const BOUNDARIES = [
   {
     id: "L2-webrtc",
     paths: [
-      "packages/core/src/connection/",
       "packages/connection/src/",
+      "packages/relay/src/",
+      "packages/webrtc/src/",
       "apps/web/src/psi/transport/",
       "apps/web/src/psi/workers/",
       "apps/cli/src/connection/webrtc/",
       "apps/cli/src/webrtcPeerRole.ts",
       "apps/cli/src/transportTeardown.ts",
     ],
-    except: [
-      "packages/core/src/connection/fileSync*",
-      "packages/connection/src/fileSync*",
-    ],
+    except: ["packages/connection/src/fileSync*"],
     specs: ["WEBRTC_TRANSPORT", "TRANSPORT_BOUNDS", "TRANSPORT_LIVENESS"].map(
       spec,
     ),
@@ -181,7 +179,7 @@ const BOUNDARIES = [
     id: "L2-sftp",
     paths: [
       "apps/cli/src/connection/",
-      "packages/core/src/connection/fileSync*",
+      "packages/file-sync/src/",
       "packages/connection/src/fileSync*",
       "apps/cli/src/hostKeyTrust.ts",
       "apps/cli/src/literalCredentials.ts",
@@ -262,7 +260,10 @@ const BOUNDARIES = [
       "WEBRTC_STACK",
       "THIRD_PARTY_CODE",
       "docs/RELEASES.md",
+      "docs/VERIFYING_A_RELEASE.md",
       "docs/DEPLOYMENT.md",
+      "docs/NETWORK_REQUIREMENTS.md",
+      "docs/RUNNING_THE_CONTAINER.md",
     ].map(spec),
     assets:
       "The deployed bundle and its service-worker cache, the CSP and security headers, release signing keys, workflow tokens and secrets, the published images.",
@@ -297,9 +298,10 @@ const BOUNDARIES = [
   {
     id: "L2-input",
     paths: [
-      "packages/core/src/records/",
+      "packages/records/src/",
+      "packages/signing/src/",
       "packages/standardization/src/",
-      "packages/core/src/config/",
+      "packages/exchange-file/src/",
       "packages/document-schema/src/",
       "packages/linkage-terms/src/",
       "packages/csv/src/",
@@ -329,6 +331,9 @@ const BOUNDARIES = [
 /** The reviewer-facing governance documents, all read when any is touched. */
 const GOVERNANCE_DOCS = [
   "docs/COMPLIANCE.md",
+  "docs/COMPLIANCE_CONTROLS.md",
+  "docs/COMPLIANCE_CRYPTOGRAPHY.md",
+  "docs/COMPLIANCE_PRIVACY_LAWS.md",
   "docs/INCIDENT_RESPONSE.md",
   "docs/SERVICE_FACT_SHEET.md",
   "docs/SHARED_RESPONSIBILITY.md",
@@ -451,13 +456,8 @@ function pathMatches(pattern, path) {
 const matchesAny = (patterns, path) =>
   patterns.some((pattern) => pathMatches(pattern, path));
 
-// Core's internal/ and testing/ repeat its subject folders, whose boundaries
-// their files are on.
-const CORE_REPEATED_FOLDERS = /^(packages\/core\/src\/)(?:internal|testing)\//;
-
-/** The trust boundary `file` lies on, or null. */
-export function boundaryOf(file) {
-  const path = file.replace(CORE_REPEATED_FOLDERS, "$1");
+/** The trust boundary `path` lies on, or null. */
+export function boundaryOf(path) {
   return (
     BOUNDARIES.find(
       (boundary) =>

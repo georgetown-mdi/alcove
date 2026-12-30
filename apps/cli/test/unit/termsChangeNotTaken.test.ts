@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";
-import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   recordTermsChangeNotTaken,
@@ -38,7 +38,7 @@ for (const [wrap, wrapped] of WRAPS) {
     expect(termsChangeNotTakenOf(wrapped(new Error("other")))).toBeUndefined();
   });
 
-  test(`core's terms change refusal is read ${wrap}`, () => {
+  test(`the library's terms change refusal is read ${wrap}`, () => {
     expect(
       termsChangeNotTakenOf(
         wrapped(new TermsChangeRefusedError("the terms changed", DELTA)),

@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
@@ -326,6 +326,9 @@ describe("saving an opened configuration's settings", () => {
       message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
       reason: "configuration-changed",
     };
+    expect(refusal.message).toContain(
+      "Changes on the steps that are not saved are lost.",
+    );
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual(refusal);

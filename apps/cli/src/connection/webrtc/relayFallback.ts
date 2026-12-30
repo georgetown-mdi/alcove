@@ -1,4 +1,4 @@
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 import {
   AuthenticationError,
   ConnectionError,
@@ -21,21 +21,19 @@ import {
 } from "./weriftPeer";
 
 import type { WebRtcMessageConnectionOptions } from "./webrtcMessageConnection";
-import type {
-  WebSocketRelayConnectionOptions,
-  WebSocketRelayDial,
-} from "./websocketRelayConnection";
+import type { WebSocketRelayClientOptions } from "@alcove/relay/websocketRelayClient";
+import type { WebSocketRelayDial } from "./websocketRelayConnection";
 import type { WebRtcPeerOptions } from "./weriftPeer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   ParkedRelay,
   RelayFallbackAdapter,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 
 /**
  * The fallback from WebRTC to the WebSocket relay
  * (docs/spec/WEBRTC_TRANSPORT.md, Falling back to the WebSocket relay), run by
- * core's {@link raceWebRtcAgainstRelays} over this application's transports.
+ * @alcove/relay's {@link raceWebRtcAgainstRelays} over this application's transports.
  */
 
 /**
@@ -110,7 +108,7 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
 export async function openWebRtcWithRelayFallback(
   options: WebRtcPeerOptions & WebRtcMessageConnectionOptions,
   relays: ReadonlyArray<WebSocketRelayDial>,
-  relayOptions: WebSocketRelayConnectionOptions = {},
+  relayOptions: WebSocketRelayClientOptions = {},
 ): Promise<MessageConnection> {
   if (relays.length === 0) return openWebRtcMessageConnection(options);
   const secretsReplaced = async (): Promise<ConnectionError | undefined> =>
@@ -121,8 +119,8 @@ export async function openWebRtcWithRelayFallback(
     parked.some((relay) => relay.unanswered);
   const parked: Array<ParkedRelay> = relays.map((dial) =>
     parkWebSocketRelay(dial, {
-      rendezvousTimeoutMs: options.rendezvousTimeoutMs,
-      channelOpenTimeoutMs: options.channelOpenTimeoutMs,
+      pairingTimeoutMs: options.rendezvousTimeoutMs,
+      startTimeoutMs: options.channelOpenTimeoutMs,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
       closeFlushTimeoutMs: options.closeFlushTimeoutMs,
       beforeRedial: () =>

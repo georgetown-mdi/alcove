@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { UsageError } from "@alcove/errors/errors";
 
 import {
+  displaySpansOf,
   keepOperatorSuppliedText,
+  holdsOperatorSuppliedText,
+  markOwnValue,
+  markOwnValues,
+  messageFromReceivedSpans,
   messageWithOperatorText,
   operatorUsageError,
   type MessageWithOperatorText,
@@ -13,13 +18,18 @@ import {
 import {
   keepFirstPartyLineBreaks,
   redactAndRenderOperatorSuppliedText,
+  redactAndRenderWarning,
+  sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
+  sanitizeKeepingLineBreaks,
+  sanitizeSpansKeepingLineBreaks,
 } from "../src/sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   operatorDisplayMarker,
   renderOperatorSuppliedText,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "../src/sanitizeForDisplay.ts";
 import { partnerOriginText } from "../src/partnerOriginText.ts";
 
@@ -393,4 +403,242 @@ it("operatorUsageError is a usage error that keeps the operator's text as given"
   expect(error).toBeInstanceOf(UsageError);
   expect(error.message).toBe(`could not read ${WINDOWS_PATH}`);
   expect(sanitizeErrorForDisplay(error)).toBe(`could not read ${WINDOWS_PATH}`);
+});
+
+describe("a warning that names this side's own path beside a partner's text", () => {
+  const message = messageWithOperatorText`the output folder ${operatorSuppliedText(
+    WINDOWS_PATH,
+  )} is inside ${"share\\inbox\u202e"}`;
+
+  it("renders the path as typed and escapes the rest", () => {
+    expect(redactAndRenderWarning(message)).toBe(
+      `the output folder ${WINDOWS_PATH} is inside share\\\\inbox\\u202e`,
+    );
+  });
+
+  it("escapes a plain string, or one that only has the shape, whole", () => {
+    const { text, spans } = message;
+    for (const unmarked of [text, { text, spans }])
+      expect(redactAndRenderWarning(unmarked)).toContain(ESCAPED_WINDOWS_PATH);
+  });
+
+  const BEGIN = "-----BEGIN PRIVATE KEY-----";
+  const BODY = "\nc2VjcmV0\n";
+  const BLOCK = `${BEGIN}${BODY}-----END PRIVATE KEY-----`;
+  const REDACTED = "[redacted private key]";
+
+  it.each([
+    [
+      "BEGIN ends this party's part and the body is in the next",
+      messageWithOperatorText`at ${operatorSuppliedText(`C:\\a\\${BEGIN}`)}${BODY}`,
+      `at C:\\\\a\\\\${REDACTED}`,
+    ],
+    [
+      "BEGIN ends the other part and the body is in this party's",
+      messageWithOperatorText`at ${`a\\${BEGIN}`}${operatorSuppliedText(BODY)}`,
+      `at a\\\\${REDACTED}`,
+    ],
+    [
+      "the BEGIN marker starts in this party's part",
+      messageWithOperatorText`at ${operatorSuppliedText("C:\\a\\-----BEGIN PRIV")}${`ATE KEY-----${BODY}`}`,
+      `at C:\\\\a\\\\${REDACTED}`,
+    ],
+    [
+      "the BEGIN marker starts in the other part",
+      messageWithOperatorText`at ${"a\\-----BEGIN PRIV"}${operatorSuppliedText(`ATE KEY-----${BODY}`)}`,
+      `at a\\\\${REDACTED}`,
+    ],
+    [
+      "a whole key is in the other part",
+      messageWithOperatorText`${BLOCK} at ${operatorSuppliedText(WINDOWS_PATH)}`,
+      `${REDACTED} at ${ESCAPED_WINDOWS_PATH}`,
+    ],
+    [
+      "a whole key is in this party's part",
+      messageWithOperatorText`${operatorSuppliedText(BLOCK)} at ${operatorSuppliedText(WINDOWS_PATH)}`,
+      `${REDACTED} at ${ESCAPED_WINDOWS_PATH}`,
+    ],
+  ])("redacts and escapes it whole where %s", (_label, warning, shown) => {
+    expect(redactAndRenderWarning(warning)).toBe(shown);
+  });
+
+  it("replaces the control class, line separators and lone surrogates in the path", () => {
+    const rendered = redactAndRenderWarning(
+      messageWithOperatorText`at ${operatorSuppliedText(
+        "C:\\a\u001b[2J\nb\u2028\ud800",
+      )}`,
+    );
+    expect(rendered).toBe("at C:\\a<1b>[2J<0a>b<2028><d800>");
+  });
+
+  it("holds the whole warning to one budget", () => {
+    const rendered = redactAndRenderWarning(
+      messageWithOperatorText`${"\u202e".repeat(1000)}${operatorSuppliedText(
+        "a".repeat(WARNING_MESSAGE_MAX_DISPLAY_LENGTH),
+      )}`,
+    );
+    expect(rendered.length).toBeLessThanOrEqual(
+      WARNING_MESSAGE_MAX_DISPLAY_LENGTH + DISPLAY_TRUNCATION_MARKER.length,
+    );
+  });
+});
+
+describe("spans received as parsed JSON", () => {
+  const message = messageWithOperatorText`at ${operatorSuppliedText(
+    WINDOWS_PATH,
+  )}, named ${"a\\b"}`;
+  const received = (value: unknown): unknown =>
+    JSON.parse(JSON.stringify(value)) as unknown;
+
+  it("mark the message they join back to", () => {
+    const rebuilt = messageFromReceivedSpans(
+      message.text,
+      received(displaySpansOf(message)),
+    );
+    expect(rebuilt).toBeDefined();
+    expect(redactAndRenderWarning(rebuilt!)).toBe(
+      `at ${WINDOWS_PATH}, named a\\\\b`,
+    );
+  });
+
+  it.each([
+    ["none", undefined],
+    ["a string", message.text],
+    ["an object", { 0: { text: message.text, operatorSupplied: true } }],
+    ["a null span", [null]],
+    ["a span with no mark", [{ text: message.text }]],
+    [
+      "a mark that is not a boolean",
+      [{ text: message.text, operatorSupplied: 1 }],
+    ],
+    ["a text that is not a string", [{ text: 7, operatorSupplied: true }]],
+    ["another message's", [{ text: "at C:\\other", operatorSupplied: true }]],
+    ["one short of the message", displaySpansOf(message).slice(0, -1)],
+  ])("mark nothing where they are %s", (_label, spans) => {
+    expect(
+      messageFromReceivedSpans(message.text, received(spans ?? null)),
+    ).toBeUndefined();
+  });
+});
+
+describe("markOwnValue", () => {
+  it("marks the first place a text names the value and nothing after it", () => {
+    expect(displaySpansOf(markOwnValue("in C:\\a and C:\\a", "C:\\a"))).toEqual(
+      [
+        { text: "in ", operatorSupplied: false },
+        { text: "C:\\a", operatorSupplied: true },
+        { text: " and C:\\a", operatorSupplied: false },
+      ],
+    );
+  });
+
+  it("marks nothing where the text does not name it", () => {
+    expect(displaySpansOf(markOwnValue("in C:\\a", "C:\\b"))).toEqual([
+      { text: "in C:\\a", operatorSupplied: false },
+    ]);
+  });
+});
+
+describe("markOwnValues", () => {
+  it("marks every place a text names a value, the longest where two start together", () => {
+    const message = markOwnValues("C:\\a and C:\\a\\b, C:\\a.", [
+      "",
+      "C:\\a",
+      "C:\\a\\b",
+    ]);
+    expect(message.text).toBe("C:\\a and C:\\a\\b, C:\\a.");
+    expect(displaySpansOf(message)).toEqual([
+      { text: "C:\\a", operatorSupplied: true },
+      { text: " and ", operatorSupplied: false },
+      { text: "C:\\a\\b", operatorSupplied: true },
+      { text: ", ", operatorSupplied: false },
+      { text: "C:\\a", operatorSupplied: true },
+      { text: ".", operatorSupplied: false },
+    ]);
+  });
+
+  it("marks nothing where the text names no value", () => {
+    const message = markOwnValues("in C:\\a", ["C:\\b", ""]);
+    expect(holdsOperatorSuppliedText(message)).toBe(false);
+    expect(message.text).toBe("in C:\\a");
+  });
+});
+
+describe("sanitizeSpansKeepingLineBreaks", () => {
+  const own = "C:\\work";
+  const message = messageWithOperatorText`Open ${operatorSuppliedText(own)}.\nNot a\\b\u202e`;
+
+  it("renders the operator's part as typed and escapes the rest line by line", () => {
+    const { text, spans } = sanitizeSpansKeepingLineBreaks(message, 1000);
+    expect(text).toBe(`Open ${own}.\nNot a\\\\b\\u202e`);
+    expect(spans.map(({ operatorSupplied }) => operatorSupplied)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(spans.map((span) => span.text).join("")).toBe(text);
+  });
+
+  it("leaves an operator's part unchanged on a second pass", () => {
+    const { text, spans } = sanitizeSpansKeepingLineBreaks(message, 1000);
+    const again = sanitizeSpansKeepingLineBreaks(
+      messageFromReceivedSpans(text, spans)!,
+      1000,
+    );
+    expect(again.text).toBe(`Open ${own}.\nNot a\\\\\\\\b\\\\u202e`);
+  });
+
+  it("escapes a plain string as sanitizeKeepingLineBreaks does", () => {
+    for (const max of [1000, 5])
+      expect(sanitizeSpansKeepingLineBreaks(message.text, max).text).toBe(
+        sanitizeKeepingLineBreaks(message.text, max),
+      );
+  });
+
+  it("escapes an operator's part holding a bidi control and drops its mark", () => {
+    const { text, spans } = sanitizeSpansKeepingLineBreaks(
+      messageWithOperatorText`Open ${operatorSuppliedText("C:\\a\u2066b")}`,
+      1000,
+    );
+    expect(text).toBe("Open C:\\\\a\\u2066b");
+    expect(spans.some((span) => span.operatorSupplied)).toBe(false);
+  });
+
+  it("marks the cut where the budget ends inside a part or between two", () => {
+    for (const max of ["Open ".length, `Open ${own}`.length - 2])
+      expect(sanitizeSpansKeepingLineBreaks(message, max).text).toBe(
+        `${`Open ${own}`.slice(0, max)}${DISPLAY_TRUNCATION_MARKER}`,
+      );
+  });
+});
+
+describe("an own path in a relayed cause chain", () => {
+  const folder = "C:\\work\\results";
+  const chain = `the results were not written to ${folder}.\ncaused by: ENOSPC, open '${folder}\\out.csv' a\\b`;
+
+  it("is shown as typed at each place, with the separator after it", () => {
+    expect(sanitizeErrorChainLinks(chain, folder)).toEqual([
+      `the results were not written to ${folder}.`,
+      `ENOSPC, open '${folder}\\out.csv' a\\\\b`,
+    ]);
+  });
+
+  it("redacts nothing, so a planted marker keeps the text after it", () => {
+    const marker = "-----BEGIN OPENSSH PRIVATE KEY-----";
+    expect(
+      sanitizeErrorChainLinks(
+        `not written to ${folder}. ${marker}\nRun it again in a\\b`,
+        folder,
+      ),
+    ).toEqual([`not written to ${folder}. ${marker}\nRun it again in a\\\\b`]);
+  });
+
+  it("is escaped where no own path is stated", () => {
+    expect(sanitizeErrorChainLinks(chain)).toEqual(
+      sanitizeErrorChainLinks(chain, ""),
+    );
+    expect(sanitizeErrorChainLinks(chain)[0]).toContain(
+      "C:\\\\work\\\\results",
+    );
+  });
 });

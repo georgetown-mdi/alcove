@@ -4,7 +4,7 @@ import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   divergentPartnerCertificateMessage,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 
 import {
@@ -91,6 +91,7 @@ describe("a console run that refused a certificate other than the pin", () => {
       partnerCertificate: DIVERGENCE,
       partnerCertificateAnswer: "trusted-file-changed",
       retry: "withheld",
+      opensFilesAgain: true,
     });
   });
 
@@ -132,6 +133,7 @@ describe("a console run that refused a certificate other than the pin", () => {
         partnerCertificateAnswer: "pin-changed",
         retry,
       });
+      expect(answered?.opensFilesAgain === true).toBe(retry === "withheld");
     },
   );
 

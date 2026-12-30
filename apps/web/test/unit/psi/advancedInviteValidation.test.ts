@@ -15,7 +15,7 @@ import {
 import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_DISPLAYED_PARAMS } from "@alcove/linkage-terms/transformParamDisplay";
-import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { StandardizedField } from "@alcove/standardization/standardization";
 import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 
@@ -118,9 +118,10 @@ function withFirstElementTransform(
 }
 
 describe("fan-out authoring under each linkage strategy", () => {
-  // Core matches a fan-out under both linkage strategies, so the Generate gate
-  // admits one on either surface it can sit: a cleaning step and a linkage-key
-  // element transform. The function is read from @alcove/linkage-terms's list.
+  // The library matches a fan-out under both linkage strategies, so the
+  // Generate gate admits one on either surface it can sit: a cleaning step and
+  // a linkage-key element transform. The function is read from
+  // @alcove/linkage-terms's list.
   const [fanOutFunction] = FAN_OUT_FUNCTION_NAMES;
   const fanOutStep = {
     function: fanOutFunction,
@@ -190,19 +191,21 @@ describe("fan-out authoring under each linkage strategy", () => {
 });
 
 describe("the deduplicating-pair gate (the run refuses what the schema admits)", () => {
-  // Core refuses a `deduplicate: true` term under a strategy that cannot run one,
-  // on both parties before matching begins, so terms authored on that pair are
-  // ones both sides abort on. The gate reads core's own verdict rather than
-  // restating the pair, and every strategy this build offers can run one -- so
-  // these pin both halves: the pairs the run does honor generate here, and the
-  // refusal fires with its own message where the verdict says it cannot.
+  // The library refuses a `deduplicate: true` term under a strategy that cannot
+  // run one, on both parties before matching begins, so terms authored on that
+  // pair are ones both sides abort on. The gate reads the library's own verdict
+  // rather than restating the pair, and every strategy this build offers can
+  // run one
+  // -- so these pin both halves: the pairs the run does honor generate here,
+  // and the refusal fires with its own message where the verdict says it
+  // cannot.
   const now = new Date("2026-01-01T00:00:00Z");
 
   // The gate is what a strategy declaring it cannot match a group is stopped at,
   // and no shipped strategy declares that -- so the verdict is driven to `false`
-  // here, over the same table core drives its own refusal from, rather than left
-  // as a branch nothing reaches. Synchronous throughout, so no other test observes
-  // the flipped table.
+  // here, over the same table the library drives its own refusal from, rather
+  // than left as a branch nothing reaches. Synchronous throughout, so no other
+  // test observes the flipped table.
   function withDeduplicateUnimplemented<T>(
     strategy: LinkageStrategy,
     read: () => T,
@@ -255,7 +258,7 @@ describe("the deduplicating-pair gate (the run refuses what the schema admits)",
       expect(refused.terms).toBeUndefined();
       // Against the key list, in this editor's own words, naming the two controls
       // that decide it and no strategy -- which one cannot run a deduplicating
-      // match is core's verdict rather than this message's.
+      // match is the library's verdict rather than this message's.
       expect(refused.errors.keys).toMatch(/cannot run a deduplicating/);
       expect(refused.errors.keys).toMatch(/Choose another Linkage strategy/);
       expect(refused.errors.keys).toMatch(/Allow several of your records/);
@@ -551,13 +554,13 @@ describe("a transform params key the terms schema refuses", () => {
 });
 
 describe("a transform step shape the consent summary cannot state", () => {
-  // Core refuses several step shapes where a document is decoded, because the
-  // summary an acceptor reads would state something other than what the run
-  // applies. Each is refused on the `linkageKeys` path, which the generic
-  // mapping answers with "Enable at least one linkage key." -- the one step this
-  // draft has already taken -- so each needs a message of its own. Each is keyed
-  // on core's own refusal message, which these cases drive through a real
-  // document rather than asserting the mapping table.
+  // The library refuses several step shapes where a document is decoded,
+  // because the summary an acceptor reads would state something other than what
+  // the run applies. Each is refused on the `linkageKeys` path, which the
+  // generic mapping answers with "Enable at least one linkage key." -- the one
+  // step this draft has already taken -- so each needs a message of its own.
+  // Each is keyed on the library's own refusal message, which these cases drive
+  // through a real document rather than asserting the mapping table.
   const now = new Date("2026-01-01T00:00:00Z");
 
   // An obviously fake key with no END marker, which the redaction the refusal
@@ -809,7 +812,7 @@ describe("a key-element transform the pipeline cannot build", () => {
     expect(result.errors.keys).toBeUndefined();
   });
 
-  test("blocks Generate on a key element naming a function core cannot run", () => {
+  test("blocks Generate on a key element naming a function the library cannot run", () => {
     // The one compile question the pass answers itself, so the step editor's
     // alert on that row does not stand beside an open Generate: removing the
     // step is the only way out, and the mint would refuse it anyway. The
@@ -823,8 +826,8 @@ describe("a key-element transform the pipeline cannot build", () => {
       /Alcove does not recognize.*remove the highlighted step/i,
     );
     expect(result.errors.keys).not.toMatch(/no_such_function/);
-    // Core's own verdict on the same document, so the gate gives advance notice
-    // of the mint's refusal rather than holding a reading of its own.
+    // The library's own verdict on the same document, so the gate gives advance
+    // notice of the mint's refusal rather than holding a reading of its own.
     expect(() =>
       assertTransformsCompile(buildAdvancedTerms(authored)),
     ).toThrow();

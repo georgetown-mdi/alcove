@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 
+import { VisuallyHidden } from "@mantine/core";
+
 import {
   clearPendingInvitation,
   offerPendingInvitation,
   usePendingInvitationRecord,
 } from "@exchange/pendingInvitation";
+
+import { useHostedSftpRun } from "@exchange/hostedSftpRun";
 
 import {
   ResumeInvitationDropped,
@@ -18,6 +22,10 @@ import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { PendingInvitation } from "@exchange/pendingInvitation";
 import type { ReactElement } from "react";
 
+/** What is spoken once the kept invitation is discarded. */
+export const INVITATION_DISCARDED =
+  "The invitation was discarded. Your partner's link will not connect.";
+
 /**
  * A hosted browser run keeps its invitation in this tab's session storage
  * while it can still be waited on, so a reload offers to wait on it again
@@ -26,6 +34,7 @@ import type { ReactElement } from "react";
 export function useResumableInvitation({
   offered,
   invitation,
+  onResumed,
   record,
 }: {
   /** Whether the page offers an invitation kept earlier. */
@@ -33,6 +42,9 @@ export function useResumableInvitation({
   /** What the page's run is on; from then on nothing kept earlier is
    * offered. */
   invitation: InviterRunBasis | undefined;
+  /** Drop what the page itself holds to sign in to an SFTP server with, since
+   * the kept invitation's run takes the page's place. */
+  onResumed: () => void;
   /** The page's own invitation to keep, and its run's outcome. */
   record: Parameters<typeof usePendingInvitationRecord>[0];
 }): {
@@ -44,6 +56,7 @@ export function useResumableInvitation({
   const [pending, setPending] = useState<PendingInvitation>();
   const [pendingElsewhere, setPendingElsewhere] = useState(false);
   const [pendingDropped, setPendingDropped] = useState(false);
+  const [discarded, setDiscarded] = useState(false);
   const [resumed, setResumed] = useState<{
     invitation: GeneratedInvitation;
     pending: PendingInvitation;
@@ -52,6 +65,13 @@ export function useResumableInvitation({
   // The API token of the TURN key a kept invitation names, typed again: the
   // kept entry holds the key id alone.
   const [resumeTurnToken, setResumeTurnToken] = useState("");
+  // The sign-in of a kept SFTP invitation: the kept entry holds no
+  // password or key.
+  const hostedSftp = useHostedSftpRun();
+  const dropSecrets = () => {
+    setResumeTurnToken("");
+    hostedSftp.dropSignIn();
+  };
   useEffect(() => {
     if (!offered) return;
     let cancelled = false;
@@ -77,7 +97,7 @@ export function useResumableInvitation({
     setPending(undefined);
     setPendingElsewhere(false);
     setPendingDropped(false);
-    setResumeTurnToken("");
+    dropSecrets();
   }, [invitation]);
   usePendingInvitationRecord(record);
 
@@ -85,18 +105,27 @@ export function useResumableInvitation({
     resumeNotices:
       invitation === undefined ? (
         <>
+          <VisuallyHidden role="status">
+            {discarded && INVITATION_DISCARDED}
+          </VisuallyHidden>
           {pending !== undefined && (
             <ResumeInvitationOffer
               pending={pending}
               turnToken={resumeTurnToken}
               onTurnTokenChange={setResumeTurnToken}
-              onResume={(resumedOne, signer) =>
-                setResumed({ invitation: resumedOne, pending, signer })
-              }
+              sftpSignIn={hostedSftp.signIn}
+              onSftpSignInChange={hostedSftp.setSignIn}
+              onResume={(resumedOne, signer) => {
+                hostedSftp.commit(pending.hostedSftp);
+                setResumed({ invitation: resumedOne, pending, signer });
+                onResumed();
+              }}
+              onExpired={dropSecrets}
               onDiscard={() => {
                 clearPendingInvitation();
                 setPending(undefined);
-                setResumeTurnToken("");
+                dropSecrets();
+                setDiscarded(true);
               }}
             />
           )}
@@ -120,11 +149,13 @@ export function useResumableInvitation({
           {...(resumed.signer !== undefined ? { signer: resumed.signer } : {})}
           turnToken={resumeTurnToken}
           onTurnTokenChange={setResumeTurnToken}
+          {...(resumed.pending.hostedSftp !== undefined ? { hostedSftp } : {})}
           onLeave={() => {
             clearPendingInvitation();
             setPending(undefined);
             setResumed(undefined);
-            setResumeTurnToken("");
+            hostedSftp.commit(undefined);
+            dropSecrets();
           }}
         />
       ),

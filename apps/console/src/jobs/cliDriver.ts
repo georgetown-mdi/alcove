@@ -18,11 +18,12 @@ import {
   createPrivateKeyStreamRedactor,
   redactAndFitUnescaped,
   sanitizeErrorChainLinks,
-  sanitizeKeepingLineBreaks,
+  sanitizeSpansKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { LOG_LINE_PREFIX } from "@alcove/untrusted-text/logger";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
+import { messageFromReceivedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
@@ -34,6 +35,7 @@ import {
   isEventType,
   isOlderVersionSide,
   isProgressPercent,
+  isWarningSourceWithOwnText,
   ownProgressStep,
   unknownEventNotice,
 } from "@alcove/cli-contract";
@@ -41,14 +43,18 @@ import {
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
+import { WARNING_FINISHED_MESSAGE_FIELD } from "@alcove/console-job-api/relayedNoticeSources";
+import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 
 import { allowBlankColumnFlag, identityFlag } from "./capturedCliChild";
 import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
 
 import type { ChildProcess } from "node:child_process";
+import type { DisplaySpan } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { Readable } from "node:stream";
@@ -676,16 +682,20 @@ function unknownCliEventNotice(value: unknown): string {
  * {@link ERROR_MESSAGE_CHAIN_FIELD} instead of one flat-capped value: up to
  * `MAX_ERROR_CAUSE_DEPTH` links, each escaped at
  * `COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH`, rebuilt by the seat (`errorMessageOf`
- * in `../psi/serverJobExchangeDriver.ts`). Splitting first keeps a later link's
- * recovery instruction from being cut off by a single flat 256-character cap.
+ * in `apps/web/src/psi/jobClient/serverJobExchangeDriver.ts`). Splitting first
+ * keeps a later link's recovery instruction from being cut off by a single flat
+ * 256-character cap.
  *
  * The chain field is the relay's own on every event type: a same-named key from
  * the source is dropped, then reassigned from this pass's own derivation, so no
- * source ever hands the seat a whole chain directly.
+ * source ever hands the seat a whole chain directly. A source key of
+ * {@link WARNING_FINISHED_MESSAGE_FIELD} is dropped likewise, since the console
+ * alone writes it (`withConsolePayloadReceiveTakenNotice`).
  *
  * Where the event's `nextStep` is the text its `message` ends with after a line
  * break, the chain is split from the report before that break and the step
- * crosses on its own ({@link relayedErrorReport}). Its `proxySteps` cross as a
+ * crosses on its own, in parts too where one is this party's own
+ * ({@link relayedErrorReport}). Its `proxySteps` cross as a
  * short list of lines ({@link relayedProxySteps}).
  *
  * A terminal `error` event's `cause` and `termsChange` are rebuilt from their
@@ -717,11 +727,19 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
   const sanitized: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(record)) {
     const outKey: string = sanitizeForDisplay(key);
-    // A source key of the chain field's name is dropped on every event type: the
-    // derivation below is the only writer of that field. The ESCAPED key decides
-    // this, since that is the key that would land.
-    if (outKey === ERROR_MESSAGE_CHAIN_FIELD) continue;
-    if (type === "error" && outKey === ERROR_NEXT_STEP_FIELD) continue;
+    // A source key of a field only the console writes is dropped on every event
+    // type. The ESCAPED key decides this, since that is the key that would land.
+    if (
+      outKey === ERROR_MESSAGE_CHAIN_FIELD ||
+      outKey === WARNING_FINISHED_MESSAGE_FIELD
+    )
+      continue;
+    if (
+      type === "error" &&
+      (outKey === ERROR_NEXT_STEP_FIELD ||
+        outKey === ERROR_NEXT_STEP_SPANS_FIELD)
+    )
+      continue;
     if (type === "error" && outKey === ERROR_PROXY_STEPS_FIELD) {
       const steps = relayedProxySteps(field);
       if (steps !== undefined) sanitized[outKey] = steps;
@@ -765,7 +783,10 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
     }
     if (
       type === "warning" &&
-      (key === "message" || key === UNESCAPED_MESSAGE_FIELD)
+      (key === "message" ||
+        key === UNESCAPED_MESSAGE_FIELD ||
+        key === UNESCAPED_MESSAGE_SPANS_FIELD ||
+        outKey === WARNING_MESSAGE_SPANS_FIELD)
     )
       continue;
     // The partner's figure, kept only as the integer from 0 to 100 the CLI
@@ -781,7 +802,10 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
   // Unconditional for an error event, so the field's provenance does not vary
   // with what the source sent: no string `message` is no chain to split, and an
   // empty one is inert at the seat, which then reads its flat-field fallback.
-  const chain = type === "error" ? relayedErrorReport(record) : {};
+  const chain =
+    type === "error"
+      ? relayedErrorReport(record, relayedFailureCause(record.cause))
+      : {};
   return { ...sanitized, ...chain, v: 1, type };
 }
 
@@ -794,25 +818,49 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
  * (docs/spec/CLI_EVENTS.md, the `error` event), and the chain is then split
  * from the report alone. Otherwise the whole `message` is split and no step
  * crosses.
+ *
+ * A part of the step the event's `nextStepSpans` mark as this party's own is
+ * rendered as typed, and crosses marked in {@link ERROR_NEXT_STEP_SPANS_FIELD},
+ * only where the spans are well-formed and join back to the step.
+ *
+ * The results folder of a `result-file-not-written` `cause` is shown as typed in
+ * the chain too.
  */
 function relayedErrorReport(
   record: Record<string, unknown>,
+  cause: FailureCause | undefined,
 ): Record<string, unknown> {
   const { message, nextStep } = record;
+  const ownPath = ownPathOfCause(cause);
   if (typeof message !== "string") return { [ERROR_MESSAGE_CHAIN_FIELD]: [] };
   const step =
     typeof nextStep === "string" && nextStep.length > 0 ? nextStep : undefined;
   if (step === undefined || !message.endsWith(`\n${step}`))
-    return { [ERROR_MESSAGE_CHAIN_FIELD]: sanitizeErrorChainLinks(message) };
+    return {
+      [ERROR_MESSAGE_CHAIN_FIELD]: sanitizeErrorChainLinks(message, ownPath),
+    };
+  const { text, spans } = sanitizeSpansKeepingLineBreaks(
+    messageFromReceivedSpans(step, record[ERROR_NEXT_STEP_SPANS_FIELD]) ?? step,
+    WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  );
   return {
     [ERROR_MESSAGE_CHAIN_FIELD]: sanitizeErrorChainLinks(
       message.slice(0, message.length - step.length - 1),
+      ownPath,
     ),
-    [ERROR_NEXT_STEP_FIELD]: sanitizeKeepingLineBreaks(
-      step,
-      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    ),
+    [ERROR_NEXT_STEP_FIELD]: text,
+    ...(spans.some((span) => span.operatorSupplied) && {
+      [ERROR_NEXT_STEP_SPANS_FIELD]: spans,
+    }),
   };
+}
+
+/**
+ * The path `cause` states, where only this party chooses it, the report holds no
+ * text of a partner's or a server's, and the page shows the chain.
+ */
+function ownPathOfCause(cause: FailureCause | undefined): string | undefined {
+  return cause?.kind === "result-file-not-written" ? cause.path : undefined;
 }
 
 /**
@@ -883,31 +931,50 @@ function relayedTakenColumnNames(value: unknown): Array<string> | undefined {
  */
 export const UNESCAPED_MESSAGE_FIELD = "unescapedMessage";
 
+/** The field of a CLI `warning` event holding {@link UNESCAPED_MESSAGE_FIELD}
+ * in parts, its own paths marked. */
+export const UNESCAPED_MESSAGE_SPANS_FIELD = "unescapedMessageSpans";
+
 /**
  * The `message` a relayed `warning` event takes: the CLI's
  * {@link UNESCAPED_MESSAGE_FIELD} where it is a string, cut, redacted and
  * fitted to {@link WARNING_MESSAGE_MAX_DISPLAY_LENGTH} but not escaped, since
  * the seat's warning sink (`appendSanitizedRunWarning` in
- * `../psi/runWarnings.ts`) escapes every warning it shows once. Escaping it
- * here too would double every literal backslash on its way to the operator.
+ * `apps/web/src/psi/runWarnings.ts`) escapes every warning it shows once.
+ * Escaping it here too would double every literal backslash on its way to the
+ * operator.
  *
  * Where that field is absent or not a string -- a `payloadReceiveTaken`
  * warning, whose message the console replaces, or a child outside the CLI's
  * shape -- the CLI's escaped `message` is escaped again as any other field
  * is, which costs fidelity and nothing else. Neither field is relayed under
  * its own name otherwise.
+ *
+ * The {@link WARNING_MESSAGE_SPANS_FIELD} beside it is kept only on a source
+ * whose message the CLI marks a path of its own in, and only where the spans
+ * are well-formed and join back to the message as relayed, redacted and cut.
+ * Anywhere else it is dropped, and the seat escapes the whole message.
  */
 function relayedWarningMessage(record: Record<string, unknown>): {
   message?: unknown;
+  [WARNING_MESSAGE_SPANS_FIELD]?: ReadonlyArray<DisplaySpan>;
 } {
   const unescaped = record[UNESCAPED_MESSAGE_FIELD];
-  if (typeof unescaped === "string")
+  if (typeof unescaped === "string") {
+    const relayed = redactAndFitUnescaped(
+      unescaped,
+      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+    );
+    const marked = isWarningSourceWithOwnText(record.source)
+      ? messageFromReceivedSpans(relayed, record[UNESCAPED_MESSAGE_SPANS_FIELD])
+      : undefined;
     return {
-      message: redactAndFitUnescaped(
-        unescaped,
-        WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-      ),
+      message: relayed,
+      ...(marked !== undefined && {
+        [WARNING_MESSAGE_SPANS_FIELD]: marked.spans,
+      }),
     };
+  }
   const { message } = record;
   if (typeof message === "string")
     return {
@@ -974,6 +1041,10 @@ function relayedTermsChange(
       return undefined;
     out.partnerDeduplicate = { expected, presented };
   }
+  if (source.partnerDeduplicateOn !== undefined) {
+    if (source.partnerDeduplicateOn !== true) return undefined;
+    out.partnerDeduplicateOn = true;
+  }
   return out;
 }
 
@@ -981,7 +1052,8 @@ function relayedTermsChange(
  * An `error` event's `cause` (docs/spec/CLI_EVENTS.md), rebuilt by @alcove/failure-causes's
  * `failureCauseFromUntrusted` from the facts its kind holds, then by the
  * contract's `failureCauseStreamField`, which escapes its path or host again
- * at this boundary. Undefined -- the field dropped -- where the kind is not on
+ * at this boundary, save a path only this party chooses, which it renders as
+ * typed. Undefined -- the field dropped -- where the kind is not on
  * the allowlist or a fact is not the type and value the catalog declares.
  */
 function relayedFailureCause(value: unknown): FailureCause | undefined {

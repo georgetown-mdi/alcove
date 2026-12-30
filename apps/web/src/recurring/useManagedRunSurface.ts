@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
+import { UnusableInvitationError } from "@alcove/exchange-file/unusableInvitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { triggerBlobDownload } from "@components/blobDownload";
@@ -15,11 +15,14 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  clearParkedResults,
+  recordRunFilesNotWritten,
+} from "@psi/parkedResultsStore";
+import {
   dropMayHaveSentRun,
   fileUnfiledDisclosures,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
-import { clearParkedResults } from "@psi/parkedResultsStore";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
 import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
@@ -47,9 +50,12 @@ import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
   chooseManagedWorkingDirectory,
+  runFilesStamp,
   storedWorkingDirectoryUsable,
   unallocatedResultsMessage,
   workingDirectoryGrantSupported,
+  writeRunReceiptToWorkingFolder,
+  writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 
@@ -77,6 +83,10 @@ import {
   classifyManagedRunFailure,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
+import {
+  leftPageEntry,
+  stoppedRunRecordNote,
+} from "./attendedFolderWriteModel";
 import { termsProposalFailureText } from "./managedTermsChangeModel";
 import { useManagedRunInFlight } from "./useManagedRunInFlight";
 
@@ -96,19 +106,33 @@ import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 import { useStoreRefresh } from "./useStoreRefresh";
 
 import type {
+  AttendedFolderDeliveries,
+  LeftPageRun,
+} from "./attendedFolderWriteModel";
+import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { GivenSftpSignIn } from "@psi/managed/managedSftpRun";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { OnServerRefusalWait } from "@psi/transport/serverRefusalRetry";
 
 const log = getLogger("ManagedRunSurface");
+
+/** The kept proposal's change as its panel showed it, and the input file it was
+ * decided over. */
+interface ManagedTermsProposalApply {
+  decision: ManagedTermsDecision;
+  source: ManagedInputSource | undefined;
+}
 
 /** A reply to a failure gate's out-of-band confirmation. */
 type ConfirmationReply = Parameters<typeof routeConfirmationReply>[0];
@@ -154,8 +178,9 @@ export interface ManagedRunSurfaceHost {
   /** The completion surface's backup affordance for a finished run. */
   completion: ReturnType<typeof managedRerunCompletion>;
   /** Start a run. `pressAsked` is whether the Run press already asked for the
-   * working folder's permission, so the run only checks it. */
-  run: (pressAsked?: boolean) => void;
+   * working folder's permission, so the run only checks it, and
+   * `sftpSignIn` is what the operator gave an SFTP run to sign in with. */
+  run: (pressAsked?: boolean, sftpSignIn?: GivenSftpSignIn) => void;
   /** Download a backup. */
   backUp: () => void;
   /** Download the backup a finished run made current. */
@@ -213,7 +238,9 @@ export interface ManagedRunSurfaceHost {
   /** Drop the store's unrecorded-run flag once its alert has rendered. */
   dropUnrecordedRunFlag: () => void;
   /** Apply or decline the stored terms proposal. */
-  settleTermsProposal: (apply: boolean) => Promise<void>;
+  settleTermsProposal: (
+    answer: "decline" | ManagedTermsProposalApply,
+  ) => Promise<void>;
   /** Load the record again after a change elsewhere on the page wrote it. */
   rereadRecord: () => void;
   /** Drop the compromise advice once the partner's new invitation is taken. */
@@ -345,6 +372,7 @@ export function useManagedRunSurface(
     id,
     reads,
     finishedAt,
+    liveFailure?.runNumber,
     load.refresh?.started ?? 0,
     dispatchSurface,
   );
@@ -382,7 +410,7 @@ export function useManagedRunSurface(
     chosenFile: reselected,
   });
 
-  function run(pressAsked = false) {
+  function run(pressAsked = false, sftpSignIn?: GivenSftpSignIn) {
     const chosen = runInputSource;
     if (record === undefined || chosen === undefined || running) return;
     const source: ManagedInputSource =
@@ -405,6 +433,46 @@ export function useManagedRunSurface(
       // run's own bookkeeping stamp cannot be in it. A rejected read, or one that
       // finds no record, leaves the surface's held record standing in for this run.
       let launched: RunnableManagedExchangeRecord = record;
+      const disclosed: { audit?: BuiltExchangeRecord; filed?: boolean } = {};
+      // Every run that disclosed leaves its record in the folder, one whose
+      // surface was torn down included.
+      const writeRecord = async (): Promise<
+        AttendedFolderDeliveries["record"]
+      > => {
+        if (disclosed.audit === undefined) return undefined;
+        const write = await writeRunRecordToWorkingFolder(
+          launched,
+          disclosed.audit,
+        );
+        if (write.kind === "write-failed")
+          whenDiagnostic(() => console.error(write.error));
+        return write.kind === "no-folder" ? undefined : write;
+      };
+      // With the surface torn down, files the folder did not take are stated
+      // at the next visit.
+      const noteAfterTeardown = async (
+        writes: Pick<LeftPageRun, "results" | "receipt" | "record">,
+        endedAt: string,
+      ): Promise<void> => {
+        const { audit, filed } = disclosed;
+        const entry = leftPageEntry({
+          ...writes,
+          runAt: runFilesStamp(audit, endedAt),
+          stopped: audit !== undefined && audit.record.outcome !== "completed",
+          disclosureNotFiled: filed === false,
+        });
+        if (entry === undefined) return;
+        await recordRunFilesNotWritten(launched.id, entry).catch(
+          (error: unknown) => {
+            log.error(
+              `managed exchange ${launched.id}: this browser would not store ` +
+                `the note that the working folder does not hold all of the ` +
+                `run's files:`,
+              error,
+            );
+          },
+        );
+      };
       try {
         const reread = await getManagedExchange(record.id).catch(
           () => undefined,
@@ -457,16 +525,26 @@ export function useManagedRunSurface(
             const [escapedNotice] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "notice-raised", escapedNotice });
           },
+          onDisclosureRecord: (audit, filed) => {
+            disclosed.audit = audit;
+            disclosed.filed = filed;
+          },
           onPartnerReached: () => dispatchSurface({ type: "partner-reached" }),
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
+          ...(sftpSignIn !== undefined && { sftpSignIn }),
           ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),
           ...(onServerRefusalWait !== undefined && { onServerRefusalWait }),
           // Asked in a dialog while the partner's run waits at the terms
           // exchange. Tearing the run down answers no, so the exchange never
           // waits on a question nobody can see.
-          decideTermsChange: (change) =>
+          decideTermsChange: (change, weighed, kept) =>
             new Promise<boolean>((resolve) => {
+              // An abort before the question is never told to its listener.
+              if (controller.signal.aborted) {
+                resolve(false);
+                return;
+              }
               let answered = false;
               const answer = (accept: boolean) => {
                 if (answered) return;
@@ -481,6 +559,8 @@ export function useManagedRunSurface(
                 type: "terms-change-asked",
                 question: {
                   change,
+                  weighed,
+                  kept,
                   matchingKeyTurnedOff: matchingKeyTurnedOffByWrite(
                     launched,
                     managedTermsChangeWrite(change),
@@ -490,11 +570,68 @@ export function useManagedRunSurface(
               });
             }),
         });
+        const directory = launched.workingDirectoryHandle;
+        const folderHeld =
+          directory !== undefined && storedWorkingDirectoryUsable(directory);
+        const csv =
+          result.exchange.kind === "matched"
+            ? created.get(result.exchange.resultsUrl)
+            : undefined;
+        const receipt =
+          result.exchange.receipt === undefined
+            ? undefined
+            : created.get(result.exchange.receipt.receiptUrl);
+        if (
+          folderHeld &&
+          result.exchange.kind === "matched" &&
+          csv === undefined
+        )
+          log.error(
+            unallocatedResultsMessage(
+              `managed exchange ${launched.id}`,
+              "no results were written to the working folder",
+            ),
+          );
+        const stampedAt = runFilesStamp(disclosed.audit, result.lastRun.at);
+        const writeFiles = async () => ({
+          record: await writeRecord(),
+          receipt:
+            receipt === undefined
+              ? undefined
+              : await writeRunReceiptToWorkingFolder(
+                  launched,
+                  stampedAt,
+                  receipt,
+                ),
+          results:
+            csv === undefined
+              ? undefined
+              : await writeRunResultsToWorkingFolder(launched, stampedAt, csv),
+        });
+        const reportAfterTeardown = async (
+          writes: Awaited<ReturnType<typeof writeFiles>>,
+        ): Promise<void> => {
+          for (const [file, write] of [
+            ["results", writes.results],
+            ["signed receipt", writes.receipt],
+          ] as const)
+            if (write?.kind === "ungranted" || write?.kind === "write-failed")
+              log.error(
+                `managed exchange ${launched.id}: the run's page was left and ` +
+                  `the working folder did not take the run's ${file}, and ` +
+                  `this browser kept no copy; the run itself completed:`,
+                write.kind === "ungranted" ? write.state : write.error,
+              );
+          await noteAfterTeardown(writes, result.lastRun.at);
+        };
         // The run can resolve after the surface unmounts; the getter can flip true
         // across the await even though the launch check above narrowed it (ESLint
         // models the getter as a literal, hence the disable).
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          await reportAfterTeardown(await writeFiles());
+          return;
+        }
         dispatchSurface({
           type: "run-completed",
           outputs: result.exchange,
@@ -503,45 +640,73 @@ export function useManagedRunSurface(
             ? undefined
             : result.lastRunNotSavedReason,
         });
-        if (result.exchange.kind !== "matched") return;
-        const directory = launched.workingDirectoryHandle;
-        if (directory === undefined || !storedWorkingDirectoryUsable(directory))
+        if (!folderHeld) return;
+        if (
+          csv === undefined &&
+          receipt === undefined &&
+          disclosed.audit === undefined
+        )
           return;
-        const csv = created.get(result.exchange.resultsUrl);
-        if (csv === undefined) {
-          log.error(
-            unallocatedResultsMessage(
-              `managed exchange ${launched.id}`,
-              "nothing was written to the working folder",
-            ),
-          );
-          return;
-        }
         dispatchSurface({
           type: "folder-write-started",
           directoryName: directory.name,
         });
-        // Once started, the write completes even if the surface is torn down:
-        // every run's results reach the folder. Only what follows it is gated.
-        const delivery = await writeRunResultsToWorkingFolder(
-          launched,
-          result.lastRun.at,
-          csv,
-        );
+        // Once started, the writes complete even if the surface is torn down:
+        // every run's files reach the folder. Only what follows them is gated.
+        const writes = await writeFiles();
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (controller.signal.aborted) return;
-        if (delivery.kind === "no-folder") {
+        if (controller.signal.aborted) {
+          await reportAfterTeardown(writes);
+          return;
+        }
+        const {
+          record: recordWrite,
+          receipt: receiptWrite,
+          results: resultsWrite,
+        } = writes;
+        for (const write of [resultsWrite, receiptWrite])
+          if (write?.kind === "write-failed")
+            whenDiagnostic(() => console.error(write.error));
+        const deliveries: AttendedFolderDeliveries = {
+          ...(resultsWrite !== undefined && resultsWrite.kind !== "no-folder"
+            ? { results: resultsWrite }
+            : {}),
+          ...(receiptWrite !== undefined && receiptWrite.kind !== "no-folder"
+            ? { receipt: receiptWrite }
+            : {}),
+          ...(recordWrite !== undefined ? { record: recordWrite } : {}),
+        };
+        if (Object.keys(deliveries).length === 0) {
           dispatchSurface({ type: "folder-write-skipped" });
           return;
         }
-        if (delivery.kind === "write-failed")
-          whenDiagnostic(() => console.error(delivery.error));
         dispatchSurface({
           type: "folder-write-finished",
-          write: { directoryName: directory.name, delivery },
+          write: { directoryName: directory.name, deliveries },
         });
       } catch (error) {
-        if (controller.signal.aborted) return;
+        const recordWrite = await writeRecord();
+        if (controller.signal.aborted) {
+          if (disclosed.audit !== undefined)
+            await noteAfterTeardown(
+              { record: recordWrite },
+              disclosed.audit.record.createdAt,
+            );
+          return;
+        }
+        if (recordWrite !== undefined) {
+          const note = stoppedRunRecordNote(
+            launched.workingDirectoryHandle?.name ?? "",
+            recordWrite,
+            disclosed.filed === true,
+          );
+          const [escaped] = appendSanitizedRunWarning([], note.message);
+          dispatchSurface(
+            note.failed
+              ? { type: "warning-raised", escapedWarning: escaped }
+              : { type: "notice-raised", escapedNotice: escaped },
+          );
+        }
         // The raw error can embed partner-/server-controlled bytes and displays as an
         // internal message, so it stays in the dev-gated console; the surface shows
         // the classified copy, and the escaped error where the state's placement
@@ -661,7 +826,9 @@ export function useManagedRunSurface(
       ? managedRerunCompletion()
       : managedRerunCompletion({
           downloadUpdatedBackup: () =>
-            exportManagedBackup(record.id, exportDeps).then(() => undefined),
+            exportManagedBackup(record.id, exportDeps).then(
+              ({ accountingLeftOut }) => accountingLeftOut === true,
+            ),
         });
 
   // Drive the completion surface's refreshed backup with the shared busy/failure
@@ -670,7 +837,8 @@ export function useManagedRunSurface(
     if (completion.backupHook === undefined || exportBusy) return;
     dispatchSurface({ type: "export-started" });
     void completion.backupHook.downloadUpdatedBackup().then(
-      () => dispatchSurface({ type: "export-finished" }),
+      (accountingLeftOut) =>
+        dispatchSurface({ type: "export-finished", accountingLeftOut }),
       () => dispatchSurface({ type: "export-failed" }),
     );
   }
@@ -966,14 +1134,22 @@ export function useManagedRunSurface(
 
   // Read the store again after the answer, so the surface shows the terms the
   // exchange now holds and the proposal is gone.
-  async function settleTermsProposal(apply: boolean): Promise<void> {
+  async function settleTermsProposal(
+    answer: "decline" | ManagedTermsProposalApply,
+  ): Promise<void> {
     const proposal = localState?.termsProposal;
     if (record === undefined || proposal === undefined) return;
     dispatchSurface({ type: "terms-proposal-started" });
     try {
-      if (apply)
-        await applyManagedTermsProposal(record.id, proposal.proposedAt);
-      else await declineManagedTermsProposal(record.id);
+      if (answer === "decline")
+        await declineManagedTermsProposal(record.id, proposal.proposedAt);
+      else
+        await applyManagedTermsProposal(
+          record.id,
+          proposal.proposedAt,
+          answer.decision,
+          answer.source,
+        );
       dispatchSurface({ type: "terms-proposal-settled" });
     } catch (error) {
       whenDiagnostic(() => console.error(error));
@@ -984,7 +1160,7 @@ export function useManagedRunSurface(
     }
   }
 
-  // Remove everything this exchange's scheduled runs left in this browser, then
+  // Remove everything this exchange's runs left in this browser, then
   // read the store again: what the section shows afterwards is what the store
   // holds, not an assumption that the delete took. A rejection reaches the
   // control, which keeps its confirm open and states the failure.
@@ -1042,9 +1218,11 @@ export function useManagedRunSurface(
 function downloadedMarker(exported: {
   backedUpAt: Date;
   fileName: string;
+  accountingLeftOut?: true;
 }): ManagedBackupMarker {
   return {
     backedUpAt: exported.backedUpAt.toISOString(),
     savedAs: { kind: "downloaded", fileName: exported.fileName },
+    ...(exported.accountingLeftOut ? { accountingLeftOut: true } : {}),
   };
 }

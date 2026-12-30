@@ -296,12 +296,12 @@ What it accepts follows from what this browser can hold and run.
 - **Connection settings this browser cannot apply are refused.**
   The record holds a webrtc connection as the credential-free locator this app composes, so a TURN credential or a PeerJS server key is refused rather than stored.
   An sftp connection is held as the file states it, so each setting goes back into the file Alcove runs.
-  A pair import that names an SFTP relay and side makes a record that runs over SFTP here, and a run signs in with this browser's own SFTP client key, never with a credential the file names ([a record that runs over SFTP](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+  A pair import that names an SFTP relay and side makes a record that runs over SFTP here, and a run signs in with the private key or password the operator gives, never with a credential the file names ([a record that runs over SFTP](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **No secret is stored from the configuration.**
   A credential the file names is held only as an `@path` reference, which this browser does not read.
   A shared secret comes in only from the `.alcove.key` chosen beside it.
   The command line warns about and strips a secret written in `alcove.yaml`; the import refuses one, so the key file is the one route a secret takes into this browser.
-  The browser holds three secrets of its own: the shared secret, the SFTP client key it generates for a record that runs over SFTP, and, for an exchange that signs, a signing identity ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md)).
+  The browser holds three secrets of its own: the shared secret, what a record that runs over SFTP signs in with where the operator saves it, and, for an exchange that signs, a signing identity ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md)).
 - **Refusals name fields as the file spells them**, so the operator fixes the line in the file rather than looking for a control in the app.
 - **A match by terms and side lands only on the operator's word.**
   A pair holds no record id, and two separate exchanges can share terms and side, so a stored exchange found that way is offered, never assumed.
@@ -346,10 +346,10 @@ The raise sites and what clears the condition are in [MANAGED_EXCHANGE_RUNS.md](
 
 A grace-window mitigation for a rotation desync was deferred from the first managed release, and has since been built as the previous secret.
 The handshake also accepts the **previous** rotated secret, so a one-sided persist failure heals itself on the next run in place of forcing a re-invite.
-Core accepts it, the CLI keeps it in the key file, and a managed browser exchange keeps it in its record ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret)).
+`@alcove/session` accepts it, the CLI keeps it in the key file, and a managed browser exchange keeps it in its record ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret)).
 The first managed release shipped with implicit-only detection plus the explicit recovery, the re-invite with the rotation-in-flight marker naming a probable partial rotation, which still covers a cut run the previous secret cannot heal.
 
-The grace window belongs in core and not in the web app, and later and not first, because it is a threat-model change.
+The grace window belongs in the library and not in the web app, and later and not first, because it is a threat-model change.
 It widens the active-impersonation window for a leaked secret (it accepts an extra, older secret), so the CLI and the web app should inherit one reviewed implementation and not diverge on a web-first version.
 Fast re-invite already closed the operational gap without it, so the first release was not blocked on it.
 Its design, a previous secret kept only until the partner's first frame after the handshake confirms the rotation, is in [rotation-hardening.md](rotation-hardening.md#part-1-healing-a-one-sided-rotation), together with the stale-copy detection that replaces the rotation epoch.

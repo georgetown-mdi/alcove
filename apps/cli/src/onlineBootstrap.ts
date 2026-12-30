@@ -1,9 +1,8 @@
-import { assertSharedSecretReadyForHandshake } from "@alcove/core/auth";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   detectFileConflicts,
@@ -25,6 +24,7 @@ import {
   isConfigAppearedLate,
   markRemedyContext,
   recreateConfigurationClause,
+  type InvitationWaitEnd,
   type KeptHostKeyPin,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
@@ -60,11 +60,45 @@ import {
   reportPayloadReceiveFill,
 } from "./termsChange";
 
+/** The times of an invitation an online inviter has just issued. */
+export interface IssuedInvitationTimes {
+  expires: string;
+  /**
+   * How long the run waits for the partner from the moment the invitation is
+   * issued, at most its lifetime. It bounds this run alone and is not written,
+   * so the configuration the bootstrap saves has only the budget its
+   * `connection` already holds -- the operator's own `--peer-timeout`, or
+   * none, in which case a later recurring `alcove exchange` takes the
+   * documented `peer_timeout_ms` default rather than a wait sized for one
+   * interactive setup.
+   */
+  waitSeconds: number;
+  /** What sets `waitSeconds`. */
+  waitEnd: InvitationWaitEnd;
+}
+
+// Covers the time from printing an invitation to reading the folder.
+const ISSUED_INVITATION_MAX_HELLO_AGE_SECONDS = 15 * 60;
+
 /**
- * Default time the inviter waits, from printing the invitation to receiving the
- * partner's acceptance, before giving up. 15 minutes, per docs/SECURITY_DESIGN.md.
+ * The `ignore_files_older_than_ms` of an online inviter's run, in seconds, or
+ * `undefined` to leave the connection's own. No partner can have answered an
+ * invitation before it was printed, so an older unanswered hello is not this
+ * invitation's partner, however long the run waits.
  */
-export const DEFAULT_ACCEPT_TIMEOUT_SECONDS = 15 * 60;
+function issuedInvitationHelloAgeSeconds(
+  connection: ProtocolConnectionConfig,
+  issued: IssuedInvitationTimes | undefined,
+): number | undefined {
+  if (
+    issued === undefined ||
+    connection.channel === "webrtc" ||
+    connection.options?.retainFiles !== true ||
+    connection.options.ignoreFilesOlderThanMs !== undefined
+  )
+    return undefined;
+  return Math.min(issued.waitSeconds, ISSUED_INVITATION_MAX_HELLO_AGE_SECONDS);
+}
 
 /** What {@link runOnlineBootstrap} resolves with. */
 export interface OnlineBootstrapResult {
@@ -80,6 +114,8 @@ interface OnlineBootstrapParams {
   dataSpec: ResolvedDataSpec;
   prepared: PreparedExchange;
   sharedSecret: string;
+  /** When the invitation expires; an inviter with `issueInvitation` leaves it
+   * unset. */
   expires: string | undefined;
   /**
    * The kept configuration's `authentication.token_max_age_days`, which stamps
@@ -119,7 +155,7 @@ interface OnlineBootstrapParams {
   sweepExchangeFiles?: boolean;
   forceRetainSweep?: boolean;
   /** See protocol.FileSyncRuntimeOptions. */
-  meetLonePartnerOfAnyAge?: boolean;
+  meetYoungestPartnerHello?: boolean;
   /**
    * The `--outbound-path` the command was given, so a shared folder's failure
    * names the flag, and the `file://` URL for the folder the URL names.
@@ -148,6 +184,8 @@ interface OnlineBootstrapParams {
   namesKeptServer?: boolean;
   /** See protocol.OnlineSetup.keptHostKeyPin. */
   keptHostKeyPin?: KeptHostKeyPin;
+  /** See protocol.FileSyncRuntimeOptions. */
+  settingOptions?: ReadonlySet<string>;
   /** See protocol.FileSyncRuntimeOptions. */
   writeWithoutRenamingNoticeShown?: boolean;
   /**
@@ -180,18 +218,6 @@ interface OnlineBootstrapParams {
    */
   acceptorSigning?: { persist: SigningPersist; identityFile?: string };
   /**
-   * The arrival wait THIS run alone is bounded by, in seconds: the online
-   * inviter's `--accept-timeout`, which bounds its wait for the partner at the
-   * rendezvous. Applied to the live connection here and to nothing that is
-   * written, so the configuration this bootstrap saves has only the budget its
-   * `connection` already holds -- the operator's own `--peer-timeout`, or none,
-   * in which case a later recurring `alcove exchange` takes the documented
-   * `peer_timeout_ms` default rather than a wait sized for one interactive
-   * setup. Absent for a caller whose run budget and persisted
-   * budget are the same value (the online acceptor), which needs no override.
-   */
-  runOnlyPeerTimeoutSeconds?: number;
-  /**
    * The start-mode `server.provision` block `connection` states, with its auth
    * `@path` references already read: by the command's argument parsing
    * (`serverProvisionRead`), so an unreadable file ends the command before it
@@ -201,11 +227,14 @@ interface OnlineBootstrapParams {
    */
   provision?: ServerProvision;
   /**
-   * Called once the server is up, before the run's first connection to it, and
-   * not where the shared secret expired during the wait. An inviter that starts
-   * its server prints its invitation here.
+   * The online inviter's: sets the invitation's expiry and, on a channel that
+   * prints the invitation before connecting, prints it. Called once, when the
+   * server is up and before the run's first connection to it, so neither the
+   * lifetime nor the wait is spent on a server that is still starting. What it
+   * resolves with replaces `expires` and bounds this run's wait. Absent on an
+   * acceptance, whose wait is the one its connection states.
    */
-  onServerUp?: () => void;
+  issueInvitation?: () => Promise<IssuedInvitationTimes>;
   /** Values behind `connection`'s `@path` references when the caller already read them; absent, read here. */
   credentials?: ResolvedConnectionCredentials;
   /**
@@ -411,10 +440,9 @@ export async function runOnlineBootstrap(
     params.connection,
     getLogger(params.loggerName),
   );
-  if (params.onServerUp !== undefined) {
-    assertSharedSecretReadyForHandshake(auth);
-    params.onServerUp();
-  }
+  const issued = await params.issueInvitation?.();
+  const waitEndsAt =
+    issued === undefined ? undefined : Date.now() + issued.waitSeconds * 1000;
 
   // On the original params.connection, before the clone below, so the pin
   // reaches both the live connect and the persisted config. A kept config is
@@ -438,12 +466,23 @@ export async function runOnlineBootstrap(
   // narrowing that both widen; neither changes the channel.
   const liveConnection = applyConnectionOverrides(
     applyConnectionCredentials(params.connection, credentials),
-    { options: { peerTimeout: params.runOnlyPeerTimeoutSeconds } },
+    {
+      options: {
+        peerTimeout:
+          waitEndsAt === undefined
+            ? undefined
+            : Math.max(1, Math.ceil((waitEndsAt - Date.now()) / 1000)),
+        ignoreFilesOlderThan: issuedInvitationHelloAgeSeconds(
+          params.connection,
+          issued,
+        ),
+      },
+    },
   ) as ProtocolConnectionConfig;
 
   const runResult = await runProtocol({
     connection: liveConnection,
-    auth,
+    auth: issued === undefined ? auth : { ...auth, expires: issued.expires },
     prepared: params.prepared,
     output: params.output,
     csvDelimiter: params.csvDelimiter,
@@ -461,10 +500,8 @@ export async function runOnlineBootstrap(
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
     memoryBudgetReported,
-    arrivalWait:
-      params.runOnlyPeerTimeoutSeconds === undefined
-        ? "exchange"
-        : "online-invitation",
+    arrivalWait: issued === undefined ? "exchange" : "online-invitation",
+    invitationWaitEnd: issued?.waitEnd,
     onSignalingRegistered: params.onSignalingRegistered,
     writeOutcomeLine: outcomeLineWriter(
       getLogger(params.loggerName),
@@ -482,7 +519,8 @@ export async function runOnlineBootstrap(
     fileSyncRuntime: {
       sweepExchangeFiles: params.sweepExchangeFiles,
       forceRetainSweep: params.forceRetainSweep,
-      meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
+      meetYoungestPartnerHello: params.meetYoungestPartnerHello,
+      settingOptions: params.settingOptions,
       writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
       // A split pair without the flag is the invitation's, which has no source.
       ...(params.connection.channel === "filedrop" &&

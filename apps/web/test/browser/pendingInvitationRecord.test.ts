@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -21,6 +21,7 @@ import {
   usePendingInvitationRecord,
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
+import { NO_SFTP_SIGN_IN } from "@exchange/sftpSignIn";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
 import { ResumeInvitationOffer } from "@web/ResumeInvitation";
 import { TURN_PROVIDER_TOKEN_LABEL } from "@psi/transport/providerTurn";
@@ -226,7 +227,10 @@ describe("the resume offer", () => {
         pending: { ...pending, invitation: { ...pending.invitation, expires } },
         turnToken: "",
         onTurnTokenChange: () => undefined,
+        sftpSignIn: NO_SFTP_SIGN_IN,
+        onSftpSignInChange: () => undefined,
         onResume: () => undefined,
+        onExpired: () => undefined,
         onDiscard: () => undefined,
       }),
     );
@@ -266,7 +270,10 @@ describe("the resume offer", () => {
         pending,
         turnToken: "",
         onTurnTokenChange: () => undefined,
+        sftpSignIn: NO_SFTP_SIGN_IN,
+        onSftpSignInChange: () => undefined,
         onResume: () => undefined,
+        onExpired: () => undefined,
         onDiscard: () => undefined,
       }),
     );
@@ -314,7 +321,10 @@ describe("the resume offer of an invitation created to sign", () => {
         pending,
         turnToken: "",
         onTurnTokenChange: () => undefined,
+        sftpSignIn: NO_SFTP_SIGN_IN,
+        onSftpSignInChange: () => undefined,
         onResume,
+        onExpired: () => undefined,
         onDiscard,
       }),
     );
@@ -347,6 +357,24 @@ describe("the resume offer of an invitation created to sign", () => {
     expect(onResume.mock.calls[0][1]?.fingerprint).toBe(identity.fingerprint);
   });
 
+  test("keeps the focus on the button that chose a file it refuses", async () => {
+    await offer();
+    await expect.element(chooseAgain()).toBeEnabled();
+    (chooseAgain().element() as HTMLElement).focus();
+    await userEvent.upload(
+      page.getByLabelText("Choose clients.csv again"),
+      // Large enough that the read outlasts a frame.
+      new File([`other\n${"1\n".repeat(400_000)}`], "other.csv", {
+        type: "text/csv",
+      }),
+    );
+    await expect
+      .element(page.getByText("This file does not match the invitation"))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(document.activeElement).toBe(chooseAgain().element());
+  });
+
   /** An identity made and then deleted from this browser, with the text of
    * the file it was offered as. */
   async function goneIdentity(name: string) {
@@ -362,6 +390,7 @@ describe("the resume offer of an invitation created to sign", () => {
 
   async function loadIdentityFile(contents: string) {
     await expect.element(loadIdentityButton()).toBeEnabled();
+    (loadIdentityButton().element() as HTMLElement).focus();
     const input = document.querySelector<HTMLInputElement>(
       'input[type="file"][accept="application/json,.json"]',
     );
@@ -435,10 +464,19 @@ describe("the resume offer of an invitation created to sign", () => {
     const other = await goneIdentity("Dana Okafor");
     const { onResume } = await offer(identity.fingerprint);
 
+    const readText = Blob.prototype.text;
+    const slow = vi
+      .spyOn(Blob.prototype, "text")
+      .mockImplementation(async function (this: Blob) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return readText.call(this);
+      });
+    onTestFinished(() => slow.mockRestore());
     await loadIdentityFile(other.contents);
     await expect
       .element(page.getByText(RESUME_OTHER_IDENTITY_MESSAGE))
       .toBeInTheDocument();
+    expect(document.activeElement).toBe(loadIdentityButton().element());
     expect(await storedFingerprints()).toEqual([]);
     expect(chooseAgain().query()).toBeNull();
 

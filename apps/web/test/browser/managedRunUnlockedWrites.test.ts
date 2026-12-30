@@ -7,7 +7,7 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   ManagedExchangeLockUnavailableError,
@@ -40,6 +40,8 @@ import {
   stopWaitingManagedWindowRun,
 } from "@psi/managed/managedWindowRuns";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
 import { runManagedRerun } from "@psi/managed/managedRun";
@@ -52,6 +54,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunRecordExpectation } from "@psi/managed/managedExchangeStore";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
@@ -252,11 +255,21 @@ describe("the kept proposal's apply while a run holds the lock", () => {
       NOW,
     );
     await recordManagedExchangeTermsProposal(record.id, proposal);
+    const source: ManagedInputSource = {
+      kind: "file",
+      file: new File(["first_name,last_name,dob,ssn\n"], "input.csv"),
+    };
 
     await whileRunHolds(record.id, async () => {
       const applied = await applyManagedTermsProposal(
         record.id,
         proposal.proposedAt,
+        decideManagedTermsChange(
+          record,
+          { scope: "apply", partnerTerms },
+          await readManagedInputHeader(source, record.exchangeFile),
+        ),
+        source,
       );
       expect(
         applied.exchangeFile.linkageTerms.payload?.receive?.map(

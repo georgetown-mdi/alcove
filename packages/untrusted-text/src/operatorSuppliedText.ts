@@ -80,6 +80,12 @@ export function messageWithOperatorText(
     }
     push(fixedSpans[index + 1]!, false);
   }
+  return markedMessage(spans);
+}
+
+function markedMessage(
+  spans: ReadonlyArray<DisplaySpan>,
+): MessageWithOperatorText {
   const message: MessageWithOperatorText = {
     text: spans.map((span) => span.text).join(""),
     spans,
@@ -117,7 +123,16 @@ function composedSpans(value: unknown): ReadonlyArray<DisplaySpan> | undefined {
   if (!Object.hasOwn(value, "text") || !Object.hasOwn(value, "spans"))
     return undefined;
   const { text, spans } = value as Partial<MessageWithOperatorText>;
-  if (typeof text !== "string" || !Array.isArray(spans)) return undefined;
+  return typeof text === "string" ? spansJoiningTo(spans, text) : undefined;
+}
+
+/** `spans` where every one is well-formed and they join back to `text`, else
+ * `undefined`. */
+function spansJoiningTo(
+  spans: unknown,
+  text: string,
+): ReadonlyArray<DisplaySpan> | undefined {
+  if (!Array.isArray(spans)) return undefined;
   const checked: DisplaySpan[] = [];
   for (const span of spans as unknown[]) {
     if (typeof span !== "object" || span === null) return undefined;
@@ -129,6 +144,95 @@ function composedSpans(value: unknown): ReadonlyArray<DisplaySpan> | undefined {
   return checked.map((span) => span.text).join("") === text
     ? checked
     : undefined;
+}
+
+/**
+ * The spans of `message` where {@link messageWithOperatorText} composed it,
+ * else the whole text as one unmarked span.
+ */
+export function displaySpansOf(
+  message: string | MessageWithOperatorText,
+): ReadonlyArray<DisplaySpan> {
+  return (
+    composedSpans(message) ?? [
+      { text: unmarkedText(message), operatorSupplied: false },
+    ]
+  );
+}
+
+/**
+ * The marked message `spans` state, for a process that received them as parsed
+ * JSON beside the message's own `text`, or `undefined` where they are malformed
+ * or do not join back to `text`. The one route by which parsed data gains the
+ * mark: the caller has first established that the sender composed the message
+ * (docs/spec/SERVER_JOB_SUBPROCESS.md, Relay validation at the trust boundary).
+ */
+export function messageFromReceivedSpans(
+  text: string,
+  spans: unknown,
+): MessageWithOperatorText | undefined {
+  const checked = spansJoiningTo(spans, text);
+  return checked === undefined
+    ? undefined
+    : markedMessage(checked.filter((span) => span.text !== ""));
+}
+
+/**
+ * `text` with the first occurrence of `ownValue` marked as the operator's, for
+ * a sentence composed elsewhere from fixed text and this side's own values.
+ * Never for one a partner or a server can have written part of, whose text
+ * could spell the same bytes first.
+ */
+export function markOwnValue(
+  text: string,
+  ownValue: string,
+): MessageWithOperatorText {
+  const at = text.indexOf(ownValue);
+  return at === -1
+    ? messageWithOperatorText`${text}`
+    : messageWithOperatorText`${text.slice(0, at)}${operatorSuppliedText(
+        ownValue,
+      )}${text.slice(at + ownValue.length)}`;
+}
+
+/**
+ * {@link markOwnValue} at every place `text` names one of `ownValues`, the
+ * longest where two start together, under the same limit on what `text` holds.
+ */
+export function markOwnValues(
+  text: string,
+  ownValues: ReadonlyArray<string>,
+): MessageWithOperatorText {
+  const longestFirst = ownValues
+    .filter((value) => value !== "")
+    .sort((a, b) => b.length - a.length);
+  const spans: DisplaySpan[] = [];
+  let rest = text;
+  for (;;) {
+    let at = -1;
+    let named = "";
+    for (const value of longestFirst) {
+      const found = rest.indexOf(value);
+      if (found !== -1 && (at === -1 || found < at)) {
+        at = found;
+        named = value;
+      }
+    }
+    if (at === -1) break;
+    if (at > 0)
+      spans.push({ text: rest.slice(0, at), operatorSupplied: false });
+    spans.push({ text: named, operatorSupplied: true });
+    rest = rest.slice(at + named.length);
+  }
+  if (rest !== "") spans.push({ text: rest, operatorSupplied: false });
+  return markedMessage(spans);
+}
+
+/** Whether a part of `message` is marked as the operator's. */
+export function holdsOperatorSuppliedText(
+  message: MessageWithOperatorText,
+): boolean {
+  return message.spans.some((span) => span.operatorSupplied);
 }
 
 /**
@@ -152,7 +256,7 @@ export function keepOperatorSuppliedText<E extends Error>(
   error: E,
   message: MessageWithOperatorText,
 ): E {
-  if (!message.spans.some((span) => span.operatorSupplied)) return error;
+  if (!holdsOperatorSuppliedText(message)) return error;
   Object.defineProperty(error, OPERATOR_SUPPLIED_SPANS, {
     value: message.spans,
     enumerable: false,
@@ -182,17 +286,8 @@ export function operatorSuppliedSpans(
   if (typeof link !== "object" || link === null) return undefined;
   // Own property only, so a prototype does not lend the mark.
   if (!Object.hasOwn(link, OPERATOR_SUPPLIED_SPANS)) return undefined;
-  const marked = (link as Record<symbol, unknown>)[OPERATOR_SUPPLIED_SPANS];
-  if (!Array.isArray(marked)) return undefined;
-  const spans: DisplaySpan[] = [];
-  for (const span of marked as unknown[]) {
-    if (typeof span !== "object" || span === null) return undefined;
-    const { text, operatorSupplied } = span as Partial<DisplaySpan>;
-    if (typeof text !== "string" || typeof operatorSupplied !== "boolean")
-      return undefined;
-    spans.push({ text, operatorSupplied });
-  }
-  return spans.map((span) => span.text).join("") === message
-    ? spans
-    : undefined;
+  return spansJoiningTo(
+    (link as Record<symbol, unknown>)[OPERATOR_SUPPLIED_SPANS],
+    message,
+  );
 }

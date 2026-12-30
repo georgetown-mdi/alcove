@@ -11,11 +11,19 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import {
+  BrowserSshAuthenticationRefusedError,
+  BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshSignInKeyUnusableError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
 import {
   ManagedExchangeExpiredError,
   benignRerunOutcome,
@@ -46,7 +54,6 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
@@ -128,8 +135,8 @@ function record(
 }
 
 /** A data exchange that stores `nextSecret` through the run's rotation write,
- * as core's terms exchange does before any payload round, then yields what
- * `exchange` does. */
+ * as the library's terms exchange does before any payload round, then yields
+ * what `exchange` does. */
 function rotatingExchange<T>(
   exchange: () => Promise<T>,
   nextSecret: string = generateSharedSecret(),
@@ -482,6 +489,59 @@ describe("runManagedRerun: an SFTP server refusing connections", () => {
       },
     ]);
   });
+});
+
+describe("rerunFailureLastRun: an SFTP sign-in that did not succeed", () => {
+  const at = Date.parse("2026-07-14T12:00:00.000Z");
+  const entry = { at: new Date(at).toISOString(), outcome: "failed" };
+
+  test.each([
+    [
+      "a refused key",
+      new BrowserSshAuthenticationRefusedError("ana"),
+      "sftp-sign-in",
+    ],
+    [
+      "a connection the server closed",
+      new BrowserSshSignInUnfinishedError("ana", "key", { serverEnded: true }),
+      "sftp-sign-in",
+    ],
+    [
+      "a connection that ended",
+      new BrowserSshSignInUnfinishedError("ana", "key"),
+      "sftp-sign-in",
+    ],
+    [
+      "a key this browser cannot sign with",
+      new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") }),
+      "sftp-sign-in-key-unusable",
+    ],
+    [
+      "a server that takes no password",
+      new BrowserSshPasswordNotOfferedError("ana"),
+      "sftp-sign-in",
+    ],
+    [
+      "nothing to sign in with",
+      new ManagedSftpSignInMissingError(),
+      "sftp-sign-in-missing",
+    ],
+  ])(
+    "stores %s as its own kind, and as transport once data was exchanged",
+    (_name, error, failureKind) => {
+      const wrapped = new Error("the run failed", { cause: error });
+      for (const raised of [error, wrapped]) {
+        expect(rerunFailureLastRun(raised, at, false, false)).toStrictEqual({
+          ...entry,
+          failureKind,
+        });
+        expect(rerunFailureLastRun(raised, at, false, true)).toStrictEqual({
+          ...entry,
+          failureKind: "transport",
+        });
+      }
+    },
+  );
 });
 
 describe("rerunFailureLastRun: a connection that did not open", () => {
@@ -946,9 +1006,9 @@ describe("benignRerunOutcome", () => {
 
   test("an input rejection past the data-exchange boundary is not a benign outcome", () => {
     // The input guard's own column grading raises the same non-disclosure outcome
-    // core's refusal does, so it follows the same boundary guard rather than
-    // reaching the surface's "nothing left this device" copy on the strength of
-    // the error's type. The guard runs before any connection.
+    // the library's refusal does, so it follows the same boundary guard rather
+    // than reaching the surface's "nothing left this device" copy on the
+    // strength of the error's type. The guard runs before any connection.
     expect(
       benignRerunOutcome(
         new ManagedInputError({
@@ -970,8 +1030,8 @@ describe("benignRerunOutcome", () => {
   test("a linkage shortfall past the data-exchange boundary is not a benign outcome", () => {
     // The same guard, for the same reason: the shortfall state's copy tells the
     // operator the run stopped before connecting and nothing left this device, and
-    // core raises it from the pre-connection prepare -- past the boundary that
-    // claim cannot be made, whatever raised it.
+    // the library raises it from the pre-connection prepare -- past the
+    // boundary that claim cannot be made, whatever raised it.
     expect(
       benignRerunOutcome(
         new LinkageTermsUnsatisfiableError("refused at the run boundary"),
@@ -1042,7 +1102,7 @@ describe("rerunFailureLastRun: the runner's failure bookkeeping", () => {
   });
 
   test("a security-kind failure after the data exchange began records transport, not auth", () => {
-    // Core's EncryptedMessageConnection can raise a security-kind error on a tampered
+    // @alcove/session's EncryptedMessageConnection can raise a security-kind error on a tampered
     // frame mid-data-exchange; past the phase boundary that is not the pre-disclosure
     // handshake failure, so it records "transport" (the neither-way disclosure bucket)
     // rather than the nothing-disclosed "auth".
@@ -1186,7 +1246,7 @@ describe("rerunFailureLastRun: the runner's failure bookkeeping", () => {
 describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
   const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 
-  /** Core's expiry errors have the recovery-hint mark (preserved across the
+  /** The expiry errors have the recovery-hint mark (preserved across the
    * security re-wrap). */
   function taggedExpiryError(): Error {
     return markStatesItsOwnNextStep(
@@ -1225,7 +1285,7 @@ describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
   });
 
   test("an internal fault on a lapsed record is not re-mapped to the expiry", () => {
-    // Core's single-pass reply-cap safety check raises a marked
+    // `@alcove/psi`'s single-pass reply-cap safety check raises a marked
     // InternalConsistencyError mid-data-exchange -- so a bound that lapses
     // during a long run satisfies the mark and the lapse alike, unlike the
     // handshake-time expiry the re-map exists for. Re-mapping it would report a
@@ -1267,9 +1327,10 @@ describe("a run refused for terms this file cannot satisfy", () => {
 
   test("the input guard's own column rejection reaches the same state, live and recorded", () => {
     // The guard grades ahead of the prepare, on the same rule, so its rejection and
-    // core's refusal are one state rather than two the surface must reconcile. The
-    // kind the critical section stamps for it comes from the same classifier, so a
-    // revisit cannot read a state the live launch never showed.
+    // the library's refusal are one state rather than two the surface must
+    // reconcile. The kind the critical section stamps for it comes from the
+    // same classifier, so a revisit cannot read a state the live launch never
+    // showed.
     const columns = new ManagedInputError({
       reason: "columns",
       unsatisfied: [],
@@ -1299,10 +1360,11 @@ describe("a run refused for terms this file cannot satisfy", () => {
 
   test("a linkage refusal after the data exchange began records transport, not terms-shortfall", () => {
     // The "terms-shortfall" tier's copy tells the operator nothing left this device,
-    // which only the phase boundary can prove. Core raises this refusal inside the
-    // pre-connection prepare today; this pins that the tier depends on the boundary
-    // rather than on where the refusal happens to be raised, so a later call site
-    // past the boundary falls through to the neither-way transport bucket.
+    // which only the phase boundary can prove. The library raises this refusal
+    // inside the pre-connection prepare today; this pins that the tier depends
+    // on the boundary rather than on where the refusal happens to be raised, so
+    // a later call site past the boundary falls through to the neither-way
+    // transport bucket.
     expect(rerunFailureLastRun(refusal(), AT, false, true)).toEqual({
       at: new Date(AT).toISOString(),
       outcome: "failed",

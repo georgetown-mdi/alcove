@@ -4,7 +4,7 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 
 import {
   webSocketRelayDialsFor,

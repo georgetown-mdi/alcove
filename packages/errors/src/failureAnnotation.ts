@@ -66,9 +66,9 @@ export interface AnnotationReadOptions {
  * chain, nearest first, else `undefined`. The walk follows `cause` on any
  * non-null object link, stops at a link it has already visited, and follows at
  * most {@link MAX_ERROR_CAUSE_DEPTH} links past `error`: the bound every
- * cause-chain read in core shares, so a deep or adversarially built chain
- * cannot stall a read. `options.ownOnly` reads `error` itself only. A throwing
- * `cause` accessor propagates to the caller.
+ * cause-chain read in the library shares, so a deep or adversarially built
+ * chain cannot stall a read. `options.ownOnly` reads `error` itself only. A
+ * throwing `cause` accessor propagates to the caller.
  */
 export function findInCauseChain<T>(
   error: unknown,

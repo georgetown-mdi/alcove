@@ -51,7 +51,7 @@ import type {
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type
@@ -161,7 +161,7 @@ describe("a backup file the artifact schema rejects", () => {
 
   test("says the same for an artifact version later than this build writes", () => {
     const document = artifactDocument();
-    document.artifactVersion = "alcove-managed-exchange-backup/v7";
+    document.artifactVersion = "alcove-managed-exchange-backup/v8";
 
     expect(reasonForImporting(serialize(document))).toBe(
       UNRECOGNIZED_IMPORT_REASON,
@@ -344,7 +344,7 @@ describe("a backup file at an earlier artifact version no migration leads from",
     expect(reason).toBe(
       "The backup file is format version alcove-managed-exchange-backup/v2, " +
         "and this version of Alcove could not move it to version " +
-        "alcove-managed-exchange-backup/v6: it has no migration from " +
+        "alcove-managed-exchange-backup/v7: it has no migration from " +
         "version alcove-managed-exchange-backup/v2. The file was not " +
         "changed. Export the backup again from the device that holds the " +
         "exchange, or set up a new exchange with your partner.",
@@ -641,6 +641,41 @@ describe("an import question where the rotation histories order the copies", () 
     expect(storedCopyImportReason(copies)).toContain(
       'These files are newer than "Riverbend".',
     );
+  });
+});
+
+describe("an import question where replacing removes a saved SFTP sign-in", () => {
+  const copy = { id: "a", label: "", state: "runs-here" } as const;
+
+  test.each([
+    ["backup", liveCopyImportReason],
+    ["pair", storedCopyImportReason],
+  ])("a %s says so only where one is removed", (_name, reason) => {
+    expect(reason([copy])).not.toMatch(/sign-in|SFTP key/);
+    for (const signInRemoved of ["password", "key-file"] as const) {
+      const text = reason([{ ...copy, signInRemoved }]);
+      expect(text).toContain(
+        " Replacing it changes its server, user name or relay, so the SFTP sign-in saved for it in this browser will be removed. ",
+      );
+      expect(text).not.toMatch(/recovered/);
+    }
+    expect(reason([{ ...copy, signInRemoved: "browser-key" }])).toContain(
+      " Replacing it changes its server, user name or relay, so the SFTP key an earlier version of Alcove made for it in this browser will be removed and cannot be recovered. ",
+    );
+  });
+
+  test("names the one of several that loses it", () => {
+    const copies = [
+      copy,
+      { ...copy, id: "b", label: "Riverbend", signInRemoved: "password" },
+      { ...copy, id: "c", signInRemoved: "browser-key" },
+    ] as const;
+    for (const reason of [liveCopyImportReason, storedCopyImportReason]) {
+      const text = reason(copies);
+      expect(text).toContain('Replacing "Riverbend" changes');
+      expect(text).toContain("Replacing listed exchange 3 changes");
+      expect(text).not.toContain("Replacing listed exchange 1 changes");
+    }
   });
 });
 

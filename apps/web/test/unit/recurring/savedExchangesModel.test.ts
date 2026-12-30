@@ -18,6 +18,7 @@ import { managedRecordFixture as record } from "../../utils/managedRecordFixture
 import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
+  ManagedExchangeLastRun,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "@psi/managed/managedExchangeRecord";
@@ -35,8 +36,20 @@ describe("savedExchangeRow", () => {
   test("names the side and a status with no finished run", () => {
     const row = savedExchangeRow(record({ side: "inviter" }), undefined, NOW);
     expect(row.sideLabel).toBe("You sent the invitation");
-    expect(row.status).toBe("No finished run yet");
+    expect(row.status).toBe("No run since you saved it");
     expect(row.expired).toBe(false);
+  });
+
+  test("an exchange that ran before its last run was dropped is not called never run", () => {
+    const statusAfter = (entry: ManagedExchangeLastRun) =>
+      savedExchangeRow(record({ recentRuns: [entry] }), undefined, NOW).status;
+    const at = "2026-07-10T09:00:00.000Z";
+    expect(statusAfter({ at, outcome: "succeeded" })).toBe(
+      "No run since the new invitation",
+    );
+    expect(
+      statusAfter({ at, outcome: "failed", failureKind: "terms-change" }),
+    ).toBe("No run since this exchange was last changed");
   });
 
   test("the acceptor side is named for the operator", () => {
@@ -177,7 +190,7 @@ describe("savedExchangeRow", () => {
       name: "with neither marker",
       marker: {},
       lead: "Last run could not use your input file",
-      step: "",
+      step: "; check that it is a CSV file and, if this exchange has a folder, that this app can open it",
     },
   ])("an input failure $name", ({ marker, lead, step }) => {
     const at = "2026-07-10T09:00:00.000Z";
@@ -205,6 +218,37 @@ describe("savedExchangeRow", () => {
     );
     expect(statusOf({})).toBe(`Your partner did not arrive (${when})`);
   });
+
+  test.each([
+    [
+      "sftp-sign-in",
+      "the sign-in to the SFTP server did not succeed",
+      "replace the key or password on its page, or ask the server's administrator",
+    ],
+    [
+      "sftp-sign-in-key-unusable",
+      "this browser could not sign with the exchange's SFTP sign-in key",
+      "replace it on its page",
+    ],
+    [
+      "sftp-sign-in-missing",
+      "it had no key or password it could use for the SFTP server",
+      "give one on its page",
+    ],
+  ] as const)(
+    "a run that ended %s names it and the step",
+    (failureKind, what, step) => {
+      const at = "2026-07-10T09:00:00.000Z";
+      const row = savedExchangeRow(
+        record({ lastRun: { at, outcome: "failed", failureKind } }),
+        undefined,
+        NOW,
+      );
+      expect(row.status).toBe(
+        `Last run stopped: ${what} (${dateTimeLabel(new Date(at))}); ${step}`,
+      );
+    },
+  );
 
   test("an SFTP server refusing connections names it and the step", () => {
     const at = "2026-07-10T09:00:00.000Z";
@@ -964,16 +1008,16 @@ describe("savedExchangeRow: a partner terms change the last run did not take on"
     },
   };
 
-  test("with a proposal stored, points at applying or declining it", () => {
+  test("with a proposal stored, points at reviewing it, not at a control the page may not offer", () => {
     expect(savedExchangeRow(terms, stored, NOW).status).toMatch(
-      /apply or decline theirs/,
+      /review theirs on the exchange's page/,
     );
   });
 
-  test("with none stored, says their terms were declined and names no apply", () => {
+  test("with none stored, says to run again and names neither a decline nor an apply", () => {
     const { status } = savedExchangeRow(terms, undefined, NOW);
-    expect(status).toMatch(/declined theirs, run again to review them/);
-    expect(status).not.toMatch(/apply/i);
+    expect(status).toMatch(/differ \(.*\); run again to review theirs/);
+    expect(status).not.toMatch(/apply|declined/i);
   });
 });
 

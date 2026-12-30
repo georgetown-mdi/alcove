@@ -7,13 +7,13 @@ import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
  * does this key match an offered one -- taken over the value with its
  * explicitly-`undefined` optional properties dropped.
  *
- * Core answers it by byte equality under the canonical encoding, which the
- * signed document format depends on and which rejects an explicit `undefined`
- * where it accepts an absent property. The values compared here are DRAFT-side:
- * live JavaScript objects the editor holds and rebuilds, not parsed documents,
- * so both spellings of "not set" are representable. A key spelling it the
- * second way states what the offered key states, so an unpruned compare would
- * answer that it does not match.
+ * The library answers it by byte equality under the canonical encoding, which
+ * the signed document format depends on and which rejects an explicit
+ * `undefined` where it accepts an absent property. The values compared here are
+ * DRAFT-side: live JavaScript objects the editor holds and rebuilds, not parsed
+ * documents, so both spellings of "not set" are representable. A key spelling
+ * it the second way states what the offered key states, so an unpruned compare
+ * would answer that it does not match.
  *
  * The prune closes that by making the difference unrepresentable at the compare.
  * No draft-editing helper and no import builds terms holding an explicit
@@ -33,8 +33,8 @@ import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
  * it refuses.
  *
  * The prune returns a value it drops nothing from by reference, so a parsed
- * document asked through this wrapper is the same value core would have been
- * handed directly.
+ * document asked through this wrapper is the same value the library would have
+ * been handed directly.
  */
 
 /**
@@ -83,7 +83,7 @@ function comparableForm<TValue>(value: TValue): TValue {
     // The prune reads every enumerable property, so a getter that throws escapes
     // here rather than into the encoder's own boundary guard -- and the guided
     // list asks these compares while rendering. Such a value is compared as it
-    // stands, which is the answer core gives one it cannot encode.
+    // stands, which is the answer the library gives one it cannot encode.
     return value;
   }
 }

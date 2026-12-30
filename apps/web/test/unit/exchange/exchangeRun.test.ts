@@ -1,15 +1,15 @@
 import { describe, expect, test } from "vitest";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
+import { ProcessState } from "@alcove/psi/participant";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   BEFORE_START_STAGE_ID,
   DONE_STAGE_ID,
   SCHEDULE_STEP_LABEL,
-  WAITING_STAGE_ID,
   acceptorTimelineSteps,
   awaitingPartner,
   currentStageLabel,
@@ -30,10 +30,11 @@ import {
   timeOfDayLabel,
   timelineSteps,
 } from "@exchange/exchangeRun";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 
-import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";
+import type { PsiOperation, PsiProgress } from "@alcove/psi/participant";
 import type { ExchangeRun } from "@exchange/exchangeRun";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // stagesFor and describeExchangeStages beneath it read only the linkage terms
 // off the prepared exchange, so a terms-only stand-in exercises the real
@@ -175,10 +176,10 @@ describe("the timeline advances on stage events", () => {
   });
 
   test("the done stage id arriving as a stage event does not finish the run", () => {
-    // core's single-pass path emits the terminal stage id as an ordinary stage
-    // event, with the payload exchange and the result still to come, so the
-    // label, the timeline, the progress bar and the finish instant all hang
-    // on the result event.
+    // `@alcove/psi`'s single-pass path emits the terminal stage id as an
+    // ordinary stage event, with the payload exchange and the result still to
+    // come, so the label, the timeline, the progress bar and the finish instant
+    // all hang on the result event.
     const running = runWithStage(
       runToWaiting(),
       CONFIRMING_PROTOCOL_STAGE_ID,
@@ -209,6 +210,31 @@ describe("the timeline advances on stage events", () => {
     expect(states(runWithCompletion(confirming, at(41)))[3]).toBe(
       "Match records:done",
     );
+  });
+
+  test("a wait before the exchange's own stages are known names the wait and leaves the bar empty", () => {
+    const waiting = runWithStage(initialRun(), WAITING_STAGE_ID, new Date());
+    expect(currentStageLabel(waiting)).toBe("Waiting for your partner");
+    expect(progressPercent(waiting)).toBe(0);
+    // The CLI's own list names no waiting stage, and arrives once it is over.
+    const adopted = runWithStages(waiting, [
+      {
+        id: CONFIRMING_PROTOCOL_STAGE_ID,
+        label: "Confirming protocol",
+        state: ProcessState.Working,
+      },
+    ]);
+    const confirming = runWithStage(
+      adopted,
+      CONFIRMING_PROTOCOL_STAGE_ID,
+      new Date(),
+    );
+    expect(currentStageLabel(confirming)).toBe("Checking settings match");
+    expect(confirming.visits.map(({ label }) => label)).toEqual([
+      "Getting ready",
+      "Waiting for your partner",
+      "Checking settings match",
+    ]);
   });
 
   test("progress tracks the stage's position through the tree", () => {
@@ -264,7 +290,8 @@ describe("the visit history", () => {
       CONFIRMING_PROTOCOL_STAGE_ID,
       at(39),
     );
-    // The stage event core's single-pass path emits at the end of linkage.
+    // The stage event `@alcove/psi`'s single-pass path emits at the end of
+    // linkage.
     expect(runWithStage(confirming, DONE_STAGE_ID, at(44))).toBe(confirming);
     const completed = runWithCompletion(confirming, at(47));
     expect(completed.visits).toEqual([

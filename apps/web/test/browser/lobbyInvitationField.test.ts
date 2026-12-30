@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { PASTE_INVITATION_FIELD_ID, deepLinkFor } from "@psi/invitation";
@@ -18,7 +18,7 @@ import { WebLobby } from "@web/WebLobby";
 
 import { createAppMount } from "./renderApp";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A pasted invitation link is one unbroken string of a thousand characters or

@@ -38,6 +38,7 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import {
+  noLastRunText,
   raisedStandingCondition,
   unusablePartnerDataRun,
 } from "@psi/managed/managedRecordLastRun";
@@ -72,6 +73,7 @@ import type {
   PartnerStorageReach,
   StorageReach,
 } from "@psi/managed/managedFailureTiers";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { TurnKeyFailure } from "@psi/transport/providerTurn";
@@ -127,6 +129,10 @@ export interface SavedExchangeRow {
   id: string;
   /** The operator's display label; may be empty (the field has no minimum). */
   label: string;
+  /** The partner's name from the exchange's last run here, for a row with no
+   * label: escaped, and the partner's own word
+   * ({@link ./managedDetailModel.ts}'s `PARTNER_NAME_NOTE`). */
+  partnerName?: Displayable;
   /** This party's side, as the list names it (see {@link SIDE_LABEL}), or the
    * channel for a configuration on one that names no side. */
   sideLabel: string;
@@ -238,7 +244,7 @@ function tierStatus(
         return `Last run stopped: ${MISSING_INPUT_CLAUSE} (${at}); put the file there`;
       return entry.oversizedInput === true
         ? `Last run stopped: ${OVERSIZED_INPUT_CLAUSE} (${at}); put a smaller file in place or use the command-line tool`
-        : `Last run could not use your input file (${at})`;
+        : `Last run could not use your input file (${at}); check that it is a CSV file and, if this exchange has a folder, that this app can open it`;
     case "terms-shortfall":
       return `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
     case "matching-column-blank":
@@ -254,8 +260,8 @@ function tierStatus(
       return `Last run stopped: ${tooLargeFailureClause(entry)} (${at}); split your input`;
     case "terms-change":
       return termsProposalStored
-        ? `Your partner's terms and yours differ (${at}); apply or decline theirs`
-        : `Your partner's terms and yours differ (${at}); you declined theirs, run again to review them`;
+        ? `Your partner's terms and yours differ (${at}); review theirs on the exchange's page`
+        : `Your partner's terms and yours differ (${at}); run again to review theirs`;
     case "partner-set-too-large":
       return `Last run stopped: your partner's set is too large for this browser (${at}); use the command-line application`;
     case "partner-refused-set":
@@ -308,6 +314,12 @@ function tierStatus(
       return `Last run stopped: encrypting or matching the data made no progress (${at}); run the exchange again`;
     case "sftp-connections-refused":
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
+    case "sftp-sign-in":
+      return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); replace the key or password on its page, or ask the server's administrator`;
+    case "sftp-sign-in-key-unusable":
+      return `Last run stopped: this browser could not sign with the exchange's SFTP sign-in key (${at}); replace it on its page`;
+    case "sftp-sign-in-missing":
+      return `Last run stopped: it had no key or password it could use for the SFTP server (${at}); give one on its page`;
     case "other-run-files":
       return `Last run stopped: files from another run were in the exchange folder (${at}); run it from its page to see which`;
     case "shared-name":
@@ -326,9 +338,9 @@ function tierStatus(
         return `This app was not running during the window that closed ${at}`;
       return `Your partner did not arrive (${at})`;
     case "none":
-      // A "none" tier is never-run or a succeeded last run, and lastRunStatus --
-      // the only caller -- phrases both before reaching here, so this string reaches
-      // no row (savedExchangesModel.test.ts drives both readings).
+      // lastRunStatus, the only caller, phrases every "none" reading before
+      // reaching here, so this string reaches no row (savedExchangesModel.test.ts
+      // drives each reading).
       return "";
   }
 }
@@ -458,11 +470,12 @@ function lastRunStatus(
   const { tier } = reading;
   if (tier === "none") {
     const { lastRun } = record;
-    if (lastRun === undefined) return "No finished run yet";
+    if (lastRun === undefined) return noLastRunText(record);
     const when = dateTimeLabel(new Date(lastRun.at));
-    // The two "none" readings with a recorded entry: a succeeded run, and a
+    // The three "none" readings with a recorded entry: a succeeded run, a
     // window an earlier build's schedule skipped, whose standing condition has
-    // since been cleared.
+    // since been cleared, and a failed SFTP sign-in that an import followed.
+    if (lastRun.outcome === "failed") return "No run since you imported it";
     if (lastRun.outcome === "skipped")
       return `A scheduled run was skipped ${when}`;
     if (lastRun.healedCutRotation === true)

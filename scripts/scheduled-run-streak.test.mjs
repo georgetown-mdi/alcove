@@ -222,12 +222,12 @@ describe("workflowStreaks", () => {
   const STRESS = "nightly_core_stress.yaml";
   const NIGHTLY_JOBS = [
     "List the stress test files",
-    "Core PSI stress (short files)",
-    "Core PSI stress (test/stress/recordPastStringCap.stress.test.ts)",
+    "Stress (short files, packages/psi)",
+    "Stress (packages/records/test/stress/recordPastStringCap.stress.test.ts)",
   ];
   const WEEKLY_JOBS = [
     "List the stress test files",
-    "Core PSI stress (test/stress/psiRoundWalls.stress.test.ts)",
+    "Stress (packages/psi/test/stress/psiRoundWalls.stress.test.ts)",
   ];
   const tierRun = (id, day, conclusion, jobNames) => ({
     ...run(id, day, conclusion),
@@ -298,7 +298,7 @@ describe("workflowStreaks", () => {
       join(ROOT, ".github/workflows", STRESS),
       "utf8",
     );
-    expect(source).toContain("name: Core PSI stress (${{ matrix.job.name }})");
+    expect(source).toContain("name: Stress (${{ matrix.job.name }})");
     const directory = "/stress";
     const listing = [...Object.keys(WEEKLY_MINUTES), ...GROUPED].map(
       (file) => ({ file: `${directory}/${file}` }),
@@ -306,10 +306,23 @@ describe("workflowStreaks", () => {
     const { tierOf } = TIERED_WORKFLOWS[STRESS];
     const jobNamesOf = (tier) =>
       listStressJobs(listing, directory, tier).map(
-        (job) => `Core PSI stress (${job.name})`,
+        (job) => `Stress (${job.name})`,
       );
     expect(tierOf(jobNamesOf("nightly"))).toBe("nightly");
     expect(tierOf(jobNamesOf("weekly"))).toBe("weekly");
+  });
+
+  test("reads the job names of the workflow copy on main", () => {
+    const { tierOf } = TIERED_WORKFLOWS[STRESS];
+    expect(
+      tierOf([
+        "Core PSI stress (short files)",
+        "Core PSI stress (test/stress/recordPastStringCap.stress.test.ts)",
+      ]),
+    ).toBe("nightly");
+    expect(
+      tierOf(["Core PSI stress (test/stress/psiRoundWalls.stress.test.ts)"]),
+    ).toBe("weekly");
   });
 });
 

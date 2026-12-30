@@ -334,7 +334,12 @@ describe("fetchJobInputProfile", () => {
   });
 
   test("reads each closed profile-fault code off a 400 body", async () => {
-    for (const reason of ["too_large", "not_a_csv", "parse_failed"] as const) {
+    for (const reason of [
+      "too_large",
+      "spreadsheet",
+      "not_a_csv",
+      "parse_failed",
+    ] as const) {
       expect(
         await fetchJobInputProfile("x", undefined, () =>
           Promise.resolve(jsonResponse({ error: reason }, 400)),
@@ -397,7 +402,7 @@ describe("postJobInputCoverage", () => {
     });
   });
 
-  test("passes through that every value of a field was empty", async () => {
+  test("passes through that every value of a field was empty, or a column's last four digits", async () => {
     const rates = [
       {
         output: "name",
@@ -407,6 +412,15 @@ describe("postJobInputCoverage", () => {
         rate: 1,
         unavailable: false,
         onlyEmptyValues: true,
+      },
+      {
+        output: "ssn",
+        input: "ssn",
+        produced: 0,
+        total: 2,
+        rate: 0,
+        unavailable: false,
+        lastFourOnly: true,
       },
     ];
     expect(
@@ -513,6 +527,14 @@ describe("postJobInputCoverage", () => {
         total: 2,
         rate: 1,
         onlyEmptyValues: false,
+      },
+      {
+        output: "name",
+        input: "first_name",
+        produced: 0,
+        total: 2,
+        rate: 0,
+        lastFourOnly: "yes",
       },
     ]) {
       const result = await postJobInputCoverage(

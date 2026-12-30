@@ -56,14 +56,17 @@ export interface RunSectionParts extends RunTailParts {
   stoppedHeading?: string;
   /** What the callout under "Keep this tab open." says, by paragraph. */
   keepOpen: ReadonlyArray<string>;
-  /** What the failure alert shows first. */
+  /** Whether the run goes on once this page is left, as one the console
+   * runs does: the page then does not ask to be kept open. */
+  runOutlivesPage?: boolean;
+  /** What stands first under the failure alert. */
   failureLead?: ReactNode;
   /** Shown above and below the retry, only while it is offered. */
   beforeRetry?: ReactNode;
   afterRetry?: ReactNode;
   /** "Try again" where undefined. */
   retryLabel?: string;
-  /** What the failure alert shows last. */
+  /** What stands last under the failure alert. */
   failureEnd?: ReactNode;
   /** The confirm a recovery that discards the run shows first. */
   recordConfirm?: UntakenRecordConfirm;
@@ -139,14 +142,24 @@ export function RunSectionTail({
 }) {
   const done = outputs !== undefined;
   const settled = done || endedByFailure(failure);
+  const shownWarnings = runWarningsToShow(
+    warnings,
+    awaitingPartner(run) && !settled,
+  );
   return (
     <>
       {done && <DonePanel outputs={outputs} finishedAt={run.finishedAt} />}
       <RunWarningsAlert
-        warnings={runWarningsToShow(warnings, awaitingPartner(run) && !settled)}
+        warnings={shownWarnings}
         notices={notices}
+        spoken={!done}
       />
-      <StatusPanel run={run} done={done} halted={failure !== undefined} />
+      <StatusPanel
+        run={run}
+        outputs={outputs}
+        halted={failure !== undefined}
+        warnings={shownWarnings.length}
+      />
       {done && (
         <RunDownloads outputs={outputs} heading="h2" onDownload={onDownload} />
       )}

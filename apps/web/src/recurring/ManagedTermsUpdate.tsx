@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   Button,
@@ -12,7 +12,7 @@ import {
 
 import { UsageError } from "@alcove/errors/errors";
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
-import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
+import { termsDeltaIsEmpty } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
@@ -32,9 +32,10 @@ import {
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
+import { BusyButton } from "@components/BusyButton";
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
-import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { StatusRegion } from "@components/StatusRegion";
 import { triggerBlobDownload } from "@components/blobDownload";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -44,6 +45,7 @@ import styles from "@styles/app.module.css";
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
   DECLINE_TERMS_CHANGE_LABEL,
+  termsLead,
 } from "./managedTermsChangeModel";
 import {
   APPLY_TERMS_UPDATE_LABEL,
@@ -72,6 +74,7 @@ import {
   TERMS_UPDATE_FILE_NOTE,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
+  TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,
   inputFileNewColumns,
@@ -82,13 +85,17 @@ import {
   termsUpdateFileContent,
   termsUpdateFileName,
   termsUpdateNotAppliedText,
-  termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
+import { ManagedTermsReviewBody } from "./ManagedTermsReview";
 import { useInputFileColumns } from "./useInputFileColumns";
+import { useManagedTermsReview } from "./useManagedTermsReview";
 
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { InputFileColumns } from "./useInputFileColumns";
+import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
+import type { RefObject } from "react";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** How the last save of the column choice ended. */
@@ -114,16 +121,17 @@ export function ManagedTermsUpdate({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
-      {save === "refused" && (
-        <p className={styles.small} role="status">
-          {columnsShown
-            ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
-            : SENT_COLUMNS_REFUSED_TEXT}
-        </p>
-      )}
+      <StatusRegion>
+        {save === "refused" && (
+          <p className={styles.small}>
+            {columnsShown
+              ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
+              : SENT_COLUMNS_REFUSED_TEXT}
+          </p>
+        )}
+      </StatusRegion>
       {columnsShown && (
         <SentColumnsEditor
-          key={JSON.stringify(managedMetadataLabelingRows(record.exchangeFile))}
           record={record}
           inputFile={inputFile}
           lastSave={save}
@@ -150,11 +158,12 @@ export function ManagedTermsUpdate({
 }
 
 /**
- * The column choice, held as the changes made to the stored one: the caller
- * keys it on the stored columns, so a re-read that changes them starts the
- * choice again. The input file's columns the exchange does not declare follow
- * the declared ones, unticked. `lastSave` is how the last save ended; `onSave`
- * is told how one ended, or `undefined` once a new choice or save replaces it.
+ * The column choice, held as the changes made to the stored one: a re-read
+ * that changes the stored columns starts the choice again, and leaves the Save
+ * button, its focus, and its status region in place. The input file's columns
+ * the exchange does not declare follow the declared ones, unticked. `lastSave`
+ * is how the last save ended; `onSave` is told how one ended, or `undefined`
+ * once a new choice or save replaces it.
  */
 function SentColumnsEditor({
   record,
@@ -174,14 +183,18 @@ function SentColumnsEditor({
     inputFile.columns,
   );
   const isNew = new Set(newColumns.map((column) => column.name));
-  const columns = [
-    ...managedMetadataLabelingRows(record.exchangeFile),
-    ...newColumns,
-  ];
+  const storedColumns = managedMetadataLabelingRows(record.exchangeFile);
+  const columns = [...storedColumns, ...newColumns];
   const listed = new Set(columns.map((column) => column.name));
   const [chosen, setChanges] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
   );
+  const stored = JSON.stringify(storedColumns);
+  const [choiceOver, setChoiceOver] = useState(stored);
+  if (choiceOver !== stored) {
+    setChoiceOver(stored);
+    setChanges(new Map());
+  }
   // A choice for a column the file no longer lists is kept, and not saved.
   const changes = new Map([...chosen].filter(([name]) => listed.has(name)));
   const [busy, setBusy] = useState(false);
@@ -250,38 +263,41 @@ function SentColumnsEditor({
         <NewColumnsFile
           choose={inputFile.choose}
           status={
-            inputFile.chosenUnreadable
+            inputFile.chosenRefusal ??
+            (inputFile.chosenUnreadable
               ? NEW_COLUMNS_FILE_UNREADABLE_TEXT
               : noneDeclared
                 ? NO_DECLARED_COLUMNS_TEXT
                 : inputFile.chosenHadNoNewColumns
                   ? NO_NEW_COLUMNS_TEXT
-                  : undefined
+                  : undefined)
           }
         />
       ) : (
-        noneDeclared && (
-          <p className={styles.small} role="status">
-            {NO_DECLARED_COLUMNS_TEXT}
-          </p>
-        )
+        <StatusRegion>
+          {noneDeclared && (
+            <p className={styles.small}>{NO_DECLARED_COLUMNS_TEXT}</p>
+          )}
+        </StatusRegion>
       )}
-      <Button
+      <BusyButton
         mt="sm"
         variant="default"
-        loading={busy}
+        busy={busy}
         disabled={unchanged}
         onClick={() => void save()}
       >
         {SAVE_SENT_COLUMNS_LABEL}
-      </Button>
-      {(lastSave === "saved" || lastSave === "failed") && (
-        <p className={styles.small} role="status">
-          {lastSave === "saved"
-            ? SENT_COLUMNS_SAVED_TEXT
-            : SENT_COLUMNS_FAILURE_TEXT}
-        </p>
-      )}
+      </BusyButton>
+      <StatusRegion>
+        {(lastSave === "saved" || lastSave === "failed") && (
+          <p className={styles.small}>
+            {lastSave === "saved"
+              ? SENT_COLUMNS_SAVED_TEXT
+              : SENT_COLUMNS_FAILURE_TEXT}
+          </p>
+        )}
+      </StatusRegion>
     </fieldset>
   );
 }
@@ -311,16 +327,16 @@ function NewColumnsFile({
         }}
       >
         {(props) => (
-          <Button {...props} mt="sm" variant="subtle" loading={reading}>
+          <BusyButton {...props} mt="sm" variant="subtle" busy={reading}>
             {CHECK_FILE_FOR_NEW_COLUMNS_LABEL}
-          </Button>
+          </BusyButton>
         )}
       </FileButton>
-      {!reading && status !== undefined && (
-        <p className={styles.small} role="status">
-          {status}
-        </p>
-      )}
+      <StatusRegion>
+        {!reading && status !== undefined && (
+          <p className={styles.small}>{status}</p>
+        )}
+      </StatusRegion>
     </div>
   );
 }
@@ -368,9 +384,14 @@ function SendTermsUpdate({
       <Button variant="default" onClick={() => void make()}>
         {MAKE_TERMS_UPDATE_LABEL}
       </Button>
-      {failed?.record === record && (
-        <p className={styles.small}>{failed.message}</p>
-      )}
+      <StatusRegion>
+        {failed?.record === record && (
+          <p className={styles.small}>{failed.message}</p>
+        )}
+        {made?.record === record && (
+          <p className={styles.small}>{TERMS_UPDATE_MADE_TEXT}</p>
+        )}
+      </StatusRegion>
       {made?.record === record && (
         <>
           <CopyRow
@@ -418,8 +439,11 @@ function TermsUpdateFileDownload({ update, at }: { update: string; at: Date }) {
 /**
  * The partner's terms update: pasted or opened from a file, whose text then
  * goes to the box and the same check, against this exchange, its change shown,
- * and saved on Accept. A reading, and what a read or an Accept reports, stand
- * only while the text they were for is the text in the box.
+ * and saved on Accept. A checked update's text takes the focus from the button
+ * it replaces, and the section's first line takes it from Accept and Decline;
+ * a status region says every other outcome. A reading, and what a read or an
+ * Accept reports, stand only while the text they were for is the text in the
+ * box.
  * The partner's column names and terms values arrive raw and are escaped
  * where they are shown.
  */
@@ -449,6 +473,18 @@ function ApplyTermsUpdate({
   const status = reported?.pasted === pasted ? reported.message : undefined;
 
   const resetFileChoice = useRef<() => void>(null);
+  const leadRef = useRef<HTMLParagraphElement>(null);
+  const readingRef = useRef<HTMLParagraphElement>(null);
+  const isShown = shown !== undefined;
+  const wasShown = useRef(isShown);
+  // A layout effect, so the focus does not rest on the heading above a removed
+  // button first. Focus the person has moved elsewhere stays there.
+  useLayoutEffect(() => {
+    if (wasShown.current === isShown) return;
+    wasShown.current = isShown;
+    if (document.activeElement !== document.body) return;
+    (isShown ? readingRef : leadRef).current?.focus();
+  }, [isShown]);
 
   async function check(text: string): Promise<void> {
     setBusy(true);
@@ -486,12 +522,16 @@ function ApplyTermsUpdate({
     await check(fileRead.contents);
   }
 
-  async function accept(update: ManagedTermsUpdateReading): Promise<void> {
+  async function accept(
+    update: ManagedTermsUpdateReading,
+    decision: ManagedTermsDecision,
+    source: ManagedInputSource | undefined,
+  ): Promise<void> {
     const text = pasted;
     setBusy(true);
     setReported(undefined);
     try {
-      await applyManagedTermsUpdate(record.id, update);
+      await applyManagedTermsUpdate(record.id, update, decision, source);
       setReading(undefined);
       setPasted("");
       setReported({ pasted: "", message: termsUpdateAppliedText(update) });
@@ -512,7 +552,9 @@ function ApplyTermsUpdate({
 
   return (
     <div>
-      <p className={styles.calloutLead}>{APPLY_TERMS_UPDATE_LABEL}</p>
+      <p className={styles.calloutLead} ref={leadRef} tabIndex={-1}>
+        {APPLY_TERMS_UPDATE_LABEL}
+      </p>
       <p className={styles.small}>{APPLY_TERMS_UPDATE_TEXT}</p>
       <Textarea
         label={TERMS_UPDATE_INPUT_LABEL}
@@ -524,14 +566,14 @@ function ApplyTermsUpdate({
       />
       {shown === undefined ? (
         <Group mt="sm">
-          <Button
+          <BusyButton
             variant="default"
-            loading={busy}
+            busy={busy}
             disabled={pasted.trim() === ""}
             onClick={() => void check(pasted)}
           >
             {READ_TERMS_UPDATE_LABEL}
-          </Button>
+          </BusyButton>
           <FileButton
             resetRef={resetFileChoice}
             disabled={busy}
@@ -547,29 +589,72 @@ function ApplyTermsUpdate({
           </FileButton>
         </Group>
       ) : (
-        <div>
-          <p className={styles.small}>
-            {termsUpdateReadingText(
-              shown,
-              termsDeltaSections(shown.delta).length !== 0,
-            )}
-          </p>
-          <TermsChangeDelta delta={shown.delta} escaped={false} />
-          <Group mt="sm">
-            <Button loading={busy} onClick={() => void accept(shown)}>
-              {ACCEPT_TERMS_CHANGE_LABEL}
-            </Button>
-            <Button variant="default" disabled={busy} onClick={decline}>
-              {DECLINE_TERMS_CHANGE_LABEL}
-            </Button>
-          </Group>
-        </div>
+        <TermsUpdateReview
+          key={shown.encoded}
+          record={record}
+          update={shown}
+          busy={busy}
+          leadRef={readingRef}
+          onAccept={(decision, source) => accept(shown, decision, source)}
+          onDecline={decline}
+        />
       )}
-      {status !== undefined && (
-        <p className={styles.small} role="status">
-          {status}
-        </p>
-      )}
+      <StatusRegion>
+        {status !== undefined && <p className={styles.small}>{status}</p>}
+      </StatusRegion>
+    </div>
+  );
+}
+
+/** A checked update under review, with Accept where it can be accepted, and
+ * Decline. */
+function TermsUpdateReview({
+  record,
+  update,
+  busy,
+  leadRef,
+  onAccept,
+  onDecline,
+}: {
+  record: RunnableManagedExchangeRecord;
+  update: ManagedTermsUpdateReading;
+  busy: boolean;
+  /** The text above the change, which takes the focus once it is shown. */
+  leadRef: RefObject<HTMLParagraphElement | null>;
+  /** Settles once the answer is saved or refused. */
+  onAccept: (
+    decision: ManagedTermsDecision,
+    source: ManagedInputSource | undefined,
+  ) => Promise<void>;
+  onDecline: () => void;
+}) {
+  const review = useManagedTermsReview(record, update.decision.write);
+  const { offered, source } = review;
+  return (
+    <div>
+      <p className={styles.small} ref={leadRef} tabIndex={-1}>
+        {termsLead(
+          termsDeltaIsEmpty(update.delta) ? "update-unchanged" : "update",
+          offered !== undefined,
+          update.matchingKeyTurnedOff,
+        )}
+      </p>
+      <ManagedTermsReviewBody delta={update.delta} review={review} />
+      <Group mt="sm">
+        {offered !== undefined && (
+          <BusyButton
+            busy={busy}
+            onClick={() =>
+              void onAccept(offered, source).then(() => review.reread())
+            }
+          >
+            {ACCEPT_TERMS_CHANGE_LABEL}
+          </BusyButton>
+        )}
+        <BusyButton variant="default" disabled={busy} onClick={onDecline}>
+          {DECLINE_TERMS_CHANGE_LABEL}
+        </BusyButton>
+      </Group>
     </div>
   );
 }

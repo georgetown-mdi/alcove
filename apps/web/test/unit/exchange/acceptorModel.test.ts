@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   ACCEPTOR_CLEANING_OPTIONAL,
@@ -30,12 +31,14 @@ import {
 
 import { isolatedColumnName } from "@components/ColumnName";
 
+import { quotedKeyNames } from "../../utils/quotedKeyNames";
+
 import type {
   FileDropEndpoint,
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -217,43 +220,143 @@ describe("acceptor ledger rows", () => {
     );
   });
 
-  test("per-key matched-on rows are numbered and state each key's fields in plain words", () => {
-    // The key's own name is partner-authored shorthand ("LN + FN + DOB"), so
-    // each row states the fields the terms panel lists under the key instead.
-    const rows = acceptorLedgerRows(makeToken(), HOW_IT_RUNS);
-    expect(rowValue(rows, "Matched on")).toEqual([
-      "1. SSN - date of birth - last name",
-      "2. last name - date of birth - ZIP",
-    ]);
+  test("matched-on rows are numbered, and a key that is not built in is followed by its fields", () => {
+    const expected = [
+      '1. "SSN + DOB + last name" (SSN - date of birth - last name)',
+      '2. "last name + DOB + ZIP" (last name - date of birth - ZIP)',
+    ];
+    expect(
+      rowValue(acceptorLedgerRows(makeToken(), HOW_IT_RUNS), "Matched on"),
+    ).toEqual(expected);
+    expect(
+      rowValue(
+        acceptorDoneLedgerRows(
+          makeToken(),
+          { kind: "matched", matchedRecordCount: 3 },
+          DISCLOSING_METADATA,
+          HOW_IT_RUNS,
+        ),
+        "Matched on",
+      ),
+    ).toEqual(expected);
   });
 
-  test("a matched-on row carries the key's either-order and less-certain marks", () => {
+  test("every built-in key is listed by its name alone, beside a partner's own", () => {
+    const { linkageFields, linkageKeys } = getDefaultLinkageTerms(undefined);
     const rows = acceptorLedgerRows(
       makeToken({
-        linkageFields: [
-          { name: "first_name", type: "first_name" },
-          { name: "last_name", type: "last_name" },
-          { name: "dob", type: "date_of_birth" },
-        ],
+        linkageFields,
         linkageKeys: [
+          ...linkageKeys,
           {
-            name: "swap(LN, FN) + DOB",
-            elements: [
-              { field: "last_name" },
-              { field: "first_name" },
-              { field: "dob" },
-            ],
-            swap: ["last_name", "first_name"],
+            name: "New key",
+            elements: [{ field: "ssn" }, { field: "last_name" }],
           },
         ],
       }),
       HOW_IT_RUNS,
     );
     expect(rowValue(rows, "Matched on")).toEqual([
-      "1. last name - first name - date of birth (matched in either order) " +
-        "(less certain)",
+      ...linkageKeys.map((key, index) => `${index + 1}. ${key.name}`),
+      `${linkageKeys.length + 1}. "New key" (SSN - last name)`,
     ]);
   });
+
+  test("a key that borrows a built-in name shows the fields and what changes them", () => {
+    const { linkageFields } = getDefaultLinkageTerms(undefined);
+    const rows = acceptorLedgerRows(
+      makeToken({
+        linkageFields: [
+          ...linkageFields,
+          { name: "member_id", type: "common_id" },
+        ],
+        linkageKeys: [
+          {
+            name: "SSN + DOB",
+            elements: [
+              { field: "ssn" },
+              {
+                field: "date_of_birth",
+                transform: [
+                  { function: "substring", params: { start: 1, length: 4 } },
+                ],
+              },
+            ],
+          },
+          {
+            name: "LN + FN + DOB",
+            elements: [{ field: "last_name" }, { field: "first_name" }],
+            swap: ["last_name", "first_name"],
+          },
+          {
+            name: "FN + PHONE",
+            elements: [{ field: "first_name" }, { field: "member_id" }],
+            condition: { missingField: "date_of_birth" },
+          },
+        ],
+      }),
+      HOW_IT_RUNS,
+    );
+    expect(rowValue(rows, "Matched on")).toEqual([
+      '1. "SSN + DOB" (SSN - date of birth (partial))',
+      '2. "LN + FN + DOB" (last name - first name (matched in either order))',
+      '3. "FN + PHONE" (first name - common ID "member_id" - date of birth ' +
+        "(only whether it is present))",
+    ]);
+  });
+
+  test("the matched-on heading says the partner named the keys and where their fields are", () => {
+    const info = acceptorLedgerRows(makeToken(), HOW_IT_RUNS).find(
+      ({ label }) => label === "Matched on",
+    )?.info;
+    expect(info).toContain("Your partner named them");
+    expect(info).toContain("followed by the fields it matches on");
+    expect(info).toContain("Matching strategies");
+  });
+
+  test("a matched-on row shows a long key name cut short and a hostile one escaped", () => {
+    const element = { field: "ssn" };
+    const rows = acceptorLedgerRows(
+      makeToken({
+        linkageKeys: [
+          { name: "K".repeat(5000), elements: [element] },
+          {
+            name: "SSN\u202e\nResults go to: You only",
+            elements: [element, { field: "dob" }],
+          },
+        ],
+      }),
+      HOW_IT_RUNS,
+    );
+    const names = rowValue(rows, "Matched on") ?? [];
+    expect(names).toHaveLength(2);
+    const [long, hostile] = names;
+    expect(long).toMatch(/^1\. "K+\.\.\.\[truncated\]" /);
+    expect(long).toMatch(/ \(SSN\)$/);
+    expect(long.length).toBeLessThanOrEqual(
+      '1. ""'.length + 64 + " (SSN)".length,
+    );
+    expect(hostile).toMatch(/^2\. "SSN/);
+    expect(hostile).toMatch(/ \(SSN - date of birth\)$/);
+    expect(hostile).not.toMatch(/[\u202a-\u202e\u2066-\u2069\n\r]/u);
+  });
+
+  test.each(quotedKeyNames(50))(
+    "a matched-on row quotes a key name %s",
+    (_case, name, shown) => {
+      const { linkageFields } = getDefaultLinkageTerms(undefined);
+      const rows = acceptorLedgerRows(
+        makeToken({
+          linkageFields,
+          linkageKeys: [{ name, elements: [{ field: "last_name" }] }],
+        }),
+        HOW_IT_RUNS,
+      );
+      expect(rowValue(rows, "Matched on")).toEqual([
+        `1. "${shown}" (last name)`,
+      ]);
+    },
+  );
 
   test("the expiry row is the absolute decoded moment, not a relative phrase", () => {
     const rows = acceptorLedgerRows(makeToken(), HOW_IT_RUNS);
@@ -644,6 +747,32 @@ describe("acceptor completion ledger", () => {
     );
   });
 
+  test("a count of one is stated in the singular", () => {
+    const received = (outcome: Parameters<typeof acceptorDoneLedgerRows>[1]) =>
+      rowValue(
+        acceptorDoneLedgerRows(
+          makeToken({ payload: { send: [], receive: [] } }),
+          outcome,
+          NON_DISCLOSING_METADATA,
+          HOW_IT_RUNS,
+        ),
+        "You received",
+      );
+    expect(
+      received({
+        kind: "counted",
+        intersectionCount: 1,
+        countReportedByPartner: false,
+      }),
+    ).toBe(
+      "1 record in common - the size of the overlap only, no matched rows " +
+        "and no shared columns",
+    );
+    expect(received({ kind: "matched", matchedRecordCount: 1 })).toBe(
+      "1 matched row",
+    );
+  });
+
   test("a zero-count result displays as zero matched rows", () => {
     const rows = acceptorDoneLedgerRows(
       makeToken({ payload: { send: [], receive: [] } }),
@@ -747,17 +876,17 @@ describe("acceptor name shape", () => {
     ["a left-to-right embedding", "\u202a"],
     ["a pop directional isolate", "\u2069"],
   ])("reports %s in the name under its own wording", (_label, character) => {
-    // The second rule core holds this value to. Its own message: an operator
-    // told about control characters would not know what to remove.
+    // The second rule the library holds this value to. Its own message: an
+    // operator told about control characters would not know what to remove.
     expect(acceptorNameProblem(`County${character}Health`)).toBe(
       ACCEPTOR_NAME_TEXT_DIRECTION_PROBLEM,
     );
   });
 
   test("reports the private-key rule for a name holding a key block, echoing no part of it", () => {
-    // The third rule core holds this value to. An obviously fake key with no
-    // END marker, matching the redaction the rule reads from its BEGIN marker
-    // to the end of the text.
+    // The third rule the library holds this value to. An obviously fake key
+    // with no END marker, matching the redaction the rule reads from its BEGIN
+    // marker to the end of the text.
     const pasted =
       "County Health -----BEGIN OPENSSH PRIVATE KEY-----MIIBunrepeatable-secret";
     expect(acceptorNameProblem(pasted)).toBe(ACCEPTOR_NAME_PRIVATE_KEY_PROBLEM);
@@ -766,9 +895,9 @@ describe("acceptor name shape", () => {
     );
   });
 
-  test("reports nothing for a direction mark, which core admits", () => {
-    // The implicit marks open no scope, so core keeps them and the field must
-    // not stop a name that would be accepted.
+  test("reports nothing for a direction mark, which the library admits", () => {
+    // The implicit marks open no scope, so the library keeps them and the field
+    // must not stop a name that would be accepted.
     expect(acceptorNameProblem("County\u200eHealth")).toBeUndefined();
   });
 

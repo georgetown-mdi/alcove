@@ -2,6 +2,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { WARNING_FINISHED_MESSAGE_FIELD } from "@alcove/console-job-api/relayedNoticeSources";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -45,43 +46,67 @@ function fitsRunViewWarning(message: string): boolean {
   );
 }
 
-/** The notice's sentences before the column names. */
-function noticeLead(mode: JobHandoff["mode"]): string {
+/** Whether the run the notice is shown on finished, and so received the
+ * columns, or only learned of them. */
+type TakenOutcome = "finished" | "declared";
+
+/** The notice's words before the column names, and its sentence where it has
+ * no names to list. */
+const NOTICE_LEAD: Record<TakenOutcome, { names: string; none: string }> = {
+  finished: {
+    names: "Your partner sent:",
+    none: "Your partner sent columns of its own.",
+  },
+  declared: {
+    names: "Your partner declares these columns for you to receive:",
+    none: "Your partner declares columns for you to receive.",
+  },
+};
+
+/** The notice's sentences after the column names, `listed` where it has
+ * names to list. */
+function noticeTail(
+  mode: JobHandoff["mode"],
+  outcome: TakenOutcome,
+  listed: boolean,
+): string {
   if (mode === "zeroSetup")
-    return (
-      "Your partner declares payload columns it sends you, and this quick " +
-      "exchange took them without asking. It records them in no " +
-      "configuration."
-    );
+    return outcome === "finished"
+      ? "This quick exchange took what your partner sends, and no " +
+          "configuration records the names."
+      : "A quick exchange takes the columns your partner sends, and no " +
+          "configuration records the names.";
+  const recorded =
+    outcome === "finished"
+      ? "the run took what your partner sends and recorded the names there"
+      : `this run recorded ${listed ? "these" : "the"} names there`;
   return (
-    "Your partner declares payload columns it sends you, and your " +
-    "alcove.yaml listed none you receive, so the run took them without " +
-    "asking and recorded them there under linkage_terms.payload.receive. " +
-    "Later exchanges from that file refuse a partner that sends a " +
-    "different list unless you accept the change."
+    `Your alcove.yaml listed no columns to receive, so ${recorded}, under ` +
+    "linkage_terms.payload.receive. Later exchanges from that file refuse a " +
+    "partner that sends a different list unless you accept the change."
   );
 }
 
 /**
- * The console's notice for a run of `mode`, which took `taken`. Composed raw:
- * the column names are the partner's, and the run view's warning sink escapes
- * the whole message once as it shows it. A double quote inside a name is
- * doubled, so the name cannot fake the end of its quotes and the sink's escape
- * leaves the doubling as it is. Whole names are cut from the end of the list
- * until the escaped notice fits the sink's budget, and the names not shown are
- * counted.
+ * The console's notice for a run of `mode`, which took `taken`, as the run
+ * stands at `outcome`. Composed raw: the run view escapes the whole message
+ * once. A double quote in a partner's column name is doubled, so a name cannot
+ * fake the end of its quotes. Names past the view's length budget are counted.
  */
 export function payloadReceiveTakenConsoleNotice(
   mode: JobHandoff["mode"],
   taken: TakenColumns | undefined,
+  outcome: TakenOutcome,
 ): string {
-  const lead = noticeLead(mode);
-  if (taken === undefined || taken.columns.length === 0) return lead;
+  const lead = NOTICE_LEAD[outcome];
+  if (taken === undefined || taken.columns.length === 0)
+    return `${lead.none} ${noticeTail(mode, outcome, false)}`;
+  const tail = noticeTail(mode, outcome, true);
   const quoted = taken.columns.map((name) => `"${name.replaceAll('"', '""')}"`);
   const noticeShowing = (shown: number): string => {
     const more = taken.columnCount - shown;
     const names = quoted.slice(0, shown).join(", ");
-    return `${lead} The columns taken: ${names}${more > 0 ? `, and ${String(more)} more` : ""}.`;
+    return `${lead.names} ${names}${more > 0 ? `, and ${String(more)} more` : ""}. ${tail}`;
   };
   if (fitsRunViewWarning(noticeShowing(quoted.length)))
     return noticeShowing(quoted.length);
@@ -99,10 +124,12 @@ export function payloadReceiveTakenConsoleNotice(
 }
 
 /**
- * `event` with the console's notice in place of the CLI's where it is a
- * `payloadReceiveTaken` warning from a run of `mode`; any other event
- * unchanged. The served `columns` is escaped here, the one pass that field
- * takes; a list not in the CLI's shape is dropped.
+ * `event` with the console's notice in place of the CLI's `payloadReceiveTaken`
+ * warning; any other event unchanged. The CLI raises it before any column is
+ * sent, so `message` says what the partner declares, and
+ * {@link WARNING_FINISHED_MESSAGE_FIELD}, for a finished run, what it sent.
+ * `columns` is escaped here, its one pass, and dropped where it is not in the
+ * CLI's shape.
  */
 export function withConsolePayloadReceiveTakenNotice(
   event: RelayEvent,
@@ -114,7 +141,12 @@ export function withConsolePayloadReceiveTakenNotice(
   const taken = relayedTakenColumns(event);
   return {
     ...rest,
-    message: payloadReceiveTakenConsoleNotice(mode, taken),
+    message: payloadReceiveTakenConsoleNotice(mode, taken, "declared"),
+    [WARNING_FINISHED_MESSAGE_FIELD]: payloadReceiveTakenConsoleNotice(
+      mode,
+      taken,
+      "finished",
+    ),
     ...(taken !== undefined
       ? { columns: taken.columns.map((name) => sanitizeForDisplay(name)) }
       : {}),

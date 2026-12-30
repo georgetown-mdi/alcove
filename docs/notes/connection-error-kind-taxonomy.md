@@ -6,17 +6,17 @@ title: "The ConnectionErrorKind Taxonomy"
 
 _Status: both classifications below are decided and built, each stating the
 condition that would reopen it. Non-normative: the kinds and their meanings are
-documented on `ConnectionErrorKind` in the core library, and the reader-facing
+documented on `ConnectionErrorKind` in the library, and the reader-facing
 account of the taxonomy is in
 [COMMUNICATION.md](../COMMUNICATION.md#error-handling). See
 [docs/notes/README.md](README.md)._
 
 This note records the implementation-level classification decisions behind the
-core library's terminal `ConnectionErrorKind` taxonomy -- the deferred-decision
+library's terminal `ConnectionErrorKind` taxonomy -- the deferred-decision
 rationale for how a clean remote close and a non-attributable local runtime
 fault are tagged, and the conditions under which each would be revisited.
 `ConnectionErrorKind` is a transport-contract concern spanning every channel
-(SFTP, file-drop, WebRTC) and is part of the core library's public API.
+(SFTP, file-drop, WebRTC) and is part of the library's public API.
 
 Those two are the whole of what this note records. The other kinds took no
 decision worth a record: `usage` and `security` are the caller-misuse and
@@ -34,7 +34,7 @@ and its `UsageError` -> exit-code mapping (see
 [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md)), or the PSI and key-exchange protocol (see
 [PROTOCOL.md](../spec/PROTOCOL.md) and
 [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md)). Intended readers are developers extending
-the core library's transport layer.
+the library's transport layer.
 
 ## Clean remote close versus local close
 
@@ -42,7 +42,7 @@ A *local* close - a signal-driven `MessageConnection.close()` - cancels any park
 
 ## Non-attributable local runtime faults
 
-A failure to encrypt our *own* outbound data - or any comparable local crypto/runtime fault, such as resource exhaustion or a crypto-subsystem error - is tagged `"transport"`, not `"security"` and not `"usage"`. It is not tampering (nothing the peer did caused it) and it is not caller misuse (no API was used incorrectly); like a dropped link it is not the caller's fault and a retry is reasonable, which is exactly `"transport"`'s contract. A dedicated kind for non-attributable runtime faults (for example `"system"`) was considered and deferred: today it would have a single call site (the AEAD send path's `crypto.subtle.encrypt` catch in `packages/core/src/connection/encryptedMessageConnection.ts`) and no consumer reaction distinct from `"transport"`, and `ConnectionErrorKind` is part of the core library's public API, so a new value is not free. This would only need revisiting if a consumer arises that must report an internal runtime fault differently from a link failure - for example a kind-to-exit-code table that maps `"security"` to a distinct tampering code. The resolution then is to add the `"system"` kind in the same change that adds that consumer, rather than reusing `"transport"` (which conflates it with a link drop) or `"usage"` (which would misreport it as a configuration error).
+A failure to encrypt our *own* outbound data - or any comparable local crypto/runtime fault, such as resource exhaustion or a crypto-subsystem error - is tagged `"transport"`, not `"security"` and not `"usage"`. It is not tampering (nothing the peer did caused it) and it is not caller misuse (no API was used incorrectly); like a dropped link it is not the caller's fault and a retry is reasonable, which is exactly `"transport"`'s contract. A dedicated kind for non-attributable runtime faults (for example `"system"`) was considered and deferred: today it would have a single call site (the AEAD send path's `crypto.subtle.encrypt` catch in `packages/session/src/encryptedMessageConnection.ts`) and no consumer reaction distinct from `"transport"`, and `ConnectionErrorKind` is part of the library's public API, so a new value is not free. This would only need revisiting if a consumer arises that must report an internal runtime fault differently from a link failure - for example a kind-to-exit-code table that maps `"security"` to a distinct tampering code. The resolution then is to add the `"system"` kind in the same change that adds that consumer, rather than reusing `"transport"` (which conflates it with a link drop) or `"usage"` (which would misreport it as a configuration error).
 
 ## See also
 

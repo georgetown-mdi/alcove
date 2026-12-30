@@ -22,7 +22,7 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { OpenedChannel } from "@alcove/console-job-api/disclosedConfiguration";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
 

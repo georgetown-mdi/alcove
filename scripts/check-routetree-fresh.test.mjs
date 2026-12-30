@@ -22,14 +22,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
 
 // Nothing here drives the REAL codegen, by design. That invocation pegs every
-// core for ~8s, and from inside this suite it runs beside the repo-wide egress
-// scan in a parallel worker: on a two-core CI runner it starved the scan's
-// comment-strip pass past its timeout (measured, run 30683166508). The real run
-// has its own home -- the `Route tree freshness` step in static_checks.yaml,
-// which is `npm run check:routetree` over the committed tree on every pull
-// request. An invocation that stops regenerating fails that step, since the
-// check fails closed on a surviving probe line; the logic around it is what is
-// left for this file, driven through an injected codegen.
+// library for ~8s, and from inside this suite it runs beside the repo-wide
+// egress scan in a parallel worker: on a two-core CI runner it starved the
+// scan's comment-strip pass past its timeout (measured, run 30683166508). The
+// real run has its own home -- the `Route tree freshness` step in
+// static_checks.yaml, which is `npm run check:routetree` over the committed
+// tree on every pull request. An invocation that stops regenerating fails that
+// step, since the check fails closed on a surviving probe line; the logic
+// around it is what is left for this file, driven through an injected codegen.
 const GENERATED = "// generated\nexport const routeTree = 1\n";
 
 describe("freshness against an injected codegen", () => {
@@ -107,13 +107,13 @@ describe("freshness against an injected codegen", () => {
       regenerate: () => {
         const error = new Error("Command failed");
         error.stdout = "";
-        error.stderr = "Error: Cannot find module '@alcove/core'";
+        error.stderr = "Error: Cannot find module '@alcove/exchange'";
         throw error;
       },
     });
     expect(result.ok).toBe(false);
     expect(result.status).toBe("codegen-failed");
-    expect(result.message).toContain("Cannot find module '@alcove/core'");
+    expect(result.message).toContain("Cannot find module '@alcove/exchange'");
     expect(readFileSync(file, "utf8")).toBe(GENERATED);
   });
 

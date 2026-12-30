@@ -9,9 +9,9 @@ import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
 } from "@alcove/connection/frameSize";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { STILL_WORKING_INTERVAL_MS } from "@alcove/core/exchange/stillWorking";
+import { STILL_WORKING_INTERVAL_MS } from "@alcove/exchange/stillWorking";
 import { chromium } from "playwright";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
@@ -35,15 +35,15 @@ import type { PartyLog, PartyResult, StepTime } from "./stillWorkingParty.ts";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty.ts";
 import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.page.ts";
 
-// One PSI round through core's still-working layer with the browser as the
-// party that computes, its page hidden, to time the still-working frames a
-// hidden tab's timer sends. Both parties run core's participant over the web
-// app's PeerJS connection (openPeerMessageConnection, with the web app's own
-// timeouts) wrapped in core's EncryptedMessageConnection, each through the
-// layer a WebRTC exchange's PSI phase runs through. The measured page's engine
-// is the web app's worker-backed WebAssembly engine; the partner is core's
-// participant in a second Chromium driving a Node engine on the native addon
-// where one ships, as in browserWrappedRound.ts.
+// One PSI round through the library's still-working layer with the browser as
+// the party that computes, its page hidden, to time the still-working frames a
+// hidden tab's timer sends. Both parties run `@alcove/psi`'s participant over
+// the web app's PeerJS connection (openPeerMessageConnection, with the web
+// app's own timeouts) wrapped in @alcove/session's EncryptedMessageConnection,
+// each through the layer a WebRTC exchange's PSI phase runs through. The
+// measured page's engine is the web app's worker-backed WebAssembly engine; the
+// partner is `@alcove/psi`'s participant in a second Chromium driving a Node
+// engine on the native addon where one ships, as in browserWrappedRound.ts.
 //
 // The measured browser runs headed, without the switches Playwright adds that
 // turn off a hidden page's timer throttling and backgrounding, and attached

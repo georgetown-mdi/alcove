@@ -50,8 +50,8 @@ afterAll(() => {
 
 describe("tsconfigViolations", () => {
   const guard = {
-    tsconfig: "packages/core/tsconfig.json",
-    sourceDirectory: "packages/core/src",
+    tsconfig: "packages/exchange/tsconfig.json",
+    sourceDirectory: "packages/exchange/src",
     options: { strict: true, noUnusedLocals: true },
   };
 
@@ -97,11 +97,11 @@ describe("tsconfigViolations", () => {
         options: { strict: true, noUnusedLocals: true },
         files: ["/repo/packages/csv/src/file.ts"],
       },
-      ["/repo/packages/csv/src/file.ts", "/repo/packages/core/src/psi.ts"],
+      ["/repo/packages/csv/src/file.ts", "/repo/packages/exchange/src/psi.ts"],
     );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain("1 of 2 files");
-    expect(violations[0]).toContain("/repo/packages/core/src/psi.ts");
+    expect(violations[0]).toContain("/repo/packages/exchange/src/psi.ts");
   });
 
   it("reports a source directory holding nothing to compile", () => {
@@ -116,7 +116,10 @@ describe("tsconfigViolations", () => {
 });
 
 describe("vitestViolations", () => {
-  const guard = { directory: "packages/core", projects: ["unit", "stress"] };
+  const guard = {
+    directory: "packages/exchange",
+    projects: ["unit", "stress"],
+  };
 
   it("finds nothing when every named project listed a file", () => {
     expect(
@@ -133,10 +136,10 @@ describe("vitestViolations", () => {
   it("reports a missing project and names what was listed instead", () => {
     const [violation] = vitestViolations(
       guard,
-      new Map([["@alcove/core", 149]]),
+      new Map([["@alcove/exchange", 149]]),
     );
     expect(violation).toContain('"unit", "stress"');
-    expect(violation).toContain('It listed "@alcove/core"');
+    expect(violation).toContain('It listed "@alcove/exchange"');
   });
 
   it("reports a listing that turned up no project at all", () => {
@@ -173,8 +176,8 @@ describe("sourceFilesUnder", () => {
 describe("checkConfigIntegrity over injected resolvers", () => {
   const tsconfigs = [
     {
-      tsconfig: "packages/core/tsconfig.json",
-      sourceDirectory: "packages/core/src",
+      tsconfig: "packages/exchange/tsconfig.json",
+      sourceDirectory: "packages/exchange/src",
       options: { strict: true },
     },
   ];
@@ -415,7 +418,7 @@ describe("configIntegrityInputs", () => {
         ...GUARDED_TSCONFIGS.map((guard) => guard.tsconfig),
         "tsconfig.base.json",
         "vitest.config.mts",
-        "packages/core/vitest.config.ts",
+        "packages/exchange/vitest.config.ts",
         "apps/web/vite.config.ts",
         ".claude/hooks/vitest.config.mjs",
         "scripts/vitest.config.mjs",

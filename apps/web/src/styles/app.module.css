@@ -212,14 +212,12 @@
 /* Label weight/color track the step state alongside Mantine's indicators
    (accent ring = current, filled check = done, muted number = pending), so
    the three states read at a glance at the bar's slim height. */
-.topBarStepper button[data-progress] .topBarStepLabel {
+.topBarStep[data-progress] .topBarStepLabel {
   font-weight: 650;
   color: var(--app-ink);
 }
 
-.topBarStepper
-  button:not([data-progress]):not([data-completed])
-  .topBarStepLabel {
+.topBarStep:not([data-progress]):not([data-completed]) .topBarStepLabel {
   color: var(--app-secondary);
 }
 
@@ -360,6 +358,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ledgerValueList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* An entry's wrapped lines sit under its text, past the "1. " it starts with. */
+.ledgerValueList li {
+  padding-left: 3ch;
+  text-indent: -3ch;
+}
+
 .dash {
   color: var(--app-faint);
 }
@@ -484,9 +494,13 @@
   min-height: var(--button-height);
 }
 
+/* At the height set above, the label's box is one line of line-height 1, less
+   than a font's own box, so Mantine's hidden overflow would cut the lower part
+   of a letter like g. */
 .workFoot > :global(.mantine-Button-root) :global(.mantine-Button-label),
 .wrapLabel :global(.mantine-Button-label) {
   white-space: normal;
+  overflow: visible;
 }
 
 /* An element given .wrapLongText, such as an Alert body, shrinks to its
@@ -520,6 +534,11 @@
   cursor: pointer;
 }
 
+.dropzone:has(input:focus-visible) {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
 .dropzone p {
   margin: 2px auto;
 }
@@ -531,6 +550,7 @@
 
 .fileCard {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   background: var(--app-code-bg);
@@ -538,6 +558,13 @@
   border-radius: 8px;
   padding: 12px 16px;
   margin: 12px 0;
+}
+
+/* The words beside the icon keep its line; an action they leave no room for
+   goes to the next one, whole. */
+.fileCard > div {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 
 .fileCard svg {
@@ -549,6 +576,7 @@
 
 .fileName {
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .fileMeta {
@@ -648,6 +676,21 @@
   margin: 0 0 8px 0;
 }
 
+/* A heading that looks like the label or lead line it is set as, scoped under
+   .page to outweigh the .page h2 size and margin. */
+.page h2.stateLabel,
+.page h2.calloutLead {
+  margin: 0.5rem 0;
+}
+
+.page h2.stateLabel {
+  font-size: 11.5px;
+}
+
+.page h2.calloutLead {
+  font-size: inherit;
+}
+
 /* Relative so the visually hidden text inside a wide table is clipped with
    it, rather than widening the page at 320 px (WCAG 1.4.10). */
 .tableScroll {
@@ -683,12 +726,36 @@
   vertical-align: middle;
 }
 
-.columnGridFrame {
-  container-type: inline-size;
+/* Each menu's column takes the share its longest choice needs, whatever the
+   length of the column names, which wrap. */
+.columnGrid {
+  --input-right-section-width: 28px;
+  table-layout: fixed;
 }
 
-/* Too narrow for the type and use menus side by side, each row stacks them. */
-@container (max-width: 640px) {
+.columnGrid thead th:nth-child(2) {
+  width: 40%;
+}
+
+.columnGrid thead th:nth-child(3) {
+  width: 45%;
+}
+
+.columnGrid tbody th {
+  overflow-wrap: anywhere;
+}
+
+.columnGrid select,
+.columnGrid input {
+  font-size: 13px;
+  padding-inline-start: 8px;
+}
+
+/* Too narrow for the longest choices side by side, each row stacks its menus:
+   the table is at most 640 px wide in a window this wide with a 15 px scrollbar.
+   In the second range the ledger beside the work column leaves it as narrow. Not
+   a container query: Safari with VoiceOver can crash on a table inside one. */
+@media (width <= 793px), (1080px < width <= 1117px) {
   .columnGrid {
     border-inline: none;
   }
@@ -719,10 +786,18 @@
   .columnGrid tr {
     padding: 8px 0;
   }
+}
+
+/* The longest choice whole in a stacked menu down to 320 px. */
+@media (width <= 349px) {
+  .columnGrid {
+    --input-right-section-width: 22px;
+  }
 
   .columnGrid select,
   .columnGrid input {
-    font-size: 13px;
+    font-size: 12px;
+    padding-inline-start: 4px;
   }
 }
 
@@ -808,6 +883,11 @@
   font-weight: 650;
   padding: 0;
   margin-bottom: 4px;
+}
+
+.page .fieldset legend h2 {
+  font-size: inherit;
+  margin: 0;
 }
 
 .dataTable .rowHeader {
@@ -1151,8 +1231,21 @@
   flex-wrap: wrap;
 }
 
-.dlLabel {
+.page .dlList,
+.page .dlRow :is(p, dd) {
+  margin: 0;
+}
+
+.page .dlRow p {
+  max-width: none;
+}
+
+.dlLabel,
+.dlValues {
   flex: 1 1 220px;
+}
+
+.dlLabel {
   font-weight: 600;
 }
 
@@ -1163,7 +1256,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  flex: 1 1 220px;
   overflow-wrap: anywhere;
 }
 
@@ -1348,8 +1440,18 @@
   min-width: 0;
 }
 
+.page .savedRowMain p {
+  margin: 0;
+  max-width: none;
+}
+
 .savedRowLabel {
   font-weight: 600;
+}
+
+.page h2.savedRowLabel {
+  font-size: inherit;
+  margin: 0;
 }
 
 .savedRowActions {
@@ -1479,6 +1581,65 @@
   .siteFooter {
     padding: 8px 16px 32px 16px;
   }
+
+  /* The last column takes only its longest word, which leaves the rest to the
+     values. Its 1px is the hidden words after "Change". */
+  .answers .answersChange {
+    width: 1%;
+    padding-right: 1px;
+    white-space: normal;
+  }
+
+  .answers td:not(.answersChange) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Every column of the console's file list fits, the badge beside a file's
+     name whole and the button's label on two lines where it must be. */
+  .fileList th,
+  .fileList td {
+    padding-inline: 3px;
+  }
+
+  .fileList .fileListBadge {
+    min-width: max-content;
+  }
+
+  /* A long name breaks, so that it does not push the button out of view. */
+  .fileList td:first-child {
+    overflow-wrap: anywhere;
+  }
+
+  .fileList :global(.mantine-Button-root) {
+    height: auto;
+    min-height: var(--button-height);
+  }
+
+  .fileList :global(.mantine-Button-label) {
+    white-space: normal;
+    overflow: visible;
+  }
+}
+
+/* A name of up to 16 characters stays on one line, and the date wraps to
+   leave it the room. A narrower page does not have that room. */
+@media (min-width: 390px) and (max-width: 600px) {
+  .fileList .fileListName {
+    display: inline-block;
+    width: max-content;
+    max-width: 16ch;
+  }
+}
+
+/* The narrowest widths leave no room for the other columns' words whole. */
+@media (max-width: 360px) {
+  .fileList td {
+    overflow-wrap: anywhere;
+  }
+
+  .fileList :global(.mantine-Button-label) {
+    overflow-wrap: normal;
+  }
 }
 
 /* Text inputs take the field border token (3:1 against the card), except
@@ -1545,9 +1706,12 @@
     background: var(--app-column);
     border: 1px solid var(--app-rule);
     border-radius: 2px;
-    padding: 8px 12px;
+    /* Two lines of the label fit the bar's height, with room around the box. */
+    min-height: 38px;
+    padding: 4px 12px;
     font-size: 13.5px;
     font-weight: 650;
+    line-height: 1.4;
   }
 
   .narrowLedger {

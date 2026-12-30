@@ -33,6 +33,7 @@ export function SharedFolderConfirmation({
   return (
     <>
       <Alert
+        role="note"
         color="info"
         icon={<IconAlertCircle aria-hidden />}
         title={
@@ -87,6 +88,7 @@ export function SharedFolderConfirmation({
       </Alert>
       {foldersMismatch !== undefined && (
         <Alert
+          role="note"
           color="warn"
           icon={<IconAlertCircle aria-hidden />}
           title={foldersMismatch.title}

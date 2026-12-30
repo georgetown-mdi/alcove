@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
 import { AppPage } from "@components/AppPage";
+import { BusyButton } from "@components/BusyButton";
 import { NewTabLink } from "@components/NewTabLink";
 import styles from "@styles/app.module.css";
 
@@ -22,6 +23,9 @@ const PASTE_INVITATION_HEADING_ID = "paste-invitation-heading";
 export interface LobbyProps {
   /** Whether the page takes the wide column. */
   wide?: boolean;
+  /** The panel about an exchange an earlier visit started, under the page's own
+   * heading. */
+  earlierExchange?: ReactNode;
   /** The working folder's card, above the cards that start an exchange. */
   workingFolder?: ReactNode;
   invitation: LobbyInvitation;
@@ -33,7 +37,7 @@ export interface LobbyProps {
   exampleDataPending?: boolean;
   /** What the example-data link does, in the sentences after it. */
   exampleDataNote: ReactNode;
-  /** The alert for example data that could not be set up. */
+  /** What the page says where example data could not be set up. */
   exampleDataFailure?: ReactNode;
   /** How this app runs an exchange, after how the matching works. */
   howItRuns: string;
@@ -50,6 +54,7 @@ export interface LobbyProps {
  */
 export function Lobby({
   wide = false,
+  earlierExchange,
   workingFolder,
   invitation,
   invitationFileChooser,
@@ -80,6 +85,7 @@ export function Lobby({
       >
         <h1>{HOME_HEADLINE}</h1>
         <p className={styles.tagline}>{HOME_TAGLINE}</p>
+        {earlierExchange}
         {workingFolder}
         <VisuallyHidden component="h2">
           Start a private data exchange
@@ -121,13 +127,13 @@ export function Lobby({
                 child would be laid over the third. */}
             <div className={styles.actionCardRow}>
               <p>
-                <Button
+                <BusyButton
                   variant="outline"
-                  loading={invitation.reviewingPaste}
+                  busy={invitation.reviewingPaste}
                   onClick={() => void invitation.reviewPasted()}
                 >
                   Review invitation
-                </Button>
+                </BusyButton>
               </p>
               {invitationFileChooser}
               {invitation.fileError !== undefined && (
@@ -156,8 +162,8 @@ export function Lobby({
             inherit
             component="button"
             type="button"
-            disabled={exampleDataPending}
-            onClick={onExampleData}
+            aria-disabled={exampleDataPending}
+            onClick={exampleDataPending ? undefined : onExampleData}
           >
             See how it works with example data
           </Anchor>

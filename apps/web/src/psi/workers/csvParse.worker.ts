@@ -61,9 +61,9 @@ async function parseAndReply(
     });
   } catch (error) {
     // Serialize the rejection so it survives structured clone: the controller
-    // rebuilds an Error from message + name. Every core parse rejection is a plain
-    // Error (a read/stream error, the single-line ceiling trip, the non-string-header
-    // guard), so nothing richer than message + name is lost.
+    // rebuilds an Error from message + name. Every library parse rejection is a
+    // plain Error (a read/stream error, the single-line ceiling trip, the
+    // non-string-header guard), so nothing richer than message + name is lost.
     scope.postMessage({
       ok: false,
       message: error instanceof Error ? error.message : String(error),

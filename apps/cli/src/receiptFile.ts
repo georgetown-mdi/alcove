@@ -1,11 +1,17 @@
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
-import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
+import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 
 // File custody for the signed receipt (the signed-receipt step's
 // output). Mirrors recordFile.ts: a timestamped default path in the run's
@@ -41,7 +47,7 @@ export function writeDualSignedRecord(
   folder: string,
   createdAt: string,
   loggerName: string,
-): string | undefined {
+): MessageWithOperatorText | undefined {
   const log = getLogger(loggerName);
   const receiptFilePath = receiptFilePathIn(folder, createdAt);
   try {
@@ -55,14 +61,12 @@ export function writeDualSignedRecord(
   } catch (err) {
     log.warn(
       "the exchange and its signature swap completed, but the signed receipt " +
-        `could not be written (${sanitizeErrorForDisplay(err)}); ` +
+        `could not be written (${sanitizeErrorForDisplay(withOwnPathMarked(err))}); ` +
         "do not run the exchange again, which would send your data a second " +
         "time",
     );
-    return (
-      `the signed receipt could not be written to ${receiptFilePath}; the ` +
-      "exchange and its signature swap completed, so do not run it again, " +
-      "and it has no receipt file"
-    );
+    return messageWithOperatorText`the signed receipt could not be written to ${operatorSuppliedText(
+      receiptFilePath,
+    )}; the exchange and its signature swap completed, so do not run it again, and it has no receipt file`;
   }
 }

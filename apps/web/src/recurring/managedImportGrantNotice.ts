@@ -1,6 +1,7 @@
 /**
- * What an import tells the operator about the device-local grant it could not
- * bring: the working folder the exchange reads its input from and writes a
+ * What a landed import tells the operator it did not bring: the exchange's
+ * accounting of disclosures, where the backup's could not be restored, and the
+ * device-local grant no file holds: the working folder the exchange reads its input from and writes a
  * scheduled run's results into (see docs/MANAGED_EXCHANGE.md, "Eviction recovery
  * is the import flow").
  *
@@ -16,6 +17,7 @@
  * on a browser with no File System Access API had no handle to lose.
  */
 
+import type { ManagedAccountingNotRestored } from "@psi/managed/managedExchangeImport";
 import type { ManagedPlatformGrant } from "@psi/managed/managedExchangeArtifact";
 
 /** What the import notice says: a heading, what this browser does not have, and one
@@ -58,4 +60,38 @@ export function managedImportGrantNotice(
     lead: `This browser does not have the ${named} this exchange used. Open the exchange to choose ${them} now.`,
     consequences: missingGrants.map((grant) => GRANT_CONSEQUENCE[grant]),
   };
+}
+
+/** What became of the history, by why it was not restored. */
+const ACCOUNTING_NOT_RESTORED: Record<ManagedAccountingNotRestored, string> = {
+  unreadable:
+    "The backup's accounting of disclosures could not be read, because it is damaged or from a version of this app that this one cannot read, so it was not restored. Keep the backup file: nothing else may hold those records.",
+  "left-out":
+    "The backup was made without its accounting of disclosures, which was too large for the file. If the exchange is still in the browser that made the backup, export the accounting there as CSV.",
+  "stored-unreadable":
+    "The saved copy's accounting of disclosures cannot be read, so the backup's records were not added to it. Keep the backup file: nothing else may hold those records. The exchange's page says what to do about the accounting that cannot be read.",
+};
+
+/**
+ * The notices a landed backup import stops with, none where it brought
+ * everything its source had: the grants to take again, and then the accounting
+ * of disclosures it did not restore.
+ */
+export function managedBackupImportedNotices(
+  missingGrants: ReadonlyArray<ManagedPlatformGrant>,
+  accountingNotRestored: ManagedAccountingNotRestored | undefined,
+): Array<ManagedImportGrantNotice> {
+  const grants = managedImportGrantNotice(missingGrants);
+  return [
+    ...(grants !== undefined ? [grants] : []),
+    ...(accountingNotRestored !== undefined
+      ? [
+          {
+            title: "The accounting of disclosures was not restored",
+            lead: `The exchange was imported. ${ACCOUNTING_NOT_RESTORED[accountingNotRestored]}`,
+            consequences: [],
+          },
+        ]
+      : []),
+  ];
 }

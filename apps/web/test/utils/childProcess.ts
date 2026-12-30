@@ -1,19 +1,17 @@
 import type { ChildProcess } from "node:child_process";
 
 /**
- * Stopping the two processes the live WebRTC leg spawns -- the standalone
- * broker and the `alcove` party -- and reaping one whose run died before its
- * teardown could.
+ * Stopping an `alcove` party a test spawned, and reaping one whose run died
+ * before its teardown could.
  *
- * The reaper matters because neither child ends on its own: a broker listens
- * until it is signalled, and an `alcove invite` waits out its accept budget. A
+ * The reaper matters because an `alcove invite` waits out its accept budget: a
  * vitest run that crashes (a browser session lost, a worker killed) would
- * otherwise leave both behind on every such run.
+ * otherwise leave it behind on every such run.
  */
 
 /** Terminate `child` and resolve once it has exited (or is already gone).
  * SIGKILL is the fallback for a child that does not exit on SIGTERM alone
- * within its own grace window -- a broker holding a live WebSocket is one. */
+ * within its own grace window. */
 function stopChild(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null)
     return Promise.resolve();

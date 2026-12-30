@@ -3,11 +3,10 @@ import path from "node:path";
 import { ZodError } from "zod";
 import {
   failureCauseOf,
-  failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { besideFile } from "@alcove/cli-contract/config-paths";
-import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_INVITATION_REMEDY } from "@alcove/session/auth";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   keyFileRefusedAsNewer,
@@ -15,7 +14,7 @@ import {
   KeyFileSchema,
   rotatedKeyExpires,
   serializeKeyFile,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
@@ -30,8 +29,8 @@ import {
   deriveHistoryVerifier,
   isHistoryVerifierOf,
   pruneRotationHistory,
-} from "@alcove/core/rotationHistory";
-import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
+} from "@alcove/session/rotationHistory";
+import { MS_PER_DAY } from "@alcove/session/msPerDay";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -43,18 +42,24 @@ import {
   readInvitation,
   refuseUnprovidingInvitation,
 } from "./invitationDecode";
+import { sentenceWithOwnValue } from "./ownValueSentence";
 import { parseSensitiveJson, type SensitiveFileLabel } from "./sensitiveFile";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 import type {
   FailureCauseOfKind,
   KeyFileUnusableFailure,
 } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";
-import { warnOfDefaultKeyFileConflict } from "@alcove/party-files/configFilePaths";
+import {
+  DEFAULT_KEY_FILE_NAME,
+  EXPORTED_KEY_FILE_NAME,
+  warnOfDefaultKeyFileConflict,
+  warnOfUnusedExportedKeyFile,
+} from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
   FileExistsError,
@@ -62,49 +67,80 @@ import {
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, sentenceStart } from "./keyStoreWords";
 
-export type { KeyFile } from "@alcove/core/config/keyFile";
+export type { KeyFile } from "@alcove/session/keyFile";
 
 /** A store's kind and location, all a message about it reads. */
 type StoreNamed = Pick<KeyStore, "kind" | "location">;
 
-/**
- * Default path for the key file where no configuration file is named: the one
- * beside the default configuration, `./alcove.yaml`. Every command that reads
- * or writes the key file shares it, so a key written here is found without an
- * explicit `--key-file`.
- */
-export const DEFAULT_KEY_PATH = "./.alcove.key";
+/** Where a new key file is written without `--key-file`, as help states it. */
+export const NEW_KEY_FILE_HELP = `${DEFAULT_KEY_FILE_NAME} beside the configuration file`;
 
-const KEY_FILE_NAME = ".alcove.key";
+/** Where `--key-file` defaults to for a command that reads the key file, as
+ * its help states it. */
+export const DEFAULT_KEY_FILE_HELP = `${NEW_KEY_FILE_HELP}, else ${EXPORTED_KEY_FILE_NAME} there`;
 
-/** Where `--key-file` defaults to, as its help states it. */
-export const DEFAULT_KEY_FILE_HELP = `${KEY_FILE_NAME} beside the configuration file`;
+/** Whether nothing is at `filePath`, a link not followed; `false` where that
+ * cannot be told, so a file that cannot be looked at is not passed over. */
+function isAbsent(filePath: string): boolean {
+  try {
+    fs.lstatSync(filePath);
+    return false;
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
 
 /**
  * The key file a command uses for the configuration file `configFile` where
- * no `--key-file` is given: `.alcove.key` in the folder holding it, which is
- * {@link DEFAULT_KEY_PATH} for a configuration in the working directory.
+ * no `--key-file` is given: `.alcove.key` in the folder holding it, or, where
+ * nothing has that name, an `alcove.key` that is there, the name of the web
+ * app's download. With neither, `.alcove.key`, the name a new key is written
+ * under. A command reads the key from the path this returned and saves the
+ * next one to it.
  */
 export function defaultKeyFileFor(configFile: string): string {
+  const keyFile = besideConfiguration(configFile, DEFAULT_KEY_FILE_NAME);
+  if (!isAbsent(keyFile)) return keyFile;
+  const exported = besideConfiguration(configFile, EXPORTED_KEY_FILE_NAME);
+  return isAbsent(exported) ? keyFile : exported;
+}
+
+function besideConfiguration(configFile: string, name: string): string {
   return path.dirname(configFile) === "."
-    ? DEFAULT_KEY_PATH
-    : besideFile(configFile, KEY_FILE_NAME);
+    ? `./${name}`
+    : besideFile(configFile, name);
+}
+
+/**
+ * Whether a command printed to run later over `configFile` can leave out
+ * `--key-file`: `keyFile` is the `.alcove.key` beside it. An `alcove.key` is
+ * named, since a `.alcove.key` that appears before then would be used instead.
+ */
+export function needsNoKeyFileFlag(
+  configFile: string,
+  keyFile: string,
+): boolean {
+  return keyFile === besideConfiguration(configFile, DEFAULT_KEY_FILE_NAME);
 }
 
 // The default key files this process uses, each with the configuration file
 // it is beside, so a read or write of one warns where the working directory
-// holds another (warnOfDefaultKeyFileConflict).
+// holds another (warnOfDefaultKeyFileConflict) or that folder does
+// (warnOfUnusedExportedKeyFile).
 const configFileOfDefaultKeyFile = new Map<string, string>();
 
 /**
  * {@link defaultKeyFileFor} for a command that reads or writes it: the first
- * read or write of the returned path warns, once, where the working directory
- * holds a different key file.
+ * read or write of the returned path warns, once each, where the working
+ * directory holds a different key file, and where the configuration's folder
+ * holds an `alcove.key` it does not use.
  */
 export function useDefaultKeyFileFor(configFile: string): string {
   const keyFile = defaultKeyFileFor(configFile);
@@ -117,8 +153,44 @@ function warnIfDefaultKeyFileConflicts(
   operation: "read" | "write",
 ): void {
   const configFile = configFileOfDefaultKeyFile.get(keyFilePath);
-  if (configFile !== undefined)
-    warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
+  if (configFile === undefined) return;
+  warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
+  warnOfUnusedExportedKeyFile(configFile, keyFilePath);
+}
+
+// The key files this process loaded under `savesNextSecret`, found readable by
+// other users, and has not saved since.
+const keyFilesLeftReadable = new Set<string>();
+
+/** Whether no file is at `filePath`, links followed; `false` where that cannot
+ * be told, leaving the file to the permission check. */
+function isRemoved(filePath: string): boolean {
+  try {
+    fs.statSync(filePath);
+    return false;
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
+
+/**
+ * Give the over-permissive-file warning for each key file {@link loadKeyFile}
+ * reported as information, for a run that ends without having saved over it.
+ * The file is checked again, so one restricted or removed since is not warned
+ * about.
+ * Warns once for a load, and never throws.
+ */
+export function warnOfKeyFilesLeftReadable(): void {
+  for (const keyFilePath of keyFilesLeftReadable) {
+    keyFilesLeftReadable.delete(keyFilePath);
+    if (isRemoved(keyFilePath)) continue;
+    try {
+      warnIfFileOverPermissive(keyFilePath, "shared secret");
+    } catch {
+      // The warning is advisory: the run's own outcome is what is reported.
+    }
+  }
 }
 
 const KEY_FILE_LOAD_FAILURE = annotationKey<Error>("key file load failure");
@@ -143,11 +215,7 @@ function keyFileUnusableError(
 ): UsageError {
   const file = pathForSystem(keyFilePath);
   const cause = { kind: "key-file-unusable", path: file, ...failure } as const;
-  const sentence = failureCauseSentence(cause);
-  const at = sentence.indexOf(file);
-  const message = messageWithOperatorText`${sentence.slice(0, at)}${operatorSuppliedText(
-    file,
-  )}${sentence.slice(at + file.length)}`;
+  const message = sentenceWithOwnValue(cause);
   return markFailureCause(
     keepOperatorSuppliedText(new UsageError(message.text, options), message),
     cause,
@@ -182,7 +250,7 @@ function keyFileReadError(keyFilePath: string, err: unknown): UsageError {
     return keyFileUnusableError(
       keyFilePath,
       { problem: isLink(keyFilePath) ? "not-a-file" : "missing" },
-      { cause: err },
+      { cause: withOwnPathMarked(err) },
     );
   if (isNotAFile(keyFilePath))
     return keyFileUnusableError(keyFilePath, { problem: "not-a-file" });
@@ -194,7 +262,7 @@ function keyFileReadError(keyFilePath: string, err: unknown): UsageError {
       problem: "unreadable",
       ...(PERMISSION_ERROR_CODES.has(code) && { accessRefused: true }),
     },
-    { cause: err },
+    { cause: withOwnPathMarked(err) },
   );
 }
 
@@ -215,13 +283,16 @@ export function absentKeyFileError(keyFilePath: string): UsageError {
  * `warnOnPermissive` (default `true`) emits the over-permissive-file warning. Set
  * it `false` only when re-reading a file already loaded (and warned about) this
  * run -- e.g. the post-exchange expiry re-check -- so the warning is not doubled.
+ * `savesNextSecret` is for a run that saves the next secret over this file,
+ * which leaves it owner-only: the note is then information, and the caller
+ * calls {@link warnOfKeyFilesLeftReadable} as the run ends.
  *
  * @throws {UsageError} (exit 64) holding the `key-file-unusable` cause where
  *   the file cannot be read or is not a key file this version reads.
  */
 export function loadKeyFile(
   keyFilePath: string,
-  opts: { warnOnPermissive?: boolean } = {},
+  opts: { warnOnPermissive?: boolean; savesNextSecret?: boolean } = {},
 ): KeyFile | undefined {
   warnIfDefaultKeyFileConflicts(keyFilePath, "read");
   let source: string;
@@ -236,8 +307,15 @@ export function loadKeyFile(
     );
   }
   const result = parseKeyFile(source, keyFilePath);
-  if (opts.warnOnPermissive !== false)
-    warnIfFileOverPermissive(keyFilePath, "shared secret");
+  if (opts.warnOnPermissive !== false) {
+    const readableByOthers = warnIfFileOverPermissive(
+      keyFilePath,
+      "shared secret",
+      { correctedByRun: opts.savesNextSecret },
+    );
+    if (readableByOthers && opts.savesNextSecret === true)
+      keyFilesLeftReadable.add(keyFilePath);
+  }
   return result;
 }
 
@@ -282,7 +360,7 @@ function parseKeyFile(source: string, keyFilePath: string): KeyFile {
 
 /**
  * Build the `.alcove.key` contents to persist after a successful key exchange.
- * When `tokenMaxAgeDays` is set, `expires` is stamped by core's
+ * When `tokenMaxAgeDays` is set, `expires` is stamped by @alcove/session's
  * {@link rotatedKeyExpires}; when omitted, the rotated token holds no
  * `expires`.
  *
@@ -497,6 +575,7 @@ export function saveKeyFile(
   if (options.exclusive === true)
     writeFileOwnerOnly(keyFilePath, serializeKeyFile(data), options);
   else rewriteFileOwnerOnly(keyFilePath, serializeKeyFile(data));
+  keyFilesLeftReadable.delete(keyFilePath);
 }
 
 /**
@@ -614,7 +693,7 @@ export function withoutRelayRegistrationPending(
  * partner may hold a secret this file does not. A new invitation needs both
  * parties to remove their key material, so the step is stated as conditional
  * on the failures it predicts and sends the operator to the documented
- * recovery first (docs/CLI.md, "Out-of-sync tokens").
+ * recovery first (docs/WHEN_A_RUN_FAILS.md, "Out-of-sync tokens").
  */
 export function rotationInFlightNotice(
   store: StoreNamed,
@@ -859,9 +938,9 @@ const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
 /**
  * The stored key, with a key file the run cannot read refused as an
  * unreadable entry (exit 64): a file that does not parse as JSON, a failure of
- * core's key-file schema (a newer format included), or a system error of the
- * read. The refusal carries a cause only for the system error; the others'
- * text is already the detail. Any other error the load raises, and any
+ * `@alcove/session`'s key-file schema (a newer format included), or a system
+ * error of the read. The refusal carries a cause only for the system error; the
+ * others' text is already the detail. Any other error the load raises, and any
  * failure of a secrets manager, which states its own class and message, pass
  * through.
  */

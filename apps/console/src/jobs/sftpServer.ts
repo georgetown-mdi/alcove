@@ -56,7 +56,8 @@ import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal
  * The split `inbound_path`/`outbound_path` pair IS admitted: a remote directory
  * layout on the partner's SFTP host, the same class of value as `path`, holding
  * no credential and driving no pre-connect egress. Which of the two directory
- * forms is coherent stays core's call, decided by the composition check below.
+ * forms is coherent stays the library's call, decided by the composition check
+ * below.
  */
 const jobSftpServerEntrySchema: z.ZodType<JobSftpServerEntry> = z.strictObject({
   host: z.string().min(1),
@@ -178,7 +179,7 @@ function canonicalizeIfPresent(dir: string): string {
 /**
  * Validate a raw SFTP server block into a {@link JobSftpServerEntry} against the
  * console's rules -- strict field allowlist, mandatory literal fingerprint,
- * credential-must-be-an-existing-`@path`, core-schema compose. Used by the
+ * credential-must-be-an-existing-`@path`, library-schema compose. Used by the
  * request-sourced authoring path. A credential that resolves inside an excluded
  * directory is a non-blocking warning, not a hard error, so the returned
  * `credentialWarnings` contains one entry per offending credential field (empty
@@ -223,7 +224,7 @@ function validateServerEntry(
         CREDENTIAL_FIELD_LABELS[owned.field],
       ),
     );
-  assertComposesThroughCoreSchema(entry);
+  assertComposesThroughLibrarySchema(entry);
 
   return { entry, credentialWarnings };
 }
@@ -247,7 +248,7 @@ interface ValidatedAuthoredSftpServer {
 /**
  * Validate a request-sourced authoring body ({@link AuthoredSftpServerRequest})
  * into a {@link JobSftpServerEntry} -- the strict field allowlist, mandatory
- * literal fingerprint, credential-must-be-an-existing-`@path`, and core-schema
+ * literal fingerprint, credential-must-be-an-existing-`@path`, and library-schema
  * compose -- by folding the resolved credential into a server block and running
  * it through {@link validateServerEntry}. The credential and the key passphrase
  * (each a typed `@path`, a mount locator, or a pasted value materialized under
@@ -828,7 +829,7 @@ function credentialContainmentWarning(
  * `composeSftpConfigDocument` parses the whole spec at the mint, and a
  * zero-setup run meets the CLI's own `--outbound-path` guard.
  */
-function assertComposesThroughCoreSchema(entry: JobSftpServerEntry): void {
+function assertComposesThroughLibrarySchema(entry: JobSftpServerEntry): void {
   const split =
     entry.inboundPath !== undefined || entry.outboundPath !== undefined;
   const composed = ConnectionConfigSchema.safeParse({

@@ -4,11 +4,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { UsageError } from "@alcove/errors/errors";
-import { WEBSOCKET_RELAY_LINE_BELOW } from "@alcove/core/relayCheck";
+import { FakeRelaySocket } from "@alcove/relay/testing/fakeRelaySocket";
+import { WEBSOCKET_RELAY_LINE_BELOW } from "@alcove/relay/relayCheck";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
@@ -90,59 +91,6 @@ function webrtcConnection(extra: Record<string, unknown> = {}) {
   };
 }
 
-/**
- * A WebSocket stand-in with the surface the relay transport uses, standing in
- * for the relay's side of one socket.
- */
-class FakeRelaySocket {
-  readyState = 0;
-  binaryType = "blob";
-  bufferedAmount = 0;
-  readonly sent: Array<string> = [];
-  readonly closeCalls: Array<number | undefined> = [];
-  private readonly listeners = new Map<string, Set<(event: never) => void>>();
-
-  constructor(readonly url: string) {}
-
-  addEventListener(type: string, handler: (event: never) => void): void {
-    const set = this.listeners.get(type) ?? new Set();
-    set.add(handler);
-    this.listeners.set(type, set);
-  }
-
-  removeEventListener(type: string, handler: (event: never) => void): void {
-    this.listeners.get(type)?.delete(handler);
-  }
-
-  send(data: string): void {
-    this.sent.push(data);
-  }
-
-  close(code?: number): void {
-    this.closeCalls.push(code);
-    if (this.readyState < 2) this.readyState = 2;
-  }
-
-  open(): void {
-    this.readyState = 1;
-    this.emit("open", {});
-  }
-
-  control(type: string): void {
-    this.emit("message", { data: JSON.stringify({ type }) });
-  }
-
-  closedByRelay(code: number, reason = ""): void {
-    this.readyState = 3;
-    this.emit("close", { code, reason });
-  }
-
-  private emit(type: string, event: unknown): void {
-    for (const handler of [...(this.listeners.get(type) ?? [])])
-      (handler as (event: unknown) => void)(event);
-  }
-}
-
 const tick = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -209,7 +157,7 @@ describe("asking one WebSocket relay", () => {
     first!.open();
     second!.open();
     for (const socket of [first!, second!]) {
-      const hello = JSON.parse(socket.sent[0]!) as Record<string, string>;
+      const hello = JSON.parse(socket.textSent()[0]!) as Record<string, string>;
       expect(hello).toMatchObject({
         type: "hello",
         exchangeId: await deriveRelayExchangeId(SECRET),
@@ -287,7 +235,7 @@ describe("asking one WebSocket relay", () => {
     first!.closedByRelay(4005, String(NOW.getTime() / 1000));
     const [, , third] = await dialed(sockets, 3);
     third!.open();
-    expect(JSON.parse(third!.sent[0]!)).toMatchObject({ type: "hello" });
+    expect(JSON.parse(third!.textSent()[0]!)).toMatchObject({ type: "hello" });
     second!.closedByRelay(4006);
 
     await expect(asking).resolves.toEqual({ outcome: "admitted" });
@@ -473,6 +421,18 @@ describe("asking one WebSocket relay", () => {
     });
     expect(first!.closeCalls).toEqual([1000]);
     expect(second!.closeCalls).toEqual([1000]);
+  });
+
+  test("an address the run's relay client refuses fails the check at once", async () => {
+    const { sockets, options } = harness();
+    await expect(
+      askWebSocketRelay(
+        await relayDial(`${OWN_WEBSOCKET}#part`),
+        new AbortController().signal,
+        options,
+      ),
+    ).rejects.toMatchObject({ name: "ConnectionError", kind: "usage" });
+    expect(sockets).toEqual([]);
   });
 });
 
@@ -1540,9 +1500,9 @@ class RoleTakingRelaySocket extends FakeRelaySocket {
     setTimeout(() => this.open(), 0);
   }
 
-  override send(data: string): void {
+  override send(data: string | Uint8Array): void {
     super.send(data);
-    relaySockets.sent.push(data);
+    if (typeof data === "string") relaySockets.sent.push(data);
     RoleTakingRelaySocket.helloed += 1;
     if (RoleTakingRelaySocket.helloed === 2)
       setTimeout(() => this.closedByRelay(4006), 0);

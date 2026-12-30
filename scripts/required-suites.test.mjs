@@ -39,8 +39,8 @@ describe("the plan for each path class, read from the live workflows", () => {
     expect(plan.builds).toContain(BUILD_CLI);
   });
 
-  it("runs both apps' suites and builds the CLI for a core exchange change", () => {
-    const plan = requiredPlan(ROOT, ["packages/core/src/exchange/run.ts"]);
+  it("runs both apps' suites and builds the CLI for a library exchange change", () => {
+    const plan = requiredPlan(ROOT, ["packages/exchange/src/exchange/run.ts"]);
     const commands = legCommands(plan);
 
     expect(commands).toContain(BACKEND_AGNOSTIC);

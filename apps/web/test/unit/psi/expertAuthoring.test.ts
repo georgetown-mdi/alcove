@@ -6,10 +6,10 @@ import {
   defaultStepsForType,
   getDefaultStandardization,
 } from "@alcove/standardization/builtInStandardization";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { validateStandardizationAgainstTerms } from "@alcove/standardization/linkageSatisfiability";
 

@@ -20,14 +20,14 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-} from "@alcove/core/config/connectionGuidance";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/connectionGuidance";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   encodeInvitation,
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_RAW_INVITATION_LENGTH,
-} from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+} from "@alcove/exchange-file/invitation";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import {
   disclosedColumnNames,
   inferMetadata,
@@ -37,8 +37,8 @@ import {
   LinkageTermsUnsatisfiableError,
   UsageError,
 } from "@alcove/errors/errors";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   getDiagnosticSink,
   getLogger,
@@ -58,7 +58,7 @@ import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import type {
   ConnectionConfig,
   FileSyncOptions,
@@ -66,10 +66,18 @@ import type {
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { localTimeText } from "@alcove/failure-causes/localTime";
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
 
 // Mock only the two terminal reads; the rest of util/prompt, and every other
 // util module (util/dataIo's openInputSource, which the `-` stdin tests exercise
@@ -101,6 +109,8 @@ import {
   resolveAcceptPositionals,
   validateAccept,
 } from "../../../src/commands/accept";
+import { mintedInvitation } from "../../mintedInvitation";
+import { CODE_TRANSCRIPTION_FAULT_TEXT } from "../../../src/invitationText";
 import { prepareDataset } from "../../../src/commands/exchange";
 import { validateInvite } from "../../../src/commands/invite";
 import { decodeAndValidateInvitation } from "../../../src/invitationDecode";
@@ -189,12 +199,12 @@ afterEach(() => {
   promptFreeTextMock.mockReset();
 });
 
-// The same token holding a SPLIT inbound/outbound endpoint. Core requires the
-// retain declaration beside that shape at the mint (a split directory puts every
-// connection built from it in retain mode), so a case that goes through
-// encodeInvitation has it exactly as a real inviter's mint does. A case that
-// renders a token without minting it uses sampleToken directly, since an
-// undeclared split endpoint stays a decodable shape.
+// The same token holding a SPLIT inbound/outbound endpoint. The library
+// requires the retain declaration beside that shape at the mint (a split
+// directory puts every connection built from it in retain mode), so a case that
+// goes through encodeInvitation has it exactly as a real inviter's mint does. A
+// case that renders a token without minting it uses sampleToken directly, since
+// an undeclared split endpoint stays a decodable shape.
 function splitEndpointToken(
   expires: string,
   connectionEndpoint: ConnectionEndpoint,
@@ -412,7 +422,7 @@ describe("decode + validate (the gate before the prompt)", () => {
       UsageError,
     );
     await expect(decodeAndValidateInvitation(tampered)).rejects.toThrow(
-      /checksum mismatch/,
+      CODE_TRANSCRIPTION_FAULT_TEXT,
     );
   });
 
@@ -424,7 +434,9 @@ describe("decode + validate (the gate before the prompt)", () => {
     // Advance past the expiry; decode + validate must now reject by name.
     vi.useFakeTimers();
     vi.setSystemTime(new Date(realNow + 120_000));
-    await expect(decodeAndValidateInvitation(encoded)).rejects.toThrow(expires);
+    await expect(decodeAndValidateInvitation(encoded)).rejects.toThrow(
+      `the invitation expired ${localTimeText(expires)}; ask your partner`,
+    );
   });
 });
 
@@ -1004,7 +1016,7 @@ describe("linkage pre-flight (block vs warn)", () => {
           log: silentLog,
         }),
       ).rejects.toThrow(
-        /cannot satisfy every linkage key the invitation declares/,
+        "this CSV has no column of type ssn for linkage field ssn, so all",
       );
     } finally {
       fs.rmSync(input, { force: true });
@@ -1015,10 +1027,9 @@ describe("linkage pre-flight (block vs warn)", () => {
     // last/first name + dob satisfy the name+dob keys but not the ssn keys. The
     // acceptance is refused -- offline runs no prepare, so this pre-flight is the
     // only place the refusal lands, and it fires before the prompt and before any
-    // configuration or key file is written. It is a usage error (exit 64) naming
-    // the agreed keys it costs; the invitation declares more of them than the
-    // rendered cause chain reaches, so the keys take the whole enumeration and
-    // what stands behind them is counted rather than named.
+    // configuration or key file is written. It is a usage error (exit 64) that
+    // names the missing columns, the first of them first, and counts the agreed
+    // keys they cost.
     const options = testOptions();
     const input = writeInputCSV(["last_name", "first_name", "dob"]);
     try {
@@ -1035,17 +1046,14 @@ describe("linkage pre-flight (block vs warn)", () => {
       );
       expect(raised).toBeInstanceOf(UsageError);
       const rendered = sanitizeErrorForDisplay(raised);
-      expect(rendered).toContain(
-        "cannot satisfy every linkage key the invitation declares",
-      );
-      expect(rendered).toContain(
-        "linkage key the CSV cannot produce: SSN + LN + DOB",
-      );
-      expect(rendered).toContain("more details of the terms this CSV cannot");
-      expect(rendered.split("\n")).toContain(
+      expect(rendered.split("\n")).toEqual([
+        "this CSV has no column of type ssn for linkage field ssn, so 22 of " +
+          "the 25 agreed linkage keys cannot be produced from this input's " +
+          "columns.",
         "To fix: provide a CSV that covers the required field types, or ask " +
           "your partner for an invitation with different linkage terms.",
-      );
+        "caused by: this CSV has no column of type ssn4 for linkage field ssn4",
+      ]);
     } finally {
       fs.rmSync(input, { force: true });
     }
@@ -1239,6 +1247,97 @@ describe("linkage pre-flight (block vs warn)", () => {
           steps: defaultStepsForType("common_id"),
         },
       ]);
+    });
+
+    /** What the handler prints accepting `token` over `columns`, online
+     * where `url` is set, and the configuration file it writes. */
+    async function printedAccepting(params: {
+      columns: string[];
+      token?: InvitationToken;
+      url?: boolean;
+    }): Promise<{ stderr: string; configFile: string }> {
+      const { dir, configFile, keyFile } = offlineAcceptFixture();
+      const input = writeInputCSV(params.columns);
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        const encoded = await encodeInvitation(params.token ?? COMMON_ID_TOKEN);
+        await acceptHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency B",
+          args: [
+            ...(params.url === true
+              ? [platformFileUrl("/mnt/share").href]
+              : []),
+            encoded,
+            input,
+          ],
+          "consent-to-terms": true,
+          "config-file": configFile,
+          "key-file": keyFile,
+          "log-level": "info",
+          record: false,
+        } as unknown as Arguments);
+        expect(exit).not.toHaveBeenCalled();
+        expect(fs.existsSync(configFile)).toBe(true);
+        return { stderr: stdio.stderrWrites.join(""), configFile };
+      } finally {
+        stdio.restore();
+        exit.mockRestore();
+        fs.rmSync(input, { force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    const NOT_RUN = "this acceptance did not run the exchange: ";
+    const RUN_NEXT = "Run 'alcove exchange' with your input file to conduct";
+
+    test("the operator is told which type to set on the column to match on, and where", async () => {
+      const columns = ["last_name", "member_number"];
+      const { stderr, configFile } = await printedAccepting({ columns });
+      const step =
+        "the invitation's terms match on a column of type common_id, and no " +
+        "column of your input file has that type. In the metadata block of " +
+        `${configFile}, set type: common_id and role: linkage on the column ` +
+        "to match on, then run 'alcove exchange' with your input file.";
+      expect(stderr).toContain(step);
+      expect(stderr).not.toContain(NOT_RUN);
+
+      const stopped = await printedAccepting({ columns, url: true });
+      expect(stopped.stderr).toContain(
+        NOT_RUN + step.replace(configFile, () => stopped.configFile),
+      );
+      expect(stopped.stderr).not.toContain(RUN_NEXT);
+      expect(runOnlineBootstrap).not.toHaveBeenCalled();
+    });
+
+    test("the operator is told each field whose column to name, and where", async () => {
+      const { stderr, configFile } = await printedAccepting({
+        columns: ["last_name", "member_no", "case_no"],
+        token: TWO_IDS_TOKEN,
+        url: true,
+      });
+      expect(stderr).toContain(
+        `${NOT_RUN}nothing states which column of your input file each of ` +
+          "these common_id fields of the invitation reads:\n" +
+          "  - member_number\n" +
+          "  - case_number\n" +
+          `In ${configFile}, find each field's entry in the standardization ` +
+          "block by its output, and set its input to the name of your " +
+          "column. In the metadata block, set type: common_id and role: " +
+          "linkage on each of those columns. Then run 'alcove exchange' with " +
+          "your input file.",
+      );
+      expect(stderr).not.toContain(RUN_NEXT);
+    });
+
+    test("a detected column leaves the operator no type to set", async () => {
+      const { stderr } = await printedAccepting({
+        columns: ["last_name", "CIN"],
+      });
+      expect(stderr).not.toContain("common_id fields of the invitation");
+      expect(stderr).not.toContain("match on a column of type");
     });
 
     test("a file with one column for two such fields is refused", async () => {
@@ -1697,7 +1796,7 @@ describe("the count-only shape, at the accept boundary", () => {
           options: testOptions({ serverUsername: "alice" }),
           log,
         }),
-      ).rejects.toThrow(/does not exist/);
+      ).rejects.toThrow(`has no file named ${path.basename(missingInput)}`);
       expect(
         infoSpy.mock.calls.some(
           (c) =>
@@ -2093,9 +2192,12 @@ describe("an sftp invitation naming its SFTP relay", () => {
         record: false,
       } as unknown as Arguments);
       expect(exit).not.toHaveBeenCalled();
-      expect(loadKeyFile(keyFile)?.expires).toBeUndefined();
-      expect(loadKeyFile(keyFile)?.invitationVerifier).toBe(
-        await deriveHistoryVerifier(loadKeyFile(keyFile)!.sharedSecret),
+      // On Windows the permission check starts PowerShell on each load, so the
+      // file is read once here and the check is left to loadConfig below.
+      const written = loadKeyFile(keyFile, { warnOnPermissive: false })!;
+      expect(written.expires).toBeUndefined();
+      expect(written.invitationVerifier).toBe(
+        await deriveHistoryVerifier(written.sharedSecret),
       );
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date(Date.parse(expires) + 60_000));
@@ -3187,6 +3289,19 @@ describe("reconciling a pre-existing config", () => {
           (c) => typeof c[0] === "string" && c[0].includes("matches"),
         ),
       ).toBe(false);
+      const lines = infoSpy.mock.calls.map(([line]) => String(line));
+      expect(lines).toContainEqual(
+        expect.stringContaining(
+          "the connection details you specified differ from the saved " +
+            `configuration at ${configFile}; they apply to this exchange ` +
+            "only and the saved config is left unchanged:\n  - ",
+        ),
+      );
+      expect(lines).toContain(
+        `the existing configuration at ${configFile} will be reused with its ` +
+          "connection and linkage settings unchanged; the connection " +
+          "differences above apply to this exchange only.",
+      );
     } finally {
       stdio.restore();
       infoSpy.mockRestore();
@@ -3587,7 +3702,7 @@ describe("online accept: invitation-endpoint split directories", () => {
       const resolved = {
         mode: "online" as const,
         url: platformFileUrl("/mnt/acceptor/from-agency-a"),
-        invitation: minted.invitation,
+        invitation: (await mintedInvitation(minted)).invitation,
         input: acceptor.input,
       };
       const options = testOptions({
@@ -4484,7 +4599,9 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
         expect(exit).not.toHaveBeenCalled();
         const stderr = stdio.stderrWrites.join("");
         expect(stderr).toContain(
-          "which names each folder without its path; set each path in the " +
+          `wrote config to ${configFile}, seeding the connection block ` +
+            "from the invitation's endpoint, " +
+            "which names each folder without its path; set each path in the " +
             "connection block to the absolute path of your own folder of " +
             "that name before running 'alcove exchange'.",
         );
@@ -4639,7 +4756,55 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       const passed = runOnlineBootstrapMock.mock.calls[0][0];
       expect(passed.connection.options?.peerTimeoutMs).toBe(10_000);
       expect(passed.connection.options?.inactivityTimeoutMs).toBe(7_200_000);
-      expect(passed.runOnlyPeerTimeoutSeconds).toBeUndefined();
+      expect(passed.issueInvitation).toBeUndefined();
+    } finally {
+      exit.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: the matching key flags reach the one-command run, and a sweep flag it cannot honor is refused", async () => {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+    const exit = captureProcessExit();
+    try {
+      const encoded = await encodeInvitation(
+        sampleToken(FUTURE(), {
+          channel: "webrtc",
+          host: "peer.example.org",
+          path: "/psi",
+        }),
+      );
+      const accept = (flags: Record<string, unknown>) => {
+        runOnlineBootstrapMock.mockReset();
+        runOnlineBootstrapMock.mockResolvedValue({ outcome: "completed" });
+        return acceptHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency B",
+          args: [encoded, input],
+          "consent-to-terms": true,
+          "config-file": configFile,
+          "key-file": keyFile,
+          "log-level": "silent",
+          record: false,
+          ...flags,
+        } as unknown as Arguments);
+      };
+      for (const [flags, included] of [
+        [{ "include-matching-key": true }, true],
+        [{ "include-matching-key": false }, false],
+        [{}, undefined],
+      ] as const) {
+        await accept(flags);
+        expect(exit).not.toHaveBeenCalled();
+        const [params] = runOnlineBootstrapMock.mock.calls[0];
+        expect(params.prepared.includeMatchingKey).toBe(included);
+      }
+      await expect(accept({ "force-retain-sweep": true })).rejects.toThrow();
+      expect(exit).toHaveBeenCalledWith(64);
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
     } finally {
       exit.mockRestore();
       runOnlineBootstrapMock.mockReset();
@@ -6128,9 +6293,10 @@ describe("handler: the consent surface reaches wherever the prompt asks", () => 
 // --- handler: the prompt's copy has the redaction on its own -------------
 // Nothing between summarizeInvitation's composition and the operator's terminal
 // redacts key material on this routing: the prompt's own stream runs no pass, and
-// with no --log-file the log sink -- where core's prefixer would have been a
-// second chance -- is never called. These drive hostile terms through the whole
-// prompting path and hold the transcript to what that composition boundary owes.
+// with no --log-file the log sink -- where the library's prefixer would have
+// been a second chance -- is never called. These drive hostile terms through
+// the whole prompting path and hold the transcript to what that composition
+// boundary owes.
 
 /**
  * Private-key armor in the two forms the redaction rule distinguishes: a whole
@@ -6244,9 +6410,9 @@ describe("handler: the prompt's copy has the redaction on its own", () => {
   test("handler: hostile terms leave the sink-level pass nothing to do", async () => {
     // The invariant the prompting path rests on: every partner-declared value
     // is redacted where it is composed, so the pass the log sink would have applied
-    // -- core's prefixer, over the whole composed line -- changes nothing on the
-    // operator's transcript. A field composed with a plain escape instead fails
-    // here rather than putting key material on a terminal.
+    // -- the library's prefixer, over the whole composed line -- changes
+    // nothing on the operator's transcript. A field composed with a plain
+    // escape instead fails here rather than putting key material on a terminal.
     const fixture = armoredFixture();
     promptConfirmMock.mockResolvedValue("no");
     try {
@@ -6507,7 +6673,7 @@ describe("handler: online accept-reuse forwards the acceptance record", () => {
 
 // --- handler: a partner that waited longer than the peer timeout ---------------
 
-describe("handler: an online acceptance and a lone partner file of any age", () => {
+describe("handler: an online acceptance and the youngest partner file whatever its age", () => {
   test.each<[string, boolean, FileSyncOptions, Record<string, unknown>]>([
     ["with no configuration meets it", true, {}, { "retain-files": true }],
     [
@@ -6517,6 +6683,12 @@ describe("handler: an online acceptance and a lone partner file of any age", () 
       { "retain-files": true, "ignore-files-older-than": "2h" },
     ],
     ["over a kept configuration meets it", true, { retainFiles: true }, {}],
+    [
+      "over a kept configuration given --retain-files meets it",
+      true,
+      { retainFiles: true },
+      { "retain-files": true },
+    ],
     [
       "over a kept configuration that sets the age applies it",
       false,
@@ -6563,7 +6735,10 @@ describe("handler: an online acceptance and a lone partner file of any age", () 
       expect(exit).not.toHaveBeenCalled();
       const passed = runOnlineBootstrapMock.mock.calls[0][0];
       expect(passed.reuseExistingConfig).toBe(kept.retainFiles === true);
-      expect(passed.meetLonePartnerOfAnyAge).toBe(meets);
+      expect(passed.meetYoungestPartnerHello).toBe(meets);
+      expect(passed.settingOptions?.has("--retain-files")).toBe(
+        "retain-files" in flags,
+      );
     } finally {
       exit.mockRestore();
       runOnlineBootstrapMock.mockReset();
@@ -7641,7 +7816,7 @@ describe("online accept runs its own pre-flight checks", () => {
       );
       expect(raised).toBeInstanceOf(UsageError);
       expect(sanitizeErrorForDisplay(raised)).toContain(
-        "cannot satisfy every linkage key the invitation declares",
+        "this CSV has no column of type ssn for linkage field ssn, so all",
       );
       expect(fs.existsSync(options.configFile)).toBe(false);
       expect(fs.existsSync(options.keyFile)).toBe(false);

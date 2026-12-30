@@ -4,6 +4,8 @@ import { Box, Collapse, Group, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronRight } from "@tabler/icons-react";
 import { useReducedMotion } from "@mantine/hooks";
 
+import { SpokenSpace } from "./SpokenSpace";
+
 import type { ReactNode } from "react";
 
 /**
@@ -94,9 +96,12 @@ export function DisclosureSection({
           {label}
         </Text>
         {!open && summary !== undefined && (
-          <Text span size="xs" c="dimmed">
-            {summary}
-          </Text>
+          <>
+            <SpokenSpace />
+            <Text span size="xs" c="dimmed">
+              {summary}
+            </Text>
+          </>
         )}
       </Group>
     </UnstyledButton>

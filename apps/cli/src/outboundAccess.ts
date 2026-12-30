@@ -5,7 +5,7 @@
 
 import type { CheckRemedy } from "@alcove/cli-contract";
 import { turnUrlRelay } from "@alcove/connection-settings/connection";
-import { turnUrlTransport } from "@alcove/core/relayCheck";
+import { turnUrlTransport } from "@alcove/relay/relayCheck";
 import type { RelayRegistrarUnreachableFailure } from "@alcove/failure-causes/failureCause";
 
 /**

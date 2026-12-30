@@ -10,10 +10,10 @@ import { createElement } from "react";
 // exchange browser suites' shared discipline).
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   SAMPLE_INVITATIONS_STORAGE_KEY,
@@ -32,7 +32,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The acceptor's sample partner file: offered on the consent step only for an
@@ -190,22 +190,24 @@ describe("the sample partner file on the consent step", () => {
     // Chosen, the sample is the step's file and the choice goes.
     await sampleChoice().click();
     await expect
-      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME))
+      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME, { exact: true }))
       .toBeInTheDocument();
     expect(sampleChoice().query()).toBeNull();
+    expect(document.activeElement?.tagName).toMatch(/^H[1-6]$/);
     expect(ledger().textContent).toContain(SAMPLE_NOTICE);
     await vi.waitFor(() => expect(unloadPrompted()).toBe(false));
 
     // Clear returns the step to no file chosen.
     await page.getByRole("button", { name: "Clear" }).click();
     await expect.element(sampleChoice()).toBeInTheDocument();
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(page.getByText(SAMPLE_PARTNER_FILE_NAME).query()).toBeNull();
     expect(ledger().textContent).not.toContain(SAMPLE_NOTICE);
 
     // A real file replaces the sample and clears its state.
     await sampleChoice().click();
     await expect
-      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME))
+      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME, { exact: true }))
       .toBeInTheDocument();
     const fileInput = document.querySelector('input[type="file"]');
     await userEvent.upload(
@@ -214,7 +216,9 @@ describe("the sample partner file on the consent step", () => {
         type: "text/csv",
       }),
     );
-    await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("mine.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(page.getByText(SAMPLE_PARTNER_FILE_NAME).query()).toBeNull();
     expect(sampleChoice().query()).toBeNull();
     expect(ledger().textContent).not.toContain(SAMPLE_NOTICE);
@@ -319,7 +323,9 @@ describe("the sample partner file on the consent step", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Consent & your file");
     await uploadRealFile();
-    await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("mine.csv", { exact: true }))
+      .toBeInTheDocument();
 
     // Forward does not reach the columns read from the sample.
     const forwarded = new Promise((resolve) =>

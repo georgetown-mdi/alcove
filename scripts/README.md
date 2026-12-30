@@ -13,8 +13,9 @@ check off it. Beside them:
 - `revendor-psi.mjs`, the tree rewrite of a PSI re-vendor that
   `psi_revendor.yaml` runs, and the producer identity it and
   `psi_engine_rebuild.yaml` read with `--producer`;
-- `test-libraries.mjs`, the `npm run test:libraries` run of every library
-  package's unit tests but core's;
+- `test-libraries.mjs`, the `npm run test:libraries` run of the library
+  packages' tests, which a pull request narrows to the packages it reaches
+  ([TESTING.md](../docs/TESTING.md#what-a-pull-request-runs-of-the-library));
 - `npm-audit-retry.mjs`, the production-scope dependency audit with a bounded
   retry, the blocking audit step of `static_checks.yaml`;
 - `check-node-modules-drift.mjs`, the dependency-drift check
@@ -46,7 +47,7 @@ check off it. Beside them:
 - `read-ssh-client-offer.mjs`, the one-connection SSH listener whose read of
   the client's key-exchange offer `image_smoke.yaml`'s FIPS leg asserts on;
 - `kubernetes-example-check.mjs`, which `image_smoke.yaml` runs to apply the
-  Kubernetes manifests in docs/DEPLOYMENT.md to a kind cluster and run
+  Kubernetes manifests in docs/RUNNING_THE_CONTAINER.md to a kind cluster and run
   exchanges through them;
 - [`required-suites.mjs`](required-suites.mjs), which prints the builds, test
   suites, and gates a diff needs, as read from the workflows CI runs;
@@ -106,6 +107,9 @@ check off it. Beside them:
   compare a served site against the signed manifest;
 - `check-served-security-txt.mjs`, the check of a Pages deployment's served
   security.txt the deploy workflows run after each upload;
+- `check-served-assets.mjs`, the check of the files a deployed web app's pages
+  name, which `served_assets_check.yaml` runs on the site and on the demo site
+  after each upload of them by `pages_deploy.yaml` or `release.yaml`;
 - `relay-deployment-check.mjs`, the relay host's deployment check
   `nightly_relay_deployment.yaml` runs;
 - `check-broker-front-logs.mjs`, the check of the broker's TLS front logs

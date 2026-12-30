@@ -6,7 +6,7 @@ import {
   decodeUrlComponent,
   redactUrlCredentials,
 } from "@alcove/connection-settings/urlComponents";
-import { isWebAppAddress } from "@alcove/core/webAppSignaling";
+import { isWebAppAddress } from "@alcove/webrtc/webAppSignaling";
 import type {
   ConnectionConfig,
   FileDropConnectionConfig,

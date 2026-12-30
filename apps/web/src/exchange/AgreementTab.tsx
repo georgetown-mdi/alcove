@@ -7,6 +7,7 @@ import {
   MAX_TEXT_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
 
 import type {
@@ -93,7 +94,8 @@ export function AgreementTab({
       />
       {agreement !== undefined && (
         <>
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
             ref={referenceRef}
             label="Agreement reference"
             required
@@ -105,7 +107,8 @@ export function AgreementTab({
             onChange={(event) => set({ reference: event.currentTarget.value })}
             mt="md"
           />
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
             label="Purpose of the disclosure"
             placeholder="Program evaluation"
             value={agreement.purpose}
@@ -115,7 +118,8 @@ export function AgreementTab({
             onChange={(event) => set({ purpose: event.currentTarget.value })}
             mt="md"
           />
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
             type="date"
             label="Expiration date"
             placeholder="YYYY-MM-DD"

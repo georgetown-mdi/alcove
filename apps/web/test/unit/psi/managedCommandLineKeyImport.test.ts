@@ -7,8 +7,8 @@ import {
   KeyFileSchema,
   keyFileSchemaFor,
   serializeKeyFile,
-} from "@alcove/core/config/keyFile";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+} from "@alcove/session/keyFile";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
@@ -1080,6 +1080,7 @@ describe("importing a configuration with its key file", () => {
       "2026-07-14T12:00:00.000Z",
       expect.objectContaining({ sharedSecret: record.sharedSecret }),
       "command-line",
+      undefined,
     );
     expect(result.record).toBe(record);
     expect(deps.installed).toHaveLength(0);

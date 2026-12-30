@@ -1088,6 +1088,7 @@ describe("an operation outstanding across a session transition", () => {
     const removal = adapter.delete("/remote/out.json");
     expect(client.delete).toHaveBeenCalledOnce();
 
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
     finishDial();
     await dial;
     await expect(release).resolves.toBeUndefined();
@@ -1344,11 +1345,11 @@ describe("an operation outstanding across a session transition", () => {
   test("an operation the adapter never settles holds every later boundary", async () => {
     // The stated limit of the hold, not a desired behavior. The reading is of
     // operations ISSUED and unsettled, and nothing on this side settles an
-    // operation the server never answers -- core's whole-exchange budget races and
-    // abandons rather than cancelling -- so the hold lasts as long as the operation
-    // does. A put from a one-shot stream source is the shape with no adapter-side
-    // deadline at all (no flat bound, no idle window), so its hold has no end
-    // short of the exchange's.
+    // operation the server never answers -- file-sync's whole-exchange budget
+    // races and abandons rather than cancelling -- so the hold lasts as long as
+    // the operation does. A put from a one-shot stream source is the shape with
+    // no adapter-side deadline at all (no flat bound, no idle window), so its
+    // hold has no end short of the exchange's.
     const { client, rawClient, state } = ephemeralClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
     captureAdapterLog(adapter);

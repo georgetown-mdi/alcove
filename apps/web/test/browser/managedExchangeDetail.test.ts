@@ -88,6 +88,7 @@ import {
   NO_PARKED_RESULTS_NOTE,
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
+  PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
 } from "@recurring/parkedResultsModel";
@@ -120,6 +121,7 @@ import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
+import { listenForStatus } from "./spokenStatus";
 
 import type {
   ManagedExchangeFailureKind,
@@ -138,7 +140,7 @@ import type { ManagedReinviteFailureAlert } from "@recurring/managedRunRecoveryM
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { ParkedResultsRead } from "@psi/parkedResultsStore";
 import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The managed exchange detail sections, rendered: the read-only configuration with
 // its re-invite affordance (never an edit control over the terms), the editable
@@ -367,9 +369,25 @@ describe("managed exchange detail configuration", () => {
     const entries = [...app.container.querySelectorAll("li")].map(
       (item) => item.textContent,
     );
-    expect(entries).toContain(separatorName);
-    expect(entries).toContain("LN\\u202eEVIL");
+    expect(entries).toContain(`"${separatorName}" (SSN)`);
+    expect(entries).toContain('"LN\\u202eEVIL" (last name)');
     expect(app.container.textContent).not.toContain("\u202e");
+  });
+
+  test("states the settings a run uses beside the terms", async () => {
+    app.render(managedDetail({ record: record("inviter") }));
+    await expect.element(page.getByText("Matched on")).toBeInTheDocument();
+    const labels = [...app.container.querySelectorAll("dt")].map(
+      (label) => label.textContent,
+    );
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        "Your partner",
+        "Cleaning",
+        "Duplicate matches",
+        "Columns you receive",
+      ]),
+    );
   });
 
   test("a rejecting re-invite on the healthy detail surface shows the error and the button loads while pending", async () => {
@@ -559,9 +577,8 @@ describe("managed exchange detail schedule entry", () => {
     // outcome.
     const grant = page.getByRole("heading", { name: "Folder" }).element();
     const fallback = page
-      .getByText(
-        "Where a scheduled run's results go when the folder cannot take them",
-      )
+      .getByText(PARKED_RESULTS_SCHEDULE_TITLE)
+      .last()
       .element();
     expect(
       grant.compareDocumentPosition(fallback) &
@@ -570,6 +587,27 @@ describe("managed exchange detail schedule entry", () => {
     await expect
       .element(page.getByRole("button", { name: "Choose folder" }))
       .toBeInTheDocument();
+  });
+
+  test("the tick speaks the notice it shows, from a region that was there before it", async () => {
+    renderEntry();
+    await expect.element(scheduleCheckbox()).toBeInTheDocument();
+    const status = listenForStatus();
+    await scheduleCheckbox().click();
+    await expect
+      .poll(() => status.heard())
+      .toContain(PARKED_RESULTS_SCHEDULE_TITLE);
+    await scheduleCheckbox().click();
+    await scheduleCheckbox().click();
+    await expect
+      .poll(
+        () =>
+          status
+            .heard()
+            .filter((text) => text === PARKED_RESULTS_SCHEDULE_TITLE).length,
+      )
+      .toBe(2);
+    status.stop();
   });
 
   test("the choose-folder control reaches the grant, which the run never asks for", async () => {
@@ -2417,7 +2455,7 @@ describe("managed exchange detail accounting of disclosures", () => {
     await expect
       .element(
         page.getByText(
-          "An exchange imported from a backup does not bring its earlier device's accounting",
+          "or from a backup made by an earlier version of this app, does not bring its earlier accounting",
           { exact: false },
         ),
       )
@@ -2551,6 +2589,36 @@ describe("managed exchange detail accounting of disclosures", () => {
     expect(
       page.getByRole("button", { name: "Start a fresh accounting" }).query(),
     ).toBeNull();
+  });
+
+  test("the entries are not built again when the page renders again", async () => {
+    const accounting = appendDisclosureRecord(
+      undefined,
+      await disclosureRecord(),
+    );
+    const [entry] = disclosureEntries(accounting);
+    let reads = 0;
+    const counted = {
+      version: accounting.version,
+      get entries() {
+        reads += 1;
+        return accounting.entries;
+      },
+    };
+    app.render(
+      managedDetail({
+        record: record("inviter"),
+        accountingRead: { kind: "accounting", accounting: counted },
+      }),
+    );
+    const toggle = page.getByRole("button", { name: entry.when, exact: false });
+    await expect.element(toggle).toBeInTheDocument();
+    const rendered = reads;
+
+    await toggle.click();
+
+    await expect.element(page.getByText("MOU-2025-0042")).toBeVisible();
+    expect(reads).toBe(rendered);
   });
 
   test("a run that stopped after sending is marked partial without opening the entry", async () => {
@@ -2729,8 +2797,7 @@ describe("managed exchange detail accounting of disclosures", () => {
     );
 
     // The cause an operator can act on, and the two accurate limits: nothing to
-    // export from this state, and a record file only where one was downloaded --
-    // which an unattended run never offered.
+    // export from this state, and copies only outside this browser.
     await expect
       .element(page.getByText("could not convert them", { exact: false }))
       .toBeInTheDocument();
@@ -2739,12 +2806,10 @@ describe("managed exchange detail accounting of disclosures", () => {
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("record file you downloaded yourself", { exact: false }),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText("finished unattended left none", { exact: false }),
+        page.getByText(
+          "record file you downloaded or that a run wrote to the folder you chose, and any backup file made before this",
+          { exact: false },
+        ),
       )
       .toBeInTheDocument();
     // The export affordance is absent, so no copy may point at one -- including
@@ -2759,7 +2824,7 @@ describe("managed exchange detail accounting of disclosures", () => {
     // completion is still checkable, which is the only remedy this state has.
     await expect
       .element(
-        page.getByText("Kept in this browser and removed with the exchange", {
+        page.getByText("Kept in this browser until you remove the exchange", {
           exact: false,
         }),
       )
@@ -4521,7 +4586,7 @@ describe("an exchange's page beside records it does not read", () => {
       ...stored,
       id: "zzz-later-record",
       label: "Newer exchange",
-      schemaVersion: "alcove-managed-exchange/v13",
+      schemaVersion: "alcove-managed-exchange/v14",
     });
     await rawPut({
       ...stored,

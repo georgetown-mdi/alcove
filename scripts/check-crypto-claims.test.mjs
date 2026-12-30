@@ -18,7 +18,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // stays a hang safety check rather than a speed assertion.
 const SCAN_TIMEOUT_MS = 60_000;
 
-const CORE_FILE = "packages/core/src/keyStore.ts";
+const LIBRARY_FILE = "packages/exchange/src/keyStore.ts";
 const APP_FILE = "apps/cli/src/keyFile.ts";
 
 // Every list empty, so a fixture is judged only by what it holds.
@@ -40,12 +40,12 @@ function violations(files, lists = NO_LISTS) {
 
 describe("the real tree", () => {
   it(
-    "passes, over the shipped sources of core and both applications",
+    "passes, over the shipped sources of the library and both applications",
     () => {
       const { files, violations: found } = scanRepo(repoRoot);
       expect(found).toEqual([]);
       expect(files).toContain(
-        "packages/core/src/connection/encryptedMessageConnection.ts",
+        "packages/session/src/encryptedMessageConnection.ts",
       );
       expect(files).toContain("apps/cli/src/resultFile.ts");
       expect(files).toContain("apps/console/src/jobs/workdir.ts");
@@ -65,33 +65,33 @@ describe("the real tree", () => {
   });
 });
 
-describe("cryptography in core is crypto.subtle", () => {
-  it("fails a node:crypto import in core", () => {
+describe("cryptography in the library is crypto.subtle", () => {
+  it("fails a node:crypto import in the library", () => {
     expect(
       violations({
-        [CORE_FILE]: 'import { createHash } from "node:crypto";\n',
+        [LIBRARY_FILE]: 'import { createHash } from "node:crypto";\n',
       }),
     ).toEqual([
       expect.stringContaining(
-        `${CORE_FILE}:1: packages/core/src loads \`node:crypto\``,
+        `${LIBRARY_FILE}:1: packages/exchange/src loads \`node:crypto\``,
       ),
-      expect.stringContaining(`${CORE_FILE}:1: node:crypto \`createHash\``),
+      expect.stringContaining(`${LIBRARY_FILE}:1: node:crypto \`createHash\``),
     ]);
   });
 
-  it("fails a third-party cryptographic library in core", () => {
+  it("fails a third-party cryptographic library in the library", () => {
     expect(
       violations({
-        [CORE_FILE]: 'import { sha256 } from "@noble/hashes/sha2";\n',
+        [LIBRARY_FILE]: 'import { sha256 } from "@noble/hashes/sha2";\n',
       }),
     ).toEqual([
       expect.stringContaining("loads `@noble/hashes/sha2`, which is not on"),
     ]);
   });
 
-  it("fails a dynamic load, a require, and a builtin lookup of crypto in core", () => {
+  it("fails a dynamic load, a require, and a builtin lookup of crypto in the library", () => {
     const found = violations({
-      [CORE_FILE]: [
+      [LIBRARY_FILE]: [
         'const a = await import("node:crypto");',
         'const b = require("crypto");',
         'const c = process.getBuiltinModule("node:crypto");',
@@ -102,11 +102,11 @@ describe("cryptography in core is crypto.subtle", () => {
     for (const line of [1, 2, 3, 4, 5]) {
       expect(found).toContainEqual(
         expect.stringContaining(
-          `${CORE_FILE}:${line}: packages/core/src loads`,
+          `${LIBRARY_FILE}:${line}: packages/exchange/src loads`,
         ),
       );
       expect(found).toContainEqual(
-        expect.stringContaining(`${CORE_FILE}:${line}: a dynamic load`),
+        expect.stringContaining(`${LIBRARY_FILE}:${line}: a dynamic load`),
       );
     }
   });
@@ -128,7 +128,7 @@ describe("cryptography in core is crypto.subtle", () => {
     expect(
       violations(
         {
-          [CORE_FILE]:
+          [LIBRARY_FILE]:
             'import { z } from "zod";\nimport { f } from "./utils/f";\n',
         },
         lists,
@@ -143,7 +143,7 @@ describe("cryptography in core is crypto.subtle", () => {
   });
 });
 
-describe("node:crypto outside core names or identifies", () => {
+describe("node:crypto outside the library names or identifies", () => {
   const lists = {
     ...NO_LISTS,
     nodeCryptoUses: [
@@ -246,7 +246,7 @@ describe("nothing encrypts but the listed modules", () => {
   it("fails a wrap reached by element access or destructuring", () => {
     expect(
       violations({
-        [CORE_FILE]: [
+        [LIBRARY_FILE]: [
           'const wrapped = await globalThis.crypto.subtle["wrapKey"]("raw", k, w, "AES-KW");',
           "const { encrypt } = crypto.subtle;",
         ].join("\n"),
@@ -261,12 +261,12 @@ describe("nothing encrypts but the listed modules", () => {
   it("fails a second encryption in a listed module", () => {
     const lists = {
       ...NO_LISTS,
-      encryptingModules: [{ file: CORE_FILE, count: 1, reason: "transit" }],
+      encryptingModules: [{ file: LIBRARY_FILE, count: 1, reason: "transit" }],
     };
     expect(
       violations(
         {
-          [CORE_FILE]:
+          [LIBRARY_FILE]:
             "await crypto.subtle.encrypt(a, k, p);\nawait crypto.subtle.encrypt(a, k, q);\n",
         },
         lists,
@@ -281,7 +281,7 @@ describe("nothing encrypts but the listed modules", () => {
   it("does not count a key-usage string or a decryption", () => {
     expect(
       violations({
-        [CORE_FILE]:
+        [LIBRARY_FILE]:
           'await crypto.subtle.importKey("raw", b, "AES-GCM", false, ["encrypt", "decrypt"]);\nawait crypto.subtle.decrypt(a, k, c);\n',
       }),
     ).toEqual([]);
@@ -293,11 +293,13 @@ describe("nothing encrypts but the listed modules", () => {
         {},
         {
           ...NO_LISTS,
-          encryptingModules: [{ file: CORE_FILE, count: 1, reason: "transit" }],
+          encryptingModules: [
+            { file: LIBRARY_FILE, count: 1, reason: "transit" },
+          ],
         },
       ),
     ).toEqual([
-      expect.stringContaining(`ENCRYPTING_MODULES lists ${CORE_FILE}`),
+      expect.stringContaining(`ENCRYPTING_MODULES lists ${LIBRARY_FILE}`),
     ]);
   });
 });

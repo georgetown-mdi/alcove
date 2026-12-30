@@ -5,22 +5,22 @@ import { tmpdir } from "node:os";
 import logLibrary from "loglevel";
 import { expect, test, vi } from "vitest";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
-} from "@alcove/core/consent/consentFacts";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/consentFacts";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import { COUNT_ONLY_PROBE_TERMS } from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { validateInvite } from "../../src/commands/invite";
+import { mintedInvitation } from "../mintedInvitation";
 import { saveConfig } from "../../src/config";
 import { renderExchangeDisclosure } from "../../src/exchangeDisclosure";
 import {
@@ -30,6 +30,7 @@ import {
 import { singlePassDisclosureNotice } from "../../src/linkageStrategyNote";
 
 const HEADING = "What these terms disclose:";
+const ALGORITHM_LINE_PREFIX = "  PSI algorithm (enforced): ";
 const STRATEGY_LINE_PREFIX = "  linkage strategy (enforced): ";
 const KEYS_LINE = "  linkage keys (enforced):";
 
@@ -128,7 +129,9 @@ async function inviteFromConfig(
     );
     return {
       block: printed.slice(start + 1, end === -1 ? undefined : end),
-      minted: (await decodeInvitation(ready.invitation)).linkageTerms,
+      minted: (
+        await decodeInvitation((await mintedInvitation(ready)).invitation)
+      ).linkageTerms,
     };
   } finally {
     infoSpy.mockRestore();
@@ -175,10 +178,14 @@ test.each(SHAPES)(
     const strategyAt = block.findIndex((line) =>
       line.startsWith(STRATEGY_LINE_PREFIX),
     );
+    const algorithmAt = block.findIndex((line) =>
+      line.startsWith(ALGORITHM_LINE_PREFIX),
+    );
     const keysAt = block.indexOf(KEYS_LINE);
-    expect(strategyAt).toBeGreaterThan(0);
+    expect(algorithmAt).toBeGreaterThan(0);
+    expect(strategyAt).toBeGreaterThan(algorithmAt);
     expect(keysAt).toBeGreaterThan(strategyAt);
-    const algorithmTier = block.slice(0, strategyAt);
+    const algorithm = block.slice(algorithmAt, strategyAt);
     const strategy = block.slice(strategyAt, keysAt);
     const conditionLines = block
       .slice(keysAt + 1)
@@ -189,42 +196,105 @@ test.each(SHAPES)(
     expect(conditionLines).toEqual(expectedConditions);
 
     for (const shown of [partnerShown(minted), inviterRunShown(terms)]) {
-      expect(containsRun(shown, algorithmTier)).toBe(true);
+      expect(containsRun(shown, algorithm)).toBe(true);
       expect(containsRun(shown, strategy)).toBe(true);
       for (const line of conditionLines) expect(shown).toContain(line);
     }
   },
 );
 
-test("the count-only block states the whole tier and the psi-c missing-field line", async () => {
-  const { block } = await inviteFromConfig(COUNT_ONLY_PROBE_TERMS);
-  expect(block).toEqual(
-    expect.arrayContaining([
-      "  PSI algorithm (enforced): psi-c",
-      `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
-      `    ${CONSENT_FACTS.countOnlyResult.note}`,
-      `    ${CONSENT_FACTS.countOnlyRoundDisclosures.note}`,
-      `    ${CONSENT_FACTS.countOnlyReportedCount.note}`,
-      `    ${CONSENT_FACTS.countOnlyInputChoice.note}`,
-      "  linkage strategy (enforced): cascade",
-      `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,
-    ]),
+test("the block opens with the columns this party sends and asks for", async () => {
+  const stated = await inviteFromConfig({
+    ...defaultTerms(),
+    payload: {
+      send: [{ name: "program" }, { name: "site" }],
+      receive: [{ name: "status" }],
+    },
+  });
+  expect(stated.block.slice(0, 6)).toEqual([
+    "  columns you will send (enforced):",
+    "    - program",
+    "    - site",
+    "  columns you ask for (enforced):",
+    "    - status",
+    "  PSI algorithm (enforced): psi",
+  ]);
+
+  const unstated = await inviteFromConfig(defaultTerms());
+  expect(unstated.block.slice(0, 2)).toEqual([
+    "  columns you will send (enforced): the ones your input file supplies " +
+      "at each exchange",
+    "  PSI algorithm (enforced): psi",
+  ]);
+
+  const none = await inviteFromConfig({
+    ...defaultTerms(),
+    payload: { send: [], receive: [] },
+  });
+  expect(none.block[0]).toBe(
+    "  columns you will send (enforced): (none) - only matched records",
   );
-  expect(block.join("\n")).not.toContain(
-    missingFieldConditionStatement("date of birth", "psi"),
-  );
+  expect(none.block[1]).toBe("  columns you ask for (enforced): (none)");
 });
 
-test("a count-only block for a sole receiver leaves out the reported-count line", async () => {
-  const { block } = await inviteFromConfig({
-    ...COUNT_ONLY_PROBE_TERMS,
-    linkageStrategy: "single-pass",
-    output: { expectsOutput: true, shareWithPartner: false },
-  });
-  expect(block).not.toContain(
-    `    ${CONSENT_FACTS.countOnlyReportedCount.note}`,
+test("the block marks each less certain key as the accept display does, and says how to leave it out", async () => {
+  const { block, minted } = await inviteFromConfig(defaultTerms());
+  const keys = summarizeInvitation({ linkageTerms: minted }).linkageKeys;
+  const lessCertain = keys.filter((key) => key.lessCertain);
+  expect(lessCertain.length).toBeGreaterThan(0);
+  expect(block.filter((line) => line.endsWith(" (less certain)"))).toHaveLength(
+    lessCertain.length,
   );
-  expect(block).toContain(`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`);
+  expect(block.at(-1)).toContain(
+    "To leave them out, withdraw this invitation, delete them from " +
+      "linkage_keys in your configuration, and run alcove invite again.",
+  );
+
+  const certain = await inviteFromConfig({
+    ...defaultTerms(),
+    linkageKeys: defaultTerms().linkageKeys.slice(0, 1),
+  });
+  expect(certain.block.join("\n")).not.toContain("less certain");
+});
+
+test.each([
+  ["cascade", true],
+  ["single-pass", false],
+] as const)(
+  "a count-only block states the count sentence and no column, and nothing else on the count (%s, partner receives: %s)",
+  async (linkageStrategy, shareWithPartner) => {
+    const { block, minted } = await inviteFromConfig({
+      ...COUNT_ONLY_PROBE_TERMS,
+      linkageStrategy,
+      output: { expectsOutput: true, shareWithPartner },
+    });
+    expect(block.slice(0, block.indexOf(KEYS_LINE))).toEqual([
+      "  columns you will send (enforced): (none)",
+      `    ${CONSENT_FACTS.countOnlyNoPayload.note}`,
+      "  PSI algorithm (enforced): psi-c",
+      `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
+      `  linkage strategy (enforced): ${linkageStrategy}`,
+    ]);
+    expect(block).toContain(
+      `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,
+    );
+    expect(partnerShown(minted)).toContain(
+      `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
+    );
+  },
+);
+
+test("the block states duplicate matching in one line, only where these terms turn it on", async () => {
+  const line =
+    "  duplicate matches (enforced): several of your records may match a " +
+    "single one of your partner's";
+  const on = await inviteFromConfig({ ...defaultTerms(), deduplicate: true });
+  const at = on.block.indexOf(line);
+  expect(at).toBeGreaterThan(0);
+  expect(on.block[at + 1]).toBe(KEYS_LINE);
+
+  const off = await inviteFromConfig(defaultTerms());
+  expect(off.block.join("\n")).not.toContain("duplicate matches");
 });
 
 test("a key on one field states the one-field line the partner is shown, and no other key does", async () => {

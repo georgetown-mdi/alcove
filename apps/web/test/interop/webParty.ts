@@ -1,13 +1,13 @@
 import { createReadStream } from "node:fs";
 
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { loadCSVFile } from "@alcove/csv/file";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 
 import {
   acceptedInvitationPin,
@@ -25,15 +25,18 @@ import { prepareAcceptorExchange } from "@web/acceptorExchange";
 
 import { HarnessFileDropClient } from "./fileDropTransport";
 
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { CSVRow } from "@alcove/csv/file";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
-/** The CSV a party links on, parsed through the same core reader both runtimes
- * use, so a divergence here cannot be mistaken for a protocol one. */
+/** The CSV a party links on, parsed through the same library reader both
+ * runtimes use, so a divergence here cannot be mistaken for a protocol one. */
 async function readCsv(
   inputCsvPath: string,
 ): Promise<{ rawRows: Array<CSVRow>; columns: Array<string> }> {

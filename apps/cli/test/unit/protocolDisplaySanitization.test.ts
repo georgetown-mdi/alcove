@@ -19,9 +19,9 @@ vi.mock("@openmined/psi.js", () => ({
   default: vi.fn().mockResolvedValue({}),
 }));
 
-// Keep all of @alcove/core real -- FileSyncConnection, fromEventConnection, and
-// the sanitize helpers especially -- and replace only getLogger so runProtocol's
-// log.{info,warn,debug,error} calls land in mockState. FileSyncConnection logs
+// Keep FileSyncConnection, fromEventConnection, and the sanitize helpers real,
+// and replace only getLogger so runProtocol's log.{info,warn,debug,error} calls
+// land in mockState. FileSyncConnection logs
 // through getLoggerForVerbosity (a different, un-mocked export), so its internal
 // chatter does not pollute these arrays: they hold runProtocol's sinks alone.
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
@@ -75,9 +75,9 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => ({
   },
 }));
 
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { runProtocol } from "../../src/protocol";
 import type { RunProtocolOptions } from "../../src/protocol";
@@ -166,10 +166,11 @@ test("leaves an ordinary printable SFTP host unchanged", async () => {
     }),
   ).rejects.toThrow();
 
+  expect(mockState.infos).toContain("opening connection to sftp.example.com");
+  // The options are the debug log's alone.
+  expect(mockState.infos.join("\n")).not.toContain("options");
   expect(
-    mockState.infos.some((m) =>
-      m.includes("opening connection to sftp.example.com with options"),
-    ),
+    mockState.debugs.some((m) => m.startsWith("connection options:")),
   ).toBe(true);
 });
 

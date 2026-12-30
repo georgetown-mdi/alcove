@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { assembleExchangeSpec } from "@alcove/exchange-file/exchangeFile";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -10,7 +10,8 @@ import {
   openHostedSftpRun,
 } from "@exchange/hostedSftpRun";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
+import { createManagedExchange } from "@psi/managed/managedExchangeStore";
+import { failureFor } from "@exchange/runFailure";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -19,14 +20,15 @@ import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { transportHolding } from "../../utils/inMemorySftpTransport";
 
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
  * How old a partner's waiting file each browser SFTP run meets where the
- * exchange files are kept: a first accept any age, a saved exchange's run only
- * one inside its age limit. Both parties share a server held in memory.
+ * exchange files are kept: a first accept the youngest whatever its age, a saved
+ * exchange's run only one inside its age limit. Both parties share a server
+ * held in memory.
  */
 
 const server = vi.hoisted(() => ({
@@ -87,9 +89,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openPartner(): Promise<RunConnection> {
+function openPartner(ignoreFilesOlderThanMs?: number): Promise<RunConnection> {
   const opened = openSftpRunConnection({
-    connection: CONNECTION,
+    connection: {
+      ...CONNECTION,
+      options: {
+        ...CONNECTION.options,
+        ...(ignoreFilesOlderThanMs !== undefined && { ignoreFilesOlderThanMs }),
+      },
+    },
     relayUrl: RELAY,
     password: "partner",
     signal: ended.signal,
@@ -116,8 +124,8 @@ function openHosted(
     {
       connection: CONNECTION,
       relayUrl: RELAY,
-      password: "typed at the run",
-      dropPassword: () => {},
+      signIn: { method: "password", password: "typed at the run" },
+      dropSignIn: () => {},
       confirmPresentedKey: () => Promise.resolve(false),
       onServerRefusalWait: () => {},
       confirmedKeys: new ConfirmedHostKeyMemory(),
@@ -140,7 +148,7 @@ async function openSaved(
   notices: Array<string>,
   peerWaitTimeoutMs: number,
 ): Promise<RunConnection> {
-  const { record } = await createManagedSftpExchange({
+  const record = await createManagedExchange({
     label: "Riverbend over SFTP",
     exchangeFile: assembleExchangeSpec({
       connection: CONNECTION,
@@ -152,6 +160,7 @@ async function openSaved(
   });
   return openManagedSftpRunConnection(runnableManagedExchangeOrRefuse(record), {
     signal: ended.signal,
+    given: { credential: { password: "given at the run" }, givenFor: record },
     peerWaitTimeoutMs,
     onRunNotice: (message) => notices.push(message),
   });
@@ -219,9 +228,47 @@ describe("a partner's waiting file older than an hour, where the files are kept"
     });
   });
 
-  test("draws the notice on a first accept that finds two such files, since it cannot tell which is waiting", async () => {
+  test("is passed over by a first accept that finds a younger one, with no notice", async () => {
+    leaveHello("earlier-run", 20 * 60 * 1000);
+    const partner = openPartner(15 * 60 * 1000);
+    await vi.waitFor(() => expect(files.size).toBe(2));
+
+    const notices: Array<string> = [];
+    await expectMet(await openHosted(notices, true), await partner);
+    expect(notices).toEqual([]);
+  });
+
+  test("ends a first accept that meets the younger of two leftovers, naming that file", async () => {
+    leaveHello("younger", TWO_HOURS_MS);
+    leaveHello("older", 2 * TWO_HOURS_MS);
+    const error = openHosted([], true).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    await vi.waitFor(() =>
+      expect([...files.keys()].some((path) => path.endsWith("-ack.json"))).toBe(
+        true,
+      ),
+    );
+    // An eighth of the hour this run waits, and not yet the whole of it.
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.now() + 10 * 60 * 1000);
+    const failure = failureFor("exchange", await error, { seat: "acceptor" });
+    clock.mockRestore();
+    expect(failure.reportedCause).toContain("never answered");
+    expect(failure.reportedCause).toContain("younger-hello-");
+    expect([...files.keys()].sort()).toEqual([
+      expect.stringContaining("/older-hello-"),
+      expect.stringContaining("/younger-hello-"),
+    ]);
+  });
+
+  test("draws the notice on a first accept that finds two such files of one time, since it cannot tell which is waiting", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now());
     leaveHello("one", TWO_HOURS_MS);
-    leaveHello("two", 2 * TWO_HOURS_MS);
+    leaveHello("two", TWO_HOURS_MS);
+    now.mockRestore();
     const notices: Array<string> = [];
     void openHosted(notices, true);
     await vi.waitFor(() =>

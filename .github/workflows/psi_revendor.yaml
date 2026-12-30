@@ -42,8 +42,9 @@ name: PSI Re-vendor
 #
 # What CI runs on the pull request, which changes lib/**, package-lock.json and
 # the workspace manifests: the native parity and wire-vector suites
-# (packages/core/test/psi/psiParticipantNativeParity.test.ts and
-# psiEngineWireVectors.test.ts) on the `core` leg of web_build_and_test.yaml,
+# (packages/psi/test/psiParticipantNativeParity.test.ts and
+# psiEngineWireVectors.test.ts) on the `library packages` leg of
+# web_build_and_test.yaml,
 # whose path scope names lib/**; the CLI suites of cli_build_and_test.yaml,
 # scoped the same way; the musl known-answer check of native_alpine.yaml,
 # scoped to lib/** and the wire vectors; scripts/vendored-psi-deps.test.mjs
@@ -341,7 +342,8 @@ jobs:
             case "$path" in
               lib/openmined-psi.js-*.tgz | lib/openmined-psi.js-*.tgz.sha256 | lib/openmined-psi.js-*.tgz.provenance.json) ;;
               package-lock.json | CONTRIBUTING.md | NOTICE) ;;
-              apps/cli/package.json | apps/web/package.json | packages/core/package.json) ;;
+              apps/cli/package.json | apps/web/package.json) ;;
+              packages/psi/package.json | packages/exchange/package.json | packages/webrtc/package.json) ;;
               packages/testkit/vectors/psi-prebuild-manifest.json) ;;
               *)
                 echo "::error::the re-vendor commit changes $path, outside the files a re-vendor writes"
@@ -356,9 +358,9 @@ jobs:
         # files byte for byte. The next step checks the sidecar and the rest of
         # the marker.
         run: |
-          old_dep=$(git show "$BASE:packages/core/package.json" | jq -r '.dependencies["@openmined/psi.js"]')
+          old_dep=$(git show "$BASE:packages/psi/package.json" | jq -r '.dependencies["@openmined/psi.js"]')
           if ! [[ $old_dep =~ ^file:\.\./\.\./lib/openmined-psi\.js-(.+)\.tgz$ ]]; then
-            echo "::error::packages/core/package.json at $BASE names no lib/ tarball for @openmined/psi.js"
+            echo "::error::packages/psi/package.json at $BASE names no lib/ tarball for @openmined/psi.js"
             exit 1
           fi
           old_version=${BASH_REMATCH[1]}
@@ -402,7 +404,9 @@ jobs:
             --arg dep "$dep" --arg resolved "file:$tarball" --arg integrity "$integrity" '
             .packages["apps/cli"].dependencies["@openmined/psi.js"] = $dep
             | .packages["apps/web"].dependencies["@openmined/psi.js"] = $dep
-            | .packages["packages/core"].dependencies["@openmined/psi.js"] = $dep
+            | .packages["packages/psi"].dependencies["@openmined/psi.js"] = $dep
+            | .packages["packages/exchange"].devDependencies["@openmined/psi.js"] = $dep
+            | .packages["packages/webrtc"].devDependencies["@openmined/psi.js"] = $dep
             | if .packages["node_modules/@openmined/psi.js"].version == $old then
                 .packages["node_modules/@openmined/psi.js"] += {version: $version, resolved: $resolved, integrity: $integrity}
               else error("the base package-lock.json does not pin @openmined/psi.js at \($old)") end' \
@@ -412,8 +416,13 @@ jobs:
             echo "::error::package-lock.json differs from $BASE at $difference, beyond the @openmined/psi.js version, path and integrity a re-vendor writes"
             exit 1
           fi
-          for manifest in apps/cli/package.json apps/web/package.json packages/core/package.json; do
-            git show "$BASE:$manifest" | jq --arg dep "$dep" '.dependencies["@openmined/psi.js"] = $dep' \
+          for manifest in apps/cli/package.json apps/web/package.json packages/psi/package.json packages/exchange/package.json packages/webrtc/package.json; do
+            # Only the tests of these two load the engine, so they list it apart.
+            case "$manifest" in
+              packages/exchange/package.json | packages/webrtc/package.json) group=devDependencies ;;
+              *) group=dependencies ;;
+            esac
+            git show "$BASE:$manifest" | jq --arg dep "$dep" --arg group "$group" '.[$group]["@openmined/psi.js"] = $dep' \
               > "$RUNNER_TEMP/expected-manifest.json"
             difference=$(first_difference "$RUNNER_TEMP/expected-manifest.json" "$manifest")
             if [ -n "$difference" ]; then
@@ -506,7 +515,7 @@ jobs:
             printf '## Changes\n\n'
             printf -- '- `lib/`: the new tarball, its sha256 sidecar and its provenance marker, replacing the three files of the version before.\n'
             printf -- '- `package-lock.json`: the version, path and sha512 `integrity` of the tarball, as `npm install` left them.\n'
-            printf -- '- The `package.json` of `packages/core`, `apps/cli` and `apps/web`, `packages/testkit/vectors/psi-prebuild-manifest.json`, `NOTICE` and `CONTRIBUTING.md`: the file name of the tarball.\n\n'
+            printf -- '- The `package.json` of `packages/psi`, `packages/exchange`, `packages/webrtc`, `apps/cli` and `apps/web`, `packages/testkit/vectors/psi-prebuild-manifest.json`, `NOTICE` and `CONTRIBUTING.md`: the file name of the tarball.\n\n'
             printf '## Test plan\n\n'
             printf 'Ran in the workflow: `gh attestation verify` (docs/PREBUILD_REVENDOR.md, step 2), the reinstall confirmation (step 5), `sha256sum -c`, `npm run check:prebuild-provenance`, `scripts/verify-prebuild-provenance.test.mjs` and `scripts/vendored-psi-deps.test.mjs` (step 6).\n'
             printf 'New tests cover: n/a -- a re-vendor; CI runs the native parity and wire-vector suites on it.\n\n'

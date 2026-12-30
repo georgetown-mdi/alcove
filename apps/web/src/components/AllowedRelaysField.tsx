@@ -11,6 +11,7 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 
+import { ErrorAfterLeavingField } from "./ErrorAfterLeavingField";
 import { NewTabLink } from "./NewTabLink";
 import { SettingSummaryLine } from "./SettingSummaryLine";
 import { useOpenCloseFocus } from "./useOpenCloseFocus";
@@ -59,8 +60,9 @@ export function AllowedRelaysField({
   guideUrl: string;
   /** The space above the field, as the fields beside it set theirs. */
   mt?: MantineSpacing;
-  /** The error follows typing, so it is not announced as an alert; the field
-   * still names it to assistive technology through its description. */
+  /** The error follows typing, so a new one waits until the field is left
+   * (`useErrorAfterLeaving`) and none is announced as an alert; the field still
+   * names it to assistive technology through its description. */
   liveError?: boolean;
 }) {
   const [open, setOpen] = useState(error !== undefined);
@@ -88,7 +90,9 @@ export function AllowedRelaysField({
   if (open && !fixed)
     return (
       <Box {...(mt !== undefined ? { mt } : {})}>
-        <Textarea
+        <ErrorAfterLeavingField
+          input={Textarea}
+          waits={liveError === true}
           ref={fieldRef}
           label="Allowed relays"
           description={ALLOWED_RELAYS_FIELD_DESCRIPTION}

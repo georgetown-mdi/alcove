@@ -117,16 +117,16 @@ if (!ok) throw new Error(message);`,
 };
 
 /**
- * The checks that read core and the packages it depends on without declaring
- * them, each with what covers a change there instead.
+ * The checks that read packages/exchange and the packages it depends on without
+ * declaring them, each with what covers a change there instead.
  */
-const CORE_UNDECLARED = {
+const LIBRARY_UNDECLARED = {
   "check:config-integrity":
-    "loading a config runs core, and typecheck covers its use",
+    "loading a config runs the library, and typecheck covers its use",
   "check:bundle-notices":
-    "loading a config runs core, whose packages reach a bundle by a new import, which newPackageImports covers",
+    "loading a config runs the library, whose packages reach a bundle by a new import, which newPackageImports covers",
 };
-const CORE_AND_DEPENDENCIES = packageClosure("packages/core");
+const EXCHANGE_AND_DEPENDENCIES = packageClosure("packages/exchange");
 
 let files;
 let checks;
@@ -298,18 +298,18 @@ describe("the inputs each check declares", () => {
       } else {
         expect(record.status, record.stderr).toBe(0);
       }
-      const excused = script in CORE_UNDECLARED;
-      const ofCore = (path) =>
-        CORE_AND_DEPENDENCIES.some((dir) => path.startsWith(`${dir}/`));
+      const excused = script in LIBRARY_UNDECLARED;
+      const ofLibrary = (path) =>
+        EXCHANGE_AND_DEPENDENCIES.some((dir) => path.startsWith(`${dir}/`));
       const undeclared = undeclaredReads(reads, check);
       expect(
-        undeclared.filter((path) => !(excused && ofCore(path))),
+        undeclared.filter((path) => !(excused && ofLibrary(path))),
         `${script} reads these paths and does not declare them, so check:changed would skip it for a change to one. Add them to the inputs its script exports.`,
       ).toEqual([]);
       if (excused)
         expect(
-          undeclared.some(ofCore),
-          `${script} no longer reads core: delete its CORE_UNDECLARED entry`,
+          undeclared.some(ofLibrary),
+          `${script} no longer reads the library: delete its LIBRARY_UNDECLARED entry`,
         ).toBe(true);
     },
   );

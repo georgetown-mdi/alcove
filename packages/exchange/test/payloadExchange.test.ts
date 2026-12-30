@@ -1,0 +1,2774 @@
+import { describe, expect, test, vi } from "vitest";
+
+import {
+  preparePayload,
+  exchangePayloads,
+  buildOutputTable,
+  assertPayloadSendDisclosed,
+  assertNoPayloadReceived,
+  joinPayloadParts,
+  payloadRow,
+} from "../src/payloadExchange.ts";
+import {
+  termsStatingDeclaredPayloadSend,
+  disclosedColumnNames,
+} from "@alcove/linkage-terms/metadata";
+import { prepareForExchange } from "../src/exchange.ts";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  ProtocolRefusalError,
+  TransportWriteIndeterminateError,
+  UsageError,
+  ConnectionError,
+} from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { readMessage } from "./compatibilityMessageReader.ts";
+
+import type { CSVRow } from "@alcove/csv/file";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type {
+  LinkageTerms,
+  Output,
+  Payload,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { PartnerPayload } from "../src/payloadExchange.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
+
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
+import {
+  partFrame,
+  payloadBody,
+} from "@alcove/psi/testing/matchedListPartFrames";
+import { plainPayload } from "./plainPayload.ts";
+import { readPayloadPartBody } from "@alcove/psi/payloadRowParts";
+import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
+import { MATCHED_LIST_PART_HEADER_BYTES } from "@alcove/psi/matchedListParts";
+
+// The most payload rows a test admits from its partner.
+const PAYLOAD_ROWS_ADMITTED = 1_000;
+
+// --- Fixtures ----------------------------------------------------------------
+
+const metaWithId: Metadata = [
+  { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+  {
+    name: "patient_id",
+    type: "identifier",
+    role: "identifier",
+    isPayload: true,
+  },
+  { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+];
+
+const metaNoId: Metadata = [
+  { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+  { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+];
+
+const metaLinkageOnly: Metadata = [
+  { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+];
+
+const rawRows = [
+  { ssn: "001", patient_id: "P0", diagnosis: "A" },
+  { ssn: "002", patient_id: "P1", diagnosis: "B" },
+  { ssn: "003", patient_id: "P2", diagnosis: "C" },
+  { ssn: "004", patient_id: "P3", diagnosis: "D" },
+  { ssn: "005", patient_id: "P4", diagnosis: "E" },
+];
+
+// --- preparePayload ----------------------------------------------------------
+
+test("preparePayload: no payload columns returns hasData:false", () => {
+  const result = preparePayload(rawRows, metaLinkageOnly, [
+    [0, 1],
+    [2, 3],
+  ]);
+  expect(result).toEqual({ hasData: false });
+});
+
+test("preparePayload: no matched rows returns hasData:false", () => {
+  const result = preparePayload(rawRows, metaWithId, [[], []]);
+  expect(result).toEqual({ hasData: false });
+});
+
+test("preparePayload: rows are indexed by associationTable[0]", () => {
+  const result = preparePayload(rawRows, metaWithId, [
+    [1, 3],
+    [0, 2],
+  ]);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  expect(result.columns).toEqual(["patient_id", "diagnosis"]);
+  expect(result.rowIndices).toEqual([1, 3]);
+  expect(result.rows).toEqual([
+    ["P1", "B"],
+    ["P3", "D"],
+  ]);
+});
+
+test("preparePayload: identifier column is sent as a plain payload column", () => {
+  const result = preparePayload(rawRows, metaWithId, [[0], [0]]);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  // patient_id has isPayload:true -- it is transmitted, but not specially labeled
+  expect(result.columns).toContain("patient_id");
+  expect(result.rowIndices).toEqual([0]);
+  expect(result).not.toHaveProperty("identifierColumn");
+});
+
+test("preparePayload: missing column value becomes null", () => {
+  const sparse = [{ ssn: "001", patient_id: "P0" }];
+  const result = preparePayload(sparse, metaWithId, [[0], [0]]);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  expect(result.rowIndices).toEqual([0]);
+  expect(result.rows[0]).toEqual(["P0", null]);
+});
+
+test("preparePayload: a short row omitting a prototype-member column sends null, not the inherited function", () => {
+  // A payload column named exactly an Object.prototype member, omitted by a short
+  // row: a bare row[col] would read the INHERITED function off the prototype chain
+  // and transmit it to the partner. The own-property read sends null instead.
+  const metaProto: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "toString", type: "other", role: "payload", isPayload: true },
+    { name: "constructor", type: "other", role: "payload", isPayload: true },
+  ];
+  const sparse = [{ ssn: "001" }];
+  const result = preparePayload(sparse, metaProto, [[0], [0]]);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  expect(result.columns).toEqual(["toString", "constructor"]);
+  expect(result.rows[0]).toEqual([null, null]);
+  for (const cell of result.rows[0])
+    expect(typeof cell === "string" || cell === null).toBe(true);
+});
+
+test("preparePayload: a present prototype-member column sends its real value", () => {
+  // The shadowing guard must not swallow a real value: a row that DOES hold a
+  // 'toString' column transmits that value verbatim.
+  const metaProto: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "toString", type: "other", role: "payload", isPayload: true },
+  ];
+  const rows = [{ ssn: "001", toString: "real-value" }];
+  const result = preparePayload(rows, metaProto, [[0], [0]]);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  expect(result.columns).toEqual(["toString"]);
+  expect(result.rows[0]).toEqual(["real-value"]);
+});
+
+test("preparePayload: ignored column is never transmitted, even with isPayload:true", () => {
+  // The role: ignored opt-out wins over isPayload (accept-but-ignore resolution
+  // of the is_payload + ignored open question). diagnosis is a normal payload
+  // column; county is ignored despite isPayload:true and must not be sent.
+  const metaWithIgnored: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+    { name: "county", type: "other", role: "ignored", isPayload: true },
+  ];
+  const withCounty = rawRows.map((r) => ({ ...r, county: "DC" }));
+  const result = preparePayload(withCounty, metaWithIgnored, [[0], [0]]);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  expect(result.columns).toEqual(["diagnosis"]);
+  expect(result.columns).not.toContain("county");
+});
+
+test("preparePayload: a dataset whose only isPayload column is ignored has no data", () => {
+  const metaOnlyIgnored: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "county", type: "other", role: "ignored", isPayload: true },
+  ];
+  const result = preparePayload(rawRows, metaOnlyIgnored, [[0], [0]]);
+  expect(result).toEqual({ hasData: false });
+});
+
+test("buildOutputTable: an ignored column is not treated as the identifier", () => {
+  // patient_id is present but marked ignored, so it is not the output identifier;
+  // the header falls back to your_row just as it does with no identifier column.
+  const metaIgnoredId: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    {
+      name: "patient_id",
+      type: "identifier",
+      role: "ignored",
+      isPayload: false,
+    },
+  ];
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  const { headers } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaIgnoredId,
+    partnerPayload,
+  );
+  expect(headers[0]).toBe("your_row");
+});
+
+test("buildOutputTable: a short row omitting a prototype-member identifier column falls back to the row index, not the inherited function", () => {
+  // The identifier column is named exactly an Object.prototype member and the
+  // matched row omits it: a bare rawRows[ourIdx]?.[ourIdCol.name] would read the
+  // INHERITED function and write it into the on-disk identifier cell. The own-
+  // property read falls back to String(ourIdx) as it does for any absent column.
+  const metaProtoId: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    {
+      name: "toString",
+      type: "identifier",
+      role: "identifier",
+      isPayload: false,
+    },
+  ];
+  const sparse = [{ ssn: "001" }];
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  const { headers, rows } = buildOutputTable(
+    [[0], [0]],
+    sparse,
+    metaProtoId,
+    partnerPayload,
+  );
+  expect(headers[0]).toBe("toString");
+  expect(rows[0][0]).toBe("0");
+});
+
+test("buildOutputTable: a present prototype-member identifier column emits its real value", () => {
+  const metaProtoId: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    {
+      name: "toString",
+      type: "identifier",
+      role: "identifier",
+      isPayload: false,
+    },
+  ];
+  const rows = [{ ssn: "001", toString: "real-id" }];
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  const { rows: outRows } = buildOutputTable(
+    [[0], [0]],
+    rows,
+    metaProtoId,
+    partnerPayload,
+  );
+  expect(outRows[0][0]).toBe("real-id");
+});
+
+// --- assertPayloadSendDisclosed ----------------------------------------------
+
+// The payload.send dictionary -- exchanged, shown for consent, and written
+// into the exchange record -- must name EXACTLY what metadata transmits
+// (isDisclosedToPartner = isPayload && role !== "ignored"): an over- or
+// under-declaration is rejected (UsageError, CLI exit 64). Only an ABSENT
+// dictionary is a no-op -- a present-but-empty one means "I disclose
+// nothing" and is held to it, in the direction the payload crosses.
+
+// The output direction every case below runs in unless it says otherwise: the
+// partner is entitled to the result, so this party's disclosed columns leave the
+// machine. The direction gate has its own cases further down.
+const SHARING_OUTPUT: Output = { expectsOutput: true, shareWithPartner: true };
+
+// The opposite direction: the partner receives no result, so runExchange sends it
+// an empty payload message whatever the metadata discloses.
+const WITHHOLDING_OUTPUT: Output = {
+  expectsOutput: true,
+  shareWithPartner: false,
+};
+
+test("assertPayloadSendDisclosed: a send column absent from metadata is rejected", () => {
+  const meta: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+  ];
+  const payload: Payload = { send: [{ name: "ghost" }] };
+  expect(() =>
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT),
+  ).toThrow(UsageError);
+});
+
+test("assertPayloadSendDisclosed: a fully disclosed send dictionary is accepted", () => {
+  const meta: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+    { name: "enrollment", type: "other", role: "payload", isPayload: true },
+  ];
+  const payload: Payload = {
+    send: [{ name: "diagnosis" }, { name: "enrollment" }],
+  };
+  expect(() =>
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT),
+  ).not.toThrow();
+});
+
+test("assertPayloadSendDisclosed: an identifier column left isPayload:true is disclosed and accepted", () => {
+  // isDisclosedToPartner is isPayload && role !== "ignored", so a role:identifier
+  // column left isPayload:true IS transmitted -- the subtle case the predicate's
+  // doc warns about. A payload.send naming it must be accepted, not flagged.
+  const meta: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    {
+      name: "patient_id",
+      type: "identifier",
+      role: "identifier",
+      isPayload: true,
+    },
+  ];
+  const payload: Payload = { send: [{ name: "patient_id" }] };
+  expect(() =>
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT),
+  ).not.toThrow();
+});
+
+test("assertPayloadSendDisclosed: a non-empty send omitting a disclosed column is rejected (under-declaration)", () => {
+  // A present dictionary must name the FULL disclosed set: metadata discloses
+  // {diagnosis, enrollment} but the dictionary lists only diagnosis, so it
+  // under-states what is sent -- and a recurring partner that mirrors this send
+  // into its receive commitment would commit to too few columns and false-abort
+  // the honest exchange when the metadata-governed transmission delivers
+  // enrollment.
+  const meta: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+    { name: "enrollment", type: "other", role: "payload", isPayload: true },
+  ];
+  const payload: Payload = { send: [{ name: "diagnosis" }] };
+  expect(() =>
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT),
+  ).toThrow(UsageError);
+  // The omitted disclosed column is named so the operator can reconcile it.
+  expect(() =>
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT),
+  ).toThrow(/enrollment/);
+});
+
+test("assertPayloadSendDisclosed: a send that both over- and under-declares names both directions", () => {
+  // metadata discloses {kept}; the dictionary names an undisclosed column (off)
+  // and omits the disclosed one (kept), so both directions of the mismatch fire.
+  const meta: Metadata = [
+    { name: "kept", type: "other", role: "payload", isPayload: true },
+    { name: "off", type: "other", role: "ignored", isPayload: true },
+  ];
+  const payload: Payload = { send: [{ name: "off" }] };
+  let message = "";
+  try {
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT);
+  } catch (err) {
+    message = err instanceof Error ? err.message : String(err);
+  }
+  expect(message).toContain('["off"]'); // over-declared (named, not transmitted)
+  expect(message).toContain('["kept"]'); // under-declared (transmitted, omitted)
+});
+
+test("assertPayloadSendDisclosed: an absent payload is a no-op, a present-but-empty send is strict", () => {
+  const meta: Metadata = [
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+  ];
+  // Absent stays lazy: the guided and default paths author no dictionary while
+  // metadata still transmits.
+  expect(() =>
+    assertPayloadSendDisclosed(undefined, meta, SHARING_OUTPUT),
+  ).not.toThrow();
+  expect(() =>
+    assertPayloadSendDisclosed({}, meta, SHARING_OUTPUT),
+  ).not.toThrow();
+  // A present, empty send declares "I disclose nothing", so every disclosed column
+  // is an under-declaration. This is the direction deriveAcceptedLinkageTerms
+  // keeps strict on the acceptor by design, and holding it here is what keeps
+  // those columns off the wire -- a partner can only reject them after they land.
+  expect(() =>
+    assertPayloadSendDisclosed({ send: [] }, meta, SHARING_OUTPUT),
+  ).toThrow(UsageError);
+  expect(() =>
+    assertPayloadSendDisclosed({ send: [] }, meta, SHARING_OUTPUT),
+  ).toThrow(/diagnosis/);
+  expect(() =>
+    assertPayloadSendDisclosed({ send: [] }, metaLinkageOnly, SHARING_OUTPUT),
+  ).not.toThrow();
+});
+
+test("assertPayloadSendDisclosed: an empty send is not told to widen itself", () => {
+  // The under-declared remedy for a non-empty dictionary ("Add [...] to
+  // payload.send") is wrong advice for an empty one: on an accepted invitation the
+  // empty send mirrors the inviter's payload.receive, so a local widening declares
+  // a disclosure the partner never agreed to and the next acceptance overwrites.
+  const meta: Metadata = [
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+  ];
+  let message = "";
+  try {
+    assertPayloadSendDisclosed({ send: [] }, meta, SHARING_OUTPUT);
+  } catch (err) {
+    message = err instanceof Error ? err.message : String(err);
+  }
+  expect(message).not.toContain('Add ["diagnosis"] to payload.send');
+  expect(message).toContain("is_payload: false or role ignored");
+  expect(message).toContain("corrected invitation");
+});
+
+test("assertPayloadSendDisclosed: an empty send is not held against a partner entitled to no result", () => {
+  // runExchange builds this party's payload only when the PARTNER expects output,
+  // so with shareWithPartner false the disclosed columns never leave the machine
+  // and the empty declaration is already honored. Refusing here would abort an
+  // exchange that discloses nothing, and would contradict the acceptor consent
+  // screen, which states on this same direction that no payload is sent.
+  const meta: Metadata = [
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+  ];
+  expect(() =>
+    assertPayloadSendDisclosed({ send: [] }, meta, WITHHOLDING_OUTPUT),
+  ).not.toThrow();
+});
+
+test("assertPayloadSendDisclosed: a NON-EMPTY send stays checked in both directions", () => {
+  // By design, not gated on the direction, unlike the empty case above. A
+  // dictionary that names columns is exchanged with the partner, shown for
+  // consent, and written into the exchange record whatever the output direction,
+  // so it is an accuracy control over those surfaces rather than a disclosure
+  // control -- and mis-stating them is wrong even when nothing crosses.
+  const meta: Metadata = [
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+  ];
+  const overDeclaring: Payload = {
+    send: [{ name: "diagnosis" }, { name: "absent_column" }],
+  };
+  expect(() =>
+    assertPayloadSendDisclosed(overDeclaring, meta, WITHHOLDING_OUTPUT),
+  ).toThrow(UsageError);
+  expect(() =>
+    assertPayloadSendDisclosed(overDeclaring, meta, WITHHOLDING_OUTPUT),
+  ).toThrow(/absent_column/);
+  // Under-declaration too: the dictionary names a column but omits a transmitted
+  // one, and the direction does not excuse it either.
+  expect(() =>
+    assertPayloadSendDisclosed(
+      { send: [{ name: "absent_column" }] },
+      meta,
+      WITHHOLDING_OUTPUT,
+    ),
+  ).toThrow(/diagnosis/);
+});
+
+test("assertPayloadSendDisclosed: an ABSENT send is lazy in either direction", () => {
+  const meta: Metadata = [
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+  ];
+  expect(() =>
+    assertPayloadSendDisclosed(undefined, meta, WITHHOLDING_OUTPUT),
+  ).not.toThrow();
+  expect(() =>
+    assertPayloadSendDisclosed({}, meta, WITHHOLDING_OUTPUT),
+  ).not.toThrow();
+});
+
+test("assertPayloadSendDisclosed: every over-declared column is named, disclosed ones are not", () => {
+  const meta: Metadata = [
+    { name: "kept", type: "other", role: "payload", isPayload: true },
+    { name: "off", type: "other", role: "payload", isPayload: false },
+    { name: "skip", type: "other", role: "ignored", isPayload: true },
+  ];
+  const payload: Payload = {
+    send: [{ name: "kept" }, { name: "off" }, { name: "skip" }],
+  };
+  let message = "";
+  try {
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT);
+  } catch (err) {
+    message = err instanceof Error ? err.message : String(err);
+  }
+  // Both gated-off columns are listed, in send order, each in its own delimited
+  // run; the disclosed one is not.
+  expect(message).toContain('["off","skip"]');
+  expect(message).not.toContain("kept");
+});
+
+// --- assertPayloadSendDisclosed: the column names an operator is shown ---------
+
+// The offending names are partner-controlled on the accept side, where
+// deriveAcceptedLinkageTerms adopts the inviter's payload declaration, so
+// this refusal names values a mutually-distrusting party chose inside prose
+// an operator treats as Alcove's own. The names compose through the
+// compatibility-message boundary in delimited runs; these cases hold the
+// shown clause structure to what this function wrote, whatever the name says.
+
+/** The refusal this assertion raises for `payload`/`meta`, as an operator sees it. */
+const disclosureRefusal = (payload: Payload, meta: Metadata): string => {
+  try {
+    assertPayloadSendDisclosed(payload, meta, SHARING_OUTPUT);
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+  throw new Error("expected assertPayloadSendDisclosed to refuse");
+};
+
+const payloadColumn = (name: string) => ({
+  name,
+  type: "other" as const,
+  role: "payload" as const,
+  isPayload: true,
+});
+
+/**
+ * The three clauses this message renders a name list into, each with the name
+ * under test in the partner-chosen position and the rest of the case fixed. A
+ * benign run and a hostile run of one entry differ in nothing but that name.
+ */
+const NAMED_LIST_SITES: ReadonlyArray<{
+  readonly id: string;
+  readonly compose: (name: string) => string;
+}> = [
+  {
+    id: "the over-declared list",
+    compose: (name) =>
+      disclosureRefusal({ send: [{ name }, { name: "kept" }] }, [
+        payloadColumn("kept"),
+      ]),
+  },
+  {
+    id: "the under-declared list",
+    compose: (name) =>
+      disclosureRefusal({ send: [{ name: "kept" }] }, [
+        payloadColumn("kept"),
+        payloadColumn(name),
+      ]),
+  },
+  {
+    id: "the under-declared list under an empty send",
+    // The empty send's own remedy, which names the list a second time in prose
+    // about a corrected invitation rather than a local edit.
+    compose: (name) => disclosureRefusal({ send: [] }, [payloadColumn(name)]),
+  },
+];
+
+/**
+ * The adversarial name shapes, each built around the benign token the clause
+ * would hold anyway: a name that closes Alcove's own delimited run, one that
+ * spells this message's clause separators, and one that forges an extra element
+ * into the bracketed list.
+ */
+const BENIGN_NAME = "diagnosis";
+
+const ADVERSARIAL_NAMES: ReadonlyArray<{
+  readonly name: string;
+  readonly value: string;
+  readonly marker: string;
+}> = [
+  {
+    name: "a delimiter-carrying name",
+    value: `${BENIGN_NAME}"]) and omits a column metadata does transmit (["forged`,
+    marker: "forged",
+  },
+  {
+    name: "a clause-separator name",
+    value: `${BENIGN_NAME}]) and omits a column metadata does transmit ([forged`,
+    marker: "forged",
+  },
+  {
+    name: "a list-forging name",
+    value: `${BENIGN_NAME}, forged`,
+    marker: "forged",
+  },
+];
+
+/** The value with a control sequence appended, for the display escape to act on. */
+const withControlSequence = (value: string): string => `${value}\x1b[31m`;
+
+describe.each(NAMED_LIST_SITES)("$id", ({ compose }) => {
+  const displayed = (name: string): string =>
+    sanitizeErrorForDisplay(new Error(compose(name)));
+
+  test.each(ADVERSARIAL_NAMES)(
+    "is not restructured by $name",
+    ({ value, marker }) => {
+      const { skeleton, values } = readMessage(compose(value));
+      // The whole claim: the operator reading the hostile run is shown exactly
+      // the clause structure this function wrote for the benign one, and the
+      // name is still held whole inside its run.
+      expect(skeleton).toBe(readMessage(compose(BENIGN_NAME)).skeleton);
+      expect(values).toContain(value);
+      expect(skeleton).not.toContain(marker);
+      expect(skeleton).not.toContain("<unterminated>");
+    },
+  );
+
+  test.each(ADVERSARIAL_NAMES)(
+    "survives the error renderer intact under $name",
+    ({ value, marker }) => {
+      // The delimiting is composed here and the escape runs once at the renderer
+      // that shows the UsageError chain, so the structure has to hold on what
+      // the operator actually sees -- with a control sequence in the name for
+      // the escape to act on.
+      const hostile = withControlSequence(value);
+      const rendered = displayed(hostile);
+      const { skeleton } = readMessage(rendered);
+      expect(skeleton).toBe(readMessage(displayed(BENIGN_NAME)).skeleton);
+      expect(skeleton).not.toContain(marker);
+      expect(skeleton).not.toContain("<unterminated>");
+      expect(rendered).not.toContain("\x1b");
+    },
+  );
+});
+
+test("assertPayloadSendDisclosed: a name containing the list separator is one element", () => {
+  // A single column named `a, b` and two named `a` and `b` are different
+  // declarations, and the rendering has to show that rather than print the same
+  // bracketed list for both -- otherwise a partner-chosen name forges an element
+  // count the check never computed.
+  const oneComma = disclosureRefusal({ send: [{ name: "a, b" }] }, []);
+  const twoNames = disclosureRefusal(
+    { send: [{ name: "a" }, { name: "b" }] },
+    [],
+  );
+  expect(oneComma).toContain('(["a, b"])');
+  expect(twoNames).toContain('(["a","b"])');
+  expect(readMessage(oneComma).values).toContain("a, b");
+  expect(readMessage(twoNames).values).toEqual(
+    expect.arrayContaining(["a", "b"]),
+  );
+});
+
+test("prepareForExchange: a payload.send the metadata has drifted from runs, stating the metadata's columns", () => {
+  const metadata: Metadata = [
+    {
+      name: "first_name",
+      type: "first_name",
+      role: "linkage",
+      isPayload: false,
+    },
+    { name: "secret", type: "other", role: "ignored", isPayload: true },
+    { name: "note", type: "other", role: "payload", isPayload: true },
+  ];
+  const linkageTerms = {
+    version: "1.0.0",
+    identity: "Tester",
+    date: "2026-01-01",
+    algorithm: "psi" as const,
+    linkageStrategy: "cascade" as const,
+    output: { expectsOutput: true, shareWithPartner: true },
+    deduplicate: false,
+    linkageFields: [{ name: "first_name", type: "first_name" as const }],
+    linkageKeys: [{ name: "FN", elements: [{ field: "first_name" }] }],
+    payload: { send: [{ name: "secret", description: "not sent" }] },
+  };
+  const prepared = prepareForExchange(
+    { linkageTerms, metadata },
+    "Tester",
+    [{ first_name: "Alice", secret: "x", note: "n" }],
+    ["first_name", "secret", "note"],
+  );
+  // The partner sees the stated set as a change at the terms exchange.
+  expect(
+    termsStatingDeclaredPayloadSend(prepared.linkageTerms, prepared.metadata)
+      .payload?.send,
+  ).toStrictEqual([{ name: "note" }]);
+  // A send naming exactly the disclosed set is stated as authored.
+  const described = {
+    ...linkageTerms,
+    payload: { send: [{ name: "note", description: "a note" }] },
+  };
+  expect(termsStatingDeclaredPayloadSend(described, metadata)).toBe(described);
+});
+
+// --- assertPayloadSendDisclosed on the ACCEPTOR path -------------------------
+
+// assertPayloadSendDisclosed holds EVERY party's authored send where terms
+// leave a configuration, the acceptor's included, whose payload is the MIRROR of the inviter's
+// (deriveAcceptedLinkageTerms): the acceptor's `send` is the inviter's `receive`
+// -- the PARTNER's columns the inviter requested, which are in the ACCEPTOR's own
+// column namespace. Validating that mirrored send against the acceptor's own
+// metadata is therefore the correct, same-namespace comparison.
+
+const inviterBaseTerms: LinkageTerms = {
+  version: "1.0.0",
+  identity: "Inviter",
+  date: "2026-01-01",
+  algorithm: "psi",
+  linkageStrategy: "cascade",
+  output: { expectsOutput: true, shareWithPartner: true },
+  deduplicate: false,
+  linkageFields: [{ name: "first_name", type: "first_name" }],
+  linkageKeys: [{ name: "FN", elements: [{ field: "first_name" }] }],
+};
+
+test("assertPayloadSendDisclosed (acceptor path): a mirrored send the acceptor discloses is accepted", () => {
+  // The inviter REQUESTS case_id from the partner (payload.receive); the mirror
+  // makes it the acceptor's payload.send, in the acceptor's own namespace.
+  const inviter: LinkageTerms = {
+    ...inviterBaseTerms,
+    payload: { receive: [{ name: "case_id" }] },
+  };
+  const acceptor = deriveAcceptedLinkageTerms(inviter, "Acceptor");
+  expect(acceptor.payload).toStrictEqual({ send: [{ name: "case_id" }] });
+  // The acceptor discloses case_id in its OWN metadata, so the same-namespace
+  // check accepts the mirrored send.
+  const acceptorMeta: Metadata = [
+    {
+      name: "first_name",
+      type: "first_name",
+      role: "linkage",
+      isPayload: false,
+    },
+    { name: "case_id", type: "other", role: "payload", isPayload: true },
+  ];
+  expect(() =>
+    assertPayloadSendDisclosed(acceptor.payload, acceptorMeta, SHARING_OUTPUT),
+  ).not.toThrow();
+});
+
+test("assertPayloadSendDisclosed (acceptor path): a mirrored send the acceptor does NOT disclose is rejected", () => {
+  // Same inviter request, but the acceptor never marked case_id as sent (role
+  // ignored wins over isPayload). The mirrored send over-declares against the
+  // acceptor's OWN metadata -- a genuine acceptor over-declaration, correctly
+  // rejected, preserving the exact-match disclosure guarantee on the acceptor too
+  // (over-declaration is one half of it; under-declaration is the other).
+  const inviter: LinkageTerms = {
+    ...inviterBaseTerms,
+    payload: { receive: [{ name: "case_id" }] },
+  };
+  const acceptor = deriveAcceptedLinkageTerms(inviter, "Acceptor");
+  const acceptorMeta: Metadata = [
+    {
+      name: "first_name",
+      type: "first_name",
+      role: "linkage",
+      isPayload: false,
+    },
+    { name: "case_id", type: "other", role: "ignored", isPayload: true },
+  ];
+  expect(() =>
+    assertPayloadSendDisclosed(acceptor.payload, acceptorMeta, SHARING_OUTPUT),
+  ).toThrow(UsageError);
+  expect(() =>
+    assertPayloadSendDisclosed(acceptor.payload, acceptorMeta, SHARING_OUTPUT),
+  ).toThrow(/case_id/);
+});
+
+test("assertPayloadSendDisclosed (acceptor path): the common inviter-send shape leaves the acceptor send ABSENT (dormant early-return)", () => {
+  // The common shape: the inviter authors a send and NO receive. The mirror puts
+  // the inviter's send into the acceptor's RECEIVE, leaving the acceptor's send
+  // absent -- so the check early-returns regardless of the acceptor's metadata,
+  // and a legitimate inviter-authored send (in the inviter's namespace) is never
+  // falsely rejected on the acceptor.
+  const inviter: LinkageTerms = {
+    ...inviterBaseTerms,
+    payload: { send: [{ name: "enrollment_date" }] },
+  };
+  const acceptor = deriveAcceptedLinkageTerms(inviter, "Acceptor");
+  expect(acceptor.payload).toStrictEqual({
+    receive: [{ name: "enrollment_date" }],
+  });
+  expect(acceptor.payload?.send).toBeUndefined();
+  // enrollment_date is the INVITER's column; the acceptor need not have it, and
+  // the check does not consult it because the acceptor's send is empty.
+  const acceptorMeta: Metadata = [
+    {
+      name: "first_name",
+      type: "first_name",
+      role: "linkage",
+      isPayload: false,
+    },
+  ];
+  expect(() =>
+    assertPayloadSendDisclosed(acceptor.payload, acceptorMeta, SHARING_OUTPUT),
+  ).not.toThrow();
+});
+
+// --- No-drift: the held disclosed subset equals what is transmitted ---------
+
+test("disclosedColumnNames equals preparePayload's transmitted columns over the same metadata", () => {
+  // The set held on the invitation (disclosedColumnNames) and the set
+  // preparePayload actually transmits are both isDisclosedToPartner over the same
+  // metadata, so they cannot diverge -- the no-drift invariant the consent
+  // display and enforcement rest on. ssn (role: linkage, isPayload:false) is
+  // excluded; patient_id (role: identifier, isPayload:true) and diagnosis are
+  // included.
+  const carried = disclosedColumnNames(metaWithId);
+  expect(carried).toEqual(["patient_id", "diagnosis"]);
+  const transmitted = preparePayload(rawRows, metaWithId, [[0], [0]]);
+  if (!transmitted.hasData) throw new Error("expected hasData:true");
+  expect(transmitted.columns).toEqual(carried);
+});
+
+test("disclosedColumnNames excludes a role: ignored column even with isPayload:true", () => {
+  const metaWithIgnored: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+    { name: "county", type: "other", role: "ignored", isPayload: true },
+  ];
+  expect(disclosedColumnNames(metaWithIgnored)).toEqual(["diagnosis"]);
+});
+
+// --- assertNoPayloadReceived (runtime enforcement) ---------------------------
+
+const received = (columns: string[]): PartnerPayload => ({
+  columns,
+  rowIndices: columns.length > 0 ? [0] : [],
+  rows: columns.length > 0 ? [columns.map(() => "x")] : [],
+});
+
+test("assertNoPayloadReceived: an empty received set passes", () => {
+  // The no-output party correctly received nothing; also the zero-match case.
+  expect(() => assertNoPayloadReceived(received([]))).not.toThrow();
+});
+
+test("assertNoPayloadReceived: a received column aborts as a protocol error", () => {
+  const err = (() => {
+    try {
+      assertNoPayloadReceived(received(["a", "secret"]));
+    } catch (e) {
+      return e;
+    }
+    return undefined;
+  })();
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as ConnectionError).message).toMatch(
+    /payload disclosure mismatch/,
+  );
+  expect((err as ConnectionError).message).toContain("no payload at all");
+});
+
+function renderNoPayloadRefusal(receivedName: string): string {
+  const err = (() => {
+    try {
+      assertNoPayloadReceived(received(["a", receivedName]));
+    } catch (e) {
+      return e;
+    }
+    return undefined;
+  })();
+  return sanitizeErrorForDisplay(err);
+}
+
+test("assertNoPayloadReceived: a marker in a received name leaves the cause", () => {
+  // The partner names the columns and the message states its cause behind
+  // them, so each name is redacted where it is composed: the display sink
+  // redacts a whole link forward from a dangling BEGIN, and an unredacted
+  // marker there deletes the abort explanation.
+  const rendered = renderNoPayloadRefusal(
+    "-----BEGIN OPENSSH PRIVATE KEY-----",
+  );
+  expect(rendered).toContain("payload disclosure mismatch");
+  expect(rendered).toContain("[redacted private key]");
+  expect(rendered).toContain("does not match what");
+});
+
+test("assertNoPayloadReceived: a lone END marker in a name deletes nothing", () => {
+  // The redaction reaches forward only, so a name that is nothing but an
+  // END marker is ordinary text: it renders whole and takes no neighbour.
+  const marker = "-----END OPENSSH PRIVATE KEY-----";
+  const rendered = renderNoPayloadRefusal(marker);
+  expect(rendered).toContain("payload disclosure mismatch");
+  expect(rendered).toContain(marker);
+  expect(rendered).toContain("does not match what");
+});
+
+// --- exchangePayloads --------------------------------------------------------
+
+async function runExchangePayloads(
+  payloadA: ReturnType<typeof preparePayload>,
+  payloadB: ReturnType<typeof preparePayload>,
+) {
+  const [connA, connB] = createMessagePipe();
+  return Promise.all([
+    exchangePayloads(connA, "initiator", payloadA, PAYLOAD_ROWS_ADMITTED),
+    exchangePayloads(connB, "responder", payloadB, PAYLOAD_ROWS_ADMITTED),
+  ]);
+}
+
+test("exchangePayloads: each party receives the other's payload", async () => {
+  const payloadA = preparePayload(rawRows, metaWithId, [
+    [0, 2],
+    [1, 3],
+  ]);
+  const payloadB = preparePayload(rawRows, metaNoId, [
+    [1, 3],
+    [0, 2],
+  ]);
+
+  const [receivedByA, receivedByB] = await runExchangePayloads(
+    payloadA,
+    payloadB,
+  );
+
+  expect(plainPayload(receivedByB)).toEqual({
+    columns: ["patient_id", "diagnosis"],
+    rowIndices: [0, 2],
+    rows: [
+      ["P0", "A"],
+      ["P2", "C"],
+    ],
+  });
+  expect(plainPayload(receivedByA)).toEqual({
+    columns: ["diagnosis"],
+    rowIndices: [1, 3],
+    rows: [["B"], ["D"]],
+  });
+});
+
+test("exchangePayloads: beforeLocalPayload runs once on each side, before that side's first part", async () => {
+  const [connA, connB] = createMessagePipe();
+  const order: string[] = [];
+  const recordingSends = (
+    conn: typeof connA,
+    role: "initiator" | "responder",
+  ): typeof connA =>
+    Object.assign(Object.create(conn) as typeof connA, {
+      send: (message: Parameters<typeof conn.send>[0]) => {
+        order.push(`${role} sends`);
+        return conn.send(message);
+      },
+      receive: (timeoutMs?: number) => conn.receive(timeoutMs),
+    });
+  const run = (conn: typeof connA, role: "initiator" | "responder") =>
+    exchangePayloads(
+      recordingSends(conn, role),
+      role,
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+      undefined,
+      async () => {
+        await Promise.resolve();
+        order.push(`${role} saves`);
+      },
+    );
+  await Promise.all([run(connA, "initiator"), run(connB, "responder")]);
+  expect(order).toEqual([
+    "initiator saves",
+    "initiator sends",
+    "responder saves",
+    "responder sends",
+  ]);
+});
+
+test("exchangePayloads: a throw from beforeLocalPayload sends nothing and reports no hand-off", async () => {
+  const [connA] = createMessagePipe();
+  const send = vi.spyOn(connA, "send");
+  const handedOff = vi.fn();
+  await expect(
+    exchangePayloads(
+      connA,
+      "initiator",
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+      handedOff,
+      () => {
+        throw new Error("not now");
+      },
+    ),
+  ).rejects.toThrow("not now");
+  expect(send).not.toHaveBeenCalled();
+  expect(handedOff).not.toHaveBeenCalled();
+});
+
+test("exchangePayloads: empty values, nulls and multi-byte UTF-8 cross unchanged", async () => {
+  const values = [
+    "",
+    "é",
+    "€uro",
+    "😀",
+    "\ufeffleading byte-order mark",
+    "a\u0000b",
+    "line\r\nbreak",
+  ];
+  const payload = {
+    hasData: true as const,
+    columns: ["näme", "😀col"],
+    rowIndices: values.map((_, i) => 2 ** 32 - 1 - i),
+    rows: values.map((value, i): Array<string | null> => [
+      value,
+      i % 2 === 0 ? null : value,
+    ]),
+  };
+  const [connA, connB] = createMessagePipe();
+  const [, received] = await Promise.all([
+    exchangePayloads(connA, "initiator", payload, values.length),
+    exchangePayloads(connB, "responder", { hasData: false }, values.length),
+  ]);
+  expect(plainPayload(received)).toEqual({
+    columns: payload.columns,
+    rowIndices: payload.rowIndices,
+    rows: payload.rows,
+  });
+});
+
+test("exchangePayloads: hasData:false from both parties yields empty PartnerPayload on both sides", async () => {
+  const empty = preparePayload(rawRows, metaLinkageOnly, [[0], [1]]);
+
+  const [receivedByInitiator, receivedByResponder] = await runExchangePayloads(
+    empty,
+    empty,
+  );
+
+  expect(receivedByInitiator).toEqual({
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  });
+  expect(receivedByResponder).toEqual({
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  });
+});
+
+test("exchangePayloads: hasData:false from initiator yields empty PartnerPayload on responder side", async () => {
+  const empty = preparePayload(rawRows, metaLinkageOnly, [[0], [1]]);
+  const data = preparePayload(rawRows, metaWithId, [[1], [0]]);
+
+  const [, receivedByResponder] = await runExchangePayloads(empty, data);
+
+  expect(receivedByResponder).toEqual({
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  });
+});
+
+test("exchangePayloads: hasData:false from responder yields empty PartnerPayload on initiator side", async () => {
+  const data = preparePayload(rawRows, metaWithId, [[0], [1]]);
+  const empty = preparePayload(rawRows, metaLinkageOnly, [[1], [0]]);
+
+  const [receivedByInitiator] = await runExchangePayloads(data, empty);
+
+  expect(receivedByInitiator).toEqual({
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  });
+});
+
+test("exchangePayloads: malformed data from partner rejects the initiator", async () => {
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(partFrame({ unexpected: true }));
+  await expect(initiatorPromise).rejects.toThrow();
+});
+
+test("exchangePayloads: malformed data from partner rejects the responder", async () => {
+  const [connA, connB] = createMessagePipe();
+  const responderPromise = exchangePayloads(
+    connB,
+    "responder",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connA.send(partFrame({ unexpected: true }));
+  await expect(responderPromise).rejects.toThrow();
+});
+
+/** A connection that records the order of its operations and answers every
+ * receive with an empty payload frame. */
+function tracing(order: string[]): MessageConnection {
+  return {
+    send: () => {
+      order.push("send");
+      return Promise.resolve();
+    },
+    receive: () => {
+      order.push("receive");
+      return Promise.resolve(partFrame({ hasData: false }));
+    },
+    close: () => Promise.resolve(),
+  };
+}
+
+test("exchangePayloads: the initiator's send is reported before it awaits the reply", async () => {
+  // The step's partial progress, which is what a caller owing a record of its
+  // own disclosure opens that obligation on: reported once the transport has
+  // taken the frame, so a failure reading the reply is already inside that
+  // caller's region.
+  const order: string[] = [];
+  await exchangePayloads(
+    tracing(order),
+    "initiator",
+    { hasData: false },
+    PAYLOAD_ROWS_ADMITTED,
+    () => order.push("reported"),
+  );
+  expect(order).toEqual(["send", "reported", "receive"]);
+});
+
+test("exchangePayloads: the responder reports its send, the exchange's terminal frame", async () => {
+  const order: string[] = [];
+  await exchangePayloads(
+    tracing(order),
+    "responder",
+    { hasData: false },
+    PAYLOAD_ROWS_ADMITTED,
+    () => order.push("reported"),
+  );
+  expect(order).toEqual(["receive", "send", "reported"]);
+});
+
+test("exchangePayloads: a send the transport refuses outright is not reported", async () => {
+  // Every rejection but the indeterminate one below: the transport settled the
+  // write as not having happened, so nothing was disclosed to report.
+  const refusing: MessageConnection = {
+    send: () => Promise.reject(new Error("the transport refused the frame")),
+    receive: () => Promise.resolve(partFrame({ hasData: false })),
+    close: () => Promise.resolve(),
+  };
+  const reported: string[] = [];
+  await expect(
+    exchangePayloads(
+      refusing,
+      "initiator",
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+      () => reported.push("reported"),
+    ),
+  ).rejects.toThrow(/the transport refused the frame/);
+  expect(reported).toEqual([]);
+});
+
+/** A connection whose send rejects with `error`, answering every receive with
+ * `inbound`. */
+function sendRejecting(
+  error: unknown,
+  inbound: unknown = { hasData: false },
+): MessageConnection {
+  return {
+    send: () => Promise.reject(error),
+    receive: () => Promise.resolve(partFrame(inbound)),
+    close: () => Promise.resolve(),
+  };
+}
+
+/** The file-sync transport's rejection of a write it can neither confirm nor
+ * retract. */
+function indeterminateWrite(): TransportWriteIndeterminateError {
+  return new TransportWriteIndeterminateError(
+    "the message may or may not have reached the partner",
+    { cause: new Error("the write was cut off mid-operation") },
+  );
+}
+
+const inboundPayload = {
+  hasData: true,
+  columns: ["diagnosis"],
+  rowIndices: [0],
+  rows: [["A"]],
+};
+
+test.each([
+  ["initiator", undefined],
+  ["responder", { columns: ["diagnosis"], rowIndices: [0], rows: [["A"]] }],
+] as const)(
+  "exchangePayloads: a send rejected as indeterminate is reported on the %s leg",
+  async (handshakeRole, expectedReport) => {
+    // The write may already sit in the partner's directory, so the caller's
+    // record-owed obligation opens on this rejection as it does on a
+    // resolution. The responder holds the partner's payload by then and the
+    // report hands it over, since the throw discards the step's return value.
+    const reported: Array<PartnerPayload | undefined> = [];
+    const raised = await exchangePayloads(
+      sendRejecting(indeterminateWrite(), inboundPayload),
+      handshakeRole,
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+      (partnerPayload) => reported.push(partnerPayload),
+    ).then(
+      () => {
+        throw new Error("expected the indeterminate write to reject the send");
+      },
+      (reason: unknown) => reason,
+    );
+
+    expect(raised).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(
+      reported.map((report) =>
+        report === undefined ? undefined : plainPayload(report),
+      ),
+    ).toEqual([expectedReport]);
+  },
+);
+
+test("exchangePayloads: an indeterminate write the connection wrapped is reported all the same", async () => {
+  // The shape an application caller actually sees: MessageConnection.send
+  // re-raises the transport's rejection as a transport ConnectionError holding
+  // it as the cause, so the classification is read off the whole chain.
+  const reported: string[] = [];
+  const raised = await exchangePayloads(
+    sendRejecting(
+      new ConnectionError("the write could not be confirmed", "transport", {
+        cause: indeterminateWrite(),
+      }),
+    ),
+    "initiator",
+    { hasData: false },
+    PAYLOAD_ROWS_ADMITTED,
+    () => reported.push("reported"),
+  ).catch((reason: unknown) => reason);
+
+  expect(raised).toBeInstanceOf(ConnectionError);
+  expect(reported).toEqual(["reported"]);
+});
+
+test("exchangePayloads: a part holding more row indices than rows is refused on its length", async () => {
+  // A part states one row count for its indices and its rows, so an index
+  // with no row leaves bytes its lengths do not account for.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id"],
+      rowIndices: [0, 0],
+      rows: [["P0"]],
+    }),
+  );
+  const err = await initiatorPromise.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as Error).message).toBe(
+    "protocol error: inbound payload part 0 is not the length its value " +
+      "lengths state",
+  );
+});
+
+test("exchangePayloads: a repeated row index is refused on receipt, as a protocol fault", async () => {
+  // `rowIndices` pairs one of the sender's rows with the payload row at the same
+  // position, so a repeat names two rows for one record. It is refused where
+  // the payload is received, with the classification every other malformed
+  // partner part gets, so the receive rejects rather than returning a payload
+  // for a later stage to refuse.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id"],
+      rowIndices: [2, 2],
+      rows: [["P2"], ["P2"]],
+    }),
+  );
+  const err = await initiatorPromise.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as Error).message).toBe(
+    "protocol error: inbound payload repeats a row index",
+  );
+});
+
+test("exchangePayloads: distinct row indices are read whatever order they arrive in", async () => {
+  // The other half of the refusal above: only repetition is refused, so an
+  // honest payload is still read -- including one whose indices do not
+  // ascend, which the receiver has never required.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id"],
+      rowIndices: [2, 0],
+      rows: [["P2"], ["P0"]],
+    }),
+  );
+  expect(plainPayload(await initiatorPromise)).toEqual({
+    columns: ["patient_id"],
+    rowIndices: [2, 0],
+    rows: [["P2"], ["P0"]],
+  });
+});
+
+test("exchangePayloads: a part declaring no columns but holding rows is refused on receipt, as a protocol fault", async () => {
+  // The starkest width fault: every value in the part's rows belongs to a
+  // column the part does not name. Accepting it would commit those values to
+  // this party's exchange record while the record's readable received-column
+  // list said none were received. It is refused where the part is read, so
+  // the receive rejects before any output or record stage reads the payload.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: [],
+      rowIndices: [0],
+      rows: [["x"]],
+    }),
+  );
+  const err = await initiatorPromise.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as Error).message).toBe(
+    "protocol error: inbound payload part 0 names no column",
+  );
+});
+
+test("exchangePayloads: a row holding more values than the part names columns is refused", async () => {
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id"],
+      rowIndices: [0],
+      rows: [["P0", "undeclared"]],
+    }),
+  );
+  const err = await initiatorPromise.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as Error).message).toBe(
+    "protocol error: inbound payload part 0 is not the length its value " +
+      "lengths state",
+  );
+});
+
+test("exchangePayloads: a row holding fewer values than the part names columns is refused", async () => {
+  // The other width direction, refused by the same rule: a named column with no
+  // value for the record would otherwise be committed as an absent cell the
+  // record's column list still claims was received.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id", "diagnosis"],
+      rowIndices: [0, 2],
+      rows: [["P0", "A"], ["P2"]],
+    }),
+  );
+  const err = await initiatorPromise.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as Error).message).toBe(
+    "protocol error: inbound payload part 0 is not the length its value " +
+      "lengths state",
+  );
+});
+
+test("exchangePayloads: an ordinary output party's multi-column frame parses", async () => {
+  // The accepting half of the rule: rows exactly as wide as the columns the frame
+  // names parse, and a null cell counts as the value it is rather than as a
+  // missing one.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id", "diagnosis"],
+      rowIndices: [0, 2],
+      rows: [
+        ["P0", "A"],
+        ["P2", null],
+      ],
+    }),
+  );
+  expect(plainPayload(await initiatorPromise)).toEqual({
+    columns: ["patient_id", "diagnosis"],
+    rowIndices: [0, 2],
+    rows: [
+      ["P0", "A"],
+      ["P2", null],
+    ],
+  });
+});
+
+test("exchangePayloads: a zero-match frame naming columns but holding no rows parses", async () => {
+  // No row, so no row to be too wide or too narrow: a sender with transmittable
+  // columns and nothing matched is honest, and the rule leaves it alone.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["patient_id"],
+      rowIndices: [],
+      rows: [],
+    }),
+  );
+  await expect(initiatorPromise).resolves.toEqual({
+    columns: ["patient_id"],
+    rowIndices: [],
+    rows: [],
+  });
+});
+
+test("exchangePayloads: a columnless frame holding no rows parses, committing nothing", async () => {
+  // The boundary the rule stops at. This party's own preparePayload sends
+  // hasData:false rather than this shape, but it holds no value against no
+  // column, so its record's committed payload and readable column list agree at
+  // empty and there is nothing for the rule to refuse.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: [],
+      rowIndices: [],
+      rows: [],
+    }),
+  );
+  await expect(initiatorPromise).resolves.toEqual({
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  });
+});
+
+test("exchangePayloads: send rejection rejects the initiator", async () => {
+  const sendError = new Error("send failed");
+  const conn: MessageConnection = {
+    send: () => Promise.reject(sendError),
+    receive: () => new Promise<unknown>(() => {}),
+    close: () => Promise.resolve(),
+  };
+  await expect(
+    exchangePayloads(
+      conn,
+      "initiator",
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+    ),
+  ).rejects.toThrow("send failed");
+});
+
+test("exchangePayloads: send rejection rejects the responder", async () => {
+  const sendError = new Error("send failed");
+  const conn: MessageConnection = {
+    send: () => Promise.reject(sendError),
+    receive: () => Promise.resolve(partFrame({ hasData: false })),
+    close: () => Promise.resolve(),
+  };
+  // Responder receives first then sends; the send rejection shows up.
+  await expect(
+    exchangePayloads(
+      conn,
+      "responder",
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+    ),
+  ).rejects.toThrow("send failed");
+});
+
+test("exchangePayloads: an empty partner column name is rejected as a protocol error", async () => {
+  // Each received name is held to 1 to MAX_NAME_LENGTH characters: a partner
+  // that hand-crafts a `""` column -- to drive this party's record build into
+  // the non-fatal guard that drops the audit record while the exchange still
+  // completes -- is rejected as a clean ConnectionError("protocol"). Honest
+  // senders never emit an empty name (inferMetadata rejects it at intake), so
+  // this floor cannot regress them.
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: [""],
+      rowIndices: [0],
+      rows: [["v"]],
+    }),
+  );
+  const err = await initiatorPromise.catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("protocol");
+  expect((err as Error).message).toBe(
+    "protocol error: inbound payload part 0 names a column outside 1 to " +
+      `${MAX_NAME_LENGTH} characters`,
+  );
+});
+
+test("exchangePayloads: a legitimately large partner payload is read", async () => {
+  // rows and rowIndices are one entry per matched record, legitimately in the
+  // millions.
+  const n = 200_000;
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    {
+      hasData: false,
+    },
+    n,
+  );
+  await connB.receive();
+  await connB.send(
+    partFrame({
+      hasData: true,
+      columns: ["c"],
+      rowIndices: Array.from({ length: n }, (_, i) => i),
+      rows: Array.from({ length: n }, () => ["v"]),
+    }),
+  );
+  const received = await initiatorPromise;
+  expect(received.rows).toHaveLength(n);
+  expect(payloadRow(received.rows, n - 1)).toEqual(["v"]);
+});
+
+// --- exchangePayloads: a payload in parts ------------------------------------
+
+// A pipe whose sending end states a file-sync message-file bound leaving
+// `bodyBytes` bytes for each payload part's body.
+function pipeWithPayloadPartBody(
+  bodyBytes: number,
+): [MessageConnection, MessageConnection] {
+  const [a, b] = createMessagePipe();
+  const bound =
+    MESSAGE_HEADER_BYTES + MATCHED_LIST_PART_HEADER_BYTES + bodyBytes;
+  const stating = (conn: MessageConnection): MessageConnection => ({
+    send: (data) => conn.send(data),
+    receive: (timeoutMs?: number) => conn.receive(timeoutMs),
+    close: () => conn.close(),
+    outboundFileSyncFrameBound: () => bound,
+  });
+  return [stating(a), stating(b)];
+}
+
+const manyRows = {
+  hasData: true as const,
+  columns: ["note"],
+  rowIndices: Array.from({ length: 30 }, (_, i) => i * 2),
+  rows: Array.from({ length: 30 }, (_, i) => [`note ${i}`]),
+};
+
+test("exchangePayloads: a payload past one part is sent in parts and joined", async () => {
+  const [connA, connB] = pipeWithPayloadPartBody(160);
+  const sent: Array<unknown> = [];
+  const countingA: MessageConnection = {
+    ...connA,
+    send: (data) => {
+      sent.push(data);
+      return connA.send(data);
+    },
+  };
+  const [, receivedByB] = await Promise.all([
+    exchangePayloads(countingA, "initiator", manyRows, 30),
+    exchangePayloads(connB, "responder", { hasData: false }, 30),
+  ]);
+  expect(sent.length).toBeGreaterThan(1);
+  expect(plainPayload(receivedByB)).toEqual({
+    columns: manyRows.columns,
+    rowIndices: manyRows.rowIndices,
+    rows: manyRows.rows,
+  });
+});
+
+test("exchangePayloads: a payload declaring more rows than this party admits is refused at its first part", async () => {
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    { hasData: false },
+    29,
+  );
+  await connB.receive();
+  await connB.send(partFrame(manyRows));
+  await expect(initiatorPromise).rejects.toThrow(
+    new ConnectionError(
+      "protocol error: inbound payload declares 30 entries, over the 29 this " +
+        "party admits",
+      "protocol",
+    ),
+  );
+});
+
+test("exchangePayloads: parts naming different columns are refused", async () => {
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    { hasData: false },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  const header = { count: 2, entries: 2 };
+  await connB.send(
+    partFrame(
+      { hasData: true, columns: ["a"], rowIndices: [0], rows: [["x"]] },
+      { ...header, index: 0 },
+    ),
+  );
+  await connB.send(
+    partFrame(
+      { hasData: true, columns: ["b"], rowIndices: [1], rows: [["y"]] },
+      { ...header, index: 1 },
+    ),
+  );
+  await expect(initiatorPromise).rejects.toThrow(
+    /inbound payload part 1 names different columns than part 0/,
+  );
+});
+
+test("exchangePayloads: a part of several naming no column is refused", async () => {
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    { hasData: false },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  const header = { count: 2, entries: 2 };
+  await connB.send(
+    partFrame(
+      { hasData: true, columns: ["a"], rowIndices: [0], rows: [["x"]] },
+      { ...header, index: 0 },
+    ),
+  );
+  await connB.send(
+    partFrame(
+      { hasData: true, columns: [], rowIndices: [1], rows: [[]] },
+      { ...header, index: 1 },
+    ),
+  );
+  await expect(initiatorPromise).rejects.toThrow(
+    new ConnectionError(
+      "protocol error: inbound payload part 1 names no column",
+      "protocol",
+    ),
+  );
+});
+
+test("joinPayloadParts: rows of several parts are read in order", () => {
+  const [first, second] = [0, 1].map((index) =>
+    readPayloadPartBody(
+      payloadBody({
+        hasData: true,
+        columns: ["a"],
+        rowIndices: [index * 10],
+        rows: [[`row ${index}`]],
+      }),
+      { remainingEntries: 1, refuse: (detail) => new Error(detail) as never },
+    ),
+  );
+  expect(plainPayload(joinPayloadParts([first, second]))).toEqual({
+    columns: ["a"],
+    rowIndices: [0, 10],
+    rows: [["row 0"], ["row 1"]],
+  });
+});
+
+test("exchangePayloads: a row index repeated across parts is refused", async () => {
+  const [connA, connB] = createMessagePipe();
+  const initiatorPromise = exchangePayloads(
+    connA,
+    "initiator",
+    { hasData: false },
+    PAYLOAD_ROWS_ADMITTED,
+  );
+  await connB.receive();
+  const header = { count: 2, entries: 2 };
+  for (const index of [0, 1])
+    await connB.send(
+      partFrame(
+        { hasData: true, columns: ["a"], rowIndices: [4], rows: [["x"]] },
+        { ...header, index },
+      ),
+    );
+  await expect(initiatorPromise).rejects.toThrow(
+    /inbound payload repeats a row index/,
+  );
+});
+
+test("exchangePayloads: a send refused after an earlier part was taken is reported", async () => {
+  // The partner already holds the first part's rows, so the disclosure a
+  // record attests has occurred though the send failed outright.
+  const [connA] = pipeWithPayloadPartBody(160);
+  let sends = 0;
+  const failingSecond: MessageConnection = {
+    ...connA,
+    send: (data) => {
+      sends += 1;
+      return sends === 1
+        ? connA.send(data)
+        : Promise.reject(new ConnectionError("dropped", "transport"));
+    },
+  };
+  const reported: Array<string> = [];
+  await expect(
+    exchangePayloads(failingSecond, "initiator", manyRows, 30, () =>
+      reported.push("reported"),
+    ),
+  ).rejects.toThrow("dropped");
+  expect(reported).toEqual(["reported"]);
+});
+
+// --- buildOutputTable --------------------------------------------------------
+
+test("buildOutputTable: our header falls back to your_row when no identifier", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["diagnosis"],
+    rowIndices: [0],
+    rows: [["X"]],
+  };
+  const { headers } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaNoId,
+    partnerPayload,
+  );
+  expect(headers[0]).toBe("your_row");
+});
+
+test("buildOutputTable: with no identifier the leading headers are your_row and partner_row", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["your_row"],
+    rowIndices: [3],
+    rows: [["X"]],
+  };
+  const { headers, rows } = buildOutputTable(
+    [[2], [3]],
+    rawRows,
+    metaNoId,
+    partnerPayload,
+  );
+  expect(headers).toEqual(["your_row", "partner_row", "their_your_row"]);
+  expect(rows).toEqual([["2", "3", "X"]]);
+});
+
+test("buildOutputTable: our your_row value is the 0-based row index", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  const { rows } = buildOutputTable(
+    [
+      [2, 4],
+      [0, 1],
+    ],
+    rawRows,
+    metaNoId,
+    partnerPayload,
+  );
+  expect(rows[0][0]).toBe("2");
+  expect(rows[1][0]).toBe("4");
+});
+
+test("buildOutputTable: partner columns use plain names when no collision", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id", "notes"],
+    rowIndices: [0, 1],
+    rows: [
+      ["Q0", "note0"],
+      ["Q1", "note1"],
+    ],
+  };
+  const { headers } = buildOutputTable(
+    [
+      [0, 1],
+      [0, 1],
+    ],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(headers).toEqual(["patient_id", "partner_row", "partner_id", "notes"]);
+});
+
+test("buildOutputTable: their_ prefix disambiguates same-named columns", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["patient_id"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  const { headers } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(headers).toEqual(["patient_id", "partner_row", "their_patient_id"]);
+});
+
+test("buildOutputTable: both parties sending a record_id identifier keep their own id first", () => {
+  const sentIdentifier: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    {
+      name: "record_id",
+      type: "identifier",
+      role: "identifier",
+      isPayload: true,
+    },
+  ];
+  const ownRows = [
+    { ssn: "001", record_id: "A-100" },
+    { ssn: "002", record_id: "A-101" },
+  ];
+  const partnerRows = Array.from({ length: 8 }, (_, index) => ({
+    ssn: `9${index}`,
+    record_id: `B-90${index}`,
+  }));
+  const partnerSent = preparePayload(partnerRows, sentIdentifier, [[7], [1]]);
+  if (!partnerSent.hasData) throw new Error("expected hasData:true");
+
+  const { headers, rows } = buildOutputTable(
+    [[1], [7]],
+    ownRows,
+    sentIdentifier,
+    partnerSent,
+  );
+  expect(headers).toEqual(["record_id", "partner_row", "their_record_id"]);
+  expect(rows).toEqual([["A-101", "7", "B-907"]]);
+});
+
+test("buildOutputTable: partner row-index header falls back past colliding partner columns", () => {
+  // Adversarial header collision: the partner sends columns literally named
+  // "partner_row" and "their_partner_row", both of which the partner row-index
+  // column would otherwise take. uniqueColumnName walks past them to
+  // their_partner_row_2, so every header stays distinct rather than silently
+  // duplicating.
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_row", "their_partner_row"],
+    rowIndices: [3],
+    rows: [["A", "B"]],
+  };
+  const { headers, rows } = buildOutputTable(
+    [[0], [3]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  // ourBaseName is patient_id, so the partner value columns keep their names;
+  // the partner-index column becomes their_partner_row_2.
+  expect(headers).toEqual([
+    "patient_id",
+    "their_partner_row_2",
+    "partner_row",
+    "their_partner_row",
+  ]);
+  expect(new Set(headers).size).toBe(headers.length);
+  expect(rows[0]).toEqual(["P0", "3", "A", "B"]); // partner index in column 2
+});
+
+test("buildOutputTable: maps partner rows correctly when their indices are not in pairing order", () => {
+  // Our rows 0, 2, 4 matched with their rows 3, 1, 2 respectively.
+  // Partner's payload includes rowIndices so the join does not depend on
+  // ordering.
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [1, 2, 3],
+    rows: [["Q1"], ["Q2"], ["Q3"]],
+  };
+  const { rows } = buildOutputTable(
+    [
+      [0, 2, 4],
+      [3, 1, 2],
+    ],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  // Column 2 is the partner row index (their side of the pairing); the payload
+  // value follows.
+  expect(rows).toEqual([
+    ["P0", "3", "Q3"], // our row 0 -> their row 3 -> payload index 2
+    ["P2", "1", "Q1"], // our row 2 -> their row 1 -> payload index 0
+    ["P4", "2", "Q2"], // our row 4 -> their row 2 -> payload index 1
+  ]);
+});
+
+test("buildOutputTable: empty association table yields no rows", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [],
+    rows: [],
+  };
+  const { rows } = buildOutputTable(
+    [[], []],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows).toHaveLength(0);
+});
+
+test("buildOutputTable: no partner payload appends partner_row with partner index", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  const { headers, rows } = buildOutputTable(
+    [
+      [0, 1],
+      [0, 1],
+    ],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(headers).toEqual(["patient_id", "partner_row"]);
+  expect(rows[0]).toEqual(["P0", "0"]);
+  expect(rows[1]).toEqual(["P1", "1"]);
+});
+
+test("buildOutputTable: CSV-escapes values containing commas", () => {
+  const specialRows = [{ ssn: "001", patient_id: "A,B", diagnosis: "C" }];
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  const { rows } = buildOutputTable(
+    [[0], [0]],
+    specialRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows[0][0]).toBe('"A,B"');
+});
+
+test("buildOutputTable: throws when partner payload is missing an association table index", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  expect(() =>
+    buildOutputTable(
+      [
+        [0, 1],
+        [0, 1],
+      ],
+      rawRows,
+      metaWithId,
+      partnerPayload,
+    ),
+  ).toThrow("1");
+});
+
+test("buildOutputTable: CSV-escapes values containing double-quotes", () => {
+  const specialRows = [{ ssn: "001", patient_id: 'say "hi"', diagnosis: "C" }];
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  const { rows } = buildOutputTable(
+    [[0], [0]],
+    specialRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows[0][0]).toBe('"say ""hi"""');
+});
+
+test("buildOutputTable: CSV-escapes values containing carriage returns", () => {
+  const specialRows = [{ ssn: "001", patient_id: "a\rb", diagnosis: "C" }];
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  const { rows } = buildOutputTable(
+    [[0], [0]],
+    specialRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows[0][0]).toBe('"a\rb"');
+});
+
+test("buildOutputTable: falls back to row index when rawRows entry is missing", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  const { rows } = buildOutputTable(
+    [[5], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows[0][0]).toBe("5");
+});
+
+test("buildOutputTable: throws when association table arrays have different lengths", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: [],
+    rowIndices: [],
+    rows: [],
+  };
+  expect(() =>
+    buildOutputTable([[0, 1], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow("2");
+});
+
+test("buildOutputTable: null partner payload cells are emitted as empty strings", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id", "notes"],
+    rowIndices: [0],
+    rows: [[null, "note0"]],
+  };
+  const { rows } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows[0][1]).toBe("0"); // partner row index column
+  expect(rows[0][2]).toBe(""); // null partner_id -> ""
+  expect(rows[0][3]).toBe("note0");
+});
+
+test("buildOutputTable: throws when partner payload rowIndices and rows have different lengths", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0, 1],
+    rows: [["Q0"]],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow("2");
+});
+
+test("buildOutputTable: throws when partner payload rowIndices contains duplicates", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0, 0],
+    rows: [["Q0"], ["Q0"]],
+  };
+  expect(() =>
+    buildOutputTable(
+      [
+        [0, 1],
+        [0, 0],
+      ],
+      rawRows,
+      metaWithId,
+      partnerPayload,
+    ),
+  ).toThrow("duplicate");
+  expect(() =>
+    buildOutputTable(
+      [
+        [0, 1],
+        [0, 0],
+      ],
+      rawRows,
+      metaWithId,
+      partnerPayload,
+    ),
+  ).toThrow(ProtocolRefusalError);
+});
+
+test("buildOutputTable: throws when a partner payload row is narrower than the declared columns", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id", "notes"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow("one cell per declared column");
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow(ProtocolRefusalError);
+});
+
+test("buildOutputTable: throws when a partner payload row is wider than the declared columns", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id", "notes"],
+    rowIndices: [0],
+    rows: [["Q0", "note0", "extra"]],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow("one cell per declared column");
+});
+
+test("buildOutputTable: throws when a partner payload row is not a row at all", () => {
+  // The exported entry point takes a plain PartnerPayload, so a caller past the
+  // type can hand it a string whose LENGTH matches the declared column count.
+  // The width comparison alone admits it, and the cells the result would then
+  // hold are that string's characters, one per column.
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_id", "notes"],
+    rowIndices: [0],
+    rows: ["Q0" as unknown as Array<string | null>],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow("not an array of cells");
+});
+
+/** The error `run` threw, failing the test when it threw nothing. */
+function refusalFrom(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (err: unknown) {
+    return err;
+  }
+  throw new Error("expected a refusal, but the call returned");
+}
+
+test("buildOutputTable: an array-valued partner payload cell is refused rather than written unquoted", () => {
+  // quoteCsvField asks its value for the characters RFC 4180 escapes with
+  // `includes`, which an array answers by element: `["a,b"].includes(",")` is
+  // false, so the cell would reach the result unquoted and its own separator
+  // would frame two result fields where the payload declared one value.
+  const partnerPayload: PartnerPayload = {
+    columns: ["notes"],
+    rowIndices: [0],
+    rows: [[["a,b"] as unknown as string]],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  ).toThrow("neither a string nor null");
+});
+
+test("buildOutputTable: a partner payload cell of any other shape is refused as a shape fault, not a TypeError", () => {
+  // The exported entry point takes a plain PartnerPayload, so a caller past the
+  // type can hand it a cell of any shape at all. Each is refused with the same
+  // class of message the not-a-row and width faults hold.
+  for (const cell of [5, true, {}, ["a"], undefined, Symbol("s")]) {
+    const partnerPayload: PartnerPayload = {
+      columns: ["notes"],
+      rowIndices: [0],
+      rows: [[cell as unknown as string]],
+    };
+    const refusal = refusalFrom(() =>
+      buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+    );
+    expect(refusal).toBeInstanceOf(Error);
+    expect(refusal).not.toBeInstanceOf(TypeError);
+    expect((refusal as Error).message).toContain("neither a string nor null");
+  }
+});
+
+test("buildOutputTable: a hole in a partner payload row is emitted as an empty cell", () => {
+  // `Array.prototype.every` skips holes, so a sparse row passes the cell check
+  // exactly as it passes the wire schema's row predicate. No JSON body holds a
+  // hole, so this shape arrives only from a caller past the type, and what it
+  // writes is the empty cell an absent value gets -- neither an unquoted value
+  // nor a TypeError.
+  const sparseRow = new Array<string | null>(1);
+  const partnerPayload: PartnerPayload = {
+    columns: ["notes"],
+    rowIndices: [0],
+    rows: [sparseRow],
+  };
+  const { rows } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(rows).toEqual([["P0", "0", ""]]);
+});
+
+test("buildOutputTable: a partner payload collection that is not an array is refused as a shape fault, not a TypeError", () => {
+  // Each collection has its length read and is walked, so a non-array value would
+  // otherwise reach the first array method that misses. The values below all
+  // hold a `length` of 1, so nothing downstream catches them either.
+  for (const field of ["columns", "rowIndices", "rows"] as const) {
+    const partnerPayload = {
+      columns: ["notes"],
+      rowIndices: [0],
+      rows: [["Q0"]],
+      [field]: "x",
+    } as unknown as PartnerPayload;
+    const refusal = refusalFrom(() =>
+      buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+    );
+    expect(refusal).toBeInstanceOf(Error);
+    expect(refusal).not.toBeInstanceOf(TypeError);
+    expect((refusal as Error).message).toContain(
+      `partner payload ${field} is not an array`,
+    );
+  }
+});
+
+test("buildOutputTable: a partner payload column name that is not a string is refused as a shape fault, not a TypeError", () => {
+  // columns passes the array-of-array-methods guards above with a numeric entry,
+  // then quoteCsvField calls `.includes` on it and throws a raw TypeError instead
+  // of the controlled shape refusal.
+  const partnerPayload = {
+    columns: [1],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  } as unknown as PartnerPayload;
+  const refusal = refusalFrom(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, partnerPayload),
+  );
+  expect(refusal).toBeInstanceOf(Error);
+  expect(refusal).not.toBeInstanceOf(TypeError);
+  expect((refusal as Error).message).toMatch(
+    /a partner payload column name is not a string/,
+  );
+});
+
+test("buildOutputTable: the width refusal states the declared count in agreement", () => {
+  const oneColumn: PartnerPayload = {
+    columns: ["partner_id"],
+    rowIndices: [0],
+    rows: [["Q0", "extra"]],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, oneColumn),
+  ).toThrow("expected 1 cell per row");
+
+  const twoColumns: PartnerPayload = {
+    columns: ["partner_id", "notes"],
+    rowIndices: [0],
+    rows: [["Q0"]],
+  };
+  expect(() =>
+    buildOutputTable([[0], [0]], rawRows, metaWithId, twoColumns),
+  ).toThrow("expected 2 cells per row");
+});
+
+// --- match multiplicity: payload rows per record, result rows per pair --------
+// Under a deduplicating cardinality one side of the association table repeats
+// a row index. The payload frame stays one row per matched RECORD -- a
+// repeat there is a malformed frame the receiver's parse refuses -- while
+// the result table is one row per PAIR. The cases below run the fan in each
+// direction, mirroring which side holds the "one" table and which holds the
+// "many" one.
+
+const ONE_SIDE_TABLE: [Array<number>, Array<number>] = [
+  [1, 1, 3],
+  [0, 1, 2],
+];
+const MANY_SIDE_TABLE: [Array<number>, Array<number>] = [
+  [0, 1, 2],
+  [1, 1, 3],
+];
+
+test("preparePayload: a repeated local row is transmitted exactly once", () => {
+  const result = preparePayload(rawRows, metaWithId, ONE_SIDE_TABLE);
+  if (!result.hasData) throw new Error("expected hasData:true");
+  expect(result.rowIndices).toEqual([1, 3]);
+  expect(result.rows).toEqual([
+    ["P1", "B"],
+    ["P3", "D"],
+  ]);
+});
+
+test("exchangePayloads: a deduplicated payload survives the receiver's distinctness rule", async () => {
+  // One payload row per PAIR would repeat row index 1 and the receiver would
+  // refuse the whole payload; the round trip is what pins that it does not.
+  const [receivedByOneSide, receivedByManySide] = await runExchangePayloads(
+    preparePayload(rawRows, metaWithId, ONE_SIDE_TABLE),
+    preparePayload(rawRows, metaNoId, MANY_SIDE_TABLE),
+  );
+
+  expect(plainPayload(receivedByManySide)).toMatchObject({
+    rowIndices: [1, 3],
+    rows: [
+      ["P1", "B"],
+      ["P3", "D"],
+    ],
+  });
+  expect(plainPayload(receivedByOneSide)).toMatchObject({
+    rowIndices: [0, 1, 2],
+    rows: [["A"], ["B"], ["C"]],
+  });
+});
+
+test("buildOutputTable: the 'one' side writes one row per pair, its identifier repeating", async () => {
+  const [receivedByOneSide] = await runExchangePayloads(
+    preparePayload(rawRows, metaWithId, ONE_SIDE_TABLE),
+    preparePayload(rawRows, metaNoId, MANY_SIDE_TABLE),
+  );
+
+  const { headers, rows } = buildOutputTable(
+    ONE_SIDE_TABLE,
+    rawRows,
+    metaWithId,
+    receivedByOneSide,
+  );
+
+  expect(headers).toEqual(["patient_id", "partner_row", "diagnosis"]);
+  expect(rows).toEqual([
+    ["P1", "0", "A"],
+    ["P1", "1", "B"],
+    ["P3", "2", "C"],
+  ]);
+});
+
+test("buildOutputTable: the 'many' side writes the one partner payload row against each grouped record", async () => {
+  const [, receivedByManySide] = await runExchangePayloads(
+    preparePayload(rawRows, metaWithId, ONE_SIDE_TABLE),
+    preparePayload(rawRows, metaNoId, MANY_SIDE_TABLE),
+  );
+
+  const { headers, rows } = buildOutputTable(
+    MANY_SIDE_TABLE,
+    rawRows,
+    metaNoId,
+    receivedByManySide,
+  );
+
+  expect(headers).toEqual([
+    "your_row",
+    "partner_row",
+    "patient_id",
+    "diagnosis",
+  ]);
+  expect(rows).toEqual([
+    ["0", "1", "P1", "B"],
+    ["1", "1", "P1", "B"],
+    ["2", "3", "P3", "D"],
+  ]);
+});
+
+test("buildOutputTable: a partner payload missing a row grouped onto several of ours names it once", () => {
+  // The malformed-partner diagnostic stays clear under multiplicity: partner
+  // row 1 stands against two of this party's records but is one missing row.
+  const partnerPayload: PartnerPayload = {
+    columns: ["diagnosis"],
+    rowIndices: [3],
+    rows: [["D"]],
+  };
+  expect(() =>
+    buildOutputTable(MANY_SIDE_TABLE, rawRows, metaNoId, partnerPayload),
+  ).toThrow("association table indices: 1 (1 missing)");
+});
+
+test("buildOutputTable: a partner payload missing every paired row states the count and the first few indices", () => {
+  const pairs = 10_000;
+  const table: AssociationTable = [
+    Array.from({ length: pairs }, (_, i) => i),
+    Array.from({ length: pairs }, (_, i) => i + 100),
+  ];
+  const partnerPayload: PartnerPayload = {
+    columns: ["diagnosis"],
+    rowIndices: [],
+    rows: [],
+  };
+  let message = "";
+  try {
+    buildOutputTable(table, [], metaNoId, partnerPayload);
+  } catch (error) {
+    message = (error as Error).message;
+  }
+  expect(message).toBe(
+    "partner payload is missing rows for association table indices: " +
+      "100, 101, 102, 103, 104 and 9995 more (10000 missing)",
+  );
+  expect(message.length).toBeLessThan(200);
+});
+
+// --- buildOutputTable: this party's own columns ------------------------------
+
+const notePayload: PartnerPayload = {
+  columns: ["note"],
+  rowIndices: [0, 1],
+  rows: [["n-0"], ["n-1"]],
+};
+
+test("buildOutputTable: 'disclosed' writes the columns sent to the partner, after the partner's", () => {
+  const { headers, rows } = buildOutputTable(
+    [
+      [0, 1],
+      [0, 1],
+    ],
+    rawRows,
+    metaWithId,
+    notePayload,
+    "disclosed",
+  );
+  // patient_id is disclosed too, but the first column already holds it.
+  expect(headers).toEqual(["patient_id", "partner_row", "note", "diagnosis"]);
+  expect(rows).toEqual([
+    ["P0", "0", "n-0", "A"],
+    ["P1", "1", "n-1", "B"],
+  ]);
+});
+
+test("buildOutputTable: 'all' writes every declared column but the identifier", () => {
+  const { headers, rows } = buildOutputTable(
+    [
+      [0, 1],
+      [0, 1],
+    ],
+    rawRows,
+    metaWithId,
+    notePayload,
+    "all",
+  );
+  // ssn is matched on and never sent; it reaches the result under "all" alone.
+  expect(headers).toEqual([
+    "patient_id",
+    "partner_row",
+    "note",
+    "ssn",
+    "diagnosis",
+  ]);
+  expect(rows).toEqual([
+    ["P0", "0", "n-0", "001", "A"],
+    ["P1", "1", "n-1", "002", "B"],
+  ]);
+});
+
+test("buildOutputTable: an own column's value repeats once per pair under a deduplicating match", () => {
+  // Our row 1 stands in two pairs, so its values are written twice --
+  // as its identifier already is -- and the row count is the pair count.
+  const partnerPayload: PartnerPayload = {
+    columns: ["note"],
+    rowIndices: [0, 1, 2],
+    rows: [["n-0"], ["n-1"], ["n-2"]],
+  };
+  const { headers, rows } = buildOutputTable(
+    ONE_SIDE_TABLE,
+    rawRows,
+    metaWithId,
+    partnerPayload,
+    "all",
+  );
+  expect(headers).toEqual([
+    "patient_id",
+    "partner_row",
+    "note",
+    "ssn",
+    "diagnosis",
+  ]);
+  expect(rows).toEqual([
+    ["P1", "0", "n-0", "002", "B"],
+    ["P1", "1", "n-1", "002", "B"],
+    ["P3", "2", "n-2", "004", "D"],
+  ]);
+  expect(rows.length).toBe(ONE_SIDE_TABLE[0].length);
+});
+
+test("buildOutputTable: a partner column colliding with an own column takes their_", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["diagnosis"],
+    rowIndices: [0],
+    rows: [["X"]],
+  };
+  const { headers, rows } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+    "disclosed",
+  );
+  expect(headers).toEqual([
+    "patient_id",
+    "partner_row",
+    "their_diagnosis",
+    "diagnosis",
+  ]);
+  expect(rows).toEqual([["P0", "0", "X", "A"]]);
+});
+
+test("buildOutputTable: a partner column falls past a header another partner column took", () => {
+  // The partner sends both the own column's name and its their_ form. The
+  // first takes their_diagnosis, so the second falls past it rather than
+  // repeating the header.
+  const partnerPayload: PartnerPayload = {
+    columns: ["diagnosis", "their_diagnosis"],
+    rowIndices: [0],
+    rows: [["X", "Y"]],
+  };
+  const { headers } = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+    "disclosed",
+  );
+  expect(headers).toEqual([
+    "patient_id",
+    "partner_row",
+    "their_diagnosis",
+    "their_their_diagnosis",
+    "diagnosis",
+  ]);
+  expect(new Set(headers).size).toBe(headers.length);
+});
+
+test("buildOutputTable: own columns named your_row and partner_row push the leading headers aside", () => {
+  // With no identifier column the first column is headed your_row, so an input
+  // column of that name cannot keep it. An own column named partner_row is
+  // headed before the partner row-index column, which then falls past it.
+  const meta: Metadata = [
+    { name: "your_row", type: "other", role: "payload", isPayload: true },
+    { name: "partner_row", type: "other", role: "payload", isPayload: true },
+  ];
+  const rows: Array<CSVRow> = [{ your_row: "local-0", partner_row: "own-0" }];
+  const partnerPayload: PartnerPayload = {
+    columns: ["note"],
+    rowIndices: [4],
+    rows: [["n-4"]],
+  };
+  const table = buildOutputTable([[0], [4]], rows, meta, partnerPayload, "all");
+  expect(table.headers).toEqual([
+    "your_row",
+    "their_partner_row",
+    "note",
+    "own_your_row",
+    "partner_row",
+  ]);
+  expect(table.rows).toEqual([["0", "4", "n-4", "local-0", "own-0"]]);
+  expect(new Set(table.headers).size).toBe(table.headers.length);
+});
+
+test("buildOutputTable: an own column is written even when the partner sent no payload", () => {
+  const empty: PartnerPayload = { columns: [], rowIndices: [], rows: [] };
+  const { headers, rows } = buildOutputTable(
+    [[2], [0]],
+    rawRows,
+    metaWithId,
+    empty,
+    "all",
+  );
+  expect(headers).toEqual(["patient_id", "partner_row", "ssn", "diagnosis"]);
+  expect(rows).toEqual([["P2", "0", "003", "C"]]);
+});
+
+test("buildOutputTable: an own value is RFC 4180 escaped and a missing one is an empty cell", () => {
+  const meta: Metadata = [
+    { name: "pid", type: "identifier", role: "identifier", isPayload: true },
+    { name: "note", type: "other", role: "payload", isPayload: true },
+  ];
+  const rows: Array<CSVRow> = [
+    { pid: "P0", note: 'a, b "c"\nd' },
+    // A short row: the column the metadata declares is absent from this row.
+    { pid: "P1" },
+  ];
+  const empty: PartnerPayload = { columns: [], rowIndices: [], rows: [] };
+  const table = buildOutputTable(
+    [
+      [0, 1],
+      [0, 1],
+    ],
+    rows,
+    meta,
+    empty,
+    "all",
+  );
+  expect(table.rows).toEqual([
+    ["P0", "0", '"a, b ""c""' + "\nd" + '"'],
+    ["P1", "1", ""],
+  ]);
+});
+
+test("buildOutputTable: an ignored column reaches the result under 'all' but not 'disclosed'", () => {
+  const meta: Metadata = [
+    { name: "pid", type: "identifier", role: "identifier", isPayload: true },
+    { name: "internal", type: "other", role: "ignored", isPayload: true },
+  ];
+  const rows: Array<CSVRow> = [{ pid: "P0", internal: "keep" }];
+  const empty: PartnerPayload = { columns: [], rowIndices: [], rows: [] };
+  expect(
+    buildOutputTable([[0], [0]], rows, meta, empty, "disclosed").headers,
+  ).toEqual(["pid", "partner_row"]);
+  expect(buildOutputTable([[0], [0]], rows, meta, empty, "all")).toEqual({
+    headers: ["pid", "partner_row", "internal"],
+    rows: [["P0", "0", "keep"]],
+  });
+});
+
+test("buildOutputTable: a partner column repeating a plain name is uniquified for each occurrence", () => {
+  // The partner sends "note" twice: a repeat, not merely a name that collides
+  // with one of ours, and the fallback chain must resolve it the same way.
+  const partnerPayload: PartnerPayload = {
+    columns: ["note", "note"],
+    rowIndices: [0],
+    rows: [["n0", "m0"]],
+  };
+  const noOwn = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(noOwn.headers).toEqual([
+    "patient_id",
+    "partner_row",
+    "note",
+    "their_note",
+  ]);
+  expect(new Set(noOwn.headers).size).toBe(noOwn.headers.length);
+  expect(noOwn.rows).toEqual([["P0", "0", "n0", "m0"]]);
+
+  const withOwn = buildOutputTable(
+    [[0], [0]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+    "all",
+  );
+  expect(withOwn.headers).toEqual([
+    "patient_id",
+    "partner_row",
+    "note",
+    "their_note",
+    "ssn",
+    "diagnosis",
+  ]);
+  expect(new Set(withOwn.headers).size).toBe(withOwn.headers.length);
+  expect(withOwn.rows).toEqual([["P0", "0", "n0", "m0", "001", "A"]]);
+});
+
+test("buildOutputTable: a partner column repeating the local first column's name is uniquified for each occurrence", () => {
+  const meta: Metadata = [
+    { name: "pid", type: "identifier", role: "identifier", isPayload: true },
+    { name: "diagnosis", type: "other", role: "payload", isPayload: true },
+  ];
+  const rows: Array<CSVRow> = [{ pid: "P0", diagnosis: "A" }];
+  const partnerPayload: PartnerPayload = {
+    columns: ["pid", "pid"],
+    rowIndices: [0],
+    rows: [["Q0", "R0"]],
+  };
+  const noOwn = buildOutputTable([[0], [0]], rows, meta, partnerPayload);
+  expect(noOwn.headers).toEqual([
+    "pid",
+    "partner_row",
+    "their_pid",
+    "their_pid_2",
+  ]);
+  expect(new Set(noOwn.headers).size).toBe(noOwn.headers.length);
+  expect(noOwn.rows).toEqual([["P0", "0", "Q0", "R0"]]);
+
+  const withOwn = buildOutputTable(
+    [[0], [0]],
+    rows,
+    meta,
+    partnerPayload,
+    "all",
+  );
+  expect(withOwn.headers).toEqual([
+    "pid",
+    "partner_row",
+    "their_pid",
+    "their_pid_2",
+    "diagnosis",
+  ]);
+  expect(new Set(withOwn.headers).size).toBe(withOwn.headers.length);
+  expect(withOwn.rows).toEqual([["P0", "0", "Q0", "R0", "A"]]);
+});
+
+test("buildOutputTable: a partner column repeating 'partner_row' is uniquified for each occurrence", () => {
+  const partnerPayload: PartnerPayload = {
+    columns: ["partner_row", "partner_row"],
+    rowIndices: [3],
+    rows: [["A", "B"]],
+  };
+  const noOwn = buildOutputTable(
+    [[0], [3]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+  );
+  expect(noOwn.headers).toEqual([
+    "patient_id",
+    "their_partner_row_2",
+    "partner_row",
+    "their_partner_row",
+  ]);
+  expect(new Set(noOwn.headers).size).toBe(noOwn.headers.length);
+  expect(noOwn.rows).toEqual([["P0", "3", "A", "B"]]);
+
+  const withOwn = buildOutputTable(
+    [[0], [3]],
+    rawRows,
+    metaWithId,
+    partnerPayload,
+    "all",
+  );
+  expect(withOwn.headers).toEqual([
+    "patient_id",
+    "their_partner_row_2",
+    "partner_row",
+    "their_partner_row",
+    "ssn",
+    "diagnosis",
+  ]);
+  expect(new Set(withOwn.headers).size).toBe(withOwn.headers.length);
+  expect(withOwn.rows).toEqual([["P0", "3", "A", "B", "001", "A"]]);
+});

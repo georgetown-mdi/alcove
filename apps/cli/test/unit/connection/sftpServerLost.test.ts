@@ -1,6 +1,7 @@
 // What a run says when the server it had connected to cannot be reached again:
-// core's account of the loss, and never the sentence for a first connection. A
-// refused sign-in is named by its own cause on every dial, and ends them.
+// `@alcove/file-sync`'s account of the loss, and never the sentence for a first
+// connection. A sign-in the server refused or did not finish is named by its
+// own cause on every dial, and ends them.
 
 import { describe, expect, test, vi } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";
@@ -27,6 +28,8 @@ const SERVER = {
 interface FailedDial {
   rejection: Error;
   handshake?: true;
+  /** Runs before the rejection, once the events have been raised. */
+  before?: () => void;
   level?: string;
   /** The reason number ssh2 raises a server's disconnect with. */
   disconnectReason?: number;
@@ -38,6 +41,20 @@ const signInRefused = (): FailedDial => ({
   ),
   handshake: true,
   level: "client-authentication",
+});
+
+/** A server's disconnect in ssh2's own words for a refused sign-in, which ssh2
+ * raises with the reason number as its `code`. */
+const disconnected = (): FailedDial => ({
+  rejection: signInRefused().rejection,
+  handshake: true,
+  disconnectReason: 2,
+});
+
+const signInTimedOut = (): FailedDial => ({
+  rejection: new Error("getConnection: Timed out while waiting for handshake"),
+  handshake: true,
+  level: "client-timeout",
 });
 
 const DIAL_FAILURES: Array<[string, () => FailedDial]> = [
@@ -93,6 +110,7 @@ async function adapterMeeting(
         }),
       }),
     );
+    dial.before?.();
     throw dial.rejection;
   });
   return { adapter, connect };
@@ -116,7 +134,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
     expect(failure).toMatchObject({ cause: raw });
   });
 
-  test("on a reconnect between operations ends the run with core's account", async () => {
+  test("on a reconnect between operations ends the run with the library's account", async () => {
     vi.useFakeTimers();
     try {
       const dial = failedDial();
@@ -147,7 +165,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
     }
   });
 
-  test("at a poll cycle's start is handed to core with no cause of its own", async () => {
+  test("at a poll cycle's start is handed to the library with no cause of its own", async () => {
     vi.useFakeTimers();
     try {
       const dial = failedDial();
@@ -178,13 +196,33 @@ test("a reconnect that fails once teardown has begun is not reported as a lost s
   );
 });
 
-describe("a refused sign-in", () => {
-  const REFUSED = {
-    kind: "sftp-sign-in-refused",
-    username: "ana",
-    credential: "password",
-  };
+test("a poll cycle's sign-in this side's own close cut short skips the cycle", async () => {
+  const dial = disconnected();
+  const { adapter } = await adapterMeeting(dial, {
+    connected: true,
+    ephemeral: true,
+  });
+  dial.before = () =>
+    (
+      adapter as unknown as { session: { beginClose(): void } }
+    ).session.beginClose();
+  await expect(adapter.ensureConnected()).resolves.toBe(false);
+});
 
+describe.each([
+  ["refused", signInRefused, { kind: "sftp-sign-in-refused" }],
+  [
+    "dropped",
+    disconnected,
+    { kind: "sftp-sign-in-unfinished" },
+    "the server disconnected: protocol error",
+  ],
+  [
+    "unanswered",
+    signInTimedOut,
+    { kind: "sftp-sign-in-unfinished", timedOutMs: SERVER.readyTimeout },
+  ],
+])("a %s sign-in", (_, failedDial, cause, inPlaceOfServerText?: string) => {
   test.each([
     ["a first connection", { connected: false, ephemeral: false }, 0],
     [
@@ -193,8 +231,8 @@ describe("a refused sign-in", () => {
       1,
     ],
     ["a poll cycle's start", { connected: true, ephemeral: true }, 1],
-  ])("on %s is named and ends every later dial", async (_, when, before) => {
-    const dial = signInRefused();
+  ])("on %s is named and ends every later dial", async (__, when, before) => {
+    const dial = failedDial();
     const { adapter, connect } = await adapterMeeting(dial, when);
     const attempt = (): Promise<unknown> =>
       (when.ephemeral
@@ -207,8 +245,17 @@ describe("a refused sign-in", () => {
         (error: unknown) => error,
       );
     const failure = await attempt();
-    expect(failureCauseOf(failure)).toEqual(REFUSED);
-    expect(failure).toMatchObject({ cause: dial.rejection });
+    expect(failureCauseOf(failure)).toEqual({
+      ...cause,
+      username: "ana",
+      credential: "password",
+    });
+    expect(failure).toMatchObject({
+      cause:
+        inPlaceOfServerText === undefined
+          ? dial.rejection
+          : { message: inPlaceOfServerText },
+    });
     expect(connect).toHaveBeenCalledTimes(before + 1);
 
     expect(await attempt()).toBeInstanceOf(Error);
@@ -216,16 +263,14 @@ describe("a refused sign-in", () => {
     expect(await attempt()).toBeInstanceOf(Error);
     expect(connect).toHaveBeenCalledTimes(before + 1);
   });
+});
 
-  test("in the words of a server's disconnect is tried again", async () => {
+describe("ssh2's words for a refused sign-in", () => {
+  test("in a disconnect before the key exchange are tried again", async () => {
     vi.useFakeTimers();
     try {
       const { adapter, connect } = await adapterMeeting(
-        {
-          rejection: signInRefused().rejection,
-          handshake: true,
-          disconnectReason: 2,
-        },
+        { ...disconnected(), handshake: undefined },
         { connected: false, ephemeral: false },
       );
       const connecting = adapter
@@ -242,7 +287,7 @@ describe("a refused sign-in", () => {
     }
   });
 
-  test("in other words than ssh2's ends the attempts", async () => {
+  test("are not needed to end the attempts", async () => {
     const { adapter, connect } = await adapterMeeting(
       { ...signInRefused(), rejection: new Error("try again later") },
       { connected: false, ephemeral: false },

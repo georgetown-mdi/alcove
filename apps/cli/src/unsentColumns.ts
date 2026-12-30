@@ -10,7 +10,7 @@ import {
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { shellWord, shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 /** The configuration a run read, and the delimiter it reads its input by:

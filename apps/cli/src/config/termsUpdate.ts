@@ -1,5 +1,5 @@
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   snakeizeKeyForDisplay,
   snakeizeKeys,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT,
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_PREVIEW_CHECKING_TEXT,
@@ -185,6 +186,7 @@ describe("what each answer says", () => {
   test("each request that ran nothing says why", () => {
     for (const kind of [
       "configuration-changed",
+      "may-hold-another-file",
       "exchange-running",
       "busy",
       "error",
@@ -193,7 +195,11 @@ describe("what each answer says", () => {
         TERMS_UPDATE_NOT_MADE_TEXT[kind],
       );
     expect(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]).toMatch(
-      /Open it again/,
+      /Choose "Go back to editing"/,
+    );
+    expect(TERMS_UPDATE_NOT_MADE_TEXT["may-hold-another-file"]).toBe(
+      "These steps may not show what alcove.yaml holds, so no update was " +
+        'made. Choose "Go back to editing" to read it again.',
     );
   });
 });
@@ -203,6 +209,12 @@ describe("what applying a pasted update says", () => {
     expect(termsApplyStatusLine({ kind: "applied" })).toBe(
       TERMS_APPLY_APPLIED_TEXT,
     );
+  });
+
+  test("an applied update the steps did not take says to open the file again", () => {
+    expect(
+      termsApplyStatusLine({ kind: "applied", stepsBehindFile: true }),
+    ).toBe(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT);
   });
 
   test("an apply the CLI warned about shows its warning, escaped, beside the line", () => {

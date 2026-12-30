@@ -39,7 +39,7 @@ function on one side of the wire.
 
 ## What was decided
 
-Replace the serializer, not the protocol. `packages/core` gains an
+Replace the serializer, not the protocol. The library gains an
 explicit-stack BinaryPack encoder that emits the pinned packer's bytes marker
 for marker; the CLI's wire module calls it, and the browser installs it over the
 PeerJS data connection's own encode step, leaving PeerJS's chunking, buffering
@@ -55,7 +55,7 @@ completes once both parties have upgraded -- the same condition as before, with
 no new failure mode.
 
 The dissent argued instead for pre-encoding the four frames to byte arrays in
-core, with a purpose-built codec each. It was set aside on scope: the reshape
+the library, with a purpose-built codec each. It was set aside on scope: the reshape
 reaches three protocol files and their validators, blinds the inbound structural
 scan to the frames' structure, and reaches an older partner as a mid-exchange
 parse failure rather than a diagnosable version mismatch.
@@ -69,8 +69,8 @@ leaf to the library's `pack`; the other would write the whole encoder.
 The whole encoder was built, for two reasons the panel did not weigh.
 
 - Delegating leaves means importing the library at run time from
-  `packages/core`, where it was a devDependency when the encoder was built.
-  Core's inbound structural scan reads the same wire format with no runtime
+  `packages/webrtc`, where it was a devDependency when the encoder was built.
+  `@alcove/connection`'s inbound structural scan reads the same wire format with no runtime
   dependency on the package, by decision, so that the guard holds whether or not an app keeps it; the two
   halves of one format should not rest on different assumptions.
 - Delegation costs a `Packer` per leaf and an extra copy of every byte-array

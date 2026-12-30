@@ -1,6 +1,9 @@
-import { Alert, Button, Checkbox, TextInput } from "@mantine/core";
+import { Alert, Checkbox, TextInput } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { StatusRegion } from "@components/StatusRegion";
+import { useHashTarget } from "@components/useHashTarget";
 
 import {
   LABEL_GUIDANCE,
@@ -14,13 +17,21 @@ import {
 } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
 
+import { MANAGED_LABEL_FIELD_ID } from "./managedSectionIds";
+
 import type { LocalFieldsDraft } from "./useLocalFieldsDraft";
 
 /** The label a stored exchange is listed under in this browser, as both
  * saved-exchange editors offer it. */
 export function LocalLabelField({ draft }: { draft: LocalFieldsDraft }) {
+  const fieldRef = useHashTarget<HTMLInputElement>(
+    MANAGED_LABEL_FIELD_ID,
+    "center",
+  );
   return (
     <TextInput
+      id={MANAGED_LABEL_FIELD_ID}
+      ref={fieldRef}
       label="Label"
       description={LABEL_GUIDANCE}
       value={draft.label}
@@ -95,17 +106,21 @@ export function LocalFieldsSaveFoot({
           These settings were not saved. Nothing changed; try again.
         </Alert>
       )}
-      {draft.saved && !draft.failed && (
-        <p className={`${styles.small} ${styles.statusLineOk}`}>{savedText}</p>
-      )}
-      <Button
+      <StatusRegion>
+        {draft.saved && !draft.failed && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            {savedText}
+          </p>
+        )}
+      </StatusRegion>
+      <BusyButton
         mt="sm"
         onClick={onSave}
-        loading={draft.saving}
+        busy={draft.saving}
         disabled={!canSave}
       >
         Save settings
-      </Button>
+      </BusyButton>
     </>
   );
 }

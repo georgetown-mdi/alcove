@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type {
   FileInfo,
   FileTransportClient,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 
 /** An SFTP server held in memory: `files` by path. `modified` is when each file was written; one it does not name was written
  * as it is listed. */

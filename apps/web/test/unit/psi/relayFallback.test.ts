@@ -9,7 +9,7 @@ import {
 } from "@alcove/untrusted-text/logger";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 
 import {
   PartnerNoShowError,
@@ -25,17 +25,17 @@ import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import type {
   ParkedRelay,
   WebRtcPathFailure,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebRtcPathHooks } from "@psi/transport/relayFallback";
 
-// The web app's side of core's fallback race -- what it resolves with, which
-// failure stays fatal, what it closes and releases, and how it logs -- and the
-// run's open around it. The race itself is held in
-// packages/core/test/connection/relayFallback.test.ts.
+// The web app's side of `@alcove/relay`'s fallback race -- what it resolves
+// with, which failure stays fatal, what it closes and releases, and how it logs
+// -- and the run's open around it. The race itself is held in
+// packages/relay/test/relayFallback.test.ts.
 
 const logLines: Array<string> = [];
 const priorSink = getDiagnosticSink();
@@ -563,6 +563,7 @@ const RELAY_START = '{"type":"start"}';
 async function inviterWaitingWithRelayPaired(peer: EventEmitter) {
   const record = { sent: [] as Array<unknown>, closes: [] as Array<number> };
   const socket = idleSocket(record);
+  const createSocket = vi.fn(() => socket);
   const opening = openRunConnectionWithRelayFallback(
     {
       role: "inviter",
@@ -572,10 +573,18 @@ async function inviterWaitingWithRelayPaired(peer: EventEmitter) {
       onCloseOutcome: () => {},
       openWebRtc: inviterWaitingOn(peer),
     },
-    { createSocket: () => socket },
+    { createSocket },
   );
   opening.catch(() => {});
-  await vi.waitFor(() => expect(peer.listenerCount("disconnected")).toBe(1));
+  // The socket is dialed once this side's proof is built, which a loaded
+  // machine can finish after the wait for the partner has begun.
+  await vi.waitFor(
+    () => {
+      expect(createSocket).toHaveBeenCalled();
+      expect(peer.listenerCount("disconnected")).toBe(1);
+    },
+    { timeout: 5_000 },
+  );
   Object.assign(socket, { readyState: 1 });
   socket.dispatchEvent(new Event("open"));
   socket.dispatchEvent(

@@ -27,6 +27,7 @@
     "@alcove/large-collections": "file:../../packages/large-collections",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/testkit": "file:../../packages/testkit",
+    "eventemitter3": "^5.0.1",
     "peerjs-js-binarypack": "^2.1.0"
   }
 }

@@ -52,7 +52,7 @@ HKDF.
 - **Published as a second tag of the same repository**, `-fips` appended to each
   of the default image's three, from the same release workflow and signed under
   the same Sigstore identity. The claim that goes with it is written once, in
-  [COMPLIANCE.md](../COMPLIANCE.md#fips-140); the pull-and-verify mechanics are
+  [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140); the pull-and-verify mechanics are
   in [RELEASES.md](../RELEASES.md#which-image-has-which-posture).
 - **Unprivileged, as the default image is.** Both drop to `node` at uid 1000 and
   gid 1000, and both strip every setuid and setgid bit their OS closure holds.
@@ -91,7 +91,7 @@ both acceleration settings, as they are on 5021's. Every algorithm the scoped
 claim names is on 5438's approved table with no category moved, so what the move
 costs is in the environment and caveat text rather than in an algorithm gap, and
 it is stated where an assessor reads it
-([COMPLIANCE.md](../COMPLIANCE.md#fips-140)). The packaging objection that
+([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140)). The packaging objection that
 once stood against this certificate does not survive the `-certified` package:
 re-measured against it the vulnerability delta is zero on every scan setting and
 both architectures, and the module is incrementally patchable exactly as 5021's
@@ -398,7 +398,7 @@ exchange and the application AEAD a quick exchange lacks, runs in both images.
 
 The probe's product legs are what a "dispatches into the validated module"
 claim may name, and no more: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256
-and P-256 ECDH, each at the parameter shape `packages/core/src` passes. Naming a
+and P-256 ECDH, each at the parameter shape `packages/session/src` passes. Naming a
 primitive in such a claim means adding its leg first. The rotation's value draw
 and AES-KW wrap are legs too, and gate the verdict as the five do, but the
 claim does not name them; what they measure is in
@@ -407,7 +407,7 @@ That all seven are calls the committed probe actually makes and completes, and
 that a failure of either rotation leg fails the run, is driven in
 `scripts/docker-entrypoint-fips.test.mjs`, so a leg silently dropped or
 misparameterised reddens there; that the claim in
-[COMPLIANCE.md](../COMPLIANCE.md#fips-140) names those five and no others is
+[COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) names those five and no others is
 held by review.
 
 The ECDH leg is the whole handshake chain rather than the agreement alone: an
@@ -440,7 +440,7 @@ set a non-approved service indicator". WebCrypto exposes no internal-IV mode --
 `AesGcmParams.iv` is a required member -- so every `crypto.subtle` AES-GCM call
 supplies an IV by construction, on any platform. Alcove's is a deterministic
 12-byte value holding the sender's sequence number, built in application code
-in `packages/core/src/connection/encryptedMessageConnection.ts` and included in
+in `packages/session/src/encryptedMessageConnection.ts` and included in
 the envelope so the receiver reconstructs the same bytes
 ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#application-layer-aead)).
 There is no shape of the call under which the IV originates anywhere else.
@@ -585,7 +585,7 @@ touched reddens the weekly run rather than waiting for a release to refuse it.
 
 `support/fips-base/Dockerfile` puts a released `-fips` Alcove on a base image an
 agency chooses, and leaves that base's `fips.so` as it is. The guide is in
-[DEPLOYMENT.md](../DEPLOYMENT.md#building-on-your-agencys-fips-base-image); the
+[RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image); the
 files and what the build refuses are in
 [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-build-on-an-agencys-base-image).
 
@@ -883,7 +883,7 @@ host alone.
   algorithm migrations behind what a claim about this image may say.
 - [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md) -- the variant's pins, its
   OS package inventory beside the Alpine image's, and the checks that hold both.
-- [COMPLIANCE.md](../COMPLIANCE.md#fips-140) -- the FIPS claims an agency
+- [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) -- the FIPS claims an agency
   reviewer reads.
 - [CLI.md](../CLI.md#configuration) -- `connection.provider_options`, the
   operator-tunable pass-through the SFTP key-exchange remedy above goes through.

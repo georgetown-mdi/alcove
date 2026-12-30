@@ -8,7 +8,7 @@ import {
 import {
   CLI_FILES,
   CLI_WEBRTC_DIR,
-  CORE_FILES,
+  LIBRARY_FILES,
   MANAGED_RECORD_FILES,
   WEB_ENTRY_POINTS,
   WEB_FILES,
@@ -27,20 +27,23 @@ describe("WebRTC provider_options unread check", () => {
   it("the tree as it stands passes: no scanned file reads either spelling", () => {
     for (const file of [
       ...CLI_FILES,
-      ...CORE_FILES,
+      ...LIBRARY_FILES,
       ...WEB_FILES,
       ...MANAGED_RECORD_FILES,
     ])
       expect(readsIn(readSource(file), file)).toEqual([]);
   });
 
-  it("CORE_FILES names the framing, reassembly and relay fallback files in core, all on disk", () => {
-    expect(CORE_FILES).toEqual([
-      "packages/core/src/connection/peerjsWire.ts",
-      "packages/core/src/connection/relayFallback.ts",
-      "packages/core/src/connection/webrtcInboundBounds.ts",
+  it("LIBRARY_FILES names the packages' framing, reassembly, relay client and relay fallback files, all on disk", () => {
+    expect(LIBRARY_FILES).toEqual([
+      "packages/webrtc/src/framedTransport.ts",
+      "packages/webrtc/src/peerjsWire.ts",
+      "packages/relay/src/relayFallback.ts",
+      "packages/relay/src/websocketRelayClient.ts",
+      "packages/webrtc/src/webrtcInboundBounds.ts",
     ]);
-    for (const file of CORE_FILES) expect(() => readSource(file)).not.toThrow();
+    for (const file of LIBRARY_FILES)
+      expect(() => readSource(file)).not.toThrow();
   });
 
   it("MANAGED_RECORD_FILES holds the record's writes that WEB_FILES does not", () => {

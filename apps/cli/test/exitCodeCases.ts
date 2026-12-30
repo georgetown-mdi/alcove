@@ -5,8 +5,8 @@ import {
   PeerAbortError,
   UsageError,
   ProtocolRefusalError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -14,7 +14,8 @@ import { InputNotFoundError, withExitCode } from "../src/util/exit";
 
 /**
  * One error per class `exitCodeForError` (src/util/exit.ts) distinguishes, with
- * the exit code docs/CLI.md's exit-code table states a command reports for it.
+ * the exit code the table in docs/WHEN_A_RUN_FAILS.md states a command reports
+ * for it.
  *
  * A boundary reads that classification when its errors vary; a boundary
  * whose errors are all usage faults exits 64 outright instead. Either way,

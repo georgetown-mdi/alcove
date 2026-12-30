@@ -10,7 +10,7 @@ import {
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { settingNames } from "@alcove/core/config/settingKinds";
+import { settingNames } from "@alcove/exchange-file/settingKinds";
 
 import {
   ConfigurationLoadRefusedError,
@@ -50,25 +50,25 @@ import {
   validWebrtcIntent,
 } from "../utils/jobFixtures";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 // The mount load's server half: what it reads, what it refuses, what it
 // discloses, and which settings it reports the page has no control for.
 //
 // Every document here is written as YAML and read through the real
-// readMountedConfiguration, so the sensitive-parse chokepoint, core's own
-// exchange-file schema, the unread-key refusal included, are both in the path
-// under test.
+// readMountedConfiguration, so the sensitive-parse chokepoint, the library's
+// own exchange-file schema, the unread-key refusal included, are both in the
+// path under test.
 
 /** The alcove.yaml v0.9.0-beta.2 left after a partner's key was replaced. */
 const BETA_2_MOVED_PIN_FILE = path.resolve(
   import.meta.dirname,
-  "../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2",
+  "../../../../packages/testkit/shipped/v0.9.0-beta.2",
   "moved-pin-filedrop.alcove.yaml",
 );
 
 /** The host-key fingerprint every sftp fixture pins. Obviously fake, of the
- * canonical OpenSSH SHA256 shape core's schema grades. */
+ * canonical OpenSSH SHA256 shape the library's schema grades. */
 const FINGERPRINT = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
 
 /** A signing partner fingerprint of the canonical base64url shape. */
@@ -109,9 +109,9 @@ function savedSftpDocument(
 }
 
 /** The same document with a private key and its passphrase in place of the
- * password: core's server schema admits one primary credential at a time. The
- * remote directory is the split pair, which core admits only under retained
- * files and the two settings retention implies. */
+ * password: the library's server schema admits one primary credential at a
+ * time. The remote directory is the split pair, which the library admits only
+ * under retained files and the two settings retention implies. */
 function privateKeySftpDocument(
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {

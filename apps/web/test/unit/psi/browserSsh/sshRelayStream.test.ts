@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { SFTP_CONNECTIONS_REFUSED_LINE } from "@alcove/failure-causes/failureCause";
+import { SftpRelayCloseCode } from "@alcove/sftp-relay/protocol";
 
 import {
   BrowserSshClientClosedError,
   BrowserSshRelayClosedError,
+  RELAY_CLOSE_SERVER_UNREACHABLE,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   SSH_RELAY_MAX_MESSAGE_BYTES,
@@ -98,6 +100,92 @@ describe("SshRelayStream", () => {
     expect(stream.closeError).toBeNull();
   });
 
+  test.each([
+    [1000, true],
+    [4000, true],
+    [1001, false],
+    [1006, false],
+    [4002, false],
+  ])(
+    "tells whether the relay's close %i reports the server's end",
+    async (code, targetEnded) => {
+      const { socket, stream } = await openStream();
+      expect(stream.isOpen).toBe(true);
+      socket.remoteClose(code);
+      expect(stream.targetEnded).toBe(targetEnded);
+      expect(stream.isOpen).toBe(false);
+    },
+  );
+
+  test("reads no server's end into the close that answers this client's own", async () => {
+    const { socket, stream } = await openStream();
+    await stream.close();
+    socket.remoteClose(1000);
+    expect(stream.targetEnded).toBe(false);
+  });
+
+  test.each([
+    [1000, true],
+    [4000, true],
+    [1001, false],
+  ])(
+    "waits for the close event of a socket the relay is closing with %i, over a write that failed and this client's own close",
+    async (code, targetEnded) => {
+      const { socket, stream } = await openStream();
+      socket.readyState = 2;
+      await expect(stream.write(Buffer.from([1]))).rejects.toBeInstanceOf(
+        BrowserSshRelayClosedError,
+      );
+      await stream.close();
+      let settled = false;
+      const settling = stream.relayCloseSettled(60_000).then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      expect(stream.targetEnded).toBe(false);
+      socket.remoteClose(code);
+      await settling;
+      expect(stream.targetEnded).toBe(targetEnded);
+    },
+  );
+
+  test("stops waiting for a close event at the bound", async () => {
+    vi.useFakeTimers();
+    const { socket, stream } = await openStream();
+    socket.readyState = 2;
+    let settled = false;
+    const settling = stream.relayCloseSettled(500).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await settling;
+    expect(stream.targetEnded).toBe(false);
+  });
+
+  test.each([
+    ["is open", () => undefined],
+    ["this client closed", (stream: SshRelayStream) => stream.close()],
+    [
+      "has closed",
+      (_stream: SshRelayStream, socket: FakeRelaySocket) =>
+        socket.remoteClose(1001),
+    ],
+    [
+      "a text message ended",
+      (_stream: SshRelayStream, socket: FakeRelaySocket) =>
+        socket.receive("text"),
+    ],
+  ])("waits for no close event of a socket that %s", async (_, end) => {
+    vi.useFakeTimers();
+    const { socket, stream } = await openStream();
+    await end(stream, socket);
+    await stream.relayCloseSettled(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   test("fails reads and writes with the relay's close code", async () => {
     const { socket, stream } = await openStream();
     const reading = stream.read(4);
@@ -109,6 +197,22 @@ describe("SshRelayStream", () => {
     });
     await expect(stream.write(Buffer.from([1]))).rejects.toBeInstanceOf(
       BrowserSshRelayClosedError,
+    );
+  });
+
+  test("says a relay that could not reach the server did not, and what to do", () => {
+    expect(RELAY_CLOSE_SERVER_UNREACHABLE).toBe(
+      SftpRelayCloseCode.targetUnreachable,
+    );
+    const { message } = new BrowserSshRelayClosedError(
+      RELAY_CLOSE_SERVER_UNREACHABLE,
+      "",
+      false,
+    );
+    expect(message).toBe(
+      "The SFTP relay could not reach the SFTP server. Ask whoever runs the " +
+        "relay to check that the server is running and that the relay has the " +
+        "server's address and port, then run the exchange again.",
     );
   });
 

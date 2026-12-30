@@ -11,18 +11,25 @@
 
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { canonicalString } from "@alcove/document-schema/canonical";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 
 import {
   clearUnfiledExchangeFlag,
   clearUnfiledExchangeFlags,
 } from "../unfiledDisclosureFlag";
+import { mergeIntoStoredDisclosureAccounting } from "../disclosureAccounting";
 import { unfiledDisclosureKey } from "../unfiledDisclosure";
 
 import {
   ManagedExchangeLockUnavailableError,
   withManagedExchangeLock,
 } from "./managedExchangeLock";
+import {
+  ManagedTermsProposalNotStoredError,
+  parseManagedLocalState,
+  parseManagedLocalStateOfKey,
+  storableManagedLocalState,
+} from "./managedLocalStateShape";
 import {
   applyManagedExchangeAcceptedReinvite,
   applyManagedExchangeReinviteRotation,
@@ -48,6 +55,7 @@ import {
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
+  sameManagedTermsDocument,
 } from "./managedRecordTerms";
 import {
   applyManagedExchangePreviousSecretDropped,
@@ -65,34 +73,29 @@ import {
 } from "./managedPairRecognition";
 import {
   diagnoseManagedExchangeRecord,
-  managedSftpRunTarget,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
+  sameSftpAccountAndRelay,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
 import {
   findRecordsByTermsAndSide,
   sameAgreedTermsAndSide,
 } from "./managedLiveCopyMatch";
-import {
-  parseManagedLocalState,
-  parseManagedLocalStateOfKey,
-  storableManagedLocalState,
-} from "./managedLocalStateShape";
 import { applyManagedExchangeHostKeyPin } from "./managedRecordConnection";
 import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import type {
-  ManagedBackupLocation,
+  ManagedBackupFile,
   ManagedBackupMarker,
   ManagedFolderBackupLocation,
 } from "./managedBackupState";
@@ -122,6 +125,7 @@ import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedLocalState } from "./managedLocalStateShape";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { NewManagedExchange } from "./managedRecordBuild";
+import type { StoredDisclosureAccounting } from "../disclosureAccounting";
 
 /** The IndexedDB database name, under the app's origin. */
 export const MANAGED_EXCHANGE_DB_NAME = "alcove-managed-exchanges";
@@ -142,9 +146,9 @@ export const MANAGED_EXCHANGE_LOCAL_STORE_NAME = "localState";
 /**
  * The object store holding a record's accounting of disclosures -- its runs'
  * self-attested exchange records -- keyed by the record's `id`. A separate store
- * for the same reason as the local-state store: the export artifact must not
- * include the accounting, so keeping it a sibling makes that structural. Its shape is
- * governed by {@link ./disclosureAccounting.ts}.
+ * because it grows with every run and holds free text a partner authored, which
+ * no record field does. A backup file holds a copy of it. Its shape is governed
+ * by {@link ../disclosureAccounting.ts}.
  */
 export const MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME = "disclosures";
 
@@ -159,11 +163,10 @@ export const MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME = "disclosures";
 export const MANAGED_EXCHANGE_RESULTS_STORE_NAME = "results";
 
 /**
- * The object store holding the client key pair an SFTP exchange authenticates
- * to its server with, as the two `CryptoKey` objects, keyed by the record's
- * `id`. A separate store because the key is not a document field and cannot be
- * written into the export artifact: its private key is not extractable. Its
- * shape is governed by {@link ./managedSftpClientKey.ts}.
+ * The object store holding what an SFTP exchange signs in to its server with,
+ * where this browser remembers it, keyed by the record's `id`. A separate store
+ * so the credential is never a record field, and so never in a backup or an
+ * export. Its shape is governed by {@link ./managedSftpCredential.ts}.
  */
 export const MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME = "sftpClientKeys";
 
@@ -432,42 +435,65 @@ export async function createManagedExchange(
 /**
  * {@link createManagedExchange} for a backup's fields: a relay url the stored
  * record's read keeps is kept, with the runs held
- * ({@link ./managedRunHold.ts}).
+ * ({@link ./managedRunHold.ts}). `accounting`, the backup's accounting of
+ * disclosures, is stored under the new record's id in the same transaction, so
+ * neither is stored where either write fails.
  *
  * @throws {ZodError} if the fields do not form a valid record.
  */
 export async function createManagedExchangeFromBackup(
   fields: NewManagedExchange,
+  accounting?: StoredDisclosureAccounting,
 ): Promise<ManagedExchangeRecord> {
-  return await addManagedExchange(buildManagedExchangeRecord(fields, "keep"));
+  return await addManagedExchange(
+    buildManagedExchangeRecord(fields, "keep"),
+    undefined,
+    accounting,
+  );
 }
 
-/** Persist `record` as a new entry, with `turnProviderToken` beside it. */
+/** Persist `record` as a new entry, with `turnProviderToken` and `accounting`
+ * beside it. */
 async function addManagedExchange(
   record: ManagedExchangeRecord,
   turnProviderToken?: string,
+  accounting?: StoredDisclosureAccounting,
 ): Promise<ManagedExchangeRecord> {
   // Fired, not awaited: the request must be made before the record lands, but a
   // browser may gate the grant behind a user prompt, and a denied, absent, or
   // pending grant must neither delay nor fail the create (the helper never
   // rejects; the grant is never assumed).
   void requestPersistentStorage();
-  if (turnProviderToken === undefined) {
+  if (turnProviderToken === undefined && accounting === undefined) {
     await writeRecord((records) => records.add(record));
     return record;
   }
   await runTransaction(
-    [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME],
+    [
+      MANAGED_EXCHANGE_STORE_NAME,
+      ...(turnProviderToken !== undefined
+        ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
+        : []),
+      ...(accounting !== undefined
+        ? [MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME]
+        : []),
+    ],
     "readwrite",
     ({ store }) => {
       store(MANAGED_EXCHANGE_STORE_NAME).add(record);
-      keepTurnProviderTokenBeside(
-        store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
-        record.id,
-        {},
-        record,
-        turnProviderToken,
-      );
+      if (turnProviderToken !== undefined)
+        keepTurnProviderTokenBeside(
+          store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
+          record.id,
+          {},
+          record,
+          turnProviderToken,
+        );
+      if (accounting !== undefined)
+        store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME).put(
+          mergeIntoStoredDisclosureAccounting(undefined, accounting),
+          record.id,
+        );
       return () => undefined;
     },
   );
@@ -766,6 +792,29 @@ interface StoredRecordModification {
   /** Span the TURN token store and keep its entry beside the record written
    * ({@link keepTurnProviderTokenBeside}), setting `token` where given. */
   turnProviderToken?: { token?: string };
+  /** The `proposedAt` of the kept terms proposal the write answers, dropped in
+   * the same transaction ({@link dropAnsweredProposal}). */
+  answeredProposal?: string;
+}
+
+/**
+ * Drop the terms proposal of `proposedAt` from the sibling entry `raw`, leaving
+ * its other markers.
+ *
+ * @throws {ManagedTermsProposalNotStoredError} where the entry holds none, or
+ *   another one.
+ */
+function dropAnsweredProposal(
+  local: IDBObjectStore,
+  id: string,
+  raw: unknown,
+  proposedAt: string,
+): void {
+  const { termsProposal, ...rest } = parseManagedLocalStateOfKey(raw, id) ?? {};
+  if (termsProposal?.proposedAt !== proposedAt)
+    throw new ManagedTermsProposalNotStoredError();
+  if (Object.keys(rest).length === 0) local.delete(id);
+  else local.put(storableManagedLocalState(rest), id);
 }
 
 /**
@@ -837,9 +886,12 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
   ) => TRecord | UnwrittenRecord<TRecord>,
   options: StoredRecordModification = {},
 ): Promise<TRecord> {
+  const { answeredProposal } = options;
   const storeNames = [
     MANAGED_EXCHANGE_STORE_NAME,
-    ...(options.rotation === true ? [MANAGED_EXCHANGE_LOCAL_STORE_NAME] : []),
+    ...(options.rotation === true || answeredProposal !== undefined
+      ? [MANAGED_EXCHANGE_LOCAL_STORE_NAME]
+      : []),
     ...(options.turnProviderToken !== undefined
       ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
       : []),
@@ -879,6 +931,12 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
           next,
           options.turnProviderToken.token,
         );
+      if (answeredProposal !== undefined) {
+        const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
+        readEach([local.get(id)], ([sibling]) =>
+          dropAnsweredProposal(local, id, sibling, answeredProposal),
+        );
+      }
     });
     return () => written;
   });
@@ -899,14 +957,14 @@ export interface ManagedRunRecordExpectation {
 /**
  * A run's own terms write: `apply` over the stored record, inside one
  * strict-durability readwrite transaction, only where it still holds the
- * terms `expected` names.
+ * terms `expected` names and `apply` gives a record to write.
  *
  * @returns the record written, or `undefined` where nothing was.
  * @throws {Error} if no record with the id exists.
  */
 async function modifyRunRecordIfCurrent(
   expected: ManagedRunRecordExpectation,
-  apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord,
+  apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord | undefined,
 ): Promise<ManagedExchangeRecord | undefined> {
   const outcome: { written?: ManagedExchangeRecord } = {};
   await modifyStoredRecord(expected.id, (existing) => {
@@ -916,16 +974,18 @@ async function modifyRunRecordIfCurrent(
     )
       return { unwritten: existing };
     outcome.written = apply(existing);
-    return outcome.written;
+    return outcome.written ?? { unwritten: existing };
   });
   return outcome.written;
 }
 
 /**
- * Read the current stored record for `id`, compose the export's bytes from it, AND
- * stamp its backup marker as of `backedUpAt`, saved as the location `composeExport`
- * returns, all inside one transaction spanning the record and sibling stores,
- * returning the record read. The marker attests exactly the bytes the export
+ * Read the current stored record for `id` and its stored accounting of
+ * disclosures, compose the export's bytes from them, AND stamp the record's backup
+ * marker as of `backedUpAt` with the file `composeExport` returns, all
+ * inside one transaction spanning the record, sibling, and disclosure stores,
+ * returning the record read. The accounting is handed over unparsed, so one this
+ * build cannot read does not refuse the backup. The marker attests exactly the bytes the export
  * serialized, so a stale-tab export cannot stamp a marker over a secret it did
  * not serialize. Because the mark is cross-store-atomic with the read, a
  * concurrent rotation (which clears the marker in its own cross-store
@@ -945,16 +1005,38 @@ async function modifyRunRecordIfCurrent(
 export async function readRecordAndMarkBackedUp(
   id: string,
   backedUpAt: string,
-  composeExport: (record: ManagedExchangeRecord) => ManagedBackupLocation,
+  composeExport: (
+    record: ManagedExchangeRecord,
+    accounting: unknown,
+  ) => ManagedBackupFile,
 ): Promise<ManagedExchangeRecord> {
-  return withRecordAndSibling(id, (stored, sibling, local) => {
-    if (stored === undefined)
-      throw new Error(`no managed exchange with id ${id}`);
-    const record = parseManagedExchangeRecord(stored);
-    const savedAs = composeExport(record);
-    markBackupOnLocalStore(local, id, sibling, { backedUpAt, savedAs });
-    return record;
-  });
+  return runTransaction(
+    [
+      MANAGED_EXCHANGE_STORE_NAME,
+      MANAGED_EXCHANGE_LOCAL_STORE_NAME,
+      MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
+    ],
+    "readwrite",
+    ({ store, readEach }) => {
+      const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
+      let record: ManagedExchangeRecord;
+      readEach(
+        [
+          store(MANAGED_EXCHANGE_STORE_NAME).get(id),
+          local.get(id),
+          store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME).get(id),
+        ],
+        ([stored, sibling, accounting]) => {
+          if (stored === undefined)
+            throw new Error(`no managed exchange with id ${id}`);
+          record = parseManagedExchangeRecord(stored);
+          const file = composeExport(record, accounting);
+          markBackupOnLocalStore(local, id, sibling, { backedUpAt, ...file });
+        },
+      );
+      return () => record;
+    },
+  );
 }
 
 /**
@@ -1011,7 +1093,7 @@ export async function markManagedBackupIfCurrent(
   id: string,
   expectedSharedSecret: string,
   backedUpAt: string,
-  savedAs?: ManagedBackupLocation,
+  file?: ManagedBackupFile,
 ): Promise<ManagedBackupMarkOutcome> {
   return withRecordAndSibling<ManagedBackupMarkOutcome>(
     id,
@@ -1019,10 +1101,7 @@ export async function markManagedBackupIfCurrent(
       if (raw === undefined) return "gone";
       const stored = parseManagedExchangeRecord(raw);
       if (stored.sharedSecret !== expectedSharedSecret) return "superseded";
-      markBackupOnLocalStore(local, id, sibling, {
-        backedUpAt,
-        ...(savedAs !== undefined ? { savedAs } : {}),
-      });
+      markBackupOnLocalStore(local, id, sibling, { backedUpAt, ...file });
       return "marked";
     },
   );
@@ -1197,6 +1276,20 @@ export class ManagedExchangeSecretChangedError extends Error {
       `the shared secret of managed exchange ${id} changed since this write began, so nothing was written`,
     );
     this.name = "ManagedExchangeSecretChangedError";
+  }
+}
+
+/**
+ * Raised when a terms change would store something other than what the
+ * operator reviewed: the stored exchange changed in between. The write aborts
+ * and nothing is stored.
+ */
+export class ManagedExchangeTermsNotShownError extends Error {
+  constructor(id: string) {
+    super(
+      `managed exchange ${id} changed since this terms change was shown, so nothing was written`,
+    );
+    this.name = "ManagedExchangeTermsNotShownError";
   }
 }
 
@@ -1495,11 +1588,20 @@ export async function clearManagedExchangeRelayRegistrationPending(
  *
  * With `expectedSharedSecret`, the secret the change was checked under, the
  * write refuses where the record read inside the transaction holds another: a
- * run's rotation or a re-invite landed since the change was read.
+ * run's rotation or a re-invite landed since the change was read. With
+ * `shown`, the document the operator reviewed the change as, it refuses where
+ * the change to the record read there makes another one
+ * ({@link sameManagedTermsDocument}). With `answeredProposal`, the `proposedAt`
+ * of the kept terms proposal the change was reviewed from, it drops that
+ * proposal with the write, and refuses where it is not the one stored.
  *
  * @throws {Error} if no record with `id` exists.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
  *   `expectedSharedSecret`; nothing is written.
+ * @throws {ManagedExchangeTermsNotShownError} if the result is not `shown`;
+ *   nothing is written.
+ * @throws {ManagedTermsProposalNotStoredError} if the proposal stored is not
+ *   the one of `answeredProposal`; nothing is written.
  * @throws {UsageError} for an `apply` or `update` the record's own identity
  *   cannot take.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
@@ -1508,19 +1610,29 @@ export async function persistManagedExchangeTermsChange(
   id: string,
   write: ManagedTermsChangeWrite,
   expectedSharedSecret?: string,
+  shown?: ExchangeSpec,
+  answeredProposal?: string,
 ): Promise<ManagedExchangeRecord> {
-  return modifyStoredRecord(id, (existing) => {
+  const change = (existing: ManagedExchangeRecord) => {
     if (expectedSharedSecret !== undefined)
       refuseChangedSecret(existing, expectedSharedSecret);
-    return applyManagedExchangeTermsChange(existing, write);
-  });
+    const changed = applyManagedExchangeTermsChange(existing, write);
+    if (
+      shown !== undefined &&
+      !sameManagedTermsDocument(changed.exchangeFile, shown)
+    )
+      throw new ManagedExchangeTermsNotShownError(id);
+    return changed;
+  };
+  return modifyStoredRecord(id, change, { answeredProposal });
 }
 
 /**
  * A run's own terms write, the partner's changed terms an attended run took on:
  * {@link persistManagedExchangeTermsChange}, made only while the stored record
- * holds the terms `expected` names. Where an operator's terms write moved it
- * past them, nothing is written and the operator's write is kept.
+ * holds the terms `expected` names and, with `shown`, while the result is that
+ * document ({@link sameManagedTermsDocument}). Where an operator's write moved
+ * it past either, nothing is written and the operator's write is kept.
  *
  * @returns the record written, or `undefined` where nothing was.
  * @throws {Error} if no record with the id exists.
@@ -1530,10 +1642,15 @@ export async function persistManagedExchangeTermsChange(
 export async function persistManagedRunTermsChange(
   expected: ManagedRunRecordExpectation,
   write: ManagedTermsChangeWrite,
+  shown?: ExchangeSpec,
 ): Promise<ManagedExchangeRecord | undefined> {
-  return modifyRunRecordIfCurrent(expected, (existing) =>
-    applyManagedExchangeTermsChange(existing, write),
-  );
+  return modifyRunRecordIfCurrent(expected, (existing) => {
+    const changed = applyManagedExchangeTermsChange(existing, write);
+    return shown === undefined ||
+      sameManagedTermsDocument(changed.exchangeFile, shown)
+      ? changed
+      : undefined;
+  });
 }
 
 /**
@@ -2023,7 +2140,13 @@ function siblingEntryUnreadable(raw: unknown, id: string): boolean {
  *   and side, or holds another secret, since the operator chose it.
  */
 export type ManagedReplaceOutcome =
-  | { kind: "replaced"; record: RunnableManagedExchangeRecord }
+  | {
+      kind: "replaced";
+      record: RunnableManagedExchangeRecord;
+      /** Set where the accounting stored here cannot be read, so the import's
+       * was not merged into it and the stored one is as it was. */
+      accountingNotMerged?: true;
+    }
   | { kind: "run-in-flight" }
   | { kind: "changed" };
 
@@ -2031,16 +2154,18 @@ export type ManagedReplaceOutcome =
  * Replace the stored record `id`, which the operator chose, with an imported
  * one ({@link applyManagedExchangeImportReplace}), keeping its `id`, so its
  * accounting of disclosures, any parked results, and any unfiled-run note --
- * all kept under that id -- stay with it.
+ * all kept under that id -- stay with it. `accounting`, the one a backup holds,
+ * is merged into the stored one in the same transaction
+ * ({@link mergeIntoStoredDisclosureAccounting}), and a stored one this build
+ * cannot read is left as it is rather than failing the replace.
  *
  * The sibling entry is written in the same transaction: the import marker as
  * of `at`, and from a backup the backup marker too, since the file just
  * imported is a backup of the secret it installs. A pending terms proposal is
  * kept; every other marker is dropped with the replaced secret, and an entry
- * this build cannot parse is dropped whole. Where the stored record ran over
- * SFTP here and the imported one does not, the exchange's client key is
- * deleted in the same transaction; a replace that keeps it running over SFTP
- * keeps the key.
+ * this build cannot parse is dropped whole. What an SFTP exchange signs in with
+ * is deleted in the same transaction, unless the imported record names the same
+ * host, port, user name and relay ({@link sameSftpAccountAndRelay}).
  *
  * The step takes the record's run+rotate lock ({@link ./managedExchangeLock.ts})
  * with `ifAvailable` before its transaction opens, as the re-invite does, so a
@@ -2064,11 +2189,20 @@ export async function replaceManagedExchangeFromImport(
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
+  accounting?: StoredDisclosureAccounting,
 ): Promise<ManagedReplaceOutcome> {
   try {
     return await withManagedExchangeLock(
       id,
-      () => replaceStoredCopy(id, expectedSharedSecret, at, imported, source),
+      () =>
+        replaceStoredCopy(
+          id,
+          expectedSharedSecret,
+          at,
+          imported,
+          source,
+          accounting,
+        ),
       { ifAvailable: true },
     );
   } catch (error) {
@@ -2085,12 +2219,14 @@ async function replaceStoredCopy(
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
+  accounting: StoredDisclosureAccounting | undefined,
 ): Promise<ManagedReplaceOutcome> {
   const runnable = runnableManagedExchangeOrRefuse(imported);
   return runTransaction(
     [
       MANAGED_EXCHANGE_STORE_NAME,
       MANAGED_EXCHANGE_LOCAL_STORE_NAME,
+      MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
       MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
       MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
     ],
@@ -2098,8 +2234,10 @@ async function replaceStoredCopy(
     ({ store, readEach }) => {
       const records = store(MANAGED_EXCHANGE_STORE_NAME);
       const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
+      const disclosures = store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME);
       let outcome: ManagedReplaceOutcome = { kind: "changed" };
-      readEach([records.get(id), local.get(id)], ([raw, sibling]) => {
+      const reads = [records.get(id), local.get(id), disclosures.get(id)];
+      readEach(reads, ([raw, sibling, storedAccounting]) => {
         if (raw === undefined) return;
         const stored = parseManagedExchangeRecord(raw);
         if (!sameAgreedTermsAndSide(stored, runnable)) return;
@@ -2122,10 +2260,7 @@ async function replaceStoredCopy(
           }),
           id,
         );
-        if (
-          managedSftpRunTarget(stored) !== undefined &&
-          managedSftpRunTarget(replaced) === undefined
-        )
+        if (!sameSftpAccountAndRelay(stored, replaced))
           store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
         keepTurnProviderTokenBeside(
           store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
@@ -2134,11 +2269,40 @@ async function replaceStoredCopy(
           replaced,
           undefined,
         );
-        outcome = { kind: "replaced", record: replaced };
+        const merged =
+          accounting === undefined
+            ? undefined
+            : mergedAccounting(storedAccounting, accounting);
+        if (merged?.kind === "merged") disclosures.put(merged.accounting, id);
+        outcome = {
+          kind: "replaced",
+          record: replaced,
+          ...(merged?.kind === "stored-unreadable"
+            ? { accountingNotMerged: true }
+            : {}),
+        };
       });
       return () => outcome;
     },
   );
+}
+
+/** The stored accounting with the import's merged into it, or that the stored one
+ * could not be read. */
+function mergedAccounting(
+  stored: unknown,
+  imported: StoredDisclosureAccounting,
+):
+  | { kind: "merged"; accounting: StoredDisclosureAccounting }
+  | { kind: "stored-unreadable" } {
+  try {
+    return {
+      kind: "merged",
+      accounting: mergeIntoStoredDisclosureAccounting(stored, imported),
+    };
+  } catch {
+    return { kind: "stored-unreadable" };
+  }
 }
 
 /** The six object stores a delete or a clear spans. */
@@ -2156,7 +2320,7 @@ const EVERY_MANAGED_STORE = [
  * for it -- the record, the secret, the working-folder grant, the schedule, the run bookkeeping, the local sibling state (the backup
  * and import markers and any terms proposal), its accounting of disclosures and the note of any
  * run that could not be filed into it, the results a scheduled run parked
- * for the operator, an SFTP exchange's client key, AND the API token of its relay provider's TURN key -- so nothing is left behind. All of it is removed in one
+ * for the operator, what an SFTP exchange signs in with, AND the API token of its relay provider's TURN key -- so nothing is left behind. All of it is removed in one
  * transaction spanning the six stores, so a delete cannot leave a stranded
  * sibling entry. Idempotent: a delete of a missing id resolves without error.
  *
@@ -2191,7 +2355,7 @@ export async function deleteManagedExchange(id: string): Promise<void> {
 /**
  * Delete every managed exchange record, all local sibling state, every accounting
  * of disclosures with the unfiled-run notes beside them, every scheduled
- * run's parked results, every SFTP client key, and every TURN token. Used to reset the store; all six stores are cleared in
+ * run's parked results, every remembered SFTP sign-in, and every TURN token. Used to reset the store; all six stores are cleared in
  * one transaction, so no sibling entry outlives the records it belonged to. The
  * notes' localStorage fallback flags go too, on the same terms the single delete
  * clears one: after the transaction, so nothing is dropped for a clear that did

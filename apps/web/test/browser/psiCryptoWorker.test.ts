@@ -5,11 +5,12 @@ import { describe, expect, test } from "vitest";
 import {
   classifyFailure,
   isPartnerProtocolRefusal,
-} from "@alcove/core/failureClass";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+} from "@alcove/connection/failureClass";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
+import { packValues } from "@alcove/psi/testing/packedValues";
 
 import {
   createBrowserPsiEngineFactory,
@@ -26,7 +27,7 @@ import type {
   PsiCryptoWorker,
   SpawnPsiCryptoWorker,
 } from "@psi/workers/psiCryptoController";
-import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
@@ -164,7 +165,7 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
     // One answered call shows the handlers are live before the terminate.
     handle.postMessage({
       id: 1,
-      body: { method: "createServerSetup", values: STARTER_VALUES },
+      body: { method: "createServerSetup", values: packValues(STARTER_VALUES) },
     });
     await expect
       .poll(() => events, { timeout: 20_000 })
@@ -173,7 +174,7 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
 
     handle.postMessage({
       id: 2,
-      body: { method: "createServerSetup", values: STARTER_VALUES },
+      body: { method: "createServerSetup", values: packValues(STARTER_VALUES) },
     });
     handle.terminate();
     await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -238,8 +239,8 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
 describe("the PSI worker pool (real workers, real WASM)", () => {
   // Each case's masking is CPU time that stretches with the machine's load,
   // so the sets are the smallest that test the split. The joiner's is the
-  // fewest that split three ways at core's 1024 elements a shard, plus one
-  // so the shards are uneven. No split operation reads the starter's set,
+  // fewest that split three ways at `@alcove/psi`'s 1024 elements a shard, plus
+  // one so the shards are uneven. No split operation reads the starter's set,
   // so it is small.
   const POOL_VALUES = Array.from({ length: 3 * 1024 + 1 }, (_, i) => `v-${i}`);
   const SHARED_INDICES = POOL_VALUES.flatMap((_, i) =>

@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import { MAX_FOLDER_NAME_LENGTH } from "@alcove/core/config/folderName";
+import { MAX_FOLDER_NAME_LENGTH } from "@alcove/exchange-file/folderName";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {

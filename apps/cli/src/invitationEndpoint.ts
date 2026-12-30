@@ -4,13 +4,13 @@ import { safeParseConnectionConfig } from "@alcove/connection-settings/connectio
 import {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
-} from "@alcove/core/config/endpointProducer";
+} from "@alcove/exchange-file/endpointProducer";
 import {
   acceptorDirectories,
   invitationRetainModeApplies,
   RETAIN_MODE_OPTIONS,
-} from "@alcove/core/config/invitationFileHandling";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/exchange-file/invitationFileHandling";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
@@ -24,8 +24,8 @@ import type {
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
-import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
+} from "@alcove/exchange-file/invitation";
+import type { EndpointDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";
@@ -71,9 +71,9 @@ export interface SeededConnection {
  * offline accept path, and the offline invite path). When the invitation
  * has a credential-free `connectionEndpoint`, seed the locator from it and
  * mark the credential field with a `REPLACE_WITH_...` placeholder for the user
- * to fill in (the endpoint type declares no credential field, and core's strict
- * endpoint schema rejects a document holding one). When it does not, write a
- * clearly-marked `sftp` placeholder the user replaces wholesale.
+ * to fill in (the endpoint type declares no credential field, and the library's
+ * strict endpoint schema rejects a document holding one). When it does not,
+ * write a clearly-marked `sftp` placeholder the user replaces wholesale.
  *
  * The endpoint's `path` is written verbatim for the user to review (for
  * `filedrop`, possibly a folder name the acceptor replaces with their own path).

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import {
   acceptorColumnsEditorState,

@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   type UnusableSetting,
   unusableSettings,
   unusableSettingsError,
-} from "@alcove/core/config/unusableSettings";
+} from "@alcove/exchange-file/unusableSettings";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import { isCollection, isMap } from "yaml";

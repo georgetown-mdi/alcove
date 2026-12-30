@@ -67,7 +67,7 @@ The capped `get()` slow-drip (under-cap bytes trickled forever, which resets the
 A fifth liveness control makes the four bounds above effective in a window none of them covered on its own.
 Every liveness timer among them - the per-operation SFTP deadlines and the whole-exchange budget (and the connect-probe bounds below) - is `.unref()`'d, by design, so a completed or cancelled exchange exits promptly rather than lingering until a safety timer expires.
 The consequence is a subtlety the fourth control's "races **every** transport await" glosses: an `.unref()`'d timer can only *fire* while some **other, ref'd** handle is holding the Node event loop open.
-A parked `receive()` supplies one - `QueuedMessageConnection` (`@alcove/core`) arms a **ref'd** inactivity timer (the same `inactivityTimeoutMs` budget) while a receive waits on an empty queue - so a peer that goes silent mid-read is caught and the unref'd whole-exchange budget behind it gets to fire.
+A parked `receive()` supplies one - `QueuedMessageConnection` (`@alcove/connection`) arms a **ref'd** inactivity timer (the same `inactivityTimeoutMs` budget) while a receive waits on an empty queue - so a peer that goes silent mid-read is caught and the unref'd whole-exchange budget behind it gets to fire.
 The sender's encrypt-then-send window parks no `receive()`: it builds and encrypts the next frame, then awaits the outbound `send()` (a `put` then a `rename`).
 A connection dropped in exactly that window - the motivating incident was an SFTP server dropping the link in reaction to an over-aggressive poll cadence, but an idle timeout or a network blip is identical - leaves the in-flight write's callback unfired.
 Every timer that would reject it is `.unref()`'d, and with no ref'd handle left the event loop drains and the process exits **0**, mid-log, indistinguishable from a crash: the awaited `send()` never returns, so no `catch`, `finally`, or teardown line runs.
@@ -77,7 +77,7 @@ Being ref'd it holds the loop open, which lets a lower, faster `.unref()`'d per-
 That rejection - a `TransportOperationStalledError` naming the server's withheld acknowledgement - is re-tagged by `send()` as a `transport` `ConnectionError` (its message and cause preserved) so the operator sees the real cause.
 Absent any per-operation bound (a transport that has none), the guard is itself the transport-agnostic safety check: on expiry (the connection's `inactivityTimeoutMs`, or [the longer wait through a partner's PSI step](FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step) over file-sync) it rejects the send with a `transport` `ConnectionError` that names the lost connection, so the awaited call returns instead of orphaning.
 Either way a mid-exchange drop in the send window terminates **non-zero** (a `transport` `ConnectionError` maps to exit 69 / `EX_UNAVAILABLE`) rather than a silent exit 0.
-It lives in core, not the SFTP adapter, so it covers every transport (`sftp`, `filedrop`, and the web WebRTC channel) at the one `send()` call site they share.
+It lives in the library, not the SFTP adapter, so it covers every transport (`sftp`, `filedrop`, and the web WebRTC channel) at the one `send()` call site they share.
 Every terminal path (`fail`/`finish`/`close`) *rejects* an outstanding send -- not merely cancels its timer -- as well as clearing it on the hand-off's own settlement.
 This is critical, since a terminal transition (an inbound-overflow `fail`, a peer half-close via `finish`, or a signal-driven `close`) can race an in-flight hand-off, and a hand-off orphaned in exactly that window would, if the guard were only cancelled, leave the awaited `send()` hanging forever -- the same silent stall, relocated.
 Rejecting it there (as the terminal error, or a cancelled `closed` on a deliberate close, the send-side twin of the parked-receive rejection) makes the "terminates rather than orphans" guarantee hold in the racing case too, and keeps the same "never hold a healthy process open at teardown" property the `.unref()`'d timers have.
@@ -89,7 +89,7 @@ It does not take the `inactivity-limit-reached` cause: that cause's remedy ("the
 A sixth liveness control bounds the connect probe itself, the one transport call outside the whole-exchange budget's reach.
 `connect()` runs before the exchange begins and is wrapped by neither the per-operation bounds nor the whole-exchange budget - it passes through `boundTransport` unwrapped - so each adapter bounds its own connect attempt instead.
 The SFTP adapter bounds it by ssh2's `readyTimeout`, which tears down the socket on expiry and strands nothing.
-An unresponsive SFTP connect is retried, so its total caller-visible latency stacks to roughly `maxReconnectAttempts + 1` such per-attempt windows - bounded wait, not accumulating resource, since each expiry strands nothing - unlike the local-filesystem timeout below, which is terminal at one window.
+An SFTP connect that is unresponsive before its key exchange completes is retried, one that times out during the sign-in is not ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)), so its total caller-visible latency stacks to roughly `maxReconnectAttempts + 1` such per-attempt windows - bounded wait, not accumulating resource, since each expiry strands nothing - unlike the local-filesystem timeout below, which is terminal at one window.
 The two host-key probes are the exception -- the `doctor host-key` dial and the first-use trust probe (see [SFTP host-key verification](SFTP_CONNECTION.md#sftp-host-key-verification)): each sets that count to 0, so one window is its whole latency (the reasoning, and what comparable tools' connect timeouts bound: [connect-timeout-prior-art.md](../notes/connect-timeout-prior-art.md)).
 The local-filesystem adapter bounds it by a per-attempt `withTimeout` deadline around its `fs.access` reachability probe and the `fs.stat` folder check that follows it.
 On the local-filesystem adapter a stalled NFS/CIFS hard mount turns that probe into the same liveness hazard the post-connect bounds address, with a sharper resource cost.
@@ -98,7 +98,7 @@ The per-attempt timeout fires on the event loop and fails the attempt, but retry
 So under the default `maxReconnectAttempts` of 3, up to four such probes could stack, exhausting the default four-thread pool and starving every other `fs`/DNS/crypto operation in the process - a process-wide denial of service induced by a single unreachable mount.
 The connect therefore treats a per-attempt timeout as terminal: it fails fast after one timeout window, reporting a `TimeoutError` (which extends `Error`, not `UsageError`, so it classifies exit 69 / `EX_UNAVAILABLE` like any transport-unavailable failure), rather than dispatching further probes.
 A fast-returning transient error - `EACCES` while a share's permissions are still settling - still retries under `max_reconnect_attempts`.
-A path with nothing at it (`ENOENT`) or naming something other than a folder (`ENOTDIR`) is refused on the first attempt instead, exiting 66 and 64 respectively ([CLI.md](../CLI.md#exit-69-on-a-shared-folder-path)).
+A path with nothing at it (`ENOENT`) or naming something other than a folder (`ENOTDIR`) is refused on the first attempt instead, exiting 66 and 64 respectively ([WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#exit-69-on-a-shared-folder-path)).
 For the local-filesystem adapter that budget governs only this initial connect: `filedrop` holds no persistent session, so it has no mid-exchange reconnection.
 The SFTP adapter is the exception - it holds one long-lived session that a server can drop mid-exchange - so the same budget also bounds each of its mid-exchange re-dial bursts (see [SFTP mid-exchange session recovery](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)).
 This bounds concurrent stalled workers to one and the caller-visible latency to roughly one `serverConnectTimeoutMs` window.
@@ -123,7 +123,7 @@ Retrying loops straight back into the hang or the over-allocation the bound exis
 So the only effective response is to fail the exchange, which is why the poll loop stops on a `UsageError` (including from the consume-`delete`, which rethrows it rather than swallowing it as it does a transient delete failure), the rendezvous control-file gate (`readControlFileWithGate`) rethrows it, and the `send()`/joiner write paths propagate it.
 The terminal behavior keys off the `UsageError` base class rather than each subclass, so a future bound added to the family inherits it.
 This consumer rule is what makes the transport-layer bounds effective end to end.
-The consumers are pinned by behavioral tests in `packages/core/test/connection/fileSyncConnection.test.ts` that drive each with a `UsageError` from a transport call - a stalled read in the poll loop and the gate, a stalled consume-`delete` in the poll loop, and a stalled retain-mode ack-write in the poll loop.
+The consumers are pinned by behavioral tests in `packages/file-sync/test/fileSyncConnection.test.ts` that drive each with a `UsageError` from a transport call - a stalled read in the poll loop and the gate, a stalled consume-`delete` in the poll loop, and a stalled retain-mode ack-write in the poll loop.
 Each assertion checks that it is reported once and propagated (the exchange fails), never retried at the poll/gate cadence and never swallowed into a duplicate delivery.
 A new transport-call consumer must uphold the same rule; it is not enforced automatically, so adding one is a change to review against this rule.
 
@@ -138,7 +138,7 @@ It introduces no new required configuration.
 
 ## Browser SFTP transport liveness
 
-The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from core (`packages/core/src/connection/transportOperationBounds.ts`).
+The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from `@alcove/file-sync` (`packages/file-sync/src/transportOperationBounds.ts`).
 Each fails with a terminal `TransportOperationStalledError`.
 
 - **`list()`**: **16,384 READDIR round-trips** and **60 seconds** over the whole listing.
@@ -154,10 +154,10 @@ A `get()` or `put()` that fails abandons every request it has in flight, not onl
 Its connect is bounded as the CLI's is, by `serverConnectTimeoutMs` (the dial's `readyTimeout`), in two windows.
 The first covers the relay socket, the key exchange, the host-key check, authentication and the `sftp` subsystem request; on expiry the transport closes the relay socket.
 The second covers SFTP's INIT and VERSION exchange.
-Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase.
+Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one during the sign-in, which rejects with a `BrowserSshSignInUnfinishedError`.
 The transport makes one dial attempt, and `end()` closes the session and the relay socket at once without waiting on the server.
 
-It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), core's one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
+It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), `@alcove/file-sync`'s one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
 
 - A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
 - An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.
@@ -175,7 +175,7 @@ A single-pass PSI round spends long stretches with no file traffic on the side t
 On weak hardware (old agency laptops) that masking can run for minutes even on the native backend (see [SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md)).
 The masking runs in a worker thread rather than on the event-loop-owning thread, so the loop stays free across such a round and this heartbeat can fire during it; run on the event-loop-owning thread, a multi-minute round would block every timer outright and no heartbeat could fill the gap.
 
-The heartbeat is core's `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
+The heartbeat is `@alcove/file-sync`'s `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
 It must be a real **SFTP** command, not an SSH-transport or TCP keepalive: a server keys idleness on the last SFTP protocol **request**, so transport-level traffic does not reset its timer.
 The interval is **60,000 ms (60 s)**, half of the tightest idle timeout it must survive (Azure's fixed two minutes), so a beat always lands with a full interval of margin even if one is delayed.
 The idle window is measured from the last observed activity, so a beat never fires more than one interval after the session actually went quiet.
@@ -186,7 +186,7 @@ Overlap itself is not the hazard that suppression covers: two operations in flig
 Measured against a real server, overlap on a **healthy** session is safe: over the operation pairs driven, the beat's own among them, each member returned its own correct result with no cross-talk and no mis-routed error, and a non-fatal failure of one member left the other undisturbed.
 What overlapping operations do cross is the **session-loss rejection**, which the library hands to the operation issued last while suppressing the earlier one's - so issuance order decides which of two concurrent operations takes which path out of a loss, and the two paths do not have the same outcome.
 That crossing is not the beat's to close.
-The adapter issues concurrent operations of its own with no suppression of any kind - a `send()` resuming from the protocol continuation runs its `put`/`rename`/`safeDelete` alongside the poll cycle's `list`/`get`/`delete`, and core's connection cleanup and rendezvous orphan sweeps fan `safeDelete` out with `Promise.all`.
+The adapter issues concurrent operations of its own with no suppression of any kind - a `send()` resuming from the protocol continuation runs its `put`/`rename`/`safeDelete` alongside the poll cycle's `list`/`get`/`delete`, and `@alcove/file-sync`'s connection cleanup and rendezvous orphan sweeps fan `safeDelete` out with `Promise.all`.
 So the suppression covers the beat and nothing else, and is not a control over concurrent operations generally.
 Leaving them unsuppressed is the posture rather than a gap for the beat's suppression to grow into, and what gets them through a session loss is the recovery re-dial's transport retirement.
 An operation outstanding when a concurrent operation's recovery runs is settled by the transport close that retirement waits out -- and, against a partner that withholds it, drives itself -- rather than being left for its own per-operation liveness deadline.

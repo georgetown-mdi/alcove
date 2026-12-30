@@ -4,7 +4,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
-import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
+import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 
 import { takeInboundConnection } from "./inboundConnections";
 import { watchIceGathering } from "./iceGathering";

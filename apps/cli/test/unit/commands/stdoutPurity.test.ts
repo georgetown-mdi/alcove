@@ -6,7 +6,7 @@ import type { Arguments } from "yargs";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   loadSigningIdentity,
   saveSigningIdentity,
@@ -26,7 +26,8 @@ import { captureProcessExit } from "../../exitCapture";
 // diagnostic goes to stderr. stdout reaches the caller by two mechanisms -- a
 // direct `process.stdout.write` (the CSV writers) or `console.log` (the invitation
 // token, the fingerprint value) -- so each run's stdout is captured from both;
-// diagnostics are captured from `process.stderr.write`, core's diagnostic sink.
+// diagnostics are captured from `process.stderr.write`, the library's
+// diagnostic sink.
 //
 // Covered here are the offline, no-network commands whose stdout shape is
 // unambiguous: `invite` (a single opaque token), `init` (no stdout result -- its
@@ -42,10 +43,10 @@ snapshotDiagnosticSinkAndLevel();
 
 // Run `fn` with stdout and stderr captured. stdout aggregates both `console.log`
 // (which formats and appends a newline, as Node's console does) and any direct
-// `process.stdout.write`; stderr captures core's diagnostic-sink writes. process
-// output is mocked so nothing leaks into the test runner's own streams, and
-// process.exit is stubbed so a handler that exits on its success path does not end
-// the worker.
+// `process.stdout.write`; stderr captures the library's diagnostic-sink writes.
+// process output is mocked so nothing leaks into the test runner's own streams,
+// and process.exit is stubbed so a handler that exits on its success path does
+// not end the worker.
 async function runCapturing(
   fn: () => Promise<void>,
 ): Promise<{ stdout: string; stderr: string }> {

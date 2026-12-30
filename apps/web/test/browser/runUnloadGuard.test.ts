@@ -87,7 +87,9 @@ describe("leaving the page during a live browser exchange", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -144,7 +146,7 @@ describe("leaving the page during a live browser exchange", () => {
       }),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),

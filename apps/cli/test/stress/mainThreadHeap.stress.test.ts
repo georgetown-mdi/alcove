@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { expect, test } from "vitest";
 
+import { stressMemory } from "@alcove/testkit/stressMemory";
+
 import {
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   mainThreadHeapNeedBytes,
@@ -14,22 +16,21 @@ import {
 import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
 
 import type { MainThreadHeapProbeResult } from "./mainThreadHeap.probe";
-import { stressMemory } from "./stressMemory";
 
 // The main thread's heap check up to the first round: at Node's default
 // heap, an input of the most records the check does not warn of is read,
 // prepared and counted through the first round without running out of heap
 // (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap"). The rounds after
 // it, which keep more, are not run here. The probe runs in its own process,
-// started with no heap option and NODE_OPTIONS cleared. About 13 minutes and
-// 4.4 GB resident on the measured host at 5,940,041 records.
+// started with no heap option and NODE_OPTIONS cleared. About 7 minutes and
+// 3.8 GB resident on the measured host at 14,225,341 records.
 
 const PROBE = fileURLToPath(
   new URL("./mainThreadHeap.probe.ts", import.meta.url),
 );
 const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
 const GIB = 2 ** 30;
-const NEED_GIB = 5;
+const NEED_GIB = 4;
 const PROBE_TIMEOUT_MS = 30 * 60_000;
 
 test(

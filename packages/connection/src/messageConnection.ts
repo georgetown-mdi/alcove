@@ -49,7 +49,8 @@ export interface MessageConnection {
    * Tears down the transport. Idempotent. Rejects only with a
    * {@link DeliveryUnconfirmedError}, once torn down, when a transport that
    * waits for the peer to confirm its last frames did not get that
-   * confirmation; resolves otherwise, a failure of the teardown included.
+   * confirmation, the connection having ended before this call included;
+   * resolves otherwise, a failure of the teardown included.
    */
   close(): Promise<void>;
   /**
@@ -161,6 +162,13 @@ export interface MessageConnection {
    */
   markLastSentUnread?(): void;
   /**
+   * Optional: states that the peer has read every message sent so far, which
+   * its answer to the last one shows, until the next {@link send}. Where the
+   * connection then ends before {@link close} is called, close does not report
+   * the last message as unconfirmed.
+   */
+  markAllSentRead?(): void;
+  /**
    * Optional: whether the two parties on this connection send each other
    * still-working frames through the PSI phase (the WebRTC data channel and
    * the WebSocket relay), or `false` where they do not (file-sync). See
@@ -222,6 +230,7 @@ export const OPTIONAL_CONNECTION_MEMBERS = {
   useEnvelopeVersion: "forward",
   requireBinaryFrames: "forward",
   markLastSentUnread: "forward",
+  markAllSentRead: "override",
   exchangesStillWorkingFrames: "forward",
   setPartnerStepWait: "forward",
   armPartnerSilenceBound: "override",
@@ -311,6 +320,11 @@ export interface TransportControls {
    * it reads ahead by it, and times a lost server against it.
    */
   receiveWaitingSinceMs: () => number | undefined;
+  /**
+   * Whether a message was sent that the peer is not known to have read
+   * ({@link MessageConnection.markAllSentRead}).
+   */
+  sentMayBeUnread: () => boolean;
 }
 
 /**
@@ -352,6 +366,15 @@ interface TransportHooks extends Pick<
    */
   close: (options?: { flush?: boolean }) => void | Promise<void>;
   /**
+   * Runs on the first {@link MessageConnection.close} of a connection that had
+   * already ended, its teardown run without a flush. A transport whose flushing
+   * close waits for the peer's confirmation reports here, as that close does, a
+   * message that {@link TransportControls.sentMayBeUnread} and that neither the
+   * peer's clean close nor an acknowledgement confirmed. A transport with a
+   * durable `send` omits it.
+   */
+  closeAfterEnd?: () => void;
+  /**
    * Run once after wiring is complete; safe to call {@link TransportControls}
    * here.
    */
@@ -391,7 +414,8 @@ const DEFAULT_CAPACITY = 1024;
  * The frames the largest PSI set any receiver admits takes on a WebRTC
  * connection: `psiSetByteBound` at `MAX_PSI_DECODE_ELEMENTS`, sent in parts
  * sized to {@link MAX_WEBRTC_FRAME_BYTES} under the encryption envelope.
- * messageConnection.test.ts holds it to the part count `psiSetParts` sends.
+ * packages/psi/test/messageConnection.test.ts holds it to the part count
+ * `psiSetParts` sends.
  * @internal
  */
 export const MAX_PSI_SET_WEBRTC_FRAMES = 4;
@@ -399,7 +423,7 @@ export const MAX_PSI_SET_WEBRTC_FRAMES = 4;
 /**
  * The frames the largest PSI set a browser party admits takes on a WebRTC
  * connection: `psiSetByteBound` at `BROWSER_PSI_SET_MAX_ELEMENTS`, the receive
- * ceiling it states. messageConnection.test.ts holds it as it holds
+ * ceiling it states. The same test holds it as it holds
  * {@link MAX_PSI_SET_WEBRTC_FRAMES}.
  */
 export const BROWSER_PSI_SET_WEBRTC_FRAMES = 2;
@@ -532,6 +556,8 @@ export class QueuedMessageConnection
   // Every transition into a terminal state runs transport teardown exactly
   // once (see {@link TerminalState}).
   private state: TerminalState | undefined;
+  private sentUnread = false;
+  private closedAfterEnd = false;
   // The error a frame past the byte bound failed the connection with, compared
   // by identity against the latched one.
   private byteOverflow: ConnectionError | undefined;
@@ -581,6 +607,7 @@ export class QueuedMessageConnection
       },
       queuedMessages: () => this.queue.length,
       receiveWaitingSinceMs: () => this.waiters[0]?.sinceMs,
+      sentMayBeUnread: () => this.sentUnread,
     });
     this.hooks.start?.();
   }
@@ -722,10 +749,10 @@ export class QueuedMessageConnection
   // transport error, not a silent exit 0. Nothing else holds the event loop
   // open during a send: `armIdle` early-returns while no receive() is parked,
   // and every per-operation transport deadline that would otherwise reject an
-  // orphaned write (the CLI SFTP adapter's 60 s bound, core's whole-exchange
-  // budget) is `.unref()`'d by design, so without this timer the loop would
-  // drain and the process would exit 0 before any of them could fire (see
-  // docs/spec/TRANSPORT_LIVENESS.md, "Whole-exchange budget").
+  // orphaned write (the CLI SFTP adapter's 60 s bound, file-sync's
+  // whole-exchange budget) is `.unref()`'d by design, so without this timer the
+  // loop would drain and the process would exit 0 before any of them could fire
+  // (see docs/spec/TRANSPORT_LIVENESS.md, "Whole-exchange budget").
   //
   // One ref'd timer, held only while the hand-off is outstanding, keeps the
   // loop open long enough for a faster `.unref()`'d per-operation deadline to
@@ -958,6 +985,7 @@ export class QueuedMessageConnection
         );
       throw this.state.error;
     }
+    this.sentUnread = true;
     try {
       await this.sendWithLiveness(data);
     } catch (err) {
@@ -972,8 +1000,14 @@ export class QueuedMessageConnection
     // finish() each already ran teardown, so re-running it - or overwriting
     // their error with a generic close - would be wrong. A close() during a
     // pending drain simply returns, leaving `draining` to promote its deferred
-    // error on the final receive().
-    if (this.state !== undefined) return;
+    // error on the final receive(). What is left is the report of a last
+    // message nobody confirmed, which that teardown had no caller to give to.
+    if (this.state !== undefined) {
+      if (this.state.kind === "closed" || this.closedAfterEnd) return;
+      this.closedAfterEnd = true;
+      this.hooks.closeAfterEnd?.();
+      return;
+    }
     this.state = { kind: "closed" };
     this.disarmIdle();
     // A send or receive in flight when this explicit close lands did nothing
@@ -1060,6 +1094,10 @@ export class QueuedMessageConnection
 
   markLastSentUnread(): void {
     this.hooks.markLastSentUnread?.();
+  }
+
+  markAllSentRead(): void {
+    this.sentUnread = false;
   }
 
   exchangesStillWorkingFrames(): boolean {

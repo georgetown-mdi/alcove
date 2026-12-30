@@ -8,9 +8,10 @@
 /** The refreshed-backup export the host injects. Without one the surface shows
  * the deferred affordance rather than an active one. */
 export interface ManagedBackupExportHook {
-  /** Hand the operator a backup of the just-rotated secret. On rejection the
-   * host reports the failure without claiming the backup was taken. */
-  downloadUpdatedBackup: () => Promise<void>;
+  /** Hand the operator a backup of the just-rotated secret, resolving with
+   * whether the accounting of disclosures was too large to be in it. On rejection
+   * the host reports the failure without claiming the backup was taken. */
+  downloadUpdatedBackup: () => Promise<boolean>;
 }
 
 /** `"deferred"` names the refresh as not yet available rather than implying it

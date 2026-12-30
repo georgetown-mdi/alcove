@@ -9,10 +9,10 @@ import type {
   LinkageTerms,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { SigningConfig } from "@alcove/core/config/signing";
-import { removeUnsetPayloadReceiveNote } from "@alcove/core/config/exchangeDocument";
+import type { SigningConfig } from "@alcove/signing/signing";
+import { removeUnsetPayloadReceiveNote } from "@alcove/exchange-file/exchangeDocument";
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
-import { partnerPinIsPresent } from "@alcove/core/config/signing";
+import { partnerPinIsPresent } from "@alcove/signing/signing";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
@@ -177,7 +177,8 @@ const PARTNER_FINGERPRINT_REMEDIES =
  * Refuse a `certificate`-mode exchange that pins no partner fingerprint and
  * cannot record the one its first authenticated contact will adopt, before the
  * run opens a connection. The deployment shape this exists for is the
- * read-only configuration mount (see docs/DEPLOYMENT.md): without the refusal
+ * read-only configuration mount (see
+ * docs/RUNNING_THE_CONTAINER.md): without the refusal
  * the run connects, spends the SFTP credential, presents its terms and
  * certificate, and then dies at the adoption write with nothing recorded.
  *
@@ -490,7 +491,7 @@ export function replacedPayloadSendWarning(
  * existing `alcove.yaml`: the consent commitment to the `deduplicate` the
  * accepted invitation declared for the inviting party's own side, which a
  * later `alcove exchange` holds the partner's presented value to
- * ({@link assertPresentedDeduplicateMatchesInvitation} in core), refusing a
+ * ({@link assertPresentedDeduplicateMatchesInvitation} in @alcove/exchange), refusing a
  * contradiction before any key or payload moves.
  *
  * Written by both accept-reuse paths (offline, and the online hook's reuse

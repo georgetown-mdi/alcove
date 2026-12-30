@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
+
 import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { readManagedInputColumns } from "@psi/managed/managedInputHandle";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
@@ -18,6 +20,9 @@ export interface InputFileColumns {
   choose: ((file: File) => Promise<void>) | undefined;
   /** Whether the last chosen file could not be read. */
   chosenUnreadable: boolean;
+  /** What to say of the last chosen file, where it was refused as a
+   * spreadsheet or a zip file. */
+  chosenRefusal: string | undefined;
   /** Whether the names are a chosen file's, and the exchange declared all of
    * them when it was chosen. */
   chosenHadNoNewColumns: boolean;
@@ -28,13 +33,24 @@ export interface InputFileColumns {
 async function columnsOf(
   source: ManagedInputSource,
   delimiter: string | undefined,
-): Promise<ReadonlyArray<string> | undefined> {
+): Promise<{
+  columns: ReadonlyArray<string> | undefined;
+  refusal: string | undefined;
+}> {
   try {
     const columns = await readManagedInputColumns(source, delimiter);
-    return columns.length > 0 ? columns : undefined;
+    return {
+      columns: columns.length > 0 ? columns : undefined,
+      refusal: undefined,
+    };
   } catch (error) {
     whenDiagnostic(() => console.error(error));
-    return undefined;
+    return {
+      columns: undefined,
+      refusal: isSpreadsheetFileError(error)
+        ? (error as Error).message
+        : undefined,
+    };
   }
 }
 
@@ -70,6 +86,7 @@ export function useInputFileColumns(
     delimiter: string | undefined;
     columns: ReadonlyArray<string> | undefined;
     hadNoNewColumns: boolean;
+    refusal: string | undefined;
   }>();
 
   useEffect(() => {
@@ -81,7 +98,7 @@ export function useInputFileColumns(
       void columnsOf(
         { kind: "folder", directory: source, attendance: "unattended" },
         delimiter,
-      ).then((columns) => {
+      ).then(({ columns }) => {
         if (started === latest) setFolderRead({ id, columns });
       });
     }
@@ -100,6 +117,7 @@ export function useInputFileColumns(
     columns: undefined,
     choose: undefined,
     chosenUnreadable: false,
+    chosenRefusal: undefined,
     chosenHadNoNewColumns: false,
   };
   if (!enabled) return none;
@@ -114,17 +132,22 @@ export function useInputFileColumns(
     choose: reading
       ? undefined
       : async (file) => {
-          const columns = await columnsOf({ kind: "file", file }, delimiter);
+          const { columns, refusal } = await columnsOf(
+            { kind: "file", file },
+            delimiter,
+          );
           setChosenRead({
             id,
             delimiter,
             columns,
+            refusal,
             hadNoNewColumns:
               columns !== undefined &&
               managedNewFileColumns(record.exchangeFile, columns).length === 0,
           });
         },
     chosenUnreadable: chosen !== undefined && chosen.columns === undefined,
+    chosenRefusal: chosen?.refusal,
     chosenHadNoNewColumns: chosen?.hadNoNewColumns ?? false,
   };
 }

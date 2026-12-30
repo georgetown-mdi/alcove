@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useId, useState } from "react";
 
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -6,9 +6,11 @@ import { Tooltip, VisuallyHidden } from "@mantine/core";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 
+import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "../components/DisclosureSection";
+import { SpokenSpace } from "../components/SpokenSpace";
 
 import {
   CONSOLE_HOW_IT_RUNS_INFO,
@@ -16,8 +18,8 @@ import {
 } from "./ledgerHeadingInfo";
 import { useNarrowViewport } from "./narrowViewport";
 
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import type { RailFact } from "@psi/rail";
-import type { ReactNode } from "react";
 
 /** The sample-data notice: its label, its Clear action, and a line shown
  * under them. */
@@ -47,7 +49,8 @@ function shareBarRows(
  * named empty state ("None", "Nothing - matching only"), rendered in the
  * placeholder voice; with neither the row shows the not-set mark. `shareBar`
  * holds the producer's marker for the narrow condensed bar (see
- * {@link shareBarRows}).
+ * {@link shareBarRows}). `info` replaces the heading's shared explanation
+ * where the row needs its own.
  */
 interface LedgerRow {
   label: string;
@@ -55,6 +58,7 @@ interface LedgerRow {
   muted?: string;
   reference?: string;
   shareBar?: boolean;
+  info?: string;
 }
 
 /** The explanation for a ledger heading, or undefined when it has none. */
@@ -67,24 +71,42 @@ function headingInfoFor(label: string): string | undefined {
 
 /** The info icon beside a ledger heading: a focusable control whose tooltip
  * explains the heading in plain language. Hover, keyboard focus, and touch all
- * open it; the accessible name says which heading it explains, and the open
- * tooltip is associated as the control's description. */
+ * open it; the accessible name says which heading it explains, and the
+ * explanation is the control's description whether or not the tooltip is
+ * open. */
 function HeadingInfo({ label, info }: { label: string; info: string }) {
+  const infoId = useId();
   return (
-    <Tooltip
-      label={info}
-      multiline
-      w={250}
-      events={{ hover: true, focus: true, touch: true }}
-    >
-      <button
-        type="button"
-        className={styles.ledgerInfo}
-        aria-label={`What "${label}" means`}
+    <>
+      <Tooltip
+        label={info}
+        multiline
+        w={250}
+        events={{ hover: true, focus: true, touch: true }}
       >
-        <IconInfoCircle size={13} aria-hidden="true" />
-      </button>
-    </Tooltip>
+        <HeadingInfoButton
+          className={styles.ledgerInfo}
+          aria-label={`What "${label}" means`}
+          infoId={infoId}
+        />
+      </Tooltip>
+      <span id={infoId} hidden>
+        {info}
+      </span>
+    </>
+  );
+}
+
+/** The button of a {@link HeadingInfo}. The tooltip would describe it only
+ * while it is open. */
+function HeadingInfoButton({
+  infoId,
+  ...props
+}: ComponentPropsWithRef<"button"> & { infoId: string }) {
+  return (
+    <button {...props} type="button" aria-describedby={infoId}>
+      <IconInfoCircle size={13} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -167,6 +189,7 @@ function LedgerCustomize({
               >
                 {entry.label}
               </span>
+              <SpokenSpace />
               <CustomizeFactValue entry={entry} />
             </button>
           </li>
@@ -196,6 +219,7 @@ function LedgerStanding({
             <button
               type="button"
               className={styles.demoClear}
+              ref={focusHeadingWhenGone}
               onClick={demoNotice.onClear}
             >
               Clear
@@ -208,15 +232,18 @@ function LedgerStanding({
   );
 }
 
-/** A row's value, a list one entry to a line. */
+/** A row's value. A list is a list element of its own, each entry's wrapped
+ * lines indented under its first, so a long partner-written entry cannot pass
+ * for a further entry or another row. */
 function LedgerValue({ value }: { value: string | ReadonlyArray<string> }) {
   if (typeof value === "string") return value;
-  return value.map((line, index) => (
-    <Fragment key={line}>
-      {index > 0 && <br />}
-      {line}
-    </Fragment>
-  ));
+  return (
+    <ul className={styles.ledgerValueList}>
+      {value.map((entry, index) => (
+        <li key={index}>{entry}</li>
+      ))}
+    </ul>
+  );
 }
 
 /** The ledger's fact rows as a definition list. */
@@ -224,7 +251,7 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
   return (
     <dl>
       {rows.map((row) => {
-        const info = headingInfoFor(row.label);
+        const info = row.info ?? headingInfoFor(row.label);
         return (
           <div key={row.label} className={styles.ledgerRow}>
             <dt>
@@ -235,7 +262,10 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
                 )}
               </span>
               {row.reference !== undefined && (
-                <span className={styles.ledgerRef}>{row.reference}</span>
+                <>
+                  <SpokenSpace />
+                  <span className={styles.ledgerRef}>{row.reference}</span>
+                </>
               )}
             </dt>
             <dd>

@@ -27,7 +27,7 @@ import {
   packageManifest,
 } from "./lib/libraryPackages.mjs";
 import { WORKFLOW_DIR, pathScope, workflowDocument } from "./lib/workflows.mjs";
-import { LIBRARY_TEST_ARGS } from "./test-libraries.mjs";
+import { PARTS } from "./test-libraries.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MADE_UP = "packages/made-up-library";
@@ -46,7 +46,7 @@ import { TYPECHECK_PROJECTS } from "./scripts/lib/checkCaches.mjs";
 import { libraryPackageDirs } from "./scripts/lib/libraryPackages.mjs";
 import { SCANNED_ROOTS } from "./scripts/lib/shippedSources.mjs";
 import { AUDIT_ARGS } from "./scripts/npm-audit-retry.mjs";
-import { LIBRARY_TEST_ARGS } from "./scripts/test-libraries.mjs";
+import { PARTS } from "./scripts/test-libraries.mjs";
 
 const eslint = new ESLint({ cwd: import.meta.dirname });
 const rules = async (file) => (await eslint.calculateConfigForFile(file)).rules;
@@ -61,7 +61,7 @@ const loading = (specifier) =>
 console.log(
   JSON.stringify({
     libraries: libraryPackageDirs(),
-    coreRules: await rules("packages/core/src/probe.ts"),
+    libraryRules: await rules("packages/exchange/src/probe.ts"),
     madeUpRules: await rules("${MADE_UP}/src/probe.ts"),
     internalFault: GUARDED_TREES,
     scanned: SCANNED_ROOTS,
@@ -69,10 +69,10 @@ console.log(
     tsconfigs: GUARDED_TSCONFIGS,
     vitestConfigs: GUARDED_VITEST_CONFIGS,
     audit: AUDIT_ARGS,
-    tested: LIBRARY_TEST_ARGS,
+    tested: PARTS.packages.dirs,
     typecheck: TYPECHECK_PROJECTS,
     cryptoLoad: loading("node:crypto"),
-    libraryLoad: loading("@alcove/core"),
+    libraryLoad: loading("@alcove/exchange"),
     serviceLoad: loading("@alcove/peerjs-broker"),
   }),
 );
@@ -93,6 +93,7 @@ beforeAll(() => {
     "eslint.config.mjs",
     "eslint.boundaries.mjs",
     "eslint.declared-imports.mjs",
+    "eslint.outside-paths.mjs",
     "eslint.relative-imports.mjs",
     "apps/web/eslint.config.js",
     "apps/web/package.json",
@@ -103,14 +104,14 @@ beforeAll(() => {
     "tsconfig.all-libraries.json",
     "tsconfig.library.json",
     "tsconfig.base.json",
-    "packages/core/package.json",
+    "packages/exchange/package.json",
   ]) {
     cpSync(join(ROOT, path), join(tree, path), { recursive: true });
   }
   for (const path of ["node_modules", "apps/web/node_modules"]) {
     symlinkSync(join(ROOT, path), join(tree, path), "junction");
   }
-  write("packages/core/src/probe.ts", "export {};\n");
+  write("packages/exchange/src/probe.ts", "export {};\n");
   write(`${MADE_UP}/package.json`, JSON.stringify({ name: MADE_UP_NAME }));
   write(`${MADE_UP}/src/probe.ts`, "export {};\n");
   for (const name of NON_LIBRARY_PACKAGES) {
@@ -133,15 +134,15 @@ afterAll(() => {
 
 describe("a package nobody has listed", () => {
   it("is a library", () => {
-    expect(probe.libraries).toEqual(["packages/core", MADE_UP]);
+    expect(probe.libraries).toEqual(["packages/exchange", MADE_UP]);
   });
 
-  it("gets the lint rules core's sources get", () => {
+  it("gets the lint rules the library's sources get", () => {
     // The declared-imports rule names the package it reads the manifest of.
     const imports = "declared-imports/declared-import";
-    const [level, options] = probe.coreRules[imports];
+    const [level, options] = probe.libraryRules[imports];
     expect(probe.madeUpRules).toEqual({
-      ...probe.coreRules,
+      ...probe.libraryRules,
       [imports]: [level, { ...options, workspace: MADE_UP }],
     });
     expect(probe.madeUpRules).toHaveProperty("no-restricted-syntax");
@@ -189,7 +190,7 @@ describe("a package nobody has listed", () => {
   it("is in the libraries' one typecheck program, which holds no other package", () => {
     const { files } = resolveTsconfig(ALL_LIBRARIES_TSCONFIG, { cwd: tree });
     expect(files.map((file) => relative(tree, file)).sort()).toEqual([
-      "packages/core/src/probe.ts",
+      "packages/exchange/src/probe.ts",
       `${MADE_UP}/src/probe.ts`,
     ]);
   }, 60_000);
@@ -246,9 +247,8 @@ describe("the workflow path filters", () => {
   });
 });
 
-// `npm run test:libraries` runs every library's unit tests but core's, and a
-// suite leg names core and each corpus. A release calls both workflows whole
-// (release-test-legs.test.mjs).
+// Each part of `npm run test:libraries` is a suite leg. A release calls both
+// workflows whole (release-test-legs.test.mjs).
 describe("CI's test runs", () => {
   const suiteCommands = [
     "web_build_and_test.yaml",
@@ -259,22 +259,25 @@ describe("CI's test runs", () => {
       `${WORKFLOW_DIR}/${name}`,
     ).jobs.suite.strategy.matrix.include.map((leg) => leg.command),
   );
-  const hasSuiteLeg = (script, dir) =>
-    suiteCommands.some(
-      (command) =>
-        command.startsWith(`npm run ${script} `) &&
-        `${command} `.includes(` -w ${dir} `),
-    );
+  const LEGS = {
+    packages: "npm run test:libraries",
+    exchange: "npm run test:libraries -- exchange",
+    corpus: "npm run test:libraries -- corpus",
+  };
+
+  it("have a leg for each part of the library's tests", () => {
+    expect(Object.keys(PARTS).sort()).toEqual(Object.keys(LEGS).sort());
+    expect(suiteCommands).toEqual(expect.arrayContaining(Object.values(LEGS)));
+  });
 
   it.each(libraryPackageDirs())("run the tests of %s", (dir) => {
-    if (LIBRARY_TEST_ARGS.includes(dir)) {
-      expect(suiteCommands).toContain("npm run test:libraries");
-    } else {
-      expect(hasSuiteLeg("test:unit", dir), "a suite leg").toBe(true);
-    }
-    if (packageManifest(dir).scripts?.["test:corpus"]) {
-      expect(hasSuiteLeg("test:corpus", dir), "a corpus leg").toBe(true);
-    }
+    const scripts = Object.values(PARTS)
+      .filter(({ dirs }) => dirs.includes(dir))
+      .map(({ script }) => script);
+    const corpus = packageManifest(dir).scripts?.["test:corpus"];
+    expect(scripts).toEqual(
+      corpus ? ["test:unit", "test:corpus"] : ["test:unit"],
+    );
   });
 
   // The root `npm test` and `npm run coverage` pass --if-present, which skips

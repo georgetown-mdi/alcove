@@ -5,18 +5,18 @@ import {
   parseDualSignedRecord,
   serializeDualSignedRecord,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+} from "@alcove/signing/signingIdentity";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
+import { verifyDualSignedRecord } from "@alcove/records/signedReceiptVerification";
 
 import {
   buildManagedExchangeRecord,
@@ -48,14 +48,19 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunFilesNotWritten,
   recordRunReceipt,
 } from "../../../src/psi/parkedResultsStore.js";
 import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.js";
 
+import { builtDisclosure } from "../../utils/disclosureFixtures.js";
+
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 
 import type {
   ManagedExchangeRecord,
@@ -95,6 +100,9 @@ vi.mock(
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
+vi.mock("../../../src/psi/disclosureAccountingStore.js", () => ({
+  readStoredDisclosureAccounting: () => Promise.resolve(undefined),
+}));
 // The parking store is IndexedDB, which this project has none of: its own suite
 // is test/browser/managedExchangeStore.test.ts, and what is asserted here is
 // which of its two writes a run reaches and with what.
@@ -104,6 +112,7 @@ vi.mock("../../../src/psi/parkedResultsStore.js", () => ({
   recordResultsTooLarge: vi.fn(),
   recordResultsWrittenToFolder: vi.fn(),
   recordRunReceipt: vi.fn(),
+  recordRunFilesNotWritten: vi.fn(),
 }));
 
 // The record store is IndexedDB too. The backup a completed run takes reads the
@@ -136,6 +145,7 @@ const mockedRefusal = vi.mocked(recordParkedResultsRefusal);
 const mockedWrittenNote = vi.mocked(recordResultsWrittenToFolder);
 const mockedTooLarge = vi.mocked(recordResultsTooLarge);
 const mockedReceipt = vi.mocked(recordRunReceipt);
+const mockedRecordNote = vi.mocked(recordRunFilesNotWritten);
 
 const RECORD = {
   id: "record-under-test",
@@ -151,24 +161,28 @@ function grantedFolder({
   write,
 }: {
   permission?: "granted" | "denied" | "prompt";
-  write?: () => Promise<never>;
+  write?: (fileName: string) => Promise<void>;
 } = {}) {
   const written: Array<{ fileName: string; text: string }> = [];
   const handle = {
     name: "Riverbend results",
     queryPermission: () => Promise.resolve(permission),
-    getFileHandle: (fileName: string) =>
-      Promise.resolve({
-        createWritable: () =>
-          Promise.resolve({
-            write: async (blob: Blob) => {
-              if (write !== undefined) await write();
-              written.push({ fileName, text: await blob.text() });
-            },
-            close: () => Promise.resolve(),
-            abort: () => Promise.resolve(),
+    getFileHandle: (fileName: string, options?: { create?: boolean }) =>
+      options?.create !== true &&
+      !written.some((file) => file.fileName === fileName)
+        ? Promise.reject(new DOMException("no such entry", "NotFoundError"))
+        : Promise.resolve({
+            createWritable: () =>
+              Promise.resolve({
+                write: async (blob: Blob) => {
+                  if (write !== undefined) await write(fileName);
+                  written.push({ fileName, text: await blob.text() });
+                },
+                close: () => Promise.resolve(),
+                abort: () => Promise.resolve(),
+              }),
           }),
-      }),
+    removeEntry: () => Promise.resolve(),
   };
   return {
     written,
@@ -262,6 +276,8 @@ function sizedRun(config: ManagedRunDriverConfig, sizeBytes: number) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("window", {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     URL: {
       createObjectURL: vi.fn((blob: Blob) => `blob:${String(blob.size)}`),
       revokeObjectURL: vi.fn(),
@@ -332,6 +348,34 @@ describe("what a scheduled attempt hands the run driver", () => {
     mockedRun.mockResolvedValueOnce(completedRun());
     await seams.runAttempt(attempt());
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  test("asks before the window unloads for as long as the attempt lasts, however it settles", async () => {
+    const page = new EventTarget();
+    Object.assign(window, {
+      addEventListener: page.addEventListener.bind(page),
+      removeEventListener: page.removeEventListener.bind(page),
+    });
+    const unloadIsAsked = () =>
+      !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const duringRun: Array<boolean> = [];
+    const seams = browserScheduleTickSeams(new AbortController().signal);
+
+    mockedRun.mockImplementationOnce(() => {
+      duringRun.push(unloadIsAsked());
+      return Promise.resolve(completedRun());
+    });
+    await seams.runAttempt(attempt());
+    expect(unloadIsAsked()).toBe(false);
+
+    mockedRun.mockImplementationOnce(() => {
+      duringRun.push(unloadIsAsked());
+      return Promise.reject(new Error("the channel dropped"));
+    });
+    await expect(seams.runAttempt(attempt())).rejects.toThrow();
+    expect(unloadIsAsked()).toBe(false);
+
+    expect(duringRun).toEqual([true, true]);
   });
 
   test("revokes the object URLs the run's outputs were built into, however it settles", async () => {
@@ -578,6 +622,294 @@ describe("where a completed unattended run's results go", () => {
   });
 });
 
+describe("the exchange record of a scheduled run", () => {
+  const STAMP = "2026-03-01T08-59-58-000Z";
+  const RECORD_FILES = [
+    `alcove-record-${STAMP}.keys.json`,
+    `alcove-record-${STAMP}.json`,
+    `alcove-record-${STAMP}.terms.json`,
+  ];
+  let audit: BuiltExchangeRecord;
+  let filed: boolean;
+
+  beforeEach(async () => {
+    filed = true;
+    for (const store of [
+      mockedPark,
+      mockedRefusal,
+      mockedWrittenNote,
+      mockedReceipt,
+      mockedRecordNote,
+    ])
+      store.mockResolvedValue(undefined);
+    audit = await builtDisclosure({ createdAt: "2026-03-01T08:59:58.000Z" });
+  });
+
+  /** The driver reporting its record, then settling as `settle` does. */
+  function disclosing(
+    settle: (
+      config: ManagedRunDriverConfig,
+    ) => Promise<ManagedExchangeRunResult<RunOutputs>>,
+  ) {
+    mockedRun.mockImplementation((config) => {
+      config.onDisclosureRecord?.(audit, filed);
+      return settle(config);
+    });
+  }
+
+  function runAttempt(record: RunnableManagedExchangeRecord) {
+    return browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attemptFor(record),
+    );
+  }
+
+  const recordFilesRefused = (fileName: string) =>
+    fileName.startsWith("alcove-record-")
+      ? Promise.reject(new Error("the disk is full"))
+      : Promise.resolve();
+
+  test("goes in the folder with its keys and terms, stamped as the results are", async () => {
+    const folder = grantedFolder();
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    await runAttempt(folder.record);
+
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      ...RECORD_FILES,
+      `alcove-results-Riverbend-quarterly-${STAMP}.csv`,
+    ]);
+    expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
+      "recordNotWritten",
+    );
+    expect(mockedRecordNote).not.toHaveBeenCalled();
+  });
+
+  test("goes in the folder for a run with no results file, leaving no entry", async () => {
+    const folder = grantedFolder();
+    disclosing(() => Promise.resolve(completedRun()));
+
+    await runAttempt(folder.record);
+
+    expect(folder.written.map((file) => file.fileName)).toEqual(RECORD_FILES);
+    expect(mockedRecordNote).not.toHaveBeenCalled();
+  });
+
+  test("goes in the folder for a run that stopped after it sent, which still fails", async () => {
+    const folder = grantedFolder();
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+
+    expect(folder.written.map((file) => file.fileName)).toEqual(RECORD_FILES);
+    expect(mockedRecordNote).not.toHaveBeenCalled();
+  });
+
+  test("costs the run neither its results nor its outcome where the folder refuses it, and the entry says so", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({ write: recordFilesRefused });
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    await expect(runAttempt(folder.record)).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
+
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      `alcove-results-Riverbend-quarterly-${STAMP}.csv`,
+    ]);
+    expect(mockedWrittenNote.mock.calls[0][1]).toMatchObject({
+      kind: "written",
+      runAt: RUN_AT,
+      recordNotWritten: "write-failed",
+    });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("is stated on the entry of results kept in this browser, and on the refused state", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({ permission: "prompt" });
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    mockedPark.mockRejectedValue(new Error("quota exceeded"));
+
+    await runAttempt(folder.record);
+
+    expect(mockedPark.mock.calls[0][1]).toMatchObject({
+      fallback: "ungranted",
+      recordNotWritten: "ungranted",
+    });
+    expect(mockedRefusal.mock.calls[0][1]).toEqual({
+      kind: "storage-refused",
+      runAt: RUN_AT,
+      recordNotWritten: "ungranted",
+    });
+    warn.mockRestore();
+  });
+
+  test("leaves an entry of its own where the run left nothing else", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({ write: recordFilesRefused });
+    disclosing(() => Promise.resolve(completedRun()));
+    await runAttempt(folder.record);
+    expect(mockedRecordNote).toHaveBeenLastCalledWith(RECORD.id, {
+      kind: "record-not-written",
+      runAt: RUN_AT,
+      recordNotWritten: "write-failed",
+    });
+
+    // The exchange completed, so a failure after it is not a stopped run.
+    disclosing(() => Promise.reject(new Error("the outputs failed")));
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the outputs failed",
+    );
+    expect(mockedRecordNote).toHaveBeenLastCalledWith(RECORD.id, {
+      kind: "record-not-written",
+      runAt: audit.record.createdAt,
+      recordNotWritten: "write-failed",
+    });
+
+    audit = await builtDisclosure({
+      createdAt: "2026-03-01T08:59:58.000Z",
+      outcome: "receipt-swap-terminated",
+    });
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+    expect(mockedRecordNote).toHaveBeenLastCalledWith(RECORD.id, {
+      kind: "record-not-written",
+      runAt: audit.record.createdAt,
+      recordNotWritten: "write-failed",
+      stopped: true,
+    });
+    warn.mockRestore();
+  });
+
+  test("is still stated where this browser would not store the run's receipt entry", async () => {
+    const quiet = (["warn", "error"] as const).map((level) =>
+      vi.spyOn(log, level).mockImplementation(() => undefined),
+    );
+    mockedReceipt.mockRejectedValue(new Error("quota exceeded"));
+    const receiptOnly = (config: ManagedRunDriverConfig) => {
+      const run = completedRun();
+      return Promise.resolve({
+        ...run,
+        exchange: {
+          ...run.exchange,
+          receipt: {
+            receiptUrl: config.urls.create(new Blob(["{}\n"])),
+          },
+        } as RunOutputs,
+      });
+    };
+
+    disclosing(receiptOnly);
+    await runAttempt(grantedFolder({ write: recordFilesRefused }).record);
+    expect(mockedReceipt).toHaveBeenCalledTimes(1);
+    expect(mockedRecordNote.mock.calls).toEqual([
+      [
+        RECORD.id,
+        {
+          kind: "record-not-written",
+          runAt: RUN_AT,
+          recordNotWritten: "write-failed",
+        },
+      ],
+    ]);
+
+    filed = false;
+    await runAttempt(grantedFolder({ write: recordFilesRefused }).record);
+    expect(mockedRecordNote.mock.calls[1][1]).toMatchObject({
+      disclosureNotFiled: true,
+    });
+
+    // Nothing to say of a record the folder took.
+    await runAttempt(grantedFolder().record);
+    expect(mockedReceipt).toHaveBeenCalledTimes(3);
+    expect(mockedRecordNote).toHaveBeenCalledTimes(2);
+    for (const spy of quiet) spy.mockRestore();
+  });
+
+  test("says on every entry that the accounting refused the record", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    filed = false;
+    const refusing = grantedFolder({ write: recordFilesRefused });
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    await expect(runAttempt(refusing.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+    expect(mockedRecordNote.mock.calls[0][1]).toMatchObject({
+      recordNotWritten: "write-failed",
+      disclosureNotFiled: true,
+    });
+
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    await runAttempt(grantedFolder().record);
+    expect(mockedWrittenNote.mock.calls[0][1]).toMatchObject({
+      disclosureNotFiled: true,
+    });
+    expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
+      "recordNotWritten",
+    );
+    warn.mockRestore();
+  });
+
+  test("puts the verification keys in their own file and nowhere else", async () => {
+    const logged = (["info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(log, level).mockImplementation(() => undefined),
+    );
+    const secrets = Object.values(audit.keys.salts);
+    expect(secrets.length).toBeGreaterThan(0);
+    const folder = grantedFolder({
+      write: (fileName) =>
+        fileName === RECORD_FILES[2]
+          ? Promise.reject(new Error("the disk is full"))
+          : Promise.resolve(),
+    });
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    await runAttempt(folder.record);
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    await expect(
+      runAttempt(grantedFolder({ write: recordFilesRefused }).record),
+    ).rejects.toThrow("the channel dropped");
+
+    const elsewhere = [
+      ...folder.written.filter((file) => file.fileName !== RECORD_FILES[0]),
+      ...[
+        mockedPark,
+        mockedRefusal,
+        mockedWrittenNote,
+        mockedReceipt,
+        mockedRecordNote,
+        ...logged,
+      ].flatMap((sink) => sink.mock.calls as Array<Array<unknown>>),
+    ];
+    const seen = elsewhere
+      .flat()
+      .map((value) => (value instanceof Error ? String(value) : value));
+    expect(mockedRecordNote).toHaveBeenCalled();
+    for (const secret of secrets)
+      expect(JSON.stringify(seen)).not.toContain(secret);
+    for (const spy of logged) spy.mockRestore();
+  });
+
+  test("reports the run's own failure where the note is refused too", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    const folder = grantedFolder({ write: recordFilesRefused });
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    mockedRecordNote.mockRejectedValue(new Error("the store is gone"));
+
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+    expect(error).toHaveBeenCalled();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+});
+
 describe("a result larger than this browser keeps", () => {
   beforeEach(() => {
     mockedPark.mockResolvedValue(undefined);
@@ -692,7 +1024,10 @@ describe("a result larger than this browser keeps", () => {
       lastRun: { at: RUN_AT, outcome: "succeeded" },
     });
 
-    expect(error).toHaveBeenCalled();
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/the run itself completed:$/),
+      expect.any(Error),
+    );
     error.mockRestore();
     warn.mockRestore();
   });
@@ -1107,7 +1442,9 @@ describe("the backup a completed unattended run takes", () => {
       stored.id,
       stored.sharedSecret,
       expect.any(String),
-      expect.objectContaining({ kind: "folder" }),
+      expect.objectContaining({
+        savedAs: expect.objectContaining({ kind: "folder" }),
+      }),
     );
     expect(folder.handle.requestPermission).not.toHaveBeenCalled();
   });
@@ -1231,8 +1568,9 @@ describe("the notices an unattended run can raise", () => {
     // unnoticed: nobody is watching, and the terms it resolves from are a
     // standing record, not something authored this morning. The pre-round
     // notices must leave a line behind rather than being swallowed by the drop
-    // policy above, which does not name them. Asserted with the strings core
-    // actually composes, since the sink's whole decision is which notice it was handed.
+    // policy above, which does not name them. Asserted with the strings the
+    // library actually composes, since the sink's whole decision is which
+    // notice it was handed.
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     const { cardinalityNotice, pairTableAdvisory } = describeResolvedRunShape({
       cardinality: "many-to-many",
@@ -1368,6 +1706,26 @@ describe("the host that wakes the tick", () => {
     expect(tick).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(2000);
     expect(tick).toHaveBeenCalledTimes(3);
+  });
+
+  test("hands every wake the one registry of unwritten windows", async () => {
+    vi.useFakeTimers();
+    const handed: Array<unknown> = [];
+    startManagedScheduleRuntime({
+      signal: new AbortController().signal,
+      intervalMs: 1000,
+      tick: (_seams, _inFlight, _onSettled, unwritten) => {
+        handed.push(unwritten);
+        return Promise.resolve([]);
+      },
+      seams,
+    });
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(handed).toHaveLength(3);
+    expect(handed[0]).toBeInstanceOf(Map);
+    expect(new Set(handed).size).toBe(1);
   });
 
   test("keeps waking while a window is occupied, on one registry the guard spans", async () => {

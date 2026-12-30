@@ -9,7 +9,7 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   EMPTY_PASSPHRASE_PASTE,
@@ -20,6 +20,7 @@ import {
   UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
+import { FINGERPRINT_OF_ANOTHER_SERVER } from "@console/SftpAuthoringForm";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
 import styles from "@styles/app.module.css";
 
@@ -292,8 +293,8 @@ async function probeWithExcerpt(excerpt: string): Promise<HTMLTextAreaElement> {
     .getByRole("button", { name: "Read fingerprint from server" })
     .click();
   await expect
-    .element(page.getByText("HTTP response", { exact: false }))
-    .toBeInTheDocument();
+    .poll(() => document.querySelector(`.${styles.peerBytes}`))
+    .not.toBeNull();
   await flushPendingUpdates();
   return document.querySelector(`.${styles.peerBytes}`) as HTMLTextAreaElement;
 }
@@ -340,7 +341,21 @@ const ANNOUNCED_SENTENCE = {
   presented:
     "The server presented a fingerprint. Compare it with the value whoever " +
     "runs the server published.",
-  error: "Reading the fingerprint failed. You can still paste it above.",
+  unreachable:
+    "Reading the fingerprint failed. Could not reach the server to read its " +
+    "fingerprint. Check the address and that the server is reachable. You can " +
+    "still paste the fingerprint above.",
+  httpAnswer:
+    "Reading the fingerprint failed. Something answered that port with an " +
+    "HTTP response rather than an SSH identification string - most likely a " +
+    "web server, or a proxy or gateway intercepting the port. Check that the " +
+    "address and port name the SFTP service, and that no proxy stands in " +
+    "front of them. An SSH server with a long banner, or one that identifies " +
+    "itself late, reads this way too. The first bytes it sent are shown " +
+    "below. You can still paste the fingerprint above.",
+  refused:
+    "Reading the fingerprint failed. The console refused the server address " +
+    "or port. You can still paste the fingerprint above.",
 } as const;
 
 /** Assert the announcing region holds exactly `content` and nothing else: the
@@ -538,6 +553,57 @@ describe("console SFTP connection authoring", () => {
       .toBeVisible();
   });
 
+  test("Save marks every field to correct and focuses the first, and typing raises no new error", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Add connection" }).click();
+    const host = page.getByLabelText("SFTP server address");
+    const username = page.getByLabelText("Username");
+    const port = page.getByLabelText("Port");
+    const advanced = page.getByRole("button", {
+      name: /^(Advanced|Hide advanced)$/,
+    });
+    const save = page.getByRole("button", { name: "Save connection" });
+    await advanced.click();
+    await userEvent.fill(port, "0");
+    await advanced.click();
+    await expect.element(advanced).toHaveAttribute("aria-expanded", "false");
+
+    await save.click();
+    await expect.element(host).toHaveFocus();
+    await expect
+      .element(host)
+      .toHaveAccessibleDescription(
+        expect.stringContaining("Enter the SFTP server address."),
+      );
+    // An alert beside it would cut off the field the focus reads.
+    expect(page.getByRole("alert").query()).toBeNull();
+    for (const field of [
+      host,
+      username,
+      port,
+      page.getByLabelText("Server fingerprint"),
+    ])
+      await expect.element(field).toBeInvalid();
+    await expect.element(advanced).toHaveAttribute("aria-expanded", "true");
+    await expect
+      .element(page.getByText("Enter a port number between 1 and 65535."))
+      .toBeVisible();
+
+    pasteText(host.element(), "sftp://u:se@cret@host/a?b");
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(UNREADABLE_HOST_PASTE);
+
+    await userEvent.fill(host, "sftp://");
+    await expect.element(host).not.toBeInvalid();
+    await expect.element(username).toBeInvalid();
+    await userEvent.fill(host, "sftp.partner.example");
+    await save.click();
+    await expect.element(username).toHaveFocus();
+  });
+
   test("separate folders are not saved until the folder to write to is entered", async () => {
     const api = stubJobApi();
     const saves = () =>
@@ -557,9 +623,7 @@ describe("console SFTP connection authoring", () => {
       "/exchange",
     );
     const save = page.getByRole("button", { name: "Save connection" });
-    const missing = page
-      .getByRole("alert")
-      .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+    const missing = page.getByText(SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT);
 
     await page.getByRole("button", { name: "Use separate folders" }).click();
     await expect
@@ -871,11 +935,7 @@ describe("console SFTP connection authoring", () => {
     const save = page.getByRole("button", { name: "Save connection" });
     await save.click();
     await expect
-      .element(
-        passphrase
-          .getByRole("alert")
-          .filter({ hasText: EMPTY_PASSPHRASE_PASTE }),
-      )
+      .element(passphrase.getByText(EMPTY_PASSPHRASE_PASTE))
       .toBeVisible();
     await userEvent.fill(
       passphrase.getByLabelText("Paste value"),
@@ -912,16 +972,50 @@ describe("console SFTP connection authoring", () => {
     await page.getByRole("button", { name: "Save connection" }).click();
     await expect
       .element(
-        passphrase
-          .getByRole("alert")
-          .filter({ hasText: PASSPHRASE_REQUIRES_PRIVATE_KEY }),
+        passphrase.getByRole("group", {
+          name: PASSPHRASE_REQUIRES_PRIVATE_KEY,
+        }),
       )
-      .toBeVisible();
+      .toHaveFocus();
+    expect(page.getByRole("alert").query()).toBeNull();
+    await expect
+      .element(
+        passphrase.getByRole("button", { name: "Choose a different file" }),
+      )
+      .toHaveAccessibleDescription(PASSPHRASE_REQUIRES_PRIVATE_KEY);
     expect(api.captured.some((request) => request.method === "PUT")).toBe(
       false,
     );
     await passphrase.getByRole("button", { name: "Clear" }).click();
     await expect.element(passphrase).not.toBeInTheDocument();
+  });
+
+  test("a collapsed pasted passphrase under a password describes the button that edits it", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("radio", { name: "Private key" }).click();
+    const passphrase = page.getByRole("group", { name: "Key passphrase" });
+    await passphrase
+      .getByRole("button", { name: "Or paste the value instead" })
+      .click();
+    await userEvent.fill(
+      passphrase.getByLabelText("Paste value"),
+      "placeholder phrase",
+    );
+    await passphrase
+      .getByRole("button", { name: "Hide paste-the-value fallback" })
+      .click();
+    await page.getByRole("radio", { name: "Password" }).click();
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect
+      .element(passphrase.getByRole("button", { name: "Edit pasted value" }))
+      .toHaveAccessibleDescription(PASSPHRASE_REQUIRES_PRIVATE_KEY);
   });
 
   test("a signing fingerprint is caught before any PUT", async () => {
@@ -965,24 +1059,112 @@ describe("console SFTP connection authoring", () => {
       .toHaveFocus();
     // The re-enter note is for the edit case only, not a fresh add.
     expect(
-      page.getByText("never stored in the browser", { exact: false }).query(),
+      page.getByText("method and credential again", { exact: false }).query(),
     ).toBeNull();
   });
 
-  test("editing an authored connection notes the re-entered fields", async () => {
-    stubJobApi({
-      sftp: {
-        configured: true,
-        host: "sftp.example.gov",
-        port: 2222,
-      },
-    });
+  const SAVED_CONNECTION = {
+    configured: true,
+    host: "sftp.example.gov",
+    port: 2222,
+    username: "linkage",
+    hostKeyFingerprint: FINGERPRINT,
+  };
+
+  test("editing an authored connection asks for the credential alone", async () => {
+    const api = stubJobApi({ sftp: SAVED_CONNECTION });
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Edit connection" }).click();
     await expect
-      .element(page.getByText("never stored in the browser", { exact: false }))
+      .element(page.getByText("method and credential again", { exact: false }))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Username"))
+      .toHaveValue("linkage");
+    await expect
+      .element(page.getByLabelText("Server fingerprint"))
+      .toHaveValue(FINGERPRINT);
+
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured
+          .filter(
+            ({ url, method }) => url === "/api/jobs/sftp" && method === "PUT",
+          )
+          .map(({ body }) => JSON.parse(body ?? "{}") as unknown),
+      ).toEqual([
+        expect.objectContaining({
+          host: "sftp.example.gov",
+          port: 2222,
+          username: "linkage",
+          hostKeyFingerprint: FINGERPRINT,
+        }),
+      ]),
+    );
+  });
+
+  test("another server address removes the saved fingerprint and says so, and the first address brings it back", async () => {
+    const api = stubJobApi({ sftp: SAVED_CONNECTION });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    const address = page.getByLabelText("SFTP server address");
+    const fingerprint = page.getByLabelText("Server fingerprint");
+    const announcement = page.getByTestId("fingerprint-removed-announcement");
+    await expect.element(fingerprint).toHaveValue(FINGERPRINT);
+    await expect.element(announcement).toBeEmptyDOMElement();
+
+    await userEvent.fill(address, "sftp.other.example");
+    await expect.element(fingerprint).toHaveValue("");
+    await expect
+      .element(announcement)
+      .toMatchTextContent(FINGERPRINT_OF_ANOTHER_SERVER);
+    // Said once for the reader and once for the screen.
+    expect(
+      app.container.textContent.split(FINGERPRINT_OF_ANOTHER_SERVER),
+    ).toHaveLength(3);
+
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect.element(fingerprint).toHaveFocus();
+    expect(api.captured.some(({ method }) => method === "PUT")).toBe(false);
+
+    await userEvent.fill(address, "sftp.example.gov");
+    await expect.element(fingerprint).toHaveValue(FINGERPRINT);
+    await expect.element(announcement).toBeEmptyDOMElement();
+  });
+
+  test("a saved fingerprint the operator deleted stays deleted when they return to the saved port", async () => {
+    const second = PROBE_FINGERPRINT;
+    stubJobApi({
+      sftp: { ...SAVED_CONNECTION, hostKeyFingerprint: [FINGERPRINT, second] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    const port = page.getByLabelText("Port");
+    const fingerprint = page.getByLabelText("Server fingerprint");
+    const announcement = page.getByTestId("fingerprint-removed-announcement");
+    await expect.element(fingerprint).toHaveValue(`${FINGERPRINT}, ${second}`);
+
+    await userEvent.fill(fingerprint, second);
+    await userEvent.fill(port, "2200");
+    await expect.element(fingerprint).toHaveValue("");
+    await expect
+      .element(announcement)
+      .toMatchTextContent(FINGERPRINT_OF_ANOTHER_SERVER);
+    await userEvent.fill(port, "2222");
+    await expect.element(fingerprint).toHaveValue(second);
+    await expect.element(announcement).toBeEmptyDOMElement();
   });
 
   test("an exchange runs a connection a quick exchange refuses, so it stays ready", async () => {
@@ -1013,6 +1195,28 @@ describe("console SFTP connection authoring", () => {
     // Save reopens Advanced so the blocking port error is visible.
     await expect
       .element(page.getByText("Enter a port number between 1 and 65535"))
+      .toBeVisible();
+  });
+
+  test("Save focuses a port that alone is wrong under collapsed Advanced", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    const port = page.getByLabelText("Port");
+    await page.getByRole("button", { name: "Advanced", exact: true }).click();
+    await userEvent.fill(port, "70000");
+    await page.getByRole("button", { name: "Hide advanced" }).click();
+    await expect.element(port).not.toBeVisible();
+
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect.element(port).toHaveFocus();
+    await expect
+      .element(page.getByText("Enter a port number between 1 and 65535."))
       .toBeVisible();
   });
 
@@ -1061,19 +1265,24 @@ describe("console SFTP connection authoring", () => {
     );
     await page.getByRole("button", { name: "Save connection" }).click();
     // The connection is authored (it runs), and the non-blocking warning shows.
-    // The title reads twice -- the polite region announces it, the visible Alert
-    // is titled with it -- so the visible one is the last of the two.
     await expect
       .element(page.getByText("Credential file location").last())
       .toBeVisible();
     await expect
       .element(page.getByText("inside the job data root", { exact: false }))
       .toBeInTheDocument();
-    // The region announces the headline alone, and the Alert holding the warning
-    // has no live role that would voice the whole body a second time.
+    // The save's own announcement points at the warning, and the Alert holding
+    // it has no live role that would voice the whole body a second time.
     await expect
-      .element(page.getByTestId("credential-warnings-announcement"))
-      .toMatchTextContent("Credential file location");
+      .element(
+        page.getByText(
+          'The connection was saved. Read the warning "Credential file location" below.',
+        ),
+      )
+      .toHaveRole("status");
+    expect(
+      page.getByTestId("credential-warnings-announcement").element(),
+    ).toHaveTextContent("");
     expect(
       page
         .getByText("inside the job data root", { exact: false })
@@ -1183,9 +1392,11 @@ describe("console SFTP connection authoring", () => {
     expect(body.hostKeyFingerprint).toBe(FINGERPRINT);
   });
 
-  test("the failure settle repairs focus back to the trigger it disabled", async () => {
-    stubJobApi({
+  test("the trigger keeps the focus while the probe runs and after a failure", async () => {
+    const gate = createProbeGate();
+    const api = stubJobApi({
       probe: { status: 200, body: { status: "unreachable" } },
+      probeGates: [gate.promise],
     });
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
@@ -1194,16 +1405,29 @@ describe("console SFTP connection authoring", () => {
     const trigger = page.getByRole("button", {
       name: "Read fingerprint from server",
     });
+    const pressed = trigger.element();
     await trigger.click();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: "Read fingerprint from server (working)",
+        }),
+      )
+      .toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await flushPendingUpdates();
+    expect(document.activeElement).toBe(pressed);
+    expect(
+      api.captured.filter(({ url }) => url === "/api/jobs/sftp/probe"),
+    ).toHaveLength(1);
+
+    gate.settle();
     await expect
       .element(page.getByText("Could not read the fingerprint"))
       .toBeInTheDocument();
     await flushPendingUpdates();
-    // The probe disables the trigger while it runs, so the operator's focus
-    // anchor is destroyed for the duration; the settle repairs it rather than
-    // moving focus to announce (the polite region does that, below).
-    expect(document.activeElement).toBe(trigger.element());
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    expect(document.activeElement).toBe(pressed);
+    await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
   });
 
   test("the probe announces from one stable region, and nothing else announces", async () => {
@@ -1234,7 +1458,7 @@ describe("console SFTP connection authoring", () => {
     await flushPendingUpdates();
 
     // The same node, never remounted, holds the console's own sentence.
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
     expect(probeAnnouncement()).toBe(region);
     // One channel announces: within the probe result nothing else holds live
     // semantics, and the visible alert is not one (an Alert defaults to a
@@ -1301,9 +1525,7 @@ describe("console SFTP connection authoring", () => {
       name: "Read fingerprint from server",
     });
     await trigger.click();
-    // The assumption the focus repair rests on: the trigger is disabled while the
-    // probe is in flight, so the operator's anchor is gone for the duration.
-    await expect.element(trigger).toBeDisabled();
+    await expect.element(trigger).toHaveAttribute("aria-disabled", "true");
     // The probe runs for as long as ~15s; the operator carries on filling the
     // form in the meantime.
     const fingerprintField = page.getByLabelText("Server fingerprint");
@@ -1317,7 +1539,7 @@ describe("console SFTP connection authoring", () => {
     // Their place is kept; the polite region is what tells them the probe
     // settled.
     expect(document.activeElement).toBe(fingerprintField.element());
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
   });
 
   test("a second identical failure announces again, transiting the in-flight sentence", async () => {
@@ -1344,11 +1566,24 @@ describe("console SFTP connection authoring", () => {
       await trigger.click();
       await expectAnnounced(ANNOUNCED_SENTENCE.probing);
       gate.settle();
-      await expectAnnounced(ANNOUNCED_SENTENCE.error);
+      await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
     }
     // Every transit was a change to the node assistive tech is already observing,
     // not a remount.
     expect(probeAnnouncement()).toBe(region);
+  });
+
+  test("a request the console refused is announced without the words of its answer", async () => {
+    const answered = "server.host: not a host the console reads";
+    stubJobApi({ probe: { status: 400, body: { error: answered } } });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await openFormForProbe();
+    await page
+      .getByRole("button", { name: "Read fingerprint from server" })
+      .click();
+    await expectAnnounced(ANNOUNCED_SENTENCE.refused);
+    expect(probeResult().textContent).toContain(answered);
   });
 
   test("a diagnosed peer answer keeps the peer's bytes out of the announced region and last in the result", async () => {
@@ -1374,7 +1609,7 @@ describe("console SFTP connection authoring", () => {
     // the negatives below are measured over a settled region rather than over
     // one that has yet to say anything.
     const region = probeAnnouncement();
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.httpAnswer);
     expect(region.contains(peerBytes)).toBe(false);
     expect(announcedTextOf(region)).not.toContain(excerpt);
     expect(announcedTextOf(region)).not.toContain("Paste this fingerprint");

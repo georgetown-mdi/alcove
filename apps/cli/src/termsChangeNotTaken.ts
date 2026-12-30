@@ -13,8 +13,8 @@ import {
 import {
   partnerRefusedTermsDelta,
   TermsChangeRefusedError,
-} from "@alcove/core/protocolSetup";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/protocolSetup";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
  * How the partner's terms differ, and whether the run wrote them beside the
@@ -40,8 +40,8 @@ export function recordTermsChangeNotTaken(
 /**
  * The terms difference `error` ended its run on, read off the first link of its
  * cause chain that states one: a refusal {@link recordTermsChangeNotTaken}
- * marked, core's `TermsChangeRefusedError`, or the partner's refusal of this
- * party's terms (core's `partnerRefusedTermsDelta`); neither of the last two
+ * marked, @alcove/exchange's `TermsChangeRefusedError`, or the partner's refusal of this
+ * party's terms (@alcove/exchange's `partnerRefusedTermsDelta`); neither of the last two
  * wrote a proposal. Undefined for any other failure.
  */
 export function termsChangeNotTakenOf(

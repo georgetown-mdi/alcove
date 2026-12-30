@@ -7,7 +7,7 @@ import {
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
@@ -19,12 +19,12 @@ import {
 import { RelayedSelfExplainingError } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
 
-// What the console tells an operator about each of core's five terms-time pin
-// refusals. Core's own messages name configuration keys -- the command line's
-// remedy, and not one a console operator can take, since the console writes the
-// configuration each run is driven by itself -- so the seat that renders a
-// relayed refusal shows console copy naming the receipts card's own controls
-// instead.
+// What the console tells an operator about each of the library's five
+// terms-time pin refusals. The library's own messages name configuration keys
+// -- the command line's remedy, and not one a console operator can take, since
+// the console writes the configuration each run is driven by itself -- so the
+// seat that renders a relayed refusal shows console copy naming the receipts
+// card's own controls instead.
 
 const REFUSALS = Object.entries(PARTNER_CERTIFICATE_REFUSAL_MESSAGES);
 
@@ -37,14 +37,14 @@ const DIVERGENCE = {
 const inviterCopy = (failureText: string) =>
   consolePartnerCertificateRefusal(failureText, "inviter", DIVERGENCE);
 
-/** The configuration keys core's messages prescribe an edit of, none of which
- * names anything a console operator holds. */
+/** The configuration keys the library's messages prescribe an edit of, none of
+ * which names anything a console operator holds. */
 const CONFIGURATION_KEYS = [
   "signing.partner_fingerprint",
   "signing.mode",
 ] as const;
 
-describe("the register covers every refusal core raises", () => {
+describe("the register covers every refusal the library raises", () => {
   test("all five have console copy", () => {
     expect(REFUSALS).toHaveLength(5);
     for (const [kind, message] of REFUSALS)
@@ -64,12 +64,12 @@ describe("the register covers every refusal core raises", () => {
 });
 
 describe("the refusal is found in the text the relay delivers", () => {
-  // The register matches the whole literal core raised against failure text
-  // every boundary between here and core has escaped. Both halves of that hold
-  // only while each message is printable ASCII (escaping it changes nothing)
-  // and fits the budget a relayed cause link is escaped at, so both are checked
-  // rather than assumed: a message that grew past either would leave the
-  // operator reading a remedy in configuration keys.
+  // The register matches the whole literal the library raised against failure
+  // text every boundary between here and the library has escaped. Both halves
+  // of that hold only while each message is printable ASCII (escaping it
+  // changes nothing) and fits the budget a relayed cause link is escaped at, so
+  // both are checked rather than assumed: a message that grew past either would
+  // leave the operator reading a remedy in configuration keys.
   test("escaping a message leaves it unchanged", () => {
     for (const [kind, message] of REFUSALS)
       expect(
@@ -106,7 +106,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
 
   test("it states that none of the operator's data was sent", () => {
     // Every one of the five fires at the terms exchange, before a linkage key
-    // or a payload row moves (packages/core/src/exchange/signingChecks.ts, the
+    // or a payload row moves (packages/exchange/src/signingChecks.ts, the
     // terms-time pin resolution).
     for (const [kind, message] of REFUSALS)
       expect(
@@ -298,7 +298,7 @@ describe("a check failure where a pin is on file", () => {
 });
 
 describe("the seat shows the console's copy", () => {
-  test("a relayed pin refusal displaces core's configuration-key remedy", () => {
+  test("a relayed pin refusal displaces the library's configuration-key remedy", () => {
     const failure = failureFor(
       "security",
       new RelayedSelfExplainingError(
@@ -330,7 +330,7 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
       "Alcove could not write the fingerprint, so the alcove.yaml in your " +
         "working folder was not changed. To trust it, set " +
         "signing.partner_fingerprint in that file to the presented fingerprint " +
-        "shown above.",
+        "shown above. Then choose 'Trust presented fingerprint' again.",
     );
   });
 
@@ -348,8 +348,7 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
       "The pin on file in your working folder changed since this run, so the " +
         "fingerprint was not written. Check that signing.partner_fingerprint " +
         "in the alcove.yaml there is the fingerprint your partner gives you, " +
-        "then discard this run on the start page, choose Create an invitation " +
-        'there, and choose "Open configuration in my folder".',
+        'then choose "Go back to editing".',
     );
   });
 
@@ -357,8 +356,7 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
     expect(TRUSTED_FILE_CHANGED_STEP).toBe(
       "You trusted the presented fingerprint, and the alcove.yaml in your " +
         "working folder now pins it. That file changed since this run, so " +
-        "discard this run on the start page, choose Create an invitation " +
-        'there, and choose "Open configuration in my folder".',
+        'choose "Go back to editing".',
     );
   });
 

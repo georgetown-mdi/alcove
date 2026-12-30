@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   PROVIDER_TURN_CREDENTIAL_TTL_SECONDS,
   turnProviderMintRequest,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -53,7 +53,6 @@ import {
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { buildIceServers } from "@psi/transport/rendezvous";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { managedReinviteOwnRelay } from "@psi/managed/managedReinviteDriver";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
@@ -165,7 +164,7 @@ async function savedWithToken(): Promise<ManagedExchangeRecord> {
 }
 
 describe("the request the browser sends the provider", () => {
-  test("is core's request, with the lifetime set, and keeps only turns: urls on the provider's host, port 443 first", async () => {
+  test("is the library's request, with the lifetime set, and keeps only turns: urls on the provider's host, port 443 first", async () => {
     const api = stubbedApi();
 
     const minted = await mintOwnRelayProviderTurn(PROVIDER, TOKEN, undefined, {
@@ -236,7 +235,7 @@ describe("the token store", () => {
 
   test("a new exchange is stored with its token in one transaction, the token beside the record alone", async () => {
     const before = fake.transactions.length;
-    await depositManagedExchange(
+    await createManagedExchange(
       webrtcExchange({ turn: [], stun: [], provider: PROVIDER }),
       TOKEN,
     );
@@ -258,7 +257,7 @@ describe("the token store", () => {
   });
 
   test("a new exchange naming no provider key stores no token", async () => {
-    await depositManagedExchange(webrtcExchange(), TOKEN);
+    await createManagedExchange(webrtcExchange(), TOKEN);
     const [saved] = await listManagedExchanges();
     expect(storedToken(saved.id)).toBeUndefined();
   });

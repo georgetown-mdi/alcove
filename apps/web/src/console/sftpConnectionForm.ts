@@ -4,6 +4,7 @@ import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
 import {
   fingerprintErrorFor,
   hostKeyFingerprintEntries,
+  hostKeyFingerprintField,
   sftpPortError,
   sftpServerAddressError,
   sftpUsernameError,
@@ -14,6 +15,7 @@ import type {
   AuthoredCredential,
   FieldCredential,
   OpenedSftpServerChange,
+  SftpConnectionProjection,
 } from "@alcove/console-job-api/sftpConnection";
 import type {
   AuthoredSftpConnectionRequest,
@@ -252,6 +254,91 @@ export function sftpFormFromLocator(
   };
 }
 
+/** The form for editing `connection`, the operator's own saved one. Its
+ * credential never reaches the browser, so an edit chooses it again. */
+export function sftpFormFromConnection(
+  connection: SftpConnectionProjection,
+): SftpConnectionFormValues {
+  return {
+    ...EMPTY_SFTP_FORM,
+    host: connection.host,
+    port: connection.port !== undefined ? String(connection.port) : "",
+    username: connection.username ?? "",
+    hostKeyFingerprint: hostKeyFingerprintField(connection.hostKeyFingerprint),
+    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
+    outboundDirectory: connection.outboundPath,
+  };
+}
+
+/** Whether two forms name the same host and port. */
+export function sameSftpServer(
+  a: Pick<SftpConnectionFormValues, "host" | "port">,
+  b: Pick<SftpConnectionFormValues, "host" | "port">,
+): boolean {
+  const [first, second] = [a, b].map(({ host, port }) => ({
+    host: host.trim().toLowerCase(),
+    port: port.trim() === "" ? "22" : port.trim(),
+  }));
+  return first.host === second.host && first.port === second.port;
+}
+
+/** The form's values, and the fingerprints its field held when they last left
+ * the server the form opened with. */
+export interface SftpFormWithHeldFingerprints {
+  values: SftpConnectionFormValues;
+  held: ReadonlyArray<string>;
+}
+
+/** The fingerprints of `held` that the form opened with. */
+export function savedFingerprintsHeld(
+  held: ReadonlyArray<string>,
+  opened: SftpConnectionFormValues,
+): ReadonlyArray<string> {
+  const saved = hostKeyFingerprintEntries(opened.hostKeyFingerprint);
+  return held.filter((entry) => saved.includes(entry));
+}
+
+/**
+ * The form after an edit from `current` to `next`, with the fingerprints it
+ * opened with (`opened`) kept to the server they belong to. An edit that names
+ * another host or port takes them out of the field, and one that names the
+ * first server again puts back those the field then held, so an entry the
+ * operator removed stays removed. A fingerprint the operator typed stays, and
+ * one typed for the other server keeps the rest from coming back.
+ */
+export function withFingerprintsOfItsServer(
+  { values: current, held }: SftpFormWithHeldFingerprints,
+  next: SftpConnectionFormValues,
+  opened: SftpConnectionFormValues,
+): SftpFormWithHeldFingerprints {
+  const was = sameSftpServer(current, opened);
+  const is = sameSftpServer(next, opened);
+  if (was === is) return { values: next, held };
+  const entries = hostKeyFingerprintEntries(next.hostKeyFingerprint);
+  const withEntries = (kept: ReadonlyArray<string>) =>
+    kept.length === entries.length
+      ? next
+      : { ...next, hostKeyFingerprint: hostKeyFingerprintField(kept) };
+  if (is) {
+    if (!entries.every((entry) => held.includes(entry)))
+      return { values: next, held };
+    const saved = savedFingerprintsHeld(held, opened);
+    return {
+      values: withEntries(
+        held.filter(
+          (entry) => saved.includes(entry) || entries.includes(entry),
+        ),
+      ),
+      held,
+    };
+  }
+  const saved = savedFingerprintsHeld(entries, opened);
+  return {
+    values: withEntries(entries.filter((entry) => !saved.includes(entry))),
+    held: entries,
+  };
+}
+
 /** The accepted invitation as the accept side's form compares with it: its
  * locator, and whether it keeps its exchange files (`inviterRetainsFiles`). */
 export interface SftpAcceptInvitation {
@@ -314,7 +401,7 @@ export type SftpFormField =
   | "keyboardInteractive";
 
 /** One blocking error on the form: the field and the message. */
-interface SftpFormError {
+export interface SftpFormError {
   field: SftpFormField;
   message: string;
 }
@@ -400,8 +487,8 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
 
 /**
  * What the console says when a key passphrase is set while the connection signs
- * in with a password. It states core's `privateKeyPassphrase is only valid with
- * privateKey` rule -- the same one the CLI raises against
+ * in with a password. It states the library's `privateKeyPassphrase is only
+ * valid with privateKey` rule -- the same one the CLI raises against
  * `--server-private-key-passphrase` -- over the two controls the operator has:
  * the sign-in choice and the passphrase field. Showing it here is what keeps a
  * chosen passphrase from being silently dropped on the way to the console.
@@ -412,8 +499,8 @@ export const PASSPHRASE_REQUIRES_PRIVATE_KEY =
 
 /**
  * What the console says when keyboard-interactive is armed while the connection
- * signs in with a private key. It states core's `keyboard_interactive requires
- * password` rule -- the same one the CLI raises against
+ * signs in with a private key. It states the library's `keyboard_interactive
+ * requires password` rule -- the same one the CLI raises against
  * `--server-keyboard-interactive` -- over the controls the operator has.
  */
 export const KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD =
@@ -421,17 +508,17 @@ export const KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD =
   '"Password" under "How Alcove signs in", or turn this off.';
 
 /**
- * The console's wording for core's credential-coherence verdicts, keyed by the
- * message core produces, each with the field the operator changes to resolve it.
- * Core's refines stay the single statement of WHICH credential combinations are
- * coherent; these say it in the labels this form shows, because core words its
- * rules over `privateKeyPassphrase` and `keyboard_interactive` -- configuration
- * keys the console never puts in front of an operator, and which the CLI in turn
- * words as flag names.
+ * The console's wording for the library's credential-coherence verdicts, keyed
+ * by the message the library produces, each with the field the operator changes
+ * to resolve it. The library's refines stay the single statement of WHICH
+ * credential combinations are coherent; these say it in the labels this form
+ * shows, because the library words its rules over `privateKeyPassphrase` and
+ * `keyboard_interactive` -- configuration keys the console never puts in front
+ * of an operator, and which the CLI in turn words as flag names.
  *
- * An unmapped verdict falls through in core's own words rather than being
- * swallowed; the form-model tests drive every credential combination this form
- * can compose and hold each one to a mapped message.
+ * An unmapped verdict falls through in the library's own words rather than
+ * being swallowed; the form-model tests drive every credential combination this
+ * form can compose and hold each one to a mapped message.
  */
 const CREDENTIAL_CONSOLE_ERRORS = new Map<string, SftpFormError>([
   [
@@ -451,19 +538,21 @@ const CREDENTIAL_CONSOLE_ERRORS = new Map<string, SftpFormError>([
 
 /** A syntactically valid host and credential reference, standing in for the
  * operator's own while the credential COMBINATION is asked about. The host and
- * the credential source have their own errors above, so feeding core the real
- * ones here would answer a coherence question with an unrelated verdict. */
+ * the credential source have their own errors above, so feeding the library the
+ * real ones here would answer a coherence question with an unrelated verdict.
+ */
 const CREDENTIAL_PROBE_HOST = "sftp.invalid";
 const CREDENTIAL_PROBE_REF = "@/credential-file";
 
 /**
- * Core's own verdict on the credential combination the form has composed, in the
- * console's words and on the control that resolves it, or undefined when the
- * combination is coherent. The rules over it -- a passphrase only with a private
- * key, keyboard-interactive only with a password, at most one primary method --
- * are core's single statement, re-run by the console on every `PUT` and by the
- * CLI on every run, so this composes the connection core would parse and asks
- * core rather than restating any rule of its own.
+ * The library's own verdict on the credential combination the form has
+ * composed, in the console's words and on the control that resolves it, or
+ * undefined when the combination is coherent. The rules over it -- a passphrase
+ * only with a private key, keyboard-interactive only with a password, at most
+ * one primary method -- are the library's single statement, re-run by the
+ * console on every `PUT` and by the CLI on every run, so this composes the
+ * connection the library would parse and asks the library rather than restating
+ * any rule of its own.
  */
 function credentialCoherenceError(
   values: SftpConnectionFormValues,
@@ -482,24 +571,25 @@ function credentialCoherenceError(
     },
   });
   if (parsed.success) return undefined;
-  const coreMessage = parsed.error.issues[0].message;
+  const libraryMessage = parsed.error.issues[0].message;
   return (
-    CREDENTIAL_CONSOLE_ERRORS.get(coreMessage) ?? {
+    CREDENTIAL_CONSOLE_ERRORS.get(libraryMessage) ?? {
       field: "credential",
-      message: coreMessage,
+      message: libraryMessage,
     }
   );
 }
 
 /**
- * The first blocking error on the form, or undefined when the fields are savable.
+ * The blocking errors on the form, at most one for each field, empty when the
+ * fields are savable.
  * Host, username, a literal fingerprint, and a credential source are required, as
  * is each folder of a split pair; the port is optional but bounded; a typed
  * credential or passphrase must be an `@path`.
  * Each fingerprint is validated against @alcove/connection-settings's `HOST_KEY_FINGERPRINT_REGEX`, and a
  * value shaped like a signing fingerprint gets the confusion message. The two
  * companions of a sign-in method -- the key passphrase and keyboard-interactive
- * -- are held to core's rules over the combination by
+ * -- are held to the library's rules over the combination by
  * {@link credentialCoherenceError}, so a companion left armed against the other
  * method blocks the save on its own control instead of being dropped in silence.
  *
@@ -508,57 +598,51 @@ function credentialCoherenceError(
  * ({@link directDirectoryError}). `kept` is the credential an opened
  * configuration's connection keeps where none is chosen here.
  */
+export function sftpFormErrors(
+  values: SftpConnectionFormValues,
+  directExchange = false,
+  kept?: KeptCredential,
+): Array<SftpFormError> {
+  const errors = new Map<SftpFormField, SftpFormError>();
+  const add = (error: SftpFormError | undefined): void => {
+    if (error !== undefined && !errors.has(error.field))
+      errors.set(error.field, error);
+  };
+  const addAt = (field: SftpFormField, message: string | undefined): void =>
+    add(message === undefined ? undefined : { field, message });
+
+  addAt("host", sftpServerAddressError(values.host));
+  addAt("username", sftpUsernameError(values.username));
+  const outboundDirectory = values.outboundDirectory?.trim();
+  if (directExchange)
+    add(
+      directDirectoryError(
+        values.remoteDirectory.trim(),
+        outboundDirectory !== undefined,
+      ),
+    );
+  if (outboundDirectory !== undefined)
+    add(splitDirectoryError(values.remoteDirectory.trim(), outboundDirectory));
+  addAt("port", sftpPortError(values.port));
+  addAt("hostKeyFingerprint", fingerprintErrorFor(values.hostKeyFingerprint));
+  if (values.source !== undefined || !keepsCredential(values, kept))
+    addAt("credential", credentialSourceError(values.source));
+  // The combination first, then the shape: a passphrase set against a password
+  // sign-in is answered by the rule that explains it, not by a reference-format
+  // complaint about a field that does not belong there at all.
+  add(credentialCoherenceError(values));
+  if (values.method === "private_key" && values.passphrase !== undefined)
+    addAt("passphrase", passphraseSourceError(values.passphrase));
+  return [...errors.values()];
+}
+
+/** The first of {@link sftpFormErrors}, undefined when the fields are savable. */
 export function sftpFormError(
   values: SftpConnectionFormValues,
   directExchange = false,
   kept?: KeptCredential,
 ): SftpFormError | undefined {
-  const hostError = sftpServerAddressError(values.host);
-  if (hostError !== undefined) return { field: "host", message: hostError };
-  const usernameError = sftpUsernameError(values.username);
-  if (usernameError !== undefined)
-    return { field: "username", message: usernameError };
-  const outboundDirectory = values.outboundDirectory?.trim();
-  if (directExchange) {
-    const directoryError = directDirectoryError(
-      values.remoteDirectory.trim(),
-      outboundDirectory !== undefined,
-    );
-    if (directoryError !== undefined) return directoryError;
-  }
-  if (outboundDirectory !== undefined) {
-    const splitError = splitDirectoryError(
-      values.remoteDirectory.trim(),
-      outboundDirectory,
-    );
-    if (splitError !== undefined) return splitError;
-  }
-  const portError = sftpPortError(values.port);
-  if (portError !== undefined) return { field: "port", message: portError };
-  const fingerprintError = fingerprintErrorFor(values.hostKeyFingerprint);
-  if (fingerprintError !== undefined)
-    return { field: "hostKeyFingerprint", message: fingerprintError };
-
-  const sourceError =
-    values.source === undefined && keepsCredential(values, kept)
-      ? undefined
-      : credentialSourceError(values.source);
-  if (sourceError !== undefined)
-    return { field: "credential", message: sourceError };
-
-  // The combination first, then the shape: a passphrase set against a password
-  // sign-in is answered by the rule that explains it, not by a reference-format
-  // complaint about a field that does not belong there at all.
-  const coherenceError = credentialCoherenceError(values);
-  if (coherenceError !== undefined) return coherenceError;
-
-  const passphraseError =
-    values.method === "private_key" && values.passphrase !== undefined
-      ? passphraseSourceError(values.passphrase)
-      : undefined;
-  return passphraseError === undefined
-    ? undefined
-    : { field: "passphrase", message: passphraseError };
+  return sftpFormErrors(values, directExchange, kept)[0];
 }
 
 /** Whether `passphrase` names or holds one: an opened paste field with nothing

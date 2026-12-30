@@ -1,5 +1,5 @@
 /**
- * The browser's account of core's `BilateralModeMismatchError` on an SFTP
+ * The browser's account of file-sync's `BilateralModeMismatchError` on an SFTP
  * run, kept apart from the run connection so a page can name it without
  * loading the SSH client.
  */
@@ -20,7 +20,7 @@ export const SFTP_FILE_HANDLING_MISMATCH_TITLE =
  * A browser SFTP run stopped at the partner's hello, which states a file
  * handling other than this run's. Its message is the catalog's sentence for the
  * `file-handling-mismatch` cause it is tagged with, and it has no `cause`
- * link, so no rendering of its chain names core's configuration key.
+ * link, so no rendering of its chain names a configuration key.
  */
 export class BrowserSftpFileHandlingMismatchError extends UsageError {
   constructor(cause: FailureCauseOfKind<"file-handling-mismatch">) {

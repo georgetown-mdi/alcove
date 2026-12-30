@@ -8,10 +8,10 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   clearManagedExchanges,
@@ -29,7 +29,7 @@ import { setOwnRelay } from "./connectionSettings";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 
 // Saving a completed one-shot exchange as a recurring one hands it off to a
 // managed record. The record's secret is the one the completed run's handshake
@@ -116,7 +116,9 @@ describe("the managed record a one-shot hand-off deposits", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -152,7 +154,9 @@ describe("the managed record a one-shot hand-off deposits", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -265,7 +269,9 @@ async function acceptAndStart(): Promise<void> {
       type: "text/csv",
     }),
   );
-  await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort.csv", { exact: true }))
+    .toBeInTheDocument();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await page.getByRole("button", { name: "Start exchange" }).click();
 }

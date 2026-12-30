@@ -217,13 +217,13 @@ Each item read in Alcove's source on the branch this note landed on.
 - **Element length.** `PSI_ELEMENT_BYTES`, 33
   (`packages/connection/src/psiElementScan.ts`): the element scan refuses
   any element of another length, so it would be 49. The count-only response
-  check in `packages/core/src/internal/psi/countOnlyPermutation.ts` reads elements at
+  check in `packages/psi/src/internal/countOnlyPermutation.ts` reads elements at
   this length.
 - **Encoded element.** `PSI_ENCODED_ELEMENT_BYTES`, `PSI_ELEMENT_BYTES + 2`
   (`packages/connection/src/webrtcOutboundBound.ts`): 35 to 51, matching
   the measured response. The set-part sizing in
-  `packages/core/src/psi/psiSetParts.ts` and the single-pass sizing in
-  `packages/core/src/internal/psi/singlePassSizing.ts` follow from it.
+  `packages/psi/src/psiSetParts.ts` and the single-pass sizing in
+  `packages/psi/src/singlePassSizing.ts` follow from it.
 - **Single-pass set ceiling.** `MAX_SINGLE_PASS_SET_ELEMENTS`
   (`packages/connection/src/frameSize.ts`), derived from the encoded
   element: 122,713,351 to 84,215,044.
@@ -238,10 +238,11 @@ Each item read in Alcove's source on the branch this note landed on.
   element on WebAssembly.
 - **Key length.** The engine writes a P-384 key as 48 bytes, where the spec
   states 32. No Alcove constant holds the key's length: `copySecretKey` in
-  `packages/core/src/psi/psiEngine.ts` passes the engine's bytes through.
+  `packages/psi/src/psiEngine.ts` passes the engine's bytes through.
 - **Vectors and spec.** `packages/testkit/vectors/psi-engine-wire-vectors.json`
   names its curve as NIST P-256, and
-  `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes the P-256
+  the known-answer test beside it, since replaced by
+  `packages/psi/test/psiP384MaskingKnownAnswer.test.ts`, recomputes the P-256
   map. [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map) specifies the curve,
   the map and the 33-byte element, and the 33- and 35-byte figures recur in
   LINKAGE_MEMORY.md, TRANSPORT_BOUNDS.md, FILE_SYNC_MEMORY.md and

@@ -1,8 +1,8 @@
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { OperatorConfigError } from "@alcove/errors/errors";
-import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
-import type { CertificateBody } from "@alcove/core/records/signingIdentity";
+import { certificateAuthorizesIdentity } from "@alcove/signing/signingIdentity";
+import type { CertificateBody } from "@alcove/signing/signingIdentity";
 
 import { configFileArgument, shownWholePath } from "./commandLine.ts";
 import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";

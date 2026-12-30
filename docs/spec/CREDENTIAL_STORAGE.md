@@ -34,9 +34,10 @@ same principle without taking that construction, and each is specified where it
 diverges: the result CSV, streamed to the temp file and renamed onto its
 destination when the stream closes ([Result CSV output](#result-csv-output)), and the `--log-file` descriptor,
 opened in append mode and given the extended-ACL strip at that open
-([macOS extended-ACL strip](#macos-extended-acl-strip)). The browser's SFTP
-client key is kept in browser storage, not a file, and is specified in
-[Browser SFTP client key](#browser-sftp-client-key); the browser's signing
+([macOS extended-ACL strip](#macos-extended-acl-strip)). What a saved exchange in
+the browser signs in to its SFTP server with is kept in browser storage, not a
+file, and is specified in [A saved exchange's SFTP
+sign-in](#a-saved-exchanges-sftp-sign-in); the browser's signing
 identities are kept the same way, and are specified in
 [Browser signing identities](#browser-signing-identities). This document does not
 cover what the files contain or the threat model (see
@@ -681,7 +682,10 @@ The load check has three results:
   (the two differ; see below). Nothing is logged.
 - It was checked and does grant another principal read access. The
   over-permissive warning names the file, the secret it holds, and the
-  remediation.
+  remediation. For the key file `alcove exchange` loads, the line is
+  information and names no remediation, since that run's save of the next secret
+  makes the file owner-only
+  ([A run that ends before it saves](#a-run-that-ends-before-it-saves-the-key-file)).
 - It could not be checked. A warning says so, naming the file and the `icacls`
   invocation that reads its access list by hand.
 
@@ -738,6 +742,24 @@ domain-qualified name (e.g. `CORP\alice` or `COMPUTER\alice`) that `icacls`
 requires to resolve domain accounts unambiguously; this matches the value the
 CLI obtains internally via `whoami`. On a standalone (non-domain) machine
 `%USERDOMAIN%` equals the computer name, which is correct.
+
+## A run that ends before it saves the key file
+
+`alcove exchange` reports a key file other users can read as information on
+load, because its save of the next secret makes the file owner-only. The key
+file module keeps the path of a file so reported until a save of it returns
+(`keyFilesLeftReadable`, `apps/cli/src/keyFile.ts`). When the run fails, or is
+stopped by `SIGINT` or `SIGTERM` once the exchange has set its signal handlers
+(`runProtocol`, `apps/cli/src/protocol.ts`), a path still kept is checked again,
+on POSIX and Windows alike, and gives the ordinary over-permissive or unchecked
+warning. A failed run gives it ahead of the line stating the failure, and the
+check changes no exit code. A file restricted or removed since the load gives
+nothing. The marker written before the key exchange is a save, so a run that
+fails after it leaves the file owner-only and gives no warning.
+
+A process ended by `SIGKILL`, or by any signal before those handlers are set,
+such as while it reads the input file, registers with a relay or checks the
+server's host key, gives only the information line.
 
 ## Result CSV output
 
@@ -805,86 +827,90 @@ container boundary, where the CLI's own fd 1 is a pipe to the runtime -- is
 undetectable and does not fire, so the absence of the notice is not a guarantee
 the output is owner-only.
 
-## Browser SFTP client key
+## A saved exchange's SFTP sign-in
 
-A browser party's recurring SFTP exchange authenticates to the SFTP server with
-a client key the web application generates and keeps in browser storage, not in
-a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
+A recurring SFTP exchange saved in the web application signs in with the
+person's own private key or password, which the browser keeps only where they
+choose to save it. The code is
+`apps/web/src/psi/managed/managedSftpCredential.ts`.
 
-- **Generation.** `createManagedSftpExchange` generates one ECDSA P-256 key
-  pair (`ecdsa-sha2-nistp256`) for each exchange it saves, through WebCrypto,
-  with the private key not extractable. It refuses an exchange whose connection
-  is not `sftp`. A saved exchange gets its key when it is saved; an imported
-  or restored one gets it the first time its sign-in key panel opens or it
-  runs. `readOrMakeManagedSftpClientKey` generates that one for a record that
-  runs over SFTP and holds none, adding it in a transaction over the record and key
-  stores only while the record still runs over SFTP and holds no key, so two
-  callers racing store one key.
-- **Storage.** The two `CryptoKey` objects are kept in the `sftpClientKeys`
-  object store of the managed-exchange IndexedDB database, under the exchange
-  record's `id`, and written in the same transaction as the record. IndexedDB
-  stores a `CryptoKey` by structured clone, which keeps its non-extractable
-  flag. The key is not part of the record and never enters the export artifact
-  or the command-line export. Every import of an SFTP exchange -- a backup
-  restore, a pair import, a replace of a stored copy, or the completion of a
-  configuration-only record -- writes the record alone, so an imported
-  exchange holding no key signs in with a fresh key made on first use, whose
-  line the server's administrator adds, while a replace that keeps the record
-  running over SFTP keeps its key and the line already added; the command-line export names the command line's own
-  credential, or a placeholder the command line refuses until one is written
-  there ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
-- **The public key.** It is given as one OpenSSH `authorized_keys` line,
-  `ecdsa-sha2-nistp256 <base64 public-key blob> alcove-exchange-<id>`, for the
-  server's administrator to add to the exchange's account. The comment names
-  the exchange by its random record `id`, never by its label, which is the
-  operator's own text.
-- **No export path.** WebCrypto refuses `exportKey` and `wrapKey` on the private
-  key. `getManagedSftpClientKey` returns the key as
-  `NonExtractableEcdsaP256KeyPair`, which signs through `crypto.subtle.sign` and
-  returns only public parameters. A stored pair whose private key is
-  extractable is refused rather than used.
-- **Removal.** `deleteManagedExchange` deletes the key in the same transaction
-  as the record, and `clearManagedExchanges` clears every key. An import
-  that replaces a stored record that ran over SFTP here with one that does not
-  (a pair on WebRTC over a stored SFTP copy) deletes the key in the replace's
-  transaction, since nothing would read it; a replace that keeps the record
-  running over SFTP keeps the key.
-- **What it exposes.** Script running in the application's origin, or anyone
-  who opens the browser profile in the browser, can sign with the key, and so
-  authenticate as the exchange's SFTP account for as long as the server lists
-  it. They cannot read the private key out through the browser. Someone who
-  reads the profile's files on disk can: Chromium writes the private key's bytes
-  unencrypted into its IndexedDB files (driven on 2026-11-11 against Playwright's
-  Chromium; other browsers not measured). The overview is in
-  [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#the-sftp-client-key-at-rest).
-- **Where it is made.** The exchange pages' manage offer (`manageExchange` in
-  `apps/web/src/web/WebInviterScreen.tsx` and `AcceptorSaveOffer.tsx`) saves a
-  completed SFTP run through `depositManagedExchange`, which calls
-  `createManagedSftpExchange` where a WebRTC exchange's save calls
-  `createManagedExchange`, and shows the `authorized_keys` line it returns.
-  The exchange's page shows the line (`ManagedSftpSignInKey`,
-  `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), through
-  `ensureManagedSftpClientKey`, which wraps `readOrMakeManagedSftpClientKey`,
-  the call each run's sign-in makes, so an imported or
-  restored record gains its key before its first run
+- **What is stored.** One value in the `sftpClientKeys` object store of the
+  managed-exchange IndexedDB database, under the exchange record's `id`:
+  - `method: "key-file"`, with the private `CryptoKey`, its `kind`, and the SSH
+    public-key blob. The key is the one a key file's read gives, which is not
+    extractable ([Browser SSH key files](#browser-ssh-key-files)); the file, its
+    text, its name and its passphrase are not stored.
+  - `method: "password"`, with the password as plain text.
+  - No `method`, with an ECDSA P-256 `CryptoKeyPair` whose private key is not
+    extractable: the key an earlier build made for each saved SFTP exchange. A
+    current build makes none and signs in with a stored one until it is replaced
+    or forgotten. The value has the shape that build wrote, so the database
+    version did not move.
+- **IndexedDB keeps the flag.** It stores a `CryptoKey` by structured clone,
+  which keeps it non-extractable, and WebCrypto refuses `exportKey` and
+  `wrapKey` on it. A stored private key that is extractable, or a value of
+  another shape, is refused rather than used.
+- **When it is written.** By **Save sign-in** on the exchange's page, at once;
+  or, for one given to a run with the choice to save ticked or **Replace** open,
+  when the server has accepted it (`onSignedIn` in `openSftpRunConnection`,
+  called as the run's connection opens). A refused sign-in writes nothing, and a
+  run that fails after that point leaves it saved. A server that accepts the
+  sign-in and then starts no SFTP session does not count as having accepted it.
+  `rememberManagedSftpCredential` writes only while the stored record still runs
+  over SFTP and names the same host, port, username and relay as the record the
+  page showed when it was given (`sameSftpAccountAndRelay`). Saving an exchange
+  after a one-off run writes none, and neither does an import.
+- **When it is read.** `openManagedSftpRunConnection`
+  (`apps/web/src/psi/managed/managedSftpRun.ts`) signs in with what the person
+  gave for the run, or else with what is stored, read in one transaction with the
+  record. A given one travels with the record the page showed when it was given
+  (`GivenSftpSignIn`), and the run is refused before it dials where the stored
+  record names another host, port, username or relay than that one
+  (`ManagedSftpAccountChangedError`). A stored one is refused where the stored
+  record differs in one of them from the record the run started from. So neither
+  goes to a server it was not given for.
+- **Not in the record.** Neither the record, the export artifact nor the
+  command-line export holds any of it
   ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
-  An exchange created from an `alcove.yaml` imported alone holds no secret and
-  runs nowhere here, so none is made for it.
+- **What is not kept.** Given and not saved, a password or an opened key is in
+  the page's memory until the run takes it or the page closes.
+- **Removal.** `forgetManagedSftpCredential` deletes it alone.
+  `deleteManagedExchange` deletes it in the same transaction as the record, and
+  `clearManagedExchanges` clears every one. An import that replaces a stored
+  record deletes it in the replace's transaction unless both records run over
+  SFTP here and name the same host, port, username and relay
+  (`sameSftpAccountAndRelay`): the relay decides which server is reached. An
+  import that keeps those and changes the pinned host key keeps it.
+- **What it exposes.** Script running in the application's origin, or anyone
+  who opens the browser profile in the browser, can sign with a stored key, and
+  can read a stored password. They cannot read a private key out through the
+  browser. Someone who reads the profile's files on disk can: Chromium writes a
+  private key's bytes unencrypted into its IndexedDB files (driven on 2026-11-11
+  against Playwright's Chromium, with a P-256 key made in the browser; other
+  browsers not measured). The overview is in
+  [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#a-saved-sftp-sign-in-at-rest).
 
-**Held by**: `apps/web/test/unit/psi/managedSftpClientKey.test.ts` (generation
-on save, none stored by a restore or a pair import, one made when the line is
-first read, the key read back after the store module is loaded again,
-deletion, the `authorized_keys` line imported as a P-256 key, and no path
-yielding the private key); `apps/web/test/browser/managedSftpClientKey.test.ts`
-(the same in Chromium's IndexedDB, a key made for a record saved without one
-when its line is read or a run starts, a backup restored with no key and given
-a fresh one, and the saved line accepted by OpenSSH's sshd with the key read
-back from the store).
+**Held by**: `apps/web/test/unit/psi/managedSftpCredential.test.ts` (each value
+stored and read back after the store module is loaded again, a value no run can
+use, the removals above, none written by a restore, and no run for another
+account); `apps/web/test/browser/managedSftpSignIn.test.ts` (against OpenSSH's
+sshd in Chromium: an exchange run to its end with a key saved from an encrypted
+file after the page is opened anew, with a password given for one run, and on a
+schedule with each saved kind; one given for a run saved once the server accepts
+it, though the run fails later, and a refused one neither saved nor put in the
+place of a saved one; one given on the page sent to neither server where another
+tab changed the record; no export of the stored key; the file's text, its
+name, the passphrase and an unsaved password in no browser storage, backup or
+export; a schedule with nothing saved opening no connection; and no connection
+sending any message of a sign-in, by the type of each message before it is
+encrypted, to a server whose key is not the pinned one or is not trusted);
+`apps/web/test/unit/exchange/serverRefusalRuns.test.ts` (no sign-in where a retry
+meets another host key).
 
 ## Browser signing identities
 
 A browser party's receipt-signing identities are kept in browser storage, on
-the pattern of the SFTP client key above: each is a v1, an ECDSA-only v2, or a
+the pattern of the stored SFTP key above: each is a v1, an ECDSA-only v2, or a
 dual v2 signing certificate
 ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signing-identity)) and the
 private keys that sign for it, the ECDSA P-256 key and, beside a dual
@@ -952,7 +978,7 @@ certificate, the ML-DSA-87 key. The code is
   identity's file while it is offered, and for up to 60 seconds after each
   save, through the download's object URL (`REVOKE_DELAY_MS` in
   `apps/web/src/components/blobDownload.ts`). Someone who reads the profile's
-  files on disk can read the private key, as for the SFTP client key above
+  files on disk can read the private key, as for the stored SFTP key above
   (measured in Chromium for that key; not measured for this one).
 - **The list.** The hosted app's recurring-exchanges page lists each identity's
   name and fingerprint, copies the fingerprint, and deletes the identity, with
@@ -1127,8 +1153,9 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   transaction as the record, and `clearManagedExchanges` clears every token.
 - **What it exposes.** The token is readable at rest: script running in the
   application's origin, and anyone who opens the browser profile or reads its
-  files, can read it, unlike the SFTP client key, which the browser holds
-  non-extractable ([Browser SFTP client key](#browser-sftp-client-key)). With
+  files, can read it, unlike a saved SFTP private key, which the browser holds
+  non-extractable ([A saved exchange's SFTP
+  sign-in](#a-saved-exchanges-sftp-sign-in)). With
   a Cloudflare TURN key's API token as the bearer, minting for that key
   answered 201, minting for another key id 404, revoking a credential minted
   for that key 204, and token verification, the account and zone lists, and
@@ -1160,8 +1187,9 @@ the allowed relays leave the provider out).
 
 ## Browser SFTP run password
 
-A one-off browser SFTP run signs in with a password typed at the run, and the
-web application writes it nowhere.
+A one-off browser SFTP run signs in with a password typed at the run, or with
+the person's own key file (below), and the web application writes neither
+anywhere.
 
 - **Apart from the connection.** The typed password is never put in the SFTP
   connection (`SFTPConnectionConfig`), which a page may keep or save. It goes
@@ -1169,13 +1197,23 @@ web application writes it nowhere.
   in `apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`), and the
   hosted form holds it apart from the connection's values
   (`HostedSftpConnectionFields`, `apps/web/src/web/`).
+- **The entry kept for a reload.** The entry the tab keeps to offer an
+  invitation back holds the username, and neither the password nor anything
+  derived from it (`sftpFieldsToKeep` in
+  `apps/web/src/exchange/pendingInvitationSftp.ts`); an entry read back with
+  any other member is removed. The offer asks for the password or the key file
+  again, and drops it when the invitation is discarded or left, or expires
+  while it is offered. An expiry while another step is shown drops it only once
+  the person returns to the offer, creates an invitation that runs in this
+  browser, or leaves the page. Resuming the invitation drops a password or key
+  given at the review step of a new one.
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a
   browser's password manager still offers to save it is not measured.
 - **A key-only server.** A server that takes no password is told apart from a
   refused password by the methods its authentication failure names, and its
-  message points to the command-line tool. The client sends the password as
+  message points to the private key file choice. The client sends the password as
   its first sign-in request, once the server's host key has passed, so a
   key-only server receives it before its failure names its methods (measured
   against an ssh2 server with dev-tunnels-ssh 3.12.42).
@@ -1183,7 +1221,124 @@ web application writes it nowhere.
 **Held by**: `apps/web/test/browser/browserSshClient.test.ts` (password
 sign-in, a refused password, and a key-only server, against OpenSSH's sshd);
 `apps/web/test/browser/hostedSftpConnection.test.ts` (the typed password absent
-from the connection, the URL, cookies, and both storages).
+from the connection, the URL, cookies, and both storages);
+`apps/web/test/unit/exchange/pendingInvitation.test.ts` (every write of the
+entry kept for a reload identical whatever the password).
+
+## Browser SSH key files
+
+`readSshKeyFile` (`apps/web/src/psi/transport/browserSsh/sshKeyFile.ts`) reads
+a person's own SSH private key file and gives a key the browser SSH client
+signs in with. A one-off SFTP run offers it beside the password, on either
+exchange page, on an invitation taken up again after a reload, and beside a
+retry, and a saved SFTP exchange's page offers it for its runs
+(`SftpSignInFields`, `apps/web/src/web/`).
+
+- **In the page.** The file is read as it is chosen. While a passphrase is asked
+  for, the unopened file and the typed passphrase are held in that control alone,
+  and both are dropped once the file is open, or once the browser cannot read it.
+  The opened key is held where a typed
+  password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
+  dropped where a password is: when the run completes or fails, when the person
+  starts over, when an invitation is created that this tab does not run over
+  SFTP, and at the moments
+  [the entry kept for a reload](#browser-sftp-run-password) states. Choosing
+  another file, or the password, drops the key at once and ends a read under
+  way. The passphrase field is a password
+  input with `autocomplete="new-password"`, in a form that Enter submits;
+  whether a browser offers to save the passphrase is not measured.
+- **On a saved exchange's page.** The opened key is stored only where the person
+  chooses to save it ([A saved exchange's SFTP
+  sign-in](#a-saved-exchanges-sftp-sign-in)). Saving an exchange from a run with
+  a key file stores none, and the page that saves it says so.
+
+- **What it reads.** Ed25519, RSA, and ECDSA over P-256, P-384 and P-521, in
+  OpenSSH's format (`openssh-key-v1`), PKCS#8, and the older PEM forms, PKCS#1
+  for RSA and SEC1 for ECDSA. RSA signs as `rsa-sha2-512` only.
+- **Protected files.** An OpenSSH file under `bcrypt` with AES-CTR, AES-CBC or
+  AES-GCM; a PKCS#8 file under PBES2 with PBKDF2 (HMAC with SHA-1, SHA-256,
+  SHA-384 or SHA-512) and AES-CBC; and an older PEM file under AES-CBC, whose
+  key is derived with MD5. Each AES takes a 128 or 256-bit key: a 192-bit one is
+  refused as a cipher the browser cannot use, since Chromium's WebCrypto has none.
+- **Bounds, checked before the work they bound.** The file is at most 64 KiB,
+  checked before it is read. A derivation runs at most 1,024 bcrypt rounds,
+  about 10 seconds, or 10,000,000 PBKDF2 iterations, about 2 seconds (Chromium
+  on a development machine, the bcrypt time scaled from 100 rounds). All three
+  are arbitrary working values.
+- **Refusals.** Each is a `BrowserSshKeyFileError` whose `refusal` names the
+  cause and whose message states the next step: a file too large, a file the
+  browser could not read (as one moved, deleted or changed since it was chosen),
+  not a key file, a public key file, a PuTTY file, a kind of key or a cipher the browser
+  cannot use (3DES, ChaCha20-Poly1305 and scrypt among them), too many rounds, a
+  passphrase missing or wrong, or a damaged file. Any other error of WebCrypto's
+  or of a parser is reported as a damaged file. A worker that does not run says
+  nothing about the file and is a `BcryptWorkerFailedError`, whose message says to
+  reload the page. The file is read whole before
+  a session takes its key, so nothing of a refused file or its passphrase is
+  sent. An encrypted OpenSSH file makes the page fetch the bcrypt worker's script
+  from its own origin, by a request that states neither. The message has nothing
+  of the file or the passphrase. It names a kind of key or a cipher only
+  from a fixed table (`KEY_FILE_ALGORITHM_NAMES`, `browserSshErrors.ts`); an
+  identifier the table lacks gets general words, since damage can make one of
+  the key's own bytes.
+- **The public key is compared.** The public half is derived from the private
+  one and compared with every copy of the public key the file states; an RSA key's
+  numbers are checked against one another. A file that disagrees with itself is
+  damaged, as is one whose key block has bytes or elements left over. A PKCS#8
+  file's attributes are allowed and not read, and neither is text outside the
+  first private key block. Stated limit: an ECDSA or Ed25519 file outside
+  OpenSSH's format may state no public key, which leaves nothing to compare.
+  AES-CBC does not detect a change, so damage to such a file, encrypted or not,
+  can give another key, which the server refuses unless it lists that key.
+- **The key it gives.** The session's `CryptoKey` is not extractable, and
+  WebCrypto refuses to export it. It lives in the page's memory, unless it is
+  saved for an exchange.
+- **bcrypt runs in a worker**
+  (`apps/web/src/psi/workers/bcryptPbkdf.worker.ts`), so the page stays
+  responsive, and an abort ends the worker.
+- **When it signs.** Once for a sign-in, after the server's host key was
+  accepted, on each connection a run opens
+  ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+- **Written nowhere.** The file, its text, the passphrase and the derived bytes
+  go to no storage, log, error or URL.
+- **What cannot be cleared from memory.** The byte buffers a read makes for the
+  file, the passphrase and the numbers are overwritten with zeros when it ends,
+  accepted or refused. An abort rejects at once and stops the read at the step
+  under way: when that returns, the read makes no further WebCrypto call, drops
+  what the call gave, and overwrites the buffers. These are left to the browser's garbage
+  collector, which overwrites nothing on demand: the chosen file as the
+  browser holds it; the file's text, its decoded form and the passphrase, which
+  are strings; WebCrypto's own copies; an RSA key's numbers, which the check holds as
+  `BigInt`s and hexadecimal strings; the worker's memory, which goes with the
+  worker; and, for Ed25519 and ECDSA, the private number in the JSON Web Key
+  the public half is read from. That export takes a second import of the key
+  that is extractable, dropped once the public half is read.
+- **Measured in.** Chromium. Firefox and Safari are not measured.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/sshKeyFile.test.ts` (each kind
+and format, each refusal, each bound at its value and one past it, a few hundred
+seeded damages a kind, each copy of the public key changed, bytes and elements
+left over in each format, a refusal by WebCrypto at each call a read makes, no
+further call by a read ended during any of them,
+signatures checked by `node:crypto`, no message
+quoting a damaged file, and, after a read of each format accepted or refused, no
+run of the file (but its public key and its format's fixed bytes), its private
+numbers, the passphrase or a derived key in any buffer the read copied, filled
+or exchanged with the platform);
+`bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
+package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
+(each format, cipher and derivation read in Chromium, a sign-in to OpenSSH's sshd
+with each kind, no signature before the host key is
+accepted on the first connection and on a retry, an abort ending the worker, and
+nothing written, logged or sent on success or on any refusal);
+`apps/web/test/browser/sftpSignInFields.test.ts` (the page's control: refusals
+shown, a wrong passphrase, Cancel, and a choice made during a read);
+`apps/web/test/browser/acceptHostedSftp.test.ts` (no sign-in where the server's
+key is declined, with a password and with a key file);
+`apps/web/test/browser/hostedSftpScreenExchange.test.ts` (a whole exchange with an
+encrypted key file against OpenSSH's sshd, across a reload, with nothing of the
+file or passphrase in the browser's storage or the URL, saved as a recurring
+exchange or not).
 
 ## Vault key store
 
@@ -1203,4 +1358,4 @@ With a [`key_store`](../EXCHANGE_REFERENCE.md#key-store) block, the CLI keeps th
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#key-file-security) - what these files protect, and the operator-facing permissions, warnings, and remediation
 - [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md) - the self-attested record whose two-file write relies on the cross-write crash-ordering guarantee
 - [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md) - the rotated token this write path persists
-- [SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification) - the browser SFTP path the client key authenticates on
+- [SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification) - the browser SFTP path a saved sign-in is used on

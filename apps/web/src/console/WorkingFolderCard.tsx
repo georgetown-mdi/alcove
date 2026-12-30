@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   TextInput,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
@@ -19,7 +20,8 @@ import {
   chooseWorkingFolder,
   fetchWorkingFolder,
 } from "@psi/jobClient/workingFolderClient";
-import { alertRoleFor } from "@theme";
+import { BusyButton } from "@components/BusyButton";
+import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
 
@@ -50,11 +52,22 @@ const NO_ANSWER_TEXT =
   "The console did not answer. Check that its window is still open, then try " +
   "again.";
 
+const MISSING_FOLDER_TITLE = "The folder you used last is not there";
+
 const DIALOG_FAILED_TEXT =
   "The folder window did not work. Paste the folder's path in the box instead.";
 
 function shown(folder: string): string {
   return renderOperatorSuppliedText(operatorSuppliedText(folder));
+}
+
+/** The status region that speaks the notice's title. Mounted with the report,
+ * so that the title waits from the region's own mount. */
+function MissingFolderRegion({ missing }: { missing: boolean }) {
+  const announcement = useDeferredAnnouncement(
+    missing ? MISSING_FOLDER_TITLE : "",
+  );
+  return <VisuallyHidden role="status">{announcement}</VisuallyHidden>;
 }
 
 /**
@@ -139,12 +152,13 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Stack gap="xs" mb="md" className={styles.wrapLongText}>
+      <MissingFolderRegion missing={missing !== undefined} />
       {missing !== undefined && (
         <Alert
           color="warn"
-          role={alertRoleFor("warn")}
+          role="presentation"
           icon={<IconAlertTriangle aria-hidden />}
-          title="The folder you used last is not there"
+          title={MISSING_FOLDER_TITLE}
           classNames={{ body: styles.wrapLongText }}
         >
           This console could not find {missing} when it started, so it uses{" "}
@@ -202,18 +216,18 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
               files stay where they are.
             </Text>
             <Group gap="sm">
-              <Button
+              <BusyButton
                 size="sm"
                 variant="outline"
-                loading={choosing}
+                busy={choosing}
                 disabled={changing}
                 onClick={() => void choose()}
               >
                 Browse
-              </Button>
-              <Button size="sm" type="submit" loading={changing}>
+              </BusyButton>
+              <BusyButton size="sm" type="submit" busy={changing}>
                 Use this folder
-              </Button>
+              </BusyButton>
             </Group>
           </Stack>
         </form>

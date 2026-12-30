@@ -4,8 +4,13 @@
  * (docs/spec/MANAGED_EXCHANGE_RUNS.md, "A refused terms change").
  */
 
-import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 
+import {
+  applyManagedTermsDecision,
+  managedTermsAcceptable,
+  weighManagedTermsChange,
+} from "./managedTermsDecision";
 import {
   clearManagedExchangeTermsProposal,
   getManagedLocalState,
@@ -13,21 +18,27 @@ import {
 } from "./managedLocalState";
 import {
   getManagedExchange,
-  persistManagedExchangeTermsChange,
   persistManagedRunTermsChange,
 } from "./managedExchangeStore";
+import { ManagedTermsProposalNotStoredError } from "./managedLocalStateShape";
 
+import type {
+  ManagedTermsDecision,
+  ManagedTermsWeighed,
+} from "./managedTermsDecision";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { ManagedInputHeader } from "./managedTermsColumns";
+import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { ManagedTermsProposal } from "./managedLocalStateShape";
-import type { TermsChange } from "@alcove/core/protocolSetup";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
  * A run whose operator took on partner terms that it could not
- * continue under: the stored exchange holds them, and core refused this run,
- * which was prepared under the terms they replace. Nothing about the
+ * continue under: the stored exchange holds them, and the library refused this
+ * run, which was prepared under the terms they replace. Nothing about the
  * exchange failed; the next run holds the new terms.
  */
 export class ManagedTermsChangeTakenOnError extends Error {
@@ -42,25 +53,20 @@ export class ManagedTermsChangeTakenOnError extends Error {
   }
 }
 
-/**
- * The operator answered a terms proposal that is no longer the one stored for
- * the exchange: another tab or a scheduled run applied, declined, or replaced
- * it. Nothing is written.
- */
-export class ManagedTermsProposalNotStoredError extends Error {
-  constructor() {
-    super("the terms shown are no longer the ones stored for this exchange");
-    this.name = "ManagedTermsProposalNotStoredError";
-  }
-}
-
 /** The proposal a run refusing `change` at `at` keeps: the partner's terms and
- * how they differ, each part of the delta present where it differs. */
+ * how they differ, each part of the delta present where the library states it.
+ */
 export function managedTermsProposalFor(
   change: Pick<TermsChange, "delta" | "partnerTerms">,
   at: Date,
 ): ManagedTermsProposal {
-  const { received, sent, partnerDeduplicate, otherTerms } = change.delta;
+  const {
+    received,
+    sent,
+    partnerDeduplicate,
+    partnerDeduplicateOn,
+    otherTerms,
+  } = change.delta;
   return {
     proposedAt: at.toISOString(),
     partnerTerms: change.partnerTerms,
@@ -79,25 +85,28 @@ export function managedTermsProposalFor(
             },
           }
         : {}),
+      ...(partnerDeduplicateOn ? { partnerDeduplicateOn } : {}),
       otherTerms,
     },
   };
 }
 
-/** A kept proposal's delta in core's shape, for the display every front end
- * shares. */
+/** A kept proposal's delta in the library's shape, for the display every front
+ * end shares. */
 export function managedTermsProposalDelta(
   proposal: ManagedTermsProposal,
 ): TermsDelta {
+  const { partnerDeduplicateOn } = proposal.delta;
   return {
     received: proposal.delta.received,
     sent: proposal.delta.sent,
     partnerDeduplicate: proposal.delta.partnerDeduplicate,
+    ...(partnerDeduplicateOn ? { partnerDeduplicateOn } : {}),
     otherTerms: proposal.delta.otherTerms,
   };
 }
 
-/** Keep `change`, which an unattended run refused, for the next visit. */
+/** Keep `change`, which a run refused, for the next visit. */
 async function keepManagedTermsProposal(
   id: string,
   change: TermsChange,
@@ -111,10 +120,13 @@ async function keepManagedTermsProposal(
 
 /**
  * Apply the partner terms of the proposal stored for the exchange
- * (the `apply` scope of `applyManagedExchangeTermsChange`), then drop it. `shownProposedAt` is the `proposedAt` of the
- * proposal the operator reviewed; the stored one is read again and applied
- * only where it is that proposal. Takes no lock: a run in flight runs the terms
- * it read when it took its lock, and the next run holds the applied ones.
+ * (the `apply` scope of `applyManagedExchangeTermsChange`), and drop it in the
+ * same transaction. `shownProposedAt` is the `proposedAt` of the proposal the
+ * operator reviewed; the stored one is applied only where it is that proposal,
+ * when it is read here and again at the write, and only as `decision` shows it,
+ * over the input file read through `source` where it was decided over one
+ * ({@link applyManagedTermsDecision}). Takes no lock: a run in flight runs the
+ * terms it read when it took its lock, and the next run holds the applied ones.
  *
  * The proposal is kept beside the secret the record held when it was read, so
  * the write compares the stored secret with that one: a run's rotation or a
@@ -125,29 +137,52 @@ async function keepManagedTermsProposal(
  *   one, is stored; nothing is written.
  * @throws {ManagedExchangeSecretChangedError} where the stored secret changed
  *   since the proposal was read; nothing is written.
+ * @throws {ManagedTermsDecisionRefusedError} where the input file does not supply
+ *   the terms, or changed; nothing is written.
+ * @throws {ManagedExchangeTermsNotShownError} where the stored exchange
+ *   changed since the decision; nothing is written.
  * @throws {UsageError} where the stored terms cannot take the partner's.
  * @throws {ZodError} if the resulting record is invalid; nothing is written.
  */
 export async function applyManagedTermsProposal(
   id: string,
   shownProposedAt: string,
+  decision: ManagedTermsDecision,
+  source?: ManagedInputSource,
 ): Promise<ManagedExchangeRecord> {
   const secretRead = (await getManagedExchange(id))?.sharedSecret;
   const stored = (await getManagedLocalState(id))?.termsProposal;
   if (secretRead === undefined || stored?.proposedAt !== shownProposedAt)
     throw new ManagedTermsProposalNotStoredError();
-  const applied = await persistManagedExchangeTermsChange(
+  return applyManagedTermsDecision(
     id,
-    { scope: "apply", partnerTerms: stored.partnerTerms },
+    {
+      ...decision,
+      write: {
+        scope: "apply",
+        partnerTerms: stored.partnerTerms,
+        header: decision.write.header,
+      },
+    },
+    source,
     secretRead,
+    shownProposedAt,
   );
-  await clearManagedExchangeTermsProposal(id);
-  return applied;
 }
 
-/** Decline a kept proposal: drop it and leave the stored exchange as it is. */
-export async function declineManagedTermsProposal(id: string): Promise<void> {
-  await clearManagedExchangeTermsProposal(id);
+/**
+ * Decline a kept proposal: drop it and leave the stored exchange as it is.
+ * `shownProposedAt` is the `proposedAt` of the one the operator reviewed; omit
+ * it where a run settled the terms, which answers whichever is stored.
+ *
+ * @throws {ManagedTermsProposalNotStoredError} where another one is stored,
+ *   which is kept.
+ */
+export async function declineManagedTermsProposal(
+  id: string,
+  shownProposedAt?: string,
+): Promise<void> {
+  await clearManagedExchangeTermsProposal(id, shownProposedAt);
 }
 
 /** Why a run did not take on its partner's terms: the operator
@@ -161,9 +196,23 @@ export const TERMS_CHANGE_DECLINED_REASON =
 export const TERMS_CHANGE_UNATTENDED_REASON =
   "your partner's linkage terms and yours differ and a scheduled run cannot " +
   "ask you about them, so it stopped before any linkage key or payload was " +
-  "sent; open this exchange to apply or decline theirs";
+  "sent; open this exchange to review theirs";
 
-/** What an unattended refusal adds when the change could not be kept for the
+/** Why a run did not take on its partner's terms: this exchange could not run
+ * under them over the input file. */
+export const TERMS_CHANGE_NOT_SUPPLIED_REASON =
+  "this exchange cannot use your partner's linkage terms with your input " +
+  "file, so the run stopped before any linkage key or payload was sent; open " +
+  "this exchange to see what theirs need";
+
+/** Why a run did not take on its partner's terms: the stored exchange changed
+ * after its operator was asked, so what they accepted was not saved. */
+export const TERMS_CHANGE_NOT_SAVED_REASON =
+  "this exchange changed after you were asked about your partner's linkage " +
+  "terms, so theirs were not saved and the run stopped before any linkage key " +
+  "or payload was sent; open this exchange to review theirs";
+
+/** What a refusal adds when the change could not be kept for the
  * next visit. */
 export const TERMS_CHANGE_NOT_KEPT_REASON =
   "their terms could not be kept for your next visit";
@@ -185,64 +234,114 @@ export function managedTermsChangeWrite(
     : { scope: "apply", partnerTerms: change.partnerTerms };
 }
 
+/** Asks the operator of an attended run about a partner's changed terms.
+ * `weighed` is given where the run stops for the change: whether to take the
+ * terms on where it may be accepted ({@link managedTermsAcceptable}), and
+ * otherwise only why the run stops. `kept` is whether the change is already
+ * stored for the exchange's page, which only one that may not be accepted is. */
+export type ManagedTermsChangeAsk = (
+  change: TermsChange,
+  weighed: ManagedTermsWeighed | undefined,
+  kept: boolean,
+) => Promise<boolean>;
+
+/** The record a run in progress reads, and its input file's header. */
+export interface ManagedTermsRunInput {
+  record: ManagedExchangeRecord;
+  header: ManagedInputHeader;
+}
+
 /**
- * The `onTermsChange` a managed run hands core. Attended, it asks
+ * The `onTermsChange` a managed run hands the library. Attended, it asks
  * `decideTermsChange`: a yes records the partner's terms into the stored
  * exchange before the run continues under them -- as the command line's
  * attended run writes its configuration, or, where the change is one the run
- * cannot continue under, as the `apply` scope writes it, after which core refuses and
- * the next run holds the new terms. A no refuses and writes nothing.
- * Unattended, it keeps the change for the next visit and refuses, the
+ * cannot continue under, as the `apply` scope writes it, after which the
+ * library refuses and the next run holds the new terms. A no refuses and writes
+ * nothing. Unattended, it keeps the change for the next visit and refuses, the
  * refusal stating a keep that failed rather than being replaced by it. Each
  * refusal is a `TermsChangeRefusedError` holding the delta, so the run's
  * bookkeeping records it as a terms change. `onTakenOn` is told once the
  * stored exchange holds the partner's terms.
  *
+ * Attended, a change this run stops for is weighed over `inputOf`, the run's
+ * own input. One that may not be accepted is kept for the exchange's page
+ * before the question, so a closed tab loses nothing, and refused, whatever the
+ * answer. Otherwise the take-on writes this party's cleaning over the same
+ * header.
+ *
  * The take-on compares the stored terms with `expected`
  * ({@link ManagedRunRecordExpectation}): a terms write the operator made
  * during the run is kept, the take-on then writes nothing and the run goes
- * on, and a take-on that lands moves `expected` to the terms it stored.
+ * on, and a take-on that lands moves `expected` to the terms it stored. One the
+ * run stops for is also written only as it was weighed, and where it is not
+ * written it is kept and refused as a blocked one is.
  */
 export function managedTermsChangeHandler(
   expected: ManagedRunRecordExpectation,
-  decideTermsChange: ((change: TermsChange) => Promise<boolean>) | undefined,
+  decideTermsChange: ManagedTermsChangeAsk | undefined,
   onTakenOn: () => void = () => undefined,
   now: () => Date = () => new Date(),
+  inputOf: () => ManagedTermsRunInput | undefined = () => undefined,
 ): (change: TermsChange) => Promise<void> {
   const { id } = expected;
+  /** Keep `change`; what the store refused it with, where it did. */
+  const keep = (change: TermsChange): Promise<unknown> =>
+    keepManagedTermsProposal(id, change, now()).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  const refusal = (
+    { delta }: TermsChange,
+    reason: string,
+    keepFailure: unknown,
+  ): TermsChangeRefusedError =>
+    new TermsChangeRefusedError(
+      keepFailure === undefined
+        ? reason
+        : `${reason}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
+            (keepFailure instanceof Error
+              ? keepFailure.message
+              : String(keepFailure)),
+      delta,
+    );
   return async (change) => {
-    if (decideTermsChange === undefined) {
-      const keepFailure = await keepManagedTermsProposal(
-        id,
-        change,
-        now(),
-      ).then(
-        () => undefined,
-        (error: unknown) => error,
-      );
-      throw new TermsChangeRefusedError(
-        keepFailure === undefined
-          ? TERMS_CHANGE_UNATTENDED_REASON
-          : `${TERMS_CHANGE_UNATTENDED_REASON}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
-              (keepFailure instanceof Error
-                ? keepFailure.message
-                : String(keepFailure)),
-        change.delta,
-      );
+    const input = decideTermsChange === undefined ? undefined : inputOf();
+    let write = managedTermsChangeWrite(change);
+    let weighed: ManagedTermsWeighed | undefined;
+    if (write.scope !== "run" && decideTermsChange !== undefined) {
+      weighed =
+        input === undefined
+          ? { error: new Error("the run's input was not read") }
+          : weighManagedTermsChange(input.record, write, input.header);
+      if (weighed.decision !== undefined) write = weighed.decision.write;
     }
-    if (!(await decideTermsChange(change)))
+    const blocked = weighed !== undefined && !managedTermsAcceptable(weighed);
+    if (decideTermsChange === undefined || blocked) {
+      const reason = blocked
+        ? TERMS_CHANGE_NOT_SUPPLIED_REASON
+        : TERMS_CHANGE_UNATTENDED_REASON;
+      const keepFailure = await keep(change);
+      await decideTermsChange?.(change, weighed, keepFailure === undefined);
+      throw refusal(change, reason, keepFailure);
+    }
+    if (!(await decideTermsChange(change, weighed, false)))
       throw new TermsChangeRefusedError(
         TERMS_CHANGE_DECLINED_REASON,
         change.delta,
       );
     const written = await persistManagedRunTermsChange(
       expected,
-      managedTermsChangeWrite(change),
+      write,
+      weighed?.decision?.exchangeFile,
     );
-    if (written === undefined) return;
+    if (written === undefined) {
+      if (write.scope === "run") return;
+      throw refusal(change, TERMS_CHANGE_NOT_SAVED_REASON, await keep(change));
+    }
     expected.linkageTerms = written.exchangeFile.linkageTerms;
     onTakenOn();
-    // A change an earlier scheduled run kept is answered by this one.
+    // A change an earlier run kept is answered by this one.
     // Best-effort: a proposal left behind is one the operator can decline.
     await declineManagedTermsProposal(id).catch(() => undefined);
   };

@@ -14,7 +14,7 @@ import {
 } from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -36,7 +36,7 @@ import {
 } from "../../utils/jobFixtures";
 
 import type { AuthoredCredential } from "@alcove/console-job-api/sftpConnection";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";

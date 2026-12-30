@@ -4,7 +4,7 @@ title: "Signing Receipts in the Web App"
 
 # Signing receipts in the web app: the key, the certificate, and the pin
 
-_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), the identity file load on a resumed invitation and the Verify page's check of this party's own certificate (stage 3d), and the saved exchange that signs (stages 4a, 4b, and 4c).
+_Status: built, for the library signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), the identity file load on a resumed invitation and the Verify page's check of this party's own certificate (stage 3d), and the saved exchange that signs (stages 4a, 4b, and 4c).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
 The saved exchange's record (stage 4a) names the identity by fingerprint and keeps the partner pin. Stage 4b runs such an exchange on a schedule, files each scheduled run's receipt with its results, and adds the exchange page's receipt setting; it has no partner fingerprint setting, since the pin comes from the invitation and a different certificate is trusted only from the refusal that shows its fingerprint. A command-line exchange that signs imports with its key file and the identity the operator chooses for it, and the command-line export writes its signing block back with the pin and an `identity_file` (stage 4c); such an exchange runs on a schedule as one saved from a signed run does.
@@ -12,10 +12,10 @@ The normative rows are in [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-
 See [docs/notes/README.md](README.md)._
 
 At `256e68cf8` the web app signed nothing.
-Its exchanges pass no signing identity to core (`packages/core/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
-A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/core/src/exchange/signingChecks.ts:266-273`).
+Its exchanges pass no signing identity to the library (`packages/exchange/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
+A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/exchange/src/signingChecks.ts:266-273`).
 
-The work is in four stages: this model, a core signer over a key handle, the browser identity and its controls, and the saved-exchange format.
+The work is in four stages: this model, a library signer over a key handle, the browser identity and its controls, and the saved-exchange format.
 This note decides what the later three build on.
 
 The configuration once named a second kind of receipt, `session-derived`: a MAC under the session key, which either party could forge. It was dropped before it was built, because few agencies have a use for it once a signed receipt is easy to make.
@@ -24,7 +24,7 @@ Line references are to `staging` at `256e68cf8`.
 
 ## What was measured
 
-Driven in Node v26.14.0 on 2026-12-01, against the built `@alcove/core`, with a probe script not kept in the repository:
+Driven in Node v26.14.0 on 2026-12-01, against the library as then built, with a probe script not kept in the repository:
 
 - `crypto.subtle.generateKey` for ECDSA P-256 with `extractable: false` returns a private key with `extractable` false and a public key with `extractable` true.
 - `exportKey` on that private key is refused, as `jwk` and as `pkcs8`, with `InvalidAccessError`.
@@ -35,22 +35,22 @@ Driven in Node v26.14.0 on 2026-12-01, against the built `@alcove/core`, with a 
 - `structuredClone` of the non-extractable key keeps `extractable` false: the path IndexedDB stores a `CryptoKey` by.
 - A v1 certificate given a fifth body member is accepted by `parseCertificate` with the member dropped, and its fingerprint is unchanged.
 
-So core's verifier needs no change to accept a browser-signed receipt, and a v1 certificate from the browser is the same format as one from the CLI.
+So `@alcove/records`'s verifier needs no change to accept a browser-signed receipt, and a v1 certificate from the browser is the same format as one from the CLI.
 What has to change is the signing side, which reads the private key as a JWK.
 The last measurement bears on part 1: a member outside the versioned body is invisible to the fingerprint and discarded on read, so a certificate can state nothing more about its key without a new certificate version.
 
 Browser behavior was not driven here.
-The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs core's signing path in Chromium.
+The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, A saved exchange's SFTP sign-in), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
 Stage 2's own unit test makes the first two signing measurements a check.
 
 ## 1. Whether a certificate records how its key is held
 
 ### The facts
 
-- The certificate body is exactly `version`, `algorithm`, `identity` and `publicKey` (`packages/core/src/records/signingIdentity.ts:93-100`, `:219-231`), and nothing in it says how the private key is held.
+- The certificate body is exactly `version`, `algorithm`, `identity` and `publicKey` (`packages/signing/src/signingIdentity.ts:93-100`, `:219-231`), and nothing in it says how the private key is held.
 - The fingerprint covers the body, including its `version` (`signingIdentity.ts:240-245`, `:259-263`), so any member added to the body changes the fingerprint, and a pinned certificate can never be migrated to a new body.
 - `SIGNING_CERTIFICATE_VERSION` is one of the six record-format literals reset at 0.9.0, and the canonical release version is `0.9.0-beta.1`, so a change to it bumps its version and adds a migration step (`docs/RELEASES.md:38`, `:48`, `:212`).
-- The signed receipt's `version` moves with the certificate format it embeds (`packages/core/src/records/signedReceipt.ts:49-54`), and a receipt migration step may move only what no signature covers (`signedReceipt.ts:56-71`).
+- The signed receipt's `version` moves with the certificate format it embeds (`packages/records/src/signedReceipt.ts:49-54`), and a receipt migration step may move only what no signature covers (`signedReceipt.ts:56-71`).
 - The receipt's signed bytes name each signer by fingerprint, not by certificate body (`signedReceipt.ts:257-275`), so the receipt content domain does not depend on the body's members.
 - WebCrypto offers no key attestation: nothing the platform provides lets a verifier confirm how a key is held.
 - A browser key and a CLI key differ in who can sign with them.
@@ -104,7 +104,7 @@ The docs state this limit where they describe what a receipt proves.
 
 ### The facts
 
-- The browser key is created non-extractable, so no page or script can export or copy it (measured above; `CREDENTIAL_STORAGE.md:623-628` for the SFTP key's same rule).
+- The browser key is created non-extractable, so no page or script can export it (measured above; `CREDENTIAL_STORAGE.md:623-628` for the SFTP key's same rule).
 - Browser storage is lost without warning: Safari deletes a site's IndexedDB after about seven days of Safari use without an interaction on the site, `navigator.storage.persist()` is best-effort, storage pressure evicts, and clearing site data removes it (`docs/MANAGED_EXCHANGE.md:1365-1392`).
   The app already asks for persistent storage (`apps/web/src/psi/managed/managedExchangeStore.ts:226-240`).
 - The managed-exchange backup restores records and never a key (`CREDENTIAL_STORAGE.md:610-617`).
@@ -244,20 +244,20 @@ Why A:
 
 The maintainer adopted C after this choice (owner ruling, 2026-12-04: "OK, let's use the new design then, with the caveats you noted.").
 An invitation states the inviter's signing fingerprint, and the acceptance pins it, so the pin is fixed when the invitation is accepted rather than at the first signed run, and a re-invite keeps it.
-The core, CLI, web and console sides are built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
+The library, CLI, web and console sides are built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
 A web acceptance of an invitation that states no fingerprint, such as one minted unsigned, pins at first contact, as under A.
 
 ## 5. The stage 2 interface
 
-Core signs through a key handle and never reads a private key as a JWK.
-The CLI's identity file, its loading, and its permissions are unchanged; only the value it hands to core changes.
+Signing goes through a key handle and never reads a private key as a JWK.
+The CLI's identity file, its loading, and its permissions are unchanged; only the value it hands to `@alcove/signing` changes.
 The certificate, the signed receipt, and the identity file all stay at v1.
 
 Parts 2 and 3 do not change this interface: every identity the browser holds, made there or loaded from a CLI file, is the same handle over a certificate and a `CryptoKey`.
 
 ### The new type
 
-In `packages/core/src/records/signingIdentity.ts`, exported from `main.ts`:
+In `packages/signing/src/signingIdentity.ts`, exported from `main.ts`:
 
 ```ts
 /** This party's signer: its certificate, and the platform key that signs for it. */
@@ -273,7 +273,7 @@ export interface SigningKeyHandle {
 - **`createSigningCertificate(identity, keyPair)`** builds and self-signs a v1 certificate from a `CryptoKeyPair`, exporting only the public key.
   It checks the exported coordinates' encoding through `importPublicSigningKey`, the check generation makes now by importing the private JWK (`signingIdentity.ts:295-299`).
   The browser calls it with a non-extractable pair from `generateKey`.
-- **`signingKeyHandleFromIdentity(identity: SigningIdentity)`** imports the file's private key once, non-extractable, through `importPrivateSigningKey` (`packages/core/src/records/signingKeys.ts:179-206`), and returns the handle.
+- **`signingKeyHandleFromIdentity(identity: SigningIdentity)`** imports the file's private key once, non-extractable, through `importPrivateSigningKey` (`packages/signing/src/signingKeys.ts:179-206`), and returns the handle.
   It is also the browser's import path for a CLI identity file (part 2).
 - **`assertSigningKeyHandle(handle)`** checks the key's algorithm, curve and `sign` usage, then signs the keypair probe and verifies it under the certificate's public key.
   It is `assertPrivateKeyMatchesPublic` (`signingKeys.ts:248-269`) without the JWK coordinate comparison, and the browser runs it whenever it loads its stored key.
@@ -302,8 +302,8 @@ Unchanged: the certificate body and its schemas, `SIGNING_CERTIFICATE_VERSION`, 
 
 Projected non-test changed lines, estimated from the call sites above and the size of what each stage touches; working figures, not measurements.
 
-- **Stage 2, the core signer over a key handle: about 300.**
-  Core about 200, the CLI about 50, spec and docs about 50.
+- **Stage 2, the library signer over a key handle: about 300.**
+  The library about 200, the CLI about 50, spec and docs about 50.
   No split.
 - **Stage 3, browser identity, controls and re-pinning: about 1,750 for 3a to 3c, split in four.**
   - **3a, about 700:** the browser's identity store, making a new identity and offering its file, loading a CLI identity file, and the list of identities.
@@ -320,7 +320,7 @@ The recurring exchange's receipt setting is in 4b rather than 3: offering it bef
 ## Not decided here
 
 - **What the FIPS claim says about a browser-signed receipt.**
-  Stage 3b stated it in [COMPLIANCE.md](../COMPLIANCE.md#where-an-unqualified-claim-fails), under the web application, from [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing), which already says the browser build has no module beneath it.
+  Stage 3b stated it in [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#where-an-unqualified-claim-fails), under the web application, from [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing), which already says the browser build has no module beneath it.
 
 ## See also
 

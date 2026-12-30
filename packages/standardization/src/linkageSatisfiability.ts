@@ -1205,7 +1205,7 @@ export function assertLinkageTermsSatisfiable(
     throw new LinkageTermsUnsatisfiableError(
       "the agreed linkage terms declare no linkage key, so this exchange has " +
         "nothing to match on. Nothing was sent. " +
-        singleColumnDelimiterClause(columns.length) +
+        singleColumnDelimiterClause(columns) +
         "Run it with an input whose columns can supply at " +
         "least one linkage key, or agree on terms declaring one with your " +
         "partner and run the exchange under those.",
@@ -1242,7 +1242,7 @@ export function assertLinkageTermsSatisfiable(
   throw new LinkageTermsUnsatisfiableError(
     `this input cannot satisfy every linkage key the agreed terms declare: ` +
       `${summarizeLinkageShortfall(verdict, "agreed")}. ` +
-      singleColumnDelimiterClause(columns.length) +
+      singleColumnDelimiterClause(columns) +
       "Nothing was sent. Agree on new terms with your partner over the keys " +
       "and fields both files can supply, or run with an input file that " +
       "satisfies the current terms.",

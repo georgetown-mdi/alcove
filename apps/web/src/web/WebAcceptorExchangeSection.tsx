@@ -49,8 +49,8 @@ export function WebAcceptorExchangeSection({
   /** The exchange record a failed run holds (`useFailedRunRecord`); undefined
    * on every other run. */
   runRecord: AvailableRecordOffer | undefined;
-  /** The secret typed for this run in this browser, an SFTP password or a TURN
-   * key's API token; omitted where the run takes none. */
+  /** The secret typed for this run in this browser, an SFTP password or key
+   * file or a TURN key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   /** Run the same launch again with this site's relay server on. */
   onTryAgainWithDefaultRelay: () => void;
@@ -101,11 +101,14 @@ export function WebAcceptorExchangeSection({
             <p>
               {invitation.endpoint.channel === "sftp"
                 ? "Agree on a time with your partner, then choose Keep " +
-                  "waiting. If they can no longer run this exchange, ask " +
-                  "them for a new invitation."
-                : "Ask your partner to open their invitation page again, " +
-                  "then choose Keep waiting. If they no longer have it, ask " +
-                  "them for a new invitation."}
+                  "waiting. If their alcove invite command was waiting for " +
+                  "you and has stopped, or they can no longer run this " +
+                  "exchange, ask them for a new invitation."
+                : "Ask your partner to open their invitation page or start " +
+                  "their command again, then choose Keep waiting. If they no " +
+                  "longer have that page, or their alcove invite command was " +
+                  "waiting for you and has stopped, ask them for a new " +
+                  "invitation."}
             </p>
           )}
           {failure?.retryStep !== undefined && <p>{failure.retryStep}</p>}

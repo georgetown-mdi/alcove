@@ -5,16 +5,16 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
@@ -34,6 +34,13 @@ const logged = vi.hoisted(() => ({
   infos: [] as string[],
   warns: [] as string[],
   errors: [] as string[],
+}));
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
 }));
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {

@@ -1,9 +1,8 @@
 // The version resource of the Windows addon, which Windows shows under
 // Properties, Details. LegalCopyright is the first line of the repository's
 // NOTICE, for the Alcove project's own work; FileDescription and Comments name
-// the library it is based on. psi_engine_build.yaml compiles this file, passes
-// it to the addon's link, and writes psi_native_version.h from the version in
-// engine/package.json.
+// the library it is based on. tools/addon.cmake compiles this file into the
+// addon and writes psi_native_version.h from the version in engine/package.json.
 #include <winver.h>
 #include "psi_native_version.h"
 

@@ -8,7 +8,7 @@ import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/conn
 import {
   FileSyncConnection,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 import { PeerAbortError, UsageError } from "@alcove/errors/errors";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
@@ -1691,15 +1691,15 @@ inProcessOnly(
     "path's own cleanup again within the re-issue budget",
   async () => {
     // The one input a peer influences here is how many undeletable temps the
-    // record can take: core's entry sweep hands this side every orphaned
-    // protocol temp it lists, the peer's own among them, and a temp under a
-    // directory this party may not write is a delete that can never succeed. A
-    // full record refuses a send-path cleanup, so what that refusal costs turns
-    // on how long such a fill stands -- which the per-recording budget bounds
-    // rather than the cap. Driven at the cap against a server whose own unlink
-    // refuses for real, because the answer is a property of the drain's
-    // clear-before-issue order meeting real failures rather than of any one
-    // guard, and it is what the spec's second stated limit rests on.
+    // record can take: the connection's entry sweep hands this side every
+    // orphaned protocol temp it lists, the peer's own among them, and a temp
+    // under a directory this party may not write is a delete that can never
+    // succeed. A full record refuses a send-path cleanup, so what that refusal
+    // costs turns on how long such a fill stands -- which the per-recording
+    // budget bounds rather than the cap. Driven at the cap against a server
+    // whose own unlink refuses for real, because the answer is a property of
+    // the drain's clear-before-issue order meeting real failures rather than of
+    // any one guard, and it is what the spec's second stated limit rests on.
     const srv = await startInProcessSftpServer();
     const dir = await fsp.mkdtemp(
       path.join(srv.handle.backingDir, "per-poll-crowded-record-"),

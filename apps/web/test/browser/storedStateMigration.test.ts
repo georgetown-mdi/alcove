@@ -9,7 +9,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { EXCHANGE_RECORD_VERSION } from "@alcove/core/records/exchangeRecord";
+import { EXCHANGE_RECORD_VERSION } from "@alcove/records/exchangeRecord";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { ZodError } from "zod";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -73,7 +73,7 @@ import {
 import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import type * as DisclosureAccountingModule from "@psi/disclosureAccounting";
-import type * as ExchangeRecordModule from "@alcove/core/records/exchangeRecord";
+import type * as ExchangeRecordModule from "@alcove/records/exchangeRecord";
 import type * as ManagedExchangeRecordModule from "@psi/managed/managedExchangeRecord";
 import type * as UnfiledDisclosureModule from "@psi/unfiledDisclosure";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -91,7 +91,7 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
  * table is its real one.
  */
 
-vi.mock("@alcove/core/records/exchangeRecord", async (importOriginal) => {
+vi.mock("@alcove/records/exchangeRecord", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeRecordModule>();
   const { previousVersionMigrations } =
     await import("../utils/storedFormatMigrations");

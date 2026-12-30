@@ -6,24 +6,24 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
-import { safeParseKeyStoreEntry } from "@alcove/core/config/keyStore";
+import { safeParseKeyStoreEntry } from "@alcove/exchange-file/keyStore";
 import { safeParseLinkageTermsTheReaderWrote } from "@alcove/linkage-terms/linkageTermsSchema";
 import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata";
 import {
   safeParsePartnerFingerprint,
   safeParseSigningConfig,
-} from "@alcove/core/config/signing";
+} from "@alcove/signing/signing";
 import {
   type SettingsRead,
   unusableSettings,
   unusableSettingsError,
-} from "@alcove/core/config/unusableSettings";
+} from "@alcove/exchange-file/unusableSettings";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import {
   CSV_DELIMITER_DETECT,
@@ -36,6 +36,7 @@ import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { configPlaceholderFields } from "@alcove/party-files/configPlaceholders";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   describeConfigSchemaError,
@@ -354,6 +355,8 @@ export interface InviteConfigSource {
   completeFileSyncConnection: (
     isComplete: (block: Record<string, unknown>) => boolean,
   ) => SFTPConnectionConfig | FileDropConnectionConfig | undefined;
+  /** Whether the connection block is valid and holds no placeholder. */
+  connectionFilledIn: () => boolean;
 }
 
 /**
@@ -385,6 +388,13 @@ export function readInviteConfigSource(
     },
     completeFileSyncConnection: (isComplete) =>
       completeFileSyncConnectionFrom(raw, configPath, isComplete),
+    connectionFilledIn: () => {
+      const block = (raw as Record<string, unknown> | null)?.["connection"];
+      return (
+        configPlaceholderFields(block, ["connection"]).length === 0 &&
+        safeParseConnectionConfig(block).success
+      );
+    },
   };
 }
 

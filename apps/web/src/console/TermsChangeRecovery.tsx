@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Button, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 
+import { AnswerInPlace } from "@components/AnswerInPlace";
+import { BusyButton } from "@components/BusyButton";
+import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { readJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -22,20 +25,30 @@ import { CliWarningAlert } from "./CliWarningAlert";
 import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { OneOffCommandLines } from "./OneOffCommandLines";
 import { termsApplyWarningNotice } from "./termsUpdateModel";
+import { useBackToEditing } from "./ReopenConfigurationButton";
 
+import type { BackToEditing } from "./useOpenedConfiguration";
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { RelayedTermsChange } from "@psi/jobClient/serverJobExchangeDriver";
 import type { TermsApplyOutcomeMessage } from "./termsChangeRecoveryModel";
 
 /** Why an apply wrote nothing, announced, and the command it names after the
  * announced sentence, so the region reads the sentence alone. */
-function ApplyFailure({ outcome }: { outcome: TermsApplyOutcomeMessage }) {
+function ApplyFailure({
+  outcome,
+}: {
+  outcome: TermsApplyOutcomeMessage | undefined;
+}) {
   return (
     <>
-      <Text size="sm" mt="xs" role="status">
-        {outcome.message}
-      </Text>
-      {outcome.command !== undefined && (
+      <StatusRegion>
+        {outcome !== undefined && (
+          <Text size="sm" mt="xs">
+            {outcome.message}
+          </Text>
+        )}
+      </StatusRegion>
+      {outcome?.command !== undefined && (
         <OneOffCommandLines
           command={outcome.command}
           ariaLabel="terms apply command"
@@ -66,7 +79,7 @@ export function TermsChangeRecovery({
   rewrites,
   onApplied,
   onUnconfirmed,
-  onReviewApplied,
+  reviewApplied,
   reviewHeldReason,
 }: {
   termsChange: RelayedTermsChange;
@@ -80,13 +93,17 @@ export function TermsChangeRecovery({
   /** Told of an apply the console did not confirm, so the page reads
    * alcove.yaml only once the operator opens it. */
   onUnconfirmed?: () => void;
-  /** Reopen the updated configuration; undefined on a page that cannot, which
-   * offers Discard in place of Start over. */
-  onReviewApplied?: () => void;
+  /** The way back to the steps with the updated configuration; undefined on a
+   * page without one, which offers Discard in place of Start over. */
+  reviewApplied?: BackToEditing;
   /** Why it cannot be reopened yet. */
   reviewHeldReason?: string | undefined;
 }) {
   const reviewHeldReasonId = useId();
+  const { goBack, busy, notOpened } = useBackToEditing(
+    reviewApplied,
+    REVIEW_APPLIED_TERMS_LABEL,
+  );
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
     canApply && termsChange.proposalWritten && jobId !== undefined;
@@ -114,7 +131,7 @@ export function TermsChangeRecovery({
       return;
     }
     if (termsApplyUnconfirmed(outcome.kind)) onUnconfirmed?.();
-    const wayBack = onReviewApplied === undefined ? "discard" : "start over";
+    const wayBack = reviewApplied === undefined ? "discard" : "start over";
     let message = termsApplyOutcomeMessage(outcome.kind, false, wayBack);
     // Settled before the failure shows, so that the announced sentence and its
     // command do not change once shown.
@@ -140,35 +157,43 @@ export function TermsChangeRecovery({
           write={apply}
         />
       )}
-      {state.status === "failed" && <ApplyFailure outcome={state.outcome} />}
+      {offersApply && state.status !== "applied" && (
+        <ApplyFailure
+          outcome={state.status === "failed" ? state.outcome : undefined}
+        />
+      )}
       {state.status === "applied" && (
         <>
-          <Text size="sm" mt="xs" role="status">
-            {onReviewApplied === undefined
-              ? TERMS_APPLIED_ELSEWHERE_TEXT
-              : state.warningNotice === undefined
-                ? TERMS_APPLIED_TEXT
-                : TERMS_APPLIED_WARNED_TEXT}
-          </Text>
+          <AnswerInPlace>
+            <Text size="sm" mt="xs">
+              {reviewApplied === undefined
+                ? TERMS_APPLIED_ELSEWHERE_TEXT
+                : state.warningNotice === undefined
+                  ? TERMS_APPLIED_TEXT
+                  : TERMS_APPLIED_WARNED_TEXT}
+            </Text>
+          </AnswerInPlace>
           {state.warningNotice !== undefined && (
             <CliWarningAlert notice={state.warningNotice} />
           )}
-          {onReviewApplied !== undefined && (
+          {reviewApplied !== undefined && (
             <>
               <Group mt="sm">
-                <Button
+                <BusyButton
                   className={styles.wrapLabel}
+                  busy={busy}
                   disabled={reviewHeldReason !== undefined}
                   aria-describedby={
                     reviewHeldReason === undefined
                       ? undefined
                       : reviewHeldReasonId
                   }
-                  onClick={onReviewApplied}
+                  onClick={goBack}
                 >
                   {REVIEW_APPLIED_TERMS_LABEL}
-                </Button>
+                </BusyButton>
               </Group>
+              {notOpened}
               {reviewHeldReason !== undefined && (
                 <Text size="sm" mt="xs" id={reviewHeldReasonId}>
                   {reviewHeldReason}

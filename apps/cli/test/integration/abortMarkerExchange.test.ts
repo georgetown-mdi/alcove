@@ -43,15 +43,16 @@ import {
 // send/receive on that party can diverge on a half-closed connection, and the
 // marker write this test guards is issued by runProtocol's catch on the
 // underlying FileSyncConnection, which this send override never touches. The
-// connection's own teardown-window race is covered separately in core's
+// connection's own teardown-window race is covered separately in
 // fileSyncAbortMarker.test.ts.
 const fault = vi.hoisted(() => ({
   inject: true,
   targetIdentity: undefined as string | undefined,
 }));
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { ConnectionError } = await vi.importActual<
     typeof import("@alcove/errors/errors")
   >("@alcove/errors/errors");

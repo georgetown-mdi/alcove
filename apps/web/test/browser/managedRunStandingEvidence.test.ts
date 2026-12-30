@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -328,7 +328,11 @@ describe("a live no-show is read against the evidence standing at launch", () =>
       .element(page.getByText(/^A run could not save its new secret/))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("This exchange may need a fresh invitation"))
+      .element(
+        page.getByText("This exchange may need a fresh invitation", {
+          exact: true,
+        }),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Create a fresh invitation" }))
@@ -371,7 +375,11 @@ describe("a live no-show is read against the evidence standing at launch", () =>
 
     await runButton.click();
     await expect
-      .element(page.getByText("This exchange may need a fresh invitation"))
+      .element(
+        page.getByText("This exchange may need a fresh invitation", {
+          exact: true,
+        }),
+      )
       .toBeInTheDocument();
     await expect.element(runButton).toBeEnabled();
 
@@ -513,7 +521,7 @@ describe("a cleared standing condition beside this visit's own failure", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await expect
-      .element(page.getByText("Your partner did not arrive"))
+      .element(page.getByText("Your partner did not arrive", { exact: true }))
       .toBeInTheDocument();
     await flushPendingUpdates();
 
@@ -1019,7 +1027,11 @@ describe("a standing condition beside a live failure of another tier", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await expect
-      .element(page.getByText("The shared secret expired"))
+      .element(
+        page
+          .getByLabelText("This exchange needs a fresh invitation")
+          .getByText("The shared secret expired"),
+      )
       .toBeInTheDocument();
     await flushPendingUpdates();
 

@@ -8,11 +8,11 @@ import {
   isErrorEventPartnerCertificate,
 } from "@alcove/cli-contract";
 import { configSettings } from "@alcove/party-files/configSettings";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isBareFolderName } from "@alcove/core/config/folderName";
+import { isBareFolderName } from "@alcove/exchange-file/folderName";
 import { normalizeCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
@@ -271,8 +271,8 @@ import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
@@ -351,9 +351,9 @@ export const EXCHANGE_RUNNING_SAVE_MESSAGE =
  * what the file does. */
 export const CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE =
   "The alcove.yaml in your working folder changed since you opened it, or " +
-  "the console restarted, so your changes were not saved. Open alcove.yaml " +
-  "again: that replaces the settings on these steps with what the file " +
-  "holds.";
+  'the console restarted, so your changes were not saved. Choose "Go back to ' +
+  'editing" to read it again. Changes on the steps that are not saved are ' +
+  "lost.";
 
 /** The message reaching the operator when the partner's terms are being
  * applied to the file. */
@@ -543,10 +543,12 @@ const LATEST_ONLY_EVENT_TYPES: ReadonlySet<RelayEvent["type"]> = new Set([
  * for the job's lifetime, bar superseded progress events
  * ({@link LATEST_ONLY_EVENT_TYPES}), so every SSE connect can replay from the
  * start (or from a Last-Event-ID offset). Ids rise but can skip the ones of
- * superseded progress events.
+ * superseded progress events. `at` is when the console took the event in, as an
+ * ISO-8601 instant, so a replay tells when each stage began and the run ended.
  */
 export interface BufferedEvent {
   id: number;
+  at: string;
   event: RelayEvent;
 }
 
@@ -1168,7 +1170,10 @@ export class JobManager {
         pairToRunOver === undefined &&
         this.heldInvitations.get(intent.invitationReference) === undefined
       )
-        throw new InvitationNotHeldError();
+        // The invitation was taken into the pair, whose files changed or went.
+        throw workingFolderExchangeFilesPresent(this.dataRoot)
+          ? new WorkingFolderFilesRefusedError("present")
+          : new InvitationNotHeldError();
       return { signalingServer, pairToRunOver };
     } else if (intent.mode !== "zeroSetup") {
       // The minted pair's alcove.yaml names the connection the invitation
@@ -1858,7 +1863,8 @@ export class JobManager {
    * or refuses. `filesKept` names the files that were there.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
-   * @throws {JobIntentUncomposableError} when core refuses the configuration
+   * @throws {JobIntentUncomposableError} when the library refuses the
+   * configuration
    *   written, or the authored SFTP server has no `sftp://` URL form, which is
    *   checked before `alcove accept` runs.
    */
@@ -2340,6 +2346,7 @@ export class JobManager {
       this.jobInputDir,
       inputFile.name,
       this.authoredResources.referencedCredentialPaths(),
+      this.dataRoot,
     );
   }
 
@@ -3010,6 +3017,13 @@ export class JobManager {
     // The exactly-one-of intent schema guarantees one input source; refuse a
     // caller that bypassed it rather than spawning the CLI on an empty input.
     throw new Error("job intent has neither inputCsv nor inputFile");
+  }
+
+  /** Which of the two exchange files are in the working folder, for `GET
+   * /api/jobs/config/values`. */
+  workingFolderFilesKept(): Array<WorkingFolderExchangeFileName> {
+    this.refuseAfterShutdown();
+    return workingFolderExchangeFilesLeft(this.dataRoot);
   }
 
   /**
@@ -3703,6 +3717,7 @@ export class JobManager {
     }
     const entry: BufferedEvent = {
       id: ++record.lastEventId,
+      at: new Date().toISOString(),
       event: relayedForConsole(record, event),
     };
     record.events.push(entry);
@@ -3889,6 +3904,7 @@ export class JobManager {
   private failOnOverflow(record: JobRecord): void {
     const entry: BufferedEvent = {
       id: ++record.lastEventId,
+      at: new Date().toISOString(),
       event: {
         v: 1,
         type: "error",
@@ -4061,6 +4077,7 @@ export class JobManager {
   private synthesizeTerminal(record: JobRecord, event: RelayEvent): void {
     const entry: BufferedEvent = {
       id: ++record.lastEventId,
+      at: new Date().toISOString(),
       event,
     };
     record.events.push(entry);
@@ -4444,8 +4461,8 @@ const ACCEPT_SFTP_DIRECTORY_REFUSAL =
 /**
  * The connection's argv for `alcove accept` ({@link acceptConnectionArgv}).
  * An authored SFTP directory with no `sftp://` URL form is refused as
- * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and core's refusal of the host or
- * port as the {@link JobIntentUncomposableError} naming that block.
+ * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and the library's refusal of the host
+ * or port as the {@link JobIntentUncomposableError} naming that block.
  */
 function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
   if (connection.channel === "sftp") {

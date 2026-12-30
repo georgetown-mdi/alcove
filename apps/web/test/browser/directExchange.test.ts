@@ -15,7 +15,7 @@ import {
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 
 import {
@@ -64,8 +64,13 @@ import {
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { expectCommittedText, openDisclosure } from "./collapsePanels";
+import {
+  expectCommittedText,
+  openDisclosure,
+  readyCollapse,
+} from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
+import { failureArea } from "./failureArea";
 
 import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
@@ -435,7 +440,9 @@ function deduplicateControl() {
 }
 
 /** The mounted screen's text, polled so a line inside the terms preview's
- * collapsed "Other details" panel is asserted only once that panel commits. */
+ * collapsed "Other details" panel is asserted only once that panel commits. Poll
+ * for text only that panel holds: a line also shown outside it, as the
+ * duplicate-matching headline is, appears before the panel updates. */
 function expectPanelText() {
   return expectCommittedText(app.container);
 }
@@ -963,9 +970,14 @@ describe("direct exchange confirm and start", () => {
       },
     });
     api.closeEvents();
-    const alert = page.getByRole("alert", {
-      name: "Your partner's linkage terms and yours differ",
-    });
+    await expect
+      .element(
+        page.getByRole("group", {
+          name: "Your partner's linkage terms and yours differ",
+        }),
+      )
+      .toBeInTheDocument();
+    const alert = await failureArea();
     await expect
       .element(alert.getByText(/both choose the same linkage strategy/))
       .toBeInTheDocument();
@@ -1015,7 +1027,7 @@ describe("direct exchange confirm and start", () => {
     // pressing the confirming form.
     await expect
       .element(page.getByRole("button", { name: "Start over" }))
-      .not.toHaveAttribute("aria-haspopup");
+      .not.toHaveAttribute("data-asks-first");
     await page.getByRole("button", { name: "Start over" }).click();
 
     // Start over returns to the file step AND discards the failed job, freeing the
@@ -1034,7 +1046,7 @@ describe("direct exchange confirm and start", () => {
     const postsBefore = api.captured.filter(
       (r) => r.url === "/api/jobs" && r.method === "POST",
     ).length;
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await page
       .getByRole("button", { name: "Continue to confirm and start" })
@@ -1097,6 +1109,61 @@ describe("direct exchange confirm and start", () => {
     await expect
       .element(page.getByRole("button", { name: "Start over" }))
       .toBeInTheDocument();
+  });
+
+  test("a server that cannot be reached offers the connection's step beside Try again, and Edit connection there holds it", async () => {
+    const cliMessage = "The SFTP server sftp.example.gov did not answer.";
+    expectConsole("error", `RelayedSelfExplainingError: ${cliMessage}`);
+    const api = stubJobApi({
+      sftp: {
+        ...CONFIGURED_SFTP,
+        username: "linkage",
+        hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+      },
+      jobStatus: "failed",
+    });
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await vi.waitFor(() =>
+      expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
+        true,
+      ),
+    );
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: cliMessage,
+      recoveryHint: true,
+      exitCode: 69,
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.gov",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    });
+    api.closeEvents();
+    await expect
+      .element(page.getByText("The SFTP server could not be reached"))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeEnabled();
+    // The run's record ask has landed, so Start over acts without asking first.
+    await expect
+      .element(page.getByRole("button", { name: "Start over" }))
+      .not.toHaveAttribute("data-asks-first");
+    await page.getByRole("button", { name: "Start over" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await expect
+      .element(page.getByLabelText("Username"))
+      .toHaveValue("linkage");
   });
 
   test("an invalid identity names the fault at the field and blocks Run", async () => {
@@ -1239,16 +1306,16 @@ describe("direct exchange confirm and start", () => {
     );
 
     await deduplicateControl().click();
-    // The preview is the terms the run presents, so the terms panel states this
-    // party's own selection rather than the one-to-one match it does not run.
-    await expectPanelText().toContain(
-      "More than one of your records may match a single one of your partner's",
-    );
     // What the grouping discloses and the direction it runs in, both in the
     // roles this seat's reader holds: the partner declares its own side on its
     // own run, so nothing here asserts that side is never grouped.
-    expect(app.container.textContent).toContain(
+    await expectPanelText().toContain(
       DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+    );
+    // The preview is the terms the run presents, so the terms panel states this
+    // party's own selection rather than the one-to-one match it does not run.
+    expect((await readyCollapse("Other details")).textContent).toContain(
+      "More than one of your records may match a single one of your partner's",
     );
     expect(app.container.textContent).toContain(
       DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
@@ -1624,7 +1691,7 @@ describe("direct exchange transport step", () => {
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
     await expect
-      .element(page.getByText("The shared folder holds your own files"))
+      .element(page.getByText("The shared folder holds your own files").last())
       .toBeInTheDocument();
     // No invitation is minted here, so the notice states no partner-facing name.
     expect(
@@ -1753,7 +1820,7 @@ describe("direct exchange file-handling gate", () => {
     // Stated while the operator can still act on it -- by telling their partner --
     // rather than after the two sides fail to meet.
     await expect
-      .element(page.getByText("Both sides must set this"))
+      .element(page.getByText("Both sides must set this", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     // Retain mode alone is admissible: the notice is not a blocked state.
@@ -1787,31 +1854,28 @@ describe("direct exchange file-handling gate", () => {
       .toBeInTheDocument();
   });
 
-  test("an inadmissible draft blocks Continue, in core's own words", async () => {
+  test("an inadmissible draft blocks Continue and says why on the field", async () => {
     stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));
     await openExchangeFiles();
 
-    // A party name needs timestamped filenames, which core requires and the card
-    // reports before the run rather than after a failed job.
+    // A party name needs timestamped filenames, which the library requires and
+    // the card reports on the field, once it is left.
     await userEvent.fill(page.getByLabelText("Name for this side"), "clinic-a");
+    await userEvent.tab();
     await expect
-      .element(page.getByText("These settings cannot be used together"))
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText("peer_id requires timestamp_in_filename", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+      .element(page.getByLabelText("Name for this side"))
+      .toHaveAccessibleDescription(
+        /^"Name for this side" needs timestamped filenames\./,
+      );
     await expect
       .element(
         page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeDisabled();
 
-    // Satisfying core's dependency clears the problem and the gate together.
+    // Satisfying the library's dependency clears the problem and the gate
+    // together.
     await userEvent.selectOptions(
       page.getByLabelText("Timestamped filenames"),
       "on",
@@ -1821,9 +1885,9 @@ describe("direct exchange file-handling gate", () => {
         page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeEnabled();
-    expect(
-      page.getByText("These settings cannot be used together").query(),
-    ).toBeNull();
+    await expect
+      .element(page.getByLabelText("Name for this side"))
+      .not.toBeInvalid();
   });
 });
 
@@ -1860,8 +1924,8 @@ describe("direct exchange remote directory", () => {
       );
       await page.getByRole("button", { name: "Save connection" }).click();
       await expect
-        .element(page.getByRole("alert").filter({ hasText: message }))
-        .toBeInTheDocument();
+        .element(page.getByLabelText("Folder", { exact: true }))
+        .toHaveAccessibleDescription(expect.stringContaining(message));
       expect(
         api.captured.some(
           (request) =>
@@ -1880,9 +1944,7 @@ test("a quick exchange's separate folders are not saved until the folder to writ
     page.getByLabelText("Folder", { exact: true }),
     "/exchange/in",
   );
-  const missing = page
-    .getByRole("alert")
-    .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+  const missing = page.getByText(SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT);
   await page.getByRole("button", { name: "Use separate folders" }).click();
   await page.getByRole("button", { name: "Save connection" }).click();
   await expect.element(missing).toBeVisible();
@@ -1924,11 +1986,11 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
 
       await expect
         .element(
-          page
-            .getByRole("alert")
-            .filter({ hasText: title })
-            .filter({ hasText: message }),
+          page.getByRole("status").filter({ hasText: `${title}. ${message}` }),
         )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(title, { exact: true }))
         .toBeInTheDocument();
       await expect
         .element(page.getByText("Needs a change"))
@@ -2140,7 +2202,9 @@ describe("console lobby direct-exchange card", () => {
   test("offers a third card that links to the direct-exchange route", async () => {
     stubJobApi();
     app.render(createElement(ConsoleLobby));
-    const link = page.getByRole("link", { name: "Start", exact: true });
+    const link = page.getByRole("link", {
+      name: "Start an exchange without an invitation",
+    });
     await expect.element(link).toBeInTheDocument();
     await expect.element(link).toHaveAttribute("href", "/direct");
   });

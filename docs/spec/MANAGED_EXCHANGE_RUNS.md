@@ -57,18 +57,21 @@ words:
 | `"custody-unreadable"` | The record failed the runnable check at the run's read inside the run+rotate lock: it is gone, is not a valid record, or holds a configuration only. The run stops before it reads the input file or connects, and rotates nothing | Nothing | Reload the list and open the exchange again | No: a run reads the same unusable stored copy every time |
 | `"input"` | The input file was missing (the entry holds `missingInput`) or unreadable at run start, or was over `MAX_CSV_FILE_BYTES` (`packages/csv/src/file.ts`), which is checked before any of it is read. Found before any connection | Nothing | Put the file in place. Where the entry holds `oversizedInput`, use a smaller file or the command-line tool | No: a run needs the file in place, which clears it. Inside a scheduled window, a missing file is [looked for until the window closes](MANAGED_EXCHANGE_SCHEDULE.md#a-window-whose-input-file-is-missing) |
 | `"terms-shortfall"` | The file was read and cannot satisfy every linkage key the standing terms declare. The run-start input guard refuses it, or the run boundary's own `assertLinkageTermsSatisfiable` inside the pre-connection prepare | Nothing | Use a file covering every agreed key, or agree on terms again with the partner out of band. Where the entry holds `singleColumnInput`, correct the file's separator | No: the same file falls short of the same keys, so choosing it again is no remedy |
-| `"matching-column-blank"` | A column of the file that a linkage key matches on has no value in any row, and the document's `allowedBlankColumns` does not name it (`MatchingColumnBlankError`, raised inside the pre-connection prepare) | Nothing | Correct the input file, or allow the column to be blank under Local settings on the exchange's page. Once every column the entry names is allowed, run again | No, until the file is corrected or the column allowed: the same file stops the same way |
+| `"matching-column-blank"` | A column of the file that a linkage key matches on has no value in any row, or holds only the last four digits of a Social Security number the key needs in full, and the document's `allowedBlankColumns` does not name it (`MatchingColumnBlankError`, raised inside the pre-connection prepare) | Nothing | Correct the input file, or allow the column to be blank under Local settings on the exchange's page. Once every column the entry names is allowed, run again | No, until the file is corrected or the column allowed: the same file stops the same way |
 | `"signing-identity-missing"` | An exchange that signs stopped before connecting because this browser holds no usable identity under the fingerprint `signingIdentity` names (`ManagedSigningIdentityMissingError`) | Nothing | Load the identity from its file. Without the file, choose another in the exchange's receipt setting; then an inviter re-invites, and an acceptor runs the exchange and asks the partner to trust the new fingerprint | No: a run cannot sign until its identity is loaded in this browser |
 | `"turn-provider-credential"` | The run stopped before connecting because it could not mint from the provider TURN key `ownRelay` names: this browser holds no API token for the key, or the provider answered HTTP 401, 403, or 404, refusing the token or the key id (`ProviderTurnMintError`, [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)). A mint that failed for any other cause records `"transport"` | Nothing | Check the key id and API token under Connection settings | No: a run cannot mint until the token is saved, or the key id or token the provider refused is changed |
 | `"sftp-connections-refused"` | Over SFTP, the server sent OpenSSH's refusal line before the data exchange began (the catalog's `sftp-connections-refused` failure cause, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)) | Nothing | The server was refusing connections for a short time: wait a few minutes and run again | Yes |
+| `"sftp-sign-in"` | Over SFTP, the server refused the sign-in, or the connection ended before the sign-in succeeded, before the data exchange began (the catalog's `sftp-sign-in-refused` and `sftp-sign-in-unfinished` failure causes, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)). A server that takes no password where one was given is recorded as this kind too (`BrowserSshPasswordNotOfferedError`, which has no failure cause). The entry does not say which | Nothing | Replace the key or password under SFTP sign-in on the exchange's page, or ask the server's administrator whether the account still accepts it | No: repeated failed sign-ins can lock the account. A scheduled window [tries once more](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed) where the server is not known to have ended the sign-in |
+| `"sftp-sign-in-key-unusable"` | Over SFTP, this browser could not sign with the exchange's sign-in key, or what is stored for it is not one a run uses, so it offered the server no sign-in (`BrowserSshSignInKeyUnusableError`). Recorded only before the data exchange begins | Nothing | Replace it under SFTP sign-in on the exchange's page with a private key file or password | No: the key does not sign at the next run either |
+| `"sftp-sign-in-missing"` | Over SFTP, the run was given nothing to sign in with and this browser holds nothing for the exchange, so it did not dial (`ManagedSftpSignInMissingError`); or what it was given was for another host, port, username or relay than the stored record names after an import, so it did not dial either (`ManagedSftpAccountChangedError`). The entry does not say which. Recorded only before the data exchange begins | Nothing | Give a private key file or password under SFTP sign-in on the exchange's page, saved in this browser for a scheduled run | No: a scheduled run finds nothing until one is saved |
 | `"other-run-files"` | Over SFTP, the run was refused before it met the partner because the exchange folder held files of another run (`OtherRunFilesAtEntryError`, [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#bounded-error-enumeration)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the files | Yes |
 | `"shared-name"` | Over SFTP, the run found a file with this side's own name in the exchange folder, as it started or while it waited for the partner (the catalog's `shared-name-at-entry` failure cause, or the shared-name fact on its `partner-never-arrived`, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Ask the partner to change their name. Where the file is this side's own leftover, remove it | No: a run finds the file until the two names differ or the file is removed |
 | `"partner-channel-not-reliable"` | This browser refused the data channel its partner opened, which can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). It reads this once the channel is open, before it reads or sends a frame | Nothing | Ask the partner to connect with the Alcove web app or command-line application, then run again | No: this browser refuses the channel until the partner connects another way |
 | `"no-direct-connection"` | Over WebRTC, both parties were online and their networks let no data channel open (the catalog's `no-direct-connection` failure cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Change the relay setting `noDirectConnectionRelay` and `defaultRelayOff` point to, on the exchange's page, then run again; if that does not connect the two, ask the partner to turn on a relay too | Yes: a partner whose app reloaded as the channel opened ends a run the same way |
 | `"auth"` | The handshake failed closed, before the data exchange began | Nothing | Confirm with the partner before a re-invite, unless the record explains the failure ([Telling a desync from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)). It raises a [standing condition](#the-standing-condition) | No: the confirmation or the re-invite comes first |
-| `"terms-change"` | The run did not take on the partner's changed linkage terms, and refused at the terms exchange before any linkage key or payload moved ([A refused terms change](#a-refused-terms-change)) | Terms | Apply or decline the change where a proposal is stored. Otherwise run the exchange, which asks about the change again | Only where no proposal is stored |
+| `"terms-change"` | The run did not take on the partner's changed linkage terms, and refused at the terms exchange before any linkage key or payload moved ([A refused terms change](#a-refused-terms-change)) | Terms | Review the change on the exchange's page where a proposal is stored. Otherwise run the exchange, which asks about the change again | Only where no proposal is stored |
 | `"partner-refused-terms"` | The partner's abort at the terms exchange named linkage terms that differ from the partner's own (`termsDifferenceRefusedBy` reading `"partner"`, [TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)), before any linkage key or payload moved | Terms | Agree on terms with the partner through a [terms update](#a-terms-update) made or applied on the exchange's page | No: the partner refuses the same terms until the two parties agree on them |
-| `"refused-partner-certificate"` | On an exchange that signs, this browser refused the certificate the partner presented at the terms exchange, before any linkage key or payload moved: one it cannot read, one that does not verify under its own key, one not for the partner's name, or one whose fingerprint is not the pin on file (a core `ReceiptVerificationError` whose message starts with one of `PARTNER_CERTIFICATE_REFUSAL_MESSAGES`, `packages/core/src/exchange/signingChecks.ts`, read through the error's cause chain) | Terms | Ask the partner to check how they sign. Where the entry holds `partnerCertificate`, check the presented fingerprint with the partner and trust it ([Trusting a refused certificate](#trusting-a-refused-certificate)) | No: this browser refuses the certificate until the operator trusts the presented fingerprint, a taken invitation replaces the pin, or the partner signs as before |
+| `"refused-partner-certificate"` | On an exchange that signs, this browser refused the certificate the partner presented at the terms exchange, before any linkage key or payload moved: one it cannot read, one that does not verify under its own key, one not for the partner's name, or one whose fingerprint is not the pin on file (a library `ReceiptVerificationError` whose message starts with one of `PARTNER_CERTIFICATE_REFUSAL_MESSAGES`, `packages/exchange/src/signingChecks.ts`, read through the error's cause chain) | Terms | Ask the partner to check how they sign. Where the entry holds `partnerCertificate`, check the presented fingerprint with the partner and trust it ([Trusting a refused certificate](#trusting-a-refused-certificate)) | No: this browser refuses the certificate until the operator trusts the presented fingerprint, a taken invitation replaces the pin, or the partner signs as before |
 | `"partner-stopped-signing"` | The same refusal, where the partner presented no certificate at all (the message `PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent`) | Terms | The partner signs receipts for this exchange again, or the operator turns signing off in the exchange's receipt setting | No: the run is refused until one of the two is done, and a re-invite meets the same refusal |
 | `"storage"` | The run rotated a secret this device could not save, which can leave the two parties holding different ones | Terms | The next run can or may still reach the partner, as `nextRunHeals` says. Re-invite if runs keep failing. It raises a [standing condition](#the-standing-condition) | No: the re-invite is the recovery where the next run does not reach the partner |
 | `"too-large"` | This party refused to send a PSI set of its own: one over the most values its partner stated it can receive, one over the most any receiver admits ([LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-receive-ceiling)), or one the first-round check could not count. [Where the set is checked](#more-on-single-kinds) | Not known | Split the input into smaller exchanges | No: the same input builds the same too-large set |
@@ -76,7 +79,7 @@ words:
 | `"partner-refused-certificate"` | The partner's abort over this party's signing certificate (the catalog's `partner-refused-certificate` failure cause, `packages/failure-causes/src/failureCause.ts`): the partner's run signs receipts, and this exchange presented no certificate, or one whose fingerprint is not the one the partner holds for this party. Met after the terms exchange | Not known | Where this exchange signs nothing: the partner stops signing receipts for it, or the operator turns on signing in its receipt setting. Where it signs: send the partner the fingerprint of the identity it signs with, for the partner to replace the one it holds, then run again | No: the partner refuses the certificate, or its absence, until one side changes how it signs |
 | `"partner-set-too-large"` | The partner's set for a linkage key has more values than `BROWSER_PSI_SET_MAX_ELEMENTS` ([LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-receive-ceiling)). Either the partner aborted in place of its set, stating the fixed reason "a PSI set is too large to send", or this browser refused the first part of the set inside a round. Sets of this party's earlier rounds, and a sender's setup for the same round, may have been sent | Not known | Run this side with the command-line application, or ask the partner for a smaller input | No: the same partner input is refused at the same ceiling |
 | `"partner-refused-set"` | The partner aborted in place of its first set, stating the fixed reason "a PSI set was refused before sending": its run refused the set for a cause other than its size, which the reason does not name | Not known | Ask the partner, whose run refused | No: the partner's run refuses its set the same way |
-| `"partner-stop-at-matching-start"` | This party refused a partner whose first message of matching was its local-fault abort (`isPartnerStopAtMatchingStart`, `packages/core/src/failureClass.ts`). A partner on an earlier build sends that, and a partner on this build sends it when its run faults before its first still-working frame ([LINKAGE_MESSAGES.md](LINKAGE_MESSAGES.md#the-still-working-frame)) | Not known | The two parties make sure each runs the current version, then run again | No: a partner on an earlier build stops the same way until it updates, and one on this build shows its reason only on its own side |
+| `"partner-stop-at-matching-start"` | This party refused a partner whose first message of matching was its local-fault abort (`isPartnerStopAtMatchingStart`, `packages/connection/src/failureClass.ts`). A partner on an earlier build sends that, and a partner on this build sends it when its run faults before its first still-working frame ([LINKAGE_MESSAGES.md](LINKAGE_MESSAGES.md#the-still-working-frame)) | Not known | The two parties make sure each runs the current version, then run again | No: a partner on an earlier build stops the same way until it updates, and one on this build shows its reason only on its own side |
 | `"partner-stopped-responding"` | The partner sent nothing during matching for as long as the run waits: the partner-silence bound on `webrtc` ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and the wait set from the record counts on `sftp` ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step)) | Not known | Ask the partner to check their run, then run again | Yes |
 | `"shard-stalled"` | A fault on this device: encryption or matching stopped on a PSI worker that reported no progress for `PSI_PROGRESS_TIMEOUT_MS` ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)) | Not known | Run again | Yes |
 | `"partner-protocol-refusal"` | This party refused what the partner sent as not following the exchange protocol, at any point from the version hello until the exchange completes. [What counts as one](#more-on-single-kinds) | Not known | The two parties check which version each runs, and the one running the older version updates | No: the partner's run sends the same nonconforming data |
@@ -92,8 +95,9 @@ surfaces name the cause and the remedy in the row above:
 
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
-  `turnKeyFailure`, a `"no-direct-connection"` entry, and a `"transport"` entry
-  holding `defaultRelayOff`.
+  `turnKeyFailure`, a `"no-direct-connection"`, `"sftp-sign-in"`,
+  `"sftp-sign-in-key-unusable"`, or `"sftp-sign-in-missing"` entry, and a `"transport"` entry holding
+  `defaultRelayOff`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
   of its remedy. It states no remedy for `"transport"` without
   `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry with neither `oversizedInput` nor `missingInput`. A
@@ -103,8 +107,9 @@ surfaces name the cause and the remedy in the row above:
   has a line of its own.
 - **An alert on the exchange's page at a later visit** is shown for
   `"other-run-files"`, `"shared-name"`,
-  `"message-write-unconfirmed"`, `"sftp-connections-refused"`, and
-  `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
+  `"message-write-unconfirmed"`, `"sftp-connections-refused"`,
+  `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`,
+  `"sftp-sign-in-missing"`, and `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
   and for a `"refused-partner-certificate"` entry where the document's pin is either
   fingerprint of its `partnerCertificate`. The three kinds that raise a
   [standing condition](#the-standing-condition) are shown by that condition. The
@@ -118,14 +123,28 @@ surfaces name the cause and the remedy in the row above:
   its window is still open, and not again as the window ends. Where a window was missed and `lastRun` holds a failure
   this notifies of, from an attended run or a scheduled one, the notification is
   that failure's. A kind already notified of is not repeated by the windows
-  after it, except `"partner-data-unusable"`: each run that ends that way is
-  notified, since each sent records.
+  after it, with two exceptions: each run that ends as
+  `"partner-data-unusable"` is notified, since each sent records, and an import
+  over the exchange sets the earlier failure aside, so the first one after it is
+  notified. That second exception holds for a failure before the run stores its
+  new shared secret, as each failed sign-in is: that write removes the import
+  marker, so a later failure of a kind notified of before the import is not
+  notified again.
 - **Only a live launch** shows what no entry holds, since an entry holds no
   count, no file name, and no free text but the names in `blankColumns`: the size of a set over a bound and why a count
   failed, the terms that differ, what was refused as nonconforming or unusable,
   which party runs the older version where the partner's version is an integer,
   the fingerprint of a missing signing identity, and the names of another run's
   files.
+
+An import sets `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"` and
+`"sftp-sign-in-missing"` aside: an entry of any of the three stamped before the
+[import marker](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
+is shown in the run history only, and the list says that there was no run since
+the import. A fresh install holds no sign-in and asks for one, so the entry says
+nothing about it. A [replace of a saved
+copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy) may keep what the copy
+signs in with, and sets the entry aside too, until the next run records its own.
 
 ### More on single kinds
 
@@ -146,7 +165,7 @@ surfaces name the cause and the remedy in the row above:
   version.
 - **`"partner-protocol-refusal"`: what counts as one.** A
   `PartnerProtocolRefusalError` (`isPartnerProtocolRefusal`,
-  `packages/core/src/failureClass.ts`), which only the sites refusing the
+  `packages/connection/src/failureClass.ts`), which only the sites refusing the
   partner's frames raise: a PSI setup out of ascending order, an unreadable
   response, a terms message missing a required field, or another protocol version
   ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
@@ -214,7 +233,7 @@ visit.
   partner to check how they sign.
 - **A limit: the certificate is not checked.** The trust step stores the
   presented certificate's fingerprint without checking that certificate's
-  self-signature or that it names the partner's agreed identity, which core
+  self-signature or that it names the partner's agreed identity, which the library
   checks only on first contact, as the CLI's
   `alcove config set signing.partner_fingerprint=FINGERPRINT` does. A certificate
   made for another identity then fails at the receipt signature exchange, after
@@ -231,11 +250,11 @@ written `false`.
 
 | Member | Held by | Value | What it changes |
 | --- | --- | --- | --- |
-| `oversizedInput` | `"input"` | `true` where the file was over `MAX_CSV_FILE_BYTES` | The list and the notification name that limit and the command-line tool, and the run history names the limit. Without it or `missingInput`, the list and the run history say only that the input file could not be used, and the notification says it could not be read |
+| `oversizedInput` | `"input"` | `true` where the file was over `MAX_CSV_FILE_BYTES` | The list and the notification name that limit and the command-line tool, and the run history names the limit. Without it or `missingInput`, the list and the run history say the input file could not be used and ask to check that it is a CSV file and, if this exchange has a folder, that this app can open it; the notification says it could not be read and asks for a CSV file rather than a spreadsheet |
 | `missingInput` | `"input"` | `true` where the folder held no input file | The list and the run history say that there was no input file in the folder. An entry an earlier build wrote for a missing file does not hold it |
 | `appNotRunning` | `"missed"` | `true` on an entry the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) wrote for a window that passed unattempted, unless the record held no working folder at the wake | The list, the run history, and the notification say that this app was not running during the window. Without it the list and the run history say that the partner did not arrive. The notification says so only where a scheduled attempt found no partner, and otherwise says that the exchange missed a scheduled run window. A limit: the app does not know why it made no attempt, so a computer that slept through the window, and a copy imported after it, read the same |
 | `singleColumnInput` | `"terms-shortfall"` | `true` where the file the run-start input guard read came out as one column, the shape a file separated by something other than this record's `csvDelimiter` comes out as | The notification states the separator remedy, and without it the agreed-keys one |
-| `blankColumns` | `"matching-column-blank"` | One or more entries, each the `name` of a blank column of this party's input and the `type` of the linkage field it gives no value for. A column whose name is over `MAX_NAME_LENGTH` characters is left out, and the member is absent where that leaves none | The surfaces name each column and what it lacks, and the exchange's page offers the "May be blank" checkbox for it. Where the names run past 160 characters, the notification gives the number of columns, or for one column no name. Without the member the surfaces name no column, the page offers no checkbox for it, and the step is to correct the file |
+| `blankColumns` | `"matching-column-blank"` | One or more entries, each the `name` of a blank column of this party's input and the `type` of the linkage field it gives no value for, with `lastFourOnly`, `true` where an `ssn` column holds only the last four digits; the reader refuses it beside any other type. A column whose name is over `MAX_NAME_LENGTH` characters is left out, and the member is absent where that leaves none | The surfaces name each column and what it lacks, or that it holds only the last four digits, and the exchange's page offers the "May be blank" checkbox for it. Where the names run past 160 characters, the notification gives the number of columns, or for one column no name. Without the member the surfaces name no column, the page offers no checkbox for it, and the step is to correct the file |
 | `tooLargeBound` | `"too-large"` | `"partner-ceiling"`, the most values the partner stated it can receive, or `"webrtc-message"`, the bytes one WebRTC message holds, which only an earlier build wrote | The list, the run history, and the notification name that bound, and the notification gives the figure of the second. Without it they name no bound |
 | `setUncounted` | `"too-large"` | `true` where the first-round check could not count the set, so no bound was found crossed. A current build then writes no `tooLargeBound` | The surfaces say the set could not be counted and name no bound, even beside a `tooLargeBound` |
 | `refusedInRound` | `"partner-set-too-large"`, `"partner-refused-set"` | `true` on every entry a current build writes | The run history states *Not known*. A `"partner-set-too-large"` entry without it states *Terms* |
@@ -259,7 +278,7 @@ failure, and is treated as the state of the kind it holds:
 
 | It holds | For what a current build records as |
 | --- | --- |
-| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"other-run-files"`, `"no-direct-connection"` |
+| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, `"other-run-files"`, `"no-direct-connection"` |
 | `"partner-protocol-refusal"` | `"partner-stop-at-matching-start"`, `"partner-data-unusable"` |
 | `"refused-partner-certificate"` | `"partner-stopped-signing"` |
 | `"input"` | `"terms-shortfall"` |
@@ -386,15 +405,16 @@ met one raises it whether or not its own entry lands.
 
 ## A refused terms change
 
-A partner whose linkage terms changed since the last run is met at the terms exchange ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)); the run hands core an `onTermsChange` (`managedTermsChangeHandler`, `apps/web/src/psi/managed/managedTermsProposal.ts`) and core states the change as a `TermsDelta`. What is written depends on who is there to answer:
+A partner whose linkage terms changed since the last run is met at the terms exchange ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)); the run hands the library an `onTermsChange` (`managedTermsChangeHandler`, `apps/web/src/psi/managed/managedTermsProposal.ts`) and the library states the change as a `TermsDelta`. What is written depends on who is there to answer:
 
-- **Attended, accepted.** The record's `exchangeFile` takes the partner's terms in one field-scoped store write (`persistManagedRunTermsChange`, through `applyManagedExchangeTermsChange` in `managedRecordTerms.ts`), awaited before the run continues, so before any key or payload moves. The write is made only while the stored record holds the terms the run ran; where an operator's terms write moved the record past them, it writes nothing, the operator's write stands, and the run goes on or is refused as core decides. Where the run can continue (`TermsChange.continuable`), the write is the command line's attended one: `linkageTerms` becomes core's adopted terms, whose `payload.receive` is the partner's send set, and `expectedPartnerDeduplicate` is left as it was. Where it cannot -- a change to terms the run was prepared under, or to the partner's `deduplicate` -- the write is the apply below, and core then refuses the run; the run's bookkeeping records nothing for it, since nothing about the exchange failed and the next run holds the new terms.
+- **Attended, accepted.** The record's `exchangeFile` takes the partner's terms in one field-scoped store write (`persistManagedRunTermsChange`, through `applyManagedExchangeTermsChange` in `managedRecordTerms.ts`), awaited before the run continues, so before any key or payload moves. The write is made only while the stored record holds the terms the run ran; where an operator's terms write moved the record past them, it writes nothing, the operator's write stands, and a run that can continue goes on. The apply below is also written only while its result is the document the question was made from (`sameManagedTermsDocument`). Where the apply writes nothing, the run keeps the proposal and refuses as an unattended one does, and its message states that the exchange changed after the question. Where the run can continue (`TermsChange.continuable`), the write is the command line's attended one: `linkageTerms` becomes the library's adopted terms, whose `payload.receive` is the partner's send set, and `expectedPartnerDeduplicate` is left as it was. Where it cannot -- a change to terms the run was prepared under, or to the partner's `deduplicate` -- the write is the apply below, and the library then refuses the run; the run's bookkeeping records nothing for it, since nothing about the exchange failed and the next run holds the new terms.
+- **Attended, not covered.** Where the write would be the apply below, the change is first weighed over the input file this run reads ([The columns a terms change matches on](#the-columns-a-terms-change-matches-on)). Where it cannot be accepted, there is nothing to answer: the run keeps the proposal as an unattended one does before it asks, so a tab closed on the question loses nothing. The question then states the reason, and whether the terms were kept for the page, and only stops the run. Whatever the answer, the run refuses.
 - **Attended, declined.** Nothing is written. The run refuses with a `TermsChangeRefusedError` and records a `"terms-change"` failure.
 - **Unattended.** The run keeps the partner's terms as the record's `termsProposal` local sibling ([The backup and import markers](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)), replacing an earlier one, refuses with a `TermsChangeRefusedError`, and records a `"terms-change"` failure, which earns a [between-visit notification](MANAGED_EXCHANGE_RECORD.md#the-between-visit-notification-opt-in). A proposal the store does not keep leaves the refusal standing, its message stating the store failure.
 
-**Applying a kept proposal.** The next visit shows the kept change with Apply and Decline, both offered while a run is in flight. Apply takes no lock -- a run in flight runs the terms it read when it took the [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource), its own terms writes leave the applied ones stored ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)), and the next run holds them -- reads the stored proposal again, and applies that one only where its `proposedAt` is the one the operator reviewed; no proposal stored, or another one, refuses and writes nothing. The write compares the stored secret with the one the record held when the proposal was read, and refuses without writing where a run's rotation or a re-invite replaced it since ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)). It then writes the partner's terms and nothing else: `linkageTerms` derived from the partner's terms as an acceptance derives them (`deriveAcceptedLinkageTerms`), keeping this party's `identity` and `deduplicate`, with `payload.receive` the partner's send set; and `expectedPartnerDeduplicate` the partner's stated `deduplicate`. A `lastRun` holding a `"terms-change"` failure is dropped in the same write, as a re-invite drops the failure it recovers: the change it refused is the one applied. The proposal is then removed. Decline removes the proposal and writes nothing else, so the next run refuses the same way until the partner's terms match the record's again.
+**Applying a kept proposal.** The next visit shows the kept change with Apply and Decline, both offered while a run is in flight. Apply takes no lock -- a run in flight runs the terms it read when it took the [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource), its own terms writes leave the applied ones stored ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)), and the next run holds them -- reads the stored proposal again, and applies that one only where its `proposedAt` is the one the operator reviewed, compared once more inside the transaction that writes the record; no proposal stored, or another one, refuses and writes nothing, and the one stored stays. The write compares the stored secret with the one the record held when the proposal was read, and refuses without writing where a run's rotation or a re-invite replaced it since ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)). It is applied only as the panel showed it, over the input file where it was decided over one ([The columns a terms change matches on](#the-columns-a-terms-change-matches-on)). It then writes, in one write, this party's own `standardization` under the new terms as that section states; `linkageTerms` derived from the partner's terms as an acceptance derives them (`deriveAcceptedLinkageTerms`), keeping this party's `identity` and `deduplicate`, with `payload.receive` the partner's send set; and `expectedPartnerDeduplicate` the partner's stated `deduplicate`. A `lastRun` holding a `"terms-change"` failure is dropped in the same write, as a re-invite drops the failure it recovers: the change it refused is the one applied. The proposal is removed in the same transaction. `metadata`, the connection, the schedule, and every other setting are left as stored. Decline removes the proposal reviewed, refusing where another one is stored, and writes nothing else, so the next run refuses the same way until the partner's terms match the record's again.
 
-**What the surfaces show.** A `"terms-change"` failure is shown from two stored facts alone: the `lastRun` kind and whether a proposal is stored. With one, the run surface's alert, the saved-exchanges row, and the between-visit notification state that the partner's terms and this party's differ, not who changed them, since the record keeps no earlier agreed terms to tell, and point at Apply or Decline. Without one -- declined at the question or on the panel, not kept, or dropped as invalid -- they state that the partner's terms were declined and that the next run the operator starts asks about them again, and name no Apply control. The run surface's alert gives the plan both parties read first ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
+**What the surfaces show.** A `"terms-change"` failure is shown from two stored facts alone: the `lastRun` kind and whether a proposal is stored. With one, the run surface's alert, the saved-exchanges row, and the between-visit notification state that the partner's terms and this party's differ, not who changed them, since the record keeps no earlier agreed terms to tell, and point at the exchange's page to review them, since Apply may not be offered there. Without one -- declined at the question or on the panel, not kept, or dropped as invalid -- they state that the run did not take the partner's terms on and that the next run the operator starts asks about them again, and name no Apply control. They do not say that the terms were declined, which the two facts do not tell. The run surface's alert gives the plan both parties read first ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
 
 **The matched-key setting.** Either write drops a stored `includeMatchingKey` where the terms it stores leave this party no key to name, as [a terms update](#a-terms-update) does. The question an attended run asks and the kept proposal's panel then state that taking the change on turns the setting off, and why; the alert after an accepted change the run cannot continue under states that it was turned off. Both statements are worked out from the record as read when the run started or the panel loaded, so a setting turned on after that point, during the run or in another tab, and then dropped by an accepted change is turned off without a statement; the saved exchange's settings show it off.
 
@@ -407,10 +427,29 @@ Neither write changes the secret, the connection block, or the schedule, and nei
 A runnable record changes its own terms between runs and tells its partner through the same terms update `alcove terms update` makes, and applies a partner's update as `alcove terms apply` does ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-update)); the code is `apps/web/src/psi/managed/managedTermsUpdate.ts`.
 
 - **The columns this party sends.** Offered where the document declares `metadata` and its terms send payload (not `psi-c`, and `output.shareWithPartner` true). The operator chooses which of the columns whose `role` is `payload`, `ignored`, or `identifier` are sent; a `role: linkage` column is left as it is, unless a run takes it as the record identifier ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#type-inference-from-column-names)): that column's `isPayload` is then the operator's choice too, and its stored `role` stays `linkage`. One field-scoped store write (`persistManagedExchangeSentColumns`, through `applyManagedExchangeSentColumns` in `managedRecordTerms.ts`) sets each changed `payload` or `ignored` column's `role` and `isPayload` to `payload`/`true` or `ignored`/`false`, and an `identifier` column's `isPayload` to `true` or `false` with its `role` kept, as the setup's column step does, and restates `linkageTerms.payload.send` from the edited metadata (`termsStatingDeclaredPayloadSend`), so the next run states the new set. The page passes the write only the columns the operator changed, each as sent or not sent, and every other column is left as stored; with no column changed, nothing is written. The page also lists, unsent, the named columns of the input file that `metadata` does not declare: from the header of the working folder's input file, read when the page opens and each time its window gains focus, or, where that file cannot be read, from the header of a file the operator chooses. That read (`readManagedInputColumns`) stops at the header and keeps no row value. A header holding none of the columns `metadata` declares lists none of its own, and the page says so instead. The same write adds each one chosen to send to `metadata`, with the `type` inferred from its name, `role` `payload`, and `isPayload` `true`, before it restates `payload.send`; one not chosen is not written. An undeclared column a `standardization` entry names as its `input` is listed as used to match, and its choice is not offered. The write is refused, with nothing written, where the stored document does not offer one of them; the page then reads the record again and says the choice was not saved. It takes no lock: a run in flight states the set it read when it took the [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource). The secret, the connection, `expectedPartnerDeduplicate`, and the bookkeeping are untouched.
-- **Making the update.** The update is composed from the stored `linkageTerms` and `metadata` by core's `termsUpdateFor`, the function `alcove terms update` composes it with, and encoded under `sharedSecret`, so a record and a command-line configuration holding the same terms, metadata, and secret make byte-identical updates. Nothing is written, and no lock is taken: an update made while a run is in flight is made under the secret that run then rotates, so the partner's apply refuses it as `partnership` once the run completes, and a new update is made. The update is shown in the copy row an invitation code uses, not downloaded.
-- **Applying a partner's update.** The pasted text, with whitespace removed, is decoded under `sharedSecret` by core's `decodeTermsUpdate`, and refused on the check that fails: `format`, `partnership` (made under another secret: another exchange, or one a run has since rotated), or `authentication`. It is then refused as `own-terms` where the update's `identity` equals the record's own `linkageTerms.identity` -- the check `alcove terms apply` makes, since applying one's own update would swap this party's side of the terms for the partner's -- and passed through the terms-update write (`applyManagedExchangeTermsChange`, its `update` scope), the `apply` write of [A refused terms change](#a-refused-terms-change), which derives this party's terms from the update's through `@alcove/standardization`'s `deriveAcceptedLinkageTerms`, as `alcove terms apply` does. It is refused as `not-runnable` where that derivation refuses the update's terms -- `psi-c` terms outside the count-only shape, a `deduplicate` no implemented strategy matches, an element transform that does not compile, or derived terms that are not a valid terms document -- and as `not-applicable` where the record that write produces fails the record schema. It is then refused as `not-runnable` where a run under the terms that write stores, beside the record's own `metadata` and `standardization`, would refuse before it sends anything: core's `assertTermsRunnable`, the check `alcove terms apply` makes before its write, refusing count-only terms beside metadata that transmits a column, a standardization that does not match the terms, an algorithm, `deduplicate`, or fan-out this build does not implement, and a transform step that does not compile. Either `not-runnable` refusal shows core's message naming the rule, the one `alcove terms apply` prints for the same update. An update that passes is shown as the delta core's `compareTerms` finds between the record's terms and the update's, holding the partner to the record's `expectedPartnerDeduplicate` as a run does, through the display a run's terms change uses (`termsDeltaSections`). On Accept, the stored record is read again, with no lock taken, and checked again, so an update a run's rotation or a re-invite has since overtaken is refused there as `partnership`; the write compares the stored secret with the one that read holds, and refuses as `partnership` without writing where it was replaced between the read and the write. It is written through that same write (`persistManagedExchangeTermsChange`) only where its delta, and whether the write turns off `includeMatchingKey`, still equal the ones shown, and refused as `changed` otherwise. Where the stored document sets `includeMatchingKey` and the terms the write stores leave this party no key to name (`@alcove/linkage-terms`'s `matchingKeyUnavailableReason`), the write drops `includeMatchingKey` with the terms, as every `applyManagedExchangeTermsChange` write does, rather than failing the record schema; the shown change states that accepting turns the setting off, and the notice after Accept states that it was turned off. A stored terms proposal is then dropped, best-effort, since the partner's newer terms answer it. Every refusal writes nothing.
+- **Making the update.** The update is composed from the stored `linkageTerms` and `metadata` by `@alcove/exchange-file`'s `termsUpdateFor`, the function `alcove terms update` composes it with, and encoded under `sharedSecret`, so a record and a command-line configuration holding the same terms, metadata, and secret make byte-identical updates. Nothing is written, and no lock is taken: an update made while a run is in flight is made under the secret that run then rotates, so the partner's apply refuses it as `partnership` once the run completes, and a new update is made. The update is shown in the copy row an invitation code uses, not downloaded.
+- **Applying a partner's update.** The pasted text, with whitespace removed, is decoded under `sharedSecret` by `@alcove/exchange-file`'s `decodeTermsUpdate`, and refused on the check that fails: `format`, `partnership` (made under another secret: another exchange, or one a run has since rotated), or `authentication`. It is then refused as `own-terms` where the update's `identity` equals the record's own `linkageTerms.identity` -- the check `alcove terms apply` makes, since applying one's own update would swap this party's side of the terms for the partner's -- and passed through the terms-update write (`applyManagedExchangeTermsChange`, its `update` scope), the `apply` write of [A refused terms change](#a-refused-terms-change), which derives this party's terms from the update's through `@alcove/standardization`'s `deriveAcceptedLinkageTerms`, as `alcove terms apply` does. It is refused as `not-runnable` where that derivation refuses the update's terms -- `psi-c` terms outside the count-only shape, a `deduplicate` no implemented strategy matches, an element transform that does not compile, or derived terms that are not a valid terms document -- and as `not-applicable` where the record that write produces fails the record schema. It is then refused as `not-runnable` where a run under the terms that write stores, beside the record's `metadata` and the `standardization` it stores with them, would refuse before it sends anything: `@alcove/exchange`'s `assertTermsRunnable`, the check `alcove terms apply` makes before its write, refusing count-only terms beside metadata that transmits a column, a standardization that does not match the terms, an algorithm, `deduplicate`, or fan-out this build does not implement, and a transform step that does not compile. Either `not-runnable` refusal shows the library's message naming the rule, the one `alcove terms apply` prints for the same update. An update that passes is shown as the delta `@alcove/exchange`'s `compareTerms` finds between the record's terms and the update's, holding the partner to the record's `expectedPartnerDeduplicate` as a run does, through the display a run's terms change uses (`termsDeltaSections`), and Accept is offered only as [The columns a terms change matches on](#the-columns-a-terms-change-matches-on) states. On Accept, the stored record is read again, with no lock taken, and checked again, so an update a run's rotation or a re-invite has since overtaken is refused there as `partnership`; the write compares the stored secret with the one that read holds, and refuses as `partnership` without writing where it was replaced between the read and the write. It is written through that same write (`persistManagedExchangeTermsChange`) only where its delta, and whether the write turns off `includeMatchingKey`, still equal the ones shown and the document it stores is the one shown, and refused as `changed` otherwise; it is refused as `columns` or `input-changed` as that section states. Where the stored document sets `includeMatchingKey` and the terms the write stores leave this party no key to name (`@alcove/linkage-terms`'s `matchingKeyUnavailableReason`), the write drops `includeMatchingKey` with the terms, as every `applyManagedExchangeTermsChange` write does, rather than failing the record schema; the shown change states that accepting turns the setting off, and the notice after Accept states that it was turned off. A stored terms proposal is then dropped, best-effort, since the partner's newer terms answer it. Every refusal writes nothing.
 
 An update is neither made nor applied for a record whose `expires` has passed, or whose terms name no `identity` (absent, blank, or the `alcove init` placeholder, through `@alcove/linkage-terms`'s `unnamedPartyIdentity`), as `alcove terms update` and `alcove terms apply` refuse an expired key file and an unnamed identity. One function, `managedTermsUpdateRefusal`, decides both; the page withholds both controls on it, and the make, the read, and the apply re-evaluate it at the time of the call. The record's `schemaVersion` does not move: the column choice and the apply change values of fields the record already holds.
+
+## The columns a terms change matches on
+
+A partner's changed terms applied between runs, from a terms update or a kept proposal, or by an attended run they stop, pass through one decision (`decideManagedTermsChange`, `apps/web/src/psi/managed/managedTermsDecision.ts`), so every route makes the same check and stores the same document. It covers the `apply` and `update` scopes of `applyManagedExchangeTermsChange`; a change a run continues under leaves the linkage fields and keys alone and is written as above.
+
+**When the input file is read.** Where the new terms' `linkageFields` or `linkageKeys` differ from the stored ones, and on no other change. The file is the working folder's input file, its grant queried and never requested, read when the review opens and each time the window gains focus; where it cannot be read, or leaves a column unnamed while the document declares no `metadata`, the operator chooses a file, which is not stored. An attended run weighs the change over the file it already read. The decision keeps the header's column names and the date layout of the column dates of birth are matched on, inferred as a run infers it ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#date-format-inference)), and no row value (`readManagedInputHeader`). Where the stored `standardization` states a layout for that column that parses as many of the values, that one is kept.
+
+**What the document takes.** Beside the new `linkageTerms` and `expectedPartnerDeduplicate`, `managedCleaningUnder` (`managedTermsColumns.ts`) sets this party's `standardization`:
+
+- An entry whose field the new terms drop, or keep under another type, is removed. An entry whose field keeps its name and type is left as stored.
+- Where the document states `standardization`, a field the keys start to read gets the built-in cleaning ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md)) of the column a run reads it from, with the date layout above. Where the document states none, none is added.
+
+`metadata` is left as stored, so the choice of the columns to send stays as stored, and no column is chosen by a name in the partner's terms. Whether the partner receives the chosen columns follows the terms: a run sends them only where `output` gives the partner the result and the algorithm is not `psi-c` (`payloadSendStatedFromMetadata`). Where the new terms change that, the review and the question of an attended run name the columns the partner starts or stops receiving (`managedSendingChange`). Without `metadata`, a run infers the columns and sends none of them, and nothing is stated.
+
+**When it can be accepted.** Accept, and a kept proposal's Apply, are offered only where a run under the resulting document would take the file by its columns, or where the change leaves the linkage fields and keys as they were. The first is decided by the functions the run decides it with: `decideLinkageTermsVerdict` for the columns matched on, `missingDeclaredPayloadColumns` for the columns `metadata` declares as sent, and then the run's own preparation over the file's columns and no row (`prepareManagedRerunExchange`). A change that leaves the fields and keys as they were reads no file. Otherwise the review names each field a linkage key reads that has no column, with the column the document reads it from where it names one, and each column declared as sent that the file lacks, or states that a key drops every record by a rule of its own. A date of birth that only a key's `condition` reads needs no column: every record of this party then counts as lacking the date ([Keys with a missing-field condition](PROTOCOL.md#keys-with-a-missing-field-condition)), and the review says so. Terms no run accepts (`assertTermsRunnable`) are not offered, and the review shows the rule they break. The text above the change names Accept or Apply only while the control is shown (`termsLead`). Where the document declares no `metadata`, the review first says to check the file or rename its column, and names a new exchange after that. A file with none of the columns the exchange matches on -- none of its declared ones or, without `metadata`, no recognized linkage column and no column its `standardization` reads -- is stated to be the wrong one instead.
+
+**What is checked at the write** (`applyManagedTermsDecision`). A decision that cannot be accepted is refused as `columns`. One made over the input file reads the file again, and is refused as `input-changed` where the file cannot be read, or its columns or date layout are not the ones decided over; a change to its rows that leaves these as they were is not. Terms and `standardization` are then written in one store write, which computes the document again from the stored record inside its transaction and refuses where it is not the one shown (`sameManagedTermsDocument`: `linkageTerms`, `metadata`, `standardization`, `expectedPartnerDeduplicate`, and `includeMatchingKey`). Every refusal writes nothing, and a refused proposal stays stored.
+
+**Limits.** The review offers no choice of a column: a field whose data the file holds in a column the document does not match on, because its name is not recognized or because `metadata` gives it another type or role, is refused as having none, and matching on it takes a new exchange. The decision reads which columns the file has, not whether their values can be used: a column whose values yield nothing to match on is refused at the next run, before it connects, as `"matching-column-blank"`. The check at the write does not cover a file replaced after it: the next run checks its own input before it connects, and records a `"terms-shortfall"` failure where a key has no column.
 
 ## The standing condition
 
@@ -600,20 +639,74 @@ to answer a prompt, so a grant that is not already in force is the second row,
 not a prompt nobody sees. Neither a failed write nor a failed park may restate
 the run's outcome: it rotated, disclosed, and succeeded before any of this.
 
-**An attended run writes the same file and parks nothing.** An attended run of
-an exchange holding a grant writes its results into the folder through the same
-writer, under the same name, with the same queried-never-requested permission:
-the write follows the run, past the gesture a prompt would need. It still offers
-the download, and its completion surface states where the file went or why it
-did not land. It leaves no entry here, neither the results nor a written note:
-the operator is present, holds the download, and has read the outcome. An
-attended run of an exchange holding no grant writes nothing and offers the
-download alone.
+**An attended run writes the same files and parks nothing.** An attended run of
+an exchange holding a grant writes its results and its signed receipt into the
+folder through the same writers, under the same names, with the same
+queried-never-requested permission: the write follows the run, past the gesture a prompt would need. It still offers
+the downloads, and its completion surface states where the files went or why one
+did not land. While that page is open it leaves no entry here, neither the
+results nor a written note: the operator is present, holds the downloads, and has
+read the outcome. An attended run of an exchange holding no grant writes nothing
+and offers the downloads alone.
 
-**What an entry holds.** One entry per run, in run order, as one of five shapes.
+**An attended run whose page was left.** Leaving the page stops a run that is
+still exchanging; one that had already finished exchanging still writes its files
+to the folder. Where the folder does not take the results or the signed receipt,
+or no grant is held, the browser keeps no copy of either: it leaves one
+files-not-kept entry, below, which names what is missing and holds nothing of it.
+The entry is written only where the page was already left when the run resolved
+or its folder writes settled. A page left after that, without downloading, leaves
+none. Where the record files alone were refused, it leaves the record-not-written
+entry. A run with no grant that built neither results nor a receipt leaves no
+entry: its record is in the accounting, or, where the accounting refused it, the
+note of the unfiled disclosure stands for the run. A store that refuses the entry,
+because it is full or holds a value this build cannot read, leaves none either,
+and the next visit does not say that the files were lost.
+
+**The run's record goes into the folder with the results.** Every run that holds
+a folder grant and built an [exchange record](EXCHANGE_RECORD.md) writes three
+files there: the verification keys, the record, and the agreed terms, in that
+order, under the names the command line gives them ([Record and verification-keys
+files](EXCHANGE_RECORD.md#record-and-verification-keys-files)). That is a
+scheduled run and an attended one, a run that completed, with a results file or
+without, and one that stopped after it sent, whose record states that in its
+`outcome`.
+
+- **One stamp per run.** The results file and the signed receipt are stamped with
+  the record's `createdAt`, as the record files are, so a run's files sort and
+  pair by name. A run that built no record stamps them with its own `runAt`.
+- **When it is written.** After the run has settled and the accounting has taken
+  the record or refused it, under the same queried-never-requested permission as
+  the results. A scheduled run writes it before the results.
+- **It is never replaced and never removed.** Where the folder already holds any
+  of the three names, the write fails and writes none of them, so one run's keys
+  are never beside another run's record. Tabs of one browser take turns, under a
+  Web Lock on the record's file name, where two runs built records in the same
+  millisecond. No rule of this app deletes from the folder except the removal of
+  the previous automatic backup, by the name its marker recorded.
+- **A write that fails** changes neither the run's outcome, its results, nor its
+  entry in the accounting. Files that landed before the failure stay. The entry
+  below states it as `recordNotWritten`. An attended run's surface states it, and
+  where that page is gone, an entry does. Neither says that the accounting shows
+  the disclosure where the accounting refused the record.
+- **Stated limits.** Another browser, or a command-line run, writing to the same
+  folder takes no part in the lock. A context closed between two of the three
+  writes leaves what had landed, with no entry to say so.
+- **The keys are written beside the record**, as the command line writes them. With
+  the record and the input they can show which rows matched, whether or not the
+  folder holds the results, so they are to be protected like results. They are
+  never parked here, so a run whose
+  folder refused them has lost them, unless it is an attended run that completed
+  and whose page still offers them to download.
+
+**What an entry holds.** One entry per run, in run order, as one of seven shapes.
 Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp) and an
-optional `pairTableFactors`, the two declared record counts described under
-"What a run projects and what it keeps" below:
+optional `recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where
+the folder did not take all of the run's record files, and an optional
+`disclosureNotFiled` (`true`), present where the accounting of disclosures
+refused the run's record. Every shape but Files not kept also holds an optional
+`pairTableFactors`, the two declared record counts described under "What a run
+projects and what it keeps" below:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
@@ -622,6 +715,8 @@ optional `pairTableFactors`, the two declared record counts described under
 | Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
 | Receipt | `kind: "receipt"`, `receipt` | The run signed a receipt and produced no results file |
+| Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`), optional `attended` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the record's `outcome` says the run stopped after it sent, and absent where the exchange completed and a later step failed. `attended` is present on a run the operator started and whose page was gone by then. `runAt` is the record's `createdAt` on a run that failed or was attended |
+| Files not kept | `kind: "files-not-kept"`, optional `resultsNotKept` (`true`), optional `receiptNotKept` (`true`), optional `fallback` (`"ungranted"` \| `"write-failed"`) | A completed run the operator started and whose page was gone by then built the named files, and nothing kept them. `fallback` names why a granted folder did not take them, the results' cause where the two differ, and is absent where no grant was held. The entry holds no row, count, file name, or folder name. `runAt` is the record's `createdAt`, or the run's own stamp where it built no record |
 
 **A signed receipt is filed by the rule its results follow.** A scheduled run of
 an exchange that signs files its signed receipt as it files its results, under
@@ -636,7 +731,9 @@ is kept whatever the results weighed. Where this browser would not store the
 results, the storage-refused entry holds the `receipt` field, and where it
 would not store that entry either, the run records the storage-refused entry
 with `receiptNotKept` in place of a kept receipt, or with no receipt field in
-place of a written one, whose file stays in the folder.
+place of a written one, whose file stays in the folder. Where this browser would
+not store a receipt entry that has `recordNotWritten`, the run records a
+record-not-written entry in its place, which says nothing of the receipt.
 
 A written entry is the one results shape that leaves no row value at rest in the
 browser: the rows are in the operator's own folder, under whatever protection
@@ -647,12 +744,14 @@ linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file),
 "Contents and custody").
 
 The results CSV and the run's signed receipt are the whole of what is parked. The
-run's exchange record and its verification keys are not: the record is already
+run's exchange record, its verification keys, and its agreed terms are not: they go
+to the folder alone, and the record is already
 filed to [the accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures), and
 parking a second copy of it beside the rows would put the same artifact in two
 stores with two lifetimes. A run that produced no result table -- a count-only
 run, or one whose agreed terms give this party no output -- parks nothing but its
-signed receipt, where it signed one.
+signed receipt, where it signed one, and the state of its record, where the folder
+did not take it.
 
 **What a run projects and what it keeps.** Two sizes, one measurement.
 
@@ -683,8 +782,8 @@ signed receipt, where it signed one.
 
 **Why it cannot be a record field.** Two reasons, either sufficient. The export
 artifact must not hold row values, and a sibling store makes that exclusion
-structural, as it does for the markers and the accounting: the exporter reads
-only the record. And the record schema drops a member it does not name rather
+structural, as it does for the markers: the exporter reads only the record and
+the accounting, which holds no row value. And the record schema drops a member it does not name rather
 than rejecting it, so a delivery-state field on the record would make every
 later delivery shape a `schemaVersion` event, lest an older build drop the field
 at its next write.
@@ -738,7 +837,7 @@ either leaves only a diagnostic-log line; nothing else is claimed.
 
 **Reader-rejects-unknown, with no recovery arm.** The stored value carries its
 own format literal (`alcove-parked-results/v2`), and a reader refuses an
-unrecognized version, an unknown key, or an entry that is not one of the five
+unrecognized version, an unknown key, or an entry that is not one of the seven
 shapes, rather than loading a shortened set. The refused value is left exactly
 where it is, and neither recovery arm the accounting offers is offered here: no
 export, because the bytes are matched rows no reading of which this build can
@@ -753,7 +852,8 @@ value.
 **What the format literal does and does not decide.** An optional field added to
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
 the written and storage-refused shapes, `receiptNotKept` on the storage-refused
-shape -- or a shape added beside them, as the receipt shape is, leaves
+shape, `recordNotWritten` and `disclosureNotFiled` on every shape -- or a shape added beside them, as the
+receipt, record-not-written, and files-not-kept shapes are, leaves
 `alcove-parked-results/v2` where it is. Moving it would refuse every entry an
 operator has not collected yet, which is the loss the reader-rejects-unknown rule
 exists to bound rather than to cause. A newer build reads an entry holding no
@@ -773,6 +873,12 @@ which states the reach and the bounds, and claims no at-rest protection.
 Removing a managed exchange erases its parked results in the same one-step
 removal (see [Removing a managed
 exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)).
+
+What a run stores when it settles is not checked against a removal in the
+meantime. A run whose exchange is removed before that can still store its note,
+its entry in the accounting of disclosures and, for a scheduled run, its parked
+results, under an id that no page shows and no later run reads, so the stated
+retention does not release them.
 
 ## See also
 

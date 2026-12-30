@@ -9,6 +9,7 @@ import { alertRoleFor } from "@theme";
 
 import { supplyOpenedCredential } from "@psi/jobClient/mountedConfigClient";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
 import {
@@ -172,9 +173,9 @@ function OpenedCredentialPrompt({
             </Text>
           )}
           <Group gap="xs">
-            <Button
+            <BusyButton
               size="xs"
-              loading={sending}
+              busy={sending}
               disabled={heldReason !== undefined}
               aria-describedby={
                 heldReason === undefined ? undefined : heldReasonId
@@ -182,7 +183,7 @@ function OpenedCredentialPrompt({
               onClick={() => void use()}
             >
               {USE_CREDENTIAL_FOR_RUN_LABEL}
-            </Button>
+            </BusyButton>
             {held && (
               <Button
                 size="xs"

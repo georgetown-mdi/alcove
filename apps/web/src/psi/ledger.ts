@@ -99,8 +99,9 @@ function countOnlyLedgerValue(
   intersectionCount: number,
   countReportedByPartner: boolean,
 ): string {
+  const records = intersectionCount === 1 ? "record" : "records";
   return (
-    `${formatCount(intersectionCount)} records in ` +
+    `${formatCount(intersectionCount)} ${records} in ` +
     `common - the size of the overlap only, ${COUNT_ONLY_NO_TABLE}` +
     (countReportedByPartner ? "; reported by your partner" : "")
   );
@@ -175,7 +176,8 @@ export function settledReceiveValue(
     case "matched":
       return outcome.matchedRecordCount === undefined
         ? uncountedMatchedValue(matchedRowsSuffix)
-        : `${formatCount(outcome.matchedRecordCount)} matched rows${matchedRowsSuffix}`;
+        : `${formatCount(outcome.matchedRecordCount)} matched ` +
+            `${outcome.matchedRecordCount === 1 ? "row" : "rows"}${matchedRowsSuffix}`;
   }
 }
 
@@ -218,7 +220,9 @@ function ledgerTermsOfStatedTerms(terms: LinkageTerms): InviterLedgerTerms {
  * lifetime phrase; once complete, `outcome` replaces the forward-looking rows.
  * `transport` is the one the chooser shows as selected, the build's default
  * until the operator picks a card, and `runMode` how this build runs it, so
- * the How it runs row matches it.
+ * the How it runs row matches it. `sendsInvitation` is false for a run of an
+ * opened `alcove.yaml`, which makes no invitation here, so the draft's
+ * lifetime does not apply.
  *
  * The send row names the operator's OWN disclosed CSV headers, so they take the
  * isolation their column-name surfaces show them with ({@link isolatedColumnName})
@@ -231,13 +235,16 @@ export function inviterLedgerRows(
   expiresIso?: string,
   outcome?: LedgerOutcome,
   statedTerms?: LinkageTerms,
+  sendsInvitation = true,
 ): Array<InviterLedgerRow> {
   if (editor === undefined) {
     return [
       { label: "You will send", reference: "Step 2", shareBar: true },
       { label: "You will receive", reference: "Step 2" },
       { label: "Matched on", reference: "Step 2", shareBar: true },
-      { label: "Expires", reference: "Step 3", shareBar: true },
+      ...(sendsInvitation
+        ? [{ label: "Expires", reference: "Step 3", shareBar: true }]
+        : []),
       { label: "Results go to", reference: "Step 2" },
       { label: "Agreement" },
       { label: "How it runs", reference: "Step 3" },
@@ -296,17 +303,21 @@ export function inviterLedgerRows(
           muted: "No keys",
           shareBar: true,
         },
-    {
-      label: "Expires",
-      reference: "Step 3",
-      value:
-        outcome !== undefined
-          ? "Invitation used"
-          : expiresIso !== undefined
-            ? dateTimeLabel(new Date(expiresIso))
-            : lifetimeLabel(editor.draft.lifetimeSeconds),
-      shareBar: true,
-    },
+    ...(sendsInvitation
+      ? [
+          {
+            label: "Expires",
+            reference: "Step 3",
+            value:
+              outcome !== undefined
+                ? "Invitation used"
+                : expiresIso !== undefined
+                  ? dateTimeLabel(new Date(expiresIso))
+                  : lifetimeLabel(editor.draft.lifetimeSeconds),
+            shareBar: true,
+          },
+        ]
+      : []),
     {
       label: "Results go to",
       reference: "Step 2",

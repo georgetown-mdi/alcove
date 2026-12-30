@@ -14,17 +14,23 @@ import {
   REVIEW_APPLIED_TERMS_LABEL,
 } from "@console/termsChangeRecoveryModel";
 import {
+  DISCARD_CONFIRM_BODY,
+  EXCHANGE_FILES_KEPT_STEP,
+} from "@console/RecoveredExchangePanel";
+import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
-import { DISCARD_CONFIRM_BODY } from "@console/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
+import { dateTimeLabel } from "@psi/formatting";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectAnswerFocused } from "./failureArea";
 import { expectConsole } from "./expectedConsole";
+import { listenForStatus } from "./spokenStatus";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
@@ -93,6 +99,8 @@ interface RecoveryStubOptions {
   applyAnswer?: string;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
+  /** The `GET /api/jobs/config/values` body; absent leaves that route 404. */
+  configShow?: object;
 }
 
 /** A folder body holding a result and a shared secret. */
@@ -133,10 +141,14 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
   captured: Array<CapturedRequest>;
   emit: (event: object) => void;
   close: () => void;
+  /** Cut the event stream and answer the reconnection 404, as a console that
+   * no longer has the job does. */
+  forget: () => void;
 } {
   const captured: Array<CapturedRequest> = [];
   const jobId = options.jobId ?? "job-live";
   let jobStatus = options.status ?? "running";
+  let forgotten = false;
   let sse: ReadableStreamDefaultController<Uint8Array> | undefined;
   const encoder = new TextEncoder();
   const realFetch = window.fetch.bind(window);
@@ -159,6 +171,8 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
             ? new Response(null, { status: options.inputsStatus })
             : json({ configured: true, files: [] }),
         );
+      if (url === "/api/jobs/config/values" && options.configShow !== undefined)
+        return Promise.resolve(json(options.configShow));
       if (url === "/api/jobs/sftp")
         return Promise.resolve(json({ configured: false }));
       if (url === "/api/jobs/rendezvous")
@@ -229,10 +243,11 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
       }
       if (url === `/api/jobs/${jobId}/events` && options.events === "lost")
         return Promise.reject(new TypeError("Failed to fetch"));
-      if (url === `/api/jobs/${jobId}/events` && options.events !== undefined)
+      const events = forgotten ? "gone" : options.events;
+      if (url === `/api/jobs/${jobId}/events` && events !== undefined)
         return Promise.resolve(
-          new Response(options.events === "gone" ? null : "", {
-            status: options.events === "gone" ? 404 : 200,
+          new Response(events === "gone" ? null : "", {
+            status: events === "gone" ? 404 : 200,
           }),
         );
       if (url === `/api/jobs/${jobId}/events`)
@@ -255,6 +270,10 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
     emit: (event) =>
       sse?.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)),
     close: () => sse?.close(),
+    forget: () => {
+      forgotten = true;
+      sse?.close();
+    },
   };
 }
 
@@ -361,6 +380,14 @@ describe("console strand recovery panel", () => {
     await expect
       .element(page.getByRole("dialog").getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
+    await expect
+      .poll(() =>
+        page.getByRole("dialog").element().contains(document.activeElement),
+      )
+      .toBe(true);
+    const read = document.activeElement?.textContent;
+    expect(read).toContain("This cannot be undone");
+    expect(read?.endsWith(DISCARD_KEEPS_EXCHANGE_FILES)).toBe(true);
     expect(
       api.captured.some(
         (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
@@ -374,19 +401,16 @@ describe("console strand recovery panel", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Discard" })
       .click();
-    await vi.waitFor(
-      () => {
-        expect(
-          api.captured.some((r) => r.url === "/api/jobs/job-live/cancel"),
-        ).toBe(true);
-        expect(
-          api.captured.some(
-            (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
-          ),
-        ).toBe(true);
-      },
-      { timeout: 4000 },
-    );
+    await vi.waitFor(() => {
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/cancel"),
+      ).toBe(true);
+      expect(
+        api.captured.some(
+          (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
+        ),
+      ).toBe(true);
+    });
     // The recovery record is cleared, and the panel renders nothing.
     await vi.waitFor(() =>
       expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
@@ -398,6 +422,37 @@ describe("console strand recovery panel", () => {
           .query(),
       ).toBeNull(),
     );
+  });
+
+  test("after a reload during a run, says to move the exchange files out only once the run has ended", async () => {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      slotOccupied: true,
+      configShow: { present: false, filesKept: ["alcove.yaml", ".alcove.key"] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const title = page.getByText(
+      "Your working folder already has alcove.yaml and .alcove.key",
+    );
+    await expect
+      .element(
+        page.getByText(
+          "An exchange started from this console is still running",
+        ),
+      )
+      .toBeInTheDocument();
+    // The second ask of the slot follows an answer that the run is going.
+    await vi.waitFor(() =>
+      expect(
+        api.captured.filter((r) => r.url === "/api/jobs/slot").length,
+      ).toBeGreaterThan(1),
+    );
+    expect(title.query()).toBeNull();
+
+    await page.getByRole("button", { name: "Stop this exchange" }).click();
+    await vi.waitFor(() => expect(title.query()).not.toBeNull());
   });
 
   test("cancelling the discard confirm removes nothing and keeps the record", async () => {
@@ -463,6 +518,7 @@ describe("console strand recovery panel", () => {
       type: "result",
       resultWritten: true,
       resultPath: `/data/job/${CONSOLE_RESULT_NAME}`,
+      relayedAt: "2026-10-05T15:04:00.000Z",
     });
     api.close();
 
@@ -471,6 +527,14 @@ describe("console strand recovery panel", () => {
       .toBeInTheDocument();
     await expect
       .element(page.getByText(CONSOLE_RESULT_NAME))
+      .toBeInTheDocument();
+    // The time the run finished, not the time this page read of it.
+    await expect
+      .element(
+        page.getByText(
+          `Finished ${dateTimeLabel(new Date("2026-10-05T15:04:00.000Z"))}`,
+        ),
+      )
       .toBeInTheDocument();
     expect(
       page
@@ -704,6 +768,146 @@ describe("console strand recovery panel", () => {
     );
   });
 
+  const TAKEN_DECLARED =
+    'Your partner declares these columns for you to receive: "program".';
+  const TAKEN_SENT = 'Your partner sent: "program".';
+  const TAKEN_EVENT = {
+    v: 1,
+    type: "warning",
+    source: "payloadReceiveTaken",
+    message: TAKEN_DECLARED,
+    finishedMessage: TAKEN_SENT,
+  };
+  const INFORMATION = "Your partner's certificate was pinned.";
+  const INFORMATION_EVENT = {
+    v: 1,
+    type: "warning",
+    source: "partnerCertificatePinned",
+    message: INFORMATION,
+  };
+
+  /** A re-attached run whose stream has delivered `events`, the last of them a
+   * line the panel shows as it arrives. */
+  async function watchRun(
+    events: Array<object>,
+    options: RecoveryStubOptions = {},
+  ) {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      ...options,
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+      ).toBe(true),
+    );
+    for (const event of [...events, INFORMATION_EVENT]) api.emit(event);
+    await expect.element(page.getByText(INFORMATION)).toBeInTheDocument();
+    return api;
+  }
+
+  async function discardExchange() {
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Discard" })
+      .click();
+    await expect
+      .element(page.getByText("The exchange was discarded."))
+      .toBeInTheDocument();
+  }
+
+  test("discarding a run that took columns keeps the notice of them on the page", async () => {
+    await watchRun([TAKEN_EVENT]);
+    expect(page.getByText(TAKEN_DECLARED).query()).toBeNull();
+
+    await discardExchange();
+
+    await expect
+      .element(page.getByTestId("run-notices"))
+      .toHaveTextContent(TAKEN_DECLARED);
+    expect(page.getByText(INFORMATION).query()).toBeNull();
+    await expect
+      .element(page.getByText("The exchange was discarded."))
+      .toBeVisible();
+    expect(
+      page.getByRole("region", { name: "Recovered exchange" }).query(),
+    ).toBeNull();
+  });
+
+  test.each([
+    {
+      run: "finished",
+      terminal: { v: 1, type: "result", resultWritten: false },
+      shown: TAKEN_SENT,
+    },
+    {
+      run: "failed",
+      terminal: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "it stopped",
+      },
+      shown: TAKEN_DECLARED,
+    },
+  ])(
+    "discarding a $run run that took columns leaves no notice",
+    async ({ run, terminal, shown }) => {
+      if (run === "failed")
+        expectConsole("error", "RelayedTerminalError: it stopped");
+      const api = await watchRun([TAKEN_EVENT]);
+      api.emit(terminal);
+      api.close();
+      await expect.element(page.getByText(shown)).toBeInTheDocument();
+
+      await discardExchange();
+
+      expect(page.getByTestId("run-notices").query()).toBeNull();
+      expect(page.getByText(TAKEN_DECLARED).query()).toBeNull();
+    },
+  );
+
+  test("discarding a quick exchange that took columns leaves no notice", async () => {
+    await watchRun([TAKEN_EVENT], { configuration: { quickExchange: true } });
+    await discardExchange();
+    expect(page.getByTestId("run-notices").query()).toBeNull();
+  });
+
+  test("discarding a run that took no columns leaves no notice", async () => {
+    await watchRun([]);
+    await discardExchange();
+    expect(page.getByTestId("run-notices").query()).toBeNull();
+  });
+
+  test.each([
+    [
+      "its folder left to keep",
+      folderBody(false),
+      "Files from an exchange before a restart",
+    ],
+    [
+      "no folder",
+      undefined,
+      "The console no longer holds an exchange you started here.",
+    ],
+  ])(
+    "a run that took columns, gone from the console with %s, keeps the notice",
+    async (_name, folder, line) => {
+      expectConsole("error", /^JobApiRequestError: .*404/);
+      const api = await watchRun([TAKEN_EVENT], { folder });
+      // The stream ends, and its reconnection is told the job is gone.
+      api.forget();
+      await expect.element(page.getByText(line)).toBeInTheDocument();
+      await expect
+        .element(page.getByTestId("run-notices"))
+        .toHaveTextContent(TAKEN_DECLARED);
+    },
+  );
+
   const TERMS_CHANGE_FAILURE = {
     category: "config",
     message: "the terms changed",
@@ -837,9 +1041,7 @@ describe("console strand recovery panel", () => {
           name: TRUST_PRESENTED_FINGERPRINT_LABEL,
         });
         await control.click();
-        await expect
-          .element(page.getByText(step, { exact: true }))
-          .toHaveAttribute("role", "status");
+        await expectAnswerFocused(step);
         expect(control.query()).toBeNull();
         expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
         app.unmount();
@@ -953,6 +1155,60 @@ describe("console strand recovery panel", () => {
     ).toBe(false);
   });
 
+  test.each([
+    { kept: ["alcove.yaml", ".alcove.key"], shown: true },
+    { kept: [".alcove.key"], shown: false },
+    { kept: ["alcove.yaml"], shown: false },
+    { kept: [], shown: false },
+  ])(
+    "a folder a restart left behind says how to run the exchange again only where the working folder holds both files: $kept",
+    async ({ kept, shown }) => {
+      persistAttachment("job-gone");
+      const api = stubRecoveryApi({
+        jobId: "job-gone",
+        statusCode: 404,
+        folder: folderBody(false),
+        configShow: { present: true, settings: [], filesKept: kept },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+
+      await expect
+        .element(page.getByText("Files from an exchange before a restart"))
+        .toBeInTheDocument();
+      const step = page.getByText(EXCHANGE_FILES_KEPT_STEP);
+      if (shown) await expect.element(step).toBeVisible();
+      else {
+        await vi.waitFor(() =>
+          expect(
+            api.captured.some(({ url }) => url === "/api/jobs/config/values"),
+          ).toBe(true),
+        );
+        await flushPendingUpdates();
+        expect(step.query()).toBeNull();
+      }
+    },
+  );
+
+  test("a folder an acceptance left behind says how to run the exchange again and nothing of an unused invitation", async () => {
+    persistAttachment("job-gone", "acceptor");
+    stubRecoveryApi({
+      jobId: "job-gone",
+      statusCode: 404,
+      folder: folderBody(false),
+      configShow: {
+        present: true,
+        settings: [],
+        filesKept: ["alcove.yaml", ".alcove.key"],
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+
+    await expect
+      .element(page.getByText("you can run it again", { exact: false }))
+      .toBeVisible();
+    expect(app.container.textContent).not.toContain("has not used yet");
+  });
+
   test("discarding a left-behind folder confirms, naming the shared secret, then deletes it", async () => {
     persistAttachment("job-gone");
     const api = stubRecoveryApi({
@@ -965,6 +1221,9 @@ describe("console strand recovery panel", () => {
     await page.getByRole("button", { name: "Discard folder" }).click();
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText(".alcove.key")).toBeInTheDocument();
+    await expect
+      .poll(() => document.activeElement?.textContent)
+      .toMatch(/\.alcove\.key.*This cannot be undone\.$/);
     await expect
       .element(dialog.getByText("alcove-results-<time>.csv"))
       .toBeInTheDocument();
@@ -1425,19 +1684,16 @@ describe("console lobby occupancy probe (no stored attachment)", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Discard" })
       .click();
-    await vi.waitFor(
-      () => {
-        expect(
-          api.captured.some((r) => r.url === "/api/jobs/job-probe/cancel"),
-        ).toBe(true);
-        expect(
-          api.captured.some(
-            (r) => r.url === "/api/jobs/job-probe" && r.method === "DELETE",
-          ),
-        ).toBe(true);
-      },
-      { timeout: 4000 },
-    );
+    await vi.waitFor(() => {
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-probe/cancel"),
+      ).toBe(true);
+      expect(
+        api.captured.some(
+          (r) => r.url === "/api/jobs/job-probe" && r.method === "DELETE",
+        ),
+      ).toBe(true);
+    });
     await vi.waitFor(() =>
       expect(
         page
@@ -1605,6 +1861,7 @@ describe("console strand recovery panel run warnings", () => {
     expect(app.container.textContent).not.toContain("q1\\\\\\\\cohort");
 
     // The replayed terminal does not take the warning off screen.
+    const status = listenForStatus();
     api.emit({ v: 1, type: "result", resultWritten: true });
     api.close();
     await expect
@@ -1613,6 +1870,11 @@ describe("console strand recovery panel run warnings", () => {
       )
       .toBeInTheDocument();
     await expect.element(page.getByText(NOT_EMPTY_LEAD)).toBeInTheDocument();
+    // The one line spoken of the finished run has its warnings in it.
+    await expect
+      .poll(() => status.heard().join("\n"))
+      .toMatch(/has finished\. The exchange reported 2 warnings\.$/m);
+    status.stop();
   });
 
   test("states an event outside the schema as a run warning and keeps the run going", async () => {

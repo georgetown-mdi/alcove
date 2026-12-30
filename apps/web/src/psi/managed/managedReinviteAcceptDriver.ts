@@ -1,9 +1,9 @@
 /**
  * The platform wiring for taking a fresh invitation from the partner into an
  * acceptor-side record: it decodes the invitation, pasted or read from a
- * file on an SFTP exchange's page, or opened on the accept page, with core's
- * decoder and, under the record's run+rotate lock, refuses a secret the
- * record already used, reads the invitation against the record
+ * file on an SFTP exchange's page, or opened on the accept page, with the
+ * library's decoder and, under the record's run+rotate lock, refuses a secret
+ * the record already used, reads the invitation against the record
  * ({@link readPartnerReinvite}), persists the invitation's secret onto the
  * record ({@link persistManagedExchangeAcceptedReinvite}), and registers the
  * fresh secret's relay key where the record is enrolled at a registrar. It
@@ -15,15 +15,15 @@
 import {
   UnusableInvitationError,
   refuseUnusableInvitation,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import {
   decodeInvitation,
   readInvitationText,
-} from "@alcove/core/config/invitation";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+} from "@alcove/exchange-file/invitation";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { describeDecodeError } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
+import { isDemoSiteLinkOrigin } from "@alcove/exchange-file/demoSiteLink";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
@@ -45,6 +45,7 @@ import {
   managedSigningFingerprint,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
+import { noLastRunText } from "./managedRecordLastRun";
 import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
 import { takesPartnerInvitationInPlace } from "./managedRecordReinvite";
 import { withManagedExchangeLock } from "./managedExchangeLock";
@@ -61,7 +62,7 @@ import type {
   PartnerSigningChange,
 } from "./managedReinviteAccept";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
 
 const log = getLogger("managedReinviteAcceptDriver");
@@ -331,6 +332,8 @@ export interface SavedExchangeForInvitation {
   id: string;
   label: string;
   lastRunAt?: string;
+  /** What is shown in place of the last run where there is none. */
+  noRunText: string;
   holdsPartnerPin: boolean;
   signs: boolean;
   partyName: string;
@@ -384,6 +387,7 @@ export async function savedExchangesForInvitation(
     found.push({
       id: record.id,
       label: record.label,
+      noRunText: noLastRunText(record),
       holdsPartnerPin: holdsPartnerSigningPin(record),
       signs: managedSigningFingerprint(record) !== undefined,
       partyName: record.exchangeFile.linkageTerms.identity ?? "",

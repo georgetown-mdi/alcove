@@ -26,6 +26,7 @@ import {
   startCliSftpParty,
   stopCliSftpParty,
 } from "./sftpCliParty.ts";
+import { makeSshKeyFile, sshKeyFileToolsAvailable } from "./sshKeyFiles.ts";
 import { relayTlsCert } from "./relayTls.ts";
 
 import type { AddressInfo, Server as NetServer, Socket } from "node:net";
@@ -40,6 +41,7 @@ import type {
   NativeSshdHostKeyType,
   NativeSshdServer,
 } from "@alcove/testkit/nativeSshd";
+import type { SshKeyFile, SshKeyFileSpec } from "./sshKeyFiles.ts";
 import type { SftpRelay } from "@alcove/sftp-relay";
 
 /**
@@ -301,6 +303,16 @@ async function sharedDirectoryFiles(
   );
 }
 
+/** Cut every connection between the relay and the server, as a network that
+ * drops does. A party that dials the server itself keeps its own. */
+function dropRelayedSessions(id: number): void {
+  const { capture } = running(id);
+  if (capture === undefined)
+    throw new Error(`target ${id} started without captureRelayBytes`);
+  for (const socket of capture.sockets) socket.destroy();
+  capture.sockets.clear();
+}
+
 async function stopTarget(id: number): Promise<void> {
   const target = targets.get(id);
   if (target === undefined) return;
@@ -326,11 +338,16 @@ export const sshTargetCommands = {
   ): Promise<SshTarget> => startTarget(options),
   relayForwardedBytes: (_context: unknown, id: number): RelayForwardedBytes =>
     relayForwardedBytes(id),
+  dropRelayedSessions: (_context: unknown, id: number): void =>
+    dropRelayedSessions(id),
   authorizeSshKey: (
     _context: unknown,
     id: number,
     line: string,
   ): Promise<void> => running(id).sshd.authorizeKey(line),
+  sshKeyFileToolsAvailable: (): boolean => sshKeyFileToolsAvailable(),
+  makeSshKeyFile: (_context: unknown, spec: SshKeyFileSpec): SshKeyFile =>
+    makeSshKeyFile(spec),
   stopSshTarget: (_context: unknown, id: number): Promise<void> =>
     stopTarget(id),
   waitForSharedDirectoryHello: (

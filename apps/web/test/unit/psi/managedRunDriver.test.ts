@@ -7,30 +7,31 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   PeerAbortError,
+  ReceiptVerificationError,
   RoundSetLimitError,
 } from "@alcove/errors/errors";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/failureRecords";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
+
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing/minimalExchange";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
-import { AGREED_TERMS_VERSION } from "@alcove/core/records/agreedTerms";
+} from "@alcove/exchange/testing/minimalExchange";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
+import { AGREED_TERMS_VERSION } from "@alcove/records/agreedTerms";
 
 import {
   DISCLOSURE_NOT_FILED_WARNING,
@@ -126,23 +127,23 @@ import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
 import type * as BuiltInLinkageTermsModule from "@alcove/standardization/builtInLinkageTerms";
-import type * as ExchangeModule from "@alcove/core/exchange";
-import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
-import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
+import type * as ExchangeModule from "@alcove/exchange/exchange";
+import type * as FailureRecordsModule from "@alcove/exchange/failureRecords";
+import type * as FirstRoundCapacityModule from "@alcove/exchange/firstRoundCapacity";
 import type * as ManagedRelayRegistration from "../../../src/psi/managed/managedRelayRegistration.js";
-import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type * as WebSocketRelayTransport from "../../../src/psi/transport/websocketRelayConnection.js";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
+import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
+import type { ReleasableTermsRotation } from "@alcove/exchange/protocolSetup";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
-import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
-import type { RunExchangeOptions } from "@alcove/core/exchange";
+import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import type { RunExchangeOptions } from "@alcove/exchange/exchange";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
@@ -172,12 +173,12 @@ const OUTPUTS: RunOutputs = vi.hoisted(() => ({
  * handshake, so a case can place it among the wiring's other calls. */
 const beginKeyExchange = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 /** The durable rotation write the mocked orchestration hands the data
- * exchange, which the run passes core's terms exchange as its store. */
+ * exchange, which the run passes the library's terms exchange as its store. */
 const persistNextSecret = vi.hoisted(() =>
   vi.fn((_nextSecret: string, _secretUsed?: unknown) => Promise.resolve()),
 );
 /** The drop of the previous secret the mocked orchestration hands the data
- * exchange, which an initiator's run passes core's terms exchange. */
+ * exchange, which an initiator's run passes the library's terms exchange. */
 const partnerStored = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 /** The report of whether the partner may hold a next secret this side has
  * not stored, which the mocked orchestration hands the data exchange. */
@@ -351,12 +352,12 @@ vi.mock("@psi/runOutputs", () => ({
   buildRunOutputs: vi.fn(() => OUTPUTS),
 }));
 // The WASM library the driver loads for the exchange: mocked at both ends (the
-// engine module and core's backend selection) so no WASM is loaded for a run
-// whose exchange is itself mocked.
+// engine module and `@alcove/psi`'s backend selection) so no WASM is loaded for
+// a run whose exchange is itself mocked.
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importOriginal) => {
   const actual = await importOriginal<typeof FirstRoundCapacityModule>();
   return {
     ...actual,
@@ -366,7 +367,7 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   const actual = await importOriginal<typeof PsiBackendModule>();
   return {
     ...actual,
@@ -379,7 +380,7 @@ vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
   const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
     await vi.importActual<typeof BuiltInLinkageTermsModule>(
@@ -398,16 +399,16 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+vi.mock("@alcove/exchange/failureRecords", async (importOriginal) => {
   const actual = await importOriginal<typeof FailureRecordsModule>();
   return {
     ...actual,
-    // Core marks a record-bearing failure through a module-private WeakMap, so a
-    // suite that never runs the real exchange cannot produce one; the accessor is
-    // mocked here and each test states which side of the payload send its failure
-    // fell on, as the CLI's own protocol suite does. Its sibling, which answers
-    // whether a record was owed for a failure with none, is marked the same
-    // way and mocked for the same reason.
+    // The library marks a record-bearing failure through a module-private
+    // WeakMap, so a suite that never runs the real exchange cannot produce one;
+    // the accessor is mocked here and each test states which side of the
+    // payload send its failure fell on, as the CLI's own protocol suite does.
+    // Its sibling, which answers whether a record was owed for a failure with
+    // none, is marked the same way and mocked for the same reason.
     exchangeRecordFromFailure: vi.fn(() => undefined),
     exchangeRecordOwedButUnbuilt: vi.fn(() => false),
   };
@@ -474,8 +475,8 @@ const recordForSide = (
 });
 
 /** `runExchange` on an initiator whose store cannot remove the previous
- * secret: a throw from `partnerStored` would end the run, as core's does, and
- * otherwise the exchange goes on to `outcome`. */
+ * secret: a throw from `partnerStored` would end the run, as the library's
+ * does, and otherwise the exchange goes on to `outcome`. */
 const runExchangeWithFailedRemoval =
   (outcome: () => ReturnType<typeof minimalExchangeResult>) =>
   async (
@@ -521,9 +522,9 @@ function makeParkedCloseMc() {
 
 /** A message connection standing in for a partner that stopped sending, in the
  * authentication or mid-payload: a call parked on it never settles until the
- * connection is closed, which rejects it with the `closed` error core's own
- * close raises for a parked receive. `stalled` is what the parked call returns
- * while that stands. */
+ * connection is closed, which rejects it with the `closed` error the library's
+ * own close raises for a parked receive. `stalled` is what the parked call
+ * returns while that stands. */
 function makeStalledExchangeMc() {
   let cutExchange: ((error: Error) => void) | undefined;
   const stalled = new Promise<never>((_resolve, reject) => {
@@ -729,25 +730,29 @@ describe("runManagedExchangeInBrowser", () => {
           const socket = new EventTarget();
           const relay = actual.parkWebSocketRelayConnection({
             ...options,
-            createSocket: () =>
-              Object.assign(socket, {
+            createSocket: () => {
+              // The relay attaches its listeners as this returns.
+              setTimeout(() => {
+                socket.dispatchEvent(new Event("open"));
+                socket.dispatchEvent(new CloseEvent("close", { code: 4001 }));
+              }, 0);
+              return Object.assign(socket, {
                 readyState: 1,
                 send: () => {},
                 close: () => {},
-              }) as unknown as WebSocket,
+              }) as unknown as WebSocket;
+            },
           });
           relay.onChange(() => {
             failure = relay.failure;
           });
-          setTimeout(() => {
-            socket.dispatchEvent(new Event("open"));
-            socket.dispatchEvent(new CloseEvent("close", { code: 4001 }));
-          }, 20);
           return relay;
         },
       );
       mockedOpen.mockImplementation(async () => {
-        await vi.waitFor(() => expect(failure).toBeDefined());
+        await vi.waitFor(() => expect(failure).toBeDefined(), {
+          timeout: 5_000,
+        });
         return makeParkedCloseMc().mc;
       });
 
@@ -1146,7 +1151,7 @@ describe("runManagedExchangeInBrowser", () => {
     },
   );
 
-  test("hands core's terms exchange the durable rotation write as its store", async () => {
+  test("hands the library's terms exchange the durable rotation write as its store", async () => {
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -1497,8 +1502,9 @@ describe("runManagedExchangeInBrowser", () => {
   test("a cancel cuts an exchange the partner has stalled mid-payload", async () => {
     // The recovery a stalled partner would otherwise leave nowhere but closing
     // the tab. The exchange is parked on a receive whose duration the partner
-    // picks, and the run holds the record's single-writer lock across it; core's
-    // exchange takes no signal, so closing the connection is what ends it.
+    // picks, and the run holds the record's single-writer lock across it; the
+    // library's exchange takes no signal, so closing the connection is what
+    // ends it.
     const { mc, close, stalled } = makeStalledExchangeMc();
     mockedOpen.mockResolvedValue(mc);
     const { peer } = acquireResources();
@@ -2347,9 +2353,9 @@ describe("naming the input columns a saved run does not send", () => {
 });
 
 describe("naming what the agreed terms resolved to", () => {
-  /** Drive core's pre-round call site with one resolved shape, then finish the
-   * run. `runExchange` is mocked here, so this is the call site a real run
-   * fires after the terms exchange completes. */
+  /** Drive the library's pre-round call site with one resolved shape, then
+   * finish the run. `runExchange` is mocked here, so this is the call site a
+   * real run fires after the terms exchange completes. */
   function exchangeConfirming(runShape: ResolvedRunShape) {
     const partnerTerms = getDefaultLinkageTerms(
       "Confirmed-terms partner fixture",
@@ -2411,8 +2417,8 @@ describe("naming what the agreed terms resolved to", () => {
     // The seat this covers has nobody watching, so the notice is the whole
     // signal: a standing set of terms resolving to a deduplicating cardinality --
     // or projecting a pair table past the advisory bound -- would otherwise widen
-    // the run with nothing said. Composed by core, so this seat and the attended
-    // one cannot drift into two wordings of the one fact.
+    // the run with nothing said. Composed by the library, so this seat and the
+    // attended one cannot drift into two wordings of the one fact.
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -2552,6 +2558,42 @@ describe("filing the run's disclosure", () => {
     return record;
   }
 
+  test.each([true, false])(
+    "hands the caller the record with its keys and agreed terms, once, and whether it was filed (%s)",
+    async (filed) => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      const record = await exchangeYieldsRecord();
+      if (!filed)
+        mockedAppendDisclosure.mockRejectedValueOnce(
+          new Error("quota exceeded"),
+        );
+      const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+      const onDisclosureRecord = vi.fn();
+
+      await runManagedExchangeInBrowser({
+        record: RECORD,
+        source: SOURCE,
+        signal: new AbortController().signal,
+        urls: URLS,
+        onDisclosureRecord,
+      });
+
+      expect(onDisclosureRecord).toHaveBeenCalledExactlyOnceWith(
+        {
+          record,
+          keys: expect.objectContaining({
+            version: "alcove-exchange-keys/v1",
+          }) as unknown,
+          agreedTerms: disclosureAgreedTerms,
+        },
+        filed,
+      );
+      logged.mockRestore();
+    },
+  );
+
   test("files this run's record against this exchange, once", async () => {
     // The gap this closes: a run that completes with nobody present had nowhere to
     // leave a record of what it disclosed, the completion download being an
@@ -2616,8 +2658,8 @@ describe("filing the run's disclosure", () => {
   test("files the completed run's record when building its outputs throws", async () => {
     // The exchange completed, so the disclosure happened and the entry is owed;
     // a local step failing after it does not decide whether the entry exists.
-    // That failure is not one core raised, so the stopped-run path recovers no
-    // record from it and files no second entry.
+    // That failure is not one the library raised, so the stopped-run path
+    // recovers no record from it and files no second entry.
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -2636,8 +2678,9 @@ describe("filing the run's disclosure", () => {
 
   test("files nothing and raises nothing when the run reports no record and no loss", async () => {
     // There is nothing to file, and inventing an entry would attest a record that
-    // does not exist. Core reports no unbuilt record either, so the notice stays
-    // unraised rather than asserting a disclosure this run cannot show happened.
+    // does not exist. The library reports no unbuilt record either, so the
+    // notice stays unraised rather than asserting a disclosure this run cannot
+    // show happened.
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -2650,10 +2693,10 @@ describe("filing the run's disclosure", () => {
   });
 
   test("raises its own notice when the completed run's record could not be built", async () => {
-    // The disclosure happened and core could not produce the record for it, so
-    // there is nothing to file and the accounting stays short an entry. Core
-    // states the cause on the operator log, which an unattended run discards, so
-    // the consequence is raised where the run's other notices go.
+    // The disclosure happened and the library could not produce the record for
+    // it, so there is nothing to file and the accounting stays short an entry.
+    // The library states the cause on the operator log, which an unattended run
+    // discards, so the consequence is raised where the run's other notices go.
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -2771,9 +2814,9 @@ describe("filing the run's disclosure", () => {
 });
 
 describe("filing a stopped run's disclosure", () => {
-  /** The record core hands back on a failure raised past this party's payload
-   * send: a real record, built with the outcome such a run writes, so the entry
-   * under test is the artifact rather than a stand-in for one. */
+  /** The record the library hands back on a failure raised past this party's
+   * payload send: a real record, built with the outcome such a run writes, so
+   * the entry under test is the artifact rather than a stand-in for one. */
   async function terminatedAudit(): Promise<BuiltExchangeRecord> {
     return {
       record: await disclosureRecord({ outcome: "receipt-swap-terminated" }),
@@ -2787,6 +2830,37 @@ describe("filing a stopped run's disclosure", () => {
       agreedTerms: disclosureAgreedTerms,
     };
   }
+
+  test.each([true, false])(
+    "hands the caller the stopped run's record, and whether it was filed (%s), before the failure propagates",
+    async (filed) => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      mockedRunExchange.mockRejectedValueOnce(new Error("data channel closed"));
+      const audit = await terminatedAudit();
+      mockedRecordFromFailure.mockReturnValueOnce(audit);
+      if (!filed)
+        mockedAppendDisclosure.mockRejectedValueOnce(
+          new Error("quota exceeded"),
+        );
+      const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+      const onDisclosureRecord = vi.fn();
+
+      await expect(
+        runManagedExchangeInBrowser({
+          record: RECORD,
+          source: SOURCE,
+          signal: new AbortController().signal,
+          urls: URLS,
+          onDisclosureRecord,
+        }),
+      ).rejects.toThrow("data channel closed");
+
+      expect(onDisclosureRecord).toHaveBeenCalledExactlyOnceWith(audit, filed);
+      logged.mockRestore();
+    },
+  );
 
   test("files the disclosure when a cancel cuts the payload exchange", async () => {
     // Cancelling does not call back the payload frames the transport already
@@ -2832,7 +2906,7 @@ describe("filing a stopped run's disclosure", () => {
   test("files one entry when the partner's payload arrived and the run refused it", async () => {
     // The third input into the record-owed region, past the two the cancel and the
     // drop reach: the partner's payload arrived and this party's consent check
-    // refused it (core's assertNoPayloadReceived, a protocol ConnectionError).
+    // refused it (@alcove/exchange's assertNoPayloadReceived, a protocol ConnectionError).
     // The record commits to what arrived before the refusal, so the entry is written
     // exactly once and holds those column names.
     const { mc } = makeParkedCloseMc();
@@ -2894,9 +2968,10 @@ describe("filing a stopped run's disclosure", () => {
   });
 
   test("files nothing and raises nothing when the run stopped before its payload was sent", async () => {
-    // Core opens the record-owed region at the send and hands nothing back for a
-    // failure before it. Inventing an entry there would attest a disclosure that
-    // did not happen, and so would a notice about a missing one.
+    // The library opens the record-owed region at the send and hands nothing
+    // back for a failure before it. Inventing an entry there would attest a
+    // disclosure that did not happen, and so would a notice about a missing
+    // one.
     const { mc, stalled } = makeStalledExchangeMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -2916,10 +2991,10 @@ describe("filing a stopped run's disclosure", () => {
   });
 
   test("raises its own notice when the owed record could not be built", async () => {
-    // The disclosure happened and core could not produce the record for it, so
-    // there is nothing to file and the accounting stays short an entry. Core
-    // states the cause on the operator log, which an unattended run discards, so
-    // the consequence is raised where the run's other notices go.
+    // The disclosure happened and the library could not produce the record for
+    // it, so there is nothing to file and the accounting stays short an entry.
+    // The library states the cause on the operator log, which an unattended run
+    // discards, so the consequence is raised where the run's other notices go.
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -3005,8 +3080,8 @@ describe("filing a stopped run's disclosure", () => {
 
   test("a stopped run's failed filing is noted with the record it disclosed under", async () => {
     // A stopped run has no results surface at all, so the note is the only thing
-    // that reaches a later visit -- and it holds the record core handed back, so
-    // that visit can still file the entry.
+    // that reaches a later visit -- and it holds the record the library handed
+    // back, so that visit can still file the entry.
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -3061,7 +3136,7 @@ describe("filing a stopped run's disclosure", () => {
     mockedRunExchange.mockRejectedValueOnce(failure);
     const { exchangeRecordFromFailure: realRecordFromFailure } =
       await vi.importActual<typeof FailureRecordsModule>(
-        "@alcove/core/exchange/failureRecords",
+        "@alcove/exchange/failureRecords",
       );
     mockedRecordFromFailure.mockImplementationOnce(realRecordFromFailure);
     const logged = vi.spyOn(log, "error").mockImplementation(() => {});
@@ -3618,7 +3693,7 @@ describe("a run of an exchange that signs its receipts", () => {
         JSON.parse(
           readFileSync(
             new URL(
-              "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
+              "../../../../../packages/testkit/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
               import.meta.url,
             ),
             "utf8",
@@ -3753,7 +3828,7 @@ describe("a run of an exchange that signs its receipts", () => {
 
   test.each([
     ["is told", true],
-    ["is not told where core reports nothing", false],
+    ["is not told where the library reports nothing", false],
   ])(
     "a partner's unchecked ML-DSA-87 signatures %s",
     async (_case, notChecked) => {
@@ -3860,8 +3935,9 @@ describe("a run of an exchange that signs its receipts", () => {
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
     const presented = `${"Q".repeat(42)}A`;
-    // Core's terms-exchange outcome for the pin it is handed: a certificate
-    // other than the pin is refused, and only an unpinned run adopts.
+    // The library's terms-exchange outcome for the pin it is handed: a
+    // certificate other than the pin is refused, and only an unpinned run
+    // adopts.
     mockedRunExchange.mockImplementationOnce(
       async (_mc, _role, _p, options) => {
         if (options.partnerFingerprint !== undefined)
@@ -3907,8 +3983,8 @@ describe("a run of an exchange that signs its receipts", () => {
         signingIdentity: { kind: "browser", fingerprint: OWN },
       }),
     );
-    // Core's terms-exchange outcome: only a pin equal to the certificate the
-    // partner presents goes on.
+    // The library's terms-exchange outcome: only a pin equal to the certificate
+    // the partner presents goes on.
     const presents = (
       _mc: unknown,
       _role: unknown,

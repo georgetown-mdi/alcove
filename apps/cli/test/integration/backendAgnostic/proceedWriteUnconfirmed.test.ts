@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { LocalFSClient } from "../../../src/connection/localFSClient";

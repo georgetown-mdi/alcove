@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   TRANSFORM_FUNCTION_GLOSSARY,
   summarizeInvitation,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/standardization/standardization";
@@ -19,7 +19,7 @@ import type {
   LinkageKeyElement,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 
 // Untrusted, inviter-crafted control characters JSX escaping does not
 // neutralize, built from escapes so the source contains no raw control bytes: an
@@ -250,11 +250,11 @@ describe("summarizeInvitation", () => {
 
   test("sanitizes the legal-agreement reference and purpose", () => {
     // reference and purpose are partner-controlled free text now promoted into the
-    // always-visible consent core, so the sanitization boundary is critical
-    // here: raw control/bidi bytes must be neutralized in the summary the renderer
-    // consumes, since none of the promoted fields reach the DOM except through it.
-    // expirationDate is a schema-validated ISO date that cannot hold these bytes,
-    // so it is not exercised.
+    // always-visible consent core, so the sanitization boundary is
+    // critical here: raw control/bidi bytes must be neutralized in the summary
+    // the renderer consumes, since none of the promoted fields reach the DOM
+    // except through it. expirationDate is a schema-validated ISO date that
+    // cannot hold these bytes, so it is not exercised.
     const summary = summarizeInvitation(
       makeToken({
         legalAgreement: {
@@ -469,7 +469,7 @@ describe("summarizeInvitation", () => {
           {
             name: "legal_name",
             type: "first_name",
-            constraints: { allowedCharacters: "A-Z " },
+            constraints: { allowedCharacters: "A-Z" },
           },
           { name: "dob", type: "date_of_birth" },
         ],
@@ -486,7 +486,7 @@ describe("summarizeInvitation", () => {
       {
         label: "First name",
         constraints: [],
-        allowedCharacters: "A-Z ",
+        allowedCharacters: "A-Z",
       },
       { label: "Date of birth", constraints: [] },
     ]);
@@ -507,7 +507,7 @@ describe("summarizeInvitation", () => {
           {
             name: "first_name",
             type: "first_name",
-            constraints: { affixesAllowed: false, allowedCharacters: "A-Z " },
+            constraints: { affixesAllowed: false, allowedCharacters: "A-Z" },
           },
           { name: "dob", type: "date_of_birth" },
         ],
@@ -524,7 +524,7 @@ describe("summarizeInvitation", () => {
     // The plain-language constraint phrases; the partner-authored allowedCharacters
     // class is kept apart (its own field), not folded into a phrase here.
     expect(firstName.constraints).toEqual(["honorifics and suffixes removed"]);
-    expect(firstName.allowedCharacters).toBe("A-Z ");
+    expect(firstName.allowedCharacters).toBe("A-Z");
     // A field with no constraints contributes nothing.
     expect(dob.constraints).toEqual([]);
     expect(dob.allowedCharacters).toBeUndefined();
@@ -604,9 +604,9 @@ describe("summarizeInvitation", () => {
   const transformFor = (fn: string) => transformsFor([{ function: fn }])[0];
 
   test("names a param as the document writes it", () => {
-    // The terms screen paints these entries as core renders them, and a
+    // The terms screen paints these entries as the library renders them, and a
     // refusal of the param names it the same way in its message. The web's
-    // linkage-terms renderer cuts an issue path at `params`; core's
+    // linkage-terms renderer cuts an issue path at `params`; the library's
     // decode-error renderer prints the path whole, camelized key included.
     const params = transformsFor([
       {
@@ -649,7 +649,7 @@ describe("summarizeInvitation", () => {
   });
 
   test("does not describe a coalesce as substituting where it cannot", () => {
-    // The header's collapse marker and this row are gated on the same core
+    // The header's collapse marker and this row are gated on the same library
     // predicate, so a step that substitutes nothing says so on both surfaces
     // rather than promising a fallback the run never applies. Two shapes reach
     // that state -- a default the pipeline cannot substitute (only a string is
@@ -759,9 +759,9 @@ describe("summarizeInvitation", () => {
 
   test("shows every declared parameter as written, with nothing added", () => {
     // What the acceptor reads is what the exchange runs: an invitation whose
-    // param the function cannot read as written never decodes (core's declared
-    // param types), so the screen states the declared value and no note beside
-    // it about what would run instead.
+    // param the function cannot read as written never decodes (the library's
+    // declared param types), so the screen states the declared value and no
+    // note beside it about what would run instead.
     const transform = transformWith("replace_regex", {
       pattern: "x",
       replacement: "Y",
@@ -1184,9 +1184,9 @@ describe("summarizeInvitation", () => {
   });
 
   test("shows psi-c with no applied qualifier, since the run honors it", () => {
-    // The algorithm is what a surface reads to decide whether the count-only tier
-    // renders; the summary has no second flag that could hold it back while the
-    // exchange conducts the run.
+    // The algorithm is what a surface reads to decide whether the count-only
+    // sentence renders; the summary has no second flag that could hold it back
+    // while the exchange conducts the run.
     const summary = summarizeInvitation(
       makeToken({
         algorithm: "psi-c",
@@ -1523,7 +1523,8 @@ describe("summarizeInvitation", () => {
     // in the INPUT context both YY and YYYY are the year component, so the input
     // has year/month/day and the output keeps all three -- routine
     // canonicalization, unflagged. This pins that the year-token collapse recovers
-    // core's greedy tokenization rather than substring-counting a YY inside YYYY.
+    // the library's greedy tokenization rather than substring-counting a YY
+    // inside YYYY.
     expect(
       headerFor([
         {
@@ -1831,10 +1832,10 @@ describe("summarizeInvitation", () => {
         },
       ]),
     ).toBe("last name");
-    // A non-text input format yields no value either -- core refuses it at
-    // decode and again at compile -- and core's check reports it dead without
-    // parsing it, so the web shows no marker rather than narrowing it to the
-    // default.
+    // A non-text input format yields no value either -- the library refuses it
+    // at decode and again at compile -- and the library's check reports it dead
+    // without parsing it, so the web shows no marker rather than narrowing it
+    // to the default.
     expect(
       headerFor([
         {
@@ -1962,9 +1963,10 @@ describe("summarizeInvitation", () => {
     expect(headerFor([coalesce])).toBe("last name");
     // The collapse tier is also gated on a default that can substitute. The wire
     // schema puts no per-function shape on params, so a partner can declare a
-    // default that is absent or not a string; core then runs the step as a
-    // pass-through, nothing collapses, and the chain names what the element's other
-    // rules do. Over-alarming misstates the terms as surely as understating them.
+    // default that is absent or not a string; the library then runs the step as
+    // a pass-through, nothing collapses, and the chain names what the element's
+    // other rules do. Over-alarming misstates the terms as surely as
+    // understating them.
     const inertCoalesce = { function: "coalesce", params: {} };
     const nonStringCoalesce = { function: "coalesce", params: { default: 7 } };
     expect(headerFor([slice, inertCoalesce])).toBe("last name (partial)");
@@ -2270,13 +2272,13 @@ describe("summarizeInvitation", () => {
     ).toBe("last name");
   });
 
-  test("pins what each core function does to a substring that follows it", () => {
+  test("pins what each library function does to a substring that follows it", () => {
     // The suppression rule is order-sensitive and hand-maintained, and the JSDoc
-    // enumeration behind it is prose, so pin its verdict for every function core
-    // admits: the marker keeps "(partial)" where the acceptor's identifier still
-    // composes the sliced value, and names another accurate rule where a window can
-    // read text the value did not supply. The reverse order and the standalone
-    // baselines have their own cases above.
+    // enumeration behind it is prose, so pin its verdict for every function the
+    // library admits: the marker keeps "(partial)" where the acceptor's
+    // identifier still composes the sliced value, and names another accurate
+    // rule where a window can read text the value did not supply. The reverse
+    // order and the standalone baselines have their own cases above.
     const slice = { function: "substring", params: { start: 1, length: 3 } };
     // Undefined-valued so the functions taking no params (every normalizer, and
     // phonetic) fall out of the lookup rather than needing an empty entry.

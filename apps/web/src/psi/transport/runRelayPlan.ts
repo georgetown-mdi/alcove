@@ -2,7 +2,7 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
+import { deriveRelayExchangeId } from "@alcove/relay/relayCredential";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
 

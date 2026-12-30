@@ -17,7 +17,10 @@ import {
   markManagedBackupIfCurrent,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+
+import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
@@ -92,7 +95,12 @@ describe("an exchange holding no working folder", () => {
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
-      .element(page.getByText("Choose this exchange's folder."))
+      .element(
+        page.getByRole("heading", {
+          level: 2,
+          name: "Choose this exchange's folder.",
+        }),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -141,7 +149,7 @@ describe("a backup a scheduled run wrote into the working folder", () => {
         created.id,
         created.sharedSecret ?? "",
         "2026-07-14T12:00:00.000Z",
-        { kind: "folder", folderName: folder.name, fileName },
+        { savedAs: { kind: "folder", folderName: folder.name, fileName } },
       ),
     ).toBe("marked");
 
@@ -157,6 +165,47 @@ describe("a backup a scheduled run wrote into the working folder", () => {
       .toBeInTheDocument();
   });
 
+  test("one its accounting was too large for says so at the next visit, beside the backup and the accounting", async () => {
+    const folder = await opfsFolder("run-surface-left-out");
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    const savedAs = {
+      kind: "folder",
+      folderName: folder.name,
+      fileName: "alcove-backup-Riverbend-quarterly-2026-07-14T120000Z.json",
+    } as const;
+    await appendDisclosureRecordToStore(created.id, await disclosureRecord());
+    await markManagedBackupIfCurrent(
+      created.id,
+      created.sharedSecret ?? "",
+      "2026-07-14T12:00:00.000Z",
+      { savedAs, accountingLeftOut: true },
+    );
+
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await expect
+      .element(
+        page.getByText(
+          "The latest backup does not contain the accounting of disclosures",
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The latest backup does not contain the accounting of disclosures, which was too large for a backup file. To keep a copy, export it as CSV.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(page.getByText("contains a copy", { exact: false }).query()).toBe(
+      null,
+    );
+  });
+
   test("a folder whose name was not stored is named as the folder", async () => {
     const folder = await opfsFolder("run-surface-unnamed");
     const created = await createManagedExchange(
@@ -169,7 +218,7 @@ describe("a backup a scheduled run wrote into the working folder", () => {
         created.id,
         created.sharedSecret ?? "",
         "2026-07-14T12:00:00.000Z",
-        { kind: "folder", fileName },
+        { savedAs: { kind: "folder", fileName } },
       ),
     ).toBe("marked");
 
@@ -233,16 +282,20 @@ describe("a working folder holding no input file", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
 
+    // The stop on screen, not the region that speaks it.
+    const stop = page.getByLabelText(
+      "You need to do something before the next run",
+    );
     await expect
       .element(
-        page.getByText(
+        stop.getByText(
           'the folder "run-surface-empty" has no file named input.csv',
           { exact: false },
         ),
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("nothing left this device", { exact: false }))
+      .element(stop.getByText("nothing left this device", { exact: false }))
       .toBeInTheDocument();
     expect(dialed.count).toBe(0);
     const stored = await getManagedExchange(created.id);

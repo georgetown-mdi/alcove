@@ -13,6 +13,10 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import {
+  SPREADSHEET_OR_ZIP_FILE_FINDING,
+  SPREADSHEET_OR_ZIP_FILE_STEP,
+} from "@alcove/csv/spreadsheetFile";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -36,6 +40,8 @@ import {
   NoMountedFolderNotice,
   RefreshButton,
 } from "./mountListing";
+import { STAGE_HEADING, useStageFocus } from "./stageFocus";
+import { useListing } from "./useListing";
 
 import type {
   JobInputProfileResult,
@@ -62,6 +68,10 @@ const PROFILE_UNAVAILABLE_COPY: Record<
     title: "This file is too large to read",
     body: "It has a header, field, or line beyond the size this can read. Check that it is a normal CSV, then try another.",
   },
+  spreadsheet: {
+    title: SPREADSHEET_OR_ZIP_FILE_FINDING,
+    body: SPREADSHEET_OR_ZIP_FILE_STEP,
+  },
   not_a_csv: {
     title: "This does not look like a CSV",
     body: "It has no columns to read - it may be empty or may not be a CSV. Choose a CSV file with a header row.",
@@ -71,7 +81,7 @@ const PROFILE_UNAVAILABLE_COPY: Record<
     body: "The console could not parse it. Check that it is a valid CSV, then try another.",
   },
   unknown: {
-    title: "Could not profile this file",
+    title: "Could not read this file",
     body: "The console could not read this file. Refresh the file list and try again.",
   },
 };
@@ -104,10 +114,10 @@ function profileLiveMessage(
   profile: JobInputProfileResult | "loading" | undefined,
 ): string {
   if (profile === undefined) return "";
-  if (profile === "loading") return "Profiling the file on the console.";
+  if (profile === "loading") return "Reading the file on the console.";
   if (profile.kind !== "profile")
     return PROFILE_UNAVAILABLE_COPY[profile.reason].title + ".";
-  return "File profile ready. Confirm the file before using it.";
+  return "The file has been read. Check it before using it.";
 }
 
 /**
@@ -119,10 +129,11 @@ function profileLiveMessage(
  * explicit loading state, since a pass over a CLI-scale file takes seconds. "Use this
  * file" commits the profile to the console.
  *
- * Focus moves to the active stage on a listing<->confirm swap and on a refresh settle
- * (so the loading branch is never a focus dead-end), and a polite status region
- * announces every listing/profile update. The mounted directory is the operator's own
- * trusted data, so the file is read in place with no drift or freshness re-check.
+ * Focus moves to the heading of each stage the operator's own press shows
+ * ({@link useStageFocus}) and stays on Refresh while it reads the folder again
+ * ({@link useListing}), and a polite status region announces every
+ * listing/profile update. The mounted directory is the operator's own trusted
+ * data, so the file is read in place with no drift or freshness re-check.
  *
  * The profile is read by the operator's own field-delimiter choice, so the columns
  * confirmed here are the columns the run reads. Changing that choice re-profiles
@@ -166,20 +177,19 @@ export function ServerFilePicker({
    * Continue until a fresh "Use this file". */
   onInvalidate?: () => void;
 }) {
-  const [listing, setListing] = useState<JobInputsResult | "loading">(
-    "loading",
-  );
+  const { listing, refreshing, readAgain } = useListing<JobInputsResult>();
   const [selectedName, setSelectedName] = useState<string>();
   const [profile, setProfile] = useState<JobInputProfileResult | "loading">();
+  // The file "Use this file" took, until the next press.
+  const [chosen, setChosen] = useState<string>();
   const csvDelimiter =
     delimiter === undefined || !delimiter.ok ? undefined : delimiter.delimiter;
   const delimiterRefused = delimiter !== undefined && !delimiter.ok;
 
-  // A monotonic id per listing/profile fetch so a superseded resolution (a refresh
-  // spam, or a second row picked mid-profile) falls on the floor instead of
-  // clobbering the current state. `mounted` additionally drops a resolution that
-  // lands after unmount, so no state update races the teardown.
-  const listingId = useRef(0);
+  // A monotonic id per profile fetch so a superseded resolution (a second row
+  // picked mid-profile) falls on the floor instead of clobbering the current
+  // state. `mounted` additionally drops a resolution that lands after unmount, so
+  // no state update races the teardown.
   const profileId = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -189,12 +199,10 @@ export function ServerFilePicker({
     };
   }, []);
 
-  const loadListing = useCallback(async () => {
-    const id = ++listingId.current;
-    setListing("loading");
-    const result = await fetchJobInputs();
-    if (mounted.current && id === listingId.current) setListing(result);
-  }, []);
+  const loadListing = useCallback(() => {
+    setChosen(undefined);
+    return readAgain(fetchJobInputs);
+  }, [readAgain]);
 
   useEffect(() => {
     void loadListing();
@@ -203,6 +211,7 @@ export function ServerFilePicker({
   const selectFile = useCallback(
     async (name: string) => {
       const id = ++profileId.current;
+      setChosen(undefined);
       setSelectedName(name);
       setProfile("loading");
       const result = await fetchJobInputProfile(name, csvDelimiter);
@@ -240,47 +249,30 @@ export function ServerFilePicker({
   function useProfiled(profiled: ProfiledJobInput) {
     onUse(profiled);
     cancelSelection();
+    setChosen(profiled.name);
   }
 
-  // The active stage receives focus on a listing<->confirm swap and on a refresh
-  // settle, so a screen-reader user is never stranded on a control that unmounted
-  // and the loading branch (which has no focusable content of its own) is not a
-  // dead-end. tabIndex -1 makes the wrapper focusable without adding it to the tab
-  // order; a programmatic focus does not trip :focus-visible, so no outline shows.
-  const stageRef = useRef<HTMLDivElement>(null);
-  const stageMounted = useRef(false);
-  useEffect(() => {
-    if (stageMounted.current) stageRef.current?.focus();
-    stageMounted.current = true;
-  }, [selectedName]);
-
-  const focusAfterListing = useRef(false);
-  const refresh = useCallback(() => {
-    focusAfterListing.current = true;
-    void loadListing();
-  }, [loadListing]);
-  useEffect(() => {
-    if (listing === "loading") return;
-    if (focusAfterListing.current) {
-      focusAfterListing.current = false;
-      stageRef.current?.focus();
-    }
-  }, [listing]);
+  const stageFocus = useStageFocus(
+    selectedName === undefined ? listing : profile,
+  );
 
   // One polite status region announces the last settled update: the profile result
-  // while confirming a file, otherwise the listing summary. Computed in render so the
-  // region re-announces exactly when the message text changes.
+  // while confirming a file, the file just chosen, otherwise the listing summary.
+  // Computed in render so the region re-announces exactly when the message text
+  // changes.
   const liveMessage =
     selectedName !== undefined
       ? profileLiveMessage(profile)
-      : listingLiveMessage(listing);
+      : chosen !== undefined
+        ? `You chose ${sanitizeForDisplay(chosen)}.`
+        : listingLiveMessage(refreshing ? "loading" : listing);
 
   return (
     <Stack gap="md" mt="md">
       <VisuallyHidden role="status" aria-live="polite">
         {liveMessage}
       </VisuallyHidden>
-      <div ref={stageRef} tabIndex={-1} style={{ outline: "none" }}>
+      <div {...stageFocus}>
         {selectedName !== undefined ? (
           <ConfirmPanel
             name={selectedName}
@@ -295,9 +287,10 @@ export function ServerFilePicker({
         ) : (
           <ListingView
             listing={listing}
+            refreshing={refreshing}
             committed={committed}
             selectionClosed={delimiterRefused}
-            onRefresh={refresh}
+            onRefresh={() => void loadListing()}
             onSelect={(name) => void selectFile(name)}
           />
         )}
@@ -310,12 +303,14 @@ export function ServerFilePicker({
  * refresh control. */
 function ListingView({
   listing,
+  refreshing,
   committed,
   selectionClosed,
   onRefresh,
   onSelect,
 }: {
   listing: JobInputsResult | "loading";
+  refreshing: boolean;
   committed: WorkInputReference | undefined;
   /** Set while the delimiter choice is refused: no file is profiled by a value the
    * rule rejects, so the row actions are closed until the choice resolves. */
@@ -323,7 +318,9 @@ function ListingView({
   onRefresh: () => void;
   onSelect: (name: string) => void;
 }) {
-  const refreshButton = <RefreshButton onRefresh={onRefresh} />;
+  const refreshButton = (
+    <RefreshButton refreshing={refreshing} onRefresh={onRefresh} />
+  );
 
   if (listing === "loading")
     return <MountLoading message="Loading files from the console..." />;
@@ -393,8 +390,12 @@ function ListingView({
         title={`No usable files in ${folder}`}
         action={refreshButton}
       >
-        {`Place your input CSV in ${folder}, then refresh. Folders and ` +
-          "dot-prefixed files are not listed."}
+        {`Place your input CSV in ${folder}, then refresh. ` +
+          (listing.listing.separateFromWorkingFolder === true
+            ? "Folders and dot-prefixed files are not listed."
+            : "Folders, dot-prefixed files, and the result, record, receipt, " +
+              "and log files that runs write are not listed. To use an " +
+              "earlier result as your input, rename it.")}
       </MountStateNotice>
     );
 
@@ -408,6 +409,7 @@ function ListingView({
         <Table
           highlightOnHover
           withRowBorders={false}
+          className={styles.fileList}
           aria-label={`Files in ${folder}`}
         >
           <Table.Thead>
@@ -422,13 +424,18 @@ function ListingView({
             {files.map((file) => {
               const isCommitted = committed?.name === file.name;
               const displayName = sanitizeForDisplay(file.name);
-              const action = isCommitted ? "Re-profile" : "Select";
+              const action = isCommitted ? "Read again" : "Select";
               return (
                 <Table.Tr key={file.name}>
                   <Table.Td className={styles.mono}>
-                    {displayName}{" "}
+                    <span className={styles.fileListName}>{displayName}</span>{" "}
                     {isCommitted && (
-                      <Badge size="xs" color="success" variant="light">
+                      <Badge
+                        size="xs"
+                        color="success"
+                        variant="light"
+                        className={styles.fileListBadge}
+                      >
                         Selected
                       </Badge>
                     )}
@@ -479,7 +486,7 @@ export function FileProfileSummary({
 }) {
   return (
     <>
-      <Table withRowBorders={false} aria-label="File profile">
+      <Table withRowBorders={false} aria-label="About this file">
         <Table.Tbody>
           <Table.Tr>
             <Table.Th scope="row">File</Table.Th>
@@ -550,8 +557,8 @@ function ConfirmPanel({
       <Stack gap="sm">
         <Group gap="xs">
           <Loader size="sm" />
-          <Text size="sm">
-            Profiling{" "}
+          <Text size="sm" {...STAGE_HEADING}>
+            Reading{" "}
             <span className={styles.mono}>{sanitizeForDisplay(name)}</span>...
           </Text>
         </Group>
@@ -575,7 +582,7 @@ function ConfirmPanel({
           role="alert"
           color="error"
           icon={<IconAlertCircle aria-hidden />}
-          title={copy.title}
+          title={<span {...STAGE_HEADING}>{copy.title}</span>}
         >
           {copy.body}
         </Alert>

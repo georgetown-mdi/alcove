@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5,11 +6,16 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 
 import { buildCli } from "../../../src/cliParser";
-import { loadKeyFile } from "../../../src/keyFile";
+import {
+  defaultKeyFileFor,
+  loadKeyFile,
+  needsNoKeyFileFlag,
+  useDefaultKeyFileFor,
+} from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
@@ -117,6 +123,13 @@ async function run(
 }
 
 const besideConfiguration = (): string => path.join(folder, ".alcove.key");
+const exportedName = (): string => path.join(folder, "alcove.key");
+/** The warning where a `.alcove.key` and a different `alcove.key` are there. */
+const unusedWarning = (): string =>
+  `this run uses the key file ${besideConfiguration()}, not ` +
+  `${exportedName()}, which is beside it and differs. If you meant that ` +
+  "file, name it with --key-file; if you no longer need it, move it to " +
+  "another folder.";
 const inWorkingDirectory = (): string =>
   path.join(workingDirectory, ".alcove.key");
 
@@ -232,6 +245,86 @@ describe.each(READERS)(
   },
 );
 
+// A file that is not a key file, so a command that reads it names it.
+const NOT_A_KEY = "not a key file\n";
+
+describe.each([
+  ...READERS,
+  { command: "check", args: () => [], keyStore: false },
+])(
+  "$command without --key-file, by what is beside the configuration",
+  ({ command, args, keyStore }) => {
+    const readKey = (): Promise<{ output: string }> =>
+      run([...command.split(" "), "--config-file", configFile, ...args()]);
+
+    test("reads an alcove.key where no .alcove.key is there", async () => {
+      writeReaderConfig(keyStore);
+      fs.writeFileSync(exportedName(), NOT_A_KEY);
+      const { output } = await readKey();
+      expect(output).toContain(exportedName());
+      expect(output).not.toContain(besideConfiguration());
+    });
+
+    test("reads the .alcove.key where both are there", async () => {
+      writeReaderConfig(keyStore);
+      fs.writeFileSync(besideConfiguration(), NOT_A_KEY);
+      writeKey(exportedName());
+      const { output } = await readKey();
+      expect(output).toContain(besideConfiguration());
+      expect(output.replace(unusedWarning(), "")).not.toContain(exportedName());
+    });
+  },
+);
+
+describe("defaultKeyFileFor", () => {
+  test("names a file for a configuration in the working directory", () => {
+    expect(defaultKeyFileFor("./alcove.yaml")).toBe("./.alcove.key");
+    fs.writeFileSync("alcove.key", NOT_A_KEY);
+    expect(defaultKeyFileFor("./alcove.yaml")).toBe("./alcove.key");
+    fs.writeFileSync(".alcove.key", NOT_A_KEY);
+    expect(defaultKeyFileFor("./alcove.yaml")).toBe("./.alcove.key");
+  });
+
+  test("tries no other name and no other folder", () => {
+    for (const name of ["Alcove.key.json", "alcove.key.bak", "exchange.key"])
+      fs.writeFileSync(path.join(folder, name), NOT_A_KEY);
+    fs.writeFileSync(path.join(workingDirectory, "alcove.key"), NOT_A_KEY);
+    expect(defaultKeyFileFor(configFile)).toBe(besideConfiguration());
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "takes a .alcove.key that is a link to a missing file as there",
+    () => {
+      fs.symlinkSync(path.join(folder, "gone"), besideConfiguration());
+      fs.writeFileSync(exportedName(), NOT_A_KEY);
+      expect(defaultKeyFileFor(configFile)).toBe(besideConfiguration());
+    },
+  );
+});
+
+test("a printed command leaves out --key-file only for the .alcove.key beside its configuration", () => {
+  expect(needsNoKeyFileFlag(configFile, besideConfiguration())).toBe(true);
+  expect(needsNoKeyFileFlag("./alcove.yaml", "./.alcove.key")).toBe(true);
+  writeKey(exportedName());
+  expect(needsNoKeyFileFlag(configFile, exportedName())).toBe(false);
+  expect(needsNoKeyFileFlag(configFile, inWorkingDirectory())).toBe(false);
+});
+
+test("a --key-file is used over an alcove.key beside the configuration", async () => {
+  writeConfig();
+  writeKey(exportedName());
+  const { exit, output } = await run([
+    "exchange",
+    "--config-file",
+    configFile,
+    "--key-file",
+    besideConfiguration(),
+    input,
+  ]);
+  expect(exit).toBe("exit:64");
+  expect(output).toContain(`There is no file at ${besideConfiguration()}.`);
+});
+
 describe("a command that writes a new key file", () => {
   async function invite(extra: readonly string[]) {
     return run([
@@ -267,6 +360,21 @@ describe("a command that writes a new key file", () => {
       expect(exit).toBe("");
       expect(loadKeyFile(besideConfiguration())).toBeDefined();
       expect(fs.existsSync(inWorkingDirectory())).toBe(false);
+    },
+  );
+
+  test.each([
+    ["invite", invite],
+    ["accept", accept],
+  ])(
+    "%s refuses, writing nothing, where an alcove.key is there",
+    async (_name, write) => {
+      const kept = writeKey(exportedName());
+      const { exit, output } = await write(["--config-file", configFile]);
+      expect(exit).toBe("exit:64");
+      expect(output).toContain(exportedName());
+      expect(fs.readFileSync(exportedName(), "utf8")).toBe(kept);
+      expect(fs.readdirSync(folder)).toEqual(["alcove.key"]);
     },
   );
 
@@ -329,6 +437,104 @@ describe("a key file only in the working directory", () => {
   });
 });
 
+describe("a .alcove.key and an alcove.key both beside the configuration", () => {
+  test.each([
+    ["exchange", true],
+    ["exchange", false],
+    ["terms apply", true],
+  ])(
+    "%s warns of it once, naming the one used, with --config-file given: %s",
+    async (command, named) => {
+      const reader = READERS.find((entry) => entry.command === command)!;
+      writeConfig();
+      fs.writeFileSync(besideConfiguration(), NOT_A_KEY);
+      const unused = writeKey(exportedName());
+      if (!named) process.chdir(folder);
+      const { output } = await run([
+        ...command.split(" "),
+        ...(named ? ["--config-file", configFile] : []),
+        ...reader.args(),
+      ]);
+      expect(output.split(unusedWarning())).toHaveLength(2);
+      const [secret] = /[\w-]{43}/.exec(unused)!;
+      expect(secret).toBeTruthy();
+      expect(output).not.toContain(secret);
+    },
+  );
+
+  test("is not warned of where the two hold the same key, nor once the run saves its next one", () => {
+    const contents = writeKey(besideConfiguration());
+    fs.writeFileSync(exportedName(), contents);
+    const stdio = captureStdio();
+    try {
+      const keyFile = useDefaultKeyFileFor(configFile);
+      loadKeyFile(keyFile);
+      writeKey(besideConfiguration());
+      loadKeyFile(keyFile);
+    } finally {
+      stdio.restore();
+    }
+    expect(stdio.stderrWrites.join("")).not.toContain("this run uses");
+  });
+
+  const posix = process.platform !== "win32";
+  // Root reads a file whatever its mode.
+  const modesApply = posix && process.getuid?.() !== 0;
+
+  test.each<[string, () => void]>([
+    ...(modesApply
+      ? [
+          [
+            "an unreadable file",
+            () => fs.writeFileSync(exportedName(), "x", { mode: 0o000 }),
+          ] satisfies [string, () => void],
+        ]
+      : []),
+    ...(posix
+      ? [
+          [
+            "a named pipe",
+            () => execFileSync("mkfifo", [exportedName()]),
+          ] satisfies [string, () => void],
+        ]
+      : []),
+    ["a folder", () => fs.mkdirSync(exportedName())],
+    [
+      "a file of one size with it, over a key file's",
+      () => {
+        fs.writeFileSync(besideConfiguration(), "a".repeat(10_001));
+        fs.writeFileSync(exportedName(), "b".repeat(10_001));
+      },
+    ],
+  ])("is not warned of where the alcove.key is %s", (_name, put) => {
+    writeKey(besideConfiguration());
+    put();
+    const stdio = captureStdio();
+    try {
+      expect(useDefaultKeyFileFor(configFile)).toBe(besideConfiguration());
+    } finally {
+      stdio.restore();
+    }
+    expect(stdio.stderrWrites.join("")).not.toContain("this run uses");
+  });
+
+  test("is not warned of where --key-file names the .alcove.key", async () => {
+    writeConfig();
+    fs.writeFileSync(besideConfiguration(), NOT_A_KEY);
+    writeKey(exportedName());
+    const { output } = await run([
+      "terms",
+      "apply",
+      "--config-file",
+      configFile,
+      "--key-file",
+      besideConfiguration(),
+      "not-an-update",
+    ]);
+    expect(output).not.toContain(exportedName());
+  });
+});
+
 describe("a key file both beside the configuration and in the working directory", () => {
   test("is warned of once, naming both, and the one beside the configuration is used", async () => {
     const vault = fakeVault();
@@ -364,6 +570,24 @@ describe("a key file both beside the configuration and in the working directory"
     expect(vault.stored()).toBe(beside);
     expect(fs.existsSync(besideConfiguration())).toBe(false);
     expect(fs.readFileSync(inWorkingDirectory(), "utf8")).toBe(unrelated);
+  });
+
+  test("is warned of where the one beside the configuration is an alcove.key", async () => {
+    writeConfig();
+    writeKey(exportedName());
+    writeKey(inWorkingDirectory());
+    const { output } = await run([
+      "terms",
+      "apply",
+      "--config-file",
+      configFile,
+      "not-an-update",
+    ]);
+    expect(output).toContain(
+      `this run uses the key file ${exportedName()}, beside the ` +
+        `configuration file ${configFile}. Earlier releases used ` +
+        `${inWorkingDirectory()}, a different key file`,
+    );
   });
 
   test.each([

@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
 import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
-import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
+import { type InboundFrameMemoryCheck } from "@alcove/file-sync/fileSyncMessageLoop";
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   inboundPsiFramePeakBytes,
@@ -11,14 +11,14 @@ import {
   webRtcSinglePassHandOffBytes,
 } from "@alcove/connection/inboundFrameMemory";
 import { UsageError, markStatesItsOwnNextStep } from "@alcove/errors/errors";
-import { type SinglePassPartnerSize } from "@alcove/core/exchange";
+import { type SinglePassPartnerSize } from "@alcove/exchange/exchange";
 import {
   failureCauseSentence,
   markFailureCause,
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
-import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import { type JoinedSetCheck } from "@alcove/core/psi/psiSetParts";
+import { type PsiBackendSelection } from "@alcove/psi/psiBackend";
+import { type JoinedSetCheck } from "@alcove/psi/psiSetParts";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import { exposeGc } from "./util/exposeGc";
@@ -49,7 +49,17 @@ export const PSI_ROUND_FIXED_BYTES = 358_000_000;
  * Memory the main thread holds per record of this party's input beside a PSI
  * round, in bytes (docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round").
  */
-export const INPUT_BYTES_PER_RECORD = 1_060;
+export const INPUT_BYTES_PER_RECORD = 240;
+
+/**
+ * The fixed part of that memory, in bytes. An input of fewer than
+ * {@link INPUT_FIXED_PART_RECORDS} records is counted a share of it.
+ */
+export const INPUT_FIXED_BYTES = 80_000_000;
+
+/** The records from which {@link INPUT_FIXED_BYTES} is counted whole: the
+ * smallest input the figure was fitted to. */
+export const INPUT_FIXED_PART_RECORDS = 250_000;
 
 /**
  * The peak memory a single-pass party reached per value slot of the two
@@ -85,7 +95,8 @@ export function psiRoundMemoryNeedBytes(elements: number): number {
 
 /** The memory holding an input of `records` beside a PSI round needs, in bytes. */
 export function inputMemoryNeedBytes(records: number): number {
-  return records * INPUT_BYTES_PER_RECORD;
+  const fixedShare = Math.min(1, records / INPUT_FIXED_PART_RECORDS);
+  return INPUT_FIXED_BYTES * fixedShare + records * INPUT_BYTES_PER_RECORD;
 }
 
 /**

@@ -17,25 +17,29 @@ import { createElement } from "react";
 import {
   AGREED_TERMS_VERSION,
   serializeAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
   signReceiptBlock,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
+import {
+  AFTER_FILE_DIALOG_MS,
+  AFTER_FILE_NAMED_MS,
+} from "@components/useDeferredAnnouncement";
 import {
   FINGERPRINT_SOURCE_NOTE,
   OWN_FINGERPRINT_LABEL,
@@ -47,24 +51,33 @@ import {
   fingerprintStart,
   getSigningIdentity,
 } from "@psi/signingIdentityStore";
+import {
+  runFilesStamp,
+  writeRunRecordToWorkingFolder,
+  writeRunResultsToWorkingFolder,
+} from "@psi/managed/managedWorkingDirectory";
 import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
+import styles from "@styles/app.module.css";
 
 import { clickSettled, disclosurePanelMoving } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectConsole } from "./expectedConsole";
+import { listenForStatus } from "./spokenStatus";
 import { startPageTrace } from "./pageTrace";
 
 import type {
+  BuiltExchangeRecord,
   CommittedPayload,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import type { PageTrace } from "./pageTrace";
 
@@ -113,10 +126,9 @@ const RESULT_CSV = "pid,partner_row,clinic\nP0,1,south\nP1,0,north\n";
 // for a different run of the same exchange.
 const RECEIPT_BINDER = "YmluZGVy";
 
-async function buildFixture(receiptBinder = RECEIPT_BINDER): Promise<{
-  record: ExchangeRecord;
-  keys: VerificationKeys;
-}> {
+async function buildFixture(
+  receiptBinder = RECEIPT_BINDER,
+): Promise<BuiltExchangeRecord> {
   return buildExchangeRecord({
     localTerms: LOCAL_TERMS,
     partnerTerms: PARTNER_TERMS,
@@ -221,6 +233,13 @@ function jsonFile(name: string, content: string): File {
 function csvFile(name: string, content: string): File {
   return new File([content], name, { type: "text/csv" });
 }
+/** A file typed as Windows types an .xls. */
+function xlsFile(name: string, content: BlobPart): File {
+  return new File([content], name, { type: "application/vnd.ms-excel" });
+}
+const OLE_BYTES = new Uint8Array([
+  0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0,
+]);
 /** The file the exchange's run saved both parties' terms in. */
 function agreedTermsFile(name: string, partnerTerms = PARTNER_TERMS): File {
   return jsonFile(
@@ -233,15 +252,89 @@ function agreedTermsFile(name: string, partnerTerms = PARTNER_TERMS): File {
   );
 }
 
+/** Holds every read of a file of this name, from here until the returned
+ * function is called. */
+function holdReads(name: string): () => void {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const realText = Blob.prototype.text;
+  const textSpy = vi.spyOn(Blob.prototype, "text").mockImplementation(function (
+    this: Blob,
+  ) {
+    const read = realText.call(this);
+    return this instanceof File && this.name === name
+      ? held.then(() => read)
+      : read;
+  });
+  onTestFinished(() => {
+    textSpy.mockRestore();
+  });
+  return release;
+}
+
+/** Holds every digest, which each run computes, from here until the returned
+ * function is called. */
+function holdDigests(): () => void {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  const digestSpy = vi
+    .spyOn(crypto.subtle, "digest")
+    .mockImplementation((...given) => held.then(() => digest(...given)));
+  onTestFinished(() => {
+    digestSpy.mockRestore();
+  });
+  return release;
+}
+
+const CLEARED_AGREED_TERMS =
+  "Other files on this page were cleared: Agreed terms. Choose them again if you need them.";
+
+/** Loads the agreed terms and then the record, which clears them, and waits
+ * until both choices are spoken. */
+async function loadRecordOverAgreedTerms(record: ExchangeRecord) {
+  await mountVerifyScreen();
+  const listening = listenForStatus();
+  onTestFinished(() => listening.stop());
+  const said = () => listening.heard();
+  await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+  await expect.poll(said).toEqual(["You chose x.terms.json."]);
+  await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+  await expect
+    .poll(said)
+    .toEqual([
+      "You chose x.terms.json.",
+      `You chose rec.json. ${CLEARED_AGREED_TERMS}`,
+    ]);
+  return said;
+}
+
+/** Chooses another record under the name of the one on screen, past the upload
+ * helper's wait for a card of a new name. */
+async function chooseRecordAgain(record: ExchangeRecord): Promise<void> {
+  await userEvent.upload(
+    page.elementLocator(document.querySelectorAll('input[type="file"]')[0]),
+    jsonFile("rec.json", serializeExchangeRecord(record)),
+  );
+}
+
+/** Long enough for a choice to be spoken, were its file read. */
+const pastTheDialogWait = () =>
+  new Promise((resolve) => setTimeout(resolve, AFTER_FILE_DIALOG_MS + 200));
+
 const app = createAppMount();
 
 // A chosen-file card renders beside the dropzone that took the file, under the
 // parent the two share, so a settle signal is read from that region alone: a
 // card some other dropzone holds says nothing about this upload.
 function fileCardRegion(input: Element): Element {
-  const region = input.parentElement?.closest("[aria-label]")?.parentElement;
+  const region = input.closest(`.${styles.dropzone}`)?.parentElement;
   if (region === null || region === undefined)
-    throw new Error("no labelled dropzone encloses this file input");
+    throw new Error("no dropzone encloses this file input");
   return region;
 }
 
@@ -266,8 +359,10 @@ async function uploadFile(
   // Resolved per call: a parse alert appearing or clearing re-indexes the
   // dropzone among its siblings, so a region locator built once goes stale.
   const cardsNamingFile = () =>
-    page.elementLocator(fileCardRegion(input)).getByText(file.name).elements()
-      .length;
+    page
+      .elementLocator(fileCardRegion(input))
+      .getByText(file.name, { exact: true })
+      .elements().length;
   if (cardsNamingFile() > 0)
     throw new Error(
       `re-uploading '${file.name}' would make the settle-wait vacuous; use a distinct filename`,
@@ -297,7 +392,7 @@ async function uploadAt(index: number, file: File): Promise<void> {
 // (see DisclosureSection).
 async function uploadTo(label: string, file: File): Promise<void> {
   await uploadFile(
-    () => document.querySelector(`[aria-label="${label}"] input[type="file"]`),
+    () => document.querySelector(`input[type="file"][aria-label^="${label}"]`),
     file,
   );
 }
@@ -375,7 +470,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
   );
 
   await expect
-    .element(page.getByText("Signed receipt verified"))
+    .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
     .toBeInTheDocument();
   await expect
     .element(
@@ -393,7 +488,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
 // edit invalidates, and the record verdict whose note points at that panel.
 async function expectBothVerdictsGone() {
   await expect
-    .element(page.getByText("Signed receipt verified"))
+    .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
     .not.toBeInTheDocument();
   await expect
     .element(page.getByText("What was checked"))
@@ -405,6 +500,24 @@ async function expectBothVerdictsGone() {
       }),
     )
     .not.toBeInTheDocument();
+}
+
+/** Verify a fresh record and its keys with `input` and `result` re-supplied. */
+async function verifyWithCsvs(input: File, result: File): Promise<void> {
+  const { record, keys } = await buildFixture();
+  await mountVerifyScreen();
+  await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+  await uploadAt(1, jsonFile("rec.keys.json", serializeVerificationKeys(keys)));
+  await clickSettled(
+    page.getByRole("button", {
+      name: "Re-supply your files to open the commitments",
+    }),
+  );
+  await uploadAt(3, input);
+  await uploadAt(4, result);
+  await clickSettled(
+    page.getByRole("button", { name: "Verify with these files" }),
+  );
 }
 
 // The slowest full-suite run measured under container load (load average ~26
@@ -460,6 +573,232 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
+  });
+
+  test("verifies the files a recurring run left in its working folder", async () => {
+    const audit = await buildFixture();
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle("verify-run-files", {
+      create: true,
+    });
+    onTestFinished(() =>
+      root.removeEntry("verify-run-files", { recursive: true }),
+    );
+    const exchange = { label: "Riverbend", workingDirectoryHandle: folder };
+    expect(await writeRunRecordToWorkingFolder(exchange, audit)).toMatchObject({
+      kind: "written",
+    });
+    expect(
+      await writeRunResultsToWorkingFolder(
+        exchange,
+        runFilesStamp(audit, "2026-01-02T03:04:09.000Z"),
+        new Blob([RESULT_CSV], { type: "text/csv" }),
+      ),
+    ).toMatchObject({ kind: "written" });
+    const inFolder = async (fileName: string) =>
+      (await folder.getFileHandle(fileName)).getFile();
+    const stem = "alcove-record-2026-01-02T03-04-05-000Z";
+
+    await mountVerifyScreen();
+    await uploadAt(0, await inFolder(`${stem}.json`));
+    await uploadAt(1, await inFolder(`${stem}.keys.json`));
+    await uploadTo("Agreed terms", await inFolder(`${stem}.terms.json`));
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(
+      4,
+      await inFolder("alcove-results-Riverbend-2026-01-02T03-04-05-000Z.csv"),
+    );
+    await clickSettled(
+      page.getByRole("button", { name: "Verify with these files" }),
+    );
+
+    await expect.element(page.getByText("Verified")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Re-derives and matches"))
+      .toBeInTheDocument();
+  });
+
+  test("the verdict's title takes the focus and is no live region, and a fault takes it whole", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+
+    await expect.element(page.getByText("Incomplete")).toHaveFocus();
+    expect(document.activeElement?.textContent).toBe("Incomplete");
+    const verdict = page.getByTestId("verdict").element();
+    expect(document.activeElement?.closest("[aria-live]")).toBeNull();
+    expect(
+      verdict.querySelectorAll('[role="alert"], [role="status"]'),
+    ).toHaveLength(0);
+  });
+
+  test("beside a signed verdict, the record's is spoken by the focus and the signed one by its region, once each", async () => {
+    await verifyRecordAndSignedRecord();
+    const verdicts = page.getByTestId("verdict").element();
+    const recordTitle = verdicts.querySelector('[tabindex="-1"]');
+    expect(recordTitle?.textContent).not.toContain("Signed receipt");
+    await expect.poll(() => document.activeElement).toBe(recordTitle);
+    expect(
+      verdicts.querySelectorAll('[role="alert"], [role="status"]'),
+    ).toHaveLength(0);
+    const region = page.getByTestId("signed-verdict-announcement").element();
+    await expect.poll(() => region.textContent).toBe("Signed receipt verified");
+    const said = Array.from(
+      document.querySelectorAll('[role="alert"], [role="status"]'),
+    ).filter((live) => live.textContent.includes("Signed receipt"));
+    expect(said).toEqual([region]);
+  });
+
+  test("a verdict is followed by no word that the page is ready to verify", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const readySaid = () =>
+      listening.heard().filter((text) => text === "Ready to verify.");
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await expect.poll(readySaid).toHaveLength(1);
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+    await expect.element(page.getByText("Incomplete")).toHaveFocus();
+    await new Promise((resolve) =>
+      setTimeout(resolve, AFTER_FILE_NAMED_MS + 500),
+    );
+    expect(readySaid()).toHaveLength(1);
+  });
+
+  test.each([
+    "Verify",
+    "Verify with these files",
+    "Verify with signed receipt",
+  ])("%s keeps the focus while it works, until the verdict", async (label) => {
+    await verifyRecordAndSignedRecord();
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    const release = holdDigests();
+    await clickSettled(page.getByRole("button", { name: label, exact: true }));
+    const working = page.getByRole("button", {
+      name: `${label} (working)`,
+      exact: true,
+    });
+    await expect.element(working).toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(working.element());
+    const spoken = listenForStatus();
+    onTestFinished(() => spoken.stop());
+
+    release();
+    await expect
+      .poll(() => document.activeElement?.closest('[data-testid="verdict"]'))
+      .not.toBeNull();
+    await expect
+      .poll(() =>
+        spoken.heard().filter((text) => text === "Signed receipt verified"),
+      )
+      .toHaveLength(1);
+    await expect
+      .element(page.getByRole("button", { name: label, exact: true }))
+      .toBeEnabled();
+  });
+
+  test("a run that faults takes the earlier verdict off the page, and the next verdict takes the focus", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
+    const verify = page.getByRole("button", {
+      name: "Verify with these files",
+    });
+    const focused = () => document.activeElement?.textContent;
+    await clickSettled(verify);
+    await expect.poll(focused).toBe("Incomplete");
+
+    const read = vi.spyOn(Blob.prototype, "stream").mockImplementation(() => {
+      throw new Error("the read failed");
+    });
+    onTestFinished(() => read.mockRestore());
+    await clickSettled(verify);
+    await expect.poll(focused).toContain("Verification could not run");
+    expect(read).toHaveBeenCalled();
+    expect(page.getByText("What was checked").elements()).toHaveLength(0);
+
+    read.mockRestore();
+    await clickSettled(verify);
+    await expect.poll(focused).toBe("Incomplete");
+    expect(
+      page.getByText("Verification could not run").elements(),
+    ).toHaveLength(0);
+  });
+
+  test.each([
+    ["a real .xls", () => xlsFile("input.xls", OLE_BYTES)],
+    ["a zip under a .csv name", () => csvFile("input.csv", "PK\u0003\u0004\n")],
+  ])(
+    "%s is refused by its first bytes, with no advice to re-save it",
+    async (_what, refused) => {
+      await verifyWithCsvs(refused(), csvFile("result.csv", RESULT_CSV));
+      await expect
+        .poll(() => document.activeElement?.textContent)
+        .toContain(
+          "Your input CSV or your result CSV is not a CSV file. Choose each " +
+            "one exactly as the run used or wrote it.",
+        );
+      expect(document.body.textContent).not.toContain("Save As");
+    },
+  );
+
+  test("text files named .xls are read", async () => {
+    await verifyWithCsvs(
+      xlsFile("input.xls", INPUT_CSV),
+      xlsFile("result.xls", RESULT_CSV),
+    );
+    await expect
+      .element(page.getByText("Opened and matches").first())
+      .toBeInTheDocument();
+  });
+
+  test("a second run with the same inputs says the signed verdict again", async () => {
+    await verifyRecordAndSignedRecord();
+    const region = page.getByTestId("signed-verdict-announcement").element();
+    await expect.poll(() => region.textContent).toBe("Signed receipt verified");
+    const said: Array<string> = [];
+    const observer = new MutationObserver(() => said.push(region.textContent));
+    observer.observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    onTestFinished(() => observer.disconnect());
+    await clickSettled(
+      page.getByRole("button", { name: "Verify with signed receipt" }),
+    );
+    await expect.poll(() => said).toEqual(["", "Signed receipt verified"]);
   });
 
   // clickSettled() waits on disclosurePanelMoving(), which reads the inline
@@ -547,22 +886,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     const first = await buildFixture("Zmlyc3Q");
     const second = await buildFixture();
     // The first file's read is held open until the second has landed.
-    let releaseFirstRead = (): void => {};
-    const firstReadHeld = new Promise<void>((resolve) => {
-      releaseFirstRead = resolve;
-    });
-    const realText = Blob.prototype.text;
-    const textSpy = vi
-      .spyOn(Blob.prototype, "text")
-      .mockImplementation(function (this: Blob) {
-        const read = realText.call(this);
-        return this instanceof File && this.name === "first-record.json"
-          ? firstReadHeld.then(() => read)
-          : read;
-      });
-    onTestFinished(() => {
-      textSpy.mockRestore();
-    });
+    const releaseFirstRead = holdReads("first-record.json");
     await mountVerifyScreen();
 
     const recordInput = document.querySelectorAll('input[type="file"]')[0];
@@ -580,6 +904,51 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     expect(app.container.textContent).toContain("second-record.json");
     expect(app.container.textContent).not.toContain("first-record.json");
+  });
+
+  test("a record read after a later choice was refused is named as chosen before that, beside the refusal", async () => {
+    expectConsole("warn", 'rejected 1 file(s): ["file-invalid-type"]');
+    const { record } = await buildFixture();
+    const releaseRead = holdReads("record.json");
+    await mountVerifyScreen();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const input = page.elementLocator(
+      document.querySelectorAll('input[type="file"]')[0],
+    );
+    await userEvent.upload(
+      input,
+      jsonFile("record.json", serializeExchangeRecord(record)),
+    );
+    // The refused file has the same name, so the name alone would mislead.
+    await userEvent.upload(
+      input,
+      new File(["x"], "record.json", { type: "image/png" }),
+    );
+    // The status region holds the refusal too once it is spoken.
+    const refusalsShown = () =>
+      page
+        .getByText(/^That file is not a JSON file/)
+        .elements()
+        .filter((element) => element.closest('[role="status"]') === null)
+        .map((element) => element.textContent);
+    await expect.poll(refusalsShown).toHaveLength(1);
+    const [refused] = refusalsShown();
+    const heard = () =>
+      listening.heard().filter((text) => text.includes("That file is"));
+    await expect.poll(heard).toEqual([refused]);
+
+    releaseRead();
+    await expect
+      .poll(heard)
+      .toEqual([refused, `${refused} You chose record.json before that.`]);
+    expect(refusalsShown()).toEqual([refused]);
+    await expect
+      .element(page.getByText("record.json", { exact: true }))
+      .toBeVisible();
+    expect(
+      listening.heard().filter((text) => text.startsWith("You chose")),
+    ).toEqual([]);
   });
 
   test("a tampered record renders the accurate altered-or-wrong-file failed state", async () => {
@@ -776,10 +1145,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await uploadAt(0, jsonFile("rec.json", "{ not json"));
 
     await expect
-      .element(page.getByText("This record could not be used"))
+      .element(page.getByText("This record could not be used", { exact: true }))
       .toBeInTheDocument();
     // The chosen file card stays: the input was not cleared.
-    await expect.element(page.getByText("rec.json")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("rec.json", { exact: true }))
+      .toBeInTheDocument();
     // Verify is gated: no valid record, so no verdict.
     await expect
       .element(page.getByRole("button", { name: "Verify" }))
@@ -794,6 +1165,31 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByRole("button", { name: "Verify" }))
       .toBeEnabled();
+  });
+
+  test("a refused record is spoken after its name, once for each file, and the focus stays on the file button", async () => {
+    await mountVerifyScreen();
+    const button = document.querySelector<HTMLInputElement>(
+      'input[type="file"][aria-label="Exchange record"]',
+    );
+    button?.focus();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const refused = (name: string) =>
+      expect.stringMatching(
+        new RegExp(
+          `^You chose ${name}\\.json\\. This record could not be used\\. .+`,
+        ),
+      );
+    await uploadAt(0, jsonFile("first.json", "{ not json"));
+    await expect.poll(() => listening.heard()).toEqual([refused("first")]);
+    await uploadAt(0, jsonFile("second.json", "{ not json"));
+    await expect
+      .poll(() => listening.heard())
+      .toEqual([refused("first"), refused("second")]);
+    expect(document.activeElement).toBe(button);
+    // The box holds the same words, so it is no live region of its own.
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 
   // A rejected read is named in the slot's alert, not left unhandled.
@@ -824,13 +1220,20 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
           }),
         );
 
+      const listening = listenForStatus();
+      onTestFinished(() => listening.stop());
       await uploadTo(label, jsonFile(unreadableName, "{}"));
 
+      const message = `Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`;
       await expect
-        .element(page.getByRole("alert").filter({ hasText: title }))
-        .toHaveTextContent(
-          `${title}Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`,
-        );
+        .element(page.getByText(title, { exact: true }))
+        .toBeVisible();
+      await expect
+        .element(page.getByText(message, { exact: true }))
+        .toBeVisible();
+      await expect
+        .poll(() => listening.heard())
+        .toEqual([`You chose ${unreadableName}. ${title}. ${message}`]);
       await expect
         .element(page.getByRole("button", { name: "Verify", exact: true }))
         .toBeDisabled();
@@ -995,15 +1398,84 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await uploadTo("Agreed terms", agreedTermsFile("rec.terms.json"));
+    const termsInput = () =>
+      document.querySelector('input[type="file"][aria-label^="Agreed terms"]');
+    const inputHoldingTheTerms = termsInput();
 
     // Swap in a different (still valid) record: the stale files from the
     // previous exchange must not silently feed the next verify.
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
     await uploadAt(0, jsonFile("rec2.json", serializeExchangeRecord(record)));
-    await expect.element(page.getByText("input.csv")).not.toBeInTheDocument();
-    await expect.element(page.getByText("result.csv")).not.toBeInTheDocument();
     await expect
-      .element(page.getByText("rec.terms.json"))
+      .poll(() => listening.heard())
+      .toContain(
+        "You chose rec2.json. Other files on this page were cleared: Agreed terms, Your input CSV, and Your result CSV. Choose them again if you need them.",
+      );
+    expect(termsInput()).not.toBeNull();
+    expect(termsInput()).not.toBe(inputHoldingTheTerms);
+    expect(termsInput()?.getAttribute("aria-label")).toBe("Agreed terms");
+    await expect
+      .element(page.getByText("input.csv", { exact: true }))
       .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText("result.csv", { exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText("rec.terms.json", { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  test("the notice of cleared files leaves the region once one of them is chosen again", async () => {
+    const { record } = await buildFixture();
+    const said = await loadRecordOverAgreedTerms(record);
+    const recordRegion = () =>
+      fileCardRegion(
+        document.querySelectorAll('input[type="file"]')[0],
+      ).querySelector('[role="status"]')?.textContent;
+    expect(recordRegion()).toContain(CLEARED_AGREED_TERMS);
+
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+    await expect.poll(recordRegion).toBe("");
+    await expect.poll(() => said().length).toBe(3);
+    await pastTheDialogWait();
+    expect(said().slice(2)).toEqual(["You chose x.terms.json."]);
+    expect(recordRegion()).toBe("");
+  });
+
+  test("a second record of the same name says nothing until it is read, and no earlier notice", async () => {
+    const { record } = await buildFixture();
+    const said = await loadRecordOverAgreedTerms(record);
+
+    const releaseRead = holdReads("rec.json");
+    await chooseRecordAgain(record);
+    await pastTheDialogWait();
+    expect(said().slice(2)).toEqual([]);
+
+    releaseRead();
+    await expect.poll(() => said().slice(2)).toEqual(["You chose rec.json."]);
+  });
+
+  test("a slow second record that clears files says which once it is read", async () => {
+    const { record } = await buildFixture();
+    await mountVerifyScreen();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const said = () => listening.heard();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await expect.poll(() => said().length).toBe(1);
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+    await expect.poll(() => said().length).toBe(2);
+
+    const releaseRead = holdReads("rec.json");
+    await chooseRecordAgain(record);
+    await pastTheDialogWait();
+    expect(said().slice(2)).toEqual([]);
+
+    releaseRead();
+    await expect
+      .poll(() => said().slice(2))
+      .toEqual([`You chose rec.json. ${CLEARED_AGREED_TERMS}`]);
   });
 
   test("a signed receipt with both certificates anchored reaches the signed verified verdict", async () => {
@@ -1041,7 +1513,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
 
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
       .element(
@@ -1153,7 +1625,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await verifySigned();
 
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
       .element(page.getByText("Matches the value under Your fingerprint"))
@@ -1180,7 +1652,11 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await verifySigned();
 
     await expect
-      .element(page.getByText("Signed receipt verification failed"))
+      .element(
+        page
+          .getByTestId("verdict")
+          .getByText("Signed receipt verification failed"),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -1190,7 +1666,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         ),
       )
       .toBeInTheDocument();
-    expect(page.getByText("Signed receipt verified").query()).toBeNull();
+    expect(
+      page.getByTestId("verdict").getByText("Signed receipt verified").query(),
+    ).toBeNull();
   });
 
   test("with several held keys the operator chooses which one fills in your fingerprint", async () => {
@@ -1205,14 +1683,18 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await userEvent.selectOptions(choice, other);
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt verification failed"))
+      .element(
+        page
+          .getByTestId("verdict")
+          .getByText("Signed receipt verification failed"),
+      )
       .toBeInTheDocument();
 
     await userEvent.selectOptions(choice, signedWith);
     await expect.element(ownBox).toHaveValue(signedWith);
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
   });
 
@@ -1265,7 +1747,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt incomplete"))
+      .element(
+        page.getByTestId("verdict").getByText("Signed receipt incomplete"),
+      )
       .toBeInTheDocument();
 
     await userEvent.fill(
@@ -1274,7 +1758,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
   });
 
@@ -1321,7 +1805,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
   });
 
@@ -1374,7 +1858,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
 
     await expect
-      .element(page.getByText("Signed receipt incomplete"))
+      .element(
+        page.getByTestId("verdict").getByText("Signed receipt incomplete"),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -1475,7 +1961,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("rec2.keys.json", serializeVerificationKeys(nextKeys)),
     );
     await expect
-      .element(page.getByText("alcove-receipt-x.json"))
+      .element(page.getByText("alcove-receipt-x.json", { exact: true }))
       .not.toBeInTheDocument();
 
     await clickSettled(
@@ -1486,7 +1972,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("What was checked"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .not.toBeInTheDocument();
     await expect
       .element(
@@ -1539,7 +2025,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     // The signed leg ran: both certificates are anchored, and what holds the
     // verdict short of verified is the absent record, not the CSV pair.
     await expect
-      .element(page.getByText("Signed receipt incomplete"))
+      .element(
+        page.getByTestId("verdict").getByText("Signed receipt incomplete"),
+      )
       .toBeInTheDocument();
     await expect
       .element(

@@ -4,7 +4,7 @@ title: "Parsed-Input Bounds"
 
 # Parsed-input bounds
 
-This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
+This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV-read spreadsheet refusal, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover the memory bounds on what a transport reads (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)), the regular-expression dialect a transform pattern runs under (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md)), the bounds on transform-parameter values (see [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md)), or the display sanitization escape format (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format)).
 Intended readers are security auditors and implementors.
@@ -21,7 +21,7 @@ A plain `z.array(element).max(N)` closes neither: Zod v4 validates every element
 
 Two strategies bound the complete set of partner-parsed collections, chosen per field by whether a legitimate value is large:
 
-- A collection legitimately in the millions - the payload rows and row indices - travels as binary parts that no Zod schema reads: each part's body is checked against every length it states, as UTF-8, and against the column bounds before anything is allocated for its rows (`readPayloadPartBody`, `packages/core/src/internal/psi/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`), and a refusal is one error naming the part.
+- A collection legitimately in the millions - the payload rows and row indices - travels as binary parts that no Zod schema reads: each part's body is checked against every length it states, as UTF-8, and against the column bounds before anything is allocated for its rows (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/psi/test/payloadRowParts.test.ts`), and a refusal is one error naming the part.
   So an arbitrarily large *valid* message still parses while a hostile one fails as a clean, bounded rejection.
   A count cap is unusable here - any bound low enough to forestall the `RangeError` would reject a real result.
 - A collection whose legitimate count is small - the linkage fields and keys, each constraint's `exclude` denylist, a transform step list, a key's elements, the payload `send`/`receive` column lists, the abort-reason list - has a count gate (`packages/document-schema/src/boundedArray.ts`).
@@ -34,7 +34,7 @@ Two strategies bound the complete set of partner-parsed collections, chosen per 
   `parseLinkageTerms` hands the same bound to the camelize pre-pass, which leaves an over-count `params` value verbatim (handing it to the schema's refine, which rejects it) instead of rewriting every key.
   So the over-count record is counted but neither rewritten by the camelize pass nor per-key-validated by the record stage - cutting the multi-second burn to roughly one key enumeration rather than eliminating it (it stays O(n), bounded above by the frame cap).
   The `camelizeKeys` pre-pass walks arrays too, so the count-gated arrays above would incur an analogous pre-pass walk this per-record skip does not address; a global node budget in the walker (next paragraph) closes that, bounding the total the pre-pass rewrites rather than only this one record's width.
-  The per-field count constants - 256 to 4096, each far above any real config and far below the `RangeError` thresholds - live beside their schemas in `packages/linkage-terms/src/linkageTermsSchema.ts` and `packages/core/src/protocolSetup.ts`, except `MAX_LINKAGE_ENTRIES`, declared in `packages/linkage-terms/src/linkageTermsBounds.ts` and re-exported by `linkageTermsSchema.ts`.
+  The per-field count constants - 256 to 4096, each far above any real config and far below the `RangeError` thresholds - live beside their schemas in `packages/linkage-terms/src/linkageTermsSchema.ts` and `packages/exchange/src/protocolSetup.ts`, except `MAX_LINKAGE_ENTRIES`, declared in `packages/linkage-terms/src/linkageTermsBounds.ts` and re-exported by `linkageTermsSchema.ts`.
 
 A LIST-valued `transform.params` value takes a count bound of its own, `MAX_TRANSFORM_PARAM_ENTRIES` (**4096**), on the record's value stage rather than in a per-function refine - the altitude the per-string `MAX_TRANSFORM_PARAM_LENGTH` sits at, so it holds for every function and param name at once, a param no function reads included.
 Its threshold is the `exclude` denylist's because the one list a function reads is `null_if`'s `values`, which is a denylist of the values that drop a row.
@@ -42,13 +42,13 @@ The declared-type check that reads such a list emits at most ONE issue per param
 That per-param bound, not the count bound, is what holds the safe-parse contract on the operator's own `standardization` block, which is not partner-controlled and takes no count gate.
 
 A partner-supplied **signing certificate** is bounded the same way, on both frames that hold one -- the terms exchange's `certificate` field and the receipt swap's frame.
-One bounded schema (`boundedWireCertificateSchema`, `packages/core/src/records/signingIdentity.ts`) length-caps every partner-controlled field of it: the `identity` at `MAX_TEXT_LENGTH`, and each base64url value (the two public-key coordinates and the self-signature) at 256 characters, far above the 43 and 86 a real one holds.
+One bounded schema (`boundedWireCertificateSchema`, `packages/signing/src/signingIdentity.ts`) length-caps every partner-controlled field of it: the `identity` at `MAX_TEXT_LENGTH`, and each base64url value (the two public-key coordinates and the self-signature) at 256 characters, far above the 43 and 86 a real one holds.
 The `identity` must also be well-formed UTF-16: an unpaired surrogate has no canonical encoding, so the pin match and the self-signature check could not read it, and the parse refuses it like an over-bound value, with the abort frame the terms-time refusal sends.
 The bound runs at the parse, before any fingerprint or signature work reads the value, so a frame within the frame-size cap cannot drive a hash or a curve operation proportional to a field above it.
 The shared on-disk certificate schema, which parses an operator's own identity file, is unbounded by design; these two wire frames never use it.
 The v2 certificate adds an ML-DSA-87 public key and self-signature, which the same schema bounds on both frames at 3,456 and 6,170 characters, the one length each has ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#bounds-on-the-v2-fields)).
 
-Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/core/src/internal/psi/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
+Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/psi/test/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
 This is not a DoS control - the part read already bounds a column list of any size, at most `MAX_PAYLOAD_ENTRIES` names - but a data-hygiene one: a received column name flows verbatim into this party's local exchange-record file (the `governance.payloadReceived` categories of the audit artifact in [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)).
 So the wire bounds its length to the same `MAX_NAME_LENGTH` ceiling the operator's own `terms.payload.receive` names have.
 Both that upper bound and the `.min(1)` floor those local-terms names also have are enforced on the wire.
@@ -59,7 +59,7 @@ The ceiling is safe against an honest sender for the reason the floor is, and by
 So a `PreparedExchange` assembled outside prepare is refused too - gated on `output.shareWithPartner`, the same output gate `assertPayloadSendDisclosed` applies to its empty case, since a party whose partner is entitled to no result transmits no column and has no name.
 That is what keeps the wire bound from being the first enforcement for a name the sender's own CSV header supplied -- inferred metadata passes through no schema -- so the ceiling refuses a crafted partner rather than failing an honest exchange mid-frame.
 Both mint boundaries read the same `overlongDisclosedColumnPositions` predicate (`packages/linkage-terms/src/metadata.ts`) over the metadata they publish a disclosed set from, so neither `alcove invite` nor the web inviter mints a token naming a column the exchange it commits to could not hold.
-Both counts are UTF-16 code units (`maxCodeUnits`, `packages/document-schema/src/maxCodeUnits.ts`, the check the string length bounds in the library packages and `apps/web/src` are written with -- Zod's own `.max()` counts code points from Zod 4.5.0 on, and `packages/core/test/config/lengthBoundUnitParity.test.ts` holds the schema bounds and the hand-written predicates to the one unit; which bounds use it is held by an ESLint selector over each library package's `src` and the web app's `src` and `server` trees, refusing a bare `.max()`, `.length()`, or `.min()` above 1 on a `z.string()` chain -- it reaches a bound written on the chain itself, through up to the intermediate calls its own header in `eslint.boundaries.mjs` states, and not one applied to a schema held in a variable, so what it holds is the shape it can recognize by text and not every string bound), on the wire, in the record, and at that send-side gate, so the three cannot disagree about which names are carryable; the web app's display cut on a column name counts code points and bounds only what paints (`apps/web/src/components/ColumnName.tsx`).
+Both counts are UTF-16 code units (`maxCodeUnits`, `packages/document-schema/src/maxCodeUnits.ts`, the check the string length bounds in the library packages and `apps/web/src` are written with -- Zod's own `.max()` counts code points from Zod 4.5.0 on, and `packages/exchange/test/lengthBoundUnitParity.test.ts` holds the schema bounds and the hand-written predicates to the one unit; which bounds use it is held by an ESLint selector over each library package's `src` and the web app's `src` and `server` trees, refusing a bare `.max()`, `.length()`, or `.min()` above 1 on a `z.string()` chain -- it reaches a bound written on the chain itself, through up to the intermediate calls its own header in `eslint.boundaries.mjs` states, and not one applied to a schema held in a variable, so what it holds is the shape it can recognize by text and not every string bound), on the wire, in the record, and at that send-side gate, so the three cannot disagree about which names are carryable; the web app's display cut on a column name counts code points and bounds only what paints (`apps/web/src/components/ColumnName.tsx`).
 
 Three acceptance surfaces bound a partner-declared name list by count as well as by length.
 The acceptor's confirm-columns step states a payload-declaration conflict by listing the columns the invitation declares that the operator's marks do not send.
@@ -71,8 +71,8 @@ The result is usability denial rather than injection, the names being escaped.
 That megabyte is the ceiling's arithmetic rather than a delivered size.
 All three surfaces take their declaration from `decodeInvitation`, which refuses an encoded invitation above `MAX_ENCODED_INVITATION_LENGTH` (**64 KiB**) before it parses, so a declaration that arrives at any of them reaches roughly 346 such names - about 93 KB of painted text and a thousand-odd terminal rows, measured through the CLI prompt.
 The cap is sized to the schema ceiling because the schema admits it; what it forecloses in practice is that 93 KB.
-Each surface therefore paints at most `MAX_DECLARED_NAMES_SHOWN` (**10**) names per list and closes a bounded list on the sentence stating how many it did not paint, all three reading that constant and that sentence from one module (`packages/core/src/consent/declaredNameBound.ts`), applied in `apps/web/src/exchange/AcceptorColumnsStep.tsx`, `apps/web/src/components/InvitationTerms.tsx`, and `apps/cli/src/invitationDisplay.ts`.
-The module sits in `@alcove/core` rather than in either app because `apps/` consumes `packages/` and never the reverse, so a bound two app workspaces share has no home inside one of them.
+Each surface therefore paints at most `MAX_DECLARED_NAMES_SHOWN` (**10**) names per list and closes a bounded list on the sentence stating how many it did not paint, all three reading that constant and that sentence from one module (`packages/consent/src/declaredNameBound.ts`), applied in `apps/web/src/exchange/AcceptorColumnsStep.tsx`, `apps/web/src/components/InvitationTerms.tsx`, and `apps/cli/src/invitationDisplay.ts`.
+The module sits in `@alcove/consent` rather than in either app because `apps/` consumes `packages/` and never the reverse, so a bound two app workspaces share has no home inside one of them.
 
 The cap is on what is painted only.
 The remedies the conflict notice offers, the refusal itself, the direction labels with the declared total each of them states and their `(none)` cases, the count-only cross-check the CLI prompt runs over both declared directions, and the always-visible direction counts the consent screen states beside its lists are all derived from the whole declared set.
@@ -148,7 +148,7 @@ Each cap's worst case is static: the last column is the most a body at the cap w
 | Version hello within a key-exchange message (`versionHello.ts`) | 1,368 characters, 1,024 decoded bytes | The prologue length-prefixes a hello in two bytes; a hello this build writes is under 100 bytes | 41 KB |
 | Invitation and terms update (`invitation.ts`, `termsUpdate.ts`) | 65,536 characters (`MAX_ENCODED_INVITATION_LENGTH`, `MAX_ENCODED_TERMS_UPDATE_LENGTH`), at most 49,147 decoded bytes | The encoder refuses to write a longer one | 2.0 MB |
 | Coordination-server signaling frame, CLI and web (`brokerClient.ts`, `signalingBounds.ts`) | 262,144 bytes (`MAX_SIGNALING_FRAME_BYTES`), an arbitrary working value, raised on request | A frame is an SDP or one ICE candidate, kilobytes with every interface's candidates inlined | 10.5 MB |
-| WebSocket relay control frame, CLI and web (`websocketRelayConnection.ts`) | 17 characters | The length of `{"type":"paired"}`, the longer of the two control frames the relay sends | under 1 KB |
+| WebSocket relay control frame, CLI and web (`websocketRelayClient.ts`) | 17 characters | The length of `{"type":"paired"}`, the longer of the two control frames the relay sends | under 1 KB |
 | A party's hello or start, at the WebSocket relay (`packages/websocket-relay`) | 16,384 bytes (`RELAY_MAX_MESSAGE_BYTES`, the socket's maximum message) | The largest chunk a party sends | 656 KB |
 | A client's frame, at the coordination server (`packages/peerjs-broker`) | 262,144 bytes (`MAX_SIGNALING_PAYLOAD_BYTES`, the socket's maximum message), an arbitrary working value, raised on request | As the signaling frame | 10.5 MB |
 | Published coordination-server document (`signalingDiscovery.ts`) | 4,096 bytes (`MAX_SIGNALING_DISCOVERY_BYTES`) | The document names one server address of at most 2,048 characters | 163 KB |
@@ -197,6 +197,20 @@ The caveat also lives in the code (the `guardStreamLineByteCeiling` JSDoc and an
 A second limit is not about this ceiling: the date-format sample `alcove init --input` reads (`loadCSVColumnSample`) does not refuse a row-level parse fault, so it can infer a format from shifted cells or infer none; the exchange's own read refuses that file ([What the CSV read refuses](../CLI.md#what-the-csv-read-refuses)).
 Unlike the partner-parsed bounds in this family, the ceiling is not gated on the explicit security review -- it is operator-local robustness.
 
+## CSV-read spreadsheet refusal
+
+Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, before any of its text reaches the parser (`packages/csv/src/spreadsheetFile.ts`):
+
+- `50 4B 03 04`, a zip: `.xlsx`, `.xlsm`, `.xlsb`, `.ods`, and `.numbers` files, and any other zip.
+- `D0 CF 11 E0 A1 B1 1A E1`, an OLE compound file: `.xls`, and a password-protected `.xlsx`.
+
+The bytes alone decide, whatever the file's name, for a browser `File` as for a Node stream: a delimited text file named `.xls` is read.
+The refusal says "a spreadsheet or a zip file" (`SpreadsheetFileError`).
+
+A web app data-file dropzone that refuses a drop as an unsupported type says "a spreadsheet" where every refused name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters (`fileRejectionMessage`, `apps/web/src/components/csvIntake.ts`).
+
+This is a message for the operator about their own file, not a control against an adversary.
+
 ## CSV header sanitation at ingestion
 
 Every CSV read in `packages/csv/src/file.ts` applies one header transform: each column name loses every character `NAME_CONTROL_CHAR_PATTERN` (`packages/untrusted-text/src/nameControls.ts`) holds, and the 1-based positions of the names that lost one are reported on the parse metadata (`CSVParseMeta.sanitizedColumnPositions`).
@@ -217,7 +231,7 @@ Two properties are what the spec fixes rather than the mechanics.
 It is at the **parse boundary**, so every name a consumer derives from the header is the sanitized one: metadata inference, the linkage terms derived from it, the disclosed payload column list those produce, and the invitation the partner receives.
 A name a document declares rather than derives -- an explicit `metadata` block, a linkage field, a standardization output -- is outside the boundary, since no read of the CSV produces it; refusing the first two belongs to the [name-class rule](#linkage-terms-name-class-character-rule) below.
 PapaParse keys each row object by the header string the transform returns, so no re-keying pass follows and no column's values are lost.
-And it is in **core**, the one boundary the browser read, the console server's profiling pass, and the CLI's own read all cross, so both parties describe a column the same way whichever seat read the file.
+And it is in **the library**, the one boundary the browser read, the console server's profiling pass, and the CLI's own read all cross, so both parties describe a column the same way whichever seat read the file.
 
 It removes rather than refuses.
 The header is the operator's own, an operator who cannot edit a vendor export would lose the exchange over a character that carries no meaning in a name, and the removal has already made the name safe to show and to send.
@@ -279,7 +293,7 @@ The direction differs by whose input it is -- the operator's own header is repai
 A transform `params` string value (bounded at `MAX_TRANSFORM_PARAM_LENGTH`) and a name-constraint `allowedCharacters` class (bounded at `MAX_NAME_LENGTH`) are length-bounded only: each is data a step matches or substitutes with rather than a name, so a tab is a plausible delimiter and a line feed a plausible replacement, and a character rule there would refuse legitimate terms.
 A `params` record KEY is not: it is the parameter's name -- the label a step's implementation is looked up by -- so it matches `NAME_SHAPE_PATTERN` beside its `MAX_NAME_LENGTH` cap, like the `function` name beside it.
 `version` needs no rule of its own, its semver regex admitting neither class already.
-And the exchange-record reader (`records/exchangeRecord.ts`) and the wire-certificate schema (`boundedWireCertificateSchema` in `records/signingIdentity.ts`) stay permissive toward what a possibly different-version writer recorded, relying on display escaping at their render sites, as [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#record-fields) states.
+And the exchange-record reader (`packages/records/src/exchangeRecord.ts`) and the wire-certificate schema (`boundedWireCertificateSchema` in `packages/signing/src/signingIdentity.ts`) stay permissive toward what a possibly different-version writer recorded, relying on display escaping at their render sites, as [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#record-fields) states.
 
 **Not redundant with the display escaping.**
 The escaping at each render site neutralizes a name on its way to this implementation's own screens, logs, and errors.
@@ -288,7 +302,7 @@ The schema rule is what keeps such a name out of the artifact rather than out of
 
 **The three free-text fields a record holds.**
 That argument reaches three fields that are not names as well: the party `identity`, the legal agreement's `purpose`, and a payload column's `description`.
-Each is written into both parties' exchange records as the document states it (`packages/core/src/records/exchangeRecord.ts`), where a layout scope opened in one of them reorders the copy a reader outside Alcove sees.
+Each is written into both parties' exchange records as the document states it (`packages/records/src/exchangeRecord.ts`), where a layout scope opened in one of them reorders the copy a reader outside Alcove sees.
 So each refuses the nine bidirectional characters beside the Cc controls every free-text field refuses, reported at the field's issue path under a fixed message of its own (`TEXT_DIRECTION_MESSAGE`) that echoes no submitted value.
 The implicit marks `U+200E`, `U+200F` and `U+061C` stay admitted, as they do in a name.
 The refusal holds on the same paths the name-class rule holds on.
@@ -310,7 +324,7 @@ Display escaping is unchanged and still runs at every render site, `sanitizeForD
 ## Web linkage-terms import bounds
 
 The web editor's expert tier lets an operator paste a JSON or YAML linkage-terms document to load the editor (`importLinkageTerms` in `apps/web/src/psi/linkageTermsIO.ts`).
-That document is untrusted free text - an operator could paste a credential into it by mistake, and a partner-supplied terms file could be hostile - so it has the same parsed-input bounds as the core wire paths, plus two import-specific ones.
+That document is untrusted free text - an operator could paste a credential into it by mistake, and a partner-supplied terms file could be hostile - so it has the same parsed-input bounds as the library wire paths, plus two import-specific ones.
 The raw parse routes through the shared secret-redacting chokepoint (`parseSensitiveJson` / `parseSensitiveYaml` in `packages/document-schema/src/sensitiveFile.ts`), never a raw parser, so a parse error reports a path-only label (plus the line, column and kind of a YAML syntax error) and never echoes the document's bytes (the leak channels are enumerated in that module's header). The column counts characters from the start of the line, so a syntax error after a credential on the same line shows how long the credential is, never its content.
 The JSON path runs through `parseBoundedJson`, so the structural ceilings above (`MAX_JSON_OBJECT_KEYS` / `MAX_JSON_ARRAY_ELEMENTS` / `MAX_JSON_NESTING_DEPTH`) apply.
 The parsed value is validated only by `safeParseLinkageTerms` - the same schema, with the same `camelizeKeys` depth/node bounds, that the Generate gate runs - so an import cannot smuggle a value past the schema into a minted invitation.

@@ -26,13 +26,13 @@ import {
   applyOverUnsavedChangesHold,
   configurationNotReopenedReason,
   configurationNotSavedLine,
+  fileNotOpenedLine,
   openedChannel,
   openedOwnRelay,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
   runWithheldReason,
-  savedFileNotOpenedLine,
   sharedFolderStop,
   termsNotSavedLine,
   termsPlacedInPart,
@@ -75,14 +75,19 @@ export interface ConfigurationSaveAction {
    * column roles or cleaning it left out of the file. */
   termsNotSaved: string | undefined;
   /** The save cannot be sent yet: the steps hold a setting it cannot write,
-   * which its card reports as a problem, or a start, an unconfirmed write or
-   * the edited-terms warning's own save holds it. */
+   * which its card reports as a problem, or a start, a stopped run's read, an
+   * unconfirmed write or the edited-terms warning's own save holds it. */
   held: boolean;
   onSave: () => void;
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopen: () => void;
 }
+
+/** Takes a stopped run back to the steps: reads `alcove.yaml`, and where it
+ * opens leaves the run for the steps, filled with what was read. Where it does
+ * not, the run stays, and the answer is why, naming the control `label`. */
+export type BackToEditing = (label: string) => Promise<string | undefined>;
 
 /**
  * The `alcove.yaml` open in the create screen whose state is `state`: opening,
@@ -257,6 +262,7 @@ export function useOpenedConfiguration({
     },
     openingNow: () => opening.current,
     onRewrittenSinceOpened: readAfterRunWrite,
+    stepsBehindFile: () => mayHoldOtherFile.current,
   };
 
   // Read the configuration again after the console wrote it, keeping any
@@ -266,24 +272,41 @@ export function useOpenedConfiguration({
     nextGeneration();
     return readConfiguration();
   }
-  // Only the last read asked for fills the steps, and it reads again where
-  // the console wrote the file meanwhile.
-  async function readConfiguration(): Promise<MountedConfigurationAnswer> {
+  function startOpening(): number {
     opening.current += 1;
-    const started = opening.current;
     otherSettings.reset();
     openedRelay.reset();
     dispatch({ type: "mounted-configuration-reading" });
+    return opening.current;
+  }
+  // Every read's answer is taken here. The console opens the file it answers
+  // a read with, so it may hold another than the steps show where they did not
+  // take that file, or no answer came.
+  const mayHoldOtherFile = useRef(false);
+  function noteReadAnswer(
+    answer: MountedConfigurationAnswer,
+    stepsTakeIt: boolean,
+  ): void {
+    mayHoldOtherFile.current =
+      answer.kind === "unavailable" ||
+      (answer.kind === "opened" && !stepsTakeIt);
+  }
+  // Only the last read asked for fills the steps, and it reads again where
+  // the console wrote the file meanwhile.
+  async function readConfiguration(): Promise<MountedConfigurationAnswer> {
+    const started = startOpening();
     for (;;) {
       const asked = generation.current;
       const answer = await fetchMountedConfiguration();
       if (started !== opening.current) return answer;
       if (asked !== generation.current) continue;
       dispatch({ type: "mounted-configuration-read", answer });
+      noteReadAnswer(answer, !stepsSealed.current);
       return answer;
     }
   }
   function openConfiguration(): void {
+    if (readingForRunNow.current) return;
     void changeConfiguration(async () => {
       await dropSuppliedCredentials();
       await reread();
@@ -293,6 +316,68 @@ export function useOpenedConfiguration({
   // or a run was refused over it.
   function rereadConfiguration(): void {
     void changeConfiguration(reread);
+  }
+  // The reducer drops a read where a minted invitation has sealed the steps.
+  const sealed = editor?.sealed === true;
+  const stepsSealed = useRef(sealed);
+  useEffect(() => {
+    stepsSealed.current = sealed;
+  });
+  // While a stopped run's read is under way the controls of every other action
+  // on the file are held, and no second read starts.
+  const readingForRunNow = useRef(false);
+  const [readingForRun, setReadingForRun] = useState(false);
+  // `leave` runs in the same step as the steps are filled, so neither a start
+  // nor a write comes between. `dropsCredentials` as `openConfiguration` drops
+  // them, once the file opened.
+  async function reopenLeavingRun({
+    label,
+    leave,
+    dropsCredentials,
+  }: {
+    label: string;
+    leave: () => void;
+    dropsCredentials: boolean;
+  }): ReturnType<BackToEditing> {
+    if (readingForRunNow.current) return undefined;
+    let notOpened: string | undefined;
+    await changeConfiguration(async () => {
+      readingForRunNow.current = true;
+      setReadingForRun(true);
+      try {
+        for (;;) {
+          const asked = generation.current;
+          const answer = await fetchMountedConfiguration();
+          if (answer.kind === "opened" && dropsCredentials)
+            await dropSuppliedCredentials();
+          if (asked !== generation.current) continue;
+          if (answer.kind !== "opened") {
+            noteReadAnswer(answer, false);
+            notOpened = fileNotOpenedLine(answer, label);
+            break;
+          }
+          leave();
+          nextGeneration();
+          startOpening();
+          // The status reads as opened before and after this update, so the
+          // outcomes a change of it drops are dropped here.
+          save.clear();
+          termsUpdate.clearOutcomes();
+          dispatch({
+            type: "mounted-configuration-read",
+            answer: dropsCredentials
+              ? { ...answer, suppliedCredentials: undefined }
+              : answer,
+          });
+          noteReadAnswer(answer, true);
+          break;
+        }
+      } finally {
+        readingForRunNow.current = false;
+        setReadingForRun(false);
+      }
+    });
+    return notOpened;
   }
   // A run of the opened configuration in place may have changed its file,
   // recording a partner's pin, so the steps are read from the file again
@@ -546,7 +631,7 @@ export function useOpenedConfiguration({
       if (answer.kind !== "opened")
         return stopStart({
           title: OPENED_SAVED_NOT_STARTED_TITLE,
-          message: savedFileNotOpenedLine(answer),
+          message: fileNotOpenedLine(answer),
           reopensConfiguration: true,
         });
     }
@@ -581,6 +666,7 @@ export function useOpenedConfiguration({
             : undefined,
         held:
           minting ||
+          readingForRun ||
           writeUnconfirmed ||
           save.ownSettingsHeld ||
           otherSettingsBlocked ||
@@ -594,6 +680,7 @@ export function useOpenedConfiguration({
     state: termsUpdate.saveAndMake,
     disabled:
       minting ||
+      readingForRun ||
       writeUnconfirmed ||
       otherSettingsBlocked ||
       openedRelayBlocked ||
@@ -613,6 +700,7 @@ export function useOpenedConfiguration({
     ? CONFIGURATION_BUSY_HOLD
     : undefined;
   const unsavedHeldReason = changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined;
+  const readHeldReason = readingForRun ? CONFIGURATION_BUSY_HOLD : undefined;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -638,14 +726,19 @@ export function useOpenedConfiguration({
       unconfirmedWrite === undefined
         ? undefined
         : configurationNotReopenedReason(unconfirmedWrite.read),
+    readHeldReason,
+    reopenLeavingRun,
     rereadAfterOwnRun,
-    rereadConfiguration,
     retryHeldReason:
       writeHeldReason ?? startHeldReason ?? busyHeldReason ?? unsavedHeldReason,
     retryRun,
     runRewrites: {
       run: rewriteForRun,
-      heldReason: writeHeldReason ?? startHeldReason ?? unsavedHeldReason,
+      heldReason:
+        writeHeldReason ??
+        startHeldReason ??
+        readHeldReason ??
+        unsavedHeldReason,
     },
     runStart,
     saveBeforeStart,

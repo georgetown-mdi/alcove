@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import {
   encodeInvitation,
   readInvitationText,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 

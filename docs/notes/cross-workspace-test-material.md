@@ -16,6 +16,10 @@ second decision was measured against, what each piece of test-only material
 inside `packages/core/src` is, and the alternatives weighed and not adopted. See
 [docs/notes/README.md](README.md)._
 
+"Core" and `packages/core` here are the library while it was one package. It is
+now divided among the packages under `packages/`, each with its own `testing/`
+folder where it needs one, and the constraints below hold for each of them.
+
 This is design rationale. Nothing here binds an implementation; the operational
 rule a contributor follows is the one in
 [TESTING.md](../TESTING.md#shared-test-material), and this note does not restate
@@ -95,7 +99,7 @@ Later (2026-10-15): the reason given for the testkit above, a dependency
 wire with it, and core's rollup config keeps every declared dependency external,
 so a frame set in `dist/testing.*` does not inline a copy of the codec. The set
 therefore meets the `@alcove/core/testing` condition and takes that channel
-(`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`), under the
+(`packages/webrtc/src/testing/webrtcInboundFrameFixtures.ts`), under the
 admission rule in docs/TESTING.md, Shared test material, and the testkit
 declares no packer.
 
@@ -143,7 +147,7 @@ turns on.
 compiler-API walks over declared type positions -- one behind the linkage-term
 consent classification, one behind the invitation summary's brand types -- sit
 in `packages/core/test` and share one helper,
-`packages/core/test/utils/declaredPositions.ts`. That helper imports
+`packages/consent/test/declaredPositions.ts`. That helper imports
 `typescript` freely: it is inside core's file list, and no consumer outside core
 imports it, so constraints 1 and 2 do not apply to it. The demand that would
 have paid for a cross-workspace home was satisfied by a same-workspace refactor.

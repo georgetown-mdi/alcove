@@ -5,7 +5,7 @@ title: "One consent summary for two acceptance surfaces"
 # One consent summary for two acceptance surfaces
 
 _Status: shipped. This note records why the invitation consent summary is a
-shared display model in `@alcove/core` rather than one per surface, what each
+shared display model in `@alcove/consent` rather than one per surface, what each
 classified line claims on that basis, and what the arrangement does and does not
 guarantee. The escaping contract it rests on
 is specified normatively in
@@ -71,7 +71,7 @@ It is held to representation alone, and to its own copy:
 - The classification's pinned sentences are the two acceptance surfaces'
   wording, for a reader weighing a partner's proposal. This seat words the same
   disclosures for a party reading its own file, and its suite pins those
-  sentences against the facts core marks as this seat's own
+  sentences against the facts the library marks as this seat's own
   (`SELF_AUTHORED_EXCHANGE_FACTS`).
 - Its recorded gaps are wider, and they are the display's scope rather than a
   backlog: the per-element and per-constraint matching detail, the rule-set and
@@ -90,7 +90,7 @@ read a cooperative undertaking as a cryptographic guarantee, which is the error
 worth spending screen space to prevent.
 
 So each fact has a basis, `enforced` or `trust-contingent`, and the caveat
-sentence that explains it. Both live in core beside the summary
+sentence that explains it. Both live in the library beside the summary
 (`consentFacts.ts`), keyed by a fact identifier; a surface looks the pair up
 rather than stating one of its own.
 
@@ -315,11 +315,14 @@ invitation shares the result, that is the acceptor, and the sentence beside the
 duplicate-matches headline states three things the specification fixes: which
 party learns it and about which of its own records, that what is learned is a
 count and row positions rather than the matched value, and that the count is the
-declaring party's own declaration rather than a figure any check binds.
+declaring party's own declaration rather than a figure any check binds. The web
+review makes an exception to the two standing together: while "Other details"
+is closed, one line outside it states that duplicate matching is on, and the
+sentence is inside.
 
 The last of those is the one a surface would be tempted to drop, and dropping it
 would state a guarantee no check makes. So it is not left to either surface's
-discretion: the sentence is one string in core, and the consent-coverage
+discretion: the sentence is one string in the library, and the consent-coverage
 classification holds it as the copy BOTH surfaces must render for a
 deduplicating document. The representation check alone could not catch its loss --
 a surface that renders only "duplicate matches: yes" still moves when the term
@@ -371,9 +374,9 @@ the account is three facts, not one sentence with a qualifier:
 - `duplicateGroupingWithheld` is the `enforced` entry that replaces it where
   the run does close it, and states what the wire withholds and from whom.
 
-Which of the two renders is not a judgment either surface makes. Core resolves
+Which of the two renders is not a judgment either surface makes. The library resolves
 the combination once (`withholdsAcceptorAssociationTable`,
-`consent/invitationSummary.ts`), asking the run's own predicate for the verdict
+`packages/consent/src/invitationSummary.ts`), asking the run's own predicate for the verdict
 rather than reading the rule a second time, and each surface selects the fact
 from the resolved flag the summary carries -- the same shape the fan-out pair
 takes. A second reading is exactly what would let one surface promise a
@@ -443,68 +446,32 @@ what changes about their own disclosure, and a clause about dropped ambiguous
 values asks them to derive that for themselves. Consent copy states the outcome;
 the mechanism belongs where someone auditing the classification looks for it.
 
-## The count-only tier
+## The count-only sentence
 
-The exchange conducts a count-only run, so what both surfaces render for a `psi-c`
-invitation is the tier stating what it discloses -- never a caveat qualifying the
-algorithm away. The algorithm alone is what reaches the tier: no second flag can
-hold half of it back, and none can be left set while the other clears.
+A `psi-c` invitation shows one sentence, `COUNT_ONLY_DISCLOSURE_STATEMENT`:
+Alcove shows only how many records the parties have in common, never which ones.
+Beside it the outbound-send slot states that no columns are sent in either
+direction. The algorithm alone selects both: no second flag can hold half of
+them back, and none can be left set while the other clears. The web screen has
+the sentence as the matching-method headline; the CLI names the algorithm there
+and prints the sentence beneath it. Each surface's render test pins its wording
+and placement, and its absence from a `psi` invitation.
 
-The count-only disclosure statement itself is shared wording rather than a shared
-placement. The web screen has it as the matching-method headline; the CLI
-accept prompt names the algorithm there and prints the statement beneath it. Each
-surface's render test pins the tier's own wording and placement, and the absence
-of every one of its sentences from a `psi` invitation, so the presence is the
-algorithm's doing rather than the fixture's.
+What the software of either party could work out beside the count, and that a
+count a partner sends is not checked, are not on the page. The maintainer cut
+them on 2026-12-28, since partners run such an exchange under a signed legal
+agreement. They are in
+[PSI_C.md](../spec/PSI_C.md#what-each-party-learns-and-on-what-basis) and
+[SECURITY_DESIGN.md](../SECURITY_DESIGN.md#count-only-exchanges).
 
-Count-only is the mildest disclosure Alcove offers and it is not zero disclosure,
-which is why the tier is more than one replacement sentence. The intersection
-count is itself a disclosure; each party's record count rides the terms exchange;
-each round frame's element count says how well the key covers the dataset; and
-where both parties are entitled to the count, one of them holds a number it did
-not compute.
+### Why the no-columns sentence names no entitlement
 
-### The bases are the specification's, not this display's
-
-[PSI_C.md](../spec/PSI_C.md#psi-c) assigns, per party, which halves of the
-count-only claim the run holds and which rest on the partner, in this display's own
-`enforced` / `trust-contingent` vocabulary. Each fact takes the row it belongs to
-rather than a judgment made here, so a row reclassified in the specification and
-not in the table is a divergence between what an implementation is specified to
-guarantee and what an acceptor is told it guarantees.
-
-- **What the run reveals** -- enforced. A party's own outcome is held by the
-  cleared reveal flag, and its view of what the partner receives by the wire
-  refusing a mismatched round; neither asks for the partner's cooperation.
-- **What the rounds still disclose** -- enforced. The record and element counts
-  above are disclosed however either party behaves, the same register as the
-  own-membership disclosure a one-sided `psi` exchange has.
-- **How the count reaches a party that did not compute it** -- trust-contingent.
-  It arrives as the receiver's report, and Alcove does not check it, exactly as
-  the `psi` association-table return leg does not.
-- **What a chosen input set defeats** -- trust-contingent. The claim protects a
-  party against a partner contributing a genuine dataset; a crafted or differenced
-  input set is accepted rather than prevented, so the protection rests on the
-  partner's conduct even where the round itself is enforced.
-
-The last of those is the one an acceptor could act on wrongly, so it is never
-separated from the guarantee it bounds: a reader who takes "only a number" for the
-safe option must not be able to reach that reading without meeting it. This is the
-same placement rule the not-applied caveats follow, applied to a sentence that
-bounds a setting the run does honor.
-
-### Why the payload sentence names the algorithm
-
-The outbound-send slot's existing sentence reasons from output entitlement -- the
+The outbound-send slot's other sentence reasons from output entitlement -- the
 partner receives no result, so nothing is transmitted to it. Under `psi-c` that
 reasoning does not reach the fact: the algorithm includes no payload in either
 direction whichever party the terms entitle to the count, and the refusal of a
 terms document declaring one is fail-closed at three points
-([PSI_C.md](../spec/PSI_C.md#psi-c)). So the slot states the algorithm as
-the reason, and the sentence is a fact of the tier rather than a second reading of
-the entitlement one. Stating the refusal where the operator is deciding what
-leaves their machine is also where the specification puts it -- at the choice, not
-as a surprise once the run aborts.
+([PSI_C.md](../spec/PSI_C.md#psi-c)).
 
 Each surface backs that sentence with a render-side refusal rather than printing
 it over a contradiction: a `psi-c` whose viewer-side outbound set contains a
@@ -516,36 +483,15 @@ wherever a surface holds this party's own metadata beside the agreed algorithm -
 where the terms are authored, at the mint, and at the accept. An operator meets
 the rule and what to change about it, not a raw render error.
 
-The payload refusal is not the only one the tier's copy presupposes. The
-spec's remaining `psi-c` shape refusals are held on the same footing: more than
-one linkage key and `linkage_strategy: single-pass` would falsify the tier's own
-copy -- the round-disclosure note speaks of one key's exactly-once values, and
-the result note denies any record-by-record pairing -- and `deduplicate` is
-refused by the count-only rule, a count-only run reporting a size rather than a
-pairing for any multiplicity to widen. None of those
-three -- more than one linkage key, single-pass, and deduplicate -- has a render
-safety check, by decision rather than omission: the refusals reach them where the
-terms are authored, at parse, and at accept, which is where a document that
-breaks one is stopped.
-
-That the CLI puts the whole tier in its twice-printed decision block,
-beside the algorithm it prints there, is the same judgment read from
-the other end: under `psi-c` what the run discloses IS the decision, so
-these are the facts an operator answering the prompt has to have in front
-of them rather than the terms they qualify. It costs length -- the block
-below has a fixed budget of four lines plus the acceptor's own columns,
-a retain disclosure adds roughly two wrapped lines to each printing for the
-repeated fact plus a one-time ten-line caveat printed once in the outline
-after the first printing, and a count-only exchange adds its tier to that --
-and the trade is taken here and not for the single-pass note, because these
-facts ARE what the count-only decision turns on rather than a qualification
-of a term the block already names.
+The CLI puts the sentence in its twice-printed decision block, beside the
+algorithm it prints there: under `psi-c` it states what the run shows, which is
+what the operator answering the prompt decides on.
 
 ### Why the own-membership fact names the algorithm too
 
 The honest-helper membership fact is the same error facing the other way, and it
-is the one the tier does not merely qualify but contradicts. A one-sided `psi`
-exchange discloses to the non-receiving partner which of its own records the
+is one the count-only sentence contradicts. A one-sided `psi` exchange
+discloses to the non-receiving partner which of its own records the
 viewer also holds, however honestly that partner behaves, which is what puts the
 fact in the run's register and on both surfaces wherever the partner receives no
 result. A one-sided `psi-c` exchange discloses nothing of the kind: by the role
@@ -553,15 +499,13 @@ rule the entitled party IS the receiver, so the non-receiving partner is the
 sender, and a count-only sender computes nothing from the round and is sent no
 count-report frame ([PSI_C.md](../spec/PSI_C.md#psi-c)). Stated there, the
 fact would tell an acceptor that a disclosure happens which the algorithm
-forecloses -- directly under a headline saying only the count is revealed.
+forecloses -- directly under a headline saying that Alcove never shows which
+records match.
 
 So the ALGORITHM is the first gate, and it is a gate rather than a variant: no
 `psi-c` exchange states the fact at all. Both surfaces withhold it for any
-`psi-c` invitation, off the same reading of the algorithm that reaches the
-tier's own five sentences -- one gate, so the fact and its replacement cannot
-both be shown or both be missing. What a count-only run does disclose is the
-tier's to state, and it already does: the round disclosures beside the count,
-and the enforced half that hands neither party a pairing.
+`psi-c` invitation, off the same reading of the algorithm that selects the
+count-only sentence, so the two cannot both be shown.
 
 Within `psi` the fact then splits, on the same wire question the sole-receiver
 pair above turns on. The disclosure is intrinsic because the run hands the
@@ -779,7 +723,7 @@ printings, with no abridgement for it to drift from.
 
 The retain line is last in the block so the caveat lands under the line it
 explains. Printed under whatever else the block reached, it would display as the
-count-only tier's. That adjacency is a check rather
+count-only line's. That adjacency is a check rather
 than a sentence here.
 
 The single-pass disclosure note lands where it does under the same rule, and

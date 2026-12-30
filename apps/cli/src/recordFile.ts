@@ -1,26 +1,32 @@
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
-import { serializeAgreedTerms } from "@alcove/core/records/agreedTerms";
+import { serializeAgreedTerms } from "@alcove/records/agreedTerms";
 import {
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+} from "@alcove/records/exchangeRecord";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type {
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 
 /** Basename stem of the record file. */
 export const DEFAULT_RECORD_BASENAME = "alcove-record";
 
 /**
  * The self-attested record's path in a run's folder:
- * `alcove-record-<time>.json`, with core's {@link recordFileStamp}.
+ * `alcove-record-<time>.json`, with @alcove/records's {@link recordFileStamp}.
  */
 export function recordFilePathIn(folder: string, createdAt: string): string {
   return pathInFolder(
@@ -78,7 +84,8 @@ export function recordPathsFor(folder: string, createdAt: string): RecordPaths {
  * message stating the failure.
  */
 export type RecordWriteResult =
-  { kind: "written"; paths: RecordPaths } | { kind: "failed"; message: string };
+  | { kind: "written"; paths: RecordPaths }
+  | { kind: "failed"; message: MessageWithOperatorText };
 
 // Written only after the record: the file is a convenience for
 // record verify, so a failed write leaves the record whole and costs only
@@ -105,7 +112,7 @@ function writeAgreedTermsBesideRecord(
   } catch (err) {
     log.warn(
       `the agreed terms could not be written to ${termsFileDisplay} ` +
-        `(${sanitizeErrorForDisplay(err)}); the record is unaffected; ${remedy}`,
+        `(${sanitizeErrorForDisplay(withOwnPathMarked(err))}); the record is unaffected; ${remedy}`,
     );
   }
 }
@@ -183,7 +190,7 @@ export function writeExchangeRecord(
           "that disclosure could not be written"
         : "the exchange completed, but its exchange record could not be " +
           "written") +
-        ` (${sanitizeErrorForDisplay(err)}); ` +
+        ` (${sanitizeErrorForDisplay(withOwnPathMarked(err))}); ` +
         (terminated
           ? "the disclosure still occurred and now has no local record"
           : "do not run the exchange again, which would send your data a " +
@@ -202,12 +209,13 @@ export function writeExchangeRecord(
     }
     return {
       kind: "failed",
-      message: terminated
-        ? `the exchange record could not be written to ${recordFilePath}; the ` +
-          "exchange disclosed before it failed, so that disclosure has no " +
-          "record"
-        : `the exchange record could not be written to ${recordFilePath}; the ` +
-          "exchange completed, so do not run it again, and it has no record",
+      message: messageWithOperatorText`the exchange record could not be written to ${operatorSuppliedText(
+        recordFilePath,
+      )}; the exchange ${
+        terminated
+          ? "disclosed before it failed, so that disclosure has no record"
+          : "completed, so do not run it again, and it has no record"
+      }`,
     };
   }
 }

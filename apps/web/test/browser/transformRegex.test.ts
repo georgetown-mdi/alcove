@@ -12,7 +12,7 @@ import { runPipeline } from "@alcove/standardization/standardization";
 import divergentVectorsRaw from "../../../../packages/testkit/vectors/transform-regex-divergent-vectors.json?raw";
 // The companion to packages/standardization/test/transformRegexVectors.test.ts: it runs
 // the same checked-in transform-regex vectors through the browser build of
-// @alcove/core in real Chromium, proving the CLI (Node) and web (browser)
+// @alcove/standardization in real Chromium, proving the CLI (Node) and web (browser)
 // builds derive byte-identical values for every partner transform pattern.
 // re2js is pure JS, so the same engine runs on both targets.
 //

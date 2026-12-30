@@ -9,7 +9,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
@@ -37,7 +37,7 @@ import {
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
-import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS } from "@alcove/consent/partnerSigns";
 import { PartnerReinvite } from "@recurring/PartnerReinvite";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -53,7 +53,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -213,6 +213,7 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
     await expect
       .element(page.getByText('Invitation used for "Riverbend quarterly"'))
       .toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
     await expect
       .element(
         page.getByRole("button", { name: "Continue: consent & your file" }),

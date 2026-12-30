@@ -1,8 +1,12 @@
 import { describe, expect, test } from "vitest";
 
+import { SSN_STEPS } from "@alcove/standardization/ssnSteps";
+import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
+
 import { silentEmptyAnnouncement } from "@components/FieldCoverage";
 
 import type { BlankFieldState } from "@psi/blankColumns";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -23,12 +27,14 @@ function announce(
   overrides: {
     standardization?: Standardization;
     declaredFields?: Array<LinkageField>;
+    rates?: ReadonlyMap<string, FieldValueCoverage>;
   } = {},
 ): string {
   return silentEmptyAnnouncement({
     blankStates: new Map(states),
     standardization: overrides.standardization ?? standardization,
     declaredFields: overrides.declaredFields ?? declaredFields,
+    rates: overrides.rates ?? null,
   });
 }
 
@@ -69,6 +75,41 @@ describe("silentEmptyAnnouncement", () => {
       ]),
     ).toBe(
       "Coverage warning: First name produces no value for any row and cannot match. Check the cleaning steps.",
+    );
+  });
+
+  test("says what a column of last fours holds, beside a field with no value", () => {
+    const given = {
+      declaredFields: [
+        ...declaredFields,
+        { name: "ssn", type: "ssn" as const },
+      ],
+      standardization: [...standardization, { output: "ssn", input: "SSN" }],
+    };
+    const rates = new Map(
+      computeFieldCoverage(
+        [{ SSN: "8924" }],
+        [{ output: "ssn", input: "SSN", steps: [...SSN_STEPS] }],
+      ).map((rate) => [rate.output, rate]),
+    );
+    const lastFour =
+      "Your Social Security number column holds only the last four digits, so " +
+      "the keys that need the full number would find nothing. Check the " +
+      "column in your file.";
+    expect(announce([["ssn", "stops"]], { ...given, rates })).toBe(
+      `Coverage warning: ${lastFour}`,
+    );
+    expect(
+      announce(
+        [
+          ["ssn", "stops"],
+          ["first", "stops"],
+        ],
+        { ...given, rates },
+      ),
+    ).toBe(
+      "Coverage warning: First name produces no value for any row and cannot " +
+        `match. Check the cleaning steps. ${lastFour}`,
     );
   });
 

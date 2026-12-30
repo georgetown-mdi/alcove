@@ -473,10 +473,11 @@ describe("the constrained offer against a real SFTP server", () => {
     "the host-key probe dials constrained and still reads the key",
     async () => {
       // The probe is one of the dial paths the constraint sits at connectLocked to
-      // cover, and it reaches the wire through core rather than through a direct
-      // adapter.connect(). Reading the server's real fingerprint through the relay
-      // is what says the constrained offer negotiated as far as host-key
-      // presentation, not merely that the offer was constrained.
+      // cover, and it reaches the wire through `@alcove/file-sync` rather than
+      // through a direct adapter.connect(). Reading the server's real
+      // fingerprint through the relay is what says the constrained offer
+      // negotiated as far as host-key presentation, not merely that the offer
+      // was constrained.
       const server = inject("sftpServer");
       const relay = createKexinitRecordingRelay(server);
       try {

@@ -4,7 +4,7 @@
  */
 
 import { RelayRegistrarSchema } from "@alcove/connection-settings/connection";
-import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
+import { publishedSignalingServerURL } from "@alcove/webrtc/signalingDiscovery";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -34,7 +34,7 @@ import type {
 import type { InvitationReach } from "@exchange/invitationReach";
 import type { JobSignalingServerEndpoint } from "@alcove/console-job-api/intentSchemas";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /** The public Alcove web app, which publishes the coordination server it uses
  * at `/alcove.json`. The console fills it in only when the operator asks. */
@@ -141,7 +141,7 @@ export const EMPTY_OWN_RELAY_DRAFT: OwnRelayDraft = {
 };
 
 /** What the relay fields come to: the relay to set, none where every field
- * is empty, or the problems of each field, in core's own words. */
+ * is empty, or the problems of each field, in the library's own words. */
 export type OwnRelayDraftResult =
   | { ok: true; ownRelay: JobOwnRelay | undefined }
   | {

@@ -16,6 +16,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
+import { heldByCard } from "@psi/firstProblemNamed";
 import { payloadSendForMetadata } from "@psi/metadataEditing";
 
 import { linkageRefusalFor } from "@psi/linkageRefusal";
@@ -135,13 +136,13 @@ export const DIRECT_DEDUPLICATE_SIDE_NOTICE =
 
 /**
  * What the confirm screen states of which columns a direct exchange sends:
- * none that core's inference recognizes as a linkage key or an id, and every
- * other one. The full rule is in the spec, not here.
+ * none whose name the library's inference recognizes, and every other one. The
+ * full rule is in the spec, not here.
  */
 export const DIRECT_RECOGNIZED_COLUMNS_NOTICE =
-  "Alcove never sends a column it recognizes as a linkage key or an id, " +
-  "such as ssn, phone, id, or case_number. Every other column is sent for " +
-  "each matched record.";
+  "This run never sends a column whose name Alcove recognizes, " +
+  "such as ssn, #ssn, #zip, phone, id, or case_number. Every other column is " +
+  "sent for each matched record.";
 
 /** The rules a quick exchange runs, worded as the CLI's display before the run
  * words them. */
@@ -190,9 +191,9 @@ export function directDeduplicateIntentFields(deduplicate: boolean): {
  * `assertBothSidedDeduplicateImplemented`, which the screen's own title
  * names -- the notice is that refusal alone, not a totalizing one.
  * Both shipped linkage strategies pair the agreed `(true, true)` one, so
- * nothing an operator can author here earns the notice; core's own message
- * names the strategy to move to and the one-sided pair to fall back to for a
- * strategy that pairs none.
+ * nothing an operator can author here earns the notice; the library's own
+ * message names the strategy to move to and the one-sided pair to fall back to
+ * for a strategy that pairs none.
  *
  * Returns that refusal rather than throwing it: the confirm screen reads this
  * in its render body, where a throw takes the whole route to its error
@@ -222,15 +223,15 @@ export interface DirectServerGates {
   transportReady: boolean;
   /** Why the console cannot use the shared folders it has, in its own words. */
   sharedFolderProblem?: string;
-  /** Whether the file-handling card holds a combination core refuses. */
-  exchangeFilesBlocked: boolean;
-  /** Whether the connection-tuning card holds a value the run would refuse.
-   * Separate from {@link exchangeFilesBlocked} because the two are separate
+  /** What the file-handling card holds that a run refuses. */
+  exchangeFilesProblems: ReadonlyArray<string>;
+  /** What the connection-tuning card holds that a run refuses.
+   * Separate from {@link exchangeFilesProblems} because the two are separate
    * cards, and the sentence below names the one to open. */
-  connectionTuningBlocked: boolean;
-  /** Whether the diagnostics-and-recovery card holds an unconfirmed sweep. A
+  connectionTuningProblems: ReadonlyArray<string>;
+  /** What the diagnostics-and-recovery card waits for, an unconfirmed sweep. A
    * third separate card, gated separately for the same reason. */
-  runDiagnosticsBlocked: boolean;
+  runDiagnosticsProblems: ReadonlyArray<string>;
   /** Whether this console's two shared folders and the retain choice disagree
    * over the split-directory precondition. The remedy is stated in full by the step's own
    * alert, so the gate holds the state rather than a second copy of it. */
@@ -255,12 +256,20 @@ export function directServerBlockedReason(
       ? "Set up the SFTP connection above to continue."
       : (gates.sharedFolderProblem ??
           "Mount a shared folder on this console, or choose SFTP, to continue.");
-  if (gates.exchangeFilesBlocked)
-    return "Resolve the file-handling settings above to continue.";
-  if (gates.connectionTuningBlocked)
-    return "Resolve the connection-tuning settings above to continue.";
-  if (gates.runDiagnosticsBlocked)
-    return "Resolve the diagnostics-and-recovery settings above to continue.";
+  const heldOn =
+    heldByCard(
+      gates.exchangeFilesProblems,
+      "Resolve the file-handling settings above to continue.",
+    ) ??
+    heldByCard(
+      gates.connectionTuningProblems,
+      "Resolve the connection-tuning settings above to continue.",
+    ) ??
+    heldByCard(
+      gates.runDiagnosticsProblems,
+      "Resolve the diagnostics-and-recovery settings above to continue.",
+    );
+  if (heldOn !== undefined) return heldOn;
   if (gates.splitDirectoryBlocked)
     return 'Turn on "Keep every exchange file" above to continue.';
   return undefined;

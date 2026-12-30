@@ -13,6 +13,8 @@ import { addSampleInputs } from "@psi/jobClient/workInputClient";
 import { Lobby } from "@exchange/Lobby";
 import { NewTabLink } from "@components/NewTabLink";
 import { SampleCsvLinks } from "@exchange/SampleCsvLinks";
+import { StatusRegion } from "@components/StatusRegion";
+import { afterRegionEmptied } from "@components/useDeferredAnnouncement";
 import { invitationPasteReview } from "@exchange/invitationFile";
 import styles from "@styles/app.module.css";
 import { useLobbyInvitation } from "@exchange/useLobbyInvitation";
@@ -22,6 +24,8 @@ import { INVITATION_FILE_CHOOSER_TEXT } from "./invitationFileChooserText";
 import { WorkingFolderCard } from "./WorkingFolderCard";
 import { WorkingFolderFileChooser } from "./WorkingFolderFileChooser";
 import { sampleInputsFailure } from "./ConsoleSampleData";
+
+import type { ReactNode } from "react";
 
 /**
  * The console start page's relay pointer: where a console sets a relay.
@@ -37,7 +41,12 @@ const CONSOLE_RELAY_POINTER =
  * with the working folder above it, the invitation file chosen from that folder,
  * and a third card for an exchange the two parties arranged out of band.
  */
-export function ConsoleLobby() {
+export function ConsoleLobby({
+  earlierExchange,
+}: {
+  /** The exchange an earlier visit left on the console, at `/` alone. */
+  earlierExchange?: ReactNode;
+}) {
   const navigate = useNavigate();
   // The console's CLI reviews a paste, as it does a file.
   const invitation = useLobbyInvitation(async (pasted, refuseDemoSiteLinks) =>
@@ -55,7 +64,9 @@ export function ConsoleLobby() {
   async function addSamples() {
     setAddingSamples(true);
     setSampleFailure(undefined);
-    const failure = sampleInputsFailure(await addSampleInputs());
+    const failure = sampleInputsFailure(
+      await afterRegionEmptied(addSampleInputs()),
+    );
     setAddingSamples(false);
     if (failure !== undefined) {
       setSampleFailure(failure);
@@ -67,6 +78,7 @@ export function ConsoleLobby() {
   return (
     <Lobby
       wide
+      earlierExchange={earlierExchange}
       workingFolder={
         <WorkingFolderCard onChanged={() => window.location.assign("/")} />
       }
@@ -95,7 +107,12 @@ export function ConsoleLobby() {
             partner.
           </p>
           <p>
-            <Button component={Link} to="/direct" variant="outline">
+            <Button
+              component={Link}
+              to="/direct"
+              variant="outline"
+              aria-label="Start an exchange without an invitation"
+            >
               Start
             </Button>
           </p>
@@ -115,12 +132,18 @@ export function ConsoleLobby() {
         </>
       }
       exampleDataFailure={
-        sampleFailure !== undefined && (
-          <p className={`${styles.sub} ${styles.small}`} role="alert">
-            {sampleFailure} You can <SampleCsvLinks /> and put it in your
-            folder.
-          </p>
-        )
+        <>
+          <StatusRegion>
+            {sampleFailure !== undefined && (
+              <p className={`${styles.sub} ${styles.small}`}>{sampleFailure}</p>
+            )}
+          </StatusRegion>
+          {sampleFailure !== undefined && (
+            <p className={`${styles.sub} ${styles.small}`}>
+              You can <SampleCsvLinks /> and put it in your folder.
+            </p>
+          )}
+        </>
       }
       howItRuns="This console runs the exchange itself, over an SFTP server, a shared folder, or WebRTC, reading your file from your working folder. Over WebRTC your partner can use the public Alcove web app to invite you or to accept your invitation."
       relayPointer={CONSOLE_RELAY_POINTER}

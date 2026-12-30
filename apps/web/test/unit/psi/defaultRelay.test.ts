@@ -8,11 +8,11 @@ import {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,
   enrollRelayKeyWithinWait,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
@@ -25,7 +25,7 @@ import {
   defaultRelayPreviousNotEnrolledNotice,
 } from "../../../src/psi/transport/defaultRelayRefusal.js";
 
-import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
+import type { RelayEnrollmentWithinWait } from "@alcove/relay/relayRegistrarClient";
 
 const REFUSED_NOTICE = defaultRelayNotEnrolledNotice({ cause: "other" });
 const UNANSWERED_NOTICE = defaultRelayNotEnrolledNotice({
@@ -36,8 +36,9 @@ const PREVIOUS_REFUSED_NOTICE = defaultRelayPreviousNotEnrolledNotice({
 });
 
 // The enrollment each browser run makes right before it connects. The first
-// block mocks core's bounded enrollment; the dial's wait runs it over a
-// registrar that never answers. Core's suite holds the request and its answers.
+// block mocks `@alcove/relay`'s bounded enrollment; the dial's wait runs it
+// over a registrar that never answers. The relay suite holds the request and
+// its answers.
 
 const DEFAULT_RELAY = {
   turnUrl: "turns:turn.example.org:443?transport=tcp",
@@ -83,7 +84,7 @@ function neverAnsweringFetch() {
   );
 }
 
-// Core's bounded enrollment, sending through `fetch`.
+// `@alcove/relay`'s bounded enrollment, sending through `fetch`.
 function enrollingThrough(fetch: typeof globalThis.fetch) {
   return vi.fn<typeof enrollRelayKeyWithinWait>((params, options) =>
     enrollRelayKeyWithinWait(params, { ...options, fetch }),

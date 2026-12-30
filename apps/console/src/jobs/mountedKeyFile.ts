@@ -13,8 +13,9 @@
 
 import {
   KeyFileSchema,
+  MAX_KEY_FILE_BYTES,
   keyFileRefusedAsNewer,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
@@ -22,9 +23,8 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 import { resolveWorkdirFile } from "./workdir";
 
-/** Upper bound, in bytes, on the key file this check reads: above the largest
- * one Alcove writes, a file with every field and a full rotation history. */
-export const MAX_MOUNTED_KEY_FILE_BYTES = 10_000;
+/** Upper bound, in bytes, on the key file this check reads. */
+export const MAX_MOUNTED_KEY_FILE_BYTES = MAX_KEY_FILE_BYTES;
 
 /** Which fault a refused mounted key file is: `newer` is one a newer Alcove
  * wrote ({@link keyFileRefusedAsNewer}). */

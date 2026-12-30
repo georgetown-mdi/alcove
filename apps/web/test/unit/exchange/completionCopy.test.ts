@@ -24,6 +24,7 @@ import {
   UNTAKEN_RECORD_CONFIRM_TITLE,
   completionClusterReport,
   completionKeyExchangeReport,
+  completionLine,
   completionOutcome,
   leftBehindConfirm,
   untakenRecordConfirm,
@@ -35,10 +36,10 @@ import {
   RECEIPT_UNANSWERED_NOTICE,
 } from "@console/ReceiptDownload";
 
-import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/records/exchangeRecord";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 
-import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
 import type { RunOutputs } from "@psi/runOutputs";
 
 const matched = (matchedRecordCount?: number): RunOutputs => ({
@@ -64,7 +65,7 @@ const CLUSTERS = {
 };
 
 describe("completionClusterReport", () => {
-  test("states core's own sentence for a run that grouped its result", () => {
+  test("states the library's own sentence for a run that grouped its result", () => {
     const grouped: RunOutputs = {
       kind: "matched",
       resultsUrl: "blob:results",
@@ -113,6 +114,18 @@ describe("completionKeyExchangeReport", () => {
   test("states nothing where the outputs name no suite", () => {
     expect(completionKeyExchangeReport(matched(5))).toBeUndefined();
     expect(completionKeyExchangeReport(undefined)).toBeUndefined();
+  });
+});
+
+describe("completionLine", () => {
+  test("says how many warnings the run reported after its outcome", () => {
+    const plain = completionLine(matched(3), 0);
+    expect(completionLine(matched(3), 1)).toBe(
+      `${plain}. The exchange reported a warning.`,
+    );
+    expect(completionLine(counted(2), 2)).toBe(
+      `${completionLine(counted(2), 0)} The exchange reported 2 warnings.`,
+    );
   });
 });
 
@@ -208,19 +221,23 @@ describe("the exchange-record copy", () => {
 
   test("the terminated keys notice states what the pair cannot do", () => {
     // A terminated run wrote no result file, and all three of the record's
-    // commitments re-supply from one, so the keys beside it open nothing. The pair
-    // otherwise looks exactly like a completed run's, which is why this is said at
-    // the download rather than left to be discovered.
-    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("nothing");
-    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("to open");
-    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("result");
+    // commitments re-supply from one, so none can be checked. The pair otherwise
+    // looks exactly like a completed run's, which is why this is said at the
+    // download rather than left to be discovered.
+    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("wrote no result file");
+    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("nothing to check");
     // What it does NOT do is write the record off: it still states the disclosure
     // and still pairs with a receipt the partner holds.
     expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("still states what");
-    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain("keys private");
+    // Nor does it write the keys off: they can still give the matches away.
+    expect(TERMINATED_RECORD_KEYS_NOTICE).toContain(
+      "Keep the keys private: with the record and your input file, they can " +
+        "show which rows matched.",
+    );
+    expect(TERMINATED_RECORD_KEYS_NOTICE).not.toContain("to open");
     // And the completed run's copy must not state the limitation, which does not
     // hold for it.
-    expect(COMPLETED_RECORD_NOTICE).not.toContain("nothing to open");
+    expect(COMPLETED_RECORD_NOTICE).not.toContain("nothing to check");
   });
 
   test("the mismatch notice states the finding, not a cause of the stop", () => {

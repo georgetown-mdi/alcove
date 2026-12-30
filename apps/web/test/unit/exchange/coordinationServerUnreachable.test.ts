@@ -12,7 +12,7 @@ import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddr
 import { listenAtInvitationServer } from "@web/browserInviterRun";
 
 import type Peer from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 // An inviter whose invitation names a coordination server other than the
 // build's, and whose registration there goes unanswered, fails naming that

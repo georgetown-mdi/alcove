@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildOutputTable } from "@alcove/core/payloadExchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
@@ -269,27 +269,32 @@ describe("the warning that partner data could not be used, after later runs", ()
     "sends your records again";
 
   test.each([
-    ["a missed window", missed, "Your partner did not arrive"],
+    ["a missed window", missed, "Your partner did not arrive", ""],
     [
       "a run that failed before any data moved",
       { at: LATER, outcome: "failed", failureKind: "input" } as const,
       "Last run could not use your input file",
+      "; check that it is a CSV file and, if this exchange has a folder, that this app can open it",
     ],
     [
       "a dropped connection",
       { at: LATER, outcome: "failed", failureKind: "transport" } as const,
       "Last run did not complete",
+      "",
     ],
-  ])("stays over %s, whose own line is shown too", (_event, entry, status) => {
-    const stored = afterRun(entry);
-    expect(stored.lastRun).toEqual(entry);
-    expect(unusablePartnerDataWarning(stored, later)?.message).toContain(
-      `Your records were sent on ${label(RUN_AT)}`,
-    );
-    const row = savedExchangeRow(stored, undefined, later);
-    expect(row.status).toBe(`${status} (${label(LATER)})`);
-    expect(row.partnerDataLine).toBe(CONTACT_ROW);
-  });
+  ])(
+    "stays over %s, whose own line is shown too",
+    (_event, entry, status, step) => {
+      const stored = afterRun(entry);
+      expect(stored.lastRun).toEqual(entry);
+      expect(unusablePartnerDataWarning(stored, later)?.message).toContain(
+        `Your records were sent on ${label(RUN_AT)}`,
+      );
+      const row = savedExchangeRow(stored, undefined, later);
+      expect(row.status).toBe(`${status} (${label(LATER)})${step}`);
+      expect(row.partnerDataLine).toBe(CONTACT_ROW);
+    },
+  );
 
   test("stays over a window the schedule's own write counts as missed", () => {
     const stored = applyManagedExchangeScheduleAdvance(

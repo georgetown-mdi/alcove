@@ -12,7 +12,7 @@
 //   node scripts/packaged-exchange-smoke.mjs \
 //     node --expose-gc <out-dir>/apps/cli/dist/index.js
 //
-// Each exchange follows docs/CLI.md, Your first recurring exchange: one party
+// Each exchange follows site/guides/cli-invite.md and cli-accept.md: one party
 // invites, the other accepts, each fills in its connection and runs
 // `alcove check`, and both run `alcove exchange` on a test_data file. The
 // matched rows in each result file are compared with the ones the two files

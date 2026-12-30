@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Alert, Button, Stack, Switch, TextInput } from "@mantine/core";
+import { Alert, Stack, Switch, TextInput } from "@mantine/core";
 
 import {
   CLOUDFLARE_RELAY_NOT_CHECKED,
@@ -22,8 +22,10 @@ import {
   managedRelayUrlHold,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
+import { BusyButton } from "@components/BusyButton";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ExchangeRelayCheck } from "@web/ExchangeRelayCheck";
+import { StatusRegion } from "@components/StatusRegion";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
 import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";
@@ -141,6 +143,7 @@ export function ManagedConnectionSettings({
     setProviderErrors(provider.ok ? {} : provider.errors);
     if (!read.ok || !provider.ok) return;
     setSaving(true);
+    setSaved(false);
     setFailed(false);
     const entered = withTurnProvider(read.edits, provider.provider);
     form
@@ -222,14 +225,16 @@ export function ManagedConnectionSettings({
           These settings were not saved. Nothing changed; try again.
         </Alert>
       )}
-      {saved && !failed && (
-        <p className={`${styles.small} ${styles.statusLineOk}`}>
-          Connection settings saved.
-        </p>
-      )}
-      <Button mt="sm" onClick={save} loading={saving}>
+      <StatusRegion>
+        {saved && !failed && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            Connection settings saved.
+          </p>
+        )}
+      </StatusRegion>
+      <BusyButton mt="sm" onClick={save} busy={saving}>
         Save connection settings
-      </Button>
+      </BusyButton>
       {runnableManagedExchange(record) &&
         managedRelayUrlHold(record) === undefined && (
           <ExchangeRelayCheck

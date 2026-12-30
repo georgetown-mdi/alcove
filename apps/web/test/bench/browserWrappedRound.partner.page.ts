@@ -7,9 +7,9 @@ import type { DataConnection } from "peerjs";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 
 // The partner's page of browserWrappedRound.ts, bundled by it: the other end of
-// the data channel, wrapped the same way, running core's participant whose
-// engine is the bench's Node engine on the native addon (benchNodeEngine.ts).
-// This page is not measured.
+// the data channel, wrapped the same way, running `@alcove/psi`'s participant
+// whose engine is the bench's Node engine on the native addon
+// (benchNodeEngine.ts). This page is not measured.
 
 /** The calls browserWrappedRound.ts makes on the partner's page. */
 export interface PartnerProbe {

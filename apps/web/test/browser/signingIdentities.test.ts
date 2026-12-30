@@ -13,13 +13,13 @@ import {
   signReceiptBlock,
   signReceiptContent,
   verifyReceiptSignature,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   isDualCertificate,
   parseSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
@@ -44,15 +44,31 @@ import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-recei
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
+import { listenForStatus } from "./spokenStatus";
 
-import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type * as SigningIdentityStore from "@psi/signingIdentityStore";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 
 /**
  * The signing-identity store in Chromium's IndexedDB, where the private key
  * is kept by structured clone, and the list that shows it. The identity files
  * loaded here are the checked-in vectors, written outside this build.
  */
+
+/** Set by a test to hold the list's next reads until it is released. */
+let holdListing: Promise<void> | undefined;
+
+vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
+  const store = await importOriginal<typeof SigningIdentityStore>();
+  return {
+    ...store,
+    listSigningIdentities: async () => {
+      await holdListing;
+      return store.listSigningIdentities();
+    },
+  };
+});
 
 const certVectors = (
   JSON.parse(certVectorsRaw) as {
@@ -180,6 +196,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  holdListing = undefined;
   await flushPendingUpdates();
   app.unmount();
   await clearIdentities();
@@ -493,6 +510,36 @@ describe("the list", () => {
     );
   });
 
+  test("a delete whose reload is slow gives the focus to the heading", async () => {
+    const { identity } = await loadSigningIdentityFile(
+      serializeSigningIdentity(certVectors[1].identityFile),
+    );
+    app.render(createElement("main", null, createElement(SigningIdentities)));
+    await userEvent.click(page.getByRole("button", { name: /^Delete/ }));
+
+    let release = () => {};
+    holdListing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: "Delete" }),
+    );
+    await vi.waitFor(async () =>
+      expect(await rawStored(identity.fingerprint)).toBeUndefined(),
+    );
+    await flushPendingUpdates();
+    release();
+
+    await expect
+      .element(page.getByText("This browser holds no signing keys."))
+      .toBeInTheDocument();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(document.activeElement).toBe(
+      page.getByRole("heading", { name: "Signing keys" }).element(),
+    );
+  });
+
   test("a name the field refuses clears once it is edited", async () => {
     app.render(createElement(SigningIdentities));
     const nameField = page.getByRole("textbox", { name: "Name or agency" });
@@ -505,6 +552,82 @@ describe("the list", () => {
     expect(
       page.getByText("Enter a name for the signing key.").query(),
     ).toBeNull();
+  });
+
+  test("one region says once that a key was made, saved, and loaded, and the focus stays on the button", async () => {
+    app.render(createElement("main", null, createElement(SigningIdentities)));
+    await expect
+      .element(page.getByText("This browser holds no signing keys."))
+      .toBeInTheDocument();
+    const region = page.getByRole("status").element();
+    const status = listenForStatus();
+    /** What is said from here until `text` is, and nothing after it. */
+    async function saidUpTo(
+      text: string,
+      act: () => Promise<void>,
+    ): Promise<Array<string>> {
+      const before = status.heard().length;
+      await act();
+      await expect.poll(() => status.heard().slice(before)).toContain(text);
+      await flushPendingUpdates();
+      expect(region.isConnected).toBe(true);
+      return status.heard().slice(before);
+    }
+    const madeText = (name: string) =>
+      `The signing key "${name}" was made. To use it outside this browser, save it to a file. You can only do this now.`;
+    const savedText = (name: string) =>
+      `The signing key "${name}" was saved to a file. Keep the file private.`;
+    const makeButton = page.getByRole("button", {
+      name: "Make a new signing key",
+    });
+
+    // Two keys of one name in a row, the first offer still open.
+    for (let made = 0; made < 2; made++) {
+      const text = madeText("County Health Dept");
+      expect(
+        await saidUpTo(text, async () => {
+          await makeIdentity("County Health Dept");
+          await expect
+            .poll(async () => (await listSigningIdentities()).length)
+            .toBe(made + 1);
+          await expect
+            .element(makeButton)
+            .toHaveAccessibleName("Make a new signing key");
+        }),
+      ).toEqual([text]);
+      await expect.element(makeButton).toHaveFocus();
+    }
+
+    // Each save is said, the second in the words of the first.
+    for (let saved = 0; saved < 2; saved++) {
+      const text = savedText("County Health Dept");
+      expect(
+        await saidUpTo(text, async () => {
+          await saveOffered();
+        }),
+      ).toEqual([text]);
+      await expect
+        .element(page.getByRole("button", { name: "Save again" }))
+        .toHaveFocus();
+    }
+
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect
+      .element(page.getByRole("heading", { name: "Signing keys" }))
+      .toHaveFocus();
+    expect(region.textContent).toBe("");
+
+    const [, a] = certVectors;
+    const loadedText = 'Loaded "Bureau of B, Office of Linkage".';
+    expect(
+      await saidUpTo(loadedText, () =>
+        userEvent.upload(
+          fileInput(),
+          new File([serializeSigningIdentity(a.identityFile)], "identity.json"),
+        ),
+      ),
+    ).toEqual([loadedText]);
+    status.stop();
   });
 
   test("copying a fingerprint is announced", async () => {

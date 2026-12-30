@@ -17,10 +17,14 @@
     "test:unit": "vitest run --project unit"
   },
   "dependencies": {
-    "@alcove/core": "file:../../packages/core",
     "@alcove/errors": "file:../../packages/errors",
+    "@alcove/exchange": "file:../../packages/exchange",
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
     "@alcove/failure-causes": "file:../../packages/failure-causes",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/psi": "file:../../packages/psi",
+    "@alcove/session": "file:../../packages/session",
+    "@alcove/signing": "file:../../packages/signing",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text"
   }
 }

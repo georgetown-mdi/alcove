@@ -152,6 +152,11 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     username: "ana",
     credential: "password",
   },
+  "sftp-sign-in-unfinished": {
+    kind: "sftp-sign-in-unfinished",
+    username: "ana",
+    credential: "password",
+  },
   "sftp-folder-missing": {
     kind: "sftp-folder-missing",
     path: "/exchange/county",

@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Arguments } from "yargs";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
@@ -80,7 +80,10 @@ async function runFingerprint(
   return { result: printed.join("\n"), stderr: stderrWrites.join("") };
 }
 
-/** Emit `emit` through core's diagnostic sink and return what the sink received. */
+/**
+ * Emit `emit` through the library's diagnostic sink and return what the sink
+ * received.
+ */
 function captureThroughSink(emit: () => void): string {
   const lines: string[] = [];
   setDiagnosticSink((_methodName, prefix, args) =>

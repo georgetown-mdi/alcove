@@ -31,11 +31,11 @@ import {
 } from "@exchange/trustFooter";
 import { generateInvitation } from "@psi/invitation";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { RETAIN_MODE_OPTIONS } from "@alcove/exchange-file/invitationFileHandling";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
+import { mintExchangeFile } from "@alcove/exchange-file/exchangeFile";
 
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

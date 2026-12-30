@@ -35,7 +35,7 @@ import {
   descriptorFor,
   isStepValid,
 } from "@alcove/standardization/standardizationStepParams";
-import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
@@ -84,7 +84,7 @@ import type {
 /**
  * The Generate gate and the import-refusal messages.
  * {@link validateAdvancedInvite} runs a draft's built terms through the
- * core schema and adds only the gates the schema does not express.
+ * library schema and adds only the gates the schema does not express.
  * {@link importedConstraintDivergenceMessage} refuses an import holding a
  * constraint the editor cannot represent.
  * No React, no I/O.
@@ -218,11 +218,12 @@ const REFUSED_PARAM_NAME_MESSAGES: Record<ParamNameRefusal, string> = {
 };
 
 /** What each step shape the terms schema refuses for the consent summary asks
- * the operator to change, keyed by core's own refusal message. All of them land on
- * the `linkageKeys` path, which the generic mapping collapses to "Enable at least
- * one linkage key." on a draft whose keys are all enabled, so each needs words of
- * its own. Every remedy is {@link REFUSED_PARAM_NAME_REMEDY}: these shapes arrive
- * on an imported document, whose parameters the operator does not edit one by one.
+ * the operator to change, keyed by the library's own refusal message. All of
+ * them land on the `linkageKeys` path, which the generic mapping collapses to
+ * "Enable at least one linkage key." on a draft whose keys are all enabled, so
+ * each needs words of its own. Every remedy is {@link
+ * REFUSED_PARAM_NAME_REMEDY}: these shapes arrive on an imported document,
+ * whose parameters the operator does not edit one by one.
  *
  * Keyed on the schema's message literals, the way {@link refusedCharacterMessage}
  * reads its two, so the editor and the schema cannot come to disagree about which
@@ -273,11 +274,11 @@ const COUNT_ONLY_FIELDS: Record<CountOnlyShapeViolation, AdvancedField> = {
 };
 
 /** What a count-only document outside the specified shape tells the operator to
- * change, in this editor's own words rather than core's refusal text -- the same
- * split {@link messageForField} keeps for a schema failure, whose Zod message is
- * technical. The rules themselves are @alcove/linkage-terms's ({@link countOnlyShapeViolation}), so
- * only the wording lives here, and each message names the control that holds
- * the setting it asks about. */
+ * change, in this editor's own words rather than the library's refusal text --
+ * the same split {@link messageForField} keeps for a schema failure, whose Zod
+ * message is technical. The rules themselves are @alcove/linkage-terms's
+ * ({@link countOnlyShapeViolation}), so only the wording lives here, and each
+ * message names the control that holds the setting it asks about. */
 const COUNT_ONLY_MESSAGES: Record<CountOnlyShapeViolation, string> = {
   deduplicate:
     "A count-only exchange reports how many records match and hands neither " +
@@ -298,7 +299,7 @@ export function fieldCleaningCard(fieldType: string | undefined): string {
     : "a field's cleaning";
 }
 
-/** Core refuses an exchange whose own cleaning splits a value under a
+/** The library refuses an exchange whose own cleaning splits a value under a
  * count-only algorithm, whose terms do not state how many parts it adds, or
  * a strategy that matches none ({@link refusedCleaningFanOut}), which the
  * terms alone do not show. The count-only wording follows @alcove/linkage-terms's own refusal
@@ -330,11 +331,11 @@ function cleaningFanOutMessage(
 }
 
 /** Shown when the draft asks for a deduplicating match under a linkage strategy
- * that cannot run one. Core refuses that pair on both parties before matching
- * begins ({@link assertDeduplicateImplemented}), so an invitation minted on it is
- * one both sides abort on. Names the two ways out in the words their controls are
- * labelled. Names no strategy: which one cannot run a deduplicating match is
- * core's verdict, not this message's. */
+ * that cannot run one. The library refuses that pair on both parties before
+ * matching begins ({@link assertDeduplicateImplemented}), so an invitation
+ * minted on it is one both sides abort on. Names the two ways out in the words
+ * their controls are labelled. Names no strategy: which one cannot run a
+ * deduplicating match is the library's verdict, not this message's. */
 const DEDUPLICATE_STRATEGY_MESSAGE =
   "The linkage strategy this invitation names cannot run a deduplicating " +
   'match. Choose another Linkage strategy, or clear "Allow several of your ' +
@@ -538,8 +539,9 @@ export function validateAdvancedInvite(
   // refuses on the linkageKeys path, needs its own message ahead of the mapping
   // for the same reason the checks above do. Placed after the encode dry run
   // because an un-encodable param makes a pair unmatchable too, and that fault has
-  // the more precise remedy. The verdict is core's own reading of the rule, so the
-  // editor and the schema cannot disagree about which pairs are refused.
+  // the more precise remedy. The verdict is the library's own reading of the
+  // rule, so the editor and the schema cannot disagree about which pairs are
+  // refused.
   if (
     errors.keys === undefined &&
     terms.linkageKeys.some(swapPairTransformsDiffer)
@@ -672,11 +674,11 @@ export function validateAdvancedInvite(
       draft.metadata,
     );
     if (!verdict.fullySatisfied) {
-      // The shortfall fragment is core's, the one the run-boundary refusal states,
-      // so the editor cannot describe the fault in words of its own. It states
-      // counts only; the key names stay off this message. Taken on the draft
-      // standing: these terms are the inviter's own, and Generate is the step that
-      // would first put them in front of a partner.
+      // The shortfall fragment is the library's, the one the run-boundary
+      // refusal states, so the editor cannot describe the fault in words of its
+      // own. It states counts only; the key names stay off this message. Taken
+      // on the draft standing: these terms are the inviter's own, and Generate
+      // is the step that would first put them in front of a partner.
       errors.keys =
         `These terms cannot be run against your file: ${summarizeLinkageShortfall(verdict, "draft")}. ` +
         shortfallRemedy(verdict);
@@ -780,11 +782,12 @@ export function validateAdvancedInvite(
     errors.keys = DEDUPLICATE_STRATEGY_MESSAGE;
   }
 
-  // The count-only shape gate, read from core's own rules rather than a second
-  // web-side list, so this editor refuses exactly the documents core refuses at
-  // parse and at accept. Written last: a count-only document outside the shape
-  // blocks generation whatever else a control reports, and bringing it into the
-  // shape (or choosing the identifier-revealing algorithm) is the only fix.
+  // The count-only shape gate, read from the library's own rules rather than a
+  // second web-side list, so this editor refuses exactly the documents the
+  // library refuses at parse and at accept. Written last: a count-only document
+  // outside the shape blocks generation whatever else a control reports, and
+  // bringing it into the shape (or choosing the identifier-revealing algorithm)
+  // is the only fix.
   const countOnlyViolation = countOnlyShapeViolation(terms);
   if (countOnlyViolation !== undefined)
     errors[COUNT_ONLY_FIELDS[countOnlyViolation]] =

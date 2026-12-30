@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Alert } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
@@ -159,10 +160,10 @@ export function ManagedCronExportPanel({
                     again.
                   </Alert>
                 )}
-                <Button mt="sm" onClick={downloadFiles} loading={busy}>
+                <BusyButton mt="sm" onClick={downloadFiles} busy={busy}>
                   Download {state.composed.config.fileName} and{" "}
                   {state.composed.key.fileName}
-                </Button>
+                </BusyButton>
                 {runInFlight && (
                   <p className={styles.small}>{RUN_IN_FLIGHT_EXPORT_NOTE}</p>
                 )}

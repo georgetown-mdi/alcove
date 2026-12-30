@@ -12,8 +12,8 @@ lives, and the coverage and mutation-testing rationale.
 
 ## Console output from passing tests
 
-The core, CLI, and web suites, and every run started from the repository root, print a test's console output only when the test fails (`silent: "passed-only"`).
-The core and CLI `test:stress` scripts and the web `test:live-webrtc` script pass `--silent=false`, so their output prints for passing tests too.
+The library, CLI, and web suites, and every run started from the repository root, print a test's console output only when the test fails (`silent: "passed-only"`).
+The library and CLI `test:stress` scripts and the web `test:live-webrtc` script pass `--silent=false`, so their output prints for passing tests too.
 For any other run, add `--silent=false` to see it for passing tests.
 The CLI unit project sends what a test writes to `process.stderr`, the CLI's log lines included, through the same console output (`apps/cli/test/stderrAsConsole.setup.ts`).
 The other CLI projects write those lines straight to stderr, and they print either way, as does what a child process writes to an inherited stderr.
@@ -433,6 +433,9 @@ dial through it opens. A reused server is not probed for signaling, since it
 forwards to whichever broker started with it.
 A dev server the setup starts that exits before answering, a taken port
 included, fails the run at once with its last lines of output.
+The setup starts both processes through `apps/web/test/utils/runnerBoundProcess.ts`,
+which ends them with the test runner however it ends, a SIGKILL included; a
+reused server is left running.
 
 The browser project's second setup (`apps/web/test/devServer/websocketRelay.ts`)
 runs the WebSocket relay (`packages/websocket-relay`) in the test runner's
@@ -547,7 +550,10 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 - axe-core (`axeScan.ts`) runs its WCAG 2.1 Level A and AA rules wherever the
   rule scan runs. Its context is the mounted container, so the document-level
   facts it cannot see there -- each route's title and the page language -- are
-  read from source by `test/unit/wcagSourceChecks.test.ts`.
+  read from source by `test/unit/wcagSourceChecks.test.ts`. A test asserting no
+  violation uses `expectNoAxeViolations`, which first moves the pointer off the
+  scanned element and finishes the page's CSS transitions: the test page keeps
+  the pointer where an earlier test left it.
 - The keyboard-only journeys (`keyboardInviteJourney.test.ts`,
   `keyboardAcceptJourney.test.ts`, `keyboardVerifyJourney.test.ts`,
   `keyboardHostedSftpJourney.test.ts`) drive the invite and accept flows, each
@@ -607,8 +613,8 @@ reporting a pass with no tests run.
 
 One piece of the web party is the harness's rather than the app's, because the
 app has no counterpart it could use: the file-drop directory client.
-`FileSyncConnection` lives in core but its filesystem client (`LocalFSClient`)
-lives in `apps/cli`, which `apps/web` may not import. The harness supplies one
+`FileSyncConnection` lives in `packages/file-sync` but its filesystem client
+(`LocalFSClient`) lives in `apps/cli`, which `apps/web` may not import. The harness supplies one
 scoped to what the file-sync protocol calls, not a second copy of the shipped
 client's hardening.
 
@@ -794,7 +800,7 @@ It needs Docker alone, so it also runs on a workstation against a local image, a
 
 ## FIPS base image build
 
-`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([DEPLOYMENT.md](DEPLOYMENT.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes the recipe, the `-fips` image's Dockerfile, OpenSSL configuration, entrypoints or probe, `scripts/stage-runtime.mjs`, or the workflow and its smoke scripts, and on a dispatch. A change to the application code or the lockfile alone does not run it.
+`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes the recipe, the `-fips` image's Dockerfile, OpenSSL configuration, entrypoints or probe, `scripts/stage-runtime.mjs`, or the workflow and its smoke scripts, and on a dispatch. A change to the application code or the lockfile alone does not run it.
 It builds the `-fips` image from the tree, then runs `scripts/fips-base-smoke.mjs <-fips image>`, which builds that image onto Amazon Linux 2023 with the certified provider, Red Hat UBI 9 and 10, and Red Hat's minimal Node 26 image on UBI 9.
 On each it checks that:
 
@@ -810,7 +816,7 @@ The script needs Docker alone, and leaves the images it builds. `scripts/fips-ba
 
 ## Kubernetes example check
 
-`scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [DEPLOYMENT.md](DEPLOYMENT.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
+`scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
 Each of two namespaces enforces the Pod Security `restricted` profile.
 In the first the pods run as the doc writes them, with no `runAsUser`, so as the image's own uid 1000; in the second with a random `runAsUser`, `runAsGroup: 0`, and the same value as `fsGroup`, as OpenShift's `restricted-v2` SCC assigns them.
 In each it checks that the profile admits both pod templates, runs the provisioning Job's exchange and one from the CronJob against a partner Job over a shared folder, checks that applying the provisioning Job a second time completes and reports that it ran from the key already stored, runs `alcove doctor mount` on the shared folder in the CronJob's pod, and reads back the key file's mode and owner and both result files.
@@ -818,24 +824,24 @@ It refuses a doc pod without the four hardened settings the doc names (`hardenin
 The [image smoke](#image-smoke) runs its bind-mount, quick, and signed exchanges with the Docker form of the same settings.
 The key claim is bound to a `local` volume, which applies `fsGroup` where kind's default local-path storage does not, so the read-back mode is the one the doc's `fsGroupChangePolicy` leaves: with `Always` in its place the check fails on a key file at mode 660.
 
-Then, in two more namespaces under the same two identities, it installs the Helm chart in `charts/alcove` ([DEPLOYMENT.md](DEPLOYMENT.md#installing-with-helm)) in the order that section gives: installed suspended, provisioned by an upgrade, and upgraded back to the CronJob.
+Then, in two more namespaces under the same two identities, it installs the Helm chart in `charts/alcove` ([RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#installing-with-helm)) in the order that section gives: installed suspended, provisioned by an upgrade, and upgraded back to the CronJob.
 It runs one exchange from the provisioning Job and two from the CronJob, the second after a `helm upgrade` that changes the schedule, and reads the key file's digest before and after that upgrade: an upgrade that replaced the rotated key file fails the check, and so does a run after it that did not rotate it.
 It then runs `helm uninstall`, checks that the key claim is the same object with the same key file, and reinstalls, checking that the release takes the claim back.
 The digests are compared in the check and never printed.
 
 Last, in each chart namespace, it runs `alcove signing fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
-It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing key](DEPLOYMENT.md#mounting-the-signing-key)).
+It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing key](RUNNING_THE_CONTAINER.md#mounting-the-signing-key)).
 
 Those four passes, each in a namespace of its own, run at the same time on the one cluster, and each output line of a pass is prefixed with its namespace.
 A failing pass prints its namespace's diagnostics and the others run to their end; the check then fails, naming every pass that failed.
 
-`scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
+`scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in RUNNING_THE_CONTAINER.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
 It also packages the chart as the release workflow does and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line `helm push` prints, and the rule the release depends on: the same bytes and the same modification time give one digest, and a byte-identical copy with another time gives another.
 Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.
 
 The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built, once per Kubernetes version in the job's matrix, each a kind node image pinned by digest.
-`scripts/kubernetes-example-check.test.mjs` holds the versions in the matrix and the Kubernetes rows of the table in [DEPLOYMENT.md](DEPLOYMENT.md#versions-tested) to the same list.
-It is in the workflow's path filter, while `docs/DEPLOYMENT.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
+`scripts/kubernetes-example-check.test.mjs` holds the versions in the matrix and the Kubernetes rows of the table in [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#versions-tested) to the same list.
+It is in the workflow's path filter, while `docs/RUNNING_THE_CONTAINER.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
 
 A local run needs Docker, `kind`, `kubectl`, and `helm`; it creates a cluster named `alcove-k8s-check` and deletes it at the end:
 
@@ -891,17 +897,25 @@ What it does not reach:
 - **A policy that denies the secret.** The denied read and write are the fake's answers.
 - **The write to a deleted secret.** The doctor's tests check what `sys/capabilities-self` states on a deleted secret, not which capability the KV version 2 engine checks when a run writes it.
 
-## Core corpus project
+## What a pull request runs of the library
 
-Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. Its files are in `packages/core/test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does. As with the stress files, the sweeps sit apart from the modules they exercise.
+On a pull request, the three library legs of `.github/workflows/web_build_and_test.yaml` run the tests of the packages it changes and of every package that depends on one of them, directly or through another, as the manifests state it. A package that names one of these under `devDependencies` runs too, and nothing that depends on it does. A renamed file counts for its old and its new package. An application is a package no library depends on, so a change to one alone reaches none. A package that is not reached still runs its tests that read outside it, described below; a leg left with nothing to run passes, and says so. The choice is `scripts/lib/affectedLibraries.mjs`.
 
-CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, which a release calls whole before it builds an image. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
+Every package runs when the pull request changes `packages/testkit`, a file at the root or under `scripts/` that is not markdown, or anything else in the workflow's path scope that no package owns, such as the workflow or a vendored tarball; and whenever the change cannot be read. The legs start only for a change in that path scope, though. It lists the root `package.json`, `scripts/test-libraries.mjs` and the scripts that one imports. Any other script and any other file at the root but `package-lock.json`, `tsconfig.base.json` and `tsconfig.library.json`, such as `eslint.config.mjs` or a vitest reporter under `scripts/lib/`, starts no library leg on its own, and neither does a change to `docs/` or `CHANGELOG.md`. Every package runs too on a push to `staging` or `main` that deploys (one matching the `paths` filter of `.github/workflows/pages_deploy.yaml`), on a release and in a local `npm run test:libraries`.
 
-Put a file in that folder when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
+A test that reads a file outside its package, such as a document or a root script, is named `*.repository.test.ts` and sits directly in the package's `test/`. It runs whenever the legs do, whatever changed. Lint refuses such a path in any other library test, unless it is into a package the manifest declares; it cannot see a path assembled as the test runs (`eslint.outside-paths.mjs`).
 
-## Core stress tier
+## Library corpus project
 
-`npm run test:stress -w packages/core` runs `packages/core/test/stress/`, the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files that share one. Three engine files (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`) run weekly, on Sunday, in the six jobs below, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
+The library's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. `packages/psi` and `packages/exchange` each declare one, and its files are in the package's `test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:libraries -- corpus` does. As with the stress files, the sweeps sit apart from the modules they exercise.
+
+CI runs a package's project on every pull request that [reaches the package](#what-a-pull-request-runs-of-the-library), as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, which a release calls whole before it builds an image. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
+
+Put a file in a package's `test/corpus/` when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
+
+## Library stress tier
+
+`packages/psi`, `packages/records`, `packages/standardization` and `packages/exchange` each declare a `stress` project: `npm run test:stress -w packages/psi` runs `packages/psi/test/stress/`, and so for each. They hold the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files, which share one job a package. Three engine files (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`) run weekly, on Sunday, in the six jobs below, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
 
 The weekly jobs are sized to a hosted runner, which has 16 GB of memory and ends a job at six hours:
 
@@ -917,24 +931,24 @@ Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine p
 
 ## Fuzzing the PSI readers
 
-`npm run fuzz:psi -w packages/core` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and core's readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/core/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way core does.
+`npm run fuzz:psi -w packages/psi` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and `@alcove/psi`'s readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/psi/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way an exchange does.
 
 A case fails when a reader ends in any way but these: it returns the value a reference reader written from the spec returns, it raises its typed refusal where the reference refuses, it states this party's own limit, or it asks for a frame the script does not hold. The two engine builds must end alike. A reader that asks for memory out of proportion to the frames it received, a crash, a hang and a process that grows without bound fail too.
 
 The whole-run targets (`cascade-exchange`, `single-pass-exchange`) have no reference to compare with. They replay changed frames of an honest partner, recorded from exchanges drawn from the run's seed, and hold an accepted table to the rules the spec fixes for any partner.
 
-`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, one of the package files the targets drive, the fuzz test (`packages/core/test/fuzz/` and the test helpers it imports) or the workflow itself, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to these: a target for a new reader adds its file to `sources` and to the workflow, and a new import of a test helper adds the helper to the workflow. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
+`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, one of the package files the targets drive, the fuzz test (`packages/psi/test/fuzz/` and the test helpers it imports) or the workflow itself, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to these: a target for a new reader adds its file to `sources` and to the workflow, and a new import of a test helper adds the helper to the workflow. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
 
 For a longer run, name other seeds and a time for each target:
 
 ```sh
-npm run fuzz:psi -w packages/core -- --seed 7 --seed 8 --seconds 300 --jobs 3
+npm run fuzz:psi -w packages/psi -- --seed 7 --seed 8 --seconds 300 --jobs 3
 ```
 
 The run prints a finding as its target, its seed and the cases it may lie in, and not what went wrong, because the logs are public. Under it is the command that reruns those cases with `--detail`. Run that on your own machine to see what went wrong, and report it as [SECURITY.md](../SECURITY.md) says rather than in a pull request:
 
 ```sh
-npm run fuzz:psi -w packages/core -- --target engine-match --seed 7 --from 1234 --cases 1 --detail
+npm run fuzz:psi -w packages/psi -- --target engine-match --seed 7 --from 1234 --cases 1 --detail
 ```
 
 A crash or a hang is known only to a range of up to 64 cases, or to the whole run when it comes after the last case, and the command covers all of them. To narrow the range, halve `--cases`, and where that half passes move `--from` past it.
@@ -1001,8 +1015,7 @@ run rather than to a project it reaches.
 
 ### A stale CLI bundle fails the suites that run it
 
-Every suite imports `@alcove/core` and the other workspace packages from their
-source, so a run needs no build of them and cannot test an older one.
+Every suite imports the workspace packages from their source, so a run needs no build of them and cannot test an older one.
 `apps/cli/dist` is the exception: it holds its own copy of the packages it uses,
 so a suite that runs the built CLI or its PSI worker first compares the bundle's
 two files with what they were built from -- the source of `apps/cli` and of every
@@ -1035,7 +1048,9 @@ which Node cannot issue, so `@alcove/testkit/loopbackTlsCert` shells out to
 `openssl` and those legs skip where it cannot create one (no `openssl`, or a
 LibreSSL one that takes the flags differently). The browser SSH client cases
 need OpenSSH's `sshd` and skip where `findSshd` (`@alcove/testkit/nativeSshd`)
-finds none.
+finds none. The SSH key file cases (`sshKeyFile.test.ts`, in the unit and the
+browser suite) make their files with `ssh-keygen` and `openssl`
+(`apps/web/test/devServer/sshKeyFiles.ts`) and skip without either.
 
 `apps/web/test/requireTestPrerequisites.ts` declares each such prerequisite and
 decides what its absence costs, by where the run happens. On a workstation the
@@ -1104,7 +1119,7 @@ property or scenario, states that scope in a one-line file header, and sits
 beside the module it exercises rather than in a naming bucket of its own.
 
 A `.unit` / `.integration` / `.browser` suffix is never required to route a
-file: the directory it sits in already does. `packages/core/vitest.config.ts`
+file: the directory it sits in already does. Each library package's `vitest.config.ts`
 and `apps/cli/vitest.config.mts` route every project by directory alone and
 define no suffix glob at all.
 `apps/web/vite.config.ts` (around lines 195-249) accepts a `*.unit.test.ts` /
@@ -1113,7 +1128,9 @@ alongside its `test/unit/**`, `test/integration/**`, `test/browser/**` globs,
 but a file already under one of those directories matches by directory
 regardless of the suffix, and roughly a sixth of the files under
 `apps/web/test/unit/` carry it while the rest do not. Name a file for its
-module or scenario, not for its project.
+module or scenario, not for its project. The one suffix that changes what runs is
+`*.repository.test.ts`, on a library test that reads outside its package
+([What a pull request runs of the library](#what-a-pull-request-runs-of-the-library)).
 
 ### Grouping
 
@@ -1141,12 +1158,12 @@ they exercise.
 
 A helper used by one group of tests moves with that group when the file
 splits. A helper used across a workspace's own test tree lives in that
-workspace's test tree -- `packages/core/test/utils/`, `apps/cli/test/`,
-`apps/web/test/utils/`, `apps/console/test/utils/` are the four today. In core,
-`packages/core/test/utils/support.ts` holds the helpers core's suites
-share, so a suite imports them rather than defining its own copy. A
+workspace's test tree -- a library package's `test/utils/`, `apps/cli/test/`,
+`apps/web/test/utils/`, `apps/console/test/utils/`. In a library package, each
+file of `test/utils/` holds the helpers of one subject, so a suite imports them
+rather than defining its own copy. A
 helper more than one workspace needs takes one of the two channels documented in
-[Shared test material](#shared-test-material) below -- core's `testing/` folder
+[Shared test material](#shared-test-material) below -- a library package's `testing/` folder
 or `@alcove/testkit` -- whose admission rule lives there, not here; see also
 [cross-workspace-test-material.md](notes/cross-workspace-test-material.md).
 
@@ -1160,7 +1177,7 @@ config change to adopt.
 ## Shared test material
 
 A helper that only tests use lives in the test tree that uses it --
-`packages/core/test/utils/`, `apps/cli/test/`, `apps/web/test/utils/`,
+a library package's `test/utils/`, `apps/cli/test/`, `apps/web/test/utils/`,
 `apps/console/test/utils/`. It may import anything the repository declares, root
 devDependencies (`typescript`) included, for as long as no workspace outside its
 own imports it. A console test takes only what `apps/console/package.json`
@@ -1188,7 +1205,7 @@ tidiness, and what is in a library's `testing/` folder stays with that package.
 
 Anything a single workspace needs stays in that workspace's own test tree,
 whichever channel it would qualify for. The decision, the alternatives measured
-against it, and what each file in core's `testing/` folder is are in
+against it, and what each file in a library `testing/` folder is are in
 [cross-workspace-test-material.md](notes/cross-workspace-test-material.md).
 
 ### Checked-in vectors
@@ -1230,7 +1247,7 @@ browser half unmeasured.
 `webrtc-interop-vectors.json` -- the CLI-to-web rendezvous, invitation, and
 handshake-role contract -- splits both ways:
 
-- `packages/core/test/config/webrtcInterop.test.ts` for what core alone owns.
+- `packages/webrtc/test/webrtcInterop.test.ts` for what the library alone owns.
 - `apps/cli/test/unit/connection/webrtcInterop.test.ts` and
   `apps/cli/test/unit/connection/webrtcDispatch.test.ts` for the CLI's own
   constructions.
@@ -1247,8 +1264,8 @@ handshake-role contract -- splits both ways:
 Each of those projects runs on every pull request that can touch the contract,
 so a divergence fails there rather than at first cross-application contact.
 `kex-vectors.json` splits on the platform axis alone
-(`packages/core/test/kex.test.ts` and `apps/web/test/browser/kex.test.ts`): both
-applications drive the key schedule through the same core entry point, so it has
+(`packages/session/test/kex.test.ts` and `apps/web/test/browser/kex.test.ts`): both
+applications drive the key schedule through the same `@alcove/session` entry point, so it has
 no per-application call sites to guard.
 
 ## Verifying Windows owner-only file protections
@@ -1299,7 +1316,7 @@ icacls $f
 icacls .alcove.key /grant "Guests:(R)"
 ```
 
-Run a command that loads the key file (for example `alcove exchange`) and confirm it logs a warning that the file grants access to other users and should be restricted to owner-only. To confirm the `icacls` fallback tier (used where the PowerShell read cannot run, such as a Nano Server container or a constrained-language environment), repeat on a machine whose lockdown policy holds PowerShell to its constrained language, a machine-wide variable that `native/windows/installer/program-paths-smoke.ps1` sets and afterwards removes; the warning must still fire. The CLI starts PowerShell by its full path, so taking it off `PATH` does not reach that tier. Restore owner-only afterward:
+Run a command that loads the key file without saving a new secret (for example `alcove check`) and confirm it logs a warning that the file grants access to other users and should be restricted to owner-only. To confirm the `icacls` fallback tier (used where the PowerShell read cannot run, such as a Nano Server container or a constrained-language environment), repeat on a machine whose lockdown policy holds PowerShell to its constrained language, a machine-wide variable that `native/windows/installer/program-paths-smoke.ps1` sets and afterwards removes; the warning must still fire. The CLI starts PowerShell by its full path, so taking it off `PATH` does not reach that tier. Restore owner-only afterward:
 
 ```powershell
 icacls .alcove.key /inheritance:r /grant:r "$me:(M)"
@@ -1315,7 +1332,7 @@ paths a change leaves unexercised. It is produced on demand -- it is not part of
 
 ```sh
 npm run coverage                    # all workspaces; writes a report per workspace
-npm run coverage -w packages/core   # a single workspace
+npm run coverage -w packages/psi    # a single workspace
 ```
 
 It uses `@vitest/coverage-v8` (first-party Vitest tooling, so no second
@@ -1327,7 +1344,7 @@ hand-written product code; the signaling broker is a workspace of
 its own (`packages/peerjs-broker`) and runs no coverage, so it sits outside
 every denominator.
 
-The report runs `core` unit and corpus, `cli` unit, integration, webrtc, and
+The report runs the library's unit and corpus, `cli` unit, integration, webrtc, and
 backend-agnostic (the SFTP adapter is exercised only by the integration
 suite, the WebRTC transport only by the webrtc suite, and the exchange
 and zero-setup command handlers only by the backend-agnostic suite, so
@@ -1353,17 +1370,19 @@ piece to be "fixed": a blanket "N% or the build fails" bar rewards vanity tests
 that raise the number without raising confidence, so the report informs review
 rather than blocking merges. Do not add a `thresholds` line to the Vitest
 coverage config. If coverage gating is ever wanted, it is scoped to
-`packages/core` and expressed as diff/patch coverage (coverage of the lines a PR
+the library packages and expressed as diff/patch coverage (coverage of the lines a PR
 changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 
 ## Mutation testing
 
-A nightly leg mutates four security-bearing files --
-`packages/core/src/auth.ts`,
-`packages/core/src/internal/connection/abortMarker.ts`,
-`packages/core/src/connection/encryptedMessageConnection.ts`, and
-`packages/connection/src/chunkedAead.ts` -- and runs against every mutant
-the tests of `packages/core`'s unit tier that reach it. It measures something
+A nightly leg mutates five security-bearing files --
+`packages/session/src/auth.ts`,
+`packages/file-sync/src/abortMarker.ts`,
+`packages/session/src/encryptedMessageConnection.ts`,
+`packages/connection/src/chunkedAead.ts`, and
+`packages/connection/src/envelopeSize.ts` -- and runs against every mutant
+the unit tests that reach it, of the packages that hold them and of
+`packages/webrtc`, `packages/psi` and `packages/exchange` (`include` in `packages/session/vitest.stryker.config.ts`). It measures something
 the coverage report above cannot: a line can be executed by a test that passes
 just as happily when the line's behavior is changed, and the mutation score
 counts only the mutants some test actually distinguishes. That is the gap it
@@ -1379,7 +1398,7 @@ It runs against an installed tree (`npm ci`). Only the test
 files whose imports reach a mutated file run (`related` in the configuration),
 129 of the tier's 317 on 2026-12-23: the rest cannot tell a mutant from the
 original, and many of the slow PSI masking tests are among them. At 4 test
-runners on a busy 10-core machine that day, the four files' 616 mutants took
+runners on a busy 10-core machine that day, the 616 mutants of the first four took
 about 14 minutes, five and a half of them the initial run of those test files,
 which the configuration caps at 15 (`dryRunTimeoutMinutes`). Stryker is not a
 repository dependency by design -- it drags in a second copy of Vitest and its
@@ -1393,7 +1412,7 @@ checks out `staging` explicitly and uploads both as a run artifact.
 
 A test nested in a `describe` block kills mutants the same as one at the top
 level of its file. That takes a plugin in
-`packages/core/vitest.stryker.config.ts`: Stryker's vitest runner selects the
+`packages/session/vitest.stryker.config.ts`: Stryker's vitest runner selects the
 tests for each mutant by name, joining a `describe` title and a test title with
 a space, while Vitest 5 matches the name filter against the titles joined with
 ` > `. Without the plugin every nested test is filtered out of every mutant
@@ -1412,7 +1431,7 @@ file's score reads.
 
 `apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` and
 `acceptSigning.ts`, which holds its signing code, against the CLI unit tier,
-through `apps/cli/vitest.stryker.config.mts`. As in the core
+through `apps/cli/vitest.stryker.config.mts`. As in the library's
 leg, only the test files whose imports reach a mutated file run. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
@@ -1450,7 +1469,7 @@ list. The measured times and how the parts are cut are in
 
 ### The floors
 
-Each leg's configuration -- `packages/core/stryker.config.mjs`, and
+Each leg's configuration -- `packages/session/stryker.config.mjs`, and
 `apps/cli/stryker.config.mjs` for the accept command -- holds its corpus and
 each file's committed floor in one table, `scoreFloors`: the keys are the
 files to mutate, the values their minimum mutation score in whole percent. The

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
 
 import {
   DISCLOSED_AT_LABEL,
@@ -9,6 +9,7 @@ import {
   PARTIAL_DISCLOSURE_LABEL,
   UNBUILT_DISCLOSURE_NOTE,
   UNREADABLE_DISCLOSURE_NOTE,
+  backupMissingDisclosureNote,
   disclosureAccountingCsv,
   disclosureAccountingFileName,
   disclosureEntries,
@@ -29,13 +30,14 @@ import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 
 import type { DisclosureAccounting } from "../../../src/psi/disclosureAccounting.js";
 import type { DisclosureFact } from "../../../src/recurring/disclosureAccountingModel.js";
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 
 /**
  * The accounting of disclosures as a reader meets it: the per-run facts on screen
  * and the CSV a compliance reader is handed. Every assertion here is against facts
- * read off a record core built, so a field the accounting stopped sourcing from the
- * record would fail rather than pass against a fixture literal.
+ * read off a record `@alcove/records` built, so a field the accounting stopped
+ * sourcing from the record would fail rather than pass against a fixture
+ * literal.
  */
 
 /** The accounting these runs' records form, filed in order. */
@@ -269,11 +271,12 @@ describe("a disclosure's facts", () => {
   });
 
   test("say of a terminated run's result what the same entry's result size does not deny", async () => {
-    // Core binds resultSize on a terminated record under the entitlement gate a
-    // completed one takes, so the entry reports the intersection the exchange had
-    // computed. What the run did not do is write a result file
-    // (docs/spec/EXCHANGE_RECORD.md), which is what the note states: a note
-    // denying a result outright would contradict the number beside it.
+    // `@alcove/records` binds resultSize on a terminated record under the
+    // entitlement gate a completed one takes, so the entry reports the
+    // intersection the exchange had computed. What the run did not do is write
+    // a result file (docs/spec/EXCHANGE_RECORD.md), which is what the note
+    // states: a note denying a result outright would contradict the number
+    // beside it.
     const terminated = disclosureFacts(
       await disclosureRecord({
         outcome: "receipt-swap-terminated",
@@ -788,3 +791,91 @@ function splitCsvRow(row: string): Array<string> {
   cells.push(cell);
   return cells;
 }
+
+describe("what a backup offer says of a disclosure missing from the accounting", () => {
+  const AT = "2026-03-01T14:00:00.000Z";
+  const NOT_EVERY = "The backup does not contain every disclosure";
+  const MAY_NOT = "The backup may not contain every disclosure";
+
+  test("is nothing where nothing says a run is missing", () => {
+    expect(backupMissingDisclosureNote({ kind: "none" }, false)).toBe(
+      undefined,
+    );
+    expect(backupMissingDisclosureNote({ kind: "unavailable" }, false)).toBe(
+      undefined,
+    );
+    expect(backupMissingDisclosureNote(undefined, false)).toBe(undefined);
+  });
+
+  test("states a run known to be missing, one marked by the flag included", () => {
+    const noted = backupMissingDisclosureNote(
+      { kind: "unfiled", disclosures: [{ at: AT }] },
+      false,
+    );
+    expect(noted?.title).toBe(NOT_EVERY);
+    expect(noted?.message).toContain("does not contain that disclosure");
+    expect(backupMissingDisclosureNote({ kind: "none" }, true)).toEqual(noted);
+    expect(
+      backupMissingDisclosureNote(
+        { kind: "unfiled", disclosures: [{ at: AT }] },
+        true,
+      )?.message,
+    ).toContain("does not contain those disclosures");
+  });
+
+  test.each([
+    { kind: "unfiled", disclosures: [{ at: AT, mayHaveSent: true }] },
+    { kind: "unreadable" },
+    { kind: "stale-page" },
+  ] as const)("states what is not known as possibly missing: $kind", (read) => {
+    expect(backupMissingDisclosureNote(read, false)?.title).toBe(MAY_NOT);
+  });
+
+  const OTHERS_TOO = "The backup may lack the disclosures of other runs too.";
+
+  test("says nothing of other runs where one run is known to be missing", () => {
+    expect(
+      backupMissingDisclosureNote(
+        { kind: "unfiled", disclosures: [{ at: AT }] },
+        false,
+      )?.message,
+    ).toBe(
+      "A run of this exchange disclosed your columns, and its record is not " +
+        "in the accounting of disclosures, so a backup does not contain that " +
+        "disclosure. The accounting of disclosures on this exchange's page " +
+        "says what to do.",
+    );
+  });
+
+  test.each([
+    {
+      name: "a known run beside one that may have sent",
+      read: {
+        kind: "unfiled",
+        disclosures: [{ at: AT }, { at: AT, mayHaveSent: true }],
+      },
+      flagged: false,
+    },
+    {
+      name: "the flag beside a note this build cannot read",
+      read: { kind: "unreadable" },
+      flagged: true,
+    },
+    {
+      name: "the flag beside a stale page",
+      read: { kind: "stale-page" },
+      flagged: true,
+    },
+    {
+      name: "the flag beside a run that may have sent",
+      read: { kind: "unfiled", disclosures: [{ at: AT, mayHaveSent: true }] },
+      flagged: true,
+    },
+  ] as const)("names what else may be missing: $name", ({ read, flagged }) => {
+    const note = backupMissingDisclosureNote(read, flagged);
+    expect(note?.title).toBe(NOT_EVERY);
+    expect(note?.message).toContain(
+      `does not contain that disclosure. ${OTHERS_TOO} The accounting`,
+    );
+  });
+});

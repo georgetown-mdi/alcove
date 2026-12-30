@@ -9,11 +9,12 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { dateLabel } from "@psi/formatting";
 import { deriveManagedBackupState } from "@psi/managed/managedBackupState";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 import { useHashTarget } from "@components/useHashTarget";
 
 import {
-  EXPORT_LEAVES_ACCOUNTING_NOTE,
+  COMMAND_LINE_LEAVES_ACCOUNTING_NOTE,
   RUN_IN_FLIGHT_EXPORT_NOTE,
   runElsewhereNotice,
 } from "./managedCronExportModel";
@@ -29,6 +30,7 @@ import type {
   ManagedBackupMarker,
 } from "@psi/managed/managedBackupState";
 import type { AttendedFolderWrite } from "./attendedFolderWriteModel";
+import type { BackupMissingDisclosureNote } from "./disclosureAccountingModel";
 
 /** Where the latest backup is, appended to the backed-up line; empty where the
  * marker stands for an imported file. */
@@ -43,6 +45,11 @@ function backupLocationClause(
     : `, written to the folder ${savedAs.folderName} as ${savedAs.fileName}`;
 }
 
+/** What the panel says where the exchange has a signing key. */
+export const BACKUP_LEAVES_SIGNING_KEY_NOTE =
+  "The signing key is not in this file. To run the exchange on another " +
+  "device, load the key there from its own file.";
+
 interface BackupPanelProps {
   marker: ManagedBackupMarker | undefined;
   busy: boolean;
@@ -54,9 +61,14 @@ interface BackupPanelProps {
   /** Whether this copy has a schedule on, which the notice beside the download
    * names. */
   scheduleOn: boolean;
+  /** Whether the exchange signs its receipts with a signing key this browser
+   * keeps, which the backup leaves out. */
+  signsReceipts: boolean;
   /** Why no backup of this exchange can be made, shown in place of the
    * download; absent where one can. */
   refusal?: string;
+  /** What no backup holds, where a run's disclosure is not in the accounting. */
+  missingDisclosure: BackupMissingDisclosureNote | undefined;
   onBackUp: () => void;
 }
 
@@ -67,6 +79,44 @@ export function BackupRefusedAlert({ refusal }: { refusal: string }) {
       {redactAndSanitizeForDisplay(refusal, {
         maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
       })}
+    </Alert>
+  );
+}
+
+/** What a reader of the backup learns from the accounting in it. */
+const BACKUP_HOLDS_ACCOUNTING_NOTE =
+  "It also contains the accounting of disclosures, which shows whoever reads " +
+  "the file your partner's name and the categories, counts, and dates of what " +
+  "you disclosed.";
+
+/** What the latest backup does not hold, where the accounting of disclosures was
+ * too large for the file. */
+export function BackupLeftOutAccountingAlert() {
+  return (
+    <Alert
+      role="alert"
+      color="warn"
+      title="The latest backup does not contain the accounting of disclosures"
+      mb="sm"
+    >
+      The accounting was too large for a backup file. The backup still restores
+      the exchange. If this exchange&apos;s page lists the disclosures, export
+      them there as CSV to keep a copy.
+    </Alert>
+  );
+}
+
+/** That a backup does not hold a disclosure missing from the accounting, or
+ * nothing where `note` is absent. */
+export function BackupMissingDisclosureAlert({
+  note,
+}: {
+  note: BackupMissingDisclosureNote | undefined;
+}) {
+  if (note === undefined) return null;
+  return (
+    <Alert color="warn" title={note.title} mb="sm">
+      {note.message}
     </Alert>
   );
 }
@@ -85,10 +135,13 @@ export function BackupPanel({
   failed,
   runInFlight,
   scheduleOn,
+  signsReceipts,
   refusal,
+  missingDisclosure,
   onBackUp,
 }: BackupPanelProps) {
   const state = deriveManagedBackupState(marker);
+  const accountingLeftOut = marker?.accountingLeftOut === true;
   const sectionRef = useHashTarget<HTMLDivElement>(MANAGED_BACKUP_SECTION_ID);
   return (
     <div
@@ -113,9 +166,13 @@ export function BackupPanel({
         This browser restores the exchange from this file. It contains the
         shared secret in plain text, so keep it where only you can read it and
         never send it unencrypted.
+        {!accountingLeftOut && ` ${BACKUP_HOLDS_ACCOUNTING_NOTE}`}
       </p>
+      {signsReceipts && (
+        <p className={styles.small}>{BACKUP_LEAVES_SIGNING_KEY_NOTE}</p>
+      )}
       <p className={styles.small}>{runElsewhereNotice(scheduleOn)}</p>
-      <p className={styles.small}>{EXPORT_LEAVES_ACCOUNTING_NOTE}</p>
+      <p className={styles.small}>{COMMAND_LINE_LEAVES_ACCOUNTING_NOTE}</p>
       {failed && (
         <Alert
           role="alert"
@@ -126,10 +183,12 @@ export function BackupPanel({
           Nothing changed here; try again.
         </Alert>
       )}
+      {accountingLeftOut && <BackupLeftOutAccountingAlert />}
+      <BackupMissingDisclosureAlert note={missingDisclosure} />
       {refusal === undefined ? (
-        <Button mt="sm" variant="default" onClick={onBackUp} loading={busy}>
+        <BusyButton mt="sm" variant="default" onClick={onBackUp} busy={busy}>
           Download a backup
-        </Button>
+        </BusyButton>
       ) : (
         <BackupRefusedAlert refusal={refusal} />
       )}
@@ -144,8 +203,8 @@ interface FolderWriteNoteProps {
   write: AttendedFolderWrite;
 }
 
-/** What became of the copy of a completed run's results written into the
- * working folder, directly under the result download it does not replace. */
+/** What became of the copies of a completed run's files written into the
+ * working folder, directly under the result download they do not replace. */
 export function FolderWriteNote({ write }: FolderWriteNoteProps) {
   const note = attendedFolderWriteNote(write);
   return note.failed ? (
@@ -164,7 +223,12 @@ export function FolderWriteNote({ write }: FolderWriteNoteProps) {
 export function SavedExchangesFoot() {
   return (
     <div className={styles.workFoot}>
-      <Button component={Link} to="/saved" variant="default">
+      <Button
+        component={Link}
+        to="/saved"
+        activeOptions={{ exact: true }}
+        variant="default"
+      >
         Back to recurring exchanges
       </Button>
     </div>
@@ -194,7 +258,9 @@ export function WorkingFolderPrompt({ onGrant }: WorkingFolderPromptProps) {
 
   return (
     <div className={styles.callout}>
-      <p className={styles.calloutLead}>Choose this exchange&apos;s folder.</p>
+      <h2 className={styles.calloutLead}>
+        Choose this exchange&apos;s folder.
+      </h2>
       <p className={styles.small}>{WORKING_FOLDER_GRANT_NOTE}</p>
       <p className={`${styles.small} ${styles.sub}`}>
         {WORKING_FOLDER_SCOPE_NOTE}
@@ -204,9 +270,9 @@ export function WorkingFolderPrompt({ onGrant }: WorkingFolderPromptProps) {
           Nothing changed. Try choosing the folder again.
         </Alert>
       )}
-      <Button mt="sm" variant="default" loading={busy} onClick={choose}>
+      <BusyButton mt="sm" variant="default" busy={busy} onClick={choose}>
         Choose folder
-      </Button>
+      </BusyButton>
     </div>
   );
 }

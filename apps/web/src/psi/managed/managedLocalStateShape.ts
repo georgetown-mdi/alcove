@@ -28,7 +28,7 @@ import type {
 import type {
   PartnerDeduplicateChange,
   PayloadColumnsChange,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ZodType } from "zod";
 
@@ -57,14 +57,15 @@ export interface ManagedImportMarker {
 export type ManagedStoredColumnsChange = PayloadColumnsChange;
 
 /**
- * The partner terms change an unattended run refused, kept for the operator's
+ * The partner terms change a run refused and kept for the operator's
  * next visit to apply or decline: when the run met it, the partner's terms as
  * they crossed the wire, and how they differ from the stored exchange's
- * (core's `TermsDelta`, each part present where it differs). It holds the
- * partner's column names and diagnostics raw, as the run received them; the
- * run surface escapes them where it shows them. A local sibling rather than a
- * record field: it is this device's pending decision, not a term of the
- * partnership, and an older build reading a record that held it would drop it.
+ * (@alcove/exchange's `TermsDelta`, each part present where the library states
+ * it). It holds the partner's column names and diagnostics raw, as the run
+ * received them; the run surface escapes them where it shows them. A local
+ * sibling rather than a record field: it is this device's pending decision, not
+ * a term of the partnership, and an older build reading a record that held it
+ * would drop it.
  */
 export interface ManagedTermsProposal {
   /** ISO 8601 UTC instant the run refused the change. */
@@ -74,8 +75,21 @@ export interface ManagedTermsProposal {
     received?: ManagedStoredColumnsChange;
     sent?: ManagedStoredColumnsChange;
     partnerDeduplicate?: PartnerDeduplicateChange;
+    partnerDeduplicateOn?: true;
     otherTerms: Array<string>;
   };
+}
+
+/**
+ * The operator answered a terms proposal that is no longer the one stored for
+ * the exchange: another tab or a scheduled run applied, declined, or replaced
+ * it. Nothing is written.
+ */
+export class ManagedTermsProposalNotStoredError extends Error {
+  constructor() {
+    super("the terms shown are no longer the ones stored for this exchange");
+    this.name = "ManagedTermsProposalNotStoredError";
+  }
 }
 
 /** The local sibling state for a record: the optional backup marker, the optional
@@ -90,7 +104,7 @@ export interface ManagedLocalState {
    * files (see {@link ManagedImportMarker}); absent for a record created by an
    * invite/accept deposit and not imported since. */
   imported?: ManagedImportMarker;
-  /** The partner terms change the last unattended run refused (see
+  /** The partner terms change the last run to keep one refused (see
    * {@link ManagedTermsProposal}); absent when none is pending. */
   termsProposal?: ManagedTermsProposal;
 }
@@ -119,6 +133,7 @@ export const managedTermsProposalSchema: ZodType<ManagedTermsProposal> = z
           .object({ expected: z.boolean(), presented: z.boolean() })
           .strict()
           .optional(),
+        partnerDeduplicateOn: z.literal(true).optional(),
         otherTerms: z.array(z.string()),
       })
       .strict(),
@@ -171,6 +186,7 @@ const managedLocalStateSchema: ZodType<ManagedLocalState> = z
       .object({
         backedUpAt: z.iso.datetime(),
         savedAs: backupLocationSchema.optional(),
+        accountingLeftOut: z.literal(true).optional(),
       })
       .strict()
       .optional(),

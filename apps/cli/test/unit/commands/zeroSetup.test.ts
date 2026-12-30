@@ -17,10 +17,10 @@ import yargs, { type Arguments } from "yargs";
 import YAML from "yaml";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
 import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
@@ -32,7 +32,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   PERSISTENCE_LOSS_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
@@ -130,19 +130,18 @@ vi.mock("../../../src/hostKeyTrust", () => ({
 // below needs to observe when the handler reaches it, while every test in the
 // file -- the refusal the ordering pair's second half drives included -- keeps
 // running the real prepare behind it.
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   return {
     ...actual,
     prepareForExchange: vi.fn(actual.prepareForExchange),
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
@@ -396,8 +395,8 @@ test("a word naming an existing file is not taken for a mistyped command", () =>
 test("a quick exchange beside saved files names what it uses and the command that reads them", () => {
   expect(existingFilesIgnoredWarning(["alcove.yaml"])).toBe(
     "Not using the existing file alcove.yaml: this quick exchange takes its " +
-      "terms from the input file and sends every column it does not " +
-      "recognize as a key or id. To run with your saved configuration, use " +
+      "terms from the input file and sends every column whose name " +
+      "Alcove does not recognize. To run with your saved configuration, use " +
       "'alcove exchange'.",
   );
   expect(existingFilesIgnoredWarning(["alcove.yaml", "alcove.key"])).toMatch(
@@ -964,8 +963,8 @@ test("handler hands the resolved credential to the exchange while persisting not
 });
 
 test("handler: a result file the exchange could not write exits 73, not 69", async () => {
-  // The zero-setup half of the published contract (docs/CLI.md, Exit codes): a
-  // retried zero-setup run conducts a second exchange, re-sending this party's
+  // The zero-setup half of the published contract (docs/WHEN_A_RUN_FAILS.md, Exit
+  // codes): a retried zero-setup run conducts a second exchange, re-sending this party's
   // data, so the code that says "do not re-run" has to survive this boundary.
   // runProtocol stamps the error at the failed result write (protocol.test.ts
   // drives the real stamp); measured here is what the COMMAND reports. A boundary
@@ -1222,8 +1221,9 @@ test("handler without --save writes no receive list, and an unattended run says 
 
 /** Drive a zero-setup run on `stdin`, without --save unless `save`, whose
  * terms exchange offers the partner's declared send set to the question the
- * handler passed, ending the run on a decline as core does. Reports whether it
- * asked, the prompt output, and the files the run left beside its input. */
+ * handler passed, ending the run on a decline as the library does. Reports
+ * whether it asked, the prompt output, and the files the run left beside its
+ * input. */
 async function oneOffRunConfirming(
   stdin: Readable,
   save = false,
@@ -1597,7 +1597,7 @@ test("handler: the memory check is decided before the first-round count", async 
     memory.mockClear();
     const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
       ...v8.getHeapStatistics(),
-      heap_size_limit: 100,
+      heap_size_limit: 1,
     });
     try {
       const { value: refused, lines: refusal } = await captureFd3(() =>
@@ -2576,6 +2576,13 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+/** Assert that `message` names `localPath` as typed, its separators single. */
+function expectPathAsTyped(message: string, localPath: string): void {
+  expect(message).toContain(localPath);
+  const escaped = pathAsDisplayed(localPath);
+  if (escaped !== localPath) expect(message).not.toContain(escaped);
+}
+
 test("handler --save: a save that cannot reach disk warns on fd 3 and exits 73, not 69", async () => {
   // The exchange completed and its results are written; only the local
   // config/key write failed. That is the persistence-loss class, and a
@@ -2620,8 +2627,8 @@ test("handler --save: a save that cannot reach disk warns on fd 3 and exits 73, 
     const loss = String(lines[1].message);
     // Both artifacts this branch was asked to write are named, and the operator
     // is steered to invite rather than to a re-run.
-    expect(loss).toContain(pathAsDisplayed(f.unwritableConfigFile));
-    expect(loss).toContain(pathAsDisplayed(f.keyFile));
+    expectPathAsTyped(loss, f.unwritableConfigFile);
+    expectPathAsTyped(loss, f.keyFile);
     expect(loss).toContain("do not re-run");
     // The cause stays on the human log: the emitter escapes its message exactly
     // once, so pre-rendered error text would reach a supervisor double-escaped.
@@ -2702,12 +2709,11 @@ test("handler --save: a failed key save whose rollback also fails names the conf
     // The claim made about each file, against what is actually on disk.
     const notice = String(lines[1].message);
     expect(notice).toContain(
-      `the key file at ${pathAsDisplayed(f.unwritableKeyFile)} did not reach ` +
-        "disk",
+      `the key file at ${f.unwritableKeyFile} did not reach disk`,
     );
     expect(notice).toContain(
-      `the configuration at ${pathAsDisplayed(f.configFile)} was written and ` +
-        "could not be removed",
+      `the configuration at ${f.configFile} was written and could not be ` +
+        "removed",
     );
     expect(fs.existsSync(f.configFile)).toBe(true);
     expect(fs.existsSync(f.unwritableKeyFile)).toBe(false);
@@ -2758,9 +2764,9 @@ test("handler --save: a config that appeared after the pre-flight is the same lo
     expect(lines.map((l) => l.type)).toEqual(["warning"]);
     // The partner declined to save, so only the config was due; the notice must
     // not claim a key file that was never going to be written.
-    expect(String(lines[0].message)).toContain(pathAsDisplayed(f.configFile));
-    // Both forms: on Windows a notice naming the raw path would slip past an
-    // assertion made only against the escaped one.
+    expectPathAsTyped(String(lines[0].message), f.configFile);
+    // Both forms: on Windows a notice naming the escaped path would slip past
+    // an assertion made only against the raw one.
     expect(String(lines[0].message)).not.toContain(pathAsDisplayed(f.keyFile));
     expect(String(lines[0].message)).not.toContain(f.keyFile);
     // The conflicting file is named on the human log and left exactly as it was.
@@ -2802,7 +2808,7 @@ test("handler --save: a completed exchange holding no bootstrap result reports t
     expect(f.exitSpy).not.toHaveBeenCalled();
     expect(lines.map((l) => l.type)).toEqual(["warning"]);
     const notice = String(lines[0].message);
-    expect(notice).toContain(pathAsDisplayed(f.configFile));
+    expectPathAsTyped(notice, f.configFile);
     expect(notice).toContain("do not re-run");
     // Operator-facing and well-formed: the absent result reaches the notice as
     // neither an interpolated hole nor the internal wording, both of which stay

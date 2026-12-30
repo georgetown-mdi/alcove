@@ -34,6 +34,9 @@ export const PEER_ID_LABEL = "Name for this side";
 /** The label of the card's control that sets `retain_files`. */
 export const RETAIN_FILES_LABEL = "Keep every exchange file";
 
+/** The label of the card's control that sets `timestamp_in_filename`. */
+export const TIMESTAMPS_LABEL = "Timestamped filenames";
+
 /** The label of the card's control that sets `lockless_rendezvous`. */
 export const LOCKLESS_RENDEZVOUS_LABEL = "Lockless rendezvous";
 
@@ -66,7 +69,8 @@ export interface ExchangeFilesDraft {
 }
 
 /** The card's starting state: retain mode off and every other choice left to
- * core's defaults, which is the behaviour a console exchange has today. */
+ * the library's defaults, which is the behaviour a console exchange has today.
+ */
 export const EXCHANGE_FILES_DEFAULT: ExchangeFilesDraft = {
   retainFiles: false,
   timestampInFilename: "auto",
@@ -156,31 +160,90 @@ export function exchangeFilesOptions(
   return Object.keys(resolved).length === 0 ? undefined : resolved;
 }
 
+/** Why keeping every file is refused with timestamped filenames off. */
+const RETAIN_NEEDS_TIMESTAMPS =
+  `"${RETAIN_FILES_LABEL}" needs timestamped filenames. Set ` +
+  `"${TIMESTAMPS_LABEL}" to "On" or "Automatic".`;
+
+/** Why keeping every file is refused with the lockless rendezvous off. */
+const RETAIN_NEEDS_LOCKLESS =
+  `"${RETAIN_FILES_LABEL}" needs acknowledgement files. Set ` +
+  `"${LOCKLESS_RENDEZVOUS_LABEL}" to "On" or "Automatic".`;
+
+/** Why a name for this side is refused without timestamped filenames. */
+const NAME_NEEDS_TIMESTAMPS =
+  `"${PEER_ID_LABEL}" needs timestamped filenames. Set ` +
+  `"${TIMESTAMPS_LABEL}" to "On", or leave the name blank.`;
+
+/** Why the one name the exchange keeps for itself is refused. */
+const NAME_RESERVED =
+  'The exchange uses the name "temp" itself. Choose another name.';
+
+/** The card's controls a refused combination is changed at. */
+type CheckedFilesField =
+  "timestampInFilename" | "locklessRendezvous" | "peerId";
+
 /**
- * Everything wrong with the draft, as messages to show beside the card -- empty
- * when it is admissible. The run is blocked while this is non-empty, so a
- * combination core would refuse is caught here, at authoring time, instead of
- * failing the job.
- *
- * The peer-id SHAPE rule is this boundary's ({@link isAdmissiblePeerId}: the
- * label becomes a filename in a server-owned directory). Every other rule --
- * `peer_id` requires timestamped filenames, `peer_id` may not be the reserved
- * `temp`, retain mode requires both of its implications -- comes from @alcove/connection-settings's
- * schema, reported in the schema's words, so the console never states a rule the CLI
- * does not enforce.
+ * Everything wrong with the draft, in the order of
+ * {@link exchangeFilesFieldProblems}. The run is blocked while this is
+ * non-empty, so a combination a run would refuse is caught here, at authoring
+ * time, instead of failing the job.
  */
 export function exchangeFilesProblems(
   draft: ExchangeFilesDraft,
 ): Array<string> {
-  const peerId = draft.peerId.trim();
-  if (peerId !== "" && !isAdmissiblePeerId(peerId)) {
-    if (peerId !== draft.loadedPeerIdTemplate) return [PEER_ID_SHAPE_MESSAGE];
-    if (!isAdmissiblePeerIdTemplate(peerId))
-      return [PEER_ID_TEMPLATE_SHAPE_MESSAGE];
-  }
-  const options = exchangeFilesOptions(draft);
-  if (options === undefined) return [];
+  return Object.values(exchangeFilesFieldProblems(draft));
+}
+
+/** The settings @alcove/connection-settings's schema refuses `options` at. */
+function refusedAt(options: JobExchangeOptions) {
   const validation = safeParseFileSyncOptions(options);
-  if (validation.success) return [];
-  return validation.error.issues.map((issue) => issue.message);
+  const issues = validation.success ? [] : validation.error.issues;
+  return (field: keyof JobExchangeOptions) =>
+    issues.find((issue) => issue.path.includes(field))?.message;
+}
+
+/**
+ * What is wrong with the draft, as the message each control shows -- empty
+ * when it is admissible. Retain mode's two requirements are shown at the
+ * control that is off, not at retain mode's own, which a connection can hold
+ * on.
+ *
+ * The peer-id SHAPE rule is this boundary's ({@link isAdmissiblePeerId}: the
+ * label becomes a filename in a server-owned directory). Which other
+ * combinations are refused is the schema's to say, so the console never states a
+ * rule the CLI does not enforce. Its messages name the configuration's keys, so
+ * the card's own words stand in for them.
+ */
+export function exchangeFilesFieldProblems(
+  draft: ExchangeFilesDraft,
+): Partial<Record<CheckedFilesField, string>> {
+  const options = exchangeFilesOptions(draft) ?? {};
+  const nameProblem = peerIdProblem(draft, options);
+  return {
+    ...(refusedAt({ ...options, locklessRendezvous: true })("retainFiles") !==
+      undefined && { timestampInFilename: RETAIN_NEEDS_TIMESTAMPS }),
+    ...(refusedAt({ ...options, timestampInFilename: true })("retainFiles") !==
+      undefined && { locklessRendezvous: RETAIN_NEEDS_LOCKLESS }),
+    ...(nameProblem !== undefined && { peerId: nameProblem }),
+  };
+}
+
+function peerIdProblem(
+  draft: ExchangeFilesDraft,
+  options: JobExchangeOptions,
+): string | undefined {
+  const { peerId } = options;
+  if (peerId === undefined) return undefined;
+  if (!isAdmissiblePeerId(peerId)) {
+    if (peerId !== draft.loadedPeerIdTemplate) return PEER_ID_SHAPE_MESSAGE;
+    if (!isAdmissiblePeerIdTemplate(peerId))
+      return PEER_ID_TEMPLATE_SHAPE_MESSAGE;
+  }
+  if (refusedAt(options)("peerId") === undefined) return undefined;
+  const refusedAnyway = refusedAt({ ...options, timestampInFilename: true })(
+    "peerId",
+  );
+  if (refusedAnyway === undefined) return NAME_NEEDS_TIMESTAMPS;
+  return peerId === "temp" ? NAME_RESERVED : refusedAnyway;
 }

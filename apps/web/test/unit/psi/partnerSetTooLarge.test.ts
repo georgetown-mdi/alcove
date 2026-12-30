@@ -11,7 +11,7 @@ import {
   PSI_SET_PART_HEADER_BYTES,
   partnerSetOverCeilingMessage,
   psiSetByteBound,
-} from "@alcove/core/psi/psiSetParts";
+} from "@alcove/psi/psiSetParts";
 import {
   PeerAbortError,
   RoundCapacityError,
@@ -19,7 +19,7 @@ import {
 } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
-import { PSIParticipant } from "@alcove/core/psi/participant";
+import { PSIParticipant } from "@alcove/psi/participant";
 
 import {
   benignRerunOutcome,

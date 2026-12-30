@@ -38,18 +38,17 @@ export const TERMINATED_RECORD_NOTICE =
  * What the seat says about the keys beside a TERMINATED record, which is not what
  * it can say about a completed run's pair. All three of the record's commitments
  * re-supply from the run's result file, and a run that stopped here wrote none, so
- * there is nothing for these salts to open (docs/spec/EXCHANGE_RECORD.md, When a
- * record is owed). Said where the download is offered rather than left for the
- * operator to discover, since the pair otherwise looks exactly like a completed
- * run's.
+ * none can be checked. The keys are private all the same: with the record and the
+ * input, guesses at which rows matched can be tested
+ * (docs/spec/EXCHANGE_RECORD.md, When a record is owed). Said where the download is
+ * offered rather than left for the operator to discover, since the pair otherwise
+ * looks exactly like a completed run's.
  */
 export const TERMINATED_RECORD_KEYS_NOTICE =
-  "The verification keys are offered beside it, but this run left them nothing " +
-  "to open: opening one of the record's commitments takes that run's result " +
-  "file, and a run that stopped here wrote none. The record still states what " +
-  "you disclosed and still pairs with any receipt your partner holds - what " +
-  "this pair cannot do is demonstrate that by opening a commitment. Keep the " +
-  "keys private all the same.";
+  "This run wrote no result file, so there is nothing to check the record's " +
+  "fingerprints against. The record still states what you disclosed and still " +
+  "pairs with any receipt your partner holds. Keep the keys private: with the " +
+  "record and your input file, they can show which rows matched.";
 
 /**
  * The terminated-record notice where this page, not a console, holds the pair:
@@ -236,9 +235,8 @@ export function recordPanelCopy(
  *
  * The two outcomes are not offered alike. A terminated record attests the same
  * disclosure a completed one does, but its commitments re-supply from a result file
- * that run never wrote, so the keys beside it have nothing to open; the copy says
- * so where the download is rather than leaving the pair to display as a completed
- * run's.
+ * that run never wrote, so they cannot be checked; the copy says so where the
+ * download is rather than leaving the pair to display as a completed run's.
  *
  * A record stating an observed certificate mismatch says so beside its outcome
  * rather than in place of it: the record states the two separately, and what the

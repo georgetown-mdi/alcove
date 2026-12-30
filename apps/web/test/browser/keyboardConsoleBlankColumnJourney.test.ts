@@ -181,7 +181,7 @@ test("console invite: the blank column holds Create until it may be blank, and t
     .element(page.getByRole("button", { name: "Create invitation" }))
     .toBeDisabled();
 
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank());
   await expect.element(checkbox()).toBeChecked();
@@ -198,6 +198,47 @@ test("console invite: the blank column holds Create until it may be blank, and t
     allowedBlankColumns: ["ssn"],
   });
 });
+
+const LAST_FOUR_SENTENCE =
+  'Problem: Column "\u2068ssn\u2069" holds only the last four digits of a ' +
+  "Social Security number, so the keys that need the full number would find " +
+  "nothing. Choose a corrected file, ";
+const SET_LAST_FOUR_TYPE =
+  'set the column\'s type to "Last 4 of Social Security number", ';
+const TICK_STEP = 'or tick "May be blank" beside the column.';
+
+test.each([
+  {
+    terms: "being set",
+    open: false,
+    typeStep: SET_LAST_FOUR_TYPE,
+  },
+  { terms: "agreed in an opened configuration", open: true, typeStep: "" },
+])(
+  "console invite: with the terms $terms, a column of last fours says what can be done",
+  async ({ open, typeStep }) => {
+    stubConsoleJobApi({
+      ...(open ? { config: OPENED } : { sftp: AUTHORED_SFTP }),
+      profile: PROFILE,
+      blankColumns: [],
+      lastFourOnlyFields: ["ssn"],
+    });
+    await inviteToColumns(open);
+    const sentence = `${LAST_FOUR_SENTENCE}${typeStep}${TICK_STEP}`;
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("blank-columns-announcement").element().textContent,
+      )
+      .toBe(sentence);
+    // An opened configuration left as written lists no problem of its own.
+    const listed = Array.from(
+      document.querySelectorAll('section[aria-label="Problems"] button'),
+      (problem) => problem.textContent,
+    );
+    expect(listed).toEqual(open ? [] : [sentence.slice("Problem: ".length)]);
+  },
+);
 
 test("console opened configuration: a stopped run leads back to the checkbox, and Start saves the mark", async () => {
   const api = stubConsoleJobApi({
@@ -227,7 +268,7 @@ test("console opened configuration: a stopped run leads back to the checkbox, an
 
   await activate(control("button", /^Start over/));
   await expectHeadingFocused(/Review/);
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank());
   await activate(control("button", "Continue to review & create"));

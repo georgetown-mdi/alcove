@@ -35,10 +35,10 @@ export const contentSecurityPolicy = POLICY_DIRECTIVES.join("; ");
  * Defense-in-depth response headers, stated once: the hosted build writes them to
  * `_headers` (`apps/web/hosted/headersFile.ts`) and the console server sets them
  * on every response (`apps/console/src/server/app.ts`). What each guards:
- * docs/DEPLOYMENT.md, Headers, caching, and the fallback document. Extend the one CSP value rather than
- * adding a second `Content-Security-Policy` header, since browsers enforce the
- * intersection; a worker-restricting directive must allow `worker-src 'self'` for
- * the bundled workers.
+ * docs/DEPLOYMENT.md, Hosting a copy of the web app. Extend the one CSP value
+ * rather than adding a second `Content-Security-Policy` header, since browsers
+ * enforce the intersection; a worker-restricting directive must allow
+ * `worker-src 'self'` for the bundled workers.
  */
 export const securityResponseHeaders: Readonly<Record<string, string>> = {
   "Referrer-Policy": "no-referrer",

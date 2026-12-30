@@ -1,8 +1,11 @@
 import { lookup } from "node:dns/promises";
 
 import { connectedThroughProxy } from "@alcove/connection-settings/environmentProxy";
-import { NAME_NOT_RESOLVED_CODES } from "@alcove/failure-causes/failureCause";
-import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
+import {
+  failureCauseOf,
+  NAME_NOT_RESOLVED_CODES,
+} from "@alcove/failure-causes/failureCause";
+import { isWebSocketRelayRefusal } from "@alcove/relay/relayCheck";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import {
@@ -13,14 +16,10 @@ import type {
   SignalingCertificateProbe,
   TlsEndpoint,
 } from "../connection/webrtc/signalingTls";
-import {
-  parkWebSocketRelay,
-  UnexpectedRelayMessageError,
-} from "../connection/webrtc/websocketRelayConnection";
-import type {
-  ParkedWebSocketRelay,
-  WebSocketRelayDial,
-} from "../connection/webrtc/websocketRelayConnection";
+import { parkWebSocketRelay } from "../connection/webrtc/websocketRelayConnection";
+import type { ConnectionError } from "@alcove/errors/errors";
+import type { ParkedRelay } from "@alcove/relay/relayFallback";
+import type { WebSocketRelayDial } from "../connection/webrtc/websocketRelayConnection";
 import type { UnreachableFailure } from "../outboundAccess";
 
 // Whether a WebSocket relay a run dials admits the run's proof, asked through
@@ -100,6 +99,15 @@ const hostResolves: NameResolves = async (host, signal) => {
   );
   return Promise.race([looked, aborted]);
 };
+
+/** Whether the relay sent a message the run's relay client does not take. */
+function isUnexpectedMessage(failure: ConnectionError): boolean {
+  const cause = failureCauseOf(failure);
+  return (
+    cause?.kind === "relay-connection-failed" &&
+    cause.failure === "unexpected-message"
+  );
+}
 
 /** Two sockets in one role: the relay refuses the second it admits as role taken. */
 const ADMISSION_SOCKETS = 2;
@@ -185,7 +193,7 @@ export function askWebSocketRelay(
   options: WebSocketRelayAskOptions = {},
 ): Promise<WebSocketRelayAnswer> {
   return new Promise((resolve, reject) => {
-    const parked: ParkedWebSocketRelay[] = [];
+    const parked: ParkedRelay[] = [];
     const removeListeners: Array<() => void> = [];
     const lastClose = new Map<number, number>();
     const expiredOnce = new Set<number>();
@@ -255,7 +263,7 @@ export function askWebSocketRelay(
       options.socketFactory ?? ((url: string) => new WebSocket(url));
     for (let index = 0; index < ADMISSION_SOCKETS; index += 1) {
       const relay = parkWebSocketRelay(dial, {
-        socketFactory: (url) => {
+        createSocket: (url) => {
           const socket = openSocket(url);
           let opened = false;
           socket.addEventListener("open", () => {
@@ -268,20 +276,22 @@ export function askWebSocketRelay(
           return socket;
         },
       });
+      const readRelay = (): void => {
+        if (relay.paired) return answer({ outcome: "admitted" });
+        const failure = relay.failure;
+        if (failure === undefined) return;
+        if (isUnexpectedMessage(failure))
+          return answer({ outcome: "unexpected_message" });
+        const code = lastClose.get(index);
+        if (code !== undefined && isWebSocketRelayRefusal(code))
+          return answer({ outcome: "not_admitted", closeCode: code });
+        if (conclude()) reject(failure);
+      };
       parked.push(relay);
-      removeListeners.push(
-        relay.onChange(() => {
-          if (relay.paired) return answer({ outcome: "admitted" });
-          const failure = relay.failure;
-          if (failure === undefined) return;
-          if (failure instanceof UnexpectedRelayMessageError)
-            return answer({ outcome: "unexpected_message" });
-          const code = lastClose.get(index);
-          if (code !== undefined && isWebSocketRelayRefusal(code))
-            return answer({ outcome: "not_admitted", closeCode: code });
-          if (conclude()) reject(failure);
-        }),
-      );
+      removeListeners.push(relay.onChange(readRelay));
+      // An address the client refuses is its failure as it returns.
+      readRelay();
+      if (concluded) return;
     }
   });
 }

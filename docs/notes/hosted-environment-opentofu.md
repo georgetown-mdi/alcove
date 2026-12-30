@@ -13,7 +13,7 @@ the security group were removed from the root and destroyed by the owner's
 apply. See [docs/notes/README.md](README.md)._
 
 _The hosted web app is served from Cloudflare Pages
-([docs/DEPLOYMENT.md](../DEPLOYMENT.md#the-projects-hosted-web-deployment)).
+([infra/hosted/README.md](../../infra/hosted/README.md#the-projects-hosted-web-deployment)).
 The environments and the security group this note describes are no longer in
 the root or the account; the note stays as the record of the decision taken
 while they ran._

@@ -11,6 +11,7 @@ import { describe, expect, test } from "vitest";
 
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
+  failureCauseError,
   failureCauseFromUntrusted,
   failureCauseOf,
   failureCauseSentence,
@@ -26,6 +27,7 @@ import {
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
   keyFileWriteFailure,
+  metYoungestOfSeveralStep,
   missingReceiptWarning,
   remedyForCause,
   type RotationStanding,
@@ -140,7 +142,36 @@ describe("the key-file state step", () => {
       /^Authentication failed, and a retry with this key file fails the same way\. /,
     );
     expect(line).toContain("new invitation");
+    expect(line).not.toContain("host key");
     expect(step("unchanged", FAILED)).toBeUndefined();
+  });
+
+  test("an authentication failure names its cause first where it is known", () => {
+    const verification = failureCauseSentence({ kind: "partner-not-verified" });
+    const line = step("unchanged", {
+      ...FAILED_STEP_STATED,
+      authenticationFailed: true,
+      partnerNotVerified: true,
+    })!;
+    expect(line.startsWith(`${verification} A retry with this key file `)).toBe(
+      true,
+    );
+  });
+
+  test("a refused host key never names a new invitation", () => {
+    const refused = { ...FAILED_STEP_STATED, hostKeyRefused: true };
+    for (const standing of [
+      "unchanged",
+      "partner-may-lag",
+      "both-stored",
+    ] as const)
+      expect(step(standing, refused)).toBeUndefined();
+    expect(step("partner-may-lead", refused)).toBe(
+      "This side had not saved the next shared secret when this error " +
+        "occurred, and your partner may already have saved it. Once the " +
+        "server's administrator has confirmed its host key, run the exchange " +
+        "again with the existing key file.",
+    );
   });
 
   test("an online setup behind its partner states the unsaved key file on either ending", () => {
@@ -288,6 +319,55 @@ describe("the both-swept line", () => {
     expect(
       bothSweptStep({ deleteModeSweep: true, peerWaitTimedOut: false }),
     ).toBeUndefined();
+  });
+});
+
+describe("the line naming the youngest partner file a run met", () => {
+  const MET = { name: "\x1b[31mp-hello-2.json", count: 3 };
+
+  test("names the file, escaped", () => {
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ kind: "partner-not-verified" }),
+      ),
+    ).toBe(
+      "This run met the youngest of 3 unanswered partner files. It may not " +
+        "be your partner's. Ask them to stop their run. Delete all files " +
+        "ending in -hello-<number>.json in your folder or folders, if no " +
+        "other exchange uses them. Ask them to start again, then accept " +
+        "again, with any new invitation. " +
+        "The file: \\x1b[31mp-hello-2.json",
+    );
+  });
+
+  test("states nothing where the run picked none, or ended on anything else", () => {
+    const notVerified = failureCauseError({ kind: "partner-not-verified" });
+    expect(metYoungestOfSeveralStep(undefined, notVerified)).toBeUndefined();
+    expect(metYoungestOfSeveralStep(MET, new Error("x"))).toBeUndefined();
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ kind: "partner-stopped-at-matching" }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("leaves a peer timeout over a shared name its own step", () => {
+    const noShow = {
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      waitedMs: 1000,
+    } as const;
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ ...noShow, sharedName: true }),
+      ),
+    ).toBeUndefined();
+    expect(metYoungestOfSeveralStep(MET, failureCauseError(noShow))).toContain(
+      "This run met the youngest of 3 unanswered partner files.",
+    );
   });
 });
 

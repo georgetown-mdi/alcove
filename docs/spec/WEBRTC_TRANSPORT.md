@@ -11,8 +11,8 @@ channel, and what a clean close has to do before it tears the channel down.
 Two implementations speak this wire and must agree on every line of it: the web
 app, which runs the PeerJS client in the browser (`apps/web/src/psi/`), and the
 CLI, which drives werift's `RTCPeerConnection` directly instead of running
-PeerJS. The CLI's framing and bounded reassembly are Alcove's own, in core
-(`packages/core/src/connection/peerjsWire.ts` and `webrtcInboundBounds.ts`);
+PeerJS. The CLI's framing and bounded reassembly are Alcove's own
+(`packages/webrtc/src/peerjsWire.ts` and `webrtcInboundBounds.ts`);
 the werift socket and the broker client stay with the CLI transport
 (`apps/cli/src/connection/webrtc/`). None of it is
 Alcove's own protocol to define -- it is PeerJS 1.5.5's, measured on the wire
@@ -126,7 +126,7 @@ against the configured host once more before the socket is constructed, so an
 address naming another authority opens nothing.
 
 The web app's acceptor and the console's accept apply the same two rules --
-one implementation, shared from `@alcove/core` -- to the `host` and `path` of
+one implementation, shared from `@alcove/connection-settings` -- to the `host` and `path` of
 the invitation endpoint, so `alcove accept`, the web app and the console give
 one verdict on it; the web app refuses before it constructs a peer. The rule
 judges the host an acceptance writes or a run dials; an acceptance that keeps
@@ -294,7 +294,7 @@ scheme does not match the page's: `wss:` under an `https` page, `ws:` under an
 A new invitation names the coordination server in its Connection settings,
 which starts from the deployment's address. The address entered is held to
 the rule the published file's reader applies
-(`publishedSignalingServerURL` in core) with the page's scheme, a port from
+(`publishedSignalingServerURL` in `@alcove/webrtc`) with the page's scheme, a port from
 1 to 65535, a host of at most 256 characters (`MAX_ENDPOINT_HOST_LENGTH`, the
 invitation endpoint's bound) with no label, the text between two dots, over
 63, and no character the URL parser stores percent-escaped, such as a
@@ -370,7 +370,7 @@ by the static host like any other file, and holds one field:
   page dials.
 - **Who reads it.** `alcove invite` given an `http:` or `https:` web app
   address, and the console's job server given one as the coordination server
-  to set (`apps/console/src/jobs/signalingServer.ts`). Both read it through core's
+  to set (`apps/console/src/jobs/signalingServer.ts`). Both read it through `@alcove/webrtc`'s
   `resolveWebAppSignalingServer`; the job server answers with its own
   refusals ([SERVER_JOB_CONNECTIONS.md, The coordination server](SERVER_JOB_CONNECTIONS.md#the-coordination-server)).
   The CLI requests `/alcove.json` at the address's own
@@ -401,6 +401,8 @@ An online `alcove invite` over this channel prints its invitation only once the
 coordination server has answered the first registration with `OPEN`. A server
 that refuses or does not answer fails the run with no invitation printed. A
 connection attempt after the first registers again without printing anything.
+The invitation's lifetime starts just before that registration, so what the
+registration takes, at most its budget ([Budgets](#budgets)), comes out of it.
 
 ### Connection attempts
 
@@ -433,9 +435,9 @@ measurements behind the budgets here are in
 
 A CLI run that lists WebSocket relays races the connection attempts above
 against them, on the relay client of
-[WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#the-command-line-client). A browser run
-that lists them races its listen or dial against them the same way, on
-[the web application's client](WEBSOCKET_RELAY.md#the-web-applications-client),
+[WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#the-client). A browser run
+that lists them races its listen or dial against them the same way, on the
+same client,
 so a CLI party and a browser party follow one set of rules on the wire. Which
 relays a run lists, and the exchange id it proves to each under:
 [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator). A run that lists none
@@ -443,7 +445,7 @@ dials no relay socket and opens WebRTC alone.
 
 - **Parked as the rendezvous starts.** The run dials every relay it lists, in parallel, as its first registration starts, and holds its start on each.
 - **What sends the start.** This side sends its start on the first of these: the channel-open budget expiring on any attempt, the last or not; the peer connection reporting `failed`, or its data channel closing before it opens; a registration with the coordination server failing with no refusal from it, or the registered socket dropping once the partner has sent its description; and the partner's start arriving on any relay. A certificate that did not verify on this host is not one of them, and fails the run as above whatever the relays are doing. Any other failure of the wait before one of these fails the run and closes every relay socket.
-- **Where the start goes.** The inviter sends its start on one paired relay: the first the partner's start arrived on, else the first paired in the run's list order, else the first to pair. If that relay fails, it sends its start on the next by the same rule. If that relay's pairing ends while the partner's start waits on another relay, it closes that relay, as the relay client closes an unused socket, and sends its start on the one holding the partner's start. It moves its start the same way where that relay is still paired but the inviter's start has gone unanswered on that pairing for 5 seconds (`RELAY_REDIAL_INTERVAL_MS`), at that moment or when the partner's start arrives on another relay after it; until then it stays, since a partner answering on both relays at once may already have opened on the first. While no other relay holds the partner's start, its start stays on the relay whose pairing ended, which may pair again; but where that pairing ended because the partner did not answer ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), it moves the same way to any other relay that is paired. Stated limit: the move closes the first relay for good, so where the relay it moved to then closes this side's socket with a code it does not dial again on ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#the-command-line-client)), and no other path opens, the run fails though the live partner might have met it on the first. Stated limit: where the first relay takes 5 seconds or longer to carry the inviter's start to a live partner and the partner's start back, the inviter can move as the partner opens there, and the run fails. The acceptor sends its start on every relay that is paired or pairs later, and keeps the one the inviter's start arrives on. Only one relay at a time holds the inviter's start, so both parties end on one relay.
+- **Where the start goes.** The inviter sends its start on one paired relay: the first the partner's start arrived on, else the first paired in the run's list order, else the first to pair. If that relay fails, it sends its start on the next by the same rule. If that relay's pairing ends while the partner's start waits on another relay, it closes that relay, as the relay client closes an unused socket, and sends its start on the one holding the partner's start. It moves its start the same way where that relay is still paired but the inviter's start has gone unanswered on that pairing for 5 seconds (`RELAY_REDIAL_INTERVAL_MS`), at that moment or when the partner's start arrives on another relay after it; until then it stays, since a partner answering on both relays at once may already have opened on the first. While no other relay holds the partner's start, its start stays on the relay whose pairing ended, which may pair again; but where that pairing ended because the partner did not answer ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), it moves the same way to any other relay that is paired. Stated limit: the move closes the first relay for good, so where the relay it moved to then closes this side's socket with a code it does not dial again on ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#the-client)), and no other path opens, the run fails though the live partner might have met it on the first. Stated limit: where the first relay takes 5 seconds or longer to carry the inviter's start to a live partner and the partner's start back, the inviter can move as the partner opens there, and the run fails. The acceptor sends its start on every relay that is paired or pairs later, and keeps the one the inviter's start arrives on. Only one relay at a time holds the inviter's start, so both parties end on one relay.
 - **WebRTC after the start.** Sending the start does not stop the WebRTC wait: its attempts go on until the partner's start arrives, which abandons it at once. A WebRTC wait that fails once this side has sent its start leaves the exchange to the relays.
 - **The first path to open.** A data channel that opens first closes every relay socket, with 1000 where this side's start was not sent on it and with 4000 where it was, as the relay client closes an unused socket. A relay that opens first, both starts having crossed it, closes every other relay socket and abandons WebRTC, and a data channel that opens after that is closed unused.
 - **When both fail.** The run fails once the WebRTC wait has ended and every relay has failed. It fails with a CLI run's failure to read its key store before a dial, where its wait on a relay ended with the store unreadable ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)); otherwise with the failure of a relay whose partner did not answer this side's start, where there is one, since the partner was looked for there last; otherwise with the WebRTC failure, or, where the partner's start abandoned WebRTC, with the failure of the first relay this side started on. Every other failure is logged at info level before it. A relay that ends because another CLI run replaced the shared secret ends the run at once with that failure.
@@ -512,7 +514,7 @@ with them are specified in
 ### Outbound encoding
 
 Both parties encode an outbound frame with Alcove's own BinaryPack encoder
-(`encodeBinaryPackValue`, `packages/core/src/connection/binaryPackEncode.ts`)
+(`encodeBinaryPackValue`, `packages/webrtc/src/binaryPackEncode.ts`)
 rather than with `peerjs-js-binarypack`'s `pack`. It walks a frame's arrays and
 objects with an explicit stack, so a frame's element count is bounded by memory;
 the library's own packer descends one call frame per element and overflows the
@@ -597,7 +599,7 @@ peer connection fails or closes (a `disconnected` it recovers from does not end 
 then fails with a transport error; nothing more of its frame is handed over.
 Otherwise a send whose frame has not all been handed over fails once the
 parked-receive budget below has elapsed from the send's start (1 h, or
-`inactivity_timeout_ms`): core bounds every send's hand-off by that value, and
+`inactivity_timeout_ms`): the library bounds every send's hand-off by that value, and
 the failure tears the connection down without sending the close sentinel. The
 browser peer leaves pacing to PeerJS.
 
@@ -800,9 +802,16 @@ party logs against the one it was weighed at.
 **The CLI's own check.** The pre-contact check and the partner's-round check
 ([FILE_SYNC_MEMORY.md, Memory a PSI round needs](FILE_SYNC_MEMORY.md#memory-a-psi-round-needs))
 weigh the PSI round, `358,000,000 + 307 * n` bytes, and this party's input,
-1,060 bytes a record, a figure measured on a file-sync run
+80 MB and 240 bytes a record, with only a share of the 80 MB under 250,000
+records, figures measured on file-sync runs
 ([FILE_SYNC_MEMORY.md, The input beside the round](FILE_SYNC_MEMORY.md#the-input-beside-the-round)).
-No WebRTC peak has been fitted on the P-384 suite. The channel's own buffers,
+No WebRTC peak has been fitted on the P-384 suite, nor with the parsed records
+and their cleaned values held as bytes, as the CLI holds them; the peaks above
+are of builds that held them as strings on the main thread's heap, which takes
+more. A set of one part is copied to the PSI worker over WebRTC and moved to it
+over file-sync
+([FILE_SYNC_MEMORY.md, The hand-off to the worker](FILE_SYNC_MEMORY.md#the-hand-off-to-the-worker)),
+which the figures do not count. The channel's own buffers,
 above, are outside the check, so a WebRTC party can run out of memory with no
 warning. The round's figure alone sizes the PSI worker's heap ceiling.
 
@@ -956,8 +965,9 @@ by the live leg.
 
 A partner that closes FIRST leaves no wait to take at all: PeerJS ends the
 connection on reading the sentinel, so this side's own close finds it already
-ended and starts no drain. That is silence rather than an exit -- the operator
-is told nothing, which is what the peer's close means here too.
+ended and starts no drain. The operator is told nothing, which is what the
+peer's close means here too. A connection that ended any other way is reported
+([A connection that ends before the close](#a-connection-that-ends-before-the-close)).
 
 A completed `close` arriving with no `closing` before it is still read as the
 peer's, because a link state read after a close has completed no longer says
@@ -991,7 +1001,7 @@ The wording follows the exit, because the exits do not mean the same thing:
 | ---- | ------------------------- |
 | The peer closed the channel | Nothing -- that close is the delivery signal |
 | The ceiling ran out | The partner never confirmed taking the final message within the wait, so their exchange may have ended without it |
-| Nothing live is left to deliver over -- the peer connection failed, this side tore it down, or the channel was already out of `open` | The connection closed before the partner could confirm, so they may or may not have received it |
+| Nothing live is left to deliver over -- the peer connection failed, this side tore it down, the channel was already out of `open`, or the connection [ended before the close](#a-connection-that-ends-before-the-close) with the last message unconfirmed | The connection closed before the partner could confirm, so they may or may not have received it |
 | The run was cancelled while the wait stood | The same wording as a connection that closed: the cancel cuts the wait rather than letting it run out, and what the partner got is as unknowable either way. A cancelled run's notice is withheld anyway (below), so this is what the exit means rather than what an operator reads |
 
 The notice is best-effort in two ways. It reaches the operator only when the
@@ -1022,6 +1032,35 @@ buffered. Waiting narrows that window to the delivery itself rather than
 leaving it open for the length of the transfer, and a teardown that lands inside
 it while this page keeps running is reported as the loss it is rather than as a
 delivery.
+
+### A connection that ends before the close
+
+A run writes its results between its last message and its close, and the
+connection can end in that window. The close then has nothing to wait on, and
+reports the last message as unconfirmed, as a link lost during the wait is
+reported, unless one of these holds:
+
+- **The partner's close sentinel was read.** A partner that completed the
+  exchange closes only after reading everything this side sent.
+- **The partner's answer showed it.** In the payload swap and the signed-receipt
+  swap the handshake initiator sends first, and the responder sends its own
+  message only after reading the initiator's. So an initiator that has the answer
+  has nothing unconfirmed, however the connection ends. The responder sends the
+  last message of every exchange and gets no answer to it.
+- **The CLI only: the partner had acknowledged every byte** when the connection
+  ended, the condition step 1 of its close waits for. Queues that cannot be
+  read at that point show no acknowledgement. This is the data channel's own
+  acknowledgement, which a WebSocket relay connection does not have.
+
+A channel that closes with no sentinel read confirms nothing here, although the
+web app's wait takes such a close as the receipt: ahead of this side's own
+sentinel, the partner's close answers nothing.
+
+**A stated limit: a partner that stopped its own run.** A partner that fails or
+is cancelled after sending its last message and before reading this side's closes
+with the same sentinel as one that finished, so the close reports nothing. Nor
+does the CLI's over a data channel where the partner's program ended after its
+connection had acknowledged the bytes and before it read them.
 
 ### What each side's wait costs, measured
 
@@ -1157,8 +1196,10 @@ Once the run's own work and its teardown are finished, the process returns withi
 
 `connection.options.peer_timeout_ms`, when set, replaces the rendezvous budget,
 and `connection.options.inactivity_timeout_ms` the parked-receive budget: the
-first bounds the partner's arrival, the second a present partner's silence. No
-setting reaches the channel-open budget. Once both descriptions are exchanged
+first bounds the partner's arrival, the second a present partner's silence. An
+online `alcove invite` sets the rendezvous budget itself, to the time left until
+the invitation expires or a shorter `--accept-timeout`. No setting reaches the
+channel-open budget. Once both descriptions are exchanged
 the partner is present, so a channel that still does not open is a network path
 failure rather than a late partner, and it is held to the fixed ceiling above
 whatever the two settings around it are.

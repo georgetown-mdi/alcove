@@ -5,7 +5,7 @@ title: "Receipt Signing and the FIPS 140-3 Boundary"
 # Receipt signing and the FIPS 140-3 boundary: migrate the algorithm, keep the trust model
 
 *Status: built. ECDSA over P-256 signs receipts and certificates in the
-published builds, from 0.9.0-beta.1 (`packages/core/src/records/signedReceipt.ts`),
+published builds, from 0.9.0-beta.1 (`packages/records/src/signedReceipt.ts`),
 and the ML-DSA-87 measurement below is for the dual signing built on top of it.
 This note records the choice to move both receipt-signing
 operations -- the certificate self-signature and the receipt signature -- from
@@ -91,9 +91,9 @@ confidentiality argument against a non-approved algorithm, receipt signing has n
 such counterweight to offer.
 
 **2. Its entire compliance surface is the SC-13 algorithm inventory.** Receipt
-signing appears in exactly one row of the control mapping in
-[COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), the SC-13
-cryptographic-protection row; there is no non-repudiation or AU-10 row anywhere
+signing appears under exactly one control of the mapping in
+[COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-13-which-publication-specifies-each-operation),
+SC-13, cryptographic protection; there is no non-repudiation or AU-10 row anywhere
 in that document for it to be defended by. Fully visible in the inventory,
 defended by nothing -- so an assessor's first pass over the algorithm list is
 also the last word on it.
@@ -173,7 +173,7 @@ identical input under the same key differ; WebCrypto exposes no RFC 6979
 deterministic mode. What depends on determinism is the known-answer vector
 design: the checked-in signed-receipt and signing-certificate vectors pin exact
 signature bytes from a fixed seed, and the browser suite reproduces them against
-the web build of `@alcove/core` in real Chromium. That reproduction *is* this
+the web build of `@alcove/records` in real Chromium. That reproduction *is* this
 project's cross-implementation guarantee for the receipt format.
 
 The seed goes with the signature, and this is a second loss rather than a
@@ -253,7 +253,7 @@ name, and the service the call lands on is not established here.
   pin-before-signature check are an application composition above them that no
   certificate covers.
 - That signing is module-backed wherever the code runs. The browser build of
-  `@alcove/core` uses the same signing path, and there is no module beneath
+  `@alcove/signing` uses the same signing path, and there is no module beneath
   it at all, whatever the algorithm.
 - That the shipped image is validated, or that it runs in a validated module's
   operational environment. No certificate covers the default image's base, and
@@ -413,5 +413,5 @@ before it is relied on again.
   has and reaches in the shipped image, and what the certificates approve.
 - [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md) -- the
   sibling decision, whose composition-disclosure reasoning applies here unchanged.
-- [COMPLIANCE.md](../COMPLIANCE.md#fips-140) -- the FIPS claims an agency
+- [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) -- the FIPS claims an agency
   reviewer reads.

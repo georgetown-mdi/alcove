@@ -92,7 +92,7 @@ To be told when a run finishes, needs you, or does not happen, choose **Notify m
 Under **Back up this exchange.**, choose **Download a backup**. The file is `alcove-backup-<label>-<date and time>.json`.
 
 > [!WARNING]
-> The backup holds the exchange's shared secret in plain text. Keep it where only you can read it, and never send it over an unencrypted channel.
+> The backup holds the exchange's shared secret in plain text, and the accounting of what you disclosed: your partner's name, and the categories, counts, and dates. Keep it where only you can read it, and never send it over an unencrypted channel.
 
 The browser can lose a saved exchange, for example when someone clears the site's data. To bring it back, choose **Import a file** on **Recurring exchanges** and choose the backup.
 After a run you start yourself, the page may offer **Download updated backup**. Choose it: the run changed the shared secret, so the earlier backup is out of date.
@@ -101,7 +101,7 @@ After a run you start yourself, the page may offer **Download updated backup**. 
 
 ### 1. Each of you: put the new file in the folder
 
-Before each window, save the period's data in the folder as `input.csv`, replacing the last period's file. Every run reads `input.csv` and leaves it in place.
+Before each window, save the period's data in the folder as `input.csv`, replacing the last period's file. Every run reads `input.csv` and leaves it in place. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 ### 2. Both of you: leave the app running through the window
 
@@ -116,10 +116,15 @@ Each scheduled run that succeeds writes into the folder:
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<label>-<date and time>.csv` | This run's matched records. Each run writes a new file, so earlier results stay. | Keep private |
-| `alcove-backup-<label>-<date and time>.json` | The exchange and its new shared secret. It replaces the backup the previous run wrote. | Keep private |
+| `alcove-record-<time>.json` | The exchange record of this run. | Keep; not secret |
+<!--@include: ./_tables.md#keys-cli-->
+| `alcove-record-<time>.terms.json` | Both parties' terms, for checking the record. | Keep; not secret |
+| `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret, and its accounting of disclosures, unless that is too large for the file. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |
 
-A run you start yourself writes the results file only, and offers **Download updated backup**: choose it.
+A run you start yourself writes the results and the three record files, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes the record files alone.
+
+To [check a record later](../../docs/WEB_APP.md#checking-a-record-later), you also need that run's `input.csv`: keep a copy elsewhere before you replace it.
 
 The first run may show **The exchange reported a warning** about which columns your partner sends. It records that list, and later runs refuse a different one. Nothing to do if the list is what you agreed on.
 
@@ -133,7 +138,7 @@ If you cannot install the app or keep the computer on, run each period by hand. 
 Once, at the top of the exchange's page, under "Choose this exchange's folder.", choose **Choose folder**. **Run exchange** stays greyed out until a folder is chosen.
 Each period, agree on a time with your partner, put the new `input.csv` in the folder, and each of you choose **Run exchange** on the exchange's page.
 
-You should see: **Run complete**, the downloads, and a line naming the results file written to the folder you chose.
+You should see: **Exchange complete** with the number of matched records, the downloads, and lines naming the results file and saying the run's record was written to the folder you chose.
 
 ## Move it to the command line and back
 
@@ -175,8 +180,8 @@ After the window closes, wait for the next one, or agree on a time with your par
 
 ## When a column is blank
 
-"The run stopped before connecting" with a column's name means that column has no usable value in any row of `input.csv`. Nothing left your computer, and the app does not try again in that window.
-If the file is wrong, save a corrected `input.csv` in the folder. If the column is meant to be empty, tick **May be blank** for it under **Local settings** on the exchange's page and choose **Save settings**.
+"The run stopped before connecting" with a column's name means that column has no usable value in any row of `input.csv`, or holds only the last four digits of a Social Security number; the message says which. Nothing left your computer, and the app does not try again in that window.
+If the file is wrong, save a corrected `input.csv` in the folder. If the column is meant to be that way, tick **May be blank** for it under **Local settings** on the exchange's page and choose **Save settings**.
 Then wait for the next window, or agree on a time with your partner and each choose **Run exchange** on the exchange's page.
 
 ## When a run is missed
@@ -197,4 +202,4 @@ More detail: [How retries and repeated misses work](../../docs/MANAGED_EXCHANGE.
 Ticked, it starts at 90 days and the page says "This exchange must run within 90 days, or its shared secret expires and you re-invite your partner." The count restarts at each successful run.
 For a quarterly exchange, leave it off. If your policy needs a limit, set **Days of inactivity** above two intervals, such as `200` for a 91-day cadence, so one missed window does not expire it.
 
-More detail: [How a saved exchange survives the browser clearing its storage](../../docs/MANAGED_EXCHANGE.md#surviving-storage-eviction), [Moving the exchange to another computer](../../docs/MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device).
+More detail: [How a saved exchange survives the browser clearing its storage](../../docs/MANAGED_EXCHANGE.md#surviving-storage-eviction), [Moving the exchange to another computer](../../docs/MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

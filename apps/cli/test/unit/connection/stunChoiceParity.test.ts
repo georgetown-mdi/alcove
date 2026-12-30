@@ -8,7 +8,7 @@ import {
   iceServersFromConnection,
 } from "../../../src/connection/webrtc/weriftPeer";
 
-// The CLI half of the STUN choice parity set (the core module
+// The CLI half of the STUN choice parity set (the library module
 // imported above states what it holds). `apps/web` may not import `apps/cli`,
 // so each app drives the set from its own test tree; the web half is
 // apps/web/test/unit/recurring/stunChoiceParity.test.ts, compared against the

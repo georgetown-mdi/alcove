@@ -72,10 +72,12 @@ export function reactRouterMock(options: ReactRouterMockOptions = {}) {
     Link: ({
       to,
       children,
+      activeOptions: _activeOptions,
       ...rest
     }: {
       to?: string;
       children?: ReactNode;
+      activeOptions?: unknown;
       [prop: string]: unknown;
     }) => {
       if (options.resolveLinks === true) {

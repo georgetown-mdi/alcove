@@ -4,8 +4,8 @@ import {
   ConnectionError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { supportedVersions, runKex } from "@alcove/core/kex";
-import { selectRendezvousVersions } from "@alcove/core/connection/fileSyncRendezvous";
+import { supportedVersions, runKex } from "@alcove/session/kex";
+import { selectRendezvousVersions } from "@alcove/file-sync/fileSyncRendezvous";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { SupportedVersions } from "@alcove/connection/versionHello";

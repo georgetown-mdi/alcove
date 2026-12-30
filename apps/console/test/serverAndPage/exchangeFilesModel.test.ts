@@ -115,42 +115,40 @@ describe("the authored draft becomes an option block", () => {
 });
 
 describe("an inadmissible combination is a form problem, not a failed job", () => {
-  test("retain with timestamps explicitly off reports core's own message", () => {
-    const problems = exchangeFilesProblems(
-      draft({ retainFiles: true, timestampInFilename: "off" }),
-    );
-    expect(problems.length).toBeGreaterThan(0);
+  test("retain with timestamps explicitly off names the setting to change", () => {
     expect(
-      problems.some((problem) =>
-        problem.includes("retain_files requires timestamp_in_filename"),
+      exchangeFilesProblems(
+        draft({ retainFiles: true, timestampInFilename: "off" }),
       ),
-    ).toBe(true);
+    ).toEqual([
+      '"Keep every exchange file" needs timestamped filenames. Set "Timestamped filenames" to "On" or "Automatic".',
+    ]);
   });
 
-  test("retain with the lockless rendezvous explicitly off reports core's message", () => {
+  test("retain with the lockless rendezvous explicitly off names the setting to change", () => {
     expect(
       exchangeFilesProblems(
         draft({ retainFiles: true, locklessRendezvous: "off" }),
-      ).some((problem) =>
-        problem.includes("retain_files requires lockless_rendezvous"),
       ),
-    ).toBe(true);
+    ).toEqual([
+      '"Keep every exchange file" needs acknowledgement files. Set "Lockless rendezvous" to "On" or "Automatic".',
+    ]);
   });
 
-  test("a party name without timestamped filenames reports core's dependency", () => {
-    expect(
-      exchangeFilesProblems(draft({ peerId: "clinic-a" })).some((problem) =>
-        problem.includes("peer_id requires timestamp_in_filename"),
-      ),
-    ).toBe(true);
+  test("a party name without timestamped filenames names both ways out", () => {
+    expect(exchangeFilesProblems(draft({ peerId: "clinic-a" }))).toEqual([
+      '"Name for this side" needs timestamped filenames. Set "Timestamped filenames" to "On", or leave the name blank.',
+    ]);
   });
 
-  test("the reserved party name is refused in core's words", () => {
+  test("the reserved party name is refused", () => {
     expect(
       exchangeFilesProblems(
         draft({ peerId: "temp", timestampInFilename: "on" }),
-      ).some((problem) => problem.includes("reserved")),
-    ).toBe(true);
+      ),
+    ).toEqual([
+      'The exchange uses the name "temp" itself. Choose another name.',
+    ]);
   });
 
   test.each([

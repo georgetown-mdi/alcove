@@ -2,11 +2,9 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
-  CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
@@ -80,9 +78,10 @@ import {
   inviterCleaningAttention,
   inviterCreateStatus,
   inviterRailFacts,
-  methodChangeAnnouncement,
+  methodChangeNotice,
   openedTermsStated,
   problemsAboveAnnouncement,
+  raisedProblemsAnnouncement,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
@@ -340,6 +339,28 @@ describe("spine derivation from the read file", () => {
     }
   });
 
+  test("a run of an opened configuration, which sends no invitation, shows no expiry", () => {
+    const labels = (
+      editor: ReturnType<typeof editorFromCsv> | undefined,
+      sendsInvitation?: boolean,
+    ) =>
+      inviterLedgerRows(
+        editor,
+        "webrtc",
+        "server-job",
+        undefined,
+        undefined,
+        undefined,
+        sendsInvitation,
+      ).map((row) => row.label);
+    for (const editor of [undefined, editorFromCsv("Dana", csv)]) {
+      expect(labels(editor)).toContain("Expires");
+      expect(labels(editor, false)).toEqual(
+        labels(editor).filter((label) => label !== "Expires"),
+      );
+    }
+  });
+
   test("the narrow share bar's marked subset holds across every phase", () => {
     const marked = (rows: ReturnType<typeof inviterLedgerRows>) =>
       rows.filter((row) => row.shareBar === true).map((row) => row.label);
@@ -504,6 +525,7 @@ describe("display helpers", () => {
       "12,408 rows - 8.4 MB",
     );
     expect(fileCardMeta(3, 2048)).toBe("3 rows - 2 KB");
+    expect(fileCardMeta(1, 2048)).toBe("1 row - 2 KB");
   });
 
   test("byteSizeLabel runs to a GB rung at gigabyte scale", () => {
@@ -639,7 +661,7 @@ describe("review and create", () => {
     const byLabel = new Map(rows.map((row) => [row.label, row]));
     expect(byLabel.get("Your name or agency")?.value).toBe("Dana Okafor");
     expect(byLabel.get("Your name or agency")?.changeTarget).toBe("file");
-    expect(byLabel.get("Your file")?.value).toBe("clients.csv - 1 rows");
+    expect(byLabel.get("Your file")?.value).toBe("clients.csv - 1 row");
     expect(byLabel.get("Columns shared")?.value).toBe(
       isolatedColumnName("program_code"),
     );
@@ -647,6 +669,10 @@ describe("review and create", () => {
     expect(byLabel.get("Cleaning")?.value).toMatch(
       /^\d+ fields?, filled in from your file$/,
     );
+    expect(byLabel.get("Duplicate matches")?.value).toBe(
+      "No more than one of your records matches one partner record",
+    );
+    expect(byLabel.get("Duplicate matches")?.changeTarget).toBe("keys");
     expect(byLabel.get("Matching keys")?.value).toMatch(
       /^\d+ keys?, tried in order$/,
     );
@@ -660,6 +686,50 @@ describe("review and create", () => {
     expect(byLabel.get("Results go to")?.value).toBe("You and your partner");
     expect(byLabel.get("Results go to")?.changeTarget).toBe("columns");
     expect(byLabel.get("How it runs")?.value).toBe("Live, in this browser");
+  });
+
+  test("check-your-answers says when several records can match and when the cleaning was edited", () => {
+    const editor = editorFromCsv("Dana", csv);
+    const [first, ...others] = editor.draft.standardization;
+    const edited = {
+      ...editor,
+      draft: {
+        ...editor.draft,
+        deduplicate: true,
+        standardization: [{ ...first, steps: [] }, ...others],
+      },
+    };
+    const rows = answersRows(edited, csv, "browser", "browser");
+    expect(rowOf(rows, "Duplicate matches").value).toBe(
+      "Several of your records can match one partner record",
+    );
+    expect(rowOf(rows, "Cleaning").value).toMatch(/^\d+ fields?, set by you$/);
+  });
+
+  test("leaving a column out, or sending it, does not read as cleaning of one's own", () => {
+    const cleaningOf = (editor: InviterEditor) =>
+      rowOf(answersRows(editor, csv, "browser", "browser"), "Cleaning").value;
+    const seeded = editorFromCsv("Dana", csv);
+    const fields = seeded.draft.standardization.length;
+    expect(cleaningOf(seeded)).toBe(
+      `${fields} fields, filled in from your file`,
+    );
+    for (const use of ["ignored", "payload"] as const)
+      expect(
+        cleaningOf(editorWithColumnDisclosure(seeded, csv, "dob", use).editor),
+      ).toBe(`${fields - 1} fields, filled in from your file`);
+    for (const change of [{ maxPeoplePerValue: 40 }, { steps: [] }])
+      expect(
+        cleaningOf({
+          ...seeded,
+          draft: {
+            ...seeded.draft,
+            standardization: seeded.draft.standardization.map((entry) =>
+              entry.output === "first_name" ? { ...entry, ...change } : entry,
+            ),
+          },
+        }),
+      ).toBe(`${fields} fields, set by you`);
   });
 
   test("the answers and the summary name no sent column where only the inviter receives results", () => {
@@ -709,7 +779,7 @@ describe("review and create", () => {
     expect(row?.value).toBe("Reveal only the count (psi-c)");
   });
 
-  test("check-your-answers states no count-only tier, strategy note or condition for one psi key", () => {
+  test("check-your-answers states no count-only sentence, strategy note or condition for one psi key", () => {
     const editor = editorWithKeyed(editorFromCsv("Dana", csv), (draft) =>
       addElement(addKey(removeAllKeys(draft), "first_name"), 0, "last_name"),
     );
@@ -737,35 +807,25 @@ describe("review and create", () => {
     },
   );
 
-  test("check-your-answers states the count-only tier for several psi-c keys", () => {
-    const editor = conditionKeysEditor("psi-c");
-    expect(validateAdvancedInvite(editor.draft, editor.seed).errors).toEqual(
-      {},
-    );
-    const rows = answersRows(editor, csv, "browser", "browser");
-    expect(statements(rowOf(rows, "Matching method"))).toEqual([
-      COUNT_ONLY_DISCLOSURE_STATEMENT,
-      CONSENT_FACTS.countOnlyResult.note,
-      CONSENT_FACTS.countOnlyRoundDisclosures.note,
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    ]);
-    expect(statements(rowOf(rows, "Results go to"))).toEqual([
-      CONSENT_FACTS.countOnlyReportedCount.note,
-    ]);
-    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
-  });
-
-  test("check-your-answers leaves out the reported count where one party receives the count", () => {
-    const editor = editorWithOutputDirection(
-      conditionKeysEditor("psi-c"),
-      "inviter",
-    );
-    const rows = answersRows(editor, csv, "browser", "browser");
-    expect(statements(rowOf(rows, "Results go to"))).toEqual([]);
-    expect(statements(rowOf(rows, "Matching method"))).toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    );
-  });
+  test.each(["both", "inviter"] as const)(
+    "check-your-answers states one count-only sentence for several psi-c keys (%s)",
+    (direction) => {
+      const editor = editorWithOutputDirection(
+        conditionKeysEditor("psi-c"),
+        direction,
+      );
+      expect(validateAdvancedInvite(editor.draft, editor.seed).errors).toEqual(
+        {},
+      );
+      const rows = answersRows(editor, csv, "browser", "browser");
+      expect(statements(rowOf(rows, "Matching method"))).toEqual([
+        COUNT_ONLY_DISCLOSURE_STATEMENT,
+      ]);
+      expect(statements(rowOf(rows, "Results go to"))).toEqual([]);
+      expect(rowOf(rows, "Columns shared").value).toBe("None");
+      expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
+    },
+  );
 
   test("check-your-answers states the single-pass note the partner reads", () => {
     const editor = editorWithLinkageStrategy(
@@ -781,15 +841,14 @@ describe("review and create", () => {
     expect(statements(rowOf(rows, "Matching method"))).toEqual([]);
   });
 
-  test("check-your-answers states the count-only strategy line for psi-c terms naming single-pass", () => {
+  test("check-your-answers states no strategy note for psi-c terms naming single-pass", () => {
     const editor = editorWithLinkageStrategy(
       conditionKeysEditor("psi-c"),
       "single-pass",
     );
     const rows = answersRows(editor, csv, "browser", "browser");
-    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([
-      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-    ]);
+    expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
+    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
     expect(rowOf(rows, "Matching keys").value).toBe("2 keys, tried in order");
   });
 
@@ -871,10 +930,10 @@ describe("the create gate and the two sentences that state it", () => {
     connectionSettingsBlocked: false,
     allowedRelaysBlocked: false,
     splitDirectoryProblem: undefined,
-    exchangeFilesBlocked: false,
-    connectionTuningBlocked: false,
-    runDiagnosticsBlocked: false,
-    receiptsBlocked: false,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
+    receiptsProblems: [],
     otherSettingsBlocked: false,
     openedRelayBlocked: false,
     signingIdentityDivergence: undefined,
@@ -958,34 +1017,36 @@ describe("the create gate and the two sentences that state it", () => {
       announcement: SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
     },
     {
-      gate: "exchangeFilesBlocked",
-      gates: { ...clearGates, exchangeFilesBlocked: true },
-      statusLine: "Resolve the file-handling settings above to continue.",
-      announcement:
-        "Resolve the file-handling settings above before you can create.",
-    },
-    {
-      gate: "connectionTuningBlocked",
-      gates: { ...clearGates, connectionTuningBlocked: true },
-      statusLine: "Resolve the connection-tuning settings above to continue.",
-      announcement:
-        "Resolve the connection-tuning settings above before you can create.",
-    },
-    {
-      gate: "runDiagnosticsBlocked",
-      gates: { ...clearGates, runDiagnosticsBlocked: true },
+      gate: "exchangeFilesProblems",
+      gates: { ...clearGates, exchangeFilesProblems: ["Say why."] },
       statusLine:
-        "Resolve the diagnostics-and-recovery settings above to continue.",
+        "Resolve the file-handling settings above to continue. The problem: Say why.",
       announcement:
-        "Resolve the diagnostics-and-recovery settings above before you can create.",
+        "Resolve the file-handling settings above before you can create. The problem: Say why.",
     },
     {
-      gate: "receiptsBlocked",
-      gates: { ...clearGates, receiptsBlocked: true },
+      gate: "connectionTuningProblems",
+      gates: { ...clearGates, connectionTuningProblems: ["Say why."] },
       statusLine:
-        "Resolve the receipts-and-record-keeping settings above to continue.",
+        "Resolve the connection-tuning settings above to continue. The problem: Say why.",
       announcement:
-        "Resolve the receipts-and-record-keeping settings above before you can create.",
+        "Resolve the connection-tuning settings above before you can create. The problem: Say why.",
+    },
+    {
+      gate: "runDiagnosticsProblems",
+      gates: { ...clearGates, runDiagnosticsProblems: ["Say why."] },
+      statusLine:
+        "Resolve the diagnostics-and-recovery settings above to continue. The problem: Say why.",
+      announcement:
+        "Resolve the diagnostics-and-recovery settings above before you can create. The problem: Say why.",
+    },
+    {
+      gate: "receiptsProblems",
+      gates: { ...clearGates, receiptsProblems: ["Say why."] },
+      statusLine:
+        "Resolve the receipts-and-record-keeping settings above to continue. The problem: Say why.",
+      announcement:
+        "Resolve the receipts-and-record-keeping settings above before you can create. The problem: Say why.",
     },
     {
       gate: "openedRelayBlocked",
@@ -1046,10 +1107,12 @@ describe("the create gate and the two sentences that state it", () => {
     expect(ready.statusLine).toBe("Ready to start.");
     expect(ready.announcement).toBe("Ready to start the exchange.");
     expect(
-      inviterCreateStatus({ ...clearGates, receiptsBlocked: true }, "start")
-        .announcement,
+      inviterCreateStatus(
+        { ...clearGates, receiptsProblems: ["Say why."] },
+        "start",
+      ).announcement,
     ).toBe(
-      "Resolve the receipts-and-record-keeping settings above before you can start the exchange.",
+      "Resolve the receipts-and-record-keeping settings above before you can start the exchange. The problem: Say why.",
     );
     expect(
       inviterCreateStatus({ ...clearGates, problemCount: 2 }, "start")
@@ -1058,9 +1121,9 @@ describe("the create gate and the two sentences that state it", () => {
       "2 problems above must be resolved before you can start the exchange.",
     );
     for (const { gates, announcement } of cases)
-      if (announcement.endsWith(" before you can create."))
+      if (announcement.includes(" before you can create."))
         expect(inviterCreateStatus(gates, "start").announcement).toBe(
-          announcement.replace(/create\.$/, "start the exchange."),
+          announcement.replace("create.", "start the exchange."),
         );
   });
 
@@ -1069,6 +1132,32 @@ describe("the create gate and the two sentences that state it", () => {
     expect(many.statusLine).toBe("Resolve the 3 problems above to continue.");
     expect(many.announcement).toBe(
       "3 problems above must be resolved before you can create.",
+    );
+  });
+
+  test("both sentences give the first problem in the words it is listed in", () => {
+    const firstProblem = "Choose at least one matching key.";
+    const one = inviterCreateStatus({
+      ...clearGates,
+      problemCount: 1,
+      firstProblem,
+    });
+    expect(one.statusLine).toBe(
+      `Resolve the problem above to continue. The problem: ${firstProblem}`,
+    );
+    expect(one.announcement).toBe(
+      `A problem above must be resolved before you can create. The problem: ${firstProblem}`,
+    );
+    const two = inviterCreateStatus({
+      ...clearGates,
+      problemCount: 2,
+      firstProblem,
+    });
+    expect(two.statusLine).toBe(
+      `Resolve the 2 problems above to continue. The first: ${firstProblem}`,
+    );
+    expect(two.announcement).toBe(
+      `2 problems above must be resolved before you can create. The first: ${firstProblem}`,
     );
   });
 
@@ -1088,7 +1177,7 @@ describe("the create gate and the two sentences that state it", () => {
     const status = inviterCreateStatus({
       ...clearGates,
       offlineBlocked: true,
-      runDiagnosticsBlocked: true,
+      runDiagnosticsProblems: ["Say why."],
       problemCount: 2,
     });
     expect(status.statusLine).toBe(OFFLINE_EXCHANGE_REASON);
@@ -1098,11 +1187,11 @@ describe("the create gate and the two sentences that state it", () => {
   test("a blocked card speaks ahead of the spine problems listed elsewhere", () => {
     const status = inviterCreateStatus({
       ...clearGates,
-      runDiagnosticsBlocked: true,
+      runDiagnosticsProblems: ["Say why."],
       problemCount: 2,
     });
     expect(status.statusLine).toBe(
-      "Resolve the diagnostics-and-recovery settings above to continue.",
+      "Resolve the diagnostics-and-recovery settings above to continue. The problem: Say why.",
     );
   });
 });
@@ -1688,6 +1777,19 @@ describe("availableTransports matrix", () => {
     ).toEqual([false, false, false]);
   });
 
+  test("a working folder standing in for a shared folder is offered and is not the default", () => {
+    const available = availableTransports(
+      true,
+      false,
+      true,
+      false,
+      undefined,
+      false,
+    );
+    expect(available.defaultTransport).toBe("sftp");
+    expect(transportOffered(available, "filedrop")).toBe(true);
+  });
+
   test("console with a rendezvous mount and no sftp server defaults to filedrop", () => {
     const available = availableTransports(true, false, true);
     expect(available.defaultTransport).toBe("filedrop");
@@ -1875,7 +1977,7 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.sftpDescription).toContain("Runs the exchange in this tab");
     expect(copy.sftpDescription).toContain("SFTP relay");
     expect(copy.sftpDescription).toContain(
-      "signing in with your account's password",
+      "signing in with your account's password or your private key file",
     );
     expect(copy.sftpDescription).toContain(
       "Your partner accepts in the Alcove web app, in the console, or on the command line.",
@@ -2222,7 +2324,7 @@ describe("customize tabs", () => {
       const validation = reviewValidation(countOnly);
       expect(validation.errors.payload).toBeUndefined();
       expect(validation.canGenerate).toBe(true);
-      expect(methodChangeAnnouncement(before, countOnly, 0)).toBe(
+      expect(methodChangeNotice(before, countOnly)).toBe(
         `${isolatedColumnName(NAME)} is no longer sent to your partner.`,
       );
     });
@@ -2283,6 +2385,9 @@ describe("customize tabs", () => {
     });
   });
 
+  const messagesOf = (problems: ReturnType<typeof spineProblems>) =>
+    problems.map(({ message }) => message);
+
   test("a method change announces the identifier it stopped sending and the problems it raised", () => {
     const withId: AcquiredCsv = {
       ...csv,
@@ -2304,28 +2409,94 @@ describe("customize tabs", () => {
     expect(spineProblems(seeded)).toHaveLength(0);
     expect(spineProblems(countOnly)).toHaveLength(1);
 
-    expect(methodChangeAnnouncement(seeded, countOnly, 0)).toBe(
-      `${isolatedColumnName("id")} is no longer sent to your partner. ` +
-        "A problem above must be resolved before you can create.",
+    expect(methodChangeNotice(seeded, countOnly)).toBe(
+      `${isolatedColumnName("id")} is no longer sent to your partner.`,
+    );
+    const listed = spineProblems(countOnly);
+    expect(raisedProblemsAnnouncement([], listed)).toBe(
+      `A problem above must be resolved before you can create. The problem: ${listed[0].message}`,
     );
     // Over the seed, which sends no column, the change stops sending nothing.
     const fresh = editorWithDeduplicate(editorFromCsv("Dana", withId), true);
-    expect(
-      methodChangeAnnouncement(fresh, editorWithAlgorithm(fresh, "psi-c"), 0),
-    ).toBe("A problem above must be resolved before you can create.");
+    const freshCountOnly = editorWithAlgorithm(fresh, "psi-c");
+    expect(methodChangeNotice(fresh, freshCountOnly)).toBe("");
+    expect(spineProblems(freshCountOnly)).toHaveLength(1);
     // Problems the draft does not produce are counted in the total.
-    expect(methodChangeAnnouncement(seeded, countOnly, 1)).toContain(
-      "2 problems above must be resolved before you can create.",
+    expect(
+      raisedProblemsAnnouncement(
+        [],
+        [...listed, { message: "Cleaning", target: "cleaning" }],
+      ),
+    ).toBe(
+      `2 problems above must be resolved before you can create. The first: ${listed[0].message}`,
     );
     // Switching back stops sending nothing and raises nothing, so the region
     // clears.
+    const back = editorWithAlgorithm(countOnly, "psi");
+    expect(methodChangeNotice(countOnly, back)).toBe("");
     expect(
-      methodChangeAnnouncement(
-        countOnly,
-        editorWithAlgorithm(countOnly, "psi"),
-        0,
-      ),
+      raisedProblemsAnnouncement(messagesOf(listed), spineProblems(back)),
     ).toBe("");
+  });
+
+  test("problems are announced only where an edit raised one, in the words of the review step's action", () => {
+    const draft = editorWithAlgorithm(
+      editorWithDeduplicate(editorFromCsv("Dana", csv), true),
+      "psi-c",
+    );
+    const listed = spineProblems(editorWithLifetime(draft, 86400));
+    expect(listed).toHaveLength(1);
+    const [{ message }] = listed;
+
+    expect(raisedProblemsAnnouncement([message], listed)).toBe("");
+    expect(raisedProblemsAnnouncement(["Cleared.", message], listed)).toBe("");
+    expect(raisedProblemsAnnouncement([message], [])).toBe("");
+    // No edit was made since the step was shown.
+    expect(raisedProblemsAnnouncement(undefined, listed)).toBe("");
+    expect(raisedProblemsAnnouncement([], listed)).toBe(
+      `A problem above must be resolved before you can create. The problem: ${message}`,
+    );
+    expect(raisedProblemsAnnouncement([], listed, "start")).toBe(
+      `A problem above must be resolved before you can start the exchange. The problem: ${message}`,
+    );
+  });
+
+  test("an edit that swaps one problem for another names the new one", () => {
+    const countOnly = editorWithOutputDirection(
+      editorWithAlgorithm(
+        editorWithColumnDisclosure(
+          editorFromCsv("Dana", csv),
+          csv,
+          "program_code",
+          "payload",
+        ).editor,
+        "psi-c",
+      ),
+      "inviter",
+    );
+    const before = spineProblems(countOnly);
+    const after = spineProblems(editorWithAlgorithm(countOnly, "psi"));
+    expect(before).toHaveLength(1);
+    expect(after).toHaveLength(1);
+    expect(before[0].message).toContain("A count-only exchange sends no data");
+    expect(after[0].message).toContain("you chose that only you receive");
+    expect(raisedProblemsAnnouncement(messagesOf(before), after)).toBe(
+      `A problem above must be resolved before you can create. The problem: ${after[0].message}`,
+    );
+  });
+
+  test("a problem raised beside one already listed is the only one counted and named", () => {
+    const listed = ["Listed before.", "Raised.", "Raised too."].map(
+      (message) => ({ message, target: "columns" as const }),
+    );
+    expect(
+      raisedProblemsAnnouncement(["Listed before."], listed.slice(0, 2)),
+    ).toBe(
+      "A problem above must be resolved before you can create. The problem: Raised.",
+    );
+    expect(raisedProblemsAnnouncement(["Listed before."], listed)).toBe(
+      "2 problems above must be resolved before you can create. The first: Raised.",
+    );
   });
 
   test("the method-change notices name several columns and problems", () => {
@@ -3185,7 +3356,7 @@ describe("per-key dead-key verdict on the authoring surface", () => {
       );
   });
 
-  test("a dead key blocks the mint gate, in core's own words", () => {
+  test("a dead key blocks the mint gate, in the library's own words", () => {
     const editor = editorFromCsv("Dana", csv);
     const dead = withDeadDobKey(editor, 0);
     // An exchange runs every key its terms declare, so a key that can never match
@@ -3196,8 +3367,9 @@ describe("per-key dead-key verdict on the authoring surface", () => {
     expect(validation.errors.keys).toContain(
       "These terms cannot be run against your file",
     );
-    // The shortfall fragment is core's, so the editor and the refusal that follows
-    // cannot describe one fault in two ways. Counts only, no key names.
+    // The shortfall fragment is the library's, so the editor and the refusal
+    // that follows cannot describe one fault in two ways. Counts only, no key
+    // names.
     expect(validation.errors.keys).toContain("drops every record");
   });
 });

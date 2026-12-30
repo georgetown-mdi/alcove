@@ -19,6 +19,7 @@ import {
 } from "@alcove/errors/failureAnnotation";
 import { LOCAL_CHECK_CAUSE_SENTENCES } from "./checkProblem.ts";
 import { formatCount } from "./formatCount.ts";
+import { localTimeText } from "./localTime.ts";
 import { singlePassCeilingBreach, valueSlots } from "./singlePassSize.ts";
 
 import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
@@ -655,6 +656,9 @@ export const MATCHING_VALUE_TYPES = Object.freeze(
 export interface BlankMatchingColumn {
   readonly name: string;
   readonly type: MatchingValueType;
+  /** Set on an `ssn` column that holds the last four digits and nothing more
+   * of the number, so it is not empty. */
+  readonly lastFourOnly?: true;
 }
 
 /**
@@ -936,6 +940,18 @@ export type FailureCause =
       readonly credential?: SftpSignInCredential;
     }
   | {
+      /**
+       * The connection ended after the key exchange and before the sign-in had
+       * succeeded, without the server saying it refused the credential.
+       */
+      readonly kind: "sftp-sign-in-unfinished";
+      readonly username: string;
+      /** What the run had to offer; absent where it had no credential. */
+      readonly credential?: SftpSignInCredential;
+      /** The connect timeout that ended it; absent where something else did. */
+      readonly timedOutMs?: number;
+    }
+  | {
       /** A folder the exchange uses is not on the SFTP server. */
       readonly kind: "sftp-folder-missing";
       readonly path: string;
@@ -1089,6 +1105,7 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-connections-refused",
   "sftp-server-unreachable",
   "sftp-sign-in-refused",
+  "sftp-sign-in-unfinished",
   "sftp-folder-missing",
   "sftp-key-exchange-unsupported",
   "sftp-connect-timed-out",
@@ -1336,11 +1353,16 @@ function blankMatchingColumnFromUntrusted(
   value: unknown,
 ): BlankMatchingColumn | undefined {
   if (value === null || typeof value !== "object") return undefined;
-  const { name, type } = value as Record<string, unknown>;
-  return typeof name === "string" &&
-    name.length > 0 &&
-    oneOf(MATCHING_VALUE_TYPES, type)
-    ? { name, type }
+  const { name, type, lastFourOnly } = value as Record<string, unknown>;
+  if (
+    typeof name !== "string" ||
+    name.length === 0 ||
+    !oneOf(MATCHING_VALUE_TYPES, type)
+  )
+    return undefined;
+  if (lastFourOnly === undefined) return { name, type };
+  return lastFourOnly === true && type === "ssn"
+    ? { name, type, lastFourOnly }
     : undefined;
 }
 
@@ -1623,6 +1645,18 @@ const FROM_UNTRUSTED: {
       ? { kind: "sftp-sign-in-refused", username, credential }
       : undefined;
   },
+  "sftp-sign-in-unfinished": ({ username, credential, timedOutMs }) =>
+    typeof username === "string" &&
+    username.length > 0 &&
+    (credential === undefined || oneOf(SFTP_SIGN_IN_CREDENTIALS, credential)) &&
+    (timedOutMs === undefined || isWholeNumber(timedOutMs))
+      ? {
+          kind: "sftp-sign-in-unfinished",
+          username,
+          ...(credential === undefined ? {} : { credential }),
+          ...(timedOutMs === undefined ? {} : { timedOutMs }),
+        }
+      : undefined,
   "sftp-folder-missing": ({ path }) =>
     typeof path === "string" && path.length > 0
       ? { kind: "sftp-folder-missing", path }
@@ -2178,29 +2212,80 @@ function memoryShortfallSentence(
   }
 }
 
+function listedClauses(clauses: ReadonlyArray<string>): string {
+  return clauses.length <= 2
+    ? clauses.join(" and ")
+    : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
+}
+
+/** What the `ssn` columns named hold where it is only the last four digits, as
+ * a clause: `column "ssn" holds only the last four digits of a Social Security
+ * number`. */
+export function lastFourOnlyClause(names: ReadonlyArray<string>): string {
+  const [columns, hold] =
+    names.length === 1 ? ["column", "holds"] : ["columns", "hold"];
+  return (
+    `${columns} ${listedClauses(names.map((name) => `"${name}"`))} ${hold} ` +
+    "only the last four digits of a Social Security number"
+  );
+}
+
+/** The way on in an exchange whose terms each party's own file sets, where both
+ * files hold only the last four digits. */
+export const BOTH_FILES_LAST_FOUR_STEP =
+  "If your partner's file also holds only the last four digits, you can both " +
+  "name the column ssn4 instead.";
+
+function matchingColumnClause(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+  blankConsequence: (count: number) => string,
+): string {
+  const blank = columns.filter(({ lastFourOnly }) => lastFourOnly !== true);
+  const lastFour = columns.filter(({ lastFourOnly }) => lastFourOnly === true);
+  const parts: Array<string> = [];
+  if (blank.length > 0)
+    parts.push(
+      listedClauses(
+        blank.map(
+          ({ name, type }) =>
+            `column "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
+        ),
+      ) + ` in any row${blankConsequence(blank.length)}`,
+    );
+  if (lastFour.length > 0)
+    parts.push(
+      `${lastFourOnlyClause(lastFour.map(({ name }) => name))}, so the keys ` +
+        "that need the full number would find nothing",
+    );
+  return parts.join(", and ");
+}
+
 /** What the blank `columns` lack, as a clause: `column "ssn" produces no Social
- * Security number in any row`. */
+ * Security number in any row`. One that holds only the last four digits says
+ * so, and what that leaves. */
 export function matchingColumnBlankClause(
   columns: ReadonlyArray<BlankMatchingColumn>,
 ): string {
-  const clauses = columns.map(
-    ({ name, type }) =>
-      `column "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
+  return matchingColumnClause(columns, () => "");
+}
+
+/** {@link matchingColumnBlankClause} with what every column's lack leaves. */
+export function matchingColumnBlankReason(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+): string {
+  return matchingColumnClause(
+    columns,
+    (count) =>
+      `, so ${count === 1 ? "it" : "they"} cannot be used for matching`,
   );
-  const listed =
-    clauses.length <= 2
-      ? clauses.join(" and ")
-      : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
-  return `${listed} in any row`;
 }
 
 function matchingColumnBlankSentence({
   columns,
 }: FailureCauseOfKind<"matching-column-blank">): string {
   return (
-    `C${matchingColumnBlankClause(columns).slice(1)}, so ` +
-    `${columns.length === 1 ? "it" : "they"} ` +
-    "cannot be used for matching, and nothing was sent to your partner."
+    `C${matchingColumnBlankReason(columns).slice(1)}, and nothing was sent to ` +
+    "your partner."
   );
 }
 
@@ -2234,6 +2319,11 @@ function inactivityLimitReachedSentence({
   }
 }
 
+// A run can spend part of its wait before it connects, which leaves an odd
+// count of seconds; from ten minutes up the nearest minute says it better.
+const statedArrivalWait = (waitedMs: number): number =>
+  waitedMs < 600_000 ? waitedMs : Math.round(waitedMs / 60_000) * 60_000;
+
 const NO_DIRECT_CONNECTION_SENTENCE_ENDS: Record<
   NoDirectConnectionRelay,
   string
@@ -2253,7 +2343,7 @@ const SENTENCES: {
     `Your partner did not ${MEETING_PLACE[channel ?? "unknown"]} ` +
     (waitedMs === undefined
       ? "in the time this run waited"
-      : `within ${formatWaitDuration(waitedMs)}`) +
+      : `within ${formatWaitDuration(statedArrivalWait(waitedMs))}`) +
     (sharedName !== true
       ? ""
       : channel === "filedrop" || channel === "sftp"
@@ -2288,7 +2378,7 @@ const SENTENCES: {
     cause.problem === "malformed"
       ? "The key file's sharedSecret is not a base64url-encoded 32-byte " +
         "value (43 base64url characters)."
-      : `The shared secret expired at ${cause.expires}` +
+      : `The shared secret expired ${localTimeText(cause.expires)}` +
         (cause.stage === "before-next-saved"
           ? ", before the next one was saved."
           : "."),
@@ -2377,7 +2467,8 @@ const SENTENCES: {
     "nothing and sent no credential.",
   "sftp-host-key-changed": ({ presented }) =>
     `The SFTP server presented a host key with fingerprint ${presented}, ` +
-    "which is not the one this exchange expects, so this run did not sign in.",
+    "which is not the one this exchange expects, so this run ended without " +
+    "connecting to that server again.",
   "sftp-server-not-ssh": sftpServerNotSshSentence,
   "sftp-connections-refused": () =>
     "The SFTP server is refusing connections from this address for a short " +
@@ -2389,6 +2480,10 @@ const SENTENCES: {
     credential === undefined
       ? `The SFTP server refused to sign in user ${username}, and this run has no password or key to offer.`
       : `The SFTP server refused ${SIGN_IN_CREDENTIAL_WORDS[credential]} for user ${username}.`,
+  "sftp-sign-in-unfinished": ({ username, timedOutMs }) =>
+    timedOutMs === undefined
+      ? `The connection to the SFTP server ended during the sign-in for user ${username}.`
+      : `The SFTP server did not finish the sign-in for user ${username} within ${formatWaitDuration(timedOutMs)}.`,
   "sftp-folder-missing": ({ path }) =>
     `The folder ${path} does not exist on the SFTP server.`,
   "sftp-key-exchange-unsupported": ({ missing }) =>
@@ -2499,13 +2594,35 @@ export const SFTP_LOCK_FILE_NOT_CREATED_REMEDY =
 /**
  * What a webrtc no-show from a key file adds: two parties on different
  * secrets derive different rendezvous ids and never meet, so an older copy of
- * the key file is reported only here (docs/CLI.md, "Out-of-sync tokens").
+ * the key file is reported only here (docs/WHEN_A_RUN_FAILS.md, "Out-of-sync
+ * tokens").
  */
 export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
   "If your partner did start, one of you may be running from an older copy " +
   "of the key file, such as one restored from a backup or copied from " +
   "another machine: run from the newest copy, or ask your partner for a new " +
   "invitation.";
+
+/**
+ * The step for a run that met the youngest of `count` partner files nobody had
+ * answered and did not verify its partner. The partner starts again because
+ * their waiting run has answered this side's file and takes no second one. The
+ * files go between the two runs because a young one nobody has answered stops
+ * the partner's new run, and stopping the old run can leave this side's own
+ * without an answer. `shownName` ends the text and is redacted by the caller.
+ */
+export const metYoungestPartnerFileStep = ({
+  shownName,
+  count,
+}: {
+  shownName: string;
+  count: number;
+}): string =>
+  `This run met the youngest of ${count} unanswered partner files. It may not ` +
+  "be your partner's. Ask them to stop their run. Delete all files ending in " +
+  "-hello-<number>.json in your folder or folders, if no other exchange uses " +
+  "them. Ask them to start again, then accept again, with any new " +
+  `invitation. The file: ${shownName}`;
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

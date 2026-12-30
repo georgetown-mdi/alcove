@@ -17,7 +17,7 @@ import {
 } from "vitest";
 
 import { STOP_ON_STDIN_END_VARIABLE } from "@alcove/cli-contract";
-import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
+import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 
 import { PSI_WORKER_EXIT_WAIT_NOTICE } from "../../src/psiWorkerHost";
 

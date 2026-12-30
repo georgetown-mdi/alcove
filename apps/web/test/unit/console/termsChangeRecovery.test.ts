@@ -68,6 +68,27 @@ describe("a relayed terms change", () => {
     ).toBeUndefined();
   });
 
+  test("says that the partner's deduplicate is on where the event does", () => {
+    const read = (partnerDeduplicateOn: unknown) =>
+      relayedTermsChangeOf({
+        ...RELAYED_EVENT,
+        termsChange: {
+          proposalWritten: true,
+          otherTerms: [],
+          partnerDeduplicateOn,
+        },
+      });
+    const change = read(true);
+    expect(change && termsChangeView(change.delta, true)).toEqual([
+      {
+        label: "Your partner's duplicate matches",
+        entries: ["several of your partner's records can match one of yours"],
+      },
+    ]);
+    expect(read(undefined)?.delta).not.toHaveProperty("partnerDeduplicateOn");
+    expect(read(false)).toBeUndefined();
+  });
+
   test("says whether the run is a first one only where the event does", () => {
     const read = (firstRun?: boolean) =>
       relayedTermsChangeOf({
@@ -165,8 +186,9 @@ describe("the console's alert for terms that differ", () => {
         "exchange takes its other terms from each party's input file: a " +
         "phone, email, street number, ZIP, state, or county column in only " +
         "one of the two files makes them differ, and the party whose file " +
-        "has it removes that column. Or choose Create an invitation on the " +
-        "start page, and agree on the terms through it.",
+        "has it removes that column. If you run different versions of " +
+        "Alcove, update both. Or choose Create an invitation on the start " +
+        "page, and agree on the terms through it.",
     },
     {
       run: "an accepted invitation",
@@ -418,8 +440,8 @@ describe("applying the proposal from the run step", () => {
       expect(termsApplyOutcomeText(outcome)).toMatch(/\.$/);
     expect(termsApplyOutcomeText("configuration-changed")).toBe(
       "The alcove.yaml in your working folder changed after this run " +
-        "started, so nothing was applied. Start over, and open it again if " +
-        "the step asks you to.",
+        "started, so nothing was applied. Start over, and choose " +
+        '"Go back to editing" if the step offers it.',
     );
   });
 
@@ -499,7 +521,7 @@ describe("applying the proposal from the run step", () => {
       const { message, command } = termsApplyOutcomeMessage(outcome, true);
       expect(message).toContain(
         "apply them from the command line with the command below. Then start " +
-          "over and open alcove.yaml again.",
+          'over and choose "Go back to editing".',
       );
       expect(command).toEqual({
         installedCommand: 'alcove terms apply "@alcove.proposed-terms"',

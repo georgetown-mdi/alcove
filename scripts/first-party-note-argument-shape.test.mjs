@@ -143,7 +143,7 @@ async function scanTree(tree) {
 
 // Each case is one statement on the second line of a fixture, so what a
 // refusal reports about where the call sits is asserted alongside the shape.
-const FIXTURE = "packages/core/src/noteShapeFixture.ts";
+const FIXTURE = "packages/exchange/src/noteShapeFixture.ts";
 const FIXTURE_PREAMBLE = "// fixture";
 const FIXTURE_LINE = 2;
 

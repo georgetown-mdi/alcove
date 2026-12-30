@@ -10,7 +10,7 @@ import {
 import { failureFor } from "@exchange/runFailure";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 
 // The browser run's first rename is its hello file's, into an empty shared
 // directory. Whatever stops that rename, the message the run fails with is

@@ -226,6 +226,9 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 // STUB_CONFIG_FILE_TOKEN in ./jobFixtures.ts (this file is spawned as a
 // process, so the two cannot share one declaration).
 const CONFIG_FILE_PLACEHOLDER = "__CONFIG_FILE__";
+// The same file as typed, as a message that marks the path spells it, paired
+// with STUB_CONFIG_FILE_AS_TYPED_TOKEN.
+const CONFIG_FILE_AS_TYPED_PLACEHOLDER = "__CONFIG_FILE_AS_TYPED__";
 
 // The default probe line emitted when STUB_PROBE_STDOUT is unset (an all-A
 // canonical fingerprint), so the probe route's round-trip is deterministic even
@@ -291,7 +294,7 @@ function createIdentityExclusively(filePath) {
  * file holds none. */
 async function fingerprintLineOf(filePath) {
   const { certificateFromIdentityDocument, computeCertificateFingerprint } =
-    await import("@alcove/core/records/signingIdentity");
+    await import("@alcove/signing/signingIdentity");
   try {
     const certificate = await certificateFromIdentityDocument(
       JSON.parse(fs.readFileSync(filePath, "utf8")),
@@ -810,15 +813,7 @@ function runExchangeStub() {
   // text: the replacement holds a backslash for every character the display
   // escape rewrites, which is no valid escape inside a JSON string.
   const events = JSON.parse(process.env.STUB_FD3_EVENTS ?? "[]").map((event) =>
-    withResultPath(
-      Object.fromEntries(
-        Object.entries(event).map(([key, value]) => [
-          key,
-          typeof value === "string" ? withConfigFile(value) : value,
-        ]),
-      ),
-      writtenResultPath,
-    ),
+    withResultPath(withConfigFileIn(event), writtenResultPath),
   );
   for (const event of events) writeFd3(JSON.stringify(event) + "\n");
 
@@ -884,12 +879,28 @@ function writeKeyFile(content) {
   fs.renameSync(temporaryPath, keyPath);
 }
 
+/** `value` with every string in it, at any depth, read through
+ * {@link withConfigFile}. */
+function withConfigFileIn(value) {
+  if (typeof value === "string") return withConfigFile(value);
+  if (Array.isArray(value)) return value.map(withConfigFileIn);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, held]) => [key, withConfigFileIn(held)]),
+  );
+}
+
 /** Text with the placeholder token spelled as the --config-file value, so a
  * staged message names the file the real CLI would name. A function replacement
  * rather than a string one, so a `$` in the path is a character and not a
  * replacement pattern. */
 function withConfigFile(text) {
-  return text.replaceAll(CONFIG_FILE_PLACEHOLDER, () => displayedConfigFile());
+  return text
+    .replaceAll(CONFIG_FILE_PLACEHOLDER, () => displayedConfigFile())
+    .replaceAll(
+      CONFIG_FILE_AS_TYPED_PLACEHOLDER,
+      () => separatedFlagValue(process.argv, "--config-file") ?? "",
+    );
 }
 
 /**

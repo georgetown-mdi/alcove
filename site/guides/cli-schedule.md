@@ -17,7 +17,7 @@ If the exchange is saved in the web app, first [move it to the command line](./w
 - **This machine must be** on and awake at that hour, with Docker running.
 - **The scheduling account** must own the folder and the key file, and must find `docker`: give its full path, or put it on that account's `PATH`.
 - **The shared secret does not expire between runs**, however long the gap, unless `authentication.token_max_age_days` is set in `alcove.yaml`. If you set it, make it longer than two intervals.
-- **Each period, put the new `input.csv` in the folder** before the scheduled time, under the same column names. A run with none exits 66.
+- **Each period, put the new `input.csv` in the folder** before the scheduled time, under the same column names. A run with none exits 66. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 - **On SFTP or a shared folder, each of you names your side.** Under `connection` in `alcove.yaml`, add an `options:` block if there is none, and under it add `peer_id:` with a name for your side, different from your partner's, and set `timestamp_in_filename: true`. If `options` already lists `timestamp_in_filename: false`, change that line: the same key twice stops the run. `peer_id` without `timestamp_in_filename: true` stops the run with exit 64. With both set, a file a killed run left behind stops the next run with the file named. If your partner's file transfer refuses a file name it has passed before, add [fields](../../docs/EXCHANGE_REFERENCE.md#fields-in-peer_id) Alcove fills in for each run, as in `peer_id: agency-a_%Y%m%d-%H%M%S`; in a crontab line that passes `--peer-id`, write each `%` as `\%`.
 - **If the machine cannot be on at that hour**, run `alcove exchange input.csv ./` by hand at the agreed time each period instead.
 
@@ -140,11 +140,12 @@ Alcove does not stop a second run of the same exchange from starting. Two runs a
 
 ## Exit codes
 
-Act on the exit code alone. A `69` that comes quickly (the server or folder was not reached) can be retried up to a small fixed cap while your partner is still waiting; a `69` after the full wait means your partner never arrived and their run has ended too: agree on a time and both run by hand. If your SFTP server locks an account after a few refused sign-ins, set the cap below that number, since each retry signs in once more. Retry `66` once the input file or shared folder is there. Then alert a person.
+Have the scheduler act on the exit code alone. A `69` that comes quickly (the server or folder was not reached) can be retried up to a small fixed cap while your partner is still waiting; a `69` after the full wait means your partner never arrived and their run has ended too: agree on a time and both run by hand. If your SFTP server locks an account after a few refused sign-ins, set the cap below that number, since each retry signs in once more. Retry `66` once the input file or shared folder is there. Then alert a person.
 
 | Code | Windows | Meaning | What to do |
 | --- | --- | --- | --- |
 | `0` | `0x0` | The exchange completed and its files were written. | Nothing. |
+| `1` | `0x1` | An unexpected error. With the native install for Windows, also a run that stalled while encrypting or matching. On Windows, `0x1` can also mean Docker or the folder was not found: see the `125` row below. | Alert. If the message says the run made no progress, treat it as `69`. |
 | `64` | `0x40` | Bad input or configuration, or a refusal a retry repeats, such as an unpinned host key or your partner's changed terms. | Fix what the message names; do not retry unchanged. |
 | `65` | `0x41` | The key file is an older copy than your partner's, such as one restored from a backup. Nothing was sent. | Do not retry. Run from your newest copy of the key file, or re-invite. |
 | `66` | `0x42` | The input file is not there yet, or the shared folder is not there. | Retry once the file or folder is there, then alert if it stays missing. |
@@ -152,11 +153,12 @@ Act on the exit code alone. A `69` that comes quickly (the server or folder was 
 | `70` | `0x46` | A fault inside Alcove. | Report it with the message; do not retry. |
 | `73` | `0x49` | The exchange completed, but a local file write did not. | Do not re-run; fix the local write the message names. |
 | `76` | `0x4C` | Your partner or the agreed terms refused the run. | Do not retry; contact the partner. |
-| `77` | `0x4D` | Authentication failed: the shared secret, or the SFTP host key did not match the pinned one. | Do not retry. Re-invite for the shared secret; verify the server out of band for the host key. Treat an unexpected one as a possible security event. |
+| `77` | `0x4D` | Authentication failed: the shared secret, or the SFTP host key did not match the pinned one. | Do not retry, unless the message says to run the same command again, as can happen when a partner who invited you from the web app starts their run again over SFTP. Otherwise, re-invite for the shared secret. For the host key, which can also change during a run, confirm the new key with the server's administrator before you pin it; no new invitation is needed. Treat an unexpected one as a possible security event. |
 | `125`, `126`, `127` | `0x7D`, `0x7E`, `0x7F`, or `0x1` when Docker or the folder is not found | Not from Alcove: Docker or Podman did not start the container, or was not found. No exchange ran. | Check that Docker or Podman is running and that the line has the right path to it, then run again. |
-| `137` | `0x89` | Not from Alcove: the run was killed, as by `docker kill` or for lack of memory. Your data may already have been sent. | Alert, and look for the note the run leaves ([The run was killed](../../docs/CLI.md#exits-134-and-137-the-run-was-killed)). |
+| `134`, `137` | `0x86`, `0x89` | Not from Alcove: the run was aborted or killed, as by `docker kill` or for lack of memory. Your data may already have been sent. | Alert, and look for the note the run leaves ([The run was killed](../../docs/WHEN_A_RUN_FAILS.md#exits-134-and-137-the-run-was-killed)). |
+| `143` | `0x8F` | The run was stopped, as by `docker stop` or a machine shutting down. Your data may already have been sent. | Find out what stopped it, and look for this run's `alcove-record-<time>.json` or the note it leaves ([The run was killed](../../docs/WHEN_A_RUN_FAILS.md#exits-134-and-137-the-run-was-killed)). To run again, agree on a time with your partner. |
 
 > [!WARNING]
-> Never retry `65`, `70`, `73`, `76` or `77`. A re-run of `73` runs a second exchange and sends your records again.
+> Never have the scheduler retry `65`, `70`, `73`, `76` or `77`. A re-run of `73` runs a second exchange and sends your records again.
 
-More detail: [Every exit code and its cases](../../docs/CLI.md#exit-codes), [Recovering an out-of-step secret](../../docs/CLI.md#out-of-sync-tokens).
+More detail: [Every exit code and its cases](../../docs/WHEN_A_RUN_FAILS.md#exit-codes), [Recovering an out-of-step secret](../../docs/WHEN_A_RUN_FAILS.md#out-of-sync-tokens).

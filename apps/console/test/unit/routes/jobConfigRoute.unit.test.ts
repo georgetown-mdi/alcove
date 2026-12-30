@@ -12,8 +12,14 @@ import { JobManager } from "@jobs/jobManager";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as ConfigRoute } from "../../../src/server/routes/config";
+import { route as SlotRoute } from "../../../src/server/routes/slot";
 
-import { STUB_CLI_PATH } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  awaitTerminalEmitted,
+  openedConfigurationRun,
+  validIntent,
+} from "../../utils/jobFixtures";
 
 // The mount load's route: the shared gate, the absent-file answer, the refusal
 // status, and that nothing it answers with holds a credential.
@@ -124,6 +130,43 @@ describe("GET /api/jobs/config", () => {
     expect(body.present).toBe(true);
     expect(body.document.server.host).toBe("sftp.partner.example");
     expect(body.warnings).toEqual([]);
+  });
+
+  test("answers while a stopped exchange holds the slot, and leaves it there", async () => {
+    const dataRoot = enable();
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      childEnv: { STUB_FD3_EVENTS: "[]", STUB_EXIT_CODE: "69" },
+    });
+    globalThis.jobManagerInstance = manager;
+    const id = await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("config-shared"),
+      }),
+    );
+    await awaitTerminalEmitted(manager.getJob(id)!);
+    const slot = async (): Promise<unknown> =>
+      (
+        (await handlersOf(SlotRoute).GET({
+          request: new Request("http://localhost/api/jobs/slot", {
+            headers: { host: "localhost" },
+          }),
+          params: {},
+        })) as Response
+      ).json();
+    const file = path.join(dataRoot, "alcove.yaml");
+    const written = fs.readFileSync(file, "utf8");
+
+    fs.writeFileSync(file, "connection: [");
+    expect((await load()).status).toBe(400);
+    expect(await slot()).toEqual({ occupied: true, id });
+
+    fs.writeFileSync(file, `${written}# mended\n`);
+    const mended = await load();
+    expect(mended.status).toBe(200);
+    expect(await mended.json()).toMatchObject({ present: true });
+    expect(await slot()).toEqual({ occupied: true, id });
   });
 
   test("a credential file inside the working folder is named in the warnings", async () => {
@@ -391,7 +434,7 @@ describe("PUT /api/jobs/config", () => {
     const response = await handBack(settings);
     expect(response.status).toBe(400);
     const body = (await response.json()) as { error: string; reason: string };
-    expect(body.error).toContain("Open alcove.yaml again");
+    expect(body.error).toContain('Choose "Go back to editing"');
     expect(body.reason).toBe("configuration-changed");
     expect(fs.readFileSync(path.join(dataRoot, "alcove.yaml"))).toEqual(before);
   });
@@ -474,7 +517,7 @@ describe("POST /api/jobs/config", () => {
     const response = await saveSettings({ pollIntervalMs: 100 });
     expect(response.status).toBe(400);
     const body = (await response.json()) as { error: string; reason: string };
-    expect(body.error).toContain("Open alcove.yaml again");
+    expect(body.error).toContain('Choose "Go back to editing"');
     expect(body.reason).toBe("configuration-changed");
   });
 

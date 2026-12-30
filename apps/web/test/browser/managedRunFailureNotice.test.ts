@@ -128,7 +128,7 @@ async function startRun(): Promise<void> {
 async function runUntilItFails(): Promise<void> {
   await startRun();
   await expect
-    .element(page.getByText("The run could not be completed"))
+    .element(page.getByText("The run could not be completed", { exact: true }))
     .toBeInTheDocument();
 }
 
@@ -186,13 +186,35 @@ describe("a line that asks nothing of the operator", () => {
     end("complete");
 
     await expect
-      .element(page.getByRole("heading", { name: "Run complete" }))
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
       .toBeInTheDocument();
     await expect
       .element(page.getByTestId("run-notices"))
       .toHaveTextContent(raised.information);
     expect(copiesOf(raised.information)).toBe(1);
     expect(app.container.textContent).not.toContain("reported a warning");
+  });
+});
+
+describe("a warning a completed run reported", () => {
+  test("is in the heading that takes the focus, and not spoken a second time", async () => {
+    raised.notice = STOPPED_DISCLOSURE_NOT_FILED_WARNING;
+    const end = holdRun();
+
+    await startRun();
+    end("complete");
+
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect
+      .element(heading)
+      .toMatchTextContent(
+        /^Exchange complete.*The exchange reported a warning\.$/,
+      );
+    await expect.element(heading).toHaveFocus();
+    expect(copiesOf(STOPPED_DISCLOSURE_NOT_FILED_WARNING)).toBe(1);
+    expect(
+      page.getByTestId("run-warnings-announcement").element().textContent,
+    ).toBe("");
   });
 });
 
@@ -214,7 +236,7 @@ describe("a notice raised by a run that then failed", () => {
     // Beside the failure, not instead of it: the run still reports what went
     // wrong with the run itself.
     expect(app.container.textContent).toContain("The run could not be");
-    expect(app.container.textContent).not.toContain("Run complete");
+    expect(app.container.textContent).not.toContain("Exchange complete");
   });
 
   test("leaves the failure alone on a run that raised none", async () => {
@@ -246,7 +268,9 @@ describe("a notice raised while a run waits for the partner", () => {
 
     moveOn("fail");
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
     expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });
@@ -269,7 +293,9 @@ describe("a notice raised while a run waits for the partner", () => {
 
     moveOn("fail");
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
   });
 
@@ -291,7 +317,7 @@ describe("a notice raised while a run waits for the partner", () => {
 
     end("complete");
     await expect
-      .element(page.getByRole("heading", { name: "Run complete" }))
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
       .toBeInTheDocument();
     expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });

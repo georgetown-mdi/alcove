@@ -12,7 +12,7 @@ import {
   FILE_URL_SOURCE,
   markFolderSource,
 } from "../../src/connection/folderSources";
-import { runMountChecks } from "../../src/doctor/mount";
+import { nodeMountFs, runMountChecks } from "../../src/doctor/mount";
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";
 import { driveRoots, missingDrive } from "../../src/missingDrive";
 import { openInputSource } from "../../src/util/dataIo";
@@ -57,10 +57,20 @@ function checkReport(
   ]);
 }
 
-/** What `doctor mount`, the exchange, and `alcove check` say of `folder`. */
+const missingFolderFs = {
+  ...nodeMountFs,
+  readDirectory: () => {
+    throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+  },
+};
+
+/** What `doctor mount`, the exchange, and `alcove check` say of a `folder` the
+ * system reports as not there. Real Windows answers a network path on a server
+ * it cannot reach with an error of its own (doctorMount.test.ts). */
 function reports(folder: string) {
   return {
-    mount: runMountChecks(folder, { marker: "", token: "" }).checks[0],
+    mount: runMountChecks(folder, { marker: "", token: "" }, missingFolderFs)
+      .checks[0],
     exchange: renderFailureForOperator(missingFolder(folder)),
     check: checkReport("folderMissing", folder),
   };

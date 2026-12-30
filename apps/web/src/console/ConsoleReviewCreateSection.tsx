@@ -1,13 +1,12 @@
 import { useState } from "react";
 
-import { Button } from "@mantine/core";
-
 import {
   availableTransports,
   transportChooserCopy,
 } from "@psi/transportChooser";
 import {
   receiptsHold,
+  receiptsProblems,
   signingIdentityDivergence,
   signingKeyInUse,
 } from "@psi/receiptsModel";
@@ -28,6 +27,7 @@ import {
   invitationTransport,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
+import { BusyButton } from "@components/BusyButton";
 import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
 import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
 
@@ -52,6 +52,7 @@ import {
 } from "./mountedConfiguration";
 import {
   OpenedSharedFolderExposureNotice,
+  SharedFolderExposureAnnouncement,
   SharedFolderExposureNotice,
 } from "./SharedFolderExposureNotice";
 import {
@@ -293,6 +294,7 @@ export function ConsoleReviewCreateSection({
     rendezvousConfigured,
     false,
     openedChannel,
+    rendezvous?.hasOwnSharedFolder === true,
   );
   const openedRunsInPlace =
     openedChannel !== undefined && runsInPlace(openedChannel);
@@ -398,15 +400,15 @@ export function ConsoleReviewCreateSection({
   const retainRequiredReason = separateFolders
     ? SPLIT_PAIR_RETAIN_LOCKED_REASON
     : undefined;
-  // A combination core refuses is a form problem here, before the invitation is
-  // sealed, rather than a job that fails at composition or at rendezvous.
-  const exchangeFilesBlocked =
-    fileSyncRun &&
-    connectionSettingsEditable &&
-    exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
-      .length > 0;
-  const runDiagnosticsBlocked =
-    fileSyncRun && runDiagnosticsProblems(runDiagnostics).length > 0;
+  // A combination the library refuses is a form problem here, before the
+  // invitation is sealed, rather than a job that fails at composition or at
+  // rendezvous.
+  const refusedFileHandling =
+    fileSyncRun && connectionSettingsEditable
+      ? exchangeFilesProblems(
+          withRequiredRetain(exchangeFiles, separateFolders),
+        )
+      : [];
   const receiptsHeldOn = exchangeFilesOffered
     ? receiptsHold(receipts, termsIdentity, makingSigningKey)
     : undefined;
@@ -416,9 +418,9 @@ export function ConsoleReviewCreateSection({
       : signingIdentityDivergence(receipts, termsIdentity)
     : undefined;
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
-  const connectionTuningBlocked =
-    connectionSettingsEditable &&
-    connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0;
+  const refusedTuning = connectionSettingsEditable
+    ? connectionTuningProblems(connectionTuning, tuningCapabilities)
+    : [];
   // The rendezvous and the retain-mode toggle are decided in separate places, so
   // a console provisioned with two filedrop mounts can outlive the retain
   // choice it required: hold the create here, where both are known, rather than
@@ -441,10 +443,15 @@ export function ConsoleReviewCreateSection({
     allowedRelaysBlocked: false,
     openedRelayBlocked,
     splitDirectoryProblem,
-    exchangeFilesBlocked,
-    connectionTuningBlocked,
-    runDiagnosticsBlocked,
-    receiptsBlocked: receiptsHeldOn === "settings",
+    exchangeFilesProblems: refusedFileHandling,
+    connectionTuningProblems: refusedTuning,
+    runDiagnosticsProblems: fileSyncRun
+      ? runDiagnosticsProblems(runDiagnostics)
+      : [],
+    receiptsProblems:
+      receiptsHeldOn === "settings"
+        ? receiptsProblems(receipts, termsIdentity)
+        : [],
     otherSettingsBlocked,
     signingIdentityDivergence: identityDivergence,
   };
@@ -487,6 +494,12 @@ export function ConsoleReviewCreateSection({
                 onCleared={onClearConnection}
               />
             )}
+          <SharedFolderExposureAnnouncement
+            chosen={
+              transport === "filedrop" && consoleRun && !runsOpenedSharedFolders
+            }
+            rendezvous={rendezvous}
+          />
           {transport === "filedrop" &&
             consoleRun &&
             !runsOpenedSharedFolders && (
@@ -563,13 +576,13 @@ export function ConsoleReviewCreateSection({
         <>
           {configurationSave !== undefined && (
             <div className={styles.workFoot}>
-              <Button
+              <BusyButton
                 disabled={problems.length > 0 || configurationSave.held}
-                loading={saveState?.status === "saving"}
+                busy={saveState?.status === "saving"}
                 onClick={configurationSave.onSave}
               >
                 {SAVE_CONFIGURATION_LABEL}
-              </Button>
+              </BusyButton>
               <p
                 role="status"
                 className={

@@ -20,7 +20,7 @@ import {
 } from "../../loggingTestSupport";
 
 // The private-key redaction safety check at the operator-facing log sinks. It runs
-// in core's log prefixer, so it covers both CLI routings -- stderr and
+// in the library's log prefixer, so it covers both CLI routings -- stderr and
 // --log-file -- and every logger, including the ones built at import time before
 // a command installs its sink. These assertions read the RENDERED bytes each
 // sink emitted, not the arguments handed to it.

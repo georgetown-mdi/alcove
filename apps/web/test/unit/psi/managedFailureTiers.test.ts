@@ -5,7 +5,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
@@ -177,9 +177,9 @@ describe("deriveManagedFailureTier: a transport drop from the runner", () => {
 
 describe("deriveManagedFailureTier: the terms-shortfall tier, from the real refusals", () => {
   // Both refusals are driven for real -- the run-start guard's own grading and
-  // core's refusal at the run boundary -- and tiered from what each stamped, so
-  // the chain from an input that cannot match on every agreed key to the
-  // operator-facing tier is pinned rather than a hand-built failureKind.
+  // the library's refusal at the run boundary -- and tiered from what each
+  // stamped, so the chain from an input that cannot match on every agreed key
+  // to the operator-facing tier is pinned rather than a hand-built failureKind.
   const agreedColumns = ["ssn", "first_name", "last_name", "date_of_birth"];
   const shortColumns = ["first_name", "last_name", "date_of_birth"];
   const shortRows: Array<CSVRow> = [
@@ -215,7 +215,7 @@ describe("deriveManagedFailureTier: the terms-shortfall tier, from the real refu
     );
   });
 
-  test("core's own run-boundary refusal tiers as terms-shortfall", () => {
+  test("the library's own run-boundary refusal tiers as terms-shortfall", () => {
     let thrown: unknown;
     try {
       prepareManagedRerunExchange(
@@ -344,6 +344,29 @@ describe("deriveManagedFailureTier: the import/restore tier", () => {
       ),
     ).toEqual({ tier: "storage", standing: true });
   });
+
+  test.each([
+    "sftp-sign-in",
+    "sftp-sign-in-key-unusable",
+    "sftp-sign-in-missing",
+  ] as const)(
+    "a %s entry stands for a failure only where it follows the import",
+    (failureKind) => {
+      const tierOf = (at: string, local: ManagedLocalState | undefined) =>
+        deriveManagedFailureTier(
+          record({
+            ...SFTP_RECORD_FIELDS,
+            lastRun: { at, outcome: "failed", failureKind },
+          }),
+          local,
+          NOW,
+        );
+      const beforeImport = "2026-07-12T09:00:00.000Z";
+      expect(tierOf(beforeImport, imported)).toBe("none");
+      expect(tierOf(beforeImport, undefined)).toBe(failureKind);
+      expect(tierOf(RUN_AT, imported)).toBe(failureKind);
+    },
+  );
 
   test("importedSinceLastSuccess reads the marker's presence alone", () => {
     // The marker is cleared on the first rotation after an import (a completed
@@ -776,7 +799,8 @@ describe("the too-large tier: a set over a bound the exchange cannot send past",
   });
 
   test("a live launch shows the refusal's own message, on either side of the boundary", async () => {
-    // Core's tagged refusal takes the remedy this app binds to its cause.
+    // The library's tagged refusal takes the remedy this app binds to its
+    // cause.
     const split =
       " Split the input into smaller files and run one exchange for each.";
     for (const [error, dataExchangeStarted, remedy] of [

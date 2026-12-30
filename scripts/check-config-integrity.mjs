@@ -22,7 +22,7 @@ import {
   libraryPackageDirs,
   libraryPackageNames,
 } from "./lib/libraryPackages.mjs";
-import { ALL_LIBRARIES_TSCONFIG } from "./lib/checkCaches.mjs";
+import { ALL_LIBRARIES_TSCONFIG, TYPECHECK_TSC } from "./lib/checkCaches.mjs";
 import { filesIn, tsconfigChain, workspaceFiles } from "./lib/checkInputs.mjs";
 import {
   loadVitestConfig,
@@ -41,7 +41,12 @@ const SHARED_PACKAGE_STRICTNESS = {
 };
 
 /** The vitest projects a library package splits its suites into beside `unit`. */
-const EXTRA_LIBRARY_PROJECTS = { "packages/core": ["corpus", "stress"] };
+const EXTRA_LIBRARY_PROJECTS = {
+  "packages/exchange": ["corpus", "stress"],
+  "packages/psi": ["corpus", "stress"],
+  "packages/records": ["stress"],
+  "packages/standardization": ["stress"],
+};
 
 /**
  * The tsconfigs this check holds, each with the compiler options that must
@@ -162,7 +167,8 @@ export function repositoryRoot() {
  * What this check reads, relative to `root`, for `npm run check:changed`:
  * `inputs`, each guarded tsconfig with the tsconfigs it extends and each
  * vitest config a guarded run loads, the root run's project configs included,
- * with the reporters it names, and the manifests that say how each one loads;
+ * with the reporters it names, the webrtc package, whose code the web app's
+ * config runs, and the manifests that say how each one loads;
  * and `addedOrDeletedInputs`, the source trees it lists, where only an added or
  * deleted file changes what it reports.
  */
@@ -197,6 +203,7 @@ export async function configIntegrityInputs(root = repositoryRoot()) {
       ...tsconfigs,
       ...vitestConfigs,
       ...reporters,
+      "packages/webrtc/src/**",
       ...workspaceFiles(root, "package.json"),
     ],
     addedOrDeletedInputs: filesIn(
@@ -227,14 +234,15 @@ function toolOutput(command, args, cwd) {
 }
 
 /**
- * The config `tsc` resolves for `tsconfigPath`, as `{options, files}` with the
- * file list absolute. `cwd` is where the compiler is invoked from, which is
- * what makes the tool resolvable; the path may point outside it.
+ * The config the type checks' `tsc` resolves for `tsconfigPath`, as
+ * `{options, files}` with the file list absolute. `cwd` is where the compiler
+ * is invoked from, which is what makes the tool resolvable; the path may point
+ * outside it.
  */
 export function resolveTsconfig(tsconfigPath, { cwd = repositoryRoot() } = {}) {
   const absolute = resolve(cwd, tsconfigPath);
   const shown = JSON.parse(
-    toolOutput("npx", ["tsc", "-p", absolute, "--showConfig"], cwd),
+    toolOutput("node", [TYPECHECK_TSC, "-p", absolute, "--showConfig"], cwd),
   );
   const base = dirname(absolute);
   return {

@@ -7,21 +7,20 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
+import { endpointFromConnection } from "@alcove/exchange-file/endpointProducer";
 import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   safeParseConnectionConfig,
   SHARED_SECRET_REGEX,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_FILEDROP_POLLING_FREQUENCY_MS } from "@alcove/connection-settings/waitDefaults";
-import { COUNT_ONLY_DECLARED_STRATEGY_STATEMENT } from "@alcove/core/consent/consentFacts";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   ConnectionError,
@@ -30,7 +29,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "@alcove/standardization/inferDateInputFormat";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   getDiagnosticSink,
   getLogger,
@@ -39,15 +38,16 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { CsvRowParseError, CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   ConnectionConfig,
+  FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 
 import { saveConfig } from "../../src/config";
 import {
@@ -90,7 +90,7 @@ import { loadInputRows, warnSanitizedColumns } from "../../src/inputRows";
 import {
   invitationRequiresRetainedFiles,
   withInvitationRetainMode,
-} from "@alcove/core/config/invitationFileHandling";
+} from "@alcove/exchange-file/invitationFileHandling";
 import {
   applyEndpointSplitDirectories,
   connectionFromEndpoint,
@@ -1053,8 +1053,9 @@ describe("parseCommonBootstrapArgs", () => {
 
   test("human-readable timeouts parse to whole seconds", () => {
     // The flags accept the shared duration syntax; the parsed value stays in the
-    // seconds the connection overrides (and core, after applyConnectionOverrides
-    // scales to ms) expect, so only the input form changed.
+    // seconds the connection overrides (and the library, after
+    // applyConnectionOverrides scales to ms) expect, so only the input form
+    // changed.
     const parsed = parseCommonBootstrapArgs({
       _: [],
       $0: "alcove",
@@ -1221,8 +1222,9 @@ describe("parseCommonBootstrapArgs", () => {
   });
 
   test("an out-of-range server-port is a flag-named usage error", () => {
-    // The flag refuses what core's server.port schema refuses, 0 included, so
-    // none of these reaches the connection config as a later validation error.
+    // The flag refuses what the library's server.port schema refuses, 0
+    // included, so none of these reaches the connection config as a later
+    // validation error.
     for (const bad of [-5, 0, 2.5, 65536]) {
       const parse = () =>
         parseCommonBootstrapArgs({
@@ -3118,24 +3120,42 @@ describe("runOnlineBootstrap", () => {
   });
 
   test.each([true, undefined])(
-    "hands the run whether to meet a lone partner of any age: %s",
-    async (meetLonePartnerOfAnyAge) => {
+    "hands the run whether to meet the youngest partner file: %s",
+    async (meetYoungestPartnerHello) => {
       vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
       try {
         await runOnlineBootstrap({
           ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
-          meetLonePartnerOfAnyAge,
+          meetYoungestPartnerHello,
         }).catch(() => undefined);
         expect(
           vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime
-            ?.meetLonePartnerOfAnyAge,
-        ).toBe(meetLonePartnerOfAnyAge);
+            ?.meetYoungestPartnerHello,
+        ).toBe(meetYoungestPartnerHello);
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
   );
+
+  test("hands the run the options given in place of a configuration's settings", async () => {
+    vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    try {
+      const settingOptions = new Set(["--retain-files"]);
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        settingOptions,
+      }).catch(() => undefined);
+      expect(
+        vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime
+          ?.settingOptions,
+      ).toBe(settingOptions);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   test("records no source for a folder pair taken from the invitation", async () => {
     vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
@@ -3408,7 +3428,11 @@ describe("runOnlineBootstrap", () => {
     try {
       await runOnlineBootstrap({
         ...onlineBootstrapParams(configPath),
-        runOnlyPeerTimeoutSeconds: 900,
+        issueInvitation: async () => ({
+          expires: new Date(Date.now() + 3_600_000).toISOString(),
+          waitSeconds: 900,
+          waitEnd: "accept-timeout",
+        }),
       });
       const ran = vi.mocked(runProtocol).mock.lastCall?.[0]
         .connection as ConnectionConfig;
@@ -3424,6 +3448,122 @@ describe("runOnlineBootstrap", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("counts the wait from the moment the invitation is issued", async () => {
+    vi.mocked(runProtocol).mockResolvedValue({ outcome: "completed" });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    const issuedAt = Date.now();
+    const expires = new Date(issuedAt + 3_600_000).toISOString();
+    vi.useFakeTimers({ toFake: ["Date"], now: issuedAt });
+    vi.mocked(establishHostKeyTrust).mockImplementationOnce(async () => {
+      vi.setSystemTime(issuedAt + 600_000);
+    });
+    try {
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        issueInvitation: async () => ({
+          expires,
+          waitSeconds: 3_600,
+          waitEnd: "default-lifetime",
+        }),
+      });
+      const ran = vi.mocked(runProtocol).mock.lastCall?.[0];
+      expect(ran?.connection.options?.peerTimeoutMs).toBe(3_000_000);
+      expect(ran?.auth?.expires).toBe(expires);
+      expect(ran?.arrivalWait).toBe("online-invitation");
+      expect(ran?.invitationWaitEnd).toBe("default-lifetime");
+    } finally {
+      vi.useRealTimers();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test.each<{
+    name: string;
+    retainFiles: boolean;
+    waitSeconds: number;
+    set?: number | "infinite";
+    ran: number | "infinite" | undefined;
+  }>([
+    {
+      name: "15 minutes under the default lifetime",
+      retainFiles: true,
+      waitSeconds: 3_600,
+      ran: 900_000,
+    },
+    {
+      name: "a wait under 15 minutes",
+      retainFiles: true,
+      waitSeconds: 600,
+      ran: 600_000,
+    },
+    {
+      name: "the operator's own age",
+      retainFiles: true,
+      waitSeconds: 3_600,
+      set: 7_200_000,
+      ran: 7_200_000,
+    },
+    {
+      name: "the operator's infinite",
+      retainFiles: true,
+      waitSeconds: 3_600,
+      set: "infinite",
+      ran: "infinite",
+    },
+    {
+      name: "none without retain_files",
+      retainFiles: false,
+      waitSeconds: 3_600,
+      ran: undefined,
+    },
+  ])(
+    "runs an issued invitation with a partner file age of $name, and saves none of its own",
+    async ({ retainFiles, waitSeconds, set, ran }) => {
+      vi.mocked(runProtocol).mockImplementation((async (
+        ...callArgs: unknown[]
+      ) => {
+        await writeConfigArg(callArgs)();
+        return {};
+      }) as never);
+
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+      const configPath = path.join(dir, "alcove.yaml");
+      try {
+        await runOnlineBootstrap({
+          ...onlineBootstrapParams(configPath),
+          connection: {
+            channel: "filedrop",
+            path: "/tmp/alcove-drop",
+            options: {
+              ...(retainFiles && {
+                retainFiles,
+                locklessRendezvous: true,
+                timestampInFilename: true,
+              }),
+              ...(set !== undefined && { ignoreFilesOlderThanMs: set }),
+            },
+          },
+          issueInvitation: async () => ({
+            expires: new Date(Date.now() + 3_600_000).toISOString(),
+            waitSeconds,
+            waitEnd: "default-lifetime",
+          }),
+        });
+        const connection = vi.mocked(runProtocol).mock.lastCall?.[0]
+          .connection as FileDropConnectionConfig;
+        expect(connection.options?.ignoreFilesOlderThanMs).toBe(ran);
+        const saved = YAML.parse(fs.readFileSync(configPath, "utf8")) as {
+          connection: { options?: Record<string, unknown> };
+        };
+        expect(saved.connection.options?.["ignore_files_older_than_ms"]).toBe(
+          set,
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("leaves a connection's own peer budget on both the run and the config", async () => {
     // The budget the operator put on the connection is not the run-only one: it is
@@ -3446,7 +3586,11 @@ describe("runOnlineBootstrap", () => {
           ...params.connection,
           options: { peerTimeoutMs: 60_000 },
         },
-        runOnlyPeerTimeoutSeconds: 900,
+        issueInvitation: async () => ({
+          expires: new Date(Date.now() + 3_600_000).toISOString(),
+          waitSeconds: 900,
+          waitEnd: "accept-timeout",
+        }),
       });
       const ran = vi.mocked(runProtocol).mock.lastCall?.[0]
         .connection as ConnectionConfig;
@@ -4201,7 +4345,10 @@ describe("runOnlineBootstrap", () => {
     // the notice must already be on stderr and fd 3 when it starts, and
     // runProtocol must be told so, or its own pass would raise it again.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
+    // A backslash in the path on every platform: a file name's on POSIX, a
+    // folder's separator on Windows.
+    const configPath = path.join(dir, "a\\alcove.yaml");
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
     const base = onlineBootstrapParams(configPath);
     const undeclaredColumns = ["notes"];
     const prepared = {
@@ -4259,7 +4406,12 @@ describe("runOnlineBootstrap", () => {
         lines.filter(
           (l) => l.type === "warning" && l.source === "undeclaredColumns",
         ),
-      ).toEqual([expect.objectContaining({ message: notice })]);
+      ).toEqual([
+        expect.objectContaining({
+          message: notice,
+          unescapedMessage: notice,
+        }),
+      ]);
       expect(
         optionsArg(vi.mocked(runProtocol).mock.calls[0])
           .undeclaredColumnsWarned,
@@ -5056,7 +5208,7 @@ describe("loadInputRows", () => {
       );
       expect(fromStdin).toEqual(fromFile);
       expect(fromStdin.columns).toEqual(["first_name", "last_name", "dob"]);
-      expect(fromStdin.rawRows).toEqual([
+      expect([...fromStdin.rawRows]).toEqual([
         { first_name: "Alice", last_name: "Smith", dob: "1990-01-02" },
       ]);
     } finally {
@@ -5101,9 +5253,9 @@ describe("loadInputRows", () => {
   test("a row-level parse fault refuses before any exchange work", async () => {
     // The unattended shape: one unterminated quote in an upstream export collapses
     // the file to a handful of rows, which every stage downstream would accept. The
-    // core loader refuses it, and the refusal is a usage error here too, so the
-    // invite / accept / exchange / zero-setup paths that share this loader all exit
-    // 64 rather than exchanging a truncated dataset.
+    // library loader refuses it, and the refusal is a usage error here too, so
+    // the invite / accept / exchange / zero-setup paths that share this loader
+    // all exit 64 rather than exchanging a truncated dataset.
     const dir = fs.mkdtempSync(
       path.join(os.tmpdir(), "alcove-loadrows-fault-"),
     );
@@ -5477,7 +5629,7 @@ function dobInputFormat(dataSpec: ReturnType<typeof buildDataSpec>): unknown {
 }
 
 /** Reproduce init's inference: read only the header + a bounded DOB sample via
- * the shared core helper, then author the data spec from the header with the
+ * the shared library helper, then author the data spec from the header with the
  * pre-inferred format -- exactly what `buildTemplateData` does. */
 async function inferInitDataSpec(
   input: string,
@@ -5752,7 +5904,7 @@ describe("singlePassDisclosureNotice", () => {
 describe("linkageStrategyNote", () => {
   test.each([
     ["psi", "single-pass", singlePassDisclosureNotice()],
-    ["psi-c", "single-pass", COUNT_ONLY_DECLARED_STRATEGY_STATEMENT],
+    ["psi-c", "single-pass", undefined],
     ["psi", "cascade", undefined],
     ["psi-c", "cascade", undefined],
   ] as const)(
@@ -5919,7 +6071,7 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
     },
   );
 
-  test("the server is said to be up after the wake call and before the host-key step", async () => {
+  test("the invitation is issued after the wake call and before the host-key step", async () => {
     const { dir, params } = provisionedBootstrap({
       channel: "sftp",
       server: { host: "sftp.example.org", hostKeyFingerprint: FP },
@@ -5927,58 +6079,38 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
     const fetch = stubProvisionFetch(200);
     vi.mocked(establishHostKeyTrust).mockClear();
     mockSuccessfulExchange(undefined);
-    const onServerUp = vi.fn();
+    const issueInvitation = vi.fn(async () => ({
+      expires: new Date(Date.now() + 3_600_000).toISOString(),
+      waitSeconds: 3_600,
+      waitEnd: "default-lifetime" as const,
+    }));
     try {
-      await runOnlineBootstrap({ ...params, onServerUp });
-      expect(onServerUp).toHaveBeenCalledTimes(1);
+      await runOnlineBootstrap({ ...params, issueInvitation });
+      expect(issueInvitation).toHaveBeenCalledTimes(1);
       const [woke] = fetch.mock.invocationCallOrder;
-      const [up] = onServerUp.mock.invocationCallOrder;
+      const [issued] = issueInvitation.mock.invocationCallOrder;
       const [trusted] = vi.mocked(establishHostKeyTrust).mock
         .invocationCallOrder;
-      expect(woke).toBeLessThan(up);
-      expect(up).toBeLessThan(trusted);
+      expect(woke).toBeLessThan(issued);
+      expect(issued).toBeLessThan(trusted);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("a server that does not start is not said to be up", async () => {
+  test("a server that does not start leaves no invitation issued", async () => {
     const { dir, params } = provisionedBootstrap({
       channel: "sftp",
       server: { host: "sftp.example.org", hostKeyFingerprint: FP },
     });
     stubProvisionFetch(500);
-    const onServerUp = vi.fn();
+    const issueInvitation = vi.fn();
     try {
       await expect(
-        runOnlineBootstrap({ ...params, onServerUp }),
+        runOnlineBootstrap({ ...params, issueInvitation }),
       ).rejects.toBeInstanceOf(ConnectionError);
-      expect(onServerUp).not.toHaveBeenCalled();
+      expect(issueInvitation).not.toHaveBeenCalled();
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("a shared secret that expires during the wait stops the run before the server is said to be up", async () => {
-    const { dir, params } = provisionedBootstrap({
-      channel: "sftp",
-      server: { host: "sftp.example.org", hostKeyFingerprint: FP },
-    });
-    const expires = new Date(Date.now() + 60_000).toISOString();
-    vi.stubGlobal("fetch", async () => {
-      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 120_000 });
-      return new Response(null, { status: 200 });
-    });
-    vi.mocked(establishHostKeyTrust).mockClear();
-    const onServerUp = vi.fn();
-    try {
-      await expect(
-        runOnlineBootstrap({ ...params, expires, onServerUp }),
-      ).rejects.toThrow("expired");
-      expect(onServerUp).not.toHaveBeenCalled();
-      expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

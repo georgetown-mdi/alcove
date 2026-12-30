@@ -342,16 +342,16 @@ test.each([
 
 test("top-level help names examples that are never sent, and states no rule", async () => {
   const usage =
-    "A quick exchange never sends a column Alcove recognizes as a linkage " +
-    "key or an id, such as ssn, phone, id, or case_number. It sends your " +
-    "partner every other column for each matched record. The display before " +
-    "the run lists the columns sent and the ones held back.";
+    "A quick exchange never sends a column whose name Alcove recognizes, " +
+    "such as ssn, #ssn, #zip, phone, id, or case_number. It sends " +
+    "your partner every other column for each matched record. The display " +
+    "before the run lists the columns sent and the ones held back.";
   const { stdout } = await parse(["--help"]);
   const flat = stdout.replace(/\s+/g, " ");
   expect(flat.split(usage)).toHaveLength(3);
   expect(flat).not.toMatch(/ends? in|ending in|counts as _/);
   const metadata = inferMetadata(
-    ["ssn", "phone", "id", "case_number", "notes"],
+    ["ssn", "#ssn", "#zip", "phone", "id", "case_number", "notes"],
     [],
     { mode: "direct" },
   );

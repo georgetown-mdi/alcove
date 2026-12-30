@@ -5,7 +5,7 @@ import {
   isTurnProviderEntry,
   turnUrlStunUrl,
 } from "@alcove/connection-settings/connection";
-import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
+import { PEERJS_SERIALIZATION } from "@alcove/webrtc/peerjsWire";
 import {
   chainDetailCauses,
   ConnectionError,
@@ -24,11 +24,9 @@ import {
   mintRunRelayCredential,
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
-import {
-  deriveRendezvousPeerId,
-  signalingServerRefusal,
-} from "@alcove/core/rendezvous";
+} from "@alcove/relay/relayCredential";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
+import { signalingServerRefusal } from "@alcove/connection-settings/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
@@ -75,7 +73,7 @@ import type {
   RelayCredential,
   RunRelayConnection,
   RunTurnServer,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type {
   DtlsVersion,
@@ -320,9 +318,10 @@ export interface WebRtcPeerSession {
    * Whether the peer has ACKNOWLEDGED every byte handed to the channel. What a
    * clean close waits on before it tears anything down; see
    * {@link SctpDrainInternals} for why the channel's own `bufferedAmount` is not
-   * that condition.
+   * that condition. `undefined` where that cannot be read, which ends a close's
+   * wait and proves no delivery.
    */
-  outboundAcknowledged: () => boolean;
+  outboundAcknowledged: () => boolean | undefined;
   /**
    * Whether every byte handed to the channel has at least been TRANSMITTED,
    * acknowledged or not. The weaker condition, and the only one available for
@@ -408,29 +407,29 @@ export function assertSctpDrainSupported(peer: RTCPeerConnection): void {
 }
 
 /**
- * Has the peer acknowledged everything handed to the channel?
+ * Has the peer acknowledged everything handed to the channel? `undefined`
+ * where the queues cannot be read.
  *
  * `assertSctpDrainSupported` guarantees the queues are readable at channel
- * open, not for the rest of the session, so `queues === undefined` here is
- * reachable -- chiefly once the association behind them has been torn down.
- * At that point there is no further acknowledgement this side could wait on
- * anyway, so `true` is the answer by design: the close's own liveness checks
- * (`channel.readyState`, `session.isConnected()` in `drainOutbound`) are what
- * decide when a torn-down peer stops being worth waiting for, not this
- * fallback.
+ * open, not for the rest of the session, so `undefined` is reachable -- chiefly
+ * once the association behind them has been torn down. A flushing close stops
+ * waiting there, since no further acknowledgement can be read; a close that
+ * found the connection ended does not take it as delivery.
  *
  * @internal exported for testing
  */
-export function sctpOutboundAcknowledged(peer: RTCPeerConnection): boolean {
+export function sctpOutboundAcknowledged(
+  peer: RTCPeerConnection,
+): boolean | undefined {
   const queues = sctpQueues(peer);
-  if (queues === undefined) return true;
+  if (queues === undefined) return undefined;
   return queues.outbound === 0 && queues.sent === 0;
 }
 
 /**
- * Has everything handed to the channel at least been put on the wire? Same
- * `queues === undefined` fallback as {@link sctpOutboundAcknowledged}, for
- * the same reason.
+ * Has everything handed to the channel at least been put on the wire? `true`
+ * where the queues cannot be read: only a close's wait reads this, and it has
+ * nothing left to wait on there.
  *
  * @internal exported for testing
  */
@@ -597,9 +596,9 @@ const DEFAULT_BROKER_KEY = "peerjs";
 
 /**
  * The refusal an invite gets for a `connection.server.host` that is not a
- * bare authority by core's `isBareSignalingHost`, the rule every acceptor
+ * bare authority by @alcove/connection-settings's `isBareSignalingHost`, the rule every acceptor
  * applies, so no invitation goes out naming a host no acceptor dials. Value-free
- * for the reason core's `WEBRTC_BROKER_HOST_REFUSED` states.
+ * for the reason @alcove/connection-settings's `WEBRTC_BROKER_HOST_REFUSED` states.
  */
 export const WEBRTC_INVITATION_HOST_REFUSED =
   "this webrtc connection's server `host` is not a host name or IP address " +
@@ -620,10 +619,10 @@ export const WEBRTC_INVITATION_HOST_REFUSED =
  *
  * It is also where `host` and `path` are refused for shape, since both routes
  * here -- an operator's `alcove.yaml` and the invitation endpoint an offline
- * accept persists -- can hold a partner-supplied value. The rule is core's
+ * accept persists -- can hold a partner-supplied value. The rule is @alcove/connection-settings's
  * {@link signalingServerRefusal}, whose delimiters are the ones the browser
  * acceptor refuses. The rest of the bare-authority rule (no port
- * in the host) is core's `bareSignalingAuthority`, which the dial applies
+ * in the host) is @alcove/connection-settings's `bareSignalingAuthority`, which the dial applies
  * through `brokerAuthority` and the browser acceptor applies with the
  * delimiters. The refused characters and both routes are recorded in
  * docs/spec/WEBRTC_TRANSPORT.md.

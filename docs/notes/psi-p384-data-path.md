@@ -218,7 +218,7 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
 Removed from the fork:
 
 - The Golomb-coded and Bloom-filter setups and their false-positive parameters, the unstreamed intersection calls, and the size-only mode that sorts a response.
-  Alcove asks for the matched identifiers in both of its modes (`packages/core/src/psi/psiEngine.ts`).
+  Alcove asks for the matched identifiers in both of its modes (`packages/psi/src/psiEngine.ts`).
 - The protobuf messages, the C++ protobuf runtime and the JavaScript `google-protobuf` dependency.
 - The vendored Private Join and Compute cipher files with the try-and-increment map.
 - The C, Go, Python and Rust bindings, their toolchains and CI jobs, and with them most of the fork's Bazel module file.
@@ -238,7 +238,7 @@ The P-384 map, which the curve spike measured and which passed the RFC vectors o
 Unlike today's try-and-increment map, this one takes a fixed number of steps for every input.
 
 Known-answer coverage is independent of the engine and runs on both backends.
-Today `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes the P-256 map with Node's `crypto` and BigInt arithmetic and checks the engine against it on the WebAssembly module and the native addon.
+At the time of writing a known-answer test, since replaced by `packages/psi/test/psiP384MaskingKnownAnswer.test.ts`, recomputes the P-256 map with Node's `crypto` and BigInt arithmetic and checks the engine against it on the WebAssembly module and the native addon.
 For P-384:
 
 - The test implements the RFC 9380 map in TypeScript and first checks it against the RFC 9380 Appendix J.2.1 vectors, so the reference is proven before the engine is compared with it.
@@ -272,7 +272,7 @@ A setup, a request and a response are each N points of 49 bytes, concatenated, a
 - The element count is the set's byte length over 49; a length that is not a multiple of 49 is refused.
   The length already travels in Alcove's part header and reply lengths.
 - The reveal flag is dropped: both of Alcove's modes set it, and the agreed terms fix the mode.
-- The framing is specified in [PROTOCOL.md](../spec/PROTOCOL.md) and implemented in `packages/core`; the engine defines no wire format.
+- The framing is specified in [PROTOCOL.md](../spec/PROTOCOL.md) and implemented in `packages/psi`; the engine defines no wire format.
   The protobuf scanner Alcove wrote to bound the engine's format from outside (`packages/connection/src/psiElementScan.ts`) becomes a length check.
 - Constants that follow, each derived as today: the element and the encoded element are 49 bytes, the set framing 0, and the single-pass set ceiling is the count a 32-bit length allows at 49 bytes, 87,652,393.
 
@@ -360,7 +360,7 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 | F7 | Remove the old data path and release the engine | Alcove, `engine/` | Deletes the protobuf messages and runtime, the old bindings and wrapper classes, and the vendored cipher files; reports the WebAssembly module size; publishes the attested tarball | F5, F6 |
 | A2 | Make element size and set framing properties of the masking suite | Alcove | A refactor with no wire change: the 33- and 35-byte constants, the set bounds and the element scan read from one suite description. Vectors byte-identical | none |
 | A3 | Name the older side in the version-mismatch copy | Alcove | No wire change. The CLI names which side is older and, on the older side, says to pull the latest image, in place of "contact your partner" (`apps/cli/src/util/exit.ts`). The console passes on the older-side field from the CLI and shows its existing pull-image copy, in place of "Your partner refused this exchange". A newer web party is told that a CLI or console partner updates by pulling the image. The core message reads plainly on a terminal and names the side. The file-sync refusal reaches the same CLI and console copy | none |
-| A4 | Switch the masking to P-384 on the rebuilt engine | Alcove | Vendors F7's tarball; moves the engine call sites, the chunk and shard joins and the count-only path to packed buffers; version 2 and its framing, with the no-bump rule's text changed to admit it in `docs/spec/FAN_OUT_MATCHING.md`, `docs/RELEASES.md` and `docs/spec/PROTOCOL.md`; the engine checked against A1 on both backends; the released image run against the new build in both hello orders and on a run with no key exchange, with A3's copy checked on the new side; PROTOCOL.md, COMPLIANCE.md and the changelog for the suite | F7, A1, A2, A3 |
+| A4 | Switch the masking to P-384 on the rebuilt engine | Alcove | Vendors F7's tarball; moves the engine call sites, the chunk and shard joins and the count-only path to packed buffers; version 2 and its framing, with the no-bump rule's text changed to admit it in `docs/spec/FAN_OUT_MATCHING.md`, `docs/RELEASES.md` and `docs/spec/PROTOCOL.md`; the engine checked against A1 on both backends; the released image run against the new build in both hello orders and on a run with no key exchange, with A3's copy checked on the new side; PROTOCOL.md, COMPLIANCE_CRYPTOGRAPHY.md and the changelog for the suite | F7, A1, A2, A3 |
 | A5 | Measure the rebuilt engine and size the limits again | Alcove | The targets above measured on the bench box in the quiet window; the WebAssembly memory growth, the browser set ceiling, the worker progress timeout and the worst-case memory and time figures measured again; native arm64 timed; a [results note](psi-p384-engine-results.md) | A4 |
 | A6 | Bring the remaining documents to the P-384 figures | Alcove | The 33- and 35-byte figures and the P-256 masking text in the transport, memory and security documents; the security documents state that no outside cryptographer has reviewed the masking | A4 |
 
@@ -402,7 +402,7 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 
 #### What BoringSSL states about constant time
 
-Read from BoringSSL 0.20250514.0, the version `engine/MODULE.bazel` pins, for the calls the packed core makes (`engine/private_set_intersection/cpp/packed/`).
+Read from BoringSSL 0.20250514.0, the version `engine/CMakeLists.txt` pins, for the calls the packed core makes (`engine/private_set_intersection/cpp/packed/`).
 Line numbers are those of that version as released, before the engine's patches apply.
 Nothing here was measured, and Alcove claims no constant-time property beyond these statements.
 
@@ -486,7 +486,7 @@ The set format and the tag are design choices of the plan with no ruling of thei
 - **Ruling, 2026-12-11.** "We can do that, that's fine."
 - **Reason.** A three-reviewer panel converged on this option:
   - In WebAssembly AWS-LC gains nothing on masking (the multiply and the hash tie), its default entropy source aborted at the first random call, and the build that ran depends on a non-default entropy setting never run in a browser.
-  - On native AWS-LC's multiply is 2.4 times faster, but it builds only with CMake while the fork builds all seven native targets with Bazel, none of them yet built with AWS-LC.
+  - On native AWS-LC's multiply is 2.4 times faster, but it builds only with CMake while the engine built all seven native targets with Bazel when this was ruled, none of them with AWS-LC.
     Linking it beside the BoringSSL other dependencies pull in risks duplicate or mixed symbols without a symbol prefix, and the worker-teardown fix would have to be redone and proven again.
   - BoringSSL's P-384 map already passed the RFC 9380 and RFC 9497 vectors on fork CI with no new dependency, and P-384 must land before 0.9.0.
     The curve and the map cannot be undone once shipped; the library can be changed later without a wire change.
@@ -549,7 +549,7 @@ Not taken, and not a stage of this plan; a conditional decision with a stated pa
   Native P-384 would fall to about 2.2 to 2.6 times P-256 today at one thread, against 4.5 to 5.7 with BoringSSL batched; the 10-million-value CLI example would take an estimated 14 minutes against about 30.
 - **What triggers it.** The CLI time A5 measured on the rebuilt engine, set against that example: 29.8 minutes, derived from the bench box's rates and not run, against about 30 ([results note, CLI time](psi-p384-engine-results.md#cli-time-for-the-aws-lc-decision)).
 - **The gates before it is taken.**
-  - All seven native targets build under Bazel with AWS-LC's symbol prefix.
+  - All seven native targets build with AWS-LC's symbol prefix.
   - Native builds draw operating-system entropy, with AWS-LC's jitter source disabled.
   - The real-worker teardown test (`psiWorkerRealWorker`) and the interrupt stress test pass.
   - The cross-backend wire vectors match BoringSSL's WebAssembly build.

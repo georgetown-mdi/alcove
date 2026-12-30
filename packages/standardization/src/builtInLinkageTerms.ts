@@ -57,6 +57,19 @@ const DEFAULT_LINKAGE_FIELDS: ReadonlyArray<LinkageField> = [
   { name: "street_number", type: "street_number" },
 ];
 
+/** The `allowedCharacters` class the built-in field of `type` declares, or
+ * undefined where it declares none. */
+export function builtInAllowedCharacters(
+  type: LinkageField["type"],
+): string | undefined {
+  const constraints = DEFAULT_LINKAGE_FIELDS.find(
+    (field) => field.type === type,
+  )?.constraints;
+  return constraints !== undefined && "allowedCharacters" in constraints
+    ? constraints.allowedCharacters
+    : undefined;
+}
+
 /** A precision band of the catalog: the share, in percent, of the pairs a rule
  * accepts at its position in the order that are the same person, at least. */
 export type PrecisionBand = 99 | 95;
@@ -440,19 +453,53 @@ export function builtInRuleChoiceOf(
       ) === encoded,
   );
   if (choice === undefined) return undefined;
-  for (const name of referencedLinkageFieldNames(rules.linkageKeys)) {
+  return keysReadBuiltInFields(rules.linkageKeys, rules.linkageFields)
+    ? choice
+    : undefined;
+}
+
+/**
+ * Whether `key` is a built-in key: equal, under {@link encodeForComparison},
+ * to the catalog key of its name in every member (elements with their
+ * transforms and fuzzy comparisons, swap, and condition), and every field it
+ * reads defined in `fields` exactly as the built-in field. The name selects
+ * what the key is compared with and proves nothing, so a key that borrows a
+ * built-in name is not one, and neither is a built-in key's definition under
+ * another name, whose words can say anything.
+ */
+export function linkageKeyIsBuiltIn(
+  key: LinkageKey,
+  fields: ReadonlyArray<LinkageField>,
+): boolean {
+  const builtIn = DEFAULT_LINKAGE_RULE_SET.linkageKeys.find(
+    ({ name }) => name === key.name,
+  );
+  return (
+    builtIn !== undefined &&
+    encodeForComparison(key) === encodeForComparison(builtIn) &&
+    keysReadBuiltInFields([key], fields)
+  );
+}
+
+/** Whether every field `keys` read is declared in `fields`, exactly as the
+ * built-in field of its name is defined. */
+function keysReadBuiltInFields(
+  keys: ReadonlyArray<LinkageKey>,
+  fields: ReadonlyArray<LinkageField>,
+): boolean {
+  for (const name of referencedLinkageFieldNames(keys)) {
     const builtIn = DEFAULT_LINKAGE_RULE_SET.linkageFields.find(
       (field) => field.name === name,
     );
     // Every field of the same name is compared, so a repeated declaration
     // cannot pair a built-in copy with a redefined one.
-    const declared = rules.linkageFields.filter((field) => field.name === name);
-    if (builtIn === undefined || declared.length === 0) return undefined;
+    const declared = fields.filter((field) => field.name === name);
+    if (builtIn === undefined || declared.length === 0) return false;
     const builtInEncoded = encodeForComparison(builtIn);
     if (declared.some((field) => encodeForComparison(field) !== builtInEncoded))
-      return undefined;
+      return false;
   }
-  return choice;
+  return true;
 }
 
 /**

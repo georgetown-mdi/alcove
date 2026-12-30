@@ -43,7 +43,7 @@ import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 function runnableRecord(sharedSecret: string): RunnableManagedExchangeRecord {
   return runnableManagedExchangeOrRefuse(
@@ -155,10 +155,12 @@ describe("a run that produces its outputs", () => {
         type: "folder-write-finished",
         write: {
           directoryName: "work",
-          delivery: {
-            kind: "written",
-            fileName: "results.csv",
-            directoryName: "work",
+          deliveries: {
+            results: {
+              kind: "written",
+              fileName: "results.csv",
+              directoryName: "work",
+            },
           },
         },
       },
@@ -189,23 +191,25 @@ describe("a run that produces its outputs", () => {
     expect(managedRunCompletion(writing)?.folderWrite).toEqual({
       directoryName: "work",
     });
-    const delivery = {
-      kind: "written",
-      fileName: "results.csv",
-      directoryName: "work",
+    const deliveries = {
+      results: {
+        kind: "written",
+        fileName: "results.csv",
+        directoryName: "work",
+      },
     } as const;
     const written = fold(
       [
         {
           type: "folder-write-finished",
-          write: { directoryName: "work", delivery },
+          write: { directoryName: "work", deliveries },
         },
       ],
       writing,
     );
     expect(managedRunCompletion(written)?.folderWrite).toEqual({
       directoryName: "work",
-      delivery,
+      deliveries,
     });
   });
 
@@ -395,6 +399,8 @@ describe("what the driver reports along the way", () => {
   test("a terms change is asked until its answer, and a run start leaves it to its answer", () => {
     const question = {
       change: {} as TermsChange,
+      weighed: undefined,
+      kept: false,
       matchingKeyTurnedOff: undefined,
       answer: () => undefined,
     };
@@ -882,6 +888,8 @@ const ROUTING: {
       type: "terms-change-asked",
       question: {
         change: {} as TermsChange,
+        weighed: undefined,
+        kept: false,
         matchingKeyTurnedOff: undefined,
         answer: () => undefined,
       },
@@ -910,10 +918,12 @@ const ROUTING: {
       type: "folder-write-finished",
       write: {
         directoryName: "work",
-        delivery: {
-          kind: "written",
-          fileName: "results.csv",
-          directoryName: "work",
+        deliveries: {
+          results: {
+            kind: "written",
+            fileName: "results.csv",
+            directoryName: "work",
+          },
         },
       },
     },
@@ -1073,7 +1083,7 @@ describe("the surface's reducer slices", () => {
     reads: foldSurface([
       { type: "accounting-read", read: { kind: "unavailable" } },
     ]).reads,
-    exports: { export: { kind: "failed" } },
+    exports: { export: { kind: "failed" }, accountingLeftOut: true },
     termsProposal: { kind: "busy" },
   };
   const slices = Object.keys(everySliceHeld) as ReadonlyArray<SurfaceSlice>;

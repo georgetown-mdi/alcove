@@ -132,7 +132,7 @@ describe("the run surface reports its own data-exchange boundary", () => {
     await runUntilItFails();
 
     await expect
-      .element(page.getByText("Your partner did not arrive"))
+      .element(page.getByText("Your partner did not arrive", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
       "none of your records left this device",
@@ -151,7 +151,9 @@ describe("the run surface reports its own data-exchange boundary", () => {
     await runUntilItFails();
 
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
       "Your partner did not arrive",
@@ -193,7 +195,9 @@ describe("the run surface reports its own data-exchange boundary", () => {
 
     release();
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("Reached your partner");
   });

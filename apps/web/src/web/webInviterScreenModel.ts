@@ -23,6 +23,7 @@ import type {
 } from "@exchange/manageOfferModel";
 import type { SaveExchangeFields } from "@exchange/saveExchangeModel";
 import type { SavedExchange } from "@exchange/SaveExchangeSection";
+import type { SpineProblem } from "@psi/inviterModel";
 
 /** The web app's create screen: the state both apps hold and its own. */
 export interface WebInviterScreenState extends InviterScreenState {
@@ -32,10 +33,16 @@ export interface WebInviterScreenState extends InviterScreenState {
   reading: boolean;
   /** The save surface's authored rendezvous fields. */
   saveFields: SaveExchangeFields;
-  /** The minted code and file name the save surface reports back, dropped
-   * whenever the file or its profile changes: an exchange file saved for the
-   * prior read no longer describes the terms. */
+  /** The terms the save surface saves, as they stood when it was opened. They
+   * are sealed while it is shown and open to edits on the other steps; the
+   * first edit there drops them, with the file saved from them. */
+  saveTerms: InviterEditor | undefined;
+  /** The minted code and file name the save surface reports back. It never
+   * outlives {@link saveTerms}. */
   savedExchange: SavedExchange | undefined;
+  /** Whether an edit dropped a saved file, or a save under way ended after one,
+   * until the terms are created again. */
+  savedReplaced: boolean;
   /** Whether a save-and-mint is in flight. */
   saving: boolean;
   /** What a refused save was about. */
@@ -68,7 +75,9 @@ export const WEB_INVITER_SCREEN_INITIAL: WebInviterScreenState = {
   sourceFile: undefined,
   reading: false,
   saveFields: EMPTY_SAVE_FIELDS,
+  saveTerms: undefined,
   savedExchange: undefined,
+  savedReplaced: false,
   saving: false,
   saveAlert: undefined,
   sftpSaveFilePreferred: false,
@@ -98,19 +107,29 @@ export type WebInviterScreenAction =
     }
   /** The parse settled (or was refused); the file step's spinner stops. */
   | { type: "read-finished" }
+  /** The read under way was ended by a delimiter that cannot be used. The file
+   * read before it, if any, is not the one chosen last, or was read by another
+   * delimiter, so it goes. */
+  | { type: "read-abandoned" }
   /** The sample was cleared back to a fresh exchange. */
   | { type: "sample-cleared" }
   /** The terms were sealed and routed to the save surface, which mints the code
    * and the config file together rather than minting here. Carries the editor
    * the seal bound to, the same way invitation-minted does, so this case never
-   * has to read state.editor to know what it sealed. */
+   * has to read state.editor to know what it sealed. A file saved before goes. */
   | { type: "save-routed"; editor: InviterEditor }
   /** The save surface's rendezvous fields were edited. */
   | { type: "save-fields-changed"; fields: SaveExchangeFields }
   /** The save-and-mint began, landed with the code and file it wrote, was
-   * refused, and settled either way. */
+   * refused, and settled either way. A save lands only while the terms it was
+   * made from are still the ones being saved; after that the person has its file
+   * all the same, as one that is replaced. */
   | { type: "save-started" }
-  | { type: "exchange-file-saved"; saved: SavedExchange }
+  | {
+      type: "exchange-file-saved";
+      terms: InviterEditor | undefined;
+      saved: SavedExchange;
+    }
   | { type: "save-failed"; alert: AlertContent }
   | { type: "save-finished" }
   /** The operator chose between authoring a connection here and saving a file for
@@ -132,12 +151,73 @@ const NO_WEB_FILE = {
   demoActive: false,
 } as const;
 
+/** What the review step says while it is open on terms whose exchange file was
+ * saved, and once an edit dropped that file. */
+export const SAVED_INVITATION_KEPT =
+  "You saved an exchange file with these choices. Changing a choice or " +
+  "creating again replaces its invitation. Do not use that invitation or " +
+  "that file afterwards.";
+/** What the review step says while an invitation created here can still be
+ * accepted. */
+export const LIVE_INVITATION_KEPT =
+  "Your invitation is still open. Creating again replaces it, and a link you " +
+  "already sent stops working.";
+const SAVED_REPLACED =
+  "You changed your choices, so the invitation you saved is replaced. Do not " +
+  "use that invitation or its exchange file.";
+export const SAVED_INVITATION_REPLACED = `${SAVED_REPLACED} Create again to save new ones for you and your partner.`;
+
+/** The same on the save step, where terms were created again before the save of
+ * the earlier ones ended. */
+export const SAVED_LATE_REPLACED = `${SAVED_REPLACED} Save again to get new ones for you and your partner.`;
+
+/** What holds Create, on any step past the first, while the separator chosen for
+ * the file is one no file can be read by, such as an empty "Other". */
+export const SEPARATOR_PROBLEM: SpineProblem = {
+  message: "Set the character that separates the fields in your file",
+  target: "file",
+};
+
+/** Drop the terms being saved, with the file saved from them. */
+function withoutSave(state: WebInviterScreenState): WebInviterScreenState {
+  return {
+    ...state,
+    saveTerms: undefined,
+    savedExchange: undefined,
+    saveAlert: undefined,
+    savedReplaced: state.savedReplaced || state.savedExchange !== undefined,
+  };
+}
+
 /** Apply one action to the web app's create screen. */
 export function webInviterScreenReducer(
   state: WebInviterScreenState,
   action: WebInviterScreenAction,
 ): WebInviterScreenState {
+  const next = applyAction(state, action);
+  const termsChanged =
+    next.saveTerms !== undefined &&
+    next.editor?.sealed !== true &&
+    next.editor !== next.saveTerms;
+  return termsChanged ? withoutSave(next) : next;
+}
+
+function applyAction(
+  state: WebInviterScreenState,
+  action: WebInviterScreenAction,
+): WebInviterScreenState {
   switch (action.type) {
+    case "section-shown": {
+      const shown = inviterScreenReducer(state, action);
+      if (state.saveTerms === undefined) return shown;
+      return {
+        ...shown,
+        editor:
+          action.section === "save"
+            ? sealEditor(state.saveTerms)
+            : state.saveTerms,
+      };
+    }
     case "read-started":
       return {
         ...state,
@@ -160,12 +240,13 @@ export function webInviterScreenReducer(
         acquired: action.acquired,
         sourceFile: action.file,
         editor: action.editor,
-        savedExchange: undefined,
         intakeAlert: action.alert,
         editorAnnouncement: action.announcement ?? "",
       };
     case "read-finished":
       return { ...state, reading: false };
+    case "read-abandoned":
+      return { ...state, ...NO_WEB_FILE, reading: false };
     case "sample-cleared":
       return {
         ...state,
@@ -174,27 +255,29 @@ export function webInviterScreenReducer(
         intakeAlert: undefined,
         sanitizedNotice: undefined,
         reading: false,
-        savedExchange: undefined,
         invitation: undefined,
         acceptKitExchange: undefined,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "save-routed":
       return {
-        ...state,
+        ...withoutSave(state),
         editor: sealEditor(action.editor),
-        savedExchange: undefined,
-        saveAlert: undefined,
+        saveTerms: action.editor,
+        savedReplaced: false,
       };
     case "invitation-minted":
       return {
         ...inviterScreenReducer(state, action),
+        savedReplaced: false,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "started-over":
       return {
         ...inviterScreenReducer(state, action),
+        saveTerms: undefined,
         savedExchange: undefined,
+        savedReplaced: false,
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "save-fields-changed":
@@ -202,13 +285,20 @@ export function webInviterScreenReducer(
     case "save-started":
       return { ...state, saving: true, saveAlert: undefined };
     case "exchange-file-saved":
-      return { ...state, savedExchange: action.saved };
+      return action.terms !== undefined && action.terms === state.saveTerms
+        ? { ...state, savedExchange: action.saved, savedReplaced: false }
+        : { ...state, savedReplaced: true };
     case "save-failed":
       return { ...state, saveAlert: action.alert };
     case "save-finished":
       return { ...state, saving: false };
     case "sftp-save-file-preferred":
-      return { ...state, sftpSaveFilePreferred: action.preferred };
+      return {
+        ...withoutSave(state),
+        sftpSaveFilePreferred: action.preferred,
+      };
+    case "delimiter-chosen":
+      return withoutSave(inviterScreenReducer(state, action));
     case "browser-signing-chosen": {
       const signs = { ...state, browserSigning: action.choice };
       return action.choice.kind === "on" && action.choice.identity !== undefined
@@ -241,9 +331,6 @@ export function webInviterScreenReducer(
           status: "deposited",
           ...(action.turnToken !== undefined && {
             turnToken: action.turnToken,
-          }),
-          ...(action.authorizedKeysLine !== undefined && {
-            authorizedKeysLine: action.authorizedKeysLine,
           }),
         },
       };

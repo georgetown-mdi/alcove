@@ -1,6 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
 import { undeclaredColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_LINKAGE_RULE_SET,
@@ -413,9 +413,10 @@ function initNextSteps(
  * a bounded DOB sample via {@link inferDateInputFormatFromSource}, which
  * yields the same format as a full read.
  *
- * That read applies core's header sanitation like every other, so it states the
- * positions it changed through the same warning line the exchange reads use: the
- * config this writes names the sanitized column, not the header as typed.
+ * That read applies the library's header sanitation like every other, so it
+ * states the positions it changed through the same warning line the exchange
+ * reads use: the config this writes names the sanitized column, not the header
+ * as typed.
  *
  * `ruleSet` is the built-in rule set the terms are drawn from, the default set
  * unless one is chosen.

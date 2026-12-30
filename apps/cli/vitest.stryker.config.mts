@@ -7,7 +7,7 @@ import { unitTestTimeoutMs } from "./vitest.config.mts";
 // repository-root-relative, and the `projects` array of vitest.config.mts is
 // flattened to the unit tier, the one tier that needs no SFTP server or broker.
 
-// Mirrors packages/core/vitest.stryker.config.ts, which says why nested tests
+// Mirrors packages/session/vitest.stryker.config.ts, which says why nested tests
 // kill nothing without it.
 const widenStrykerTestNamePattern = {
   name: "alcove-stryker-test-name-pattern",

@@ -20,7 +20,7 @@ import {
   setDiagnosticSink,
   setLogLevel,
 } from "@alcove/untrusted-text/logger";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";

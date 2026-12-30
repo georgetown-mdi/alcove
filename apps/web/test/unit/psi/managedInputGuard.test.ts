@@ -1,7 +1,7 @@
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { describe, expect, test } from "vitest";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -20,8 +20,8 @@ import {
 import { lastRunSchema } from "@psi/managed/managedExchangeRecord";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The pure, platform-free half of the run-start input guard, tested in Node
 // without a file handle, a permission prompt, or a database: the column-shape

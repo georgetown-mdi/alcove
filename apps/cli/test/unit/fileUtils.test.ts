@@ -32,6 +32,11 @@ import {
 } from "vitest";
 
 import {
+  loadKeyFile,
+  saveKeyFile,
+  warnOfKeyFilesLeftReadable,
+} from "../../src/keyFile";
+import {
   currentWindowsUser,
   isOwnerOnly,
   ownerRights,
@@ -1918,8 +1923,9 @@ function runWindowsAclCheck(replies: AclReplies): {
 // The same, against a freshly imported copy of the module. The CLI memoizes
 // `whoami` for the process once it succeeds, so on a host that has already run
 // it -- a real Windows run of the writers above -- a stub that throws would
-// never be consulted. The fresh copy has yet to run it. Core is imported first
-// so the spy lands on the same copy of the logger the fresh module will load.
+// never be consulted. The fresh copy has yet to run it. The library is imported
+// first so the spy lands on the same copy of the logger the fresh module will
+// load.
 async function runWindowsAclCheckFresh(
   replies: AclReplies,
   keyFilePath: string = path.join(dir, "secret"),
@@ -2392,6 +2398,159 @@ describe("expandTilde", () => {
   });
 });
 
+// --- a key file a run found readable and did not save over -------------------
+
+describe("a key file readable by others on a run that saves the next secret", () => {
+  const KEY = { sharedSecret: "A".repeat(43) };
+  const platforms: ReadonlyArray<
+    [string, NodeJS.Platform, (keyFile: string) => AclReplies]
+  > = [
+    ["by its mode", "linux", () => ({ powershell: UNSPAWNABLE })],
+    [
+      "by its access list, read by PowerShell",
+      "win32",
+      () => ({ powershell: aclListing([[GUESTS_SID, READ_RIGHTS, ALLOW]]) }),
+    ],
+    [
+      "by its access list, read by icacls",
+      "win32",
+      (keyFile) => ({
+        powershell: UNSPAWNABLE,
+        icacls: icaclsListing([EXPLICIT_FOREIGN_ENTRY], keyFile),
+      }),
+    ],
+  ];
+
+  function loadReadable(replies: (keyFile: string) => AclReplies): {
+    keyFile: string;
+    warnings: string[];
+    infos: string[];
+  } {
+    const keyFile = path.join(dir, "run.key");
+    fs.writeFileSync(keyFile, JSON.stringify(KEY));
+    fs.chmodSync(keyFile, 0o644);
+    const log = getLogger("file-utils");
+    const warnings = captureWarnings(log);
+    const infos: string[] = [];
+    vi.spyOn(log, "info").mockImplementation((line: unknown) => {
+      infos.push(String(line));
+    });
+    answerAclCommands(replies(keyFile));
+    loadKeyFile(keyFile, { savesNextSecret: true });
+    return { keyFile, warnings, infos };
+  }
+
+  test.each(platforms)(
+    "%s, is warned about once where the run ends without saving it",
+    (_label, platform, replies) => {
+      withPlatform(platform, () => {
+        const { keyFile, warnings, infos } = loadReadable(replies);
+        expect(warnings).toEqual([]);
+        expect(infos).toHaveLength(1);
+
+        warnOfKeyFilesLeftReadable();
+        warnOfKeyFilesLeftReadable();
+
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain(keyFile);
+        expect(warnings[0]).toMatch(/restrict to .* to prevent other users/);
+      });
+    },
+  );
+
+  // The POSIX save flushes the folder, which Windows refuses.
+  test.each(
+    platforms.filter(
+      ([, platform]) => platform === "win32" || process.platform !== "win32",
+    ),
+  )(
+    "%s, is not warned about where the run saved it",
+    (_label, platform, replies) => {
+      withPlatform(platform, () => {
+        const { keyFile, warnings, infos } = loadReadable(replies);
+        saveKeyFile(keyFile, KEY);
+
+        warnOfKeyFilesLeftReadable();
+
+        expect(warnings).toEqual([]);
+        expect(infos).toHaveLength(1);
+      });
+    },
+  );
+
+  // A mode cannot be narrowed to its owner on Windows, where chmod sets only
+  // the read-only bit.
+  test.skipIf(process.platform === "win32")(
+    "by its mode, is checked again, so one restricted since is not warned about",
+    () => {
+      withPlatform("linux", () => {
+        const { keyFile, warnings } = loadReadable(platforms[0][2]);
+        fs.chmodSync(keyFile, 0o600);
+        warnOfKeyFilesLeftReadable();
+        expect(warnings).toEqual([]);
+      });
+    },
+  );
+
+  test("by its access list, is checked again, so one restricted since is not warned about", () => {
+    withPlatform("win32", () => {
+      const { warnings } = loadReadable(platforms[1][2]);
+      answerAclCommands({
+        powershell: aclListing([[OWNER_SID, FULL_CONTROL_RIGHTS, ALLOW]]),
+      });
+      warnOfKeyFilesLeftReadable();
+      expect(execFile.commands.map(([file]) => file)).toEqual([POWERSHELL]);
+      expect(warnings).toEqual([]);
+    });
+  });
+
+  test.each(platforms)(
+    "%s, is not warned about where it was removed since",
+    (_label, platform, replies) => {
+      withPlatform(platform, () => {
+        const { keyFile, warnings } = loadReadable(replies);
+        fs.rmSync(keyFile);
+        answerAclCommands({ powershell: UNSPAWNABLE, icacls: UNSPAWNABLE });
+        warnOfKeyFilesLeftReadable();
+        expect(execFile.commands).toEqual([]);
+        expect(warnings).toEqual([]);
+      });
+    },
+  );
+
+  test("by its access list, is warned about where it is there and its list cannot be read", () => {
+    withPlatform("win32", () => {
+      const { keyFile, warnings } = loadReadable(platforms[1][2]);
+      answerAclCommands({ powershell: UNSPAWNABLE, icacls: UNSPAWNABLE });
+      warnOfKeyFilesLeftReadable();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(keyFile);
+    });
+  });
+
+  test("by its access list, is warned about where the file cannot be looked at", () => {
+    withPlatform("win32", () => {
+      const { warnings } = loadReadable(platforms[1][2]);
+      answerAclCommands({ powershell: UNSPAWNABLE, icacls: UNSPAWNABLE });
+      vi.spyOn(fs, "statSync").mockImplementation(() => {
+        throw Object.assign(new Error("refused"), { code: "EACCES" });
+      });
+      warnOfKeyFilesLeftReadable();
+      expect(warnings).toHaveLength(1);
+    });
+  });
+
+  test("never makes the run fail where the warning cannot be written", () => {
+    withPlatform("win32", () => {
+      loadReadable(platforms[1][2]);
+      vi.spyOn(getLogger("file-utils"), "warn").mockImplementation(() => {
+        throw new Error("the log is gone");
+      });
+      expect(() => warnOfKeyFilesLeftReadable()).not.toThrow();
+    });
+  });
+});
+
 // --- the operator's own path in a warning or refusal -------------------------
 
 // The permission and access-list warnings, the refusal to overwrite, and the
@@ -2438,6 +2597,29 @@ describe("an operator's own path in a warning or refusal", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(p);
     expect(warnings[0]).not.toContain(escaped(p));
+  });
+
+  test("a mode the run itself corrects is information, naming what corrects it", () => {
+    const p = backslashedPath();
+    fs.writeFileSync(p, "x");
+    fs.chmodSync(p, 0o644);
+    // The mode Windows reports for any file that is not read-only.
+    const mode = process.platform === "win32" ? "0666" : "0644";
+    const log = getLogger("file-utils");
+    const warnings = captureWarnings(log);
+    const info = vi.spyOn(log, "info").mockImplementation(() => {});
+
+    withPlatform("linux", () =>
+      warnIfFileOverPermissive(p, "shared secret", { correctedByRun: true }),
+    );
+
+    expect(warnings).toEqual([]);
+    expect(info.mock.calls).toEqual([
+      [
+        `${p} has permissions ${mode}; the exchange sets them to 0600 ` +
+          "(owner-read-only) when it saves the next shared secret",
+      ],
+    ]);
   });
 
   // Each tier of the Windows access-list check has a warning of its own, and

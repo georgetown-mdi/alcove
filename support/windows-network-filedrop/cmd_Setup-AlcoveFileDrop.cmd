@@ -423,7 +423,7 @@ echo(        run it on a schedule, see "Windows Task Scheduler" on this page:
 echo(        https://alcoveproject.org/docs/CLI
 echo(        The console needs a network for its web page. To limit what it can
 echo(        reach, see "Restricting the container's outbound network access":
-echo(        https://alcoveproject.org/docs/DEPLOYMENT
+echo(        https://alcoveproject.org/docs/RUNNING_THE_CONTAINER
 echo(
 echo(        Signed receipts are optional: your signing key, a private key, signs a
 echo(        receipt of each exchange, so others can check later what you and your

@@ -6,7 +6,7 @@
  * found and still leaves the choice to the operator.
  */
 
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 
 import { getManagedExchange } from "./managedExchangeStore";
 import { runnableManagedExchange } from "./managedExchangeRecord";

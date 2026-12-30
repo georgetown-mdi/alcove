@@ -10,7 +10,7 @@ name: Deploy to Cloudflare Pages
 # artifacts it uploads, signed keylessly and attested under this workflow's
 # identity at refs/heads/main. After the deploy, the manifest and its bundle
 # replace the assets of the one hosted-web-main-deploy prerelease
-# (docs/RELEASES.md, Hosted web application). Jobs are split as in
+# (docs/VERIFYING_A_RELEASE.md, Hosted web application). Jobs are split as in
 # broker_core_build.yaml: only the signing job holds id-token: write, and only
 # the publishing job holds contents: write.
 # The secrets and variables it reads:
@@ -174,8 +174,8 @@ jobs:
 
   # Runs no repository code: it signs, verifies and attests the file the job
   # above wrote, once it matches the digest that job reported. The certificate
-  # names this workflow at refs/heads/main, the identity docs/RELEASES.md
-  # publishes for this manifest.
+  # names this workflow at refs/heads/main, the identity
+  # docs/VERIFYING_A_RELEASE.md publishes for this manifest.
   hosted-manifest-sign:
     name: Sign and attest the hosted app's manifest
     needs: hosted-manifest
@@ -224,8 +224,8 @@ jobs:
           cosign sign-blob --yes \
             --bundle "${ALCOVE_MANIFEST}.sigstore.json" "${ALCOVE_MANIFEST}"
 
-      # The command docs/RELEASES.md publishes for this manifest. The workflow
-      # SHA binds the signature to this commit.
+      # The command docs/VERIFYING_A_RELEASE.md publishes for this manifest.
+      # The workflow SHA binds the signature to this commit.
       - name: Verify the signature just produced
         run: |
           set -euo pipefail
@@ -320,7 +320,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.175.0"
+          wranglerVersion: "4.176.2"
           workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/site --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ github.ref_name }} --commit-hash=${{ github.sha }}
       # The demo site, after the site above, so a failed demo upload leaves
@@ -357,7 +357,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.175.0"
+          wranglerVersion: "4.176.2"
           workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/demo-site --project-name=${{ vars.CLOUDFLARE_DEMO_PAGES_PROJECT }} --branch=${{ github.ref_name }} --commit-hash=${{ github.sha }}
 
@@ -417,7 +417,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle="${ALCOVE_MANIFEST}.sigstore.json"
-          notes="The manifest of the hosted app built from commit ${GITHUB_SHA} on main and deployed to production. Not a release of Alcove: see docs/RELEASES.md, Hosted web application."
+          notes="The manifest of the hosted app built from commit ${GITHUB_SHA} on main and deployed to production. Not a release of Alcove: see docs/VERIFYING_A_RELEASE.md, Hosted web application."
           if ! gh release view "${ALCOVE_RELEASE_TAG}" >/dev/null 2>&1; then
             gh release create "${ALCOVE_RELEASE_TAG}" --prerelease --latest=false \
               --target "${GITHUB_SHA}" --title "Hosted app manifest of the main deploy (not a release)" \
@@ -461,3 +461,29 @@ jobs:
         env:
           DEPLOYMENT_URL: ${{ needs.deploy.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
+
+  # Starts served_assets_check.yaml, which asks for every file the deployed
+  # pages name, wherever the site was uploaded, also when the demo site's upload
+  # failed. That check is not a job here, and a refused start is a warning,
+  # because a failed job of this run holds the relay host's daily update
+  # (infra/host-pull/README.md). Runs no repository code.
+  start-served-assets-check:
+    name: Start the check of the files the site's pages name
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.outputs.siteUrl != '' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SITE_URL: ${{ needs.deploy.outputs.siteUrl }}
+          DEMO_URL: ${{ needs.deploy.outputs.demoOutcome == 'success' && needs.deploy.outputs.demoUrl || '' }}
+        run: |
+          if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
+            -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
+            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+          fi

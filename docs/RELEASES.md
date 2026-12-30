@@ -4,7 +4,8 @@ title: "Release Process"
 
 # Release Process
 
-This document describes how Alcove releases are prepared, tagged, and published.
+This document is for maintainers and describes how Alcove releases are prepared, tagged, and published.
+To check a published release, or to read what its software bill of materials covers, see [Verifying a release](VERIFYING_A_RELEASE.md).
 
 ## Versioning
 
@@ -18,7 +19,7 @@ Alcove uses [semantic versioning](https://semver.org/) (MAJOR.MINOR.PATCH):
 
 A prerelease publishes a signed build of a version before that version is complete, so partners can install and test it. Its version is `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, with N a positive integer, and its tag is `vX.Y.Z-beta.N` or `vX.Y.Z-rc.N`. No other prerelease form is published, and the release checks refuse any other tag.
 
-- **What it publishes.** The release workflow runs for it with every gate a release has: the signed-tag check, the version check, the scans, and the FIPS probe. The two Alcove images and the SFTP relay image are signed, verified, and attested on ghcr.io and Docker Hub, and the same `cosign verify` command verifies them ([Verifying a Release](#verifying-a-release)). Each image is published under its exact version, such as `0.9.0-beta.1` and `0.9.0-beta.1-fips`. The GitHub Release is a draft marked as a prerelease.
+- **What it publishes.** The release workflow runs for it with every gate a release has: the signed-tag check, the version check, the scans, and the FIPS probe. The two Alcove images and the SFTP relay image are signed, verified, and attested on ghcr.io and Docker Hub, and the same `cosign verify` command verifies them ([Verifying a Release](VERIFYING_A_RELEASE.md)). Each image is published under its exact version, such as `0.9.0-beta.1` and `0.9.0-beta.1-fips`. The GitHub Release is a draft marked as a prerelease.
 - **`latest` before the first final release.** Until the repository has a published final release -- a GitHub Release on a `vX.Y.Z` tag, neither a draft nor a prerelease -- a prerelease also moves `latest` and `latest-fips` on both registries, so an operator pulling `latest` gets the newest prerelease. A pushed `vX.Y.Z` tag with no published release, such as `v0.1.0`, does not count, and neither does a final release still a draft, so publish the first final release ([step 10](#10-publish-the-github-release)) before pushing a prerelease of a higher version. A prerelease below a release tag of a higher version, such as a re-run of an older prerelease, leaves them where they are.
 - **What it does not publish.** It never moves `X.Y` or `X.Y-fips` on either registry, and it is never marked the latest GitHub Release.
 - **How long it stays.** A beta or release candidate is removed 90 days after the version that replaces it is published ([How long a release stays published](#how-long-a-release-stays-published)).
@@ -34,13 +35,13 @@ Two parties upgrade on their own schedules, so no release asks them to upgrade t
 - **Partner and audit state.** The key file, the exchange record and its keys file, the signed receipt, the managed record and its backup, the disclosure accounting, and the note of runs missing from it are migrated on read into memory, and written at the current version only at their next natural write: the key file at a rotation, the managed record when the exchange runs, the accounting and the note at their next append. None is rewritten on load. A failed migration leaves the file unchanged and is refused with its cause named, except on the CLI's read of a key file, which states only that this version cannot read the file. A signed receipt and a past exchange record are never rewritten, including a record an accounting holds ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#record-fields), [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#versioning-a-stored-record-is-migrated-on-read), [MANAGED_DISCLOSURE_ACCOUNTING.md](spec/MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures)).
 - **Default pipelines and the regex dialect.** A default standardization pipeline and the transform regular-expression dialect may each change between releases without a protocol step. Nothing in the handshake detects a divergence between two releases in either, so the release notes name each change to a default and each change to what a pattern means ([DEFAULT_STANDARDIZATION.md](spec/DEFAULT_STANDARDIZATION.md#cross-party-invariant), [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect)).
 - **Convenience state.** Relay and coordination-server settings, pending and sample invitations, parked results, the console's job attachment, and a managed exchange's local state (its backup and import markers and a pending terms change, [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#the-local-state-entrys-format-version)) are discarded when a build does not read their version, each with its own message. The browser database's upgrade hook is kept for changes to the stores themselves.
-- **Project-run services.** The broker, the TURN relay, the WebSocket relay and the relay's registrar that the project runs follow the tip of `main` through [the host pull](../infra/host-pull/README.md), so a client pinned to a release talks to a service newer than itself, and the handshake's version hellos do not reach them. Each keeps every client-facing protocol version that a supported release speaks, for as long as that release is supported: the current major and the previous major, and no 0.x release once 1.0 ships ([SECURITY.md](../SECURITY.md#supported-versions)). A service keeps a version by accepting what a supported release sends and answering in a form that release reads: the bounds it enforces on that input (frame size, parameter length, id alphabet, body size) and the close or status codes it answers with are part of the version. A new version is added beside the ones kept, no bound is tightened below what a kept release sends, and a version is dropped when the last release that speaks it leaves the support window. Of the hosted web application's builds, the services keep only those of the supported releases. A tab left open on a build from a push to `main` is brought current by the app, not by the services: the app offers the waiting update and names what holds it back, an installed app running its schedule applies it between scheduled runs and says so once after, and a scheduled run that starts on the older code because something held the update records what held it on the exchange's record, `heldAppUpdate` ([MANAGED_EXCHANGE_SCHEDULE.md](spec/MANAGED_EXCHANGE_SCHEDULE.md#applying-a-waiting-app-version-between-windows)). The rule binds the services the project runs and says nothing of their uptime, which the project does not commit to ([DEPLOYMENT.md](DEPLOYMENT.md#the-projects-hosted-web-deployment)); a relay or registrar a party runs is that party's to update. Each service's spec states what it reads: [the broker](spec/WEBRTC_TRANSPORT.md#compatibility-of-the-broker-socket), [the WebSocket relay](spec/WEBSOCKET_RELAY.md#compatibility), [the registrar](spec/RELAY_CREDENTIALS.md#the-registrar-request-proof) and [the TURN relay's credential](spec/RELAY_CREDENTIALS.md#relay-credential-derivation), and [the SFTP relay](spec/SFTP_RELAY.md#compatibility), which the project does not run.
+- **Project-run services.** The broker, the TURN relay, the WebSocket relay and the relay's registrar that the project runs follow the tip of `main` through [the host pull](../infra/host-pull/README.md), so a client pinned to a release talks to a service newer than itself, and the handshake's version hellos do not reach them. Each keeps every client-facing protocol version that a supported release speaks, for as long as that release is supported: the current major and the previous major, and no 0.x release once 1.0 ships ([SECURITY.md](../SECURITY.md#supported-versions)). A service keeps a version by accepting what a supported release sends and answering in a form that release reads: the bounds it enforces on that input (frame size, parameter length, id alphabet, body size) and the close or status codes it answers with are part of the version. A new version is added beside the ones kept, no bound is tightened below what a kept release sends, and a version is dropped when the last release that speaks it leaves the support window. Of the hosted web application's builds, the services keep only those of the supported releases. A tab left open on a build from a push to `main` is brought current by the app, not by the services: the app offers the waiting update and names what holds it back, an installed app running its schedule applies it between scheduled runs and says so once after, and a scheduled run that starts on the older code because something held the update records what held it on the exchange's record, `heldAppUpdate` ([MANAGED_EXCHANGE_SCHEDULE.md](spec/MANAGED_EXCHANGE_SCHEDULE.md#applying-a-waiting-app-version-between-windows)). The rule binds the services the project runs and says nothing of their uptime, which the project does not commit to ([infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment)); a relay or registrar a party runs is that party's to update. Each service's spec states what it reads: [the broker](spec/WEBRTC_TRANSPORT.md#compatibility-of-the-broker-socket), [the WebSocket relay](spec/WEBSOCKET_RELAY.md#compatibility), [the registrar](spec/RELAY_CREDENTIALS.md#the-registrar-request-proof) and [the TURN relay's credential](spec/RELAY_CREDENTIALS.md#relay-credential-derivation), and [the SFTP relay](spec/SFTP_RELAY.md#compatibility), which the project does not run.
 - **Protocols no version names.** No client of these services states a version that the service reads, and none negotiates one: each connection to them comes before any hello. So each protocol is kept as the supported releases speak it today, and each service's spec, linked above, states what it reads. The relay key, the exchange id and the proofs have their version only in a derivation label, which comes before any hello, so a label changes only as a retirement does: for a stated reason, announced one MINOR release ahead, and only at a MAJOR.
 
 Releases below 1.0.0 carry no compatibility promise and partners upgrade together; the compatibility policy binds from 1.0.0. Below 1.0.0 a wire-format change takes no `PROTOCOL_VERSION` bump, with one exception: protocol version 2, P-384 masking with packed PSI sets, is a wire-incompatible change made as a flag day. A build offers version 2 alone, so a build of an earlier release cannot exchange with it, and both parties update ([TERMS_EXCHANGE.md](spec/TERMS_EXCHANGE.md#protocol-version-reconcile-at-the-terms-exchange)). Two rules bind earlier:
 
 - **Record formats.** From 0.9.0, its first prerelease included, a record-format change bumps its version and adds a migration step ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)). For the saved exchange a browser stores, that includes a new value in a field it already holds ([version rule](spec/MANAGED_EXCHANGE_RECORD.md#versioning-a-stored-record-is-migrated-on-read)). Raising a number's maximum is the exception: it moves no version of the saved exchange.
-- **`alcove.yaml` and the key file.** Every build from 0.9.0-beta.1 on reads each `alcove.yaml` and key file as any served build from 0.9.0-beta.1 on wrote it, where a served build is an image a release shipped or a page production served. A change a served build would refuse or misread moves that file's version, `format_version` or the key file's `version`, with a migration step ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)); the first such move is `alcove.yaml` `format_version` 2 ([The format version](spec/EXCHANGE_FILE.md#the-format-version)). Raising a number's maximum is the exception: it moves neither version. Each release adds the two files as its CLI writes them under `packages/core/test/config/fixtures/shipped/` ([step 5](#5-add-the-releases-stored-files)), which `shippedStoredFormats.test.ts` reads at every build, beside the files the production page wrote.
+- **`alcove.yaml` and the key file.** Every build from 0.9.0-beta.1 on reads each `alcove.yaml` and key file as any served build from 0.9.0-beta.1 on wrote it, where a served build is an image a release shipped or a page production served. A change a served build would refuse or misread moves that file's version, `format_version` or the key file's `version`, with a migration step ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)); the first such move is `alcove.yaml` `format_version` 2 ([The format version](spec/EXCHANGE_FILE.md#the-format-version)). Raising a number's maximum is the exception: it moves neither version. Each release adds the two files as its CLI writes them under `packages/testkit/shipped/` ([step 5](#5-add-the-releases-stored-files)), which `shippedStoredFormats.repository.test.ts` of `packages/exchange-file` and `shippedStoredFormats.test.ts` of `packages/session` read at every build, beside the files the production page wrote.
 
 Alcove has one product version, held in `apps/cli/package.json`, the canonical release version:
 
@@ -48,9 +49,9 @@ Alcove has one product version, held in `apps/cli/package.json`, the canonical r
 - **The hosted web application:** a release tag on the newest release line, or a [prerelease](#prereleases) tag, redeploys production from the tag's commit ([Hotfix Releases](#hotfix-releases)) unless `main` has moved past it ([step 8](#8-build-and-publish-the-container-image-ci)), and that deployment shows the tag's version in the page footer. A push to `main` also deploys production, and the next one replaces the release's deployment; a build from a push to `main` or `staging` shows the short commit hash it was built from instead, and its commands name the `latest` image.
 - **Everything else:** the workspace packages under `packages/` are internal. Each is private, none is published, and none has a release version of its own. The root, `apps/web` and `apps/console` `package.json` versions are workspace markers and are not independently meaningful.
 
-Compatibility between the CLI and its core dependency is recorded by the lockfile and embedded in the Docker image; no separate compatibility matrix is maintained.
+Compatibility between the CLI and its library dependency is recorded by the lockfile and embedded in the Docker image; no separate compatibility matrix is maintained.
 
-The canonical release version is `0.9.0-beta.3`, the third prerelease of `0.9.0`. `0.9.0-beta.1` and `0.9.0-beta.2`, the first two, are published as GitHub prereleases, and no final release is published yet. The release checks read a prerelease of `0.9.0` as `0.9.0`, so `0.9.0-beta.1` reset the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
+The canonical release version is `0.9.0-beta.3`, the third prerelease of `0.9.0`. All three are published as GitHub prereleases, and no final release is published yet. The release checks read a prerelease of `0.9.0` as `0.9.0`, so `0.9.0-beta.1` reset the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
 
 ### Moving the signing formats to v2
 
@@ -58,7 +59,7 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 
 **The literals.**
 
-- **Moved:** the writers emit `alcove-signing-cert/v2` and `alcove-signing-identity/v2` through `SIGNING_CERTIFICATE_V2_VERSION` and `SIGNING_IDENTITY_V2_VERSION` (`packages/core/src/records/signingIdentity.ts`), and `alcove-signed-receipt/v2` through `SIGNED_RECEIPT_V2_VERSION` (`packages/core/src/records/signedReceipt.ts`). `SIGNING_CERTIFICATE_VERSION`, `SIGNING_IDENTITY_VERSION` and `SIGNED_RECEIPT_VERSION` keep their `v1` values, which the v1 readers match.
+- **Moved:** the writers emit `alcove-signing-cert/v2` and `alcove-signing-identity/v2` through `SIGNING_CERTIFICATE_V2_VERSION` and `SIGNING_IDENTITY_V2_VERSION` (`packages/signing/src/signingIdentity.ts`), and `alcove-signed-receipt/v2` through `SIGNED_RECEIPT_V2_VERSION` (`packages/records/src/signedReceipt.ts`). `SIGNING_CERTIFICATE_VERSION`, `SIGNING_IDENTITY_VERSION` and `SIGNED_RECEIPT_VERSION` keep their `v1` values, which the v1 readers match.
 - **Kept:** `RECEIPT_CONTENT_DOMAIN` ([why](spec/SIGNED_RECEIPT.md#the-v2-signed-receipt)), and the certificate signature and fingerprint domains ([why](spec/SIGNED_RECEIPT.md#the-v2-certificate)).
 
 **The migration steps.** Each runs on read, in memory, and none rewrites a file:
@@ -86,18 +87,19 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 | Beta or release candidate | Replaced by | Remove on or after |
 | ------------------------- | ----------- | ------------------ |
 | v0.9.0-beta.1 | v0.9.0-beta.2, published 2026-12-17 | 2027-03-17 |
-| v0.9.0-beta.2 | Not replaced yet | 90 days after the version that replaces it is published |
+| v0.9.0-beta.2 | v0.9.0-beta.3, published 2026-12-28 | 2027-03-28 |
+| v0.9.0-beta.3 | Not replaced yet | 90 days after the version that replaces it is published |
 
 ### What stays and what goes when a beta or release candidate is removed
 
-- **The git tag.** It stays, signed, and checks as under [Source integrity](#source-integrity).
+- **The git tag.** It stays, signed, and checks as under [Source integrity](VERIFYING_A_RELEASE.md#source-integrity).
 - **The GitHub Release's files** go with the release: the setup scripts, the SBOM, the hosted application's manifest and its bundle, and the Windows installer if it has one.
 - **The SBOM** is neither signed nor attested. It can be written again from the tag ([SBOM](#software-bill-of-materials-sbom)).
 - **Signatures and provenance.** The steps delete no signature or signed build provenance: not the entries under ghcr.io's `sha256-<hex>` tags, what Docker Hub serves on the OCI referrers route, GitHub's attestation store, or the entry in Rekor's public log. Whether a registry drops a signature it holds for an image when that image is deleted has not been tried. The provenance BuildKit attaches inside an image's index goes with the image.
 
 What a person who still has the image can verify:
 
-- **A folder `cosign save` wrote while the image was published**, with a `trusted_root.json`, verifies with no registry ([Verifying without internet access](#verifying-without-internet-access), run on v0.9.0-beta.2's default image from ghcr.io).
+- **A folder `cosign save` wrote while the image was published**, with a `trusted_root.json`, verifies with no registry ([Verifying without internet access](VERIFYING_A_RELEASE.md#verifying-without-internet-access), run on v0.9.0-beta.2's default image from ghcr.io).
 - **The image's digest** is what GitHub's attestation store is addressed by, so `gh api repos/georgetown-mdi/alcove/attestations/sha256:...` asks for the record with no release and no registry. This has not been tried on a removed release.
 - **Nothing else is shown here.** Whether `cosign verify` or `gh attestation verify` on a registry reference passes once the image is removed has not been tried.
 
@@ -109,15 +111,15 @@ Each release produces:
 | -------------- | ------------------------------ | ------------------------------------------------------------------------ |
 | Docker image   | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove`) and Docker Hub (`docker.io/gumdi/alcove`) | `ghcr.io/georgetown-mdi/alcove:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove:X.Y`, `ghcr.io/georgetown-mdi/alcove:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove` |
 | FIPS variant image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove`) and Docker Hub (`docker.io/gumdi/alcove`) | `ghcr.io/georgetown-mdi/alcove:X.Y.Z-fips`, `ghcr.io/georgetown-mdi/alcove:X.Y-fips`, `ghcr.io/georgetown-mdi/alcove:latest-fips` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove` |
-| SFTP relay image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-sftp-relay`) and Docker Hub (`docker.io/gumdi/alcove-sftp-relay`) | `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove-sftp-relay` ([SFTP relay image](#sftp-relay-image)) |
-| Helm chart | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-chart`) and Docker Hub (`docker.io/gumdi/alcove-chart`) | Chart `alcove-chart`, version `X.Y.Z`, at `oci://ghcr.io/georgetown-mdi/alcove-chart` and `oci://registry-1.docker.io/gumdi/alcove-chart` ([Helm chart](#helm-chart)) |
+| SFTP relay image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-sftp-relay`) and Docker Hub (`docker.io/gumdi/alcove-sftp-relay`) | `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove-sftp-relay` ([SFTP relay image](VERIFYING_A_RELEASE.md#sftp-relay-image)) |
+| Helm chart | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-chart`) and Docker Hub (`docker.io/gumdi/alcove-chart`) | Chart `alcove-chart`, version `X.Y.Z`, at `oci://ghcr.io/georgetown-mdi/alcove-chart` and `oci://registry-1.docker.io/gumdi/alcove-chart` ([Helm chart](VERIFYING_A_RELEASE.md#helm-chart)) |
 | GitHub Release | GitHub Releases                | Tag `vX.Y.Z`                                                             |
 | Setup scripts | GitHub Release assets | `Setup-AlcoveFileDrop.ps1`, `cmd_Setup-AlcoveFileDrop.cmd`, `cmd_alcove-credcheck.sh` |
 | SBOM | GitHub Release assets | `alcove-X.Y.Z.cdx.json` ([SBOM](#software-bill-of-materials-sbom)) |
-| Windows installer, a preview and not signed, only when [its test passed](#the-windows-installer) | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-windows-x64.msi` ([Windows installer](#windows-installer)) |
-| Build provenance | GitHub attestation store, and each registry beside the image's signature | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest; the Docker Hub copies have their own, under their `docker.io` names ([Build provenance](#build-provenance)) |
+| Windows installer, a preview and not signed, only when [its test passed](#the-windows-installer) | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-windows-x64.msi` ([Windows installer](VERIFYING_A_RELEASE.md#windows-installer)) |
+| Build provenance | GitHub attestation store, and each registry beside the image's signature | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest; the Docker Hub copies have their own, under their `docker.io` names ([Build provenance](VERIFYING_A_RELEASE.md#build-provenance)) |
 | Hosted web application | Cloudflare Pages, with the demo site | The production deployment of tag `vX.Y.Z` on the newest release line, its footer showing `Version X.Y.Z`, until the next push to `main` replaces it |
-| Hosted web application manifest | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-hosted-web-X.Y.Z.manifest.json` and its Sigstore bundle, `alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json` ([Hosted web application](#hosted-web-application)) |
+| Hosted web application manifest | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-hosted-web-X.Y.Z.manifest.json` and its Sigstore bundle, `alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json` ([Hosted web application](VERIFYING_A_RELEASE.md#hosted-web-application)) |
 
 A [prerelease](#prereleases) produces the same artifacts under its own version, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, with two differences: no image has an `X.Y` tag, and each has its `latest` tag only before the first final release ([Prereleases](#prereleases)); and the GitHub Release is marked as a prerelease.
 
@@ -125,14 +127,14 @@ Between releases, each push to `main` that deploys production publishes one more
 
 | Artifact       | Published to                   | Tag / name                                                               |
 | -------------- | ------------------------------ | ------------------------------------------------------------------------ |
-| Hosted web application manifest of a `main` deploy | Assets of the `hosted-web-main-deploy` prerelease, which hold the latest deploy's alone, and its build provenance in the GitHub attestation store | `alcove-hosted-web-<commit>.manifest.json` and its Sigstore bundle, `alcove-hosted-web-<commit>.manifest.json.sigstore.json` ([The manifest of a `main` deploy](#the-manifest-of-a-main-deploy)) |
+| Hosted web application manifest of a `main` deploy | Assets of the `hosted-web-main-deploy` prerelease, which hold the latest deploy's alone, and its build provenance in the GitHub attestation store | `alcove-hosted-web-<commit>.manifest.json` and its Sigstore bundle, `alcove-hosted-web-<commit>.manifest.json.sigstore.json` ([The manifest of a `main` deploy](VERIFYING_A_RELEASE.md#the-manifest-of-a-main-deploy)) |
 
-Each image, the SFTP relay image included, is the same manifest on both registries, under one digest: the release copies the manifest ghcr.io received to Docker Hub rather than building it again, and signs the Docker Hub copy in place under the same release identity. The two registries are equally useful, equally recommended, and equally secure: each holds the same signed images, and one `cosign verify` command, naming either registry, verifies an image pulled from either ([Verifying a Release](#verifying-a-release)). Pull from whichever one your network reaches.
+Each image, the SFTP relay image included, is the same manifest on both registries, under one digest: the release copies the manifest ghcr.io received to Docker Hub rather than building it again, and signs the Docker Hub copy in place under the same release identity. The two registries are equally useful, equally recommended, and equally secure: each holds the same signed images, and one `cosign verify` command, naming either registry, verifies an image pulled from either ([Verifying a Release](VERIFYING_A_RELEASE.md)). Pull from whichever one your network reaches.
 
 - The Windows file-drop setup scripts download from Docker Hub first and, if that download fails, the same digest from ghcr.io ([Stamped setup scripts](#stamped-setup-scripts)).
 - The web app's accept kit names Docker Hub in its commands and the same image on ghcr.io beside it.
 
-Each Alcove image contains both the CLI and the console; which role it runs is decided by its first argument (see [DEPLOYMENT.md](DEPLOYMENT.md#docker-deployment)). Both images run unprivileged ([The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as)), take the same arguments, and speak the same protocol, so a partner on one can exchange with a partner on the other.
+Each Alcove image contains both the CLI and the console; which role it runs is decided by its first argument (see [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#docker-deployment)). Both images run unprivileged ([The user the image runs as](RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as)), take the same arguments, and speak the same protocol, so a partner on one can exchange with a partner on the other.
 
 The hosted web deployment (`apps/web`) is not this image. The release workflow redeploys production from the same tag when it is on the newest release line or is a prerelease, after both images are published ([step 8](#8-build-and-publish-the-container-image-ci)).
 
@@ -143,14 +145,14 @@ The two tags differ in what serves the cryptography underneath `crypto.subtle`. 
 - **`X.Y.Z`** -- the default artifact, built on `node:26-alpine`. It embeds no validated cryptographic module and the project claims none for it. It is smaller, its SFTP support is unrestricted, and it is the image the Windows file-drop setup scripts pull. Use it unless a FIPS obligation applies.
 - **`X.Y.Z-fips`** -- built on Amazon Linux 2023 and containing the CMVP-validated OpenSSL FIPS provider AWS publishes for that distribution, so Alcove's `crypto.subtle` calls dispatch into that module. It is roughly 1.8x the size, and by default it cannot reach an SFTP server that offers only `curve25519` key exchange, only the `chacha20-poly1305@openssh.com` cipher, or only an Ed25519 host key.
 
-What the FIPS variant does and does not support a claim of is stated in [COMPLIANCE.md](COMPLIANCE.md#fips-140). Two image facts bound it:
+What the FIPS variant does and does not support a claim of is stated in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140). Two image facts bound it:
 
 - The image does not put the host in FIPS mode and cannot. Supplying a host in FIPS mode is the operator's responsibility.
 - The PSI masking itself runs in BoringSSL, inside a vendored WebAssembly module or the native addon the CLI loads where a prebuild ships for the platform, neither of which an OpenSSL provider reaches.
 
 At every container start the variant reports on stderr whether its own crypto is being served by that module and what the host kernel's FIPS mode is, and warns rather than refusing when either answer is not what a claim needs.
 
-**Pulling and verifying it.** The variant is signed by the same release workflow, under the same Sigstore identity, and is verified the same way as the default image, by the `-fips` reference: see [Verifying a Release](#verifying-a-release).
+**Pulling and verifying it.** The variant is signed by the same release workflow, under the same Sigstore identity, and is verified the same way as the default image, by the `-fips` reference: see [Verifying a Release](VERIFYING_A_RELEASE.md).
 
 **Confirming the module inside it.** A signature says which build this is, not what is running in it. Run the image and read its first two stderr lines:
 
@@ -160,13 +162,13 @@ docker run --rm docker.io/gumdi/alcove:X.Y.Z-fips --help
 
 A run whose crypto is being served by the module reports `FIPS provider active`, naming the module and its version as the build read them from it and wrote them to `/etc/alcove/fips-module.env`, and saying that it cannot name one when that file is missing or incomplete. Anything else is a warning naming what the startup probe found instead. The host kernel's FIPS-mode line is separate and is reported the same way. The probe is a Node process making Alcove's own call shapes under the image's configuration, and its exit status is the whole verdict; neither line is parsed from `openssl list`.
 
-To put Alcove on a FIPS base image your agency has approved instead, see [Building on your agency's FIPS base image](DEPLOYMENT.md#building-on-your-agencys-fips-base-image).
+To put Alcove on a FIPS base image your agency has approved instead, see [Building on your agency's FIPS base image](RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image).
 
 The measured list of what does not work in the variant is in [fips-variant-image.md](notes/fips-variant-image.md); its pins and the checks that hold them are in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).
 
 `Setup-AlcoveFileDrop.ps1` is the Windows file-drop setup script, and `cmd_Setup-AlcoveFileDrop.cmd` is its Command Prompt counterpart, run with `cmd_alcove-credcheck.sh` beside it. See [Stamped setup scripts](#stamped-setup-scripts) for what a release does to them.
 
-No package is published to the npm registry: `@alcove/core` and the other workspace packages are private.
+No package is published to the npm registry: every workspace package is private.
 
 ## The broker core build
 
@@ -207,21 +209,9 @@ An organisation that allows only one registry sets `ALCOVE_IMAGE_REGISTRY` to `d
 
 **How a setup script is updated.** A setup script runs the image of its own release and no other. To run a newer Alcove, download the setup script from the newer release; there is no in-place update.
 
-**What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet, with the [digest record](#the-digest-record) as its first notes. Two more jobs add to the same draft after it: `hosted-manifest-publish` attaches the [hosted web application's manifest](#hosted-web-application), and `windows-installer-publish` attaches the [Windows installer](#the-windows-installer) and says so in the notes. These three are the only jobs in the workflow holding `contents: write`.
+**What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet, with the [digest record](#the-digest-record) as its first notes. Two more jobs add to the same draft after it: `hosted-manifest-publish` attaches the [hosted web application's manifest](VERIFYING_A_RELEASE.md#hosted-web-application), and `windows-installer-publish` attaches the [Windows installer](#the-windows-installer) and says so in the notes. These three are the only jobs in the workflow holding `contents: write`.
 
-**How an organisation verifies a copy.** Read the digest out of the setup script (`ALCOVE_IMAGE_DIGEST` in the Command Prompt script, `$SetupImageDigest` in the PowerShell one) and verify the signature over that exact reference:
-
-```sh
-grep '^\$SetupImageDigest' Setup-AlcoveFileDrop.ps1
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove@sha256:...
-```
-
-The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the signature held on ghcr.io. Either works whichever registry the script downloaded from, because the signature covers the digest and both registries serve the same one. A digest that verifies is the image the official release workflow published. Both `--certificate-` arguments are required; [Verifying a Release](#verifying-a-release) explains what they pin. Verify by digest when the reference comes from a setup script, as here; verify by tag when it comes from the release notes.
-
-**The launchers of 0.9.0-beta.1 and 0.9.0-beta.2.** These two releases also attach `start-alcove.sh` and `Start-Alcove.ps1`, which later releases do not have. Each has a stamped digest, on its `ALCOVE_IMAGE_DIGEST` or `$AlcoveImageDigest` line, and the command above verifies it the same way.
+How an organisation verifies a copy is in [Verifying a release](VERIFYING_A_RELEASE.md#setup-scripts).
 
 ## Image vulnerability scan
 
@@ -298,9 +288,9 @@ The canonical release version is also what arms the wire-format pin. `npm run ch
 
 #### Reset the exchange-record format at 0.9.0
 
-Six internal literals are development counters until `0.9.0`, cycled freely: a release below `0.9.0` publishes their current values under no compatibility promise: `EXCHANGE_RECORD_VERSION` and `EXCHANGE_KEYS_VERSION` (`packages/core/src/records/exchangeRecord.ts`), `SIGNED_RECEIPT_VERSION` and `RECEIPT_CONTENT_DOMAIN` (`packages/core/src/records/signedReceipt.ts`), and `SIGNING_CERTIFICATE_VERSION` and `SIGNING_IDENTITY_VERSION` (`packages/core/src/records/signingIdentity.ts`). A prerelease counts as the release it qualifies, so the reset is taken at the first prerelease of `0.9.0`. The first release at `0.9.0` or above ships every one of them reset to its own `v1` form -- `alcove-exchange-record/v1`, `alcove-exchange-keys/v1`, `alcove-signed-receipt/v1`, `alcove-signed-receipt-content/v1`, `alcove-signing-cert/v1`, and `alcove-signing-identity/v1` -- and `npm run check:exchange-record-version`, armed from `0.9.0` by the same release version, fails from that release until `EXCHANGE_RECORD_VERSION`'s own reset is taken; the other five literals have no armed check of their own, so this checklist is what holds them to the reset. Each of the six had no migration step when the reset was taken, so the reset left no step behind. The reset is taken once: the wire format's compatibility policy still binds from `1.0.0`, and a record-format change from `0.9.0` on bumps its version from `v1` and adds a migration step, with no second reset. Take all six as one piece:
+Six internal literals are development counters until `0.9.0`, cycled freely: a release below `0.9.0` publishes their current values under no compatibility promise: `EXCHANGE_RECORD_VERSION` and `EXCHANGE_KEYS_VERSION` (`packages/records/src/exchangeRecord.ts`), `SIGNED_RECEIPT_VERSION` and `RECEIPT_CONTENT_DOMAIN` (`packages/records/src/signedReceipt.ts`), and `SIGNING_CERTIFICATE_VERSION` and `SIGNING_IDENTITY_VERSION` (`packages/signing/src/signingIdentity.ts`). A prerelease counts as the release it qualifies, so the reset is taken at the first prerelease of `0.9.0`. The first release at `0.9.0` or above ships every one of them reset to its own `v1` form -- `alcove-exchange-record/v1`, `alcove-exchange-keys/v1`, `alcove-signed-receipt/v1`, `alcove-signed-receipt-content/v1`, `alcove-signing-cert/v1`, and `alcove-signing-identity/v1` -- and `npm run check:exchange-record-version`, armed from `0.9.0` by the same release version, fails from that release until `EXCHANGE_RECORD_VERSION`'s own reset is taken; the other five literals have no armed check of their own, so this checklist is what holds them to the reset. Each of the six had no migration step when the reset was taken, so the reset left no step behind. The reset is taken once: the wire format's compatibility policy still binds from `1.0.0`, and a record-format change from `0.9.0` on bumps its version from `v1` and adds a migration step, with no second reset. Take all six as one piece:
 
-1. Set each literal to its `v1` form: `EXCHANGE_RECORD_VERSION` and `EXCHANGE_KEYS_VERSION` in `packages/core/src/records/exchangeRecord.ts`; `SIGNED_RECEIPT_VERSION` and `RECEIPT_CONTENT_DOMAIN` in `packages/core/src/records/signedReceipt.ts`; `SIGNING_CERTIFICATE_VERSION` and `SIGNING_IDENTITY_VERSION` in `packages/core/src/records/signingIdentity.ts`. Then search the repository for each literal's current value, test fixtures included, and move each hit that names the current format. The sites outside the sources that name a literal by its number:
+1. Set each literal to its `v1` form: `EXCHANGE_RECORD_VERSION` and `EXCHANGE_KEYS_VERSION` in `packages/records/src/exchangeRecord.ts`; `SIGNED_RECEIPT_VERSION` and `RECEIPT_CONTENT_DOMAIN` in `packages/records/src/signedReceipt.ts`; `SIGNING_CERTIFICATE_VERSION` and `SIGNING_IDENTITY_VERSION` in `packages/signing/src/signingIdentity.ts`. Then search the repository for each literal's current value, test fixtures included, and move each hit that names the current format. The sites outside the sources that name a literal by its number:
    - The spec. In `docs/spec/EXCHANGE_RECORD.md`: the record's `version` under Record fields, in its paragraph and its table row; the `alcove-signed-receipt-content/` domain, twice, under Receipt signature; the receipt's `version` under Signed receipt file; and the keys file's version under Record and verification-keys files. In `docs/spec/SIGNED_RECEIPT.md`, under Signing identity and certificate pinning: the certificate body's `version` and the signing identity's discriminant, in the certificate body paragraph. The pair of `alcove-signing-cert/v1` and `alcove-signing-cert/v3` bodies in the domain-separated bytes paragraph stays as written: it illustrates two body versions, not the current one.
 2. Regenerate every vectors file the moved literals pin, each through its own generator under `packages/testkit/vectors/`: `generate-exchange-record-vectors.mjs` for the exchange record; `generate-signed-receipt-vectors.mjs`, whose own `RECORD_VERSION`, `CONTENT_DOMAIN`, and `CERTIFICATE_VERSION` constants restate the receipt and certificate literals by design rather than importing them, and so must move with them by hand; `generate-signing-cert-vectors.mjs`, whose `CERTIFICATE_VERSION` and `IDENTITY_VERSION` constants restate the same certificate and identity literals; and `generate-terms-envelope-vectors.mjs`, which captures a real exchange off the built certificate rather than restating it, so it includes the moved literals with no constant of its own to edit. Run `generate-signing-cert-vectors.mjs` before `generate-terms-envelope-vectors.mjs`, which reads `signing-cert-vectors.json`. The terms generator writes to stdout, so redirect it to `terms-envelope-vectors.json`; the other three write their own file. Run `npx prettier --write` over each regenerated file. `npm run check:vectors` holds every vectors file to its generator, so a generator constant left behind fails there.
 3. Discharge the recovery obligations `scripts/check-exchange-record-version.mjs` names for `EXCHANGE_RECORD_VERSION` -- they fail on their own once that literal moves -- and re-record its `RECORD_VERSION_PIN`. Move the record literal `scripts/check-protocol-version-bump.mjs` quotes for `exchange-record-vectors.json`. The other five literals name no equivalent obligation.
@@ -317,11 +307,11 @@ Six internal literals are development counters until `0.9.0`, cycled freely: a r
 **The literals that keep their number.** Every other version literal and label ships at the number it has, for one of six reasons:
 
 - **The masking suite.** `PROTOCOL_VERSION` (`packages/connection/src/versionHello.ts`) is at 2: version 2 is P-384 masking with packed PSI sets, and version 1 is not offered ([TERMS_EXCHANGE.md](spec/TERMS_EXCHANGE.md#protocol-version-reconcile-at-the-terms-exchange)).
-- **Already at 1.** `ENVELOPE_VERSION` (`packages/connection/src/versionHello.ts`), `MESSAGE_ENVELOPE_VERSION` (`packages/connection/src/fileSyncFraming.ts`), `KEY_FILE_FORMAT_VERSION` (`packages/core/src/config/keyFile.ts`), the terms update's format version, and `AGREED_TERMS_VERSION` (`alcove-agreed-terms-file/v1`, `packages/core/src/records/agreedTerms.ts`).
-- **A version a field needs.** The invitation's format version is at 2 (`INVITATION_VERSION_POLICY`, `packages/core/src/config/invitation.ts`): version 2 is the version a token naming an SFTP relay url needs, and every other token is written at version 1 ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#version-policy)), so both numbers are versions this build writes. The exchange file's format version is at 2 the same way (`EXCHANGE_FILE_VERSION_POLICY`, `packages/core/src/config/exchangeSpec.ts`): version 2 is the version a file holding `connection.sftp_relay` or `key_store` needs, and every other file is written at version 1 ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#the-format-version)).
-- **Domains a value is computed under.** `AGREED_TERMS_DOMAIN` (`alcove-agreed-terms/v3`) and the three commitment domains (`alcove-commit-*/v2`) in `packages/core/src/records/exchangeRecord.ts`, and the certificate signature and fingerprint domains (`alcove-signing-cert-signature/v2`, `alcove-signing-cert-fingerprint/v2`, `packages/core/src/records/signingIdentity.ts`), since moving a domain changes every value it separates ([why](notes/repo-check-scripts.md#the-reset)).
+- **Already at 1.** `ENVELOPE_VERSION` (`packages/connection/src/versionHello.ts`), `MESSAGE_ENVELOPE_VERSION` (`packages/connection/src/fileSyncFraming.ts`), `KEY_FILE_FORMAT_VERSION` (`packages/session/src/keyFile.ts`), the terms update's format version, and `AGREED_TERMS_VERSION` (`alcove-agreed-terms-file/v1`, `packages/records/src/agreedTerms.ts`).
+- **A version a field needs.** The invitation's format version is at 2 (`INVITATION_VERSION_POLICY`, `packages/exchange-file/src/invitation.ts`): version 2 is the version a token naming an SFTP relay url needs, and every other token is written at version 1 ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#version-policy)), so both numbers are versions this build writes. The exchange file's format version is at 2 the same way (`EXCHANGE_FILE_VERSION_POLICY`, `packages/exchange-file/src/exchangeSpec.ts`): version 2 is the version a file holding `connection.sftp_relay` or `key_store` needs, and every other file is written at version 1 ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#the-format-version)).
+- **Domains a value is computed under.** `AGREED_TERMS_DOMAIN` (`alcove-agreed-terms/v3`) and the three commitment domains (`alcove-commit-*/v2`) in `packages/records/src/exchangeRecord.ts`, and the certificate signature and fingerprint domains (`alcove-signing-cert-signature/v2`, `alcove-signing-cert-fingerprint/v2`, `packages/signing/src/signingIdentity.ts`), since moving a domain changes every value it separates ([why](notes/repo-check-scripts.md#the-reset)).
 - **Labels of the key exchange and the relay.** The protocol name `alcove-kex-v3:NNpsk0_P256_SHA256` and every label of the domain-separation label space ([KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), "The domain-separation label space"), with the local `alcove-signing-keypair-probe/v2`, since renumbering a label changes every key derived under it.
-- **Browser-storage literals.** `MANAGED_EXCHANGE_SCHEMA_VERSION` (`alcove-managed-exchange/v12`), `MANAGED_EXCHANGE_ARTIFACT_VERSION` (`alcove-managed-exchange-backup/v6`), `MANAGED_LOCAL_STATE_VERSION` (1) and `IDB_VERSION` (4) under `apps/web/src/psi/managed/`, and `DISCLOSURE_ACCOUNTING_VERSION` (`alcove-disclosure-accounting/v3`), `UNFILED_DISCLOSURE_VERSION` (`alcove-unfiled-disclosure/v4`), `PARKED_RESULTS_VERSION` (`alcove-parked-results/v2`), the unfiled-disclosure flag's version (1), the pending and sample invitation records' versions (2 and 1), the relay and coordination-server settings' versions (1), and the console job attachment's version (1) under `apps/web/src/`, since development deployments have stored them in browsers, where a number moved back would read as a newer build's. `MANAGED_EXCHANGE_SCHEMA_VERSION` moved back from `v6` to `v4` before `0.9.0-beta.1`, which shipped `v4`, so its next shape change took `v7`, with a step from `v4` and none from `v5` or `v6`. Production then served `v7`, `v8`, `v9`, `v10`, and `v11`, and the next shape change took `v12` ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#versioning-a-stored-record-is-migrated-on-read)). `DISCLOSURE_ACCOUNTING_VERSION` and `UNFILED_DISCLOSURE_VERSION` move forward with the reset instead, from `v2` to `v3`, each with a step from `v2` that moves the version alone, so the envelope tells what a build before `0.9.0-beta.1` filed from what a later one files. `UNFILED_DISCLOSURE_VERSION` then took `v4`, which adds an entry's `mayHaveSent`, with a step from `v3` that moves the version alone. `MANAGED_EXCHANGE_ARTIFACT_VERSION` moved from `v4` to `v5` with `v4`'s fields and the local block's provider TURN key id, since production served `v4` without the local block's SFTP relay; a step from `v4` moves the version alone. It then took `v6`, for the document's `allowed_blank_columns` and the last run's `matching-column-blank`, with a step from `v5` that moves the version alone ([MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#export-artifact)).
+- **Browser-storage literals.** `MANAGED_EXCHANGE_SCHEMA_VERSION` (`alcove-managed-exchange/v13`), `MANAGED_EXCHANGE_ARTIFACT_VERSION` (`alcove-managed-exchange-backup/v7`), `MANAGED_LOCAL_STATE_VERSION` (1) and `IDB_VERSION` (4) under `apps/web/src/psi/managed/`, and `DISCLOSURE_ACCOUNTING_VERSION` (`alcove-disclosure-accounting/v3`), `UNFILED_DISCLOSURE_VERSION` (`alcove-unfiled-disclosure/v4`), `PARKED_RESULTS_VERSION` (`alcove-parked-results/v2`), the unfiled-disclosure flag's version (1), the pending and sample invitation records' versions (2 and 1), the relay and coordination-server settings' versions (1), and the console job attachment's version (1) under `apps/web/src/`, since development deployments have stored them in browsers, where a number moved back would read as a newer build's. `MANAGED_EXCHANGE_SCHEMA_VERSION` moved back from `v6` to `v4` before `0.9.0-beta.1`, which shipped `v4`, so its next shape change took `v7`, with a step from `v4` and none from `v5` or `v6`. Production then served `v7`, `v8`, `v9`, `v10`, `v11`, and `v12`, and the next shape change took `v13` ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#versioning-a-stored-record-is-migrated-on-read)). `DISCLOSURE_ACCOUNTING_VERSION` and `UNFILED_DISCLOSURE_VERSION` move forward with the reset instead, from `v2` to `v3`, each with a step from `v2` that moves the version alone, so the envelope tells what a build before `0.9.0-beta.1` filed from what a later one files. `UNFILED_DISCLOSURE_VERSION` then took `v4`, which adds an entry's `mayHaveSent`, with a step from `v3` that moves the version alone. `MANAGED_EXCHANGE_ARTIFACT_VERSION` moved from `v4` to `v5` with `v4`'s fields and the local block's provider TURN key id, since production served `v4` without the local block's SFTP relay; a step from `v4` moves the version alone. It then took `v6`, for the document's `allowed_blank_columns` and the last run's `matching-column-blank`, with a step from `v5` that moves the version alone, and then `v7`, for the `lastFourOnly` of a last run's blank column and the accounting of disclosures, with a step from `v6` that moves the version alone ([MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#export-artifact)).
 
 ### 3. Update CHANGELOG.md
 
@@ -347,6 +337,7 @@ Then re-check what no Dependabot pull request moves: the pins whose route is sch
 
 - **The FIPS image's base.** Bump it, with the Node runtime it carries, by [Bumping the FIPS base image](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image), in a pull request into `staging` that merges before the release branch is cut or is brought onto it.
 - **The Windows installer's `node.exe`.** Compare `version` in `native/windows/node-runtime.json` with the last release that has the installer. If this release holds an older Node.js, test an upgrade on Windows first, from that release's installer to this one's, and check that `alcove --version` runs after it. The installer may drop `node.exe` on such an upgrade, which was not tested: the installer's own [upgrade test](notes/native-install.md#the-ci-job-on-the-packaged-artifact) has the same `node.exe` on both sides.
+- **TypeScript 7.** Compare `typescript-7` in the root `package.json` with `npm view typescript version`, and move it as its row in [Every pin's update route](spec/DEPENDENCY_PINS.md#every-pins-update-route) says: Dependabot does not offer it.
 - **The project site's `vite`.** Run `npm update vite --package-lock-only`, and keep the change when it moves the copy under `vitepress` ([The project site's vite override](spec/DEPENDENCY_PINS.md#the-project-sites-vite-override)).
 - **The runner labels.** Compare each `runs-on` label in `.github/workflows` with the runner images GitHub offers, and move a job whose label GitHub has deprecated.
 - **The PSI re-vendor token.** `psi_revendor.yaml` pushes its branch and opens the re-vendor pull request with the `ALCOVE_REVENDOR_TOKEN` Actions secret, a fine-grained token limited to this repository with Contents and Pull requests write. It expires on 2027-11-11. Before then, create its replacement with the same scope and set it as the secret's new value; once it lapses, the next engine Release fails the workflow's push step.
@@ -374,14 +365,14 @@ Then re-check what no Dependabot pull request moves: the pins whose route is sch
 
 ### 5. Add the release's stored files
 
-Build the CLI from the release branch's head, which is the code step 7 tags, and add the `alcove.yaml` and key files it writes, with their expected values, under `packages/core/test/config/fixtures/shipped/vX.Y.Z/`, as that directory's README states. Do it once the branch's code is final, and again if a later commit or rebase changes the CLI or a package it uses. If such a change merges into `staging` before the release pull request does, rebase the branch onto it first: step 7 tags the commit on `staging`, which holds that change too. Do not leave it until after the tag: the release heading step 3 writes makes `shippedStoredFormats.test.ts` fail, naming the version, until the directory exists.
+Build the CLI from the release branch's head, which is the code step 7 tags, and add the `alcove.yaml` and key files it writes, with their expected values, under `packages/testkit/shipped/vX.Y.Z/`, as that directory's README states. Do it once the branch's code is final, and again if a later commit or rebase changes the CLI or a package it uses. If such a change merges into `staging` before the release pull request does, rebase the branch onto it first: step 7 tags the commit on `staging`, which holds that change too. Do not leave it until after the tag: the release heading step 3 writes makes `packages/exchange-file/test/shippedStoredFormats.repository.test.ts` fail, naming the version, until the directory exists.
 
 ### 6. Open and merge the release PR
 
 Open a pull request from `release/vX.Y.Z` into `staging`. The PR title should be `Release vX.Y.Z`. Include a summary of changes (copy from CHANGELOG). Its CI runs the checks and suites, so do not run them locally first:
 
 - `static_checks.yaml`: typecheck, lint, the format check, every check in `npm run check:all`, the script suite included, and the production dependency audit.
-- `cli_build_and_test.yaml` and `web_build_and_test.yaml`: the unit suites, core's included, and the SFTP, WebRTC and browser integration suites. Step 2's `package-lock.json` change puts the pull request in both workflows' scope.
+- `cli_build_and_test.yaml` and `web_build_and_test.yaml`: the unit suites, the library's included, and the SFTP, WebRTC and browser integration suites. Step 2's `package-lock.json` change puts the pull request in both workflows' scope.
 - `image_smoke.yaml`: both Alcove images on amd64 and, because the branch is named `release/`, on arm64 too, with a certificate-signed exchange on each ([TESTING.md](TESTING.md#image-smoke)); and a check that each Docker Hub repository the release copies to exists and is public. A repository that fails it takes the setup under [The Docker Hub copy](#the-docker-hub-copy), then a re-run of the job.
 
 Everything these run must pass before it merges. Require at least one review, then squash-merge it like any other pull request into `staging`.
@@ -405,7 +396,7 @@ A [prerelease](#prereleases) is tagged the same way, signed, from `main`'s tip: 
 
 ### 8. Build and publish the container image `[CI]`
 
-The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](#build-provenance)), and then stamps and attaches the setup scripts (see [Stamped setup scripts](#stamped-setup-scripts)) with the SBOM, and copies the images to Docker Hub and signs and attests them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; each package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
+The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](VERIFYING_A_RELEASE.md#build-provenance)), and then stamps and attaches the setup scripts (see [Stamped setup scripts](#stamped-setup-scripts)) with the SBOM, and copies the images to Docker Hub and signs and attests them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; each package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
 
 **The jobs that make the images.** Each waits on the ones before it:
 
@@ -426,7 +417,7 @@ The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which
 
 1. It packages the chart with `helm package` as `alcove-chart-X.Y.Z.tgz`, and fails before anything is pushed when the chart's version is not the tag's.
 2. It pushes the package to `ghcr.io/georgetown-mdi/alcove-chart` with `helm push`, under the same `GITHUB_TOKEN` as the images.
-3. It signs the pushed chart by the digest `helm push` reports, keylessly under the same release identity as the images, and verifies the signature with the command under [Helm chart](#helm-chart).
+3. It signs the pushed chart by the digest `helm push` reports, keylessly under the same release identity as the images, and verifies the signature with the command under [Helm chart](VERIFYING_A_RELEASE.md#helm-chart).
 
 The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-chart`, checks that Docker Hub reports the digest signed on ghcr.io, and signs and verifies it there ([The Docker Hub copy](#the-docker-hub-copy)). The chart has no build provenance attestation, and `helm install` does not check the signature: verify it before installing. A failure in the `chart` job leaves the images published and signed, and the `dockerhub` and `setup-scripts` jobs, which need it, do not run, nor do the jobs after `setup-scripts`: the hosted application's manifest is not attached and its production deployment does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
 
@@ -446,7 +437,7 @@ The default image's base and the builder image come from Docker Hub, which limit
 - **The FIPS engagement probe.** The pushed FIPS variant runs the engagement probe it ships -- the same one its entrypoint runs at every container start, described under [Which image has which posture](#which-image-has-which-posture) -- on a runner of each architecture.
 - **The SBOM.** The `sbom` job has to write a CycloneDX BOM that names this release, lists components, and leaves out no third-party package the production install holds and no workspace the release ships.
 
-**What the publish job does with the builds.** For each image it checks that the merged index holds exactly one linux/amd64 and one linux/arm64 image, each with its provenance attestation, before it signs any. It verifies each signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](#verifying-a-release), and pushes each attestation to ghcr.io beside the signature. Tagging is its last step, so a failure in any gate, build, signature or attestation leaves every tag where the previous release put it. A failure within the tagging step can leave some images' tags moved and others not; everything tagged is scanned, signed, and attested, but the floating tags diverge until the job is re-run. Every registry signature, attestation, and version tag is verified again once the release run completes, by a workflow of its own ([The release verification](#the-release-verification)), so a failed verification stops no push.
+**What the publish job does with the builds.** For each image it checks that the merged index holds exactly one linux/amd64 and one linux/arm64 image, each with its provenance attestation, before it signs any. It verifies each signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](VERIFYING_A_RELEASE.md), and pushes each attestation to ghcr.io beside the signature. Tagging is its last step, so a failure in any gate, build, signature or attestation leaves every tag where the previous release put it. A failure within the tagging step can leave some images' tags moved and others not; everything tagged is scanned, signed, and attested, but the floating tags diverge until the job is re-run. Every registry signature, attestation, and version tag is verified again once the release run completes, by a workflow of its own ([The release verification](#the-release-verification)), so a failed verification stops no push.
 
 The release's builds read and write no GitHub Actions layer cache, which other runs in the repository can write, so no image takes a layer another run built. What a build downloads beyond its pinned bases is in [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#every-pins-update-route). The arm64 builds run only at release time, in a dry run, and in the release pull request's image smoke.
 
@@ -469,7 +460,7 @@ Right before the upload, a step of the upload job asks GitHub how `main` compare
 - **The comparison fails:** the upload job fails and uploads nothing.
 - **A push to `main` after the comparison** is not seen: should that push's run upload between the comparison and this run's upload, the release's upload replaces it.
 
-Each site is built once, from a clean install of the lockfile rather than a restored cache, and the manifest is made from the same build artifacts the upload takes. The build reports each artifact's id and a SHA-256 over its files; the `hosted-manifest` job and the upload download each artifact by that id and stop on a tree whose digest differs. The `hosted-manifest` job lists every file of both builds with its SHA-256. The `hosted-manifest-sign` job then signs that list with Cosign, verifies the signature with the command under [Hosted web application](#hosted-web-application), and attests its build provenance. The upload waits for that job, so production never serves a release build without a signed manifest. The `hosted-manifest-publish` job attaches the manifest and its bundle to the draft release once the setup scripts are attached.
+Each site is built once, from a clean install of the lockfile rather than a restored cache, and the manifest is made from the same build artifacts the upload takes. The build reports each artifact's id and a SHA-256 over its files; the `hosted-manifest` job and the upload download each artifact by that id and stop on a tree whose digest differs. The `hosted-manifest` job lists every file of both builds with its SHA-256. The `hosted-manifest-sign` job then signs that list with Cosign, verifies the signature with the command under [Hosted web application](VERIFYING_A_RELEASE.md#hosted-web-application), and attests its build provenance. The upload waits for that job, so production never serves a release build without a signed manifest. The `hosted-manifest-publish` job attaches the manifest and its bundle to the draft release once the setup scripts are attached.
 
 **The Windows installer.** Beside all of this the workflow builds and tests the Windows installer, and attaches it if the test passes. Nothing else waits for it ([The Windows installer](#the-windows-installer)).
 
@@ -530,7 +521,7 @@ Three jobs make the installer, `alcove-windows-x64.msi`:
 No image is built until every suite has passed. Two jobs call the pull-request workflows whole, their legs in parallel, and a third checks the result:
 
 - `cli` calls `cli_build_and_test.yaml`: the CLI and CLI contract unit suites, the CLI's SFTP suite against the in-process server, a native `sshd` and each hardened profile, its WebRTC and backend-agnostic suites, the cross-runtime interop suite, the broker and relay suites, and `alcove doctor` against a Samba server.
-- `web` calls `web_build_and_test.yaml`: core's unit and corpus suites, which run nowhere else in a release, the web and console suites, the browser suite, and the interop suite again.
+- `web` calls `web_build_and_test.yaml`: the library's unit and corpus suites, which run nowhere else in a release, the web and console suites, the browser suite, and the interop suite again.
 - `test` reads the result of every job in both and fails on any that is not a success.
 
 What follows from that:
@@ -574,7 +565,7 @@ Once the publish job has finished, the `dockerhub` job copies the two Alcove ima
 
 1. **The images.** `docker buildx imagetools create` copies each image from the digest the publish job pushed to ghcr.io, signed, and attested, under the same tags it has on ghcr.io. The job checks all three digests before the first copy, then reads back each image's version tag on ghcr.io and each of its tags on Docker Hub, and fails the release if any of them names a digest other than the signed one. The run's summary page lists each reference with the digest read back.
 2. **The signatures.** `cosign sign` signs each Docker Hub `@sha256:...` reference in place, keylessly, under the same release identity as the publish job: the job holds `id-token: write` for this, and any job of `release.yaml` on a version tag is the identity the published command pins, so that command is unchanged. The signature is made on Docker Hub rather than copied from ghcr.io; the measurements behind that are in [cosign-keyless-signing.md](notes/cosign-keyless-signing.md#the-docker-hub-copy).
-3. **The check.** The job runs the `cosign verify` command published under [Verifying a Release](#verifying-a-release) against each Docker Hub `@sha256:...` reference, with the same two `--certificate-` arguments, and fails the release if any does not verify. Docker Hub can answer that it found no signature for one just pushed, so the job reads again on that answer, for up to six tries in all over 50 seconds; any other failure fails at once.
+3. **The check.** The job runs the `cosign verify` command published under [Verifying a Release](VERIFYING_A_RELEASE.md) against each Docker Hub `@sha256:...` reference, with the same two `--certificate-` arguments, and fails the release if any does not verify. Docker Hub can answer that it found no signature for one just pushed, so the job reads again on that answer, for up to six tries in all over 50 seconds; any other failure fails at once.
 4. **The attestations.** The same attest action as the publish job attests each Docker Hub `@sha256:...` reference in place, under its `docker.io` name, and pushes the attestation to Docker Hub. The action also stores a copy in this repository's attestation store, which it cannot skip: the job holds `attestations: write` for this. The [release verification](#the-release-verification) then checks each attestation.
 
 Between items 1 and 2, a Docker Hub tag names a manifest whose signature is not there yet, and until item 4 one with no attestation there. Verification fails closed in that window: the published command reports no signature or attestation rather than a wrong one.
@@ -583,7 +574,7 @@ Once the images are verified and attested, the job pushes the Helm chart:
 
 - **The package.** It downloads the package the `chart` job pushed to ghcr.io and checks it against the SHA-256 that job reported.
 - **The push.** It installs the Helm release `.github/actions/setup-helm` pins, inline, since this job runs no repository action, and runs `helm push` to `registry-1.docker.io/gumdi`. The manifest `helm push` writes depends on the package's bytes and its modification time, so both jobs set the package's time to the release commit's before pushing, the `chart` job reporting that time to this one. Docker Hub must then report the digest the `chart` job signed on ghcr.io; any other digest fails the job.
-- **The signature.** It signs `docker.io/gumdi/alcove-chart@sha256:...` in place and verifies it with the command under [Helm chart](#helm-chart), with the same tries as item 3.
+- **The signature.** It signs `docker.io/gumdi/alcove-chart@sha256:...` in place and verifies it with the command under [Helm chart](VERIFYING_A_RELEASE.md#helm-chart), with the same tries as item 3.
 
 The job logs in to Docker Hub with secrets of its own, `DOCKERHUB_PUBLISH_USERNAME` and `DOCKERHUB_PUBLISH_TOKEN`, in the `Release` environment's secrets, which only a `v*.*.*` tag can reach:
 
@@ -696,6 +687,7 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
 | The Windows installer the draft serves, against the file that was tested | `windows-installer-publish` in `release.yaml` | leaves the notes saying that the release has no installer |
 | The same checks of every published release in the supported majors, for a tag moved or a signature removed after its release, and, for a release with the Windows installer, that file's SHA-256 against its line in the notes and its build provenance attestation | `reverify` in `verify-release.yaml`, daily ([The daily re-check](#the-daily-re-check)) | opens or comments on the issue of each failed release, naming each failed reference, and each run that did not complete apart from them |
 | The served `security.txt` of the production deployment | `check-security-txt` in `release.yaml` | turns the run red |
+| Every file the production deployment's pages name, on the site and on the demo site, at the public names | `check-served-assets` in `served_assets_check.yaml`, which the release run starts after the upload ([Post-deploy checks](../infra/hosted/README.md#deploying-to-cloudflare-pages)) | turns that workflow's own run red, and leaves the release run as it is |
 
 **Manual:**
 
@@ -712,14 +704,14 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
   node scripts/release-read-back.mjs --version X.Y.Z --record release-digests.md
   ```
 - **A cluster admission run.** Each release, once it is published, in a cluster running Kyverno; CI's kind job applies the Kubernetes manifests without it.
-  - **One policy at a time.** Apply each policy under [Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image) on its own, so that one policy's refusal does not hide the other's failure.
+  - **One policy at a time.** Apply each policy under [Admitting only the released image](RUNNING_THE_CONTAINER.md#admitting-only-the-released-image) on its own, so that one policy's refusal does not hide the other's failure.
   - **The release image.** Run it by its digest from each registry. Both must be admitted, and both refused once the policy's identity names a branch instead of a release tag.
   - **Init containers.** Run a pod with the release image in its container and its init container, which must be admitted, and one whose init container runs an image with neither signature nor attestation, which must be refused with that policy's own message. That image has to match the policies' image patterns, so push it to a registry of the run's own and add a pattern for that registry to both policies.
   - **Attestation only.** Under the signature policy, an image with the release's attestation and no signature, pushed to the same registry, must be refused.
   - **Pod updates.** With `kubectl set image`, change a running release pod's container, and then its init container, to the image with neither: both must be refused. A label change on the pod must be accepted, and a Job running the release image must complete.
 
-  On v0.9.0-beta.2, under Kyverno 1.20, the default image was admitted from both registries under each policy. The signature policy refused it under a branch's identity. The attestation policy's own refusal under a branch's identity has not been run: its check failed there while it was set to `Audit` beside the signature policy, which did the refusing. The attestation-only and pod update steps passed under the policies they name. Both branch-identity runs and the attestation-only step were on policies without the `matchConditions` entry. A new pod with an unsigned init container was refused under the attestation policy; under the signature policy that image was tried only as a change to a running pod.
-- **GitHub's attestation store on a Docker Hub reference.** After a change to the attest steps, on the next release: run `gh attestation verify` on each image's Docker Hub reference ([On a Docker Hub reference](#build-provenance)). It needs a logged-in GitHub CLI. On v0.9.0-beta.2 it passed for all three images.
+  On v0.9.0-beta.3's default image, under Kyverno 1.20 on amd64, every step above passed under each policy, applied one at a time ([the evidence](notes/cosign-keyless-signing.md#admission)).
+- **GitHub's attestation store on a Docker Hub reference.** After a change to the attest steps, on the next release: run `gh attestation verify` on each image's Docker Hub reference ([On a Docker Hub reference](VERIFYING_A_RELEASE.md#build-provenance)). It needs a logged-in GitHub CLI. On v0.9.0-beta.2 and v0.9.0-beta.3 it passed for all three images.
 
 A scope a pull request adds or widens in any workflow's token, the release workflow's included, shows in that pull request's static checks: `npm run check:workflow-permissions` compares each job's effective `permissions:` with `.github/workflow-permissions.json`, which the pull request updates with `npm run check:workflow-permissions -- --write`.
 
@@ -743,7 +735,7 @@ A scope a pull request adds or widens in any workflow's token, the release workf
 - **Where it reads the record.** After a release run, from the `release-digests` artifact of that run, since the draft's notes are not readable with a read-only token. On a dispatch, from the published release's notes, or, while the release is unpublished, from the artifact of the tag's latest release run. The run fails without a record, still makes every other check, and tells two cases apart:
   - **The release left no record**, since its release run holds none, or the tag has neither a published release nor a release run: a failed check of the release. Re-run the release run's `setup-scripts` job, which writes one.
   - **The record could not be fetched**, on an error or a timeout from GitHub: a check that did not complete, which says nothing about the release. Run the verification again later.
-- **Which signer it pins.** Both `cosign` calls, and the `gh` call, pin the exact certificate identity `https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml@refs/tags/vX.Y.Z`, not a pattern, and the GitHub Actions issuer. The commands published under [Verifying a Release](#verifying-a-release) pin a pattern instead, which accepts a signature from any release, so a tag moved to an older signed image still verifies under them. The verifier knows the version it checks, so the exact identity of that version's tag catches the moved tag. Partners keep the published commands, which verify any release with one command.
+- **Which signer it pins.** Both `cosign` calls, and the `gh` call, pin the exact certificate identity `https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml@refs/tags/vX.Y.Z`, not a pattern, and the GitHub Actions issuer. The commands published under [Verifying a Release](VERIFYING_A_RELEASE.md) pin a pattern instead, which accepts a signature from any release, so a tag moved to an older signed image still verifies under them. The verifier knows the version it checks, so the exact identity of that version's tag catches the moved tag. Partners keep the published commands, which verify any release with one command.
 - **Releases with fewer artifacts.** Releases up to and including v0.9.0-beta.1 published the two Alcove images alone, signed, with their build provenance in GitHub's store only. The script holds them to their tags and signatures, from the list `IMAGES_ONLY_RELEASES` in the script, and every other version to every artifact above.
 - **What it does not read.** The floating `X.Y` and `latest` tags, which the Docker Hub copy compares at copy time and a later release moves.
 - **A check that did not complete.** It says nothing about the release: the report marks it `INCOMPLETE`, not `FAIL`, and the run still fails. Run the verification again later. A check does not complete when:
@@ -764,7 +756,7 @@ A scope a pull request adds or widens in any workflow's token, the release workf
 - the same release with its `-fips` tags pointed at its default image's digest must fail those two tags alone, naming both digests;
 - a version other than v0.9.0-beta.2 (the test uses 0.9.0-beta.3), its tags pointed at v0.9.0-beta.2's signed digests, must fail every signature and attestation check, since those name v0.9.0-beta.2's tag. The published pattern would accept them.
 
-v0.9.0-beta.2 is the first release that publishes all four artifacts, with the three images' attestations in the registries, so the passing case covers every check the verification makes of those four. No release up to v0.9.0-beta.2 has the Windows installer, so the test runs neither of the installer's checks.
+v0.9.0-beta.2 is the first release that publishes all four artifacts, with the three images' attestations in the registries, so the passing case covers every check the verification makes of those four. The test's release, v0.9.0-beta.2, has no Windows installer, so the test runs neither of the installer's checks.
 
 `scripts/release-read-back.test.mjs` also holds the workflow's triggers, permissions, and each `run` command as an exact string, so any change to them fails that test and comes to review with the test's change. `.github/CODEOWNERS` names the maintainer as the owner of the scripts, their tests, and the workflow.
 
@@ -799,451 +791,9 @@ An older-line hotfix publishes its signed `X.Y.Z` and `X.Y` images on both regis
 
 For a fix answering a privately reported vulnerability, this section is the mechanics only. The sequencing around it -- keeping the fix out of public view until the release and the advisory land together, and what publishes alongside them -- is in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md#4-fix-privately-then-release).
 
-## Verifying a Release
-
-### Container image
-
-The digest of each container image of a release is recorded in the GitHub Release notes, on the line of its own tag ([The digest record](#the-digest-record)). Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](#the-docker-hub-copy)). Read the digest of the image you pulled with:
-
-```sh
-docker pull docker.io/gumdi/alcove:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' docker.io/gumdi/alcove:X.Y.Z
-```
-
-or, for an image pulled from ghcr.io:
-
-```sh
-docker pull ghcr.io/georgetown-mdi/alcove:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove:X.Y.Z
-```
-
-Compare the digest against the value in the release notes. The FIPS variant is verified the same way, at `X.Y.Z-fips` on either registry. Every command in this section takes any of the four references, and each reads what it checks from the registry it names.
-
-Each registry also holds the image's build provenance attestation beside its signature, and GitHub keeps a copy ([Build provenance](#build-provenance)).
-
-Each release image is also signed with Cosign, keylessly through Sigstore. The signature includes a short-lived certificate Fulcio issued against the release workflow's OIDC identity, and it is recorded in Rekor's public transparency log. There is no project-held signing key and no public key to fetch: what a verifier pins is the workflow that produced the signature ([cosign-keyless-signing.md](notes/cosign-keyless-signing.md)).
-
-This verifies by tag, the form to use when the reference comes from the release notes; a reference read out of a stamped setup script is verified by digest instead (see [Stamped setup scripts](#stamped-setup-scripts)). To verify, run either command; they differ only in the registry they name:
-
-```sh
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove:X.Y.Z
-
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/georgetown-mdi/alcove:X.Y.Z
-```
-
-Either works for an image pulled from either registry, because the signature covers the digest and both registries serve the same digest under each tag. Run the one naming a registry your network reaches, and check that the digest it reports is the one you pulled. Both `--certificate-` arguments are required:
-
-- `--certificate-identity-regexp` pins the signer. The certificate's identity is the workflow file's path in this repository plus the ref it ran from, so an anchored pattern refuses a signature produced by a different workflow here, by a branch run of this one, or by a fork. It admits a release tag and the two [prerelease](#prereleases) forms, so a prerelease image verifies with the same command under its own version, such as `docker.io/gumdi/alcove:0.9.0-beta.1`. The pattern, like the workflow's tag filters, also admits a zero counter or one with a leading zero, such as `-rc.0` or `-beta.01`; the version check refuses such a tag before anything is signed, so no signature carries one. It accepts a signature from any release or prerelease, though, so it does not bind a tag to its version: a registry tag moved to an older signed image still verifies. The digest comparison above is what binds the image you pulled to this release.
-- `--certificate-oidc-issuer` pins who vouched for that identity to GitHub Actions: verification compares the certificate's issuer for equality and refuses any mismatch.
-
-Omitting either, or loosening the pattern to something unanchored, accepts signatures a release did not produce.
-
-**The release runs this command on itself.** Each published image is verified with these exact arguments, against the digest just signed, before any image is tagged, and again on Docker Hub once the copy is made and signed there, so a release that completes is one whose signatures verified under the command above on both registries. `npm run check:release-signing` holds the pattern published here, the copy the workflow runs, and the workflow's own path and tag trigger to each other on every pull request.
-
-Install Cosign before running this command (see the Cosign documentation for your platform). On a machine or network without internet access, follow [Verifying without internet access](#verifying-without-internet-access). Behind a signature that verifies there is also a public Rekor transparency-log entry, which anyone can inspect independently of this project.
-
-### Build provenance
-
-The Cosign signature and the SLSA build provenance attestation are complementary; verify both. The signature establishes that the release workflow published this exact manifest. The attestation establishes what the build consumed -- which source repository and commit it ran from, and which workflow produced it.
-
-The release workflow attests each manifest-list digest, the same digests Cosign signs and, for the default image, the one the setup scripts name. Each attestation is stored twice: in the registry beside the image's signature, and in GitHub's attestation store against this repository. Either check below verifies it.
-
-**In the registry.** Run either command; they differ only in the registry they name:
-
-```sh
-cosign verify-attestation \
-  --type https://slsa.dev/provenance/v1 \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove:X.Y.Z
-
-cosign verify-attestation \
-  --type https://slsa.dev/provenance/v1 \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/georgetown-mdi/alcove:X.Y.Z
-```
-
-- The two `--certificate-` arguments are the signature command's, and pin the signer the same way: the attestation is made by the same release workflow at the same tag.
-- `--type` selects the SLSA build provenance attestation.
-- This is the check an admission policy makes from the registry ([Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image)).
-- The Docker Hub copy has an attestation of its own, made in place under the same identity, rather than a copy of the one on ghcr.io.
-- **Earlier releases.** Releases up to and including v0.9.0-beta.1 have only GitHub's copy, so this command reports no attestation for them. Check those in GitHub's store, below.
-
-Once each release run completes, the [release verification](#the-release-verification) runs this command on each image on both registries, with the exact identity of that release's tag in place of the pattern, followed by the `cosign verify` command on the same digest. A failure there opens an issue and leaves the release published. On v0.9.0-beta.2, the first release to push the attestation to the registries, both commands passed for all three images on both registries.
-
-**In GitHub's attestation store.** Verify by digest:
-
-```sh
-docker pull ghcr.io/georgetown-mdi/alcove:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove:X.Y.Z
-gh attestation verify oci://ghcr.io/georgetown-mdi/alcove@sha256:... \
-  --repo georgetown-mdi/alcove \
-  --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
-```
-
-Both subjects are recorded as `ghcr.io/georgetown-mdi/alcove`, the same reference the Cosign step signs under; the two attestations are told apart by their digests, not by their subject names. On v0.9.0-beta.1 the release attested both images, and this command passed on each image's ghcr.io reference. If verification reports no matching attestation for an image that is attested, check the reference spelling first: `ghcr.io` is the registry's canonical host, and the subject recorded and the reference verified should match byte for byte.
-
-**On a Docker Hub reference.** GitHub keys an attestation by the subject's digest, which the Docker Hub copy keeps, so the same command finds the attestation recorded under the ghcr.io subject name:
-
-```sh
-gh attestation verify oci://docker.io/gumdi/alcove@sha256:... \
-  --repo georgetown-mdi/alcove \
-  --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
-```
-
-It passed on the Docker Hub reference of both Alcove images, the default and the FIPS variant, on v0.9.0-beta.1 and v0.9.0-beta.2, and on the [SFTP relay image](#sftp-relay-image)'s on v0.9.0-beta.2. Running the command on `oci://ghcr.io/georgetown-mdi/alcove@sha256:...` with the same digest checks the same attestation, from any machine that can reach ghcr.io.
-
-Notes on the command:
-
-- To keep a record of the result, add `--format json` and save the output. Without it, the command prints nothing when its output goes to a file or a pipe, and only its exit code, 0 for a pass, gives the result.
-- It needs the [GitHub CLI](https://cli.github.com/) (`gh`), not Cosign: it fetches GitHub's copy of the attestation, where `cosign verify-attestation` above reads the registry's.
-- `--signer-workflow` is what makes the check specific: `--repo` alone is satisfied by any attestation this repository produced, from any workflow in it. Its value is the release workflow's own path; `npm run check:release-signing` holds the path published here to that workflow on every pull request.
-- The attested subject is the multi-platform manifest list, which is what the release publishes and what the digest above resolves to. A per-architecture digest read out of that index is not itself an attested subject.
-
-What the attestation is and is not evidence of, for an agency assessment, is in [COMPLIANCE.md#release-integrity](COMPLIANCE.md#release-integrity).
-
-### SFTP relay image
-
-The SFTP relay's image, which an SFTP server's operator runs in front of that server ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy)), is published at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, with its signature on each registry. Its tags follow the default image's: `X.Y.Z`, `X.Y` and `latest`. The release workflow signs it under the same identity and attests it the same way as the Alcove images, so the commands above verify it with only the reference changed.
-
-Read the digest of the image you pulled, and compare it against the value in the release notes:
-
-```sh
-docker pull docker.io/gumdi/alcove-sftp-relay:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' docker.io/gumdi/alcove-sftp-relay:X.Y.Z
-```
-
-or, for an image pulled from ghcr.io:
-
-```sh
-docker pull ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
-```
-
-Verify its signature with either command, with both `--certificate-` arguments as above; they differ only in the registry they name:
-
-```sh
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove-sftp-relay:X.Y.Z
-
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
-```
-
-Verify its build provenance in the registry with either command, as for the Alcove images ([Build provenance](#build-provenance)):
-
-```sh
-cosign verify-attestation \
-  --type https://slsa.dev/provenance/v1 \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove-sftp-relay:X.Y.Z
-
-cosign verify-attestation \
-  --type https://slsa.dev/provenance/v1 \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z
-```
-
-or in GitHub's attestation store, by that digest:
-
-```sh
-gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:... \
-  --repo georgetown-mdi/alcove \
-  --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
-```
-
-Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. The command also finds it on the Docker Hub reference, `oci://docker.io/gumdi/alcove-sftp-relay@sha256:...`, where it passed on v0.9.0-beta.2 ([On a Docker Hub reference](#build-provenance)). The release runs the `cosign verify` command on the digest it just signed, and the [release verification](#the-release-verification) runs `cosign verify-attestation` and `cosign verify` on it on both registries, as for the other images.
-
-### Helm chart
-
-The Helm chart for the command line app on Kubernetes ([Installing with Helm](DEPLOYMENT.md#installing-with-helm)) is published as `alcove-chart` at `ghcr.io/georgetown-mdi/alcove-chart` and `docker.io/gumdi/alcove-chart`, the same package under the same digest, with its signature on each registry. Its one tag is the release's version, `X.Y.Z`. `helm install` does not check the signature, so verify it first, with either command:
-
-```sh
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/georgetown-mdi/alcove-chart:X.Y.Z
-
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  docker.io/gumdi/alcove-chart:X.Y.Z
-```
-
-`helm pull` and `helm install` print the digest of the chart they fetched, as `Digest: sha256:...`; check that it is the digest `cosign verify` reported and the one on the "Helm chart" line of the release notes, which v0.9.0-beta.1, with no chart, does not have. To install exactly that chart, name it by the digest in place of `--version`, as in `helm install alcove oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...`, which Helm 4.3.3 accepts. The chart has no build provenance attestation. The release runs the `cosign verify` command on the digest it just signed on each registry, and the [release verification](#the-release-verification) checks the signature on both, and that the version tag on each names the digest the release recorded.
-
-### Hosted web application
-
-Each release attaches a manifest of the hosted web application it deploys, `alcove-hosted-web-X.Y.Z.manifest.json`. It is a JSON file that names the release version and the commit built. For each site the release builds it lists every file with its size and SHA-256:
-
-- `site` is the hosted application, `psi.alcoveproject.org`.
-- `demo` is the [demo site](DEPLOYMENT.md#the-demo-site), `demo.alcoveproject.org`.
-
-The release signs the manifest with Cosign under the same identity as the images and attests its build provenance. `scripts/hosted-site-manifest.mjs` writes it, and the same script compares it.
-
-**Verify the manifest.** Download the manifest and its bundle, then check the signature and the attestation:
-
-```sh
-gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern 'alcove-hosted-web-*'
-cosign verify-blob \
-  --bundle alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  alcove-hosted-web-X.Y.Z.manifest.json
-gh attestation verify alcove-hosted-web-X.Y.Z.manifest.json \
-  --repo georgetown-mdi/alcove \
-  --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
-```
-
-Both `--certificate-` arguments are required, for the reasons given under [Container image](#container-image). The release runs this `cosign verify-blob` command on the manifest it just signed, before it deploys; on v0.9.0-beta.1 it passed. The release does not run the `gh attestation verify` command, and it has not yet run against a release's manifest. The comparison below has not been run against the hosted site, and the release does not run it on the deployment it makes.
-
-**Compare the served site against it.** Check the site's footer first: it must show `Version X.Y.Z`, or the prerelease's version, such as `Version 0.9.0-beta.1`. A footer showing `Commit` and a hash means a push to `main` has replaced the release's deployment: compare against the manifest of that `main` deploy instead, the one whose commit begins with that hash ([The manifest of a `main` deploy](#the-manifest-of-a-main-deploy)). Then, from a checkout of the signed tag ([Source integrity](#source-integrity)), with Node.js installed:
-
-```sh
-git checkout vX.Y.Z
-node scripts/hosted-site-manifest.mjs check-served alcove-hosted-web-X.Y.Z.manifest.json site=https://psi.alcoveproject.org/
-```
-
-It fetches every file the manifest lists from the site and reports each one whose bytes differ or that could not be fetched. It exits 0 only when every file matched. `demo=https://demo.alcoveproject.org/` checks the demo site. The `_headers` file is skipped, because Pages reads it as configuration and does not serve it; its rules show up as the response headers instead.
-
-To check a single file a browser received, save it from the browser's developer tools (Network panel). Run `sha256sum` on it and compare the result with the manifest entry for its path.
-
-**What this does and does not show.**
-
-- The signature and the attestation show that the release workflow built these files from the tagged commit. They do not show that the commit's source was reviewed: that rests on the project's review process.
-- The comparison shows what the site served this machine when it ran. It does not show what any other browser received: a host can serve different bytes to different clients or at different times, and a browser can run a copy its service worker cached earlier.
-- A file the site serves that the manifest does not list is not found, since a site has no listing to read.
-
-#### The manifest of a `main` deploy
-
-Each push to `main` that deploys production publishes a manifest of that build too, in the same format. It names the commit built. Its version is the one `apps/cli/package.json` held at that commit, which names no release.
-
-- **Who writes it.** `.github/workflows/pages_deploy.yaml` writes it from the artifacts it uploads, built and handed over as a release's are ([step 8](#8-build-and-publish-the-container-image-ci)), signs it with Cosign under its own identity at `refs/heads/main`, and attests its build provenance. It verifies the signature with the command below before it deploys, and again before it publishes.
-- **Where it is.** After the deploy, the workflow replaces the assets of the `hosted-web-main-deploy` prerelease with `alcove-hosted-web-<commit>.manifest.json` and its Sigstore bundle, `alcove-hosted-web-<commit>.manifest.json.sigstore.json`. The prerelease holds the latest deploy's manifest alone. Like [the broker core build](#the-broker-core-build), it is never marked latest and is not a release of Alcove.
-- **When it lags.** From the deploy's end until the publish finishes, the prerelease still holds the previous deploy's manifest. If the commit in the file name does not begin with the footer's hash, wait for the deploy's run to finish and download again. Runs on `main` go one at a time, a run in progress is never cancelled, and a run still waiting to start, which has deployed nothing, is replaced by a newer push. Each run publishes the manifest of the build it deployed once its deploy succeeds, so the prerelease follows the run that deployed last. That includes a re-run of an older run, which deploys its older build to production and replaces the prerelease's manifest with its own.
-
-Download the manifest and its bundle, then check the signature and the attestation, with `commit` set to the full commit in the file name:
-
-```sh
-gh release download hosted-web-main-deploy --repo georgetown-mdi/alcove --pattern 'alcove-hosted-web-*'
-commit=<the full commit in the manifest's file name>
-cosign verify-blob \
-  --bundle "alcove-hosted-web-${commit}.manifest.json.sigstore.json" \
-  --certificate-identity https://github.com/georgetown-mdi/alcove/.github/workflows/pages_deploy.yaml@refs/heads/main \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-github-workflow-sha "${commit}" \
-  "alcove-hosted-web-${commit}.manifest.json"
-gh attestation verify "alcove-hosted-web-${commit}.manifest.json" \
-  --repo georgetown-mdi/alcove \
-  --signer-workflow georgetown-mdi/alcove/.github/workflows/pages_deploy.yaml
-```
-
-Both `--certificate-` arguments are required, as for a release. `--certificate-identity` names one workflow at one ref, so it takes the exact value rather than a pattern. `--certificate-github-workflow-sha` binds the signature to the run of that commit. `npm run check:release-signing` holds the identity and the `--signer-workflow` published here to that workflow on every pull request. The `cosign` command, with [`--trusted-root`](#verifying-without-internet-access) added, has run once against a `main` deploy's manifest, for commit `ee235166ce40c74b7f1b1342287b24ca47655420`, and passed. The `gh` command has not yet run against one.
-
-Then compare the served site as above, from a checkout of that commit rather than of a tag:
-
-```sh
-git checkout "${commit}"
-node scripts/hosted-site-manifest.mjs check-served "alcove-hosted-web-${commit}.manifest.json" site=https://psi.alcoveproject.org/
-```
-
-The signature and the attestation show that `pages_deploy.yaml` built these files from that commit on `main`. What else the comparison does and does not show is as for a release, above.
-
-### Windows installer
-
-A release's notes say whether it has the Windows installer, `alcove-windows-x64.msi`, and give its SHA-256. It has no Authenticode signature. Its build provenance attestation shows that this repository's release workflow built the file, and from which release. With the [GitHub CLI](https://cli.github.com/), signed in to a GitHub account with `gh auth login`:
-
-```sh
-gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern alcove-windows-x64.msi
-gh attestation verify alcove-windows-x64.msi \
-  --repo georgetown-mdi/alcove \
-  --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml \
-  --source-ref refs/tags/vX.Y.Z
-```
-
-- **`--source-ref`** names the release the file must come from. Without it, the installer of any release passes.
-- **The other notes** on this command are under [Build provenance](#build-provenance).
-- **What it does not show.** The attestation says how the file was built, not that the program is safe, and Windows does not read it.
-
-It has not yet run against an installer, since no release up to v0.9.0-beta.2 has one.
-
-Without the GitHub CLI, compare the file's SHA-256 with the notes. In PowerShell:
-
-```powershell
-Get-FileHash alcove-windows-x64.msi
-```
-
-This shows that the file is the one the notes name. Whoever can edit the release can change both, so it does not replace the attestation.
-
-### Verifying without internet access
-
-Cosign downloads Sigstore's trust root, which it checks every signature against, unless `--trusted-root` names a file that holds it. Without `--trusted-root` the image and manifest checks below fail, even after an earlier `cosign initialize`, and adding `--offline` to the image check does not help.
-
-**On a machine with internet access**, make the trust root file, save the image to a folder by the digest in the release notes, and download the hosted application's manifest and its bundle:
-
-```sh
-cosign trusted-root create --with-default-services --out trusted_root.json
-cosign save --dir alcove-image ghcr.io/georgetown-mdi/alcove@sha256:...
-gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern 'alcove-hosted-web-*'
-```
-
-Make `trusted_root.json` again for each release you check, because it is a copy of Sigstore's keys as they stood when it was made.
-
-**Check the folder and make its checksum list**, still on that machine. Run the `cosign verify --local-image` command below on the `alcove-image` folder, then make the list beside the folder with the command for your system. `shasum -a 256` and PowerShell each check a list `sha256sum` made, and `sha256sum` checks theirs.
-
-On Linux:
-
-```sh
-(cd alcove-image && find . -type f -exec sha256sum {} +) > alcove-image.sha256
-```
-
-On a Mac:
-
-```sh
-(cd alcove-image && find . -type f -exec shasum -a 256 {} +) > alcove-image.sha256
-```
-
-In Windows PowerShell 5.1 or PowerShell 7:
-
-```powershell
-& {
-  $ErrorActionPreference = 'Stop'
-  $root = (Get-Item -LiteralPath 'alcove-image').FullName
-  $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower()
-    $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
-    "$hash  $name"
-  }
-  Set-Content -LiteralPath 'alcove-image.sha256' -Value (($lines -join "`n") + "`n") -Encoding Ascii -NoNewline
-}
-```
-
-Before copying the files, check the manifest's attestation on this machine with the `gh attestation verify` command under [Hosted web application](#hosted-web-application), because that command needs internet access. Then copy `trusted_root.json`, the `alcove-image` folder, and the two `alcove-hosted-web-` files to the other machine, which also needs Cosign. Carry `alcove-image.sha256` separately from the folder, because whoever can change the folder can also change a list beside it.
-
-**On the machine without internet access**, check the image, then the manifest. In PowerShell, put each `cosign` command on one line, without the `\` marks.
-
-```sh
-cosign verify --local-image \
-  --trusted-root trusted_root.json \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  alcove-image
-
-cosign verify-blob \
-  --trusted-root trusted_root.json \
-  --bundle alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  alcove-hosted-web-X.Y.Z.manifest.json
-```
-
-- **The image.** The first command prints the digest it checked as `docker-manifest-digest`. Compare it with the one in the release notes. To check the [build provenance](#build-provenance) in the folder too, add `--local-image` and `--trusted-root trusted_root.json` to the `cosign verify-attestation` command, and name `alcove-image` in place of the registry reference.
-- **The manifest.** The second command prints `Verified OK`.
-
-**Then check the folder against the list.** The image check above passes a folder with an altered, shortened, or missing layer file. Run the command for your system beside the `alcove-image` folder and `alcove-image.sha256`.
-
-On Linux:
-
-```sh
-(cd alcove-image && sha256sum -c ../alcove-image.sha256)
-```
-
-On a Mac:
-
-```sh
-(cd alcove-image && shasum -a 256 -c ../alcove-image.sha256)
-```
-
-In Windows PowerShell 5.1 or PowerShell 7:
-
-```powershell
-& {
-  $ErrorActionPreference = 'Stop'
-  $failed = 0
-  $lines = @(Get-Content -LiteralPath 'alcove-image.sha256')
-  foreach ($line in $lines) {
-    $hash, $name = $line -split '  ', 2
-    $file = Join-Path 'alcove-image' $name
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $result = 'FAILED open or read' }
-    elseif ((Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $hash) { $result = 'OK' }
-    else { $result = 'FAILED' }
-    if ($result -ne 'OK') { $failed++ }
-    "${name}: $result"
-  }
-  if ($failed -or -not $lines) { throw 'The folder does not match the list. Copy the folder again.' }
-}
-```
-
-Each matching file gets a line ending in `OK`. A line ending in `FAILED` or `FAILED open or read` names a file that changed or is missing: copy the folder again, then repeat the image check and this one.
-
-**If the folder came without a list, or with the list beside it,** also compare each file with its name, on Linux or a Mac. The comparison marks an altered or shortened file under `blobs/sha256` with `FAILED`, whoever made the list, prints nothing when all match, and does not find a missing file.
-
-On Linux:
-
-```sh
-(cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | sha256sum -c --quiet)
-```
-
-On a Mac:
-
-```sh
-(cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | shasum -a 256 -c --quiet)
-```
-
-**What this does not cover.** The check against the list does not report a file added to the folder, or find damage done before the list was made. A folder and a list changed together pass it, and the comparison does not find a file missing from such a folder. These steps do not cover loading the folder into Docker.
-
-**On a network that reaches only the registry**, copy there a `trusted_root.json` made as above for the release you are checking, and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
-
-These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The comparison of file names was run on 2026-12-26 on a saved folder of the same image, on a Mac and in a Linux container. The checksum list was run the same day, on a Mac with that folder, and on Linux and in Windows PowerShell 5.1 with stand-in files in the same layout ([A damaged layer](notes/cosign-keyless-signing.md#a-damaged-layer)). PowerShell 7 was not run, nor were the `cosign` commands in PowerShell. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
-
-### Source integrity
-
-Release tags are signed with a maintainer's SSH key. The public key fingerprints are:
-
-```
-SHA256:gILsiGXszofEYqaCjXtCFuUzIw+cZDK0WrlCGd6fohM (RSA, vdorie@gmail.com)
-SHA256:oIZgU+TUz2x087PjXSwci7tglQGJe4y1qVwPOewSKiU (ED25519, eric.giannella@gmail.com)
-```
-
-The trusted signers are the `allowed_signers` file as `main` holds it, never as the tag's own tree does. The release workflow's `verify-tag` job checks the pushed tag that way before anything publishes, and refuses a tag that does not name the commit the run builds. To check a tag yourself, read the file from a `main` commit fetched from github.com, and note that commit with the result:
-
-```sh
-git clone https://github.com/georgetown-mdi/alcove.git alcove-verify
-cd alcove-verify
-main="$(git rev-parse origin/main)"
-echo "allowed_signers from main at ${main}"
-git show "${main}:allowed_signers" >../alcove-allowed-signers
-git -c gpg.ssh.allowedSignersFile=../alcove-allowed-signers verify-tag vX.Y.Z
-```
-
-A good tag prints `Good "git" signature for` a principal, then the key's `SHA256:` fingerprint. Any other result, `No principal matched.` included, is a failed check. Compare that fingerprint with the maintainers' SSH signing keys on GitHub, a source outside the repository (with `curl`, `jq` and OpenSSH):
-
-```sh
-for user in vdorie giannella; do
-  curl -s "https://api.github.com/users/${user}/ssh_signing_keys" | jq -r '.[].key' | ssh-keygen -lf -
-done
-```
-
-The fingerprint git printed must be one of these, and one of the two listed above.
-
-The signature does not say which release the tag object was made for, so also check its own name: `git for-each-ref --format='%(tag)' refs/tags/vX.Y.Z` must print `vX.Y.Z`. Any other name means a signed tag from another release was pushed under this one, and the check has failed.
-
 ## Software Bill of Materials (SBOM)
 
-An SBOM in CycloneDX format is attached to each GitHub Release. It covers the npm dependency tree and no other layer. Each image's OS packages are covered by the attribution lists beside `NOTICE`, per [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md#the-os-layer-attribution-lists), and by the [image vulnerability scan](#image-vulnerability-scan) for advisories against them.
+What the file covers is in [Verifying a release](VERIFYING_A_RELEASE.md#software-bill-of-materials-sbom).
 
 The release workflow's `sbom` job, which can only read the repository, writes `alcove-X.Y.Z.cdx.json` from a clean checkout of the tag, and the `setup-scripts` job attaches it to the draft release ([step 8](#8-build-and-publish-the-container-image-ci)). The job runs this command:
 
@@ -1253,9 +803,7 @@ node scripts/release-sbom.mjs alcove-X.Y.Z.cdx.json
 
 The script lists the shipped apps and packages itself, so it needs that list to be the tag's own: run on v0.9.0-beta.1 or v0.9.0-beta.2, which have no `apps/console`, it stops. For v0.9.0-beta.2, a copy of the script with `apps/console` taken out of its `SHIPPED` list writes the file; for v0.9.0-beta.1, the copy takes `packages/sftp-relay` out of that list too.
 
-The v0.9.0-beta.1 file does not list `@alcove/peerjs-broker`, this repository's own package, although the web console's server in both images bundles one module of it, `standaloneUpgradeBounds`. Two things leave it out: `apps/web` declared it under `devDependencies`, which the script deletes, and `packages/sftp-relay`, which declares it under `dependencies`, is not in the `SHIPPED` list that wrote the file. That module imports no npm package. The script does not report an own package it leaves out, only a third-party one or a workspace in its `SHIPPED` list.
-
-The script copies the manifests, the lockfile, and the vendored tarball to a temporary folder, deletes every `devDependencies` block there, installs that copy with `npm ci --omit=dev --ignore-scripts`, and runs `npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay` in it. It writes no file, and names the packages, if a third-party package that `npm ls` lists in that install, or a workspace the release ships, is missing from the BOM. It does not change the checkout.
+The script copies the manifests, the lockfile, and the vendored tarball to a temporary folder, deletes every `devDependencies` block there, installs that copy with `npm ci --omit=dev --ignore-scripts`, and runs `npm sbom --sbom-format cyclonedx --omit=dev -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay` in it. It writes no file, and names the packages, if a third-party package that `npm ls` lists in that install, or a workspace the release ships, is missing from the BOM. It does not change the checkout.
 
 The development dependencies are deleted because `npm sbom` over a full install leaves out a shipped package that one of them also uses. The install is needed because `npm sbom` reads each package's licence from the installed tree. Do not add `--package-lock-only`: the lockfile records a licence only where a package declares a plain `license` string, so `ssh2`, `cpu-features` and `buildcheck`, which declare MIT in the older `licenses` array, would be listed with none. `scripts/release-sbom.test.mjs` runs this command and the job's step on a fixture and compares the two files.
 
@@ -1264,8 +812,3 @@ The development dependencies are deleted because `npm sbom` over a full install 
 `npm sbom` lists the apps and the SFTP relay as components but leaves them out of what the root component depends on, so a reader following `dependsOn` from the root would miss them and what only they use. The script adds each shipped workspace the root lacks, and `scripts/release-sbom.test.mjs` checks that the root depends on each app and the relay.
 
 If `npm sbom` refuses on a peer conflict, do not use `@cyclonedx/cyclonedx-npm --ignore-npm-errors` instead: run over this workspace it was measured silently omitting `@openmined/psi.js`, the vendored crypto addon, along with the rest of the workspace packages' trees.
-
-- One BOM covers all three published images. The two Alcove images resolve the same committed lockfile through the same production install, so their npm trees are identical and only their OS packages differ. The SFTP relay image's packages are listed with theirs.
-- The `--omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay` scoping covers the npm tree of everything a shipped image runs: the CLI role's production tree (`packages/core` and `apps/cli`, which the Dockerfile installs as `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli`, so this scoping is a superset of it by the optional edges) plus the web console's runtime dependencies, which ship bundled into the console server and client builds the image copies (`apps/console/dist/console-server` and `apps/console/dist/console`), and the SFTP relay's, `ws` among them, which ship bundled into the one file its image runs. Development-only packages, which the image does not ship, stay out because the script deletes every `devDependencies` block before it installs. Because those builds are tree-shaken, the `apps/web`, `apps/console`, and `packages/sftp-relay` entries are a superset of what actually ships.
-- The SBOM is read from a production tree `npm ci` installs from the committed lockfile, and the image installs from that same lockfile, so every dependency it lists appears at the exact resolved version the image runs. Each component's licence is the one its installed `package.json` declares.
-- The Node.js runtime is outside both this BOM and the OS attribution lists: the default image takes it from its `node:26-alpine` base and the FIPS variant from the `nodejs.org` tarball its Dockerfile names, so it arrives as neither an npm nor an OS package. What each image pins it to is in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).

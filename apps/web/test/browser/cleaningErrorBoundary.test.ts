@@ -90,10 +90,9 @@ describe("CleaningErrorBoundary contains a cleaning-section crash and recovers",
       await expect.element(page.getByTestId("cards")).toBeInTheDocument();
       breakCleaning?.(true);
 
-      // The fallback is a role="alert" live region (so the swap is announced) that
-      // has an accessible name from its title, and it takes focus off the
-      // unmounted crashing subtree.
-      const fallback = page.getByRole("alert", {
+      // The fallback has an accessible name from its title, and it takes focus
+      // off the unmounted crashing subtree, which is what announces the swap.
+      const fallback = page.getByRole("group", {
         name: "The cleaning editor hit an unexpected state",
       });
       await expect.element(fallback).toBeInTheDocument();

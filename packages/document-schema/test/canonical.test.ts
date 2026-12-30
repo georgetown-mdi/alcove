@@ -345,7 +345,7 @@ describe("values outside the canonical domain are rejected", () => {
 describe("an array of length 2^24", () => {
   // Sparse: three elements and a hole-filled tail keep the case cheap and under
   // the engine's key-listing limit, which counts keys, not length. The dense
-  // cases past that limit are test/stress/canonicalLargeArray.stress.test.ts.
+  // cases past that limit are packages/records/test/stress/canonicalLargeArray.stress.test.ts.
   const long = (): unknown[] => {
     const arr: unknown[] = [1, 2, 3];
     arr.length = 2 ** 24;

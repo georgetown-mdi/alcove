@@ -266,19 +266,19 @@ describe("the accept page over a kept alcove.yaml", () => {
       deduplicatePairRefused: false,
       deduplicateChangedAfterConsent: false,
       connectionBlocked: false,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
     };
     expect(acceptorKeptLaunchBlockedReason(none)).toBeUndefined();
     expect(
       acceptorKeptLaunchBlockedReason({
         ...none,
-        connectionTuningBlocked: true,
+        connectionTuningProblems: ["Say why."],
       }),
     ).toBe(
-      "Resolve the connection-tuning settings above before you can start.",
+      "Resolve the connection-tuning settings above before you can start. The problem: Say why.",
     );
   });
 });

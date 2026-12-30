@@ -26,10 +26,13 @@ import {
   SPLIT_RETAIN_REQUIRED_TITLE,
   splitRendezvousRetainProblem,
 } from "./filedropRendezvousChoice";
+import {
+  SharedFolderExposureAnnouncement,
+  SharedFolderExposureNotice,
+} from "./SharedFolderExposureNotice";
 import { ConnectionTuningCard } from "./ConnectionTuningCard";
 import { RunDiagnosticsCard } from "./RunDiagnosticsCard";
 import { SftpConnectionCard } from "./SftpConnectionCard";
-import { SharedFolderExposureNotice } from "./SharedFolderExposureNotice";
 import { directServerBlockedReason } from "./directExchangeModel";
 import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 
@@ -124,12 +127,14 @@ export function DirectServerSection({
     transport,
     transportReady,
     sharedFolderProblem,
-    exchangeFilesBlocked:
-      exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
-        .length > 0,
-    connectionTuningBlocked:
-      connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0,
-    runDiagnosticsBlocked: runDiagnosticsProblems(runDiagnostics).length > 0,
+    exchangeFilesProblems: exchangeFilesProblems(
+      withRequiredRetain(exchangeFiles, separateFolders),
+    ),
+    connectionTuningProblems: connectionTuningProblems(
+      connectionTuning,
+      tuningCapabilities,
+    ),
+    runDiagnosticsProblems: runDiagnosticsProblems(runDiagnostics),
     splitDirectoryBlocked: splitDirectoryProblem !== undefined,
   });
   const canContinue = blockedReason === undefined;
@@ -173,6 +178,10 @@ export function DirectServerSection({
         </Stack>
       </Radio.Group>
 
+      <SharedFolderExposureAnnouncement
+        chosen={transport === "filedrop"}
+        rendezvous={rendezvous}
+      />
       {transport === "sftp" ? (
         <SftpConnectionCard
           connection={sftpConnection}
@@ -228,6 +237,7 @@ export function DirectServerSection({
         </>
       ) : (
         <Alert
+          role="note"
           color="info"
           icon={<IconAlertCircle aria-hidden />}
           title={

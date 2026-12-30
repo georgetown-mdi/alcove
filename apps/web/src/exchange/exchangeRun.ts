@@ -1,7 +1,7 @@
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
   describeExchangeStages,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   KEY_STAGE_ID,
   PARTNER_REACHED_TEXT,
@@ -10,22 +10,24 @@ import {
   shownStepProgressText,
   stepProgressText,
   withStepReport,
-} from "@alcove/core/exchange/stepTimeLeft";
+} from "@alcove/exchange/stepTimeLeft";
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
-} from "@alcove/core/psi/singlePassLink";
-import { ProcessState } from "@alcove/core/psi/participant";
+} from "@alcove/psi/singlePassLink";
+import { ProcessState } from "@alcove/psi/participant";
 import { isProgressPercent } from "@alcove/cli-contract";
+
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 
 import type {
   ShownStepProgress,
   StepReports,
-} from "@alcove/core/exchange/stepTimeLeft";
-import type { PreparedExchange } from "@alcove/core/exchange";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+} from "@alcove/exchange/stepTimeLeft";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { SinglePassStageId } from "@alcove/core/psi/singlePassLink";
+import type { SinglePassStageId } from "@alcove/psi/singlePassLink";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
 
 /**
@@ -40,7 +42,6 @@ import type { StageDefinition } from "@psi/exchangeLifecycle";
  */
 
 export const BEFORE_START_STAGE_ID = "before start";
-export const WAITING_STAGE_ID = "waiting for peer";
 /** The end marker single-pass linkage emits, so {@link runWithStage} skips it. */
 export const DONE_STAGE_ID = SINGLE_PASS_END_MARKER;
 
@@ -59,8 +60,9 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
 
-/** The label the run screen shows for a stage core describes, so the protocol
- * names core and the CLI event stream use stay out of the browser's copy. */
+/** The label the run screen shows for a stage the library describes, so the
+ * protocol names the library and the CLI event stream use stay out of the
+ * browser's copy. */
 function displayStage(stage: StageDefinition): StageDefinition {
   if (stage.id === CONFIRMING_PROTOCOL_STAGE_ID)
     return { ...stage, label: CHECKING_SETTINGS_LABEL };
@@ -138,6 +140,9 @@ interface StageVisit {
  * result/error events through the `runWith*` builders below. */
 export interface ExchangeRun {
   stages: Array<StageDefinition>;
+  /** Set once {@link stages} is this exchange's own tree rather than the short
+   * one every run starts with. */
+  stagesAdopted?: true;
   stageId: string;
   visits: Array<StageVisit>;
   finishedAt?: Date;
@@ -183,7 +188,7 @@ export function runWithStages(
   run: ExchangeRun,
   stages: Array<StageDefinition>,
 ): ExchangeRun {
-  return { ...run, stages: stages.map(displayStage) };
+  return { ...run, stages: stages.map(displayStage), stagesAdopted: true };
 }
 
 function closedVisits(visits: Array<StageVisit>, at: Date): Array<StageVisit> {
@@ -453,10 +458,12 @@ export function acceptorTimelineSteps(run: ExchangeRun): Array<TimelineStep> {
 /** The status panel's progress, as the current stage's position through the
  * stage tree (0 before start, 100 at done). A stage id outside the tree
  * asserts nothing new: the bar holds at the last stage the tree knows rather
- * than regressing to zero. */
+ * than regressing to zero. A wait before the exchange's own tree is known, as
+ * on a run the console conducts, is no part of the way through it. */
 export function progressPercent(run: ExchangeRun): number {
   if (run.stageId === DONE_STAGE_ID) return 100;
   if (run.stages.length < 2) return 0;
+  if (run.stagesAdopted !== true && awaitingPartner(run)) return 0;
   for (let visit = run.visits.length - 1; visit >= 0; visit--) {
     const index = run.stages.findIndex(
       (stage) => stage.id === run.visits[visit].id,
@@ -473,6 +480,13 @@ export function currentStageLabel(run: ExchangeRun): string {
   if (run.partnerReached === true && awaitingPartner(run))
     return PARTNER_REACHED_TEXT;
   return run.visits[run.visits.length - 1].label;
+}
+
+/** The number of the matching key the run is on; undefined outside the stage
+ * that matches records key by key. */
+export function matchingKeyNumber(run: ExchangeRun): number | undefined {
+  const key = KEY_STAGE_ID.exec(run.stageId);
+  return key === null ? undefined : Number(key[1]);
 }
 
 /** The status panel's live PSI line as of `now`: the step running and about

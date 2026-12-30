@@ -142,7 +142,7 @@ function abMB(bytes) {
 async function runRates(argv) {
   installWasmHeapProbe();
   const { default: PSI } = await import("@openmined/psi.js");
-  const { PSIParticipant } = await import("@alcove/core/psi/participant");
+  const { PSIParticipant } = await import("@alcove/psi/participant");
   const lib = await PSI();
   const Ds = argv.length ? argv.map(Number) : [2000, 8000, 32000];
 
@@ -160,7 +160,7 @@ async function runRates(argv) {
   for (const D of Ds) {
     // Per-message element-count bounds the participant enforces on every inbound
     // PSI frame (the required 4th constructor argument; see PsiElementBounds /
-    // psiElementBounds in packages/core). Each flat set holds D distinct values,
+    // psiElementBounds in packages/psi). Each flat set holds D distinct values,
     // so D is the exact, permissive bound for all three message kinds here.
     const bounds = { setup: D, request: D, response: D };
     const server = new PSIParticipant(
@@ -237,7 +237,7 @@ function runChild(role, rows, keys, overlap, relayTo, onResult, gc, group) {
     {
       serialization: "advanced",
       // --gc runs the child under --expose-gc, which is exactly what the shipped
-      // CLI does: it turns on @alcove/core's relieveTransientMemory at the
+      // CLI does: it turns on @alcove/psi's relieveTransientMemory at the
       // single-pass phase boundaries (a no-op without the flag). So --gc measures
       // the real shipped relief by toggling the same runtime flag, rather than the
       // bench forcing its own collection. With gc exposed the child can also read
@@ -498,9 +498,8 @@ function ipcConnection() {
 async function runChildRole(role, rows, keys, overlap, groupSize) {
   installWasmHeapProbe();
   const { default: PSI } = await import("@openmined/psi.js");
-  const { PSIParticipant } = await import("@alcove/core/psi/participant");
-  const { linkViaSinglePassPSI } =
-    await import("@alcove/core/psi/singlePassLink");
+  const { PSIParticipant } = await import("@alcove/psi/participant");
+  const { linkViaSinglePassPSI } = await import("@alcove/psi/singlePassLink");
   const lib = await PSI();
 
   const bothSided = groupSize > 0;
@@ -521,7 +520,7 @@ async function runChildRole(role, rows, keys, overlap, groupSize) {
   );
   const conn = ipcConnection();
 
-  // Under --gc the child is forked with --expose-gc, so @alcove/core's
+  // Under --gc the child is forked with --expose-gc, so @alcove/psi's
   // relieveTransientMemory fires at the single-pass phase boundaries -- the bench
   // measures that shipped relief in the lifetime maxRSS, it does not force its own
   // collection. globalThis.gc is present iff --expose-gc, which the child also uses
@@ -608,8 +607,8 @@ async function runChildRole(role, rows, keys, overlap, groupSize) {
     );
 
   // One final collection (only when gc is exposed) reads the retained live heap
-  // after all transients are collectable. maxRSS above already reflects core's
-  // boundary relief; this isolates the floor it sits above.
+  // after all transients are collectable. maxRSS above already reflects the psi
+  // package's boundary relief; this isolates the floor it sits above.
   let postGcLiveHeapKib;
   if (measureLiveHeap) {
     globalThis.gc();

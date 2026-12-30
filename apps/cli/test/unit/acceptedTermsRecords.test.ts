@@ -5,12 +5,13 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -253,7 +254,10 @@ test("writeAcceptanceRecordReportingLoss reports a lost write", () => {
   expect(written).toBe(false);
   expect(process.exitCode).toBe(PERSISTENCE_LOSS_EXIT_CODE);
   expect(warning).toHaveBeenCalledTimes(1);
-  const [source, notice] = warning.mock.calls[0] as [string, string];
+  const [source, { text: notice }] = warning.mock.calls[0] as [
+    string,
+    MessageWithOperatorText,
+  ];
   expect(source).toBe("persistenceLoss");
   expect(notice).toContain(clause);
   expect(notice).not.toContain("ENOENT");

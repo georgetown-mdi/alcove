@@ -4,9 +4,26 @@ import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefault
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 
 import {
+  browserListeningBody,
   peerWindowDurationPhrase,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
+
+describe("browserListeningBody", () => {
+  test("asks for the SFTP password beside the file where a reload needs it", () => {
+    expect(browserListeningBody(undefined, true, true)).toContain(
+      "Closing the tab cancels the invitation; if you reload, enter your " +
+        "SFTP password or choose your private key file, then choose your CSV " +
+        "file again to keep waiting.",
+    );
+    expect(browserListeningBody(undefined, true)).toContain(
+      "if you reload, choose your file again to keep waiting.",
+    );
+    expect(browserListeningBody(undefined, false)).toContain(
+      "reloading starts over.",
+    );
+  });
+});
 
 describe("serverJobPeerWindowBody", () => {
   test("states the file-sync default wait for SFTP and a shared folder", () => {

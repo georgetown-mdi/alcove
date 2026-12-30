@@ -13,7 +13,7 @@ import "@mantine/core/styles.css";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { MAX_AGE_LABEL } from "@psi/receiptsModel";
@@ -51,9 +51,9 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
   (await import("./moduleMocks")).exchangeLifecycleMock(importOriginal),
 );
 
-/** A header past the wire ceiling: admitted at intake (core's inference bounds
- * only the empty name), refused by the stored record's schema, and left out of
- * the send set below so the mint itself has nothing to refuse. */
+/** A header past the wire ceiling: admitted at intake (the library's inference
+ * bounds only the empty name), refused by the stored record's schema, and left
+ * out of the send set below so the mint itself has nothing to refuse. */
 const OVERLONG_HEADER = "diagnosis_code_".padEnd(MAX_NAME_LENGTH + 1, "x");
 
 const app = createAppMount();
@@ -107,7 +107,9 @@ async function mintOverOverlongHeader() {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -149,7 +151,9 @@ async function launchOverOverlongHeader() {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("cohort_intake.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort_intake.csv", { exact: true }))
+    .toBeInTheDocument();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))

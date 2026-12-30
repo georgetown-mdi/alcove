@@ -109,7 +109,7 @@ describe("how an edge finds its locked copy", () => {
       target: "@scope/pkg",
       range: "^1.0.0",
     });
-    expect(readSpec("core", "file:../../packages/core")).toEqual({
+    expect(readSpec("exchange", "file:../../packages/exchange")).toEqual({
       source: true,
     });
   });
@@ -223,13 +223,13 @@ describe("the verdict over a lockfile", () => {
       "apps/web": {
         name: "alcove-web",
         version: "0.0.0",
-        dependencies: { "@alcove/core": "file:../../packages/core" },
+        dependencies: { "@alcove/exchange": "file:../../packages/exchange" },
         devDependencies: { tool: "^2.0.0" },
       },
     });
     const edges = classifyEdges(lock);
     expect(
-      edges.find((edge) => edge.dependency === "@alcove/core").status,
+      edges.find((edge) => edge.dependency === "@alcove/exchange").status,
     ).toBe("skipped");
     expect(text(assess(lock, []))).toContain(
       'alcove-web@0.0.0 (apps/web) declares tool "^2.0.0" in devDependencies, but the lockfile installs tool@1.0.0 (node_modules/tool).',

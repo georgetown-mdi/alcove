@@ -137,10 +137,12 @@ describe("attachment storage", () => {
     }
   });
 
-  test("clearAttachment removes the record", () => {
+  test("clearAttachment removes the record of the job it names alone", () => {
     const store = installStorage();
     writeAttachment({ jobId: "j", seat: "inviter", channel: "sftp" });
-    clearAttachment();
+    clearAttachment("another");
+    expect(readAttachment()?.jobId).toBe("j");
+    clearAttachment("j");
     expect(store.has(KEY)).toBe(false);
   });
 });
@@ -197,6 +199,24 @@ describe("discardServerJob", () => {
       "status:job-3",
       "delete:job-3",
     ]);
+  });
+
+  // A tab left open on a stopped run that another tab discarded, before it
+  // started the next one, discards its own run again as it is left.
+  test("a discard of a run already gone keeps the record of a newer run", async () => {
+    installStorage();
+    const newer: ConsoleJobAttachment = {
+      jobId: "job-2",
+      seat: "acceptor",
+      channel: "webrtc",
+    };
+    writeAttachment(newer);
+    const { client, order } = scriptedDiscardClient([{ kind: "gone" }]);
+
+    await discardServerJob(client, "job-1", NO_DELAY);
+
+    expect(order).toEqual(["status:job-1", "delete:job-1"]);
+    expect(readAttachment()).toEqual(newer);
   });
 
   test("clears the recovery record even when DELETE fails", async () => {

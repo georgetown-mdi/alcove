@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import {
   SIGNALING_DISCOVERY_PATH,
   signalingDiscoveryDocumentSource,
-} from "@alcove/core/signalingDiscovery";
+} from "@alcove/webrtc/signalingDiscovery";
 import { defineConfig, loadEnv } from "vite";
 import logLibrary from "loglevel";
 import { playwright } from "@vitest/browser-playwright";
@@ -190,13 +190,16 @@ export const srcAliasEntries = Object.entries(srcAliases).map(
 export const browserSshDedupe = ["buffer"];
 
 // The SSH library modules src/psi/transport/browserSsh/sshLibrary.ts imports,
-// pre-bundled on the browser project, whose startup scan does not reach them.
+// and `io/sshProtocol`, whose sends test/browser/managedSftpSignIn.test.ts
+// records, pre-bundled on the browser project, whose startup scan does not
+// reach them.
 const browserSshLibraryEntries = [
   "buffer",
   "@microsoft/dev-tunnels-ssh/algorithms/sshAlgorithms",
   "@microsoft/dev-tunnels-ssh/events/sshAuthenticatingEventArgs",
   "@microsoft/dev-tunnels-ssh/io/bigInt",
   "@microsoft/dev-tunnels-ssh/io/sshData",
+  "@microsoft/dev-tunnels-ssh/io/sshProtocol",
   "@microsoft/dev-tunnels-ssh/messages/connectionMessages",
   "@microsoft/dev-tunnels-ssh/sshClientSession",
   "@microsoft/dev-tunnels-ssh/sshSessionConfiguration",
@@ -566,6 +569,12 @@ export default defineConfig((configEnv) => {
             // vitest's 15 s browser default ran past it, the slowest at 23.9 s.
             // 36 s is a 1.5x margin over that; a case measured slower sets its own.
             testTimeout: 36_000,
+            // How long an `expect.poll`, `vi.waitFor` or `vi.waitUntil` waits
+            // where the call states no limit; Vitest's 1 s runs out on a loaded
+            // machine. Under `testTimeout`, so a wait that fails reports what
+            // it waited for. A bare `expect.element` does not read this: it
+            // waits for what is left of the test's own time.
+            expect: { poll: { timeout: 10_000 } },
             // The same broker and dev-server setup as the integration project,
             // so a cold `test:browser` is green, and a WebSocket relay.
             globalSetup: [
@@ -574,7 +583,10 @@ export default defineConfig((configEnv) => {
             ],
             // A suite's tests share one page, whose session storage would otherwise
             // carry an invitation one test minted into the next test's file step.
-            setupFiles: ["./test/browser/clearSessionStorage.ts"],
+            setupFiles: [
+              "./test/browser/clearSessionStorage.ts",
+              "./test/browser/longerWaits.ts",
+            ],
             browser: {
               // These suites name a locator by a substring of the element's
               // rendered accessible name, which vitest's default exact

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
 
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
 import {
+  BrowserSshAuthenticationRefusedError,
   BrowserSshNoCommonAlgorithmError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
+  BrowserSshSignInKeyUnusableError,
+  BrowserSshSignInUnfinishedError,
   noCommonAlgorithmError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 
@@ -84,5 +91,68 @@ describe("noCommonAlgorithmError", () => {
     },
   ])("returns null for $label", ({ error }) => {
     expect(noCommonAlgorithmError(error)).toBeNull();
+  });
+});
+
+const TYPED_USERNAME = "COUNTY\\ana\u001b[2J";
+
+test.each([
+  new BrowserSshAuthenticationRefusedError(TYPED_USERNAME),
+  new BrowserSshPasswordRefusedError(TYPED_USERNAME),
+  new BrowserSshPasswordNotOfferedError(TYPED_USERNAME),
+  new BrowserSshSignInUnfinishedError(TYPED_USERNAME, "password"),
+  new BrowserSshSignInUnfinishedError(TYPED_USERNAME, "key", {
+    serverEnded: true,
+  }),
+])("$name shows a DOMAIN\\user name as typed", (error) => {
+  const shown = sanitizeErrorForDisplay(error);
+  expect(shown).toContain("COUNTY\\ana<1b>[2J");
+  expect(shown).not.toContain("COUNTY\\\\ana");
+});
+
+describe("a sign-in with the person's own key file", () => {
+  const unusable = (credential: "key" | "key-file") =>
+    new BrowserSshSignInKeyUnusableError({
+      cause: new Error("no signature"),
+      credential,
+    });
+
+  test.each([
+    [
+      new BrowserSshAuthenticationRefusedError("ana", "key-file"),
+      new BrowserSshAuthenticationRefusedError("ana"),
+    ],
+    [
+      new BrowserSshSignInUnfinishedError("ana", "key-file"),
+      new BrowserSshSignInUnfinishedError("ana", "key"),
+    ],
+    [unusable("key-file"), unusable("key")],
+  ])(
+    "$name speaks of the key file, not of a key of this browser",
+    (own, made) => {
+      expect(own.message).toContain("key file");
+      expect(own.message).not.toMatch(/browser's key|sign-in key/);
+      expect(made.message).toMatch(/this browser's key|its SFTP sign-in key/);
+      expect(made.message).not.toContain("right key file");
+    },
+  );
+
+  test("is refused with the username and the file to check", () => {
+    expect(
+      new BrowserSshAuthenticationRefusedError("ana", "key-file").message,
+    ).toBe(
+      "The SFTP server refused the key for user ana. Before you run the " +
+        "exchange again, check the username and that you chose the right key " +
+        "file. If both are right, ask the server's administrator to check that " +
+        "the account accepts this key. Repeated failed sign-ins can lock the " +
+        "account.",
+    );
+  });
+
+  test("is what a server that takes no password is answered with", () => {
+    const { message } = new BrowserSshPasswordNotOfferedError("ana");
+    expect(message).toMatch(/Choose a private key file to sign in with/);
+    expect(message).toMatch(/If you have none, ask the server's administrator/);
+    expect(message).not.toMatch(/command.line/);
   });
 });

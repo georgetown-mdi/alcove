@@ -9,7 +9,7 @@ import {
   partnerTermsApplyCommands,
   partnerTermsUpdateCommands,
 } from "@alcove/failure-causes/partnerCommands";
-import { partnerEnrollRelayKeyWords } from "@alcove/core/relayCheckWords";
+import { partnerEnrollRelayKeyWords } from "@alcove/relay/relayCheckWords";
 
 import { buildCli } from "../../src/cliParser";
 import { OPTIONAL_SECTIONS } from "../../src/configTemplate";
@@ -313,7 +313,7 @@ test("docs/CLI.md's moved commands table lists every old name under its release"
 function shippedTemplate(release: string): string {
   return fs.readFileSync(
     new URL(
-      `../../../../packages/core/test/config/fixtures/shipped/v${release}/init-filedrop.alcove.yaml`,
+      `../../../../packages/testkit/shipped/v${release}/init-filedrop.alcove.yaml`,
       import.meta.url,
     ),
     "utf8",

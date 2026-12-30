@@ -24,7 +24,7 @@ Screen: Step 1 of 3 - Your file
 
 Enter **Your name or agency**. Your partner sees it in the terms.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 Choose **Continue to matching & sharing**.
 
 ### 3. Matching & sharing
@@ -41,6 +41,7 @@ Set the two choices at the top:
 | **Only you** or **Only your partner** | One of you gets it. The other still contributes records and sees **Results withheld by the terms** ([What each party learns](./agree-on-terms.md#what-each-party-learns)) | You agreed on one side only |
 
 If the screen says a column "produces no" value "in any row", Alcove found no usable value in it, so it cannot match on it. Go back and choose a corrected file or, if the column is meant to be empty, tick **May be blank** under it.
+If it says the column "holds only the last four digits" of a Social Security number, set its type to **Last 4 of Social Security number** to match on those digits, go back and choose a file with full numbers, or tick **May be blank** to match without them.
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
 <!--@include: ./_id-column.md#app-->
@@ -117,7 +118,7 @@ To change the terms before your partner connects, choose **Replace this invitati
 
 Your console starts waiting as soon as you choose **Create invitation**. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
 Keep the console running. You can leave the page: the run keeps going, and the start page brings you back to it.
-The status panel shows **Getting ready**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
+The status panel shows **Getting ready**, then **Waiting for your partner**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
@@ -147,4 +148,4 @@ Your next run needs `alcove.yaml` and `.alcove.key`.
 
 If you run the SFTP server yourself, set it up as [If you run the SFTP server](./cli-invite.md#if-you-run-the-sftp-server) shows.
 
-More detail: [Every file a run writes](../../docs/CONSOLE.md#where-a-runs-files-land), [What the instructions file tells your partner](../../docs/CONSOLE.md#sending-the-partner-an-accept-kit).
+More detail: [Every file a run writes](../../docs/CONSOLE.md#where-a-runs-files-land), [What the instructions file tells your partner](../../docs/CONSOLE.md#sending-the-partner-an-accept-kit), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

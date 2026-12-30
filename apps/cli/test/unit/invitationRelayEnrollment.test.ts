@@ -3,11 +3,11 @@ import { describe, expect, test, vi } from "vitest";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import type { EventStreamEmitter } from "../../src/eventStream";
 
 import {
@@ -131,7 +131,7 @@ describe("enrollAtInvitationRelay", () => {
     }
   });
 
-  test("a registrar no connection was made to fails with core's relay-registrar-unreachable cause", async () => {
+  test("a registrar no connection was made to fails with the library's relay-registrar-unreachable cause", async () => {
     const refusing = (() =>
       Promise.reject(
         new TypeError("fetch failed", {

@@ -4,7 +4,7 @@ title: "FIPS Deployment Profile for SFTP Exchanges"
 
 # FIPS deployment profile for SFTP exchanges
 
-This profile is the settings that hold an SFTP exchange's SSH negotiation to FIPS-approved algorithms, what each setting excludes, what happens when the partner's server offers nothing approved, and the one part of the handshake an operator cannot constrain. It is not a validated-module claim; what Alcove claims about module validation is in [COMPLIANCE.md](COMPLIANCE.md#fips-140).
+This profile is the settings that hold an SFTP exchange's SSH negotiation to FIPS-approved algorithms, what each setting excludes, what happens when the partner's server offers nothing approved, and the one part of the handshake an operator cannot constrain. It is not a validated-module claim; what Alcove claims about module validation is in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140).
 
 ## Scope: the command-line application
 
@@ -62,7 +62,7 @@ The selection is the approved security functions of **FIPS 140-3 Annex A**, whic
 - **Encryption** -- AES (FIPS 197) in GCM (**SP 800-38D**) and CTR (**SP 800-38A**) modes.
 - **Message authentication** -- HMAC (**FIPS 198-1**) over SHA-2 (**FIPS 180-4**).
 
-Approval at the algorithm-standard level is not module-certificate approval; [COMPLIANCE.md](COMPLIANCE.md#fips-140) keeps the two apart.
+Approval at the algorithm-standard level is not module-certificate approval; [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140) keeps the two apart.
 
 ### What each list excludes
 
@@ -161,7 +161,7 @@ A partner who applies none of this is still reachable: the exchange either meets
 
 ## See also
 
-- [COMPLIANCE.md](COMPLIANCE.md#fips-140) - what Alcove does and does not claim about FIPS 140 validation
+- [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140) - what Alcove does and does not claim about FIPS 140 validation
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options) - the `algorithms` passthrough, its filter, and the lines it logs
 - [CLI.md](CLI.md#sftp-host-key-trust) - host-key pinning, first-use trust, and rotation
 - [DEPLOYMENT.md](DEPLOYMENT.md#sftp-server) - operating the SFTP server the exchange runs over

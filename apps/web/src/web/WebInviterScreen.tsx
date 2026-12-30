@@ -2,8 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 import { firstRowsOf } from "@alcove/csv/file";
-import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { mintExchangeFile } from "@alcove/exchange-file/exchangeFile";
 
 import { generateInvitation, mintedInvitation } from "@psi/invitation";
 import {
@@ -89,7 +88,9 @@ import { HOSTED_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { InviterSteps } from "@exchange/InviterSteps";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { YourFileSection } from "@exchange/YourFileSection";
+import { inviterRetryOffered } from "@exchange/InviterExchangeSection";
 import { mintPlanFor } from "@exchange/mintPlan";
+import { onInvitationExpiry } from "@exchange/pendingInvitation";
 import { turnTokenSave } from "@exchange/oneOffTurnKey";
 import { useHostedSftpRun } from "@exchange/hostedSftpRun";
 
@@ -99,16 +100,22 @@ import {
   hostedSftpCreateHeld,
 } from "@exchange/hostedSftpConnection";
 
+import { sftpSignInStep } from "@exchange/sftpSignIn";
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
+import {
+  LIVE_INVITATION_KEPT,
+  SAVED_INVITATION_KEPT,
+  SAVED_INVITATION_REPLACED,
+  SAVED_LATE_REPLACED,
+  SEPARATOR_PROBLEM,
+  WEB_INVITER_SCREEN_INITIAL,
+  webInviterScreenReducer,
+} from "./webInviterScreenModel";
 import {
   RECURRING_SETUP_NOTE,
   arrivedForRecurringSetup,
 } from "./recurringSetup";
-import {
-  WEB_INVITER_SCREEN_INITIAL,
-  webInviterScreenReducer,
-} from "./webInviterScreenModel";
 import { DroppedFileIntake } from "./DroppedFileIntake";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
@@ -221,7 +228,9 @@ export function WebInviterScreen() {
     sanitizedNotice,
     saveAlert,
     saveFields,
+    saveTerms,
     savedExchange,
+    savedReplaced,
     saving,
     section,
     sftpSaveFilePreferred,
@@ -233,16 +242,23 @@ export function WebInviterScreen() {
     ? delimiterResolution.delimiter
     : undefined;
 
-  // A file already read is read again by the new delimiter: its rows, columns,
-  // and the terms derived from them all come out of the parse, so keeping the
+  // The file chosen last, whether its read has landed, is under way or failed.
+  const chosenFile = useRef<File>(undefined);
+
+  // The chosen file is read again by the new delimiter: its rows, columns, and
+  // the terms derived from them all come out of the parse, so keeping the
   // previous reading would mint terms for columns the run does not see. A
-  // refused choice reads nothing -- the field states the refusal and the intake
-  // is closed until it resolves.
+  // refused choice ends a read under way, and the intake is closed until the
+  // choice resolves, which reads the file.
   function changeDelimiter(choice: CsvDelimiterChoice) {
     dispatch({ type: "delimiter-chosen", choice });
     const resolution = resolveCsvDelimiter(choice);
-    if (!resolution.ok || sourceFile === undefined) return;
-    void readFile(sourceFile, resolution.delimiter);
+    if (!resolution.ok) {
+      if (!reading) return;
+      csvRead.discard();
+      dispatch({ type: "read-abandoned" });
+    } else if (chosenFile.current !== undefined)
+      void readFile(chosenFile.current, resolution.delimiter);
   }
 
   const available = availableTransports(
@@ -320,14 +336,15 @@ export function WebInviterScreen() {
         switchedOn: () => connectionShown.defaultRelayOn,
       }));
   // A hosted SFTP run in this tab: the connection typed on its card, this
-  // browser's own SFTP relay, and the password. Create takes the connection
-  // and the relay.
+  // browser's own SFTP relay, and what it signs in with. Create takes the
+  // connection and the relay.
   const hostedSftpOffered = transport === "sftp" && chosenRunMode === "browser";
   const [hostedSftpValues, setHostedSftpValues] =
     useState<HostedSftpConnectionValues>(EMPTY_HOSTED_SFTP_CONNECTION);
   const {
-    password: sftpPassword,
-    setPassword: setSftpPassword,
+    signIn: sftpSignIn,
+    setSignIn: setSftpSignIn,
+    dropSignIn: dropSftpSignIn,
     ownRelay: ownSftpRelay,
     setOwnRelay: setOwnSftpRelay,
     commit: commitHostedSftp,
@@ -338,7 +355,7 @@ export function WebInviterScreen() {
   } = useHostedSftpRun();
   const hostedSftpHeld = hostedSftpCreateHeld(
     hostedSftpValues,
-    sftpPassword,
+    sftpSignIn,
     ownSftpRelay.kind === "set",
   );
   // Separate folders turn keeping every exchange file on for the run. The
@@ -389,7 +406,7 @@ export function WebInviterScreen() {
     state: screenState,
     dispatch,
     csvDelimiter,
-    savesFile: isCliTransport(transport),
+    savesFile: isCliTransport(transport) && saveTerms !== undefined,
     fileSaved: savedExchange !== undefined,
     demoActive,
     offersBlankColumns: true,
@@ -405,7 +422,7 @@ export function WebInviterScreen() {
   // where the next create mints a fresh secret.
   function startOver() {
     abandonRun();
-    setSftpPassword("");
+    dropSftpSignIn();
     changeTurnKey({ token: "" });
     dispatch({ type: "started-over" });
     goTo("review");
@@ -494,9 +511,8 @@ export function WebInviterScreen() {
     );
   }
 
-  // A WebRTC invitation alone: a hosted SFTP run's password is not kept, so a
-  // reload has nothing to sign in with.
-  const keepsPendingInvitation = transport === "browser" && !demoActive;
+  const keepsPendingInvitation =
+    (transport === "browser" || hostedSftpOffered) && !demoActive;
   const signingFingerprint =
     transport === "browser"
       ? browserSigningFingerprint(browserSigning)
@@ -504,6 +520,7 @@ export function WebInviterScreen() {
   const { resumeNotices, resumedRun } = useResumableInvitation({
     offered: true,
     invitation,
+    onResumed: dropSftpSignIn,
     record: {
       invitation: keepsPendingInvitation ? invitationMinted : undefined,
       context: {
@@ -511,6 +528,9 @@ export function WebInviterScreen() {
         fileName: acquired?.fileName ?? "",
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
+        ...(transport === "sftp" && hostedSftpRun !== undefined
+          ? { hostedSftp: hostedSftpRun }
+          : {}),
       },
       outputs,
       failure,
@@ -524,6 +544,15 @@ export function WebInviterScreen() {
     if (minted === undefined || !demoActive) return;
     void recordSampleInvitation(minted.encoded, minted.expires);
   }, [invitation, demoActive]);
+
+  const [lapsedInvitation, setLapsedInvitation] = useState<typeof invitation>();
+  useEffect(() => {
+    const minted = mintedInvitation(invitation);
+    if (minted === undefined) return;
+    return onInvitationExpiry(minted.expires, () =>
+      setLapsedInvitation(invitation),
+    );
+  }, [invitation]);
 
   // The live exchange itself, armed exactly where the unload guard of
   // `useInviterSteps` disarms and held until the run settles: this browser
@@ -582,6 +611,7 @@ export function WebInviterScreen() {
     // real drop keeps whatever the operator typed. Read before the dispatch so
     // the derived editor's identity and the name field agree.
     const identity = seed?.name ?? name;
+    chosenFile.current = file;
     dispatch({ type: "read-started", seedName: seed?.name });
     const outcome = await csvRead.read(file, delimiter, (read) => {
       const csv: AcquiredCsv = {
@@ -621,7 +651,7 @@ export function WebInviterScreen() {
         type: "read-discarded",
         alert: {
           title: "The file could not be read",
-          message: sanitizeErrorForDisplay(outcome.error),
+          message: outcome.message,
         },
       });
     dispatch({ type: "read-finished" });
@@ -657,6 +687,7 @@ export function WebInviterScreen() {
   // demo persists.
   function clearSample() {
     csvRead.discard();
+    chosenFile.current = undefined;
     dispatch({ type: "sample-cleared" });
     goTo("file");
   }
@@ -686,6 +717,7 @@ export function WebInviterScreen() {
   // view of the file.
   async function mintOrRouteToSave(): Promise<void> {
     if (editor === undefined || sourceFile === undefined) return;
+    if (!delimiterResolution.ok) return;
     if (termsHoldCreate(editor, coverageProblems)) return;
     // The create gate holds a refused Allowed relays line; repeated here so no
     // invitation names relays the field does not show.
@@ -718,7 +750,7 @@ export function WebInviterScreen() {
         ? {
             values: hostedSftpValues,
             relay: ownSftpRelay,
-            passwordTyped: sftpPassword !== "",
+            signInReady: sftpSignInStep(sftpSignIn) === undefined,
           }
         : undefined,
       sftpConnection: undefined,
@@ -758,6 +790,7 @@ export function WebInviterScreen() {
           ? { inviterSigningFingerprint: signingFingerprint }
           : {}),
       });
+      dropUnusedSftpSignIn();
       dispatch({
         type: "invitation-minted",
         editor,
@@ -768,6 +801,12 @@ export function WebInviterScreen() {
     } catch (error) {
       dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
     }
+  }
+
+  // A sign-in given on the SFTP card, then left for another way of running, is
+  // of no use to the invitation created, and is dropped with its creation.
+  function dropUnusedSftpSignIn() {
+    if (!hostedSftpOffered) dropSftpSignIn();
   }
 
   // Mint the invitation code and the CLI config YAML together and trigger the
@@ -802,8 +841,10 @@ export function WebInviterScreen() {
       });
       const fileName = exchangeFileName(new Date());
       triggerBlobDownload(fileName, yaml, "application/yaml");
+      dropUnusedSftpSignIn();
       dispatch({
         type: "exchange-file-saved",
+        terms: saveTerms,
         saved: { invitation: minted, fileName },
       });
     } catch (error) {
@@ -816,14 +857,28 @@ export function WebInviterScreen() {
   const linkable = editor !== undefined && draftCanBeMatched(editor.draft);
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
+  const invitationReplacedByCreate =
+    invitation !== undefined &&
+    invitation !== lapsedInvitation &&
+    outputs === undefined &&
+    (failure === undefined || inviterRetryOffered(invitation, failure)) &&
+    chosenRunMode !== "save-file";
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
   // The coverage problem is file-dependent (the full-CSV sweep), so it lives
   // beside the draft-validation spineProblems rather than inside it; merged here
   // so the work-column Problems block, the create gate, and its status line all
   // see one problem list.
-  const openProblems = sealed
-    ? []
-    : [...spineProblems(editor), ...coverageProblems];
+  // The file step states a refused separator beside its field.
+  const separatorHolds =
+    !delimiterResolution.ok &&
+    editor !== undefined &&
+    section !== "file" &&
+    section !== "share" &&
+    section !== "save";
+  const openProblems = [
+    ...(separatorHolds ? [SEPARATOR_PROBLEM] : []),
+    ...(sealed ? [] : [...spineProblems(editor), ...coverageProblems]),
+  ];
   if (resumedRun !== undefined) return resumedRun;
 
   return (
@@ -835,9 +890,9 @@ export function WebInviterScreen() {
       run={run}
       outputs={outputs}
       coverage={coverage}
-      coverageProblems={coverageProblems}
       offersBlankColumns
       runBlankColumns={runBlankColumns}
+      coverageProblems={coverageProblems}
       openProblems={openProblems}
       shareStatements={{ transport }}
       demoNotice={
@@ -892,6 +947,15 @@ export function WebInviterScreen() {
           <WebReviewCreateSection
             {...step}
             onCreate={() => void create()}
+            notice={
+              invitationReplacedByCreate
+                ? LIVE_INVITATION_KEPT
+                : savedExchange !== undefined
+                  ? SAVED_INVITATION_KEPT
+                  : savedReplaced
+                    ? SAVED_INVITATION_REPLACED
+                    : undefined
+            }
             sftpSaveFilePreferred={sftpSaveFilePreferred}
             exchangeFiles={exchangeFiles}
             separateFolders={separateFolders}
@@ -928,7 +992,7 @@ export function WebInviterScreen() {
                   hostedSftp: {
                     values: hostedSftpValues,
                     errors: typedFieldErrors(hostedSftpValues),
-                    password: sftpPassword,
+                    signIn: sftpSignIn,
                     held: hostedSftpHeld,
                     fixed: minting || invitation !== undefined,
                     onChange: (change: Partial<HostedSftpConnectionValues>) =>
@@ -936,7 +1000,7 @@ export function WebInviterScreen() {
                         ...values,
                         ...change,
                       })),
-                    onPasswordChange: setSftpPassword,
+                    onSignInChange: setSftpSignIn,
                     onRelayChange: setOwnSftpRelay,
                   },
                 }
@@ -1014,9 +1078,9 @@ export function WebInviterScreen() {
               {...(hostedSftpRun !== undefined && transport === "sftp"
                 ? {
                     runSecret: {
-                      kind: "sftp-password",
-                      value: sftpPassword,
-                      onChange: setSftpPassword,
+                      kind: "sftp-sign-in",
+                      value: sftpSignIn,
+                      onChange: setSftpSignIn,
                     },
                   }
                 : {})}
@@ -1059,10 +1123,6 @@ export function WebInviterScreen() {
                     manageOffer.turnToken ??
                     turnTokenSave(invitationMinted, turnKeyText.token)
                   }
-                  {...(manageOffer.status === "deposited" &&
-                    manageOffer.authorizedKeysLine !== undefined && {
-                      authorizedKeysLine: manageOffer.authorizedKeysLine,
-                    })}
                   signs={outputs.receipt !== undefined}
                   onManage={(choices) => void manageExchange(choices)}
                 />
@@ -1074,6 +1134,7 @@ export function WebInviterScreen() {
         isCliTransport(transport) ? (
           <SaveExchangeSection
             transport={transport}
+            notice={savedReplaced ? SAVED_LATE_REPLACED : undefined}
             fields={saveFields}
             saved={savedExchange}
             saving={saving}
@@ -1086,7 +1147,7 @@ export function WebInviterScreen() {
           />
         ) : undefined
       }
-      savedExchange={savedExchange}
+      savedExchange={section === "save" ? savedExchange : undefined}
       dialog={hostKeyDialog}
     />
   );

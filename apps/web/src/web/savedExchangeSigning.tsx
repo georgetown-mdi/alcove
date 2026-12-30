@@ -10,7 +10,7 @@ import {
 import {
   PARTNER_SIGNS,
   partnerSignsWhereYouDoNot,
-} from "@alcove/core/consent/partnerSigns";
+} from "@alcove/consent/partnerSigns";
 import { fingerprintStart } from "@psi/signingIdentityStore";
 
 import {

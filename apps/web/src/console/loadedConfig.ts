@@ -40,7 +40,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
-import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
+import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   buildAdvancedInvite,
@@ -79,7 +79,7 @@ import type {
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
-import type { SigningMode } from "@alcove/core/config/signing";
+import type { SigningMode } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -432,16 +432,16 @@ function withColumnDescription(
 }
 
 /**
- * The disclosure choice a loaded column takes, read from what core transmits it
- * as ({@link isDisclosedToPartner}) rather than from its `role` alone, so the
- * merged draft sends exactly the columns the document sends.
+ * The disclosure choice a loaded column takes, read from what the library
+ * transmits it as ({@link isDisclosedToPartner}) rather than from its `role`
+ * alone, so the merged draft sends exactly the columns the document sends.
  *
  * The columns step holds `role` and `isPayload` as one collapsed choice. A
  * `role: linkage` or `role: identifier` column takes the choice its
- * `is_payload` states. Two pairs core admits have no choice of their own: a
- * `role: payload` column with `is_payload: false` sends nothing and takes
- * `ignored`, as does a `role: ignored` column with `is_payload: true`. Each
- * such pair is reported by the merge rather than passed over as applied.
+ * `is_payload` states. Two pairs the library admits have no choice of their
+ * own: a `role: payload` column with `is_payload: false` sends nothing and
+ * takes `ignored`, as does a `role: ignored` column with `is_payload: true`.
+ * Each such pair is reported by the merge rather than passed over as applied.
  */
 function loadedDisclosureOf(column: ColumnMetadata): DisclosureChoice {
   if (column.role === "identifier" || column.role === "linkage")

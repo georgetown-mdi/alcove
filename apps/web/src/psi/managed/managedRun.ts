@@ -23,13 +23,14 @@ import {
   LinkageTermsUnsatisfiableError,
   OtherRunFilesAtEntryError,
   PeerAbortError,
+  ReceiptVerificationError,
   RoundCapacityError,
   isSetTooLargeError,
 } from "@alcove/errors/errors";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   divergentPartnerCertificate,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -37,16 +38,16 @@ import {
 import {
   TermsChangeRefusedError,
   termsDifferenceRefusedBy,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   classifyFailure,
   isPartnerProtocolRefusal,
   isPartnerStopAtMatchingStart,
   isShardStalled,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
@@ -58,6 +59,7 @@ import {
   turnKeyFailureOf,
 } from "../transport/providerTurn";
 import { blankColumnsStoppedOver } from "../blankColumns";
+import { browserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
 import { failedWithDefaultRelayOff } from "../transport/iceGathering";
 import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
@@ -88,10 +90,12 @@ import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
+import type { BrowserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RoundSetLimitError } from "@alcove/errors/errors";
 
 import type {
+  ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
@@ -135,9 +139,9 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
     current: RunnableManagedExchangeRecord,
   ) => Promise<THandshake>;
   /** Run the data exchange. Receives the handshake's output value, the
-   * durable rotation write, which it hands core's terms exchange as the
+   * durable rotation write, which it hands the library's terms exchange as the
    * store of the next secret with the secrets the key exchange used, the
-   * report core's terms exchange makes of whether the partner may hold a
+   * report the library's terms exchange makes of whether the partner may hold a
    * next secret this side has not stored
    * (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal of
    * the previous secret (`TermsRotation.partnerStored`). */
@@ -227,9 +231,9 @@ export interface ManagedRerunOptions {
  * failure is stamped into the record's `lastRun` best-effort
  * ({@link rerunFailureLastRun}) and then propagates unchanged. A bound that
  * lapses mid-run -- after the pre-connection check but before the handshake
- * completes -- fails the handshake through core's own expiry guards and is
- * re-mapped to the same {@link ManagedExchangeExpiredError} the pre-connection
- * check raises ({@link remapLapsedRunFailure}).
+ * completes -- fails the handshake through `@alcove/session`'s own expiry
+ * guards and is re-mapped to the same {@link ManagedExchangeExpiredError} the
+ * pre-connection check raises ({@link remapLapsedRunFailure}).
  *
  * @throws {ManagedExchangeExpiredError} if the stored secret has lapsed -- before
  *   any input read or connection, or during the run (re-mapped from the
@@ -392,7 +396,7 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
  * Re-map a run failure caused by the bound lapsing MID-RUN -- after the
  * pre-connection expiry check passed but before the handshake completed -- to
  * the benign {@link ManagedExchangeExpiredError}, or `undefined` when the
- * failure is not that case. Core's expiry guards throw errors marked as
+ * failure is not that case. The expiry guards throw errors marked as
  * stating their own next step (the mark survives the security re-wrap; see
  * {@link hasRecoveryHint}); the re-map additionally requires the record's bound
  * has in fact lapsed by `now`, since the mark alone also covers a
@@ -486,8 +490,8 @@ const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlyArray<string> = Object.values(
 /**
  * Whether `error` is this run's own refusal of the certificate the partner
  * presented, raised at the terms exchange: the same certificate refuses the
- * same way at every run. Identified by the literal core raised, as the one-off
- * exchange's copy identifies it.
+ * same way at every run. Identified by the literal the library raised, as the
+ * one-off exchange's copy identifies it.
  */
 export function isRefusedPartnerCertificate(error: unknown): boolean {
   return ownPartnerCertificateRefusal(error) !== undefined;
@@ -594,7 +598,8 @@ export class ManagedPartnerDataUnusableError extends Error {
  * - {@link isPartnerStoppedSigning} is read before
  *   {@link isRefusedPartnerCertificate}, which holds for it too.
  * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`,
- *   `sftp-connections-refused`, and `no-direct-connection` require
+ *   `sftp-connections-refused`, `sftp-sign-in`, `sftp-sign-in-key-unusable`,
+ *   `sftp-sign-in-missing`, and `no-direct-connection` require
  *   `!dataExchangeStarted`: each tells the operator nothing left this device.
  *   Past it, each records `transport`.
  *
@@ -709,6 +714,9 @@ export function rerunFailureLastRun(
     !dataExchangeStarted
   )
     return failedRun(at, "failed", "sftp-connections-refused");
+  const signInFailure = browserSftpSignInFailure(error);
+  if (signInFailure !== undefined && !dataExchangeStarted)
+    return failedRun(at, "failed", SIGN_IN_FAILURE_KINDS[signInFailure]);
   const cause = failureCauseOf(error);
   return {
     ...(cause?.kind === "no-direct-connection" && !dataExchangeStarted
@@ -720,6 +728,17 @@ export function rerunFailureLastRun(
     ...(failedWithDefaultRelayOff(error) && { defaultRelayOff: true as const }),
   };
 }
+
+/** The failure kind each way a sign-in fails is recorded as. */
+const SIGN_IN_FAILURE_KINDS: Readonly<
+  Record<BrowserSftpSignInFailure, ManagedExchangeFailureKind>
+> = {
+  refused: "sftp-sign-in",
+  "server-ended": "sftp-sign-in",
+  ended: "sftp-sign-in",
+  "key-unusable": "sftp-sign-in-key-unusable",
+  missing: "sftp-sign-in-missing",
+};
 
 /** The benign outcomes a surface classifies without attack framing. When each
  * one that is a recorded kind is met: docs/spec/MANAGED_EXCHANGE_RUNS.md,
@@ -791,7 +810,7 @@ export type BenignRerunOutcome =
  * This guard classifies off THIS run's live error. A surface classifying off
  * the record's stored bookkeeping instead ({@link ./managedFailureTiers.ts})
  * applies the same boundary at its own read site
- * ({@link ../recurring/managedRunLaunchModel.ts}).
+ * ({@link ../../recurring/managedRunLaunchModel.ts}).
  */
 export function benignRerunOutcome(
   error: unknown,

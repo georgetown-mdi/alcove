@@ -37,7 +37,7 @@ A binary length check on the AEAD decorator's inbound envelope caps it at the sa
 
 **The AEAD's limit on one frame.**
 `crypto.subtle` AES-GCM encrypts at most 2,147,483,630 bytes (2^31 - 18) of plaintext: measured on 2026-11-04 under Node 26.13 on Linux arm64, one byte more fails with an `OperationError`.
-Under envelope version 1, which encrypts a frame in one call, an encrypted frame, less the one-byte type tag inside its plaintext, is therefore at most `MAX_AEAD_FRAME_BYTES`, 2,147,483,629 bytes (`packages/core/src/connection/encryptedMessageConnection.ts`), which the connection states as its frame ceiling (`frameCeilingBytes`).
+Under envelope version 1, which encrypts a frame in one call, an encrypted frame, less the one-byte type tag inside its plaintext, is therefore at most `MAX_AEAD_FRAME_BYTES`, 2,147,483,629 bytes (`packages/connection/src/envelopeSize.ts`), which the connection states as its frame ceiling (`frameCeilingBytes`).
 A single-pass frame over it is refused before it is written, and the decorator clamps a per-exchange cap to that frame in its envelope, both at its own length check and at the cap it forwards to the inner read gate, there as the message file that envelope is written in.
 Under envelope version 2, which two parties on this build select, a frame is encrypted in chunks of 2^24 bytes ([CHANNEL_SECURITY.md, The chunked envelope, version 2](CHANNEL_SECURITY.md#the-chunked-envelope-version-2)), so the AEAD sets no limit on a frame: the connection states no frame ceiling and clamps no per-exchange cap, and its own length check holds an envelope to the cap as set.
 An encrypted frame is then bounded, over file-sync, by the caps the counts derive, the read gate's clamp below, and the memory checked before each read, and over WebRTC by [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound).
@@ -72,7 +72,7 @@ The derivation, its constants, and the deterministic operation order are specifi
 The security-relevant properties here:
 
 - **One shared computation, two enforcement points.**
-  A single exported integer function (`singlePassReplyByteCap`, `packages/core/src/internal/psi/singlePassSizing.ts`) yields the value the receiver enforces at its transport read gate and the value the sender checks its built reply against before sending.
+  A single exported integer function (`singlePassReplyByteCap`, `packages/psi/src/singlePassSizing.ts`) yields the value the receiver enforces at its transport read gate and the value the sender checks its built reply against before sending.
   `singlePassRequestByteCap` does the same for the request: the sender's read gate, and the bound on the reply's response term until the request is built.
   The receiver threads it into the file-sync poll loop's `get()` read gate (via `setInboundFrameCap`), where it **replaces** the static `MAX_FRAME_SIZE_BYTES` for that one read rather than layering a second check above a still-static cap.
   A threaded value above the static cap applies only to the message a waiting receive asks for, so a message read ahead is still held to the static cap, and a file over it waits unread until it is asked for ([Inbound frame-size bound](#inbound-frame-size-bound), "Read-ahead").
@@ -127,7 +127,7 @@ The bounds that hold over partner content:
 - **Each part is held to the per-frame bound.**
   A part is an ordinary frame at the transport read gate -- `MAX_FRAME_SIZE_BYTES` on file-sync, [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) on the WebRTC data channel -- so splitting widens no per-frame bound.
 - **The joined set is held to the authenticated record counts.**
-  The first part declares the set's byte length, and the receiver refuses a length over `min(n, MAX_PSI_DECODE_ELEMENTS) * 49` (`psiSetByteBound`, `packages/core/src/psi/psiSetParts.ts`), `n` being the element bound `psiElementBounds` derives from the agreed terms and the exchanged record counts, before it allocates the buffer a set is joined into or hands any of a setup to the engine; a response is held to the request this party sent instead (below).
+  The first part declares the set's byte length, and the receiver refuses a length over `min(n, MAX_PSI_DECODE_ELEMENTS) * 49` (`psiSetByteBound`, `packages/psi/src/psiSetParts.ts`), `n` being the element bound `psiElementBounds` derives from the agreed terms and the exchanged record counts, before it allocates the buffer a set is joined into or hands any of a setup to the engine; a response is held to the request this party sent instead (below).
   Each party also holds a setup or a request, the sets that hold the partner's values, to its own receive ceiling there (below).
   Every later part must declare the same length and part count, and no part may run past that length, so across all parts a partner cannot make this party hold more set bytes than the counts admit.
   A sender refuses its own set over `MAX_PSI_DECODE_ELEMENTS` values, or over the receive ceiling the partner stated, before sending any part, with an abort in its place, so a conforming party's oversized set ends as its own too-large refusal rather than as this refusal on the receiver.
@@ -176,7 +176,7 @@ The bounds that hold over partner content across the whole list:
 - **A payload body is checked against its own length first.**
   Its row and column counts and every byte length are checked against the bytes the body holds, and every name and value checked as UTF-8, before any array or string is made from it; the values are then kept as one copy of their bytes ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **The receiver holds one unread part at a time.**
-  Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/core/src/internal/psi/matchedListParts.ts`).
+  Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/psi/src/matchedListParts.ts`).
   The unread bytes a list holds at any moment are therefore at most one per-frame bound, whatever its part count, and a part refused on its header or its body ends the receive at that part.
 - **The read list is held to the declared entry count.**
   The first part's declared entry count is held to the bound LINKAGE_MESSAGES.md derives from the agreed terms and this party's own result, and the part count to at most that entry count (1 for an empty list).
@@ -187,7 +187,7 @@ The bounds that hold over partner content across the whole list:
   The payload is the partner's own disclosure, which the operator agreed to receive, and a legitimate payload of large values cannot be told from one sent to exhaust memory, so no total is enforced.
 
 Frames the transport has delivered but the receive has not yet read sit in the inbound queue, which bounds them by count and by bytes, as the [WebRTC data-channel inbound bound](#webrtc-data-channel-inbound-bound) states for every frame.
-`packages/core/test/psi/matchedListParts.test.ts` drives a refused part ending the receive before the next is read, and a part parsed before the next one arrives; `packages/core/test/psi/uint32ListParts.test.ts` drives each word-list body refused with no array made.
+`packages/psi/test/matchedListParts.test.ts` drives a refused part ending the receive before the next is read, and a part parsed before the next one arrives; `packages/psi/test/uint32ListParts.test.ts` drives each word-list body refused with no array made.
 
 ### The streamed match and masking chunks: no wire change
 
@@ -242,7 +242,7 @@ It sends no packet declaring more than **262,144 bytes** (`SFTP_MAX_OUTBOUND_PAC
 
 The web app's SFTP file transport (`apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`) runs a file-sync connection over the SFTP client above.
 The hosted web app's SFTP runs load it on demand through the run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`): a one-off run as inviter or acceptor (`apps/web/src/exchange/hostedSftpRun.ts`) and a recurring exchange's run (`apps/web/src/psi/managed/managedSftpRun.ts`). On a console build `selectExchangeDriver` (`apps/web/src/psi/exchangeDriverSelection.ts`) selects the server job for `sftp`, so no console run builds it.
-It holds the CLI SFTP adapter's memory bounds at the same figures, read from core (`packages/core/src/connection/transportOperationBounds.ts`) rather than restated, and fails each with the same terminal error type.
+It holds the CLI SFTP adapter's memory bounds at the same figures, read from `@alcove/file-sync` (`packages/file-sync/src/transportOperationBounds.ts`) rather than restated, and fails each with the same terminal error type.
 
 - **Inbound frame size.**
   `get()` refuses a file once it holds more than the `maxBytes` its caller passes, with a `FrameSizeExceededError`, whatever size the listing reported.
@@ -339,12 +339,12 @@ The adversary here is the exchange counterparty, a mutually-distrusting peer (se
 The bound acts on every datagram the data channel delivers, before the application-layer AEAD check, so it applies to the coordination server too where that server is in the path ([CHANNEL_SECURITY.md](CHANNEL_SECURITY.md#which-channels-request-it)); a TURN relay forwards DTLS without terminating it and is not in scope.
 
 No existing control reaches this transport.
-The web path applies core's `EncryptedMessageConnection` over the data channel (`apps/web/src/psi/authenticateExchange.ts`), but that wrapper's ~512 MiB `MAX_FRAME_SIZE_BYTES` check reads a frame only after the transport has reassembled it, so it does not bound reassembly.
-The only inbound limiters that do apply are core's count/structure bounds on the *parsed* payload-exchange message (the web wire is BinaryPack, not JSON, but those bounds act on the deserialized structure either way) and the `QueuedMessageConnection` bounds below, which count a frame only once it is delivered -- none a bound on a frame while it is reassembled.
+The web path applies `@alcove/session`'s `EncryptedMessageConnection` over the data channel (`apps/web/src/psi/authenticateExchange.ts`), but that wrapper's ~512 MiB `MAX_FRAME_SIZE_BYTES` check reads a frame only after the transport has reassembled it, so it does not bound reassembly.
+The only inbound limiters that do apply are the library's count/structure bounds on the *parsed* payload-exchange message (the web wire is BinaryPack, not JSON, but those bounds act on the deserialized structure either way) and the `QueuedMessageConnection` bounds below, which count a frame only once it is delivered -- none a bound on a frame while it is reassembled.
 The large raw PSI set frame -- one party's full encrypted set as raw elliptic-curve points, **49 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#psi-set-framing)) -- is sent as a single binary `Uint8Array` that, left unbounded, PeerJS reassembles with no byte cap.
 
 The control is one reassembler on every inbound path.
-The fixed constants below and the `scanFrameStructure` structural pre-scan they parameterize live in `@alcove/connection` (`packages/connection/src/binaryPackBounds.ts`); the reassembler that applies them, `BoundedInboundFrames`, is in `@alcove/core` (`packages/core/src/connection/webrtcInboundBounds.ts`), takes no limit from its caller and decodes through core's PeerJS framing (`packages/core/src/connection/peerjsWire.ts`).
+The fixed constants below and the `scanFrameStructure` structural pre-scan they parameterize live in `@alcove/connection` (`packages/connection/src/binaryPackBounds.ts`); the reassembler that applies them, `BoundedInboundFrames`, is in `@alcove/webrtc` (`packages/webrtc/src/webrtcInboundBounds.ts`), takes no limit from its caller and decodes through that package's PeerJS framing (`packages/webrtc/src/peerjsWire.ts`).
 Both applications read every datagram of the PeerJS wire through it, on a data channel and on a WebSocket relay path alike, so every WebRTC transport enforces one implementation of the bounds rather than a per-transport re-derivation.
 What hands it datagrams stays with each transport: the werift socket with the CLI transport (`apps/cli/src/connection/webrtc/`), and the read installed over a PeerJS internal, described below, with the web transport (`apps/web/src/psi/transport/boundedReassembly.ts`).
 The control bounds the receive path on several axes, each fail-closed with a terminal `protocol` `ConnectionError`, since every bound sits far above any legitimate frame so an over-bound frame is never benign.
@@ -360,7 +360,7 @@ The web read handles what the reassembler returns as PeerJS's dispatch would: a 
 Every field of a chunk envelope is peer-chosen, and a reassembler that stored a slice as `new Uint8Array(data)`, as PeerJS does, would allocate a zero-filled buffer of that many bytes for a number or a numeric string.
 So before any bound below charges a chunk, the reassembler refuses an envelope whose message id is not an integer, whose chunk count is not a positive integer, whose index is outside that count, or whose `data` is not binary (a typed-array view or an `ArrayBuffer`) or is empty.
 The binary test is a brand check, not a prototype check: BinaryPack's `unpack` assigns a map's `__proto__` key as the decoded object's prototype, so a plain object can inherit from a real `ArrayBuffer`.
-A shared fixture set (`WEBRTC_CHUNK_ENVELOPE_FIXTURES`, `packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`) drives both applications' receive paths, so they refuse the same envelopes in the same words.
+A shared fixture set (`WEBRTC_CHUNK_ENVELOPE_FIXTURES`, `packages/webrtc/src/testing/webrtcInboundFrameFixtures.ts`) drives both applications' receive paths, so they refuse the same envelopes in the same words.
 Any throw while the reassembler reads a datagram fails the connection rather than leaving it open to the next datagram.
 Within one frame the reassembler also refuses a chunk whose count differs from the frame's first chunk, or whose index was already received, each before it charges the chunk: PeerJS keeps the first count and completes a frame on the number of chunks received, so either would complete it with a hole or a missing tail.
 On the web data channel the first refusal also ends the read: no later datagram is read, and the reassembler, with every partial it holds, is dropped.
@@ -470,7 +470,7 @@ The other rows lifted the count and byte caps to show how the cost moves with th
   The V8 heap holds about 208 bytes of each chunk.
 - **Chromium** (151.0.7922.34, Playwright's headless shell): two peer connections in one page, the receiving end PeerJS's binary `DataConnection` with `boundChunkReassembly` installed, fed each message as PeerJS's own listener does; renderer resident set from `/proc`.
   The V8 heap holds about 127 bytes of each chunk, and reverse chunk order retains the same (661 bytes for 349,525 chunks of one frame, with the count cap lifted).
-  This column predates the web receive path's move onto core's `BoundedInboundFrames`; a re-measure of the current path in Chromium 160.0.8195.19, at 349,525 chunks with every cap at its default, read 612 to 726 bytes per one-byte chunk across 13 runs on a host whose load average reached 23 on 10 cores, under the 768-byte floor but too noisy to replace the column.
+  This column predates the web receive path's move onto `@alcove/webrtc`'s `BoundedInboundFrames`; a re-measure of the current path in Chromium 160.0.8195.19, at 349,525 chunks with every cap at its default, read 612 to 726 bytes per one-byte chunk across 13 runs on a host whose load average reached 23 on 10 cores, under the 768-byte floor but too noisy to replace the column.
 
 The cost per chunk falls as the count grows, so the figure that bounds the floor is the one at the most chunks a receiver can retain: Chromium's 668 bytes at 349,525; the floor is 15% above it.
 A flood of one-byte chunks that fills the cap holds about 234 MB resident in Chromium and 205 MB in Node, against the 256 MiB cap.
@@ -498,7 +498,7 @@ Both hold a datagram to the wire-byte cap before the scan, so one over it is ref
 That check is not redundant with the SCTP message-size ceiling: the ceiling is negotiated in the SDP, so a peer can raise its side of it, and the wire-byte cap is the check that does not move.
 Both refuse a chunk stream whose chunks reassemble into another chunk envelope rather than a frame; no sender produces one, since a sender chunks an already-packed frame.
 Both refuse a frame that decodes to an object inheriting from binary data without being binary, by the same brand check as a chunk's `data`.
-Each refusal is a `protocol` failure worded the same on both transports (beginning `the peer sent a malformed WebRTC frame:` for a datagram and `the peer sent an invalid WebRTC chunk stream:` for a chunk stream, an over-cap datagram taking the wire-byte cap's own wording); the shared parity fixtures (`WEBRTC_MALFORMED_DATAGRAM_FIXTURES`, `packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`) hold both transports to each of these refusals, and `apps/web/test/browser/webrtcInboundDatagramShapes.test.ts` sends them over a real data channel.
+Each refusal is a `protocol` failure worded the same on both transports (beginning `the peer sent a malformed WebRTC frame:` for a datagram and `the peer sent an invalid WebRTC chunk stream:` for a chunk stream, an over-cap datagram taking the wire-byte cap's own wording); the shared parity fixtures (`WEBRTC_MALFORMED_DATAGRAM_FIXTURES`, `packages/webrtc/src/testing/webrtcInboundFrameFixtures.ts`) hold both transports to each of these refusals, and `apps/web/test/browser/webrtcInboundDatagramShapes.test.ts` sends them over a real data channel.
 
 **Binary frames after the key exchange.**
 Once the channel-encryption layer takes over the connection (`EncryptedMessageConnection.create` calls `requireBinaryFrames` before its first await), every frame it reads must be an AEAD envelope, which the packer writes as one binary value.
@@ -511,7 +511,7 @@ So every frame admitted after the key exchange decodes to one binary value, and 
 Until `requireBinaryFrames`, both transports and both WebSocket relay transports hold a frame that is not binary to `KEX_MESSAGE_MAX_BYTES`, 4,096 bytes (`packages/connection/src/frameSize.ts`).
 After the wire-byte cap and before the scan, they refuse a datagram or a reassembled frame larger than that unless it takes one of the shapes listed above for a frame after the key exchange.
 A binary value at the root and a chunk envelope over a binary slice stay admitted up to the wire-byte cap: the partner's first AEAD frame can arrive before this side calls `requireBinaryFrames`.
-The key-exchange messages are the only frames a sender sends then that are not binary, and the largest packed is 3,753 bytes, message 2 on suite 4 with its hello at the hello's limit ([KEY_EXCHANGE.md, Suite 4](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), "Message sizes and the message cap"); `packages/core/test/kex.test.ts` pins the packed size of each message under the cap.
+The key-exchange messages are the only frames a sender sends then that are not binary, and the largest packed is 3,753 bytes, message 2 on suite 4 with its hello at the hello's limit ([KEY_EXCHANGE.md, Suite 4](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), "Message sizes and the message cap"); `packages/webrtc/test/kex.test.ts` pins the packed size of each message under the cap.
 The refusal is a terminal `protocol` failure, `inbound WebRTC frame that is not binary exceeds the 4096-byte limit before the channel is encrypted`, and the shared parity fixtures hold both transports to it on a datagram and on a chunk stream.
 A chunk stream is held to the same size while it arrives, with the same refusal.
 A chunk envelope declares a chunk count and no byte size, so the size weighed is the smallest frame the stream can still reassemble into: the slice bytes received, plus one byte for each chunk still to come.
@@ -522,7 +522,7 @@ A conforming sender sends index 0 first on an ordered channel, but a hostile one
 
 **Delivered-frame safety check.**
 Finally, at the stable `data` event (`checkDeliveredFrameBound`): a fully delivered binary frame (a typed-array view or an `ArrayBuffer`, by the same brand check) over the byte cap is refused there too, regardless of how -- or whether -- PeerJS chunked it, so the bound holds at the public layer even if the assumption about a PeerJS internal below ever breaks.
-A parsed object/array is not byte-measured here (the reassembly bounds above govern it before delivery, and core's count/structure bounds after); only binary frames are, which is exactly the raw set frame this is sized for.
+A parsed object/array is not byte-measured here (the reassembly bounds above govern it before delivery, and the library's count/structure bounds after); only binary frames are, which is exactly the raw set frame this is sized for.
 
 The bounds above are *per frame*.
 **The inbound queue.**
@@ -543,10 +543,10 @@ It is nine frames at the wire cap:
   A setup holds the partner's values, which this party's receive ceiling bounds: the protocol's maximum for the command-line application, four frames, and `BROWSER_PSI_SET_MAX_ELEMENTS` for a browser party, 411,041,792 bytes, which takes two (`BROWSER_PSI_SET_WEBRTC_FRAMES`).
 - **The index table, one frame.**
 
-`messageConnection.test.ts` holds both set counts to the part size the sender uses (`psiSetPartPayloadBytes`), under both envelope versions.
+`packages/psi/test/messageConnection.test.ts` holds both set counts to the part size the sender uses (`psiSetPartPayloadBytes`), under both envelope versions.
 Each frame is at most `MAX_WEBRTC_FRAME_BYTES`, so the bound is **`DEFAULT_QUEUE_BYTE_CAPACITY` = 9 x 268,435,456 = 2,415,919,104 bytes**, and for a browser party **`BROWSER_QUEUE_BYTE_CAPACITY` = 7 x 268,435,456 = 1,879,048,192 bytes**.
-Both are computed from those constants (`countOnlyRunAheadBytes`), and `messageConnection.test.ts` holds them to the derivation.
-The other runs the set maximum bounds are shorter: a single PSI set is four frames, and a round's association table, its two index lists and their grouping, comes to at most 402,653,232 bytes, which `messageConnection.test.ts` derives from the part bounds and holds below both byte bounds.
+Both are computed from those constants (`countOnlyRunAheadBytes`), and `packages/connection/test/messageConnection.test.ts` holds them to the derivation.
+The other runs the set maximum bounds are shorter: a single PSI set is four frames, and a round's association table, its two index lists and their grouping, comes to at most 402,653,232 bytes, which `packages/psi/test/messageConnection.test.ts` derives from the part bounds and holds below both byte bounds.
 
 **Still-working frames.**
 Through the PSI phase the partner sends a still-working frame at least every 30 s ([WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and a party running its own operation does not receive them.
@@ -559,7 +559,7 @@ Single-pass message 2 in parts is its setup, response and tail sent back to back
 Between two command-line parties no value-slot ceiling bounds it, so it can be longer than the crossing; the reply cap the agreed counts derive bounds it instead.
 Once the receiver of the reply has sent the request's last part, it holds the queue's byte bound to at least the frames that cap takes, and restores the bound the queue was built with once the reply is read (`holdInboundQueueBytes`, `packages/connection/src/messageConnection.ts`).
 The sender reads the whole request before it sends any part of the reply, so no part of the reply arrives before the bound is raised.
-The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one part holds and the three sets together take at most three parts more than their bytes fill whole, and one frame more for the frame in hand, each at the stated per-frame bound (`singlePassReplyQueueBytes`, `packages/core/src/psi/singlePassLink.ts`).
+The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one part holds and the three sets together take at most three parts more than their bytes fill whole, and one frame more for the frame in hand, each at the stated per-frame bound (`singlePassReplyQueueBytes`, `packages/psi/src/singlePassLink.ts`).
 The bound is never lowered below the default.
 It passes the default only when the reply's sets fill four parts or more, and there it is under twice the reply cap, which the terms-exchange memory check weighs at three times the cap while the reply is read ([Memory a message in parts takes](#memory-a-message-in-parts-takes)).
 That check only warns.
@@ -575,7 +575,7 @@ From the restore on, the queue holds no more than the bound it was built with, a
 Measured through whole exchanges in parts at a lowered frame bound, in both handshake orders, signed and unsigned, a conforming sender had queued at most one frame by the restore: the one part of its empty payload, 28 bytes before encryption, which it sends right after the reply when it is the handshake initiator and is sent no association table ([PROTOCOL.md, Linkage strategies: cascade and single-pass](PROTOCOL.md#linkage-strategies-cascade-and-single-pass), "Withholding the sender's table from a blind helper").
 In every other case the sender awaits a message from the receiver, so nothing is queued.
 For a browser party the value-slot ceiling of 8,388,608 holds the reply cap to 696,254,722 bytes, which takes five frames and the frame in hand, within the browser bound of six.
-`packages/core/test/psi/singlePassParts.test.ts` runs a reply in parts queued behind a receiver that reads nothing until the whole reply is sent, past the count-only bound at a lowered frame bound, to completion, fails the connection when a partner sends past the raised bound, with that overflow reported at the restore when the reply leaves frames past the built bound, and fails it at the restore when a partner keeps frames queued past the built bound through the reply.
+`packages/psi/test/singlePassParts.test.ts` runs a reply in parts queued behind a receiver that reads nothing until the whole reply is sent, past the count-only bound at a lowered frame bound, to completion, fails the connection when a partner sends past the raised bound, with that overflow reported at the restore when the reply leaves frames past the built bound, and fails it at the restore when a partner keeps frames queued past the built bound through the reply.
 It also runs a conforming exchange in parts on a queue at the count-only bound to completion in both handshake orders, with the sender's table sent and withheld.
 Two streams no agreed term bounds are read as they arrive.
 The joiner reads the starter's mapped-element list before it resolves the last round, since the starter sends the list once it has resolved the round itself.
@@ -585,11 +585,11 @@ A frame that arrives at an empty queue, or that a waiting receive takes, is admi
 A frame that would take the queue past either bound fails the connection as a terminal `transport` `ConnectionError` holding the `unread-messages-over-limit` cause, which states the bound passed ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)), the same failure at both bounds; the frames queued before it are still received first.
 Neither bound tells a reader that fell behind a partner following the protocol from a partner sending out of turn.
 A stream above reaches the byte bound while its consumer is slower than the channel, and still-working frames, one every 30 s, queued behind a data frame the consumer has not read reach the count bound after about eight and a half hours.
-So past the key exchange the failure is no refusal: the command-line application exits 69, and each application offers to run the exchange again; during the key exchange, where no partner following the handshake sends enough to reach either bound, an overflow that one of the key exchange's own sends or receives meets is reported by `authenticateConnection` (`packages/core/src/auth.ts`) as a `protocol` failure of the partner's handshake, which the command-line application exits 76 for and a browser reports as a trust failure (`apps/web/src/psi/authenticateExchange.ts`).
+So past the key exchange the failure is no refusal: the command-line application exits 69, and each application offers to run the exchange again; during the key exchange, where no partner following the handshake sends enough to reach either bound, an overflow that one of the key exchange's own sends or receives meets is reported by `authenticateConnection` (`packages/session/src/auth.ts`) as a `protocol` failure of the partner's handshake, which the command-line application exits 76 for and a browser reports as a trust failure (`apps/web/src/psi/authenticateExchange.ts`).
 Two overflows during the key exchange end otherwise: one that reaches the bound after the responder's last receive of the key exchange, while it checks the initiator's final message, surfaces at the first receive after the key exchange as the `transport` failure past it, which only a partner holding the shared secret reaches, and one queued behind a key-exchange message that fails authentication ends as that authentication failure, which the command-line application exits 77 for.
-The default bound holds on every `QueuedMessageConnection` the command-line application opens, the WebSocket relay path included, and on file-sync, whose read-ahead keeps the queue to `MAX_FRAME_SIZE_BYTES`, under it; `messageConnection.test.ts` holds the two in that order.
+The default bound holds on every `QueuedMessageConnection` the command-line application opens, the WebSocket relay path included, and on file-sync, whose read-ahead keeps the queue to `MAX_FRAME_SIZE_BYTES`, under it; `packages/connection/test/messageConnection.test.ts` holds the two in that order.
 The browser's data channel and WebSocket relay path take the browser bound.
-`messageConnection.test.ts` also pins the bound with a small injected limit: frames under the count bound whose bytes pass it fail the connection, frames within both are received, a frame over it arriving at an empty queue is received, and a message delivered without its length fails the connection.
+`packages/connection/test/messageConnection.test.ts` also pins the bound with a small injected limit: frames under the count bound whose bytes pass it fail the connection, frames within both are received, a frame over it arriving at an empty queue is received, and a message delivered without its length fails the connection.
 The suites of both transports hold a structured, a string and a binary frame to the length each was received at (`apps/cli/test/unit/connection/webrtcMessageConnection.test.ts`, `apps/web/test/unit/psi/peerMessageConnection.test.ts`).
 `apps/cli/test/integration/webrtc/inboundQueueCapacity.test.ts` runs the crossing over real data channels at a lowered receive bound, with sets taking three parts there, and holds it within the bound derived at that receive bound and over one frame less.
 `apps/cli/test/integration/webrtc/inboundQueueStreams.test.ts` runs a cascade with a payload over real data channels against a queue smaller than its mapped-element list and its payload rows, and the exchange completes whole.
@@ -657,7 +657,7 @@ A set within the first figure is admitted at once, with no collection forced. On
 
 **The refusal.** The run ends with the refusal the hand-off to the PSI worker gives ([FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)), naming the set's size, exit 64. The partner is sent the abort reason "the partner cannot process a set as large as the one you send for a linkage key", which it reads even while it is still sending the set's later parts ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts), Limits).
 
-**A refusal at the hand-off.** A partner's message can also be refused for memory as it is handed to the PSI worker. Over WebRTC the partner is then sent the same abort reason, unless an abort was already sent on the connection or the connection has ended (`runPsiPhase`, `packages/core/src/internal/exchange/psiPhase.ts`).
+**A refusal at the hand-off.** A partner's message can also be refused for memory as it is handed to the PSI worker. Over WebRTC the partner is then sent the same abort reason, unless an abort was already sent on the connection or the connection has ended (`runPsiPhase`, `packages/exchange/src/internal/psiPhase.ts`).
 
 **The stated length is the partner's.** A length stated too low passes the check, and the set is refused at the part that runs past it. A length stated too high is first held to the caps the agreed counts derive, and within them can only end the run with this refusal.
 

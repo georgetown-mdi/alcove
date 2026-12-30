@@ -2,8 +2,8 @@ import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 
 /**
  * The maximum-age policy for a stored shared secret, as every surface that
- * authors one holds it: core's `authentication.token_max_age_days`, the number
- * of days after a rotation the rotated secret stays usable.
+ * authors one holds it: the library's `authentication.token_max_age_days`, the
+ * number of days after a rotation the rotated secret stays usable.
  */
 
 /** Where the max-age field starts for an exchange that has no policy yet, so the

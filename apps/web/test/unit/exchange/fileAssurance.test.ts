@@ -17,7 +17,7 @@ describe("HOSTED_FILE_ASSURANCE", () => {
 describe("APPLIANCE_FILE_ASSURANCE", () => {
   test("is the truthful console copy for a mounted-directory intake", () => {
     expect(APPLIANCE_FILE_ASSURANCE).toBe(
-      "Files are read from your working folder on this console; your browser does not upload them.",
+      "The console reads your file itself; your browser does not upload it.",
     );
   });
 });

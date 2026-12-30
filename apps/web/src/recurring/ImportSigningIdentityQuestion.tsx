@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Alert, Button, FileButton } from "@mantine/core";
+import { Alert, FileButton } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -12,6 +12,7 @@ import {
   loadPartySigningIdentityFile,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
+import { BusyButton } from "@components/BusyButton";
 import { IDENTITY_LIST_FAILED_MESSAGE } from "@psi/browserSigning";
 import styles from "@styles/app.module.css";
 
@@ -129,7 +130,12 @@ export function ImportSigningIdentityQuestion({
   }
 
   return (
-    <Alert color="warn" title={SIGNING_IDENTITY_IMPORT_TITLE} mb="sm">
+    <Alert
+      color="warn"
+      role="presentation"
+      title={SIGNING_IDENTITY_IMPORT_TITLE}
+      mb="sm"
+    >
       <p className={styles.small}>
         {signingIdentityImportLead(partyName, identityFile)}
       </p>
@@ -138,14 +144,14 @@ export function ImportSigningIdentityQuestion({
       )}
       <div className={styles.savedRowActions}>
         {identities.map((identity) => (
-          <Button
+          <BusyButton
             key={identity.fingerprint}
             variant="default"
             disabled={busy}
             onClick={() => onChoose(identity.fingerprint)}
           >
             {`Use key ${fingerprintStart(identity.fingerprint)}`}
-          </Button>
+          </BusyButton>
         ))}
         <FileButton
           accept="application/json,.json"
@@ -154,14 +160,14 @@ export function ImportSigningIdentityQuestion({
           disabled={busy}
         >
           {(props) => (
-            <Button variant="default" loading={busy} {...props}>
+            <BusyButton variant="default" busy={busy} {...props}>
               Load signing key file
-            </Button>
+            </BusyButton>
           )}
         </FileButton>
-        <Button variant="subtle" onClick={onCancel}>
+        <BusyButton variant="subtle" onClick={onCancel}>
           Cancel
-        </Button>
+        </BusyButton>
       </div>
       {refusal !== undefined && (
         <p className={styles.small} role="alert">

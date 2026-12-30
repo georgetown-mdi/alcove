@@ -12,7 +12,7 @@ import {
   dialAsAcceptor,
 } from "@psi/transport/rendezvous";
 
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * What an invitation endpoint's `host` and `path` can do to the address the

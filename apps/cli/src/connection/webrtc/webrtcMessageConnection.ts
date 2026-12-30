@@ -1,6 +1,12 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
-import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
+import {
+  SEND_WINDOW_BYTES,
+  SEND_WINDOW_LOW_BYTES,
+  framedTransport,
+  sendCutError,
+} from "@alcove/webrtc/framedTransport";
+import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
 import {
   ConnectionError,
   DeliveryUnconfirmedError,
@@ -11,12 +17,11 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 
-import { framedTransport, sendCutError } from "./framedTransport";
 import { openWebRtcPeerSession } from "./weriftPeer";
 
 import type { WebRtcPeerOptions, WebRtcPeerSession } from "./weriftPeer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import type { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { RTCDataChannel } from "werift";
 
@@ -34,7 +39,7 @@ import type { RTCDataChannel } from "werift";
  *
  * - Framing. Outbound values are BinaryPack-packed and chunked into the
  *   envelopes a browser peer reassembles; inbound datagrams go through the
- *   bounded reassembler (core's `BoundedInboundFrames`) before anything is delivered.
+ *   bounded reassembler (@alcove/webrtc's `BoundedInboundFrames`) before anything is delivered.
  * - Draining. Both transports wait for the peer before a clean close resolves,
  *   on the strongest signal each stack exposes: PeerJS's flushing close is just
  *   the in-band sentinel, so the web waits for the PEER to close the channel on
@@ -115,12 +120,6 @@ const SENTINEL_HANDOFF_TIMEOUT_MS = 2_000;
  */
 const CHANNEL_CLOSE_TIMEOUT_MS = 2_000;
 
-/** The send window's high mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
-export const SEND_WINDOW_BYTES = 1024 * 1024;
-
-/** The send window's low mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
-export const SEND_WINDOW_LOW_BYTES = 256 * 1024;
-
 /**
  * How often a send waiting on the window re-reads the channel even without a
  * low-buffer event, so a channel that closes or a peer that goes while the
@@ -145,16 +144,19 @@ export interface WebRtcMessageConnectionOptions {
 }
 
 /**
- * What a flushing close rejects with when the peer did not acknowledge every
- * frame handed over before it: the connection is torn down either way, and the
- * partner may or may not have the last frame this side sent.
+ * What a close rejects with when the partner may or may not have the last
+ * frame this side sent: a flushing close whose wait for the partner's
+ * confirmation ended without it, or the close of a connection that had already
+ * ended with nothing showing that the partner read that frame. The connection
+ * is torn down either way.
  */
 export class FinalFrameUnconfirmedError extends DeliveryUnconfirmedError {}
 
 /**
  * The {@link FinalFrameUnconfirmedError} for a close whose wait for the
- * partner's acknowledgement ended as `ending`, stating the catalog's sentence
- * and tagged with its `final-message-unconfirmed` cause.
+ * partner's confirmation ended as `ending`, or, as `link-lost`, for one that
+ * found the connection already ended. States the catalog's sentence and is
+ * tagged with its `final-message-unconfirmed` cause.
  */
 export function finalFrameUnconfirmed(
   ending: FailureCauseOfKind<"final-message-unconfirmed">["ending"],
@@ -270,6 +272,7 @@ export function webRtcMessageConnection(
   return new QueuedMessageConnection(
     (controls) => {
       let peerCloseRead = false;
+      let acknowledgedAtEnd = false;
       let sendStopped = false;
       const sendWake = sendWindowWake(SEND_WINDOW_POLL_INTERVAL_MS);
       const wake = sendWake.wake;
@@ -289,7 +292,8 @@ export function webRtcMessageConnection(
 
       const framed = framedTransport(controls, {
         inboundFrames: options?.inboundFrames,
-        send: (datagram) => channel.send(datagram),
+        // werift takes a `Buffer`.
+        send: (datagram) => channel.send(Buffer.from(datagram)),
         sendable,
         waitForWindow: () =>
           channel.bufferedAmount >= sendWindowBytes
@@ -322,9 +326,20 @@ export function webRtcMessageConnection(
         ),
       );
 
+      // The report of a close that found the connection ended.
+      const reportEndedUnconfirmed = (): void => {
+        if (!peerCloseRead && !acknowledgedAtEnd && controls.sentMayBeUnread())
+          throw finalFrameUnconfirmed("link-lost");
+      };
+
       return {
         ...framed.hooks,
+        closeAfterEnd: reportEndedUnconfirmed,
         close: async (closeOptions) => {
+          // Read ahead of the teardown, which ends the association. Queues
+          // that cannot be read show no acknowledgement.
+          acknowledgedAtEnd = session.outboundAcknowledged() === true;
+          const ended = channel.readyState !== "open";
           sendStopped = true;
           wake();
           channel.removeEventListener("bufferedamountlow", wake);
@@ -343,7 +358,8 @@ export function webRtcMessageConnection(
             const acknowledged = await drainOutbound(
               channel,
               session,
-              session.outboundAcknowledged,
+              // Queues that cannot be read leave nothing to wait on.
+              () => session.outboundAcknowledged() !== false,
               closeFlushTimeoutMs,
             );
             if (!acknowledged)
@@ -381,6 +397,7 @@ export function webRtcMessageConnection(
             await closeChannel(channel, session, channelCloseTimeoutMs);
           await session.close();
           if (unconfirmed !== undefined) throw unconfirmed;
+          if (closeOptions?.flush && ended) reportEndedUnconfirmed();
         },
         exchangesStillWorkingFrames: () => true,
         // No `setInboundFrameCap`: this transport bounds its inbound path with

@@ -26,29 +26,34 @@ function inputFolderLiveMessage(listing: JobInputsResult | "loading"): string {
  */
 export function InputFolderPicker({
   listing,
+  refreshing,
   onRefresh,
   onSelect,
 }: {
   listing: JobInputsResult | "loading";
+  refreshing: boolean;
   onRefresh: () => void;
   onSelect: (name: string) => void;
 }) {
   return (
     <Stack gap="sm" mt="sm">
       <VisuallyHidden role="status" aria-live="polite">
-        {inputFolderLiveMessage(listing)}
+        {inputFolderLiveMessage(refreshing ? "loading" : listing)}
       </VisuallyHidden>
-      {renderInputFolderListing(listing, onRefresh, onSelect)}
+      {renderInputFolderListing(listing, refreshing, onRefresh, onSelect)}
     </Stack>
   );
 }
 
 function renderInputFolderListing(
   listing: JobInputsResult | "loading",
+  refreshing: boolean,
   onRefresh: () => void,
   onSelect: (name: string) => void,
 ) {
-  const refresh = <RefreshButton onRefresh={onRefresh} />;
+  const refresh = (
+    <RefreshButton refreshing={refreshing} onRefresh={onRefresh} />
+  );
 
   if (listing === "loading")
     return <MountLoading message="Loading your input folder..." />;

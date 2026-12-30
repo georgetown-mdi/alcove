@@ -3,10 +3,10 @@ import { describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
-import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
+} from "@alcove/exchange-file/invitation";
+import { DEMO_SITE_ORIGIN } from "@alcove/exchange-file/demoSiteLink";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
@@ -37,7 +37,7 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
@@ -777,6 +777,11 @@ describe("the saved exchanges an opened invitation is offered to", () => {
   test("are the acceptor-side exchanges on its channel whose terms match, each named by label and last run", async () => {
     const { token } = await inviterReinvite();
     const first = webrtcRecord("acceptor", { id: "first", label: "First" });
+    const reinvited = webrtcRecord("acceptor", {
+      id: "reinvited",
+      label: "Reinvited",
+      recentRuns: [{ at: "2026-07-01T09:00:00.000Z", outcome: "succeeded" }],
+    });
     const second = webrtcRecord("acceptor", {
       id: "second",
       label: "",
@@ -802,12 +807,14 @@ describe("the saved exchanges an opened invitation is offered to", () => {
             inviter,
             configurationOnly,
             second,
+            reinvited,
           ]),
       }),
     ).toEqual([
       {
         id: "first",
         label: "First",
+        noRunText: "No run since you saved it",
         holdsPartnerPin: false,
         signs: false,
         partyName: ACCEPTED_TERMS.identity,
@@ -815,10 +822,19 @@ describe("the saved exchanges an opened invitation is offered to", () => {
       {
         id: "second",
         label: "",
+        noRunText: "No run since the new invitation",
         holdsPartnerPin: false,
         signs: false,
         partyName: ACCEPTED_TERMS.identity,
         lastRunAt: "2026-07-01T09:00:00.000Z",
+      },
+      {
+        id: "reinvited",
+        label: "Reinvited",
+        noRunText: "No run since the new invitation",
+        holdsPartnerPin: false,
+        signs: false,
+        partyName: ACCEPTED_TERMS.identity,
       },
     ]);
   });

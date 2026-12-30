@@ -7,6 +7,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   CONSOLE_INVITER_SCREEN_INITIAL,
   consoleInviterScreenReducer,
+  consoleInviterScreenStart,
   openedTermsStanding,
 } from "@console/consoleInviterScreenModel";
 import {
@@ -103,6 +104,7 @@ const SHARED_HELD = {
   intakeAlert: HELD,
   sanitizedNotice: HELD,
   announcement: "Said before.",
+  problemsBeforeEdit: ["Listed before."],
   invitation: HELD_INVITATION,
   acceptKitExchange: HELD_KIT,
   minting: true,
@@ -122,8 +124,8 @@ function fieldsNotSet<TState extends object>(held: TState, initial: TState) {
 }
 
 /** An SFTP `alcove.yaml` opened by the console. */
-const answerWith = (tokenMaxAgeDays?: number): ConsoleInviterScreenAction => ({
-  type: "mounted-configuration-read",
+const answerWith = (tokenMaxAgeDays?: number) => ({
+  type: "mounted-configuration-read" as const,
   answer: {
     kind: "opened",
     document: {
@@ -134,7 +136,10 @@ const answerWith = (tokenMaxAgeDays?: number): ConsoleInviterScreenAction => ({
     },
     carriedThrough: [],
     warnings: [],
-  } satisfies MountedConfigurationAnswer,
+  } satisfies MountedConfigurationAnswer as Extract<
+    MountedConfigurationAnswer,
+    { kind: "opened" }
+  >,
 });
 
 describe("the web app's screen after one action", () => {
@@ -147,7 +152,9 @@ describe("the web app's screen after one action", () => {
     sourceFile: FILE,
     reading: true,
     saveFields: { ...EMPTY_SAVE_FIELDS, host: "sftp.example.org" },
+    saveTerms: HELD_EDITOR,
     savedExchange: SAVED,
+    savedReplaced: true,
     saving: true,
     saveAlert: HELD,
     sftpSaveFilePreferred: true,
@@ -158,6 +165,12 @@ describe("the web app's screen after one action", () => {
     manageOffer: { status: "deposited", turnToken: "stored" },
   };
   const IDLE = { manageOffer: { status: "idle" } } as const;
+  /** What goes with the terms being saved, once an edit drops them. */
+  const DROPPED = {
+    saveTerms: undefined,
+    savedExchange: undefined,
+    saveAlert: undefined,
+  } as const;
 
   const moves: Array<
     [string, WebInviterScreenAction, Partial<WebInviterScreenState>]
@@ -188,8 +201,8 @@ describe("the web app's screen after one action", () => {
         sourceFile: NEXT_FILE,
         editor: NEXT_EDITOR,
         sanitizedNotice: NOTICE,
+        ...DROPPED,
         intakeAlert: ALERT,
-        savedExchange: undefined,
         editorAnnouncement: "Needs a key.",
       },
     ],
@@ -197,6 +210,7 @@ describe("the web app's screen after one action", () => {
       "a read refused",
       { type: "read-discarded", alert: ALERT, notice: NOTICE },
       {
+        ...DROPPED,
         acquired: undefined,
         editor: undefined,
         sourceFile: undefined,
@@ -210,6 +224,7 @@ describe("the web app's screen after one action", () => {
       { type: "sample-cleared" },
       {
         ...IDLE,
+        ...DROPPED,
         name: "",
         acquired: undefined,
         editor: undefined,
@@ -218,7 +233,6 @@ describe("the web app's screen after one action", () => {
         intakeAlert: undefined,
         sanitizedNotice: undefined,
         reading: false,
-        savedExchange: undefined,
         invitation: undefined,
         acceptKitExchange: undefined,
       },
@@ -226,20 +240,26 @@ describe("the web app's screen after one action", () => {
     [
       "an edit",
       { type: "editor-applied", editor: NEXT_EDITOR },
-      { editor: NEXT_EDITOR, editorAnnouncement: "" },
+      { ...DROPPED, editor: NEXT_EDITOR, editorAnnouncement: "" },
     ],
     [
       "a transport chosen",
       { type: "transport-chosen", editor: NEXT_EDITOR },
-      { editor: NEXT_EDITOR, editorAnnouncement: "" },
+      { ...DROPPED, editor: NEXT_EDITOR, editorAnnouncement: "" },
+    ],
+    [
+      "SFTP moved to this browser",
+      { type: "sftp-save-file-preferred", preferred: false },
+      { ...DROPPED, sftpSaveFilePreferred: false },
     ],
     [
       "the terms sealed for a saved file",
       { type: "save-routed", editor: NEXT_EDITOR },
       {
+        ...DROPPED,
         editor: sealEditor(NEXT_EDITOR),
-        savedExchange: undefined,
-        saveAlert: undefined,
+        saveTerms: NEXT_EDITOR,
+        savedReplaced: false,
       },
     ],
     [
@@ -253,6 +273,7 @@ describe("the web app's screen after one action", () => {
       {
         ...IDLE,
         editor: sealEditor(NEXT_EDITOR),
+        savedReplaced: false,
         invitation: NEXT_INVITATION,
         acceptKitExchange: NEXT_KIT,
       },
@@ -264,7 +285,9 @@ describe("the web app's screen after one action", () => {
         ...IDLE,
         invitation: undefined,
         acceptKitExchange: undefined,
+        saveTerms: undefined,
         savedExchange: undefined,
+        savedReplaced: false,
       },
     ],
     [
@@ -277,17 +300,26 @@ describe("the web app's screen after one action", () => {
       {
         type: "manage-offer-deposited",
         turnToken: "not-held",
-        authorizedKeysLine: "ssh-ed25519 placeholder",
       },
       {
         manageOffer: {
           status: "deposited",
           turnToken: "not-held",
-          authorizedKeysLine: "ssh-ed25519 placeholder",
         },
       },
     ],
   ];
+
+  test("a read ended before it landed leaves no file, the earlier one included", () => {
+    const abandoned = webInviterScreenReducer(
+      webInviterScreenReducer(held, { type: "read-started" }),
+      { type: "read-abandoned" },
+    );
+    expect(abandoned.reading).toBe(false);
+    expect(abandoned.acquired).toBeUndefined();
+    expect(abandoned.sourceFile).toBeUndefined();
+    expect(abandoned.name).toBe(held.name);
+  });
 
   test("starts from a state whose fields are all set", () => {
     expect(fieldsNotSet(held, WEB_INVITER_SCREEN_INITIAL)).toEqual([]);
@@ -298,6 +330,53 @@ describe("the web app's screen after one action", () => {
       ...held,
       ...change,
     });
+  });
+
+  const reduce = (
+    ...actions: Array<WebInviterScreenAction>
+  ): WebInviterScreenState =>
+    actions.reduce(webInviterScreenReducer, {
+      ...held,
+      savedReplaced: false,
+    });
+  const LEFT_SAVE: Array<WebInviterScreenAction> = [
+    { type: "save-routed", editor: HELD_EDITOR },
+    { type: "exchange-file-saved", terms: HELD_EDITOR, saved: SAVED },
+    { type: "section-shown", section: "review" },
+  ];
+
+  test("the steps take edits again after the save surface, and the saved file stays until one is made", () => {
+    const back = reduce(...LEFT_SAVE);
+    expect(back.editor).toEqual(HELD_EDITOR);
+    expect(back.savedExchange).toBe(SAVED);
+
+    const again = webInviterScreenReducer(back, {
+      type: "section-shown",
+      section: "save",
+    });
+    expect(again.editor).toEqual(sealEditor(HELD_EDITOR));
+    expect(again.savedExchange).toBe(SAVED);
+  });
+
+  test("an edit after the save surface drops the saved file and says so", () => {
+    const edited = reduce(...LEFT_SAVE, {
+      type: "editor-applied",
+      editor: NEXT_EDITOR,
+    });
+    expect(edited.editor).toBe(NEXT_EDITOR);
+    expect(edited.savedExchange).toBeUndefined();
+    expect(edited.savedReplaced).toBe(true);
+  });
+
+  test("a save that lands after an edit is not taken for the edited terms", () => {
+    const late = reduce(
+      { type: "save-routed", editor: HELD_EDITOR },
+      { type: "section-shown", section: "review" },
+      { type: "editor-applied", editor: NEXT_EDITOR },
+      { type: "exchange-file-saved", terms: HELD_EDITOR, saved: SAVED },
+    );
+    expect(late.savedExchange).toBeUndefined();
+    expect(late.savedReplaced).toBe(true);
   });
 });
 
@@ -580,6 +659,45 @@ describe("the console's screen over an opened configuration", () => {
     expect(again.receipts.maxAgeEnabled).toBe(false);
   });
 
+  test("a stopped accept's file starts the screen as reading it here does", () => {
+    const delimiter = { option: "|", other: "" } as const;
+    const { answer } = answerWith(45);
+    const file = profileOf(HELD_CSV);
+    const start = consoleInviterScreenStart({ answer, file, delimiter });
+    expect(start).toEqual(
+      reduce(
+        CONSOLE_INVITER_SCREEN_INITIAL,
+        { type: "delimiter-chosen", choice: delimiter },
+        {
+          type: "console-file-seeded",
+          source: file,
+          delimiter: "|",
+          acquired: start.acquired!,
+          editor: editorFromCsv("", start.acquired!),
+        },
+        answerWith(45),
+      ),
+    );
+    expect(start.acquired?.columns).toEqual(HELD_CSV.columns);
+    expect(start.mountedConfiguration.status).toBe("opened");
+  });
+
+  test("a stopped accept's file holds only the credentials the console says it does", () => {
+    const { answer } = answerWith();
+    const file = profileOf(HELD_CSV);
+    const delimiter = CONSOLE_INVITER_SCREEN_INITIAL.delimiterChoice;
+    const start = (suppliedCredentials?: Array<string>) =>
+      consoleInviterScreenStart({
+        answer: { ...answer, suppliedCredentials },
+        file,
+        delimiter,
+      }).mountedConfiguration;
+    expect(start(["password"])).toMatchObject({
+      suppliedCredentials: ["password"],
+    });
+    expect(start()).not.toHaveProperty("suppliedCredentials");
+  });
+
   test("closing it keeps nothing of it", () => {
     const before = opened();
     const closed = reduce(before, {
@@ -622,6 +740,7 @@ describe("the console's screen over an opened configuration", () => {
         editor: editor!,
         announcement: "",
         editorAnnouncement: "",
+        problemsListed: [],
       }),
     ],
   ];

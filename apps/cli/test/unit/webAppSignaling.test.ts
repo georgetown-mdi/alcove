@@ -19,7 +19,7 @@ async function refusal(fetch: typeof globalThis.fetch): Promise<Error> {
 }
 
 describe("the CLI's resolveWebAppSignalingServer", () => {
-  test("passes core's answer through", async () => {
+  test("passes the library's answer through", async () => {
     const server = await resolveWebAppSignalingServer(APP, {
       fetch: () =>
         Promise.resolve(

@@ -5,7 +5,7 @@ import {
   COMMAND_LINE_EXPORT_OWN_TURN_URL,
   COMMAND_LINE_EXPORT_RELAY_CASES,
   COMMAND_LINE_EXPORT_RELAY_REGISTRAR,
-} from "@alcove/core/testing/config/commandLineExportRelayDocuments";
+} from "@alcove/exchange-file/testing/commandLineExportRelayDocuments";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
@@ -15,7 +15,8 @@ import {
 } from "@psi/managed/managedRecordBuild";
 import { composeManagedCronExportConfig } from "@psi/managed/managedCronExport";
 
-// The web half of the set imported from core above; its module header states the design.
+// The web half of the set imported from the library above; its module header
+// states the design.
 
 describe("the command-line export relay set", () => {
   test.each(

@@ -11,6 +11,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  DISCLOSURE_ACCOUNTING_VERSION,
+  appendDisclosureRecord,
+} from "@psi/disclosureAccounting";
+import {
   appendDisclosureRecordToStore,
   readDisclosureAccounting,
   resetDisclosureAccounting,
@@ -19,9 +23,9 @@ import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
-import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { PARTIAL_DISCLOSURE_LABEL } from "@recurring/disclosureAccountingModel";
+import { PARTNER_NAME_NOTE } from "@recurring/managedDetailModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { disclosureRecord } from "../utils/disclosureFixtures";
@@ -119,6 +123,28 @@ afterEach(async () => {
   await clearManagedExchanges();
 });
 
+test("the page of an exchange with no label leads with its partner's unverified name once it has run here", async () => {
+  const created = await createManagedExchange(newExchange({ label: "" }));
+  const heading = page.getByRole("heading", { level: 1 });
+  app.render(createElement(ManagedRunSurface, { id: created.id }));
+  await expect.element(heading).toHaveTextContent("Run this exchange");
+  await flushPendingUpdates();
+  app.unmount();
+
+  reads.mockResolvedValue({
+    kind: "accounting",
+    accounting: appendDisclosureRecord(
+      undefined,
+      await disclosureRecord({ partnerIdentity: "River\u202ebend" }),
+    ),
+  });
+  app.render(createElement(ManagedRunSurface, { id: created.id }));
+  await expect.element(heading).toHaveTextContent("River\\u202ebend");
+  await expect
+    .element(page.getByText(PARTNER_NAME_NOTE).first())
+    .toBeInTheDocument();
+});
+
 /**
  * A re-read is asked for from two places -- after the destructive reset, and on an
  * explicit retry -- and both sit beside a control the operator must not press
@@ -212,10 +238,10 @@ describe("a re-read of the accounting shows that it is under way", () => {
 /**
  * The stopped-run entry against the real store rather than a staged read: the
  * driver suite mocks both the record accessor and the append, so nothing there
- * shows a terminated record surviving IndexedDB. Here a record core built is
- * appended through the real store -- which holds it to the exchange-record format
- * on the way in -- read back through the store's own validating parse, and
- * rendered.
+ * shows a terminated record surviving IndexedDB. Here a record the library
+ * built is appended through the real store -- which holds it to the
+ * exchange-record format on the way in -- read back through the store's own
+ * validating parse, and rendered.
  */
 describe("a stopped run's entry through the real store", () => {
   test("files, re-reads, and renders with the mark that tells it from a completed run", async () => {

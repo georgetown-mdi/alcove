@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
@@ -17,6 +19,11 @@ import {
   setOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/failure-causes/failureCause";
+import {
+  ERROR_MESSAGE_CHAIN_FIELD,
+  ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
+} from "@alcove/console-job-api/relayErrorChain";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   failureCauseStreamField,
@@ -37,12 +44,13 @@ import {
   keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
+  sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   proxyFailureSteps,
   useEnvironmentProxy,
 } from "@alcove/connection-settings/environmentProxy";
-import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/session/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 
@@ -57,6 +65,10 @@ import {
   RETAIN_FILES_LABEL,
 } from "@exchange/exchangeFilesModel";
 import {
+  OPEN_CONFIGURATION_LABEL,
+  REOPEN_CONFIGURATION_LABEL,
+} from "@console/mountedConfiguration";
+import {
   RELAY_PROXY_STEPS_CAP,
   validateAndSanitizeEvent,
 } from "@jobs/cliDriver";
@@ -69,8 +81,11 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
-import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
+import {
+  failureFor,
+  reattachedRunFailure,
+  sanitizedFailureMessage,
+} from "@exchange/runFailure";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
 
 import type {
@@ -424,6 +439,20 @@ const SAMPLES: {
     },
     { kind: "sftp-sign-in-refused", username: "ana" },
   ],
+  "sftp-sign-in-unfinished": [
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "key",
+      timedOutMs: 30_000,
+    },
+    { kind: "sftp-sign-in-unfinished", username: "ana" },
+  ],
   "sftp-folder-missing": [
     { kind: "sftp-folder-missing", path: "/exchange/county" },
   ],
@@ -533,6 +562,7 @@ function relayed(
 function relayedFromCli({
   report,
   nextStep,
+  nextStepSpans,
   proxySteps,
   cause,
   exitCode,
@@ -542,6 +572,7 @@ function relayedFromCli({
 }: {
   report: string;
   nextStep?: string;
+  nextStepSpans?: unknown;
   proxySteps?: unknown;
   cause?: FailureCause;
   exitCode: number;
@@ -555,6 +586,7 @@ function relayedFromCli({
     category: "exchange",
     message: nextStep === undefined ? report : `${report}\n${nextStep}`,
     ...(nextStep !== undefined && sendNextStep ? { nextStep } : {}),
+    ...(nextStepSpans !== undefined ? { nextStepSpans } : {}),
     ...(proxySteps !== undefined ? { proxySteps } : {}),
     ...(recoveryHint ? { recoveryHint: true } : {}),
     ...(internalFault ? { internalFault: true } : {}),
@@ -615,7 +647,9 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "coordination-key-refused" ||
         cause.kind === "partner-channel-not-reliable" ||
         cause.kind === "sftp-host-key-changed" ||
+        cause.kind === "sftp-host-key-not-pinned" ||
         cause.kind === "sftp-sign-in-refused" ||
+        cause.kind === "sftp-sign-in-unfinished" ||
         cause.kind === "sftp-folder-missing" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")
@@ -669,6 +703,87 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.reportedCause).not.toMatch(/again|agree on/);
   });
 
+  // The event as the command-line tool writes it on Windows, to the page.
+  test("a Windows path of this party's own is shown as typed", () => {
+    const folder = "C:\\work\\results";
+    const lost = {
+      kind: "result-file-not-written",
+      path: folder,
+    } as const;
+    const failure = failureFor(
+      "output",
+      relayedFromCli({
+        report: `${failureCauseSentence(lost)}\ncaused by: ENOSPC`,
+        cause: failureCauseStreamField(lost),
+        exitCode: 73,
+      }),
+      { channel: "filedrop" },
+    );
+    expect(failure.reportedCause).toBe(
+      `${failureCauseSentence(lost)}\ncaused by: ENOSPC`,
+    );
+
+    const missing = {
+      kind: "key-file-unusable",
+      path: "C:\\work\\.alcove.key",
+      problem: "missing",
+    } as const;
+    expect(
+      failureFor(
+        "exchange",
+        relayedFromCli({
+          report: failureCauseSentence(missing),
+          cause: failureCauseStreamField(missing),
+          exitCode: 64,
+        }),
+        { channel: "filedrop" },
+      ).message,
+    ).toContain(failureCauseSentence(missing));
+  });
+
+  // The system's own error behind the cause names the same folder.
+  test("a Windows path of this party's own is shown as typed in the system's error too", () => {
+    const folder = "C:\\work\\results";
+    const lost = { kind: "result-file-not-written", path: folder } as const;
+    const link = `ENOSPC, open '${folder}\\out.csv'`;
+    expect(
+      failureFor(
+        "output",
+        relayedFromCli({
+          report: `${failureCauseSentence(lost)}\ncaused by: ${link}`,
+          cause: failureCauseStreamField(lost),
+          exitCode: 73,
+        }),
+        { channel: "filedrop" },
+      ).reportedCause,
+    ).toBe(`${failureCauseSentence(lost)}\ncaused by: ${link}`);
+  });
+
+  test("a cause a server or a partner has a part in leaves the chain escaped", () => {
+    const cause = {
+      kind: "sftp-sign-in-refused",
+      username: "COUNTY\\ana",
+    } as const;
+    const event = validateAndSanitizeEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: `${failureCauseSentence(cause)}\ncaused by: denied COUNTY\\ana`,
+      cause: failureCauseStreamField(cause),
+      exitCode: 69,
+    });
+    expect(event?.[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
+      sanitizeForDisplay(failureCauseSentence(cause)),
+      "denied COUNTY\\\\ana",
+    ]);
+    // The page states the cause itself, with the username as typed.
+    expect(
+      failureFor("exchange", relayedTerminalErrorOf(event!), {
+        channel: "sftp",
+      }).message,
+    ).toContain(failureCauseSentence(cause));
+  });
+
   test("any other lost write keeps the command-line tool's next step in the report", () => {
     const failure = failureFor(
       "output",
@@ -713,9 +828,17 @@ describe("a console run that failed on a catalog cause", () => {
   });
 
   const OPENED = { openedConfiguration: { keyStoreNamed: false } };
-  const AFTER_EDIT_ON_A_CREATED_RUN =
+  const AFTER_EDIT_ON_A_CREATED_RUN = `choose "${REOPEN_CONFIGURATION_LABEL}".`;
+  // The start page, which shows a run found again, has no such button.
+  const AFTER_EDIT_ELSEWHERE =
     "discard this run on the start page, choose Create an invitation there, " +
     `and choose "${OPEN_CONFIGURATION_LABEL}".`;
+  const TO_CHANGE_THE_CONNECTION =
+    `To change the connection, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, ` +
+    'then choose "Edit connection" on the Review & create step.';
+  const EDIT_THE_OPENED_CONNECTION =
+    'To change the connection, choose "Edit connection" on the Review & ' +
+    "create step.";
 
   // A run of the opened alcove.yaml reads the file again on Try again. A run of
   // an invitation, over a file already in the working folder too, is refused
@@ -737,8 +860,9 @@ describe("a console run that failed on a catalog cause", () => {
         "the API key this coordination server takes, then " +
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
-        "Set a coordination server this console can use, such as the one the " +
-        "public Alcove web app names, then start over.",
+        "Start over, move alcove.yaml and .alcove.key out of your working " +
+        "folder, set a coordination server this console can use, such as the " +
+        "one the public Alcove web app names, then create a fresh invitation.",
     },
     {
       cause: SAMPLES["folder-missing"][0],
@@ -778,8 +902,113 @@ describe("a console run that failed on a catalog cause", () => {
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
         "Ask your partner or the server's administrator which folder to use. " +
-        "Correct it in the SFTP connection or have it created, then run the " +
-        "exchange again.",
+        "Have it created if it is missing, then " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} ${EDIT_THE_OPENED_CONNECTION}`,
+    },
+    {
+      cause: SAMPLES["sftp-sign-in-refused"][0],
+      opened:
+        "Check the username and password in the SFTP connection, then run " +
+        "the exchange again. Running it again unchanged is refused the same " +
+        "way.",
+      kept:
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and the file the password is read from. Once they are " +
+        "correct, " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} Running the exchange again unchanged ` +
+        "is refused the same way.",
+      created:
+        "Check the username and password in the SFTP connection. " +
+        `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged is ` +
+        "refused the same way.",
+    },
+    {
+      cause: {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "password",
+      },
+      opened:
+        "Check the username and password in the SFTP connection before you " +
+        "run the exchange again: a server can refuse a wrong one this way, " +
+        "and repeats can lock the account. If they are correct and it stops " +
+        "here again, ask the server's administrator why.",
+      kept:
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and the file the password is read from before you run " +
+        "the exchange again: a server can refuse a wrong one this way, and " +
+        "repeats can lock the " +
+        `account. Once they are correct, ${AFTER_EDIT_ON_A_CREATED_RUN} If ` +
+        "it stops here again, ask the server's administrator why.",
+      created:
+        "Check the username and password in the SFTP connection before you " +
+        "run the exchange again: a server can refuse a wrong one this way, " +
+        "and repeats can lock the account. To run it again, " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} ${EDIT_THE_OPENED_CONNECTION} If ` +
+        "they are correct and it stops here again, ask the server's " +
+        "administrator why.",
+    },
+    {
+      cause: SAMPLES["sftp-host-key-changed"][0],
+      opened:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        "changed, enter the new fingerprint in the SFTP connection, then run " +
+        "the exchange again.",
+      kept:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        "changed, set host_key_fingerprint under connection.server in your " +
+        "working folder's alcove.yaml to the new fingerprint, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        `changed, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, then choose ` +
+        '"Edit connection" on the Review & create step and enter the new ' +
+        "fingerprint.",
+    },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "name-not-resolved",
+        code: "ENOTFOUND",
+      },
+      opened:
+        "Check the spelling of the host name in the SFTP connection, and " +
+        "that this computer can look it up, then try again.",
+      kept:
+        "Check the spelling of the host name under connection.server in " +
+        "your working folder's alcove.yaml, and that this computer can look " +
+        "it up, then try again. If you correct alcove.yaml, " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check the spelling of the host name in the SFTP connection, and " +
+        "that this computer can look it up, then try again. " +
+        TO_CHANGE_THE_CONNECTION,
+    },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      opened:
+        "Check the host and port in the SFTP connection, and that this " +
+        "computer's network lets it connect there, then try again.",
+      kept:
+        "Check the host and port under connection.server in your working " +
+        "folder's alcove.yaml, and that this computer's network lets it " +
+        "connect there, then try again. If you correct alcove.yaml, " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check the host and port in the SFTP connection, and that this " +
+        "computer's network lets it connect there, then try again. " +
+        TO_CHANGE_THE_CONNECTION,
     },
     {
       cause: SAMPLES["turn-key-refused"][0],
@@ -843,29 +1072,225 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a missing SFTP folder sends an invitation accepted over a kept alcove.yaml to the page's own connection", () => {
-    const [cause] = SAMPLES["sftp-folder-missing"];
-    const messageOf = (context: FailureContext) =>
-      consoleFailureForCause(cause, context)?.message;
-    expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
-      messageOf({}),
-    );
-    expect(messageOf({ keptConfiguration: true, seat: "inviter" })).toContain(
-      "alcove.yaml",
-    );
+  // The CLI keeps the connection of an alcove.yaml already in the folder,
+  // whether the invitation was made or accepted over it.
+  test.each([
+    "sftp-folder-missing",
+    "sftp-host-key-changed",
+    "sftp-server-unreachable",
+    "sftp-sign-in-refused",
+    "sftp-sign-in-unfinished",
+  ] as const)(
+    "%s over a kept alcove.yaml names that file's connection in either seat",
+    (kind) => {
+      for (const cause of SAMPLES[kind]) {
+        const messageOf = (context: FailureContext) =>
+          consoleFailureForCause(cause, context)?.message;
+        const kept = messageOf({ keptConfiguration: true, seat: "inviter" });
+        const elsewhere = kept?.replace(
+          AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+          AFTER_EDIT_ELSEWHERE.slice(0, -1),
+        );
+        expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
+          kept,
+        );
+        for (const seat of ["inviter", "acceptor"] as const)
+          expect(
+            messageOf({ keptConfiguration: true, seat, onStartPage: true }),
+          ).toBe(elsewhere);
+        expect(kept).toContain(
+          "under connection.server in your working folder's alcove.yaml",
+        );
+        expect(kept).toContain(AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1));
+        expect(kept).not.toContain("in the SFTP connection");
+        expect(messageOf({})).not.toContain("connection.server");
+      }
+    },
+  );
+
+  test.each(["sftp-sign-in-refused", "sftp-sign-in-unfinished"] as const)(
+    "%s over a kept alcove.yaml asks for the file the secret is read from, never the secret there",
+    (kind) => {
+      const username =
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and ";
+      for (const [credential, rest] of [
+        ["password", "the file the password is read from"],
+        ["key", "the file the private key is read from"],
+        [
+          "password-and-key",
+          "the files the password and private key are read from",
+        ],
+        [undefined, "that a password or private key file is named there"],
+      ] as const)
+        expect(
+          consoleFailureForCause(
+            {
+              kind,
+              username: "ana",
+              ...(credential === undefined ? {} : { credential }),
+            },
+            { keptConfiguration: true },
+          )?.message,
+        ).toContain(username + rest);
+    },
+  );
+
+  // These are not offered Try again, and a new invitation is refused over the
+  // files the first one left.
+  test.each([
+    "sftp-folder-missing",
+    "sftp-host-key-changed",
+    "sftp-sign-in-refused",
+    "sftp-sign-in-unfinished",
+  ] as const)(
+    "%s leads the run of an invitation created here back through its own files",
+    (kind) => {
+      for (const failureCause of SAMPLES[kind]) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause, exitCode: 69 }),
+          { channel: "sftp", seat: "inviter" },
+        );
+        expect(failure.retry).toBe("withheld");
+        expect(failure.message).not.toMatch(/try again/i);
+        expect(failure.message).toContain(
+          AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+        );
+        expect(failure.message).toContain('choose "Edit connection"');
+        for (const context of [
+          { seat: "acceptor" },
+          OPENED,
+          { quickExchange: true },
+        ] as const)
+          expect(
+            consoleFailureForCause(failureCause, context)?.message,
+          ).not.toMatch(/discard this run|Go back to editing/);
+      }
+    },
+  );
+
+  test("no stop of the run a busy create re-attached to names the button, which its alert does not have", () => {
+    for (const failureCause of Object.values(SAMPLES).flat()) {
+      const failure = reattachedRunFailure(
+        "exchange",
+        relayed("the CLI's text", { failureCause, exitCode: 69 }),
+      );
+      expect(failure.message).not.toMatch(/Go back to editing/i);
+      expect(failure.opensFilesAgain).toBeUndefined();
+    }
+  });
+
+  test("a stop opens its files again wherever its remedy does, with the button on a run's own screen and from the start page elsewhere", () => {
+    const named = { button: new Set<string>(), startPage: new Set<string>() };
+    for (const context of [
+      { seat: "inviter" },
+      { seat: "inviter", keptConfiguration: true },
+      { seat: "inviter", ...OPENED },
+      { seat: "acceptor" },
+      { seat: "acceptor", keptConfiguration: true },
+      { seat: "inviter", onStartPage: true },
+      { seat: "inviter", keptConfiguration: true, onStartPage: true },
+      { seat: "acceptor", keptConfiguration: true, onStartPage: true },
+      { quickExchange: true },
+    ] satisfies Array<FailureContext>)
+      for (const failureCause of Object.values(SAMPLES).flat()) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause, exitCode: 69 }),
+          { ...context, channel: "sftp" },
+        );
+        const namesButton = /choose "Go back to editing"/i.test(
+          failure.message,
+        );
+        const namesStartPage = /discard this run on the start page/i.test(
+          failure.message,
+        );
+        const hasButton = "seat" in context && !("onStartPage" in context);
+        if (hasButton) expect(namesStartPage).toBe(false);
+        else expect(namesButton).toBe(false);
+        // Beside a retry, the pages without the button offer no control.
+        const opensFiles =
+          namesButton || (namesStartPage && failure.retry === "withheld");
+        if (opensFiles)
+          named[namesButton ? "button" : "startPage"].add(failureCause.kind);
+        expect({
+          context,
+          kind: failureCause.kind,
+          offered: failure.opensFilesAgain === true,
+        }).toEqual({ context, kind: failureCause.kind, offered: opensFiles });
+      }
+    expect([...named.button].sort()).toEqual([
+      "coordination-key-refused",
+      "folder-missing",
+      "matching-column-blank",
+      "no-direct-connection",
+      "relay-key-not-registered",
+      "sftp-folder-missing",
+      "sftp-host-key-changed",
+      "sftp-host-key-not-pinned",
+      "sftp-server-not-ssh",
+      "sftp-server-unreachable",
+      "sftp-sign-in-refused",
+      "sftp-sign-in-unfinished",
+      "turn-key-refused",
+    ]);
+    expect([...named.startPage].sort()).toEqual([
+      "coordination-key-refused",
+      "sftp-folder-missing",
+      "sftp-host-key-changed",
+      "sftp-sign-in-refused",
+      "sftp-sign-in-unfinished",
+    ]);
+  });
+
+  test("a server that could not be reached offers the way back to a connection set on this screen", () => {
+    const causes = [
+      ...SAMPLES["sftp-server-unreachable"],
+      ...SAMPLES["sftp-server-not-ssh"].filter(
+        ({ answer }) => answer !== "closed-unanswered",
+      ),
+    ];
+    expect(causes.length).toBeGreaterThan(1);
+    for (const cause of causes) {
+      const offered = (context: FailureContext) =>
+        consoleFailureForCause(cause, context)?.connectionMayResolve === true;
+      expect(offered({ seat: "acceptor" })).toBe(true);
+      expect(offered(OPENED)).toBe(true);
+      expect(offered({ quickExchange: true })).toBe(true);
+      // A new invitation is refused over the files the first one left.
+      expect(offered({ seat: "inviter" })).toBe(false);
+      expect(offered({ keptConfiguration: true, seat: "acceptor" })).toBe(
+        false,
+      );
+    }
   });
 
   test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
     const [cause] = SAMPLES["sftp-host-key-not-pinned"];
     for (const context of [OPENED, { keptConfiguration: true as const }, {}])
       expect(consoleFailureForCause(cause, context)?.message).toBe(
-        `${failureCauseSentence(cause)} Discard this run on the start ` +
-          "page, choose Create an invitation there, and choose " +
-          '"Open configuration in my folder". On the Review & create step, ' +
+        `${failureCauseSentence(cause)} Choose "Go back to editing". On the ` +
+          "Review & create step, " +
           'choose "Edit connection", then "Read fingerprint from server". ' +
           "Confirm the fingerprint with the server's " +
           "administrator before you use it, then start the exchange.",
       );
+  });
+
+  test("a run set up here over an SFTP server's unsaved key is not tried again, since that refuses the edited file", () => {
+    const [cause] = SAMPLES["sftp-host-key-not-pinned"];
+    const retryOf = (context: FailureContext) =>
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+        { channel: "sftp", ...context },
+      ).retry;
+    expect(retryOf({ seat: "inviter" })).toBe("withheld");
+    expect(retryOf({ seat: "inviter", keptConfiguration: true })).toBe(
+      "withheld",
+    );
+    expect(retryOf(OPENED)).toBe("offered");
   });
 
   test("a WebRTC no-show names an older key file only for an opened alcove.yaml that uses one", () => {
@@ -996,20 +1421,24 @@ describe("a console run that failed on a catalog cause", () => {
       cause: FailureCause,
       context?: Parameters<typeof consoleFailureForCause>[1],
     ) => consoleFailureForCause(cause, context)?.message;
-    const reopen =
-      "discard this run on the start page, choose Create an invitation " +
-      'there, and choose "Open configuration in my folder"';
-    const elsewhere = (cause: FailureCause, these: string, each: string) =>
+    const elsewhere = (
+      cause: FailureCause,
+      these: string,
+      each: string,
+      reopen = AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+    ) =>
       `${failureCauseSentence(cause)} Correct the input file, then try again. ` +
       `If ${these} may be blank, ${reopen}, then tick "May be blank" beside ` +
       `${each} on the Matching & sharing step.`;
     expect(consoleFailureForCause(one)).toEqual({
       title: "A column used for matching is blank",
       message: elsewhere(one, "this column", "it"),
+      opensFilesAgain: true,
     });
     expect(consoleFailureForCause(two, { keptConfiguration: true })).toEqual({
       title: "Columns used for matching are blank",
       message: elsewhere(two, "these columns", "each of them"),
+      opensFilesAgain: true,
     });
     expect(
       message(one, {
@@ -1018,6 +1447,15 @@ describe("a console run that failed on a catalog cause", () => {
         columnsShown: true,
       }),
     ).toBe(elsewhere(one, "this column", "it"));
+    expect(
+      message(one, {
+        keptConfiguration: true,
+        seat: "acceptor",
+        onStartPage: true,
+      }),
+    ).toBe(
+      elsewhere(one, "this column", "it", AFTER_EDIT_ELSEWHERE.slice(0, -1)),
+    );
 
     expect(
       consoleFailureForCause(one, {
@@ -1045,6 +1483,70 @@ describe("a console run that failed on a catalog cause", () => {
         "quick exchange again. If these columns may be blank, tick " +
         '"May be blank" where that run stops.',
     );
+  });
+
+  test("a column of last fours names the last-four column on a quick exchange alone", () => {
+    const cause = {
+      kind: "matching-column-blank",
+      columns: [{ name: "ssn", type: "ssn", lastFourOnly: true }],
+    } as const;
+    const step =
+      " If your partner's file also holds only the last four digits, you can " +
+      "both name the column ssn4 instead.";
+    expect(
+      consoleFailureForCause(cause, {
+        quickExchange: true,
+        columnsShown: true,
+      }),
+    ).toEqual({
+      title: "A column used for matching holds only the last four digits",
+      message:
+        'Column "ssn" holds only the last four digits of a Social Security ' +
+        "number, so the keys that need the full number would find nothing, " +
+        "and nothing was sent to your partner. Correct the input file, or " +
+        `tick "May be blank" below, then try again.${step}`,
+    });
+    for (const context of [
+      {},
+      { keptConfiguration: true },
+      { seat: "acceptor", columnsShown: true },
+      { openedConfiguration: { keyStoreNamed: false }, columnsShown: true },
+    ] as const) {
+      const message = consoleFailureForCause(cause, context)?.message;
+      expect(message).toContain('tick "May be blank"');
+      expect(message).not.toMatch(/ssn4|column's type/);
+    }
+  });
+
+  test("a relayed blank column keeps that it holds the last four digits", () => {
+    const relayedOver = (
+      columns: Array<{
+        name: string;
+        type: "ssn";
+        lastFourOnly?: true;
+        other?: number;
+      }>,
+    ) =>
+      failureFor(
+        "exchange",
+        relayedFromCli({
+          report: "A column is blank.",
+          cause: { kind: "matching-column-blank", columns },
+          exitCode: 64,
+        }),
+        { quickExchange: true, inputColumns: ["ssn"] },
+      );
+    const marked = relayedOver([
+      { name: "ssn", type: "ssn", lastFourOnly: true },
+    ]);
+    expect(marked.blankColumns).toEqual([
+      { name: "ssn", type: "ssn", lastFourOnly: true },
+    ]);
+    expect(marked.message).toContain("holds only the last four digits");
+    // An event without the member, and one with a member unknown here.
+    const unmarked = relayedOver([{ name: "ssn", type: "ssn", other: 1 }]);
+    expect(unmarked.blankColumns).toEqual([{ name: "ssn", type: "ssn" }]);
+    expect(unmarked.message).toContain("produces no Social Security number");
   });
 
   test("a relayed blank column is named as the input file has it", () => {
@@ -1110,7 +1612,7 @@ describe("a console run that failed on a catalog cause", () => {
     });
     expect(shown(expired)).toMatchObject({
       title: "This invitation can no longer be used",
-      message: `The shared secret expired at 2026-07-08T19:32:00.000Z. ${step}`,
+      message: `${failureCauseSentence(expired)} ${step}`,
     });
     expect(shown(expired).message).not.toContain("alcove invite");
   });
@@ -1124,11 +1626,16 @@ describe("a console run that failed on a catalog cause", () => {
       ": Ask your partner for a new invitation, or start over, move " +
       "alcove.yaml and .alcove.key out of your working folder, and create " +
       "one for your partner to accept.";
+    const NEW_INVITATION_FROM_THE_FILE =
+      "make a new invitation for your partner to accept: start over, choose " +
+      '"Close this configuration" on the first step, then "Create ' +
+      'invitation" on the Review & create step. It uses the settings in ' +
+      "your alcove.yaml.";
     const openedLost = (problem: string) =>
       problem === "missing"
-        ? ", start again with alcove invite."
-        : ", move .alcove.key out of your working folder and start again " +
-          "with alcove invite.";
+        ? `, ${NEW_INVITATION_FROM_THE_FILE}`
+        : ", move .alcove.key out of your working folder and " +
+          NEW_INVITATION_FROM_THE_FILE;
     const expected = {
       missing: [
         "Your working folder has no .alcove.key",
@@ -1175,6 +1682,7 @@ describe("a console run that failed on a catalog cause", () => {
       expect(consoleFailureForCause(cause, OPENED)).toEqual({
         title,
         message: `${sentence} ${step}${replaceable ? lost(cause.problem) + openedLost(cause.problem) : ""}`,
+        ...(replaceable ? { freshInvitationBesideRetry: true } : {}),
       });
     }
   });
@@ -1198,9 +1706,17 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  const OPEN_IT =
-    "discard this run on the start page, choose Create an invitation there, " +
-    'and choose "Open configuration in my folder". ';
+  test("a refused coordination key has the acceptor ask for an invitation that names a usable server", () => {
+    const [cause] = SAMPLES["coordination-key-refused"];
+    expect(consoleFailureForCause(cause, { seat: "acceptor" })?.message).toBe(
+      `${failureCauseSentence(cause)} Ask your partner for an invitation ` +
+        "that names a coordination server this console can use, such as the " +
+        "one the public Alcove web app names. Before you accept it, move " +
+        "alcove.yaml and .alcove.key out of your working folder.",
+    );
+  });
+
+  const GO_BACK = `then ${AFTER_EDIT_ON_A_CREATED_RUN} `;
   const BLOCKED = "your networks blocked a direct connection";
   const NOT_CONNECTED =
     "neither a direct connection nor this side's relay connected you. ";
@@ -1219,7 +1735,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
         "turn one on, then try again. If they cannot, set " +
-        `connection.turn in your working folder's alcove.yaml, ${OPEN_IT}` +
+        `connection.turn in your working folder's alcove.yaml, ${GO_BACK}` +
         "They need no new invitation.",
       opened:
         `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
@@ -1233,7 +1749,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${LEFT_OUT}Ask your partner to use a relay, then try again. If ` +
         "they cannot, add your relay's host to " +
-        `connection.allowed_relays in alcove.yaml, ${OPEN_IT}They need no ` +
+        `connection.allowed_relays in alcove.yaml, ${GO_BACK}They need no ` +
         "new invitation.",
     },
     ...(["turn", "websocket"] as const).map((relay) => ({
@@ -1242,7 +1758,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Choose "Check relays". If it fails, correct ` +
         `connection.${relay === "turn" ? "turn" : "websocket_relay"} in ` +
-        `alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        `alcove.yaml, ${GO_BACK}Otherwise, ask your partner to use a ` +
         "relay, then try again.",
       opened:
         `${NOT_CONNECTED}Choose "Check relays". If it fails, choose "Start ` +
@@ -1254,7 +1770,7 @@ describe("a console run that failed on a catalog cause", () => {
       relay: "none",
       message:
         `${BLOCKED}. A relay usually gets round this. Set connection.turn in ` +
-        `your working folder's alcove.yaml, ${OPEN_IT}Start when your ` +
+        `your working folder's alcove.yaml, ${GO_BACK}Start when your ` +
         "partner does. If they send a new invitation, accept it instead; it " +
         "uses this relay.",
     },
@@ -1263,7 +1779,7 @@ describe("a console run that failed on a catalog cause", () => {
       relay: "left-out",
       message:
         `${LEFT_OUT}Add your relay's host to connection.allowed_relays in ` +
-        `alcove.yaml, ${OPEN_IT}Start when your partner does. If they send a ` +
+        `alcove.yaml, ${GO_BACK}Start when your partner does. If they send a ` +
         "new invitation, accept it instead; it uses this relay.",
     },
     ...(["turn", "websocket"] as const).map((relay) => ({
@@ -1272,7 +1788,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Run alcove relay check in your working folder. If ` +
         `it fails, correct connection.${relay === "turn" ? "turn" : "websocket_relay"} ` +
-        `in alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        `in alcove.yaml, ${GO_BACK}Otherwise, ask your partner to use a ` +
         "relay, then try again or accept their new invitation.",
     })),
   ])(
@@ -1293,7 +1809,7 @@ describe("a console run that failed on a catalog cause", () => {
         [
           OPENED,
           opened === undefined
-            ? shown.replace(OPEN_IT, "then try again. ")
+            ? shown.replace(GO_BACK, "then try again. ")
             : `${online}${opened}`,
         ],
       ] as const) {
@@ -1313,6 +1829,9 @@ describe("a console run that failed on a catalog cause", () => {
           retry: "offered",
           reportedCause: detail,
         });
+        expect(failure.opensFilesAgain).toBe(
+          configuration !== OPENED ? true : undefined,
+        );
         expect(failure.freshInvitationBesideRetry).toBe(
           configuration === OPENED && opened !== undefined ? true : undefined,
         );
@@ -1374,11 +1893,17 @@ describe("a console run that failed on a catalog cause", () => {
         title: "The SFTP server's key does not match",
         message:
           `The SFTP server presented a host key with fingerprint ${cause.presented}, ` +
-          "which is not the one this exchange expects, so this run did not " +
-          "sign in. Confirm the new fingerprint with whoever runs the server " +
+          "which is not the one this exchange expects, so this run ended " +
+          "without connecting to that server again. " +
+          "Confirm the new fingerprint with whoever runs the server " +
           "before you accept it. If the server's administrator confirms the " +
-          "key was changed, enter the new fingerprint in the SFTP connection, " +
-          "then run the exchange again.",
+          "key was changed, " +
+          (seat === "acceptor"
+            ? "enter the new fingerprint in the SFTP connection, then run the " +
+              "exchange again."
+            : `choose "${REOPEN_CONFIGURATION_LABEL}", then choose ` +
+              '"Edit connection" ' +
+              "on the Review & create step and enter the new fingerprint."),
         // Not the security category, whose action on the accepting side is a
         // fresh invitation.
         category: "config",
@@ -2701,7 +3226,7 @@ describe("a console run that failed on a catalog cause", () => {
     const shown = failure.reportedCause?.split("\n") ?? [];
     expect(shown).toContain("Map maximum size exceeded");
     const partnerLine = shown.find((line) => line.includes("INJECTED line"));
-    // Control-replaced by core before the CLI placed its breaks.
+    // Control-replaced by the library before the CLI placed its breaks.
     expect(partnerLine).toBe(
       "caused by: partner value: email<0a>INJECTED line",
     );
@@ -2876,6 +3401,134 @@ describe("the CLI's next step, relayed in its own field", () => {
   });
 });
 
+describe("this party's own path in the CLI's next step", () => {
+  const report = "your partner refused the linkage terms";
+  const OWN = "C:\\work\\alcove.yaml";
+  // The CLI escapes a partner's column name where it composes the step.
+  const PARTNER_AS_SENT = "a\\\\b\\u202e";
+  const PARTNER_AS_SHOWN = "a\\\\\\\\\\\\\\\\b\\\\\\\\u202e";
+  const spans = [
+    { text: "Set is_payload in ", operatorSupplied: false },
+    { text: OWN, operatorSupplied: true },
+    { text: `.\nThe column:\n  - ${PARTNER_AS_SENT}`, operatorSupplied: false },
+  ];
+  const nextStep = spans.map(({ text }) => text).join("");
+  const shownWith = (ownPath: string): string =>
+    `Set is_payload in ${ownPath}.\nThe column:\n  - ${PARTNER_AS_SHOWN}`;
+  const AS_ESCAPED = shownWith("C:\\\\\\\\work\\\\\\\\alcove.yaml");
+
+  const sent = (step: string, nextStepSpans?: unknown) =>
+    relayedFromCli({
+      report,
+      nextStep: step,
+      nextStepSpans,
+      exitCode: PARTNER_REFUSED_EXIT_CODE,
+    });
+
+  test("is shown as typed beside a partner's name, which keeps the full escape", () => {
+    const error = sent(nextStep, spans);
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${shownWith(OWN)}`);
+    expect(failureFor("output", error).message).toBe(shownWith(OWN));
+  });
+
+  test("is escaped as any other text where an older command line marks none", () => {
+    expect(sanitizedFailureMessage(sent(nextStep))).toBe(
+      `${report}\n${AS_ESCAPED}`,
+    );
+  });
+
+  test.each([
+    ["no list", OWN],
+    ["a list of strings", [OWN]],
+    ["a null part", [null, ...spans]],
+    ["a part with no mark", [{ text: nextStep }]],
+    [
+      "a mark that is not a boolean",
+      [{ text: nextStep, operatorSupplied: "true" }],
+    ],
+    ["parts of another text", [{ text: OWN, operatorSupplied: true }]],
+    ["parts that stop short of the step", spans.slice(0, 2)],
+    ["no part of this party's own", [{ ...spans[0], text: nextStep }]],
+  ])("is escaped as any other text where the field holds %s", (_, field) => {
+    const error = sent(nextStep, field);
+    expect(error.nextStep).toBeTypeOf("string");
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${AS_ESCAPED}`);
+  });
+
+  test("has its control characters, line separators and lone surrogates replaced", () => {
+    const hostile = "C:\\a\u001b[2J\nb\u0085\u2028\u2029\ud800c";
+    const shown = sanitizedFailureMessage(
+      sent(`Open ${hostile}`, [
+        { text: "Open ", operatorSupplied: false },
+        { text: hostile, operatorSupplied: true },
+      ]),
+    );
+    expect(shown).toBe(
+      `${report}\nOpen C:\\a<1b>[2J<0a>b<85><2028><2029><d800>c`,
+    );
+  });
+
+  test("is escaped whole where it holds a bidi control, which could reorder the partner's name", () => {
+    const hostile = "C:\\a\u202eb";
+    const step = `Open ${hostile}`;
+    const error = sent(step, [
+      { text: "Open ", operatorSupplied: false },
+      { text: hostile, operatorSupplied: true },
+    ]);
+    expect(sanitizedFailureMessage(error)).toBe(
+      sanitizedFailureMessage(sent(step)),
+    );
+    expect(sanitizedFailureMessage(error)).toBe(
+      `${report}\nOpen C:\\\\\\\\a\\\\u202eb`,
+    );
+  });
+
+  test("does not cross on its own where the message does not end with the step", () => {
+    const event = validateAndSanitizeEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: report,
+      nextStep,
+      nextStepSpans: spans,
+      exitCode: 69,
+    });
+    expect(event).not.toHaveProperty(ERROR_NEXT_STEP_FIELD);
+    expect(event).not.toHaveProperty(ERROR_NEXT_STEP_SPANS_FIELD);
+  });
+
+  test("is shown escaped where the console server is older than the page", () => {
+    // Such a server escapes the parts as it does any field it does not know.
+    const error = relayedTerminalErrorOf({
+      v: 1,
+      type: "error",
+      [ERROR_MESSAGE_CHAIN_FIELD]: [report],
+      [ERROR_NEXT_STEP_FIELD]: sanitizeKeepingLineBreaks(
+        nextStep,
+        WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+      ),
+      [ERROR_NEXT_STEP_SPANS_FIELD]: spans.map((span) => ({
+        ...span,
+        text: sanitizeForDisplay(span.text),
+      })),
+      recoveryHint: true,
+      exitCode: 76,
+    });
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${AS_ESCAPED}`);
+  });
+
+  test("is cut with a marker at the step's budget, with no text after the cut", () => {
+    const long = "C:\\".padEnd(WARNING_MESSAGE_MAX_DISPLAY_LENGTH, "d");
+    const error = sent(`${long}\nafter`, [
+      { text: long, operatorSupplied: true },
+      { text: "\nafter", operatorSupplied: false },
+    ]);
+    expect(sanitizedFailureMessage(error)).toBe(
+      `${report}\n${long}${DISPLAY_TRUNCATION_MARKER}`,
+    );
+  });
+});
+
 describe("the CLI's steps about the proxy", () => {
   const CLI_REMEDY = "Run again with a longer --peer-timeout.";
   let proxy: ConnectProxy;
@@ -3046,5 +3699,56 @@ describe("the file-drop fallback", () => {
     );
     expect(failure.reportedCause).toBe("read ECONNRESET");
     expect(failure.retry).toBe("offered");
+  });
+});
+
+describe("a cancelled run", () => {
+  test.each<{ run: string; context: FailureContext; names: boolean }>([
+    { run: "an invitation created here", context: {}, names: true },
+    {
+      run: "an invitation accepted here",
+      context: { seat: "acceptor" },
+      names: true,
+    },
+    {
+      run: "the opened configuration",
+      context: { openedConfiguration: { keyStoreNamed: false } },
+      names: false,
+    },
+    {
+      run: "a quick exchange",
+      context: { quickExchange: true },
+      names: false,
+    },
+  ])(
+    "of $run names the way back after a restart only where Try again has none: $names",
+    ({ context, names }) => {
+      const error = new RelayedTerminalError("the exchange was cancelled");
+      error.cancelled = true;
+      const { title, message } = failureFor("exchange", error, context);
+      expect(title).toBe("Exchange cancelled");
+      const step =
+        "If the console has restarted since, choose Create an invitation on " +
+        `the start page, then "${OPEN_CONFIGURATION_LABEL}", to run the same ` +
+        "exchange.";
+      if (names) expect(message).toContain(step);
+      else
+        expect(message).toBe(
+          "This exchange was cancelled before it finished. Run it again when " +
+            "you are ready.",
+        );
+    },
+  );
+
+  test("tells the inviter alone that an unused invitation still works", () => {
+    const error = new RelayedTerminalError("the exchange was cancelled");
+    error.cancelled = true;
+    const messageFor = (seat: "inviter" | "acceptor") =>
+      failureFor("exchange", error, { seat }).message;
+    expect(messageFor("inviter")).toBe(
+      `${messageFor("acceptor")} An invitation your partner has not used yet ` +
+        "still works until it expires.",
+    );
+    expect(messageFor("acceptor")).toMatch(/to run the same exchange\.$/);
   });
 });

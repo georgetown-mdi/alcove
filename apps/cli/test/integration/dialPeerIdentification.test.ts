@@ -2,7 +2,7 @@ import net from "node:net";
 import type { AddressInfo, Socket } from "node:net";
 
 import { expect, test } from "vitest";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";

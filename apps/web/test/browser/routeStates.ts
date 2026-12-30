@@ -30,7 +30,7 @@ import {
 } from "@utils/appShellUpdateHold";
 import { APP_UPDATE_HOLDERS } from "@utils/appUpdateHolder";
 import { AUTOMATIC_UPDATE_APPLIED_TEXT } from "@components/appShellUpdateCopy";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -43,14 +43,13 @@ import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebDirectExchangeScreen } from "@web/WebDirectExchangeScreen";
 import { WebLobby } from "@web/WebLobby";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 
 import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { flushPendingUpdates } from "./renderApp";
 import { pageWithUpdateWaiting } from "./waitingAppUpdate";
 
 import type { AppMount } from "./renderApp";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { ReactNode } from "react";
 
 // The state each route the app declares lands in, the error states a route can
@@ -152,13 +151,13 @@ async function scheduledExchangeId(): Promise<string> {
 }
 
 /** A saved exchange that runs over SFTP and signs its receipts: the state that
- * shows the sign-in key and the receipt setting naming its key. */
+ * shows the SFTP sign-in and the receipt setting naming its key. */
 async function signingSftpExchangeId(): Promise<string> {
   const name = "County Health Dept";
   const { identity, file } = await createSigningIdentity(name);
   file.discard();
   onTestFinished(() => deleteSigningIdentity(identity.fingerprint));
-  const { record } = await createManagedSftpExchange({
+  const record = await createManagedExchange({
     label: "Riverbend quarterly",
     exchangeFile: composeManagedExchangeFile({
       connection: {

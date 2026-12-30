@@ -9,15 +9,13 @@ import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import {
-  packCloseSentinel,
-  packValue,
-} from "@alcove/core/connection/peerjsWire";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { packCloseSentinel, packValue } from "@alcove/webrtc/peerjsWire";
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError } from "@alcove/errors/errors";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
@@ -831,3 +829,52 @@ test("closing after the partner has vanished ends on the flush ceiling and repor
   // ceiling that ended the wait and not the peer-loss signal.
   expect(elapsed).toBeLessThan(20_000);
 }, 120_000);
+
+test.each([
+  {
+    name: "rejects where the partner had not acknowledged the last message",
+    bodyBytes: 4 * 1024 * 1024,
+    acknowledged: false,
+  },
+  {
+    name: "resolves where the partner had acknowledged it",
+    bodyBytes: 16,
+    acknowledged: true,
+  },
+])(
+  "a close after the partner's teardown ended the connection $name",
+  async ({ bodyBytes, acknowledged }) => {
+    // The acknowledgement is read as the connection ends, so this holds only
+    // while werift's queues outlast the partner's teardown.
+    const common = partyOptions(generateSharedSecret());
+    const [leaving, acceptorSession] = await Promise.all([
+      openWebRtcPeerSession({ ...common, role: "inviter" }),
+      openWebRtcPeerSession({ ...common, role: "acceptor" }),
+    ]);
+    const acceptor = webRtcMessageConnection(acceptorSession, common);
+    openConnections.push(acceptor);
+
+    await acceptor.send({ tag: "last", body: new Uint8Array(bodyBytes) });
+    if (acknowledged)
+      await vi.waitFor(
+        () => expect(acceptorSession.outboundAcknowledged()).toBe(true),
+        { timeout: 10_000 },
+      );
+    await leaving.close();
+    await acceptor.terminated?.();
+
+    const failure = await acceptor.close().then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    if (acknowledged) expect(failure).toBeUndefined();
+    else {
+      expect(failure).toBeInstanceOf(FinalFrameUnconfirmedError);
+      expect(failureCauseOf(failure)).toMatchObject({
+        kind: "final-message-unconfirmed",
+        ending: "link-lost",
+      });
+    }
+  },
+  120_000,
+);

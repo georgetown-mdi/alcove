@@ -40,6 +40,8 @@ ARG CLAUDE_CODE_VERSION=latest
 # is listening, and the `nc` every ssh connection runs as its ProxyCommand
 # (.devcontainer/ssh_config). Debian's /etc/ssh/ssh_config already includes
 # ssh_config.d/*.conf.
+#
+# cmake builds the PSI engine (README.md beside this file, Building the engine).
 RUN apt-get update && apt-get install -y --no-install-recommends \
   less \
   git \
@@ -62,6 +64,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   vim \
   tinyproxy-bin \
   netcat-openbsd \
+  cmake \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # The GitHub CLI is not in Debian's repositories; add its official signed apt
@@ -96,17 +99,8 @@ RUN npx --yes "playwright-core@$(cat /usr/local/share/alcove-playwright-version)
 # (CI creates the same directory before its native leg).
 RUN mkdir -p /run/sshd
 
-# The PSI engine's build toolchain (engine/, README.md beside this file, Building
-# the engine). bazelisk runs the Bazel release engine/.bazelversion names;
-# `bazel` is the name CI's setup-bazel gives it and CONTRIBUTING.md uses. Both
-# digests were computed from two independent downloads of the release asset
-# (the host's curl, and curl in a container), which agreed: the release publishes
-# no checksum file, so a digest is the build's re-check, not the publisher's.
-# BAZELISK_VERSION is CI's `bazelisk-version` in .github/workflows/psi_engine.yaml
-# and moves by hand with it, with both digests.
-ARG BAZELISK_VERSION=1.28.1
-ARG BAZELISK_SHA256_ARM64=8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
-ARG BAZELISK_SHA256_AMD64=22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+# The rest of the PSI engine's build toolchain (engine/, README.md beside this
+# file, Building the engine); cmake is in the apt list above.
 # default-jre-headless: the WebAssembly link runs the closure compiler's Java
 # build on linux-arm64. clang-format-20: the major the engine's CI lint runs
 # (psi_engine.yaml); Debian bookworm has only 14, so it comes from apt.llvm.org's
@@ -114,15 +108,6 @@ ARG BAZELISK_SHA256_AMD64=22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4
 # fetched at build time and checked against it, the way the AWS CLI archive is).
 ARG LLVM_APT_FINGERPRINT=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
 RUN set -eu; \
-  case "$(dpkg --print-architecture)" in \
-  arm64) bazelisk_arch=arm64; bazelisk_sha="$BAZELISK_SHA256_ARM64" ;; \
-  amd64) bazelisk_arch=amd64; bazelisk_sha="$BAZELISK_SHA256_AMD64" ;; \
-  *) echo "unsupported architecture $(dpkg --print-architecture)"; exit 1 ;; \
-  esac; \
-  curl -fsSL -o /usr/local/bin/bazelisk "https://github.com/bazelbuild/bazelisk/releases/download/v$BAZELISK_VERSION/bazelisk-linux-$bazelisk_arch"; \
-  echo "$bazelisk_sha  /usr/local/bin/bazelisk" | sha256sum -c -; \
-  chmod 0755 /usr/local/bin/bazelisk; \
-  ln -s bazelisk /usr/local/bin/bazel; \
   curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm-snapshot.gpg.key; \
   gpg --batch --no-default-keyring --keyring /tmp/llvm.gpg --import /tmp/llvm-snapshot.gpg.key; \
   gpg --batch --no-default-keyring --keyring /tmp/llvm.gpg --list-keys "$LLVM_APT_FINGERPRINT" > /dev/null; \
@@ -134,32 +119,30 @@ RUN set -eu; \
   apt-get install -y --no-install-recommends default-jre-headless clang-format-20; \
   apt-get clean; rm -rf /var/lib/apt/lists/*
 
-# The emsdk toolchain archive the engine's Bazel build fetches from
+# The emsdk toolchain archive the engine's builds fetch from
 # storage.googleapis.com, baked here because the egress proxy admits by
 # hostname and admitting that name would admit every Cloud Storage bucket
-# (README.md beside this file, Building the engine). Bazel finds it through the
-# distdir /etc/bazel.bazelrc names, by the URL's basename and the sha256 the
-# repository rule declares, so the build makes no fetch for it.
-# EMSDK_VERSION and EMSDK_COMMIT are engine/MODULE.bazel's emsdk_version and the
-# git_override commit; scripts/emsdk-pin.test.mjs fails when they differ. The
-# revision hash and both sha256 values are the 4.0.10 entry of bazel/revisions.bzl
-# at that commit of github.com/emscripten-core/emsdk (sha_linux_arm64, sha_linux).
-ARG EMSDK_VERSION=4.0.10
-ARG EMSDK_COMMIT=62a853cd3b3134398ce85cde8bb5cbb2ef0194cb
+# (README.md beside this file, Building the engine).
+# engine/tools/fetch-toolchain.sh looks in the folder ENGINE_TOOLS names for an
+# archive named by the first 12 digits of its sha256, and unpacks it there. The
+# hash and sha256 values are that script's, which says where they come from;
+# scripts/emsdk-pin.test.mjs fails when they differ.
 ARG EMSDK_RELEASE_HASH=8103ffedfb0c42d231c6af6859a5a1a832260b43
 ARG EMSDK_SHA256_ARM64=0679f459118d80163d0712b0abda00cbc97a90cddf1dcefa9efb1bf89f67baed
 ARG EMSDK_SHA256_AMD64=0183f887b56c3f8d4b45826cb49856a3324afb66236ad3c13944c0fd2550cbbc
-COPY .devcontainer/bazel.bazelrc /etc/bazel.bazelrc
 RUN set -eu; \
   case "$(dpkg --print-architecture)" in \
   arm64) emsdk_archive=wasm-binaries-arm64.tar.xz; emsdk_sha="$EMSDK_SHA256_ARM64" ;; \
   amd64) emsdk_archive=wasm-binaries.tar.xz; emsdk_sha="$EMSDK_SHA256_AMD64" ;; \
   *) echo "unsupported architecture $(dpkg --print-architecture)"; exit 1 ;; \
   esac; \
-  mkdir -p /usr/local/share/alcove-bazel-distdir; \
-  curl -fsSL -o "/usr/local/share/alcove-bazel-distdir/$emsdk_archive" "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/$EMSDK_RELEASE_HASH/$emsdk_archive"; \
-  echo "$emsdk_sha  /usr/local/share/alcove-bazel-distdir/$emsdk_archive" | sha256sum -c -; \
-  chmod -R a+rX /usr/local/share/alcove-bazel-distdir
+  mkdir -p /usr/local/share/alcove-engine-tools; \
+  archive="/usr/local/share/alcove-engine-tools/emscripten-$(printf '%.12s' "$emsdk_sha").archive"; \
+  curl -fsSL -o "$archive" "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/$EMSDK_RELEASE_HASH/$emsdk_archive"; \
+  echo "$emsdk_sha  $archive" | sha256sum -c -; \
+  chmod a+r "$archive"; \
+  chown node:node /usr/local/share/alcove-engine-tools
+ENV ENGINE_TOOLS=/usr/local/share/alcove-engine-tools
 
 # Give the non-root node user a writable global npm prefix (so claude-code can be
 # installed -- and self-update -- without root), and put its bin on PATH for login
@@ -250,9 +233,9 @@ ARG ALCOVE_INFRA=0
 # Dependabot raises the version in the aws-cli stage of
 # scripts/tool-versions/Dockerfile; scripts/tool-versions.test.mjs holds
 # AWSCLI_VERSION to it.
-ARG AWSCLI_VERSION=2.44.2
-ARG AWSCLI_SHA256_AARCH64=cdd0573ef9b806a0509739f8bf4a500c6b754bfcebe72e3fe96c504e4634d56e
-ARG AWSCLI_SHA256_X86_64=42d4fca8d3bbab5de734bab00318ddda03d61a7f7dac6dfda7b683b704c1001d
+ARG AWSCLI_VERSION=2.44.6
+ARG AWSCLI_SHA256_AARCH64=3bcfe314760883f68a7791f9bdb1db6adc6f389f7f3c7fb5c2f0320e383983e6
+ARG AWSCLI_SHA256_X86_64=b708499fae77c88d3ba061ca06ac1b0391f2a743b5f23f1f727a78dff33b5b42
 
 USER root
 RUN set -eu; \

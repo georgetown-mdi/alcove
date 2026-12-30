@@ -45,9 +45,9 @@ describe("installOffer", () => {
 });
 
 describe("separateStorageNote", () => {
-  test("follows the browser's own install route and names the SFTP key step", () => {
+  test("follows the browser's own install route and names what an SFTP exchange asks for", () => {
     expect(separateStorageNote("instructions")).toBe(
-      "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange then signs in with a new key, which the SFTP server's administrator must add.",
+      "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange there asks for your private key file or password again.",
     );
   });
 
@@ -77,6 +77,24 @@ describe("keepRunningChecklist", () => {
       true,
     );
   });
+
+  test.each([true, false])(
+    "names the sign-in an SFTP exchange needs saved, saved: %s",
+    (sftpSignInSaved) => {
+      const items = keepRunningChecklist({
+        installedRuntime: true,
+        folderGrantSupported: true,
+        hasWorkingFolder: true,
+        sftpSignInSaved,
+      });
+      expect(items).toHaveLength(6);
+      expect(items.find(({ id }) => id === "sftpSignIn")).toEqual({
+        id: "sftpSignIn",
+        instruction: "Save your SFTP key or password under SFTP sign-in.",
+        done: sftpSignInSaved,
+      });
+    },
+  );
 
   test("a browser without folder grants names the limit instead", () => {
     const [, , , , folder] = keepRunningChecklist({

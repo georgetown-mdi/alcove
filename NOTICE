@@ -78,7 +78,7 @@ Source: https://boringssl.googlesource.com/boringssl/
 
 BoringSSL is Google's fork of OpenSSL, compiled into both the OpenMined PSI
 WebAssembly module and its native prebuilds. The version is pinned in
-engine/MODULE.bazel, and the patches applied to it are in engine/patches/. The
+engine/CMakeLists.txt, and the patches applied to it are in engine/patches/. The
 openmined-psi.js-2.0.6-alcove.8.tgz package ships no NOTICE file of its own.
 
 ---
@@ -90,7 +90,8 @@ Source: https://github.com/emscripten-core/emscripten
 
 Emscripten compiles the OpenMined PSI WebAssembly module, and its own runtime
 code is part of the psi_wasm_node.js, psi_wasm_web.js and psi_wasm_worker.js
-files that hold the module. The version is pinned in engine/MODULE.bazel.
+files that hold the module. The version is pinned in
+engine/tools/fetch-toolchain.sh.
 License text:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -149,8 +150,8 @@ Source: https://github.com/llvm/llvm-project
 These are the LLVM project's runtime libraries. libc++, libc++abi and
 compiler-rt are compiled into the OpenMined PSI WebAssembly module, from
 Emscripten's copies, and into its four Linux prebuilds, from Zig's. libunwind
-is compiled into the four Linux prebuilds. engine/MODULE.bazel pins both
-toolchains.
+is compiled into the four Linux prebuilds. engine/tools/fetch-toolchain.sh pins
+both toolchains.
 
 ---
 
@@ -171,7 +172,7 @@ Licensed under the Apache License, Version 2.0
 Source: https://github.com/abseil/abseil-cpp
 
 Abseil's C++ libraries are compiled into both the OpenMined PSI WebAssembly
-module and its native prebuilds. The version is pinned in engine/MODULE.bazel.
+module and its native prebuilds. The version is pinned in engine/CMakeLists.txt.
 
 ---
 
@@ -183,7 +184,7 @@ Source: https://github.com/nodejs/node-addon-api
 Source: https://github.com/nodejs/node-api-headers
 
 These C++ and C headers are compiled into the OpenMined PSI module's native
-prebuilds. The versions are pinned in engine/MODULE.bazel. Both have this
+prebuilds. The versions are pinned in engine/tools/addon.cmake. Both have this
 license text:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -262,7 +263,7 @@ https://github.com/microsoft/dev-tunnels-ssh.git.
 ---
 
 The command line application's build copies no other npm package: it keeps the
-rest of its own npm dependencies and core's external
+rest of its own npm dependencies and the library's external
 (apps/cli/rollup.config.mjs). The container images load them at runtime from
 /app/node_modules, each package there with the license file it ships, and carry
 this file and the OS-package lists below in /app/.

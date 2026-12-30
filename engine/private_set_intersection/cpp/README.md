@@ -4,30 +4,26 @@ Private Set Intersection protocol based on ECDH.
 
 ## Build and test
 
-
-Build all libraries with or without optimizations, or build a specific module
-
-```
-# Build everything using the fastbuild optimization configuration
-
-bazel build //private_set_intersection/cpp/...
-
-# With a specific optimization flag '-c opt'
-bazel build -c opt //private_set_intersection/cpp/...
-
-# Specific module(s)
-bazel build -c opt //private_set_intersection/cpp/packed:masking
-bazel build -c opt //private_set_intersection/cpp/packed:match
-```
-
-Build and run tests
+From `engine/`. Build the libraries, the native addon and the tests, and run
+the tests
 
 ```
-bazel test //private_set_intersection/cpp/...
+cmake -B build-native
+cmake --build build-native -j 4
+ctest --test-dir build-native --output-on-failure
+```
+
+Build without optimization, and with the assertions in BoringSSL and abseil, as
+the engine's CI does
+
+```
+cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug
 ```
 
 Build and run benchmarks
 
 ```
-bazel run -c opt //private_set_intersection/cpp/packed:masking_benchmark
+cmake -B build-native -DPSI_BENCHMARK=ON
+cmake --build build-native -j 4 --target masking_benchmark
+build-native/masking_benchmark
 ```

@@ -131,7 +131,7 @@ describe("compiling a path filter", () => {
     expect(filter.matches("apps/web/hosted/docs/README.md")).toBe(false);
     expect(filter.matches("apps/web/src/main.tsx")).toBe(true);
     // Unmatched by the earlier positive pattern in the first place.
-    expect(filter.matches("packages/core/README.md")).toBe(false);
+    expect(filter.matches("packages/exchange/README.md")).toBe(false);
   });
 
   // The path-scope action gates with git pathspecs, where an exclusion wins
@@ -180,11 +180,13 @@ describe("compiling a path filter", () => {
       "!packages/peerjs-broker/src/**",
       "packages/peerjs-broker/src/diagnostics.ts",
     ]);
-    expect(filter.matches("packages/core/src/deep/a.ts")).toBe(true);
-    expect(filter.matches("packages/core/tsconfig.json")).toBe(true);
-    expect(filter.matches("packages/core/tsconfig.build.json")).toBe(true);
-    expect(filter.matches("packages/core/test/src/a.ts")).toBe(false);
-    expect(filter.matches("packages/core/nested/tsconfig.json")).toBe(false);
+    expect(filter.matches("packages/exchange/src/deep/a.ts")).toBe(true);
+    expect(filter.matches("packages/exchange/tsconfig.json")).toBe(true);
+    expect(filter.matches("packages/exchange/tsconfig.build.json")).toBe(true);
+    expect(filter.matches("packages/exchange/test/src/a.ts")).toBe(false);
+    expect(filter.matches("packages/exchange/nested/tsconfig.json")).toBe(
+      false,
+    );
     expect(filter.matches("packages/peerjs-broker/src/server.ts")).toBe(false);
     expect(filter.matches("packages/peerjs-broker/src/diagnostics.ts")).toBe(
       true,
@@ -356,7 +358,7 @@ describe("holding the graph against the filter", () => {
   const filter = compileFilter([
     "apps/web/src/**",
     "packages/peerjs-broker/src/contrib/**",
-    "packages/core/src/**",
+    "packages/exchange/src/**",
   ]);
   const tracked = new Set([
     "apps/web/src/peerServer.ts",
@@ -409,7 +411,7 @@ describe("holding the graph against the filter", () => {
   it("reports a build product whose source tree the filter dropped", () => {
     const { productGaps } = classifyGraph({
       graph: ["apps/web/.tanstack/hosted/routeTree.gen.ts"],
-      filter: compileFilter(["packages/core/src/**"]),
+      filter: compileFilter(["packages/exchange/src/**"]),
       tracked,
     });
     expect(productGaps).toHaveLength(1);

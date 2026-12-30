@@ -240,6 +240,10 @@ describe("raw-pattern (regex-tier) param validation through the editor's path", 
     // Exactly what the linear-time engine cannot compile and the runtime gate
     // rejects -- so the editor refuses a pattern an exchange would refuse.
     expect(validateParamValue(filterRegex, "pattern", "a(?=b)").ok).toBe(false);
+    const nested = "(".repeat(251) + ")".repeat(251) + "{0}";
+    const refusal = validateParamValue(filterRegex, "pattern", nested);
+    expect(refusal.ok).toBe(false);
+    expect(refusal.message).toContain("deeply nested groups");
   });
 
   test("rejects an over-length pattern (the editor compile-cost guard)", () => {

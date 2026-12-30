@@ -13,7 +13,7 @@ import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/exchange-file/termsUpdate";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { isEncodedTermsUpdate } from "@alcove/console-job-api/termsUpdate";

@@ -1,20 +1,20 @@
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
-import { partnerPinIsPresent } from "@alcove/core/config/signing";
-import { withInvitationRetainMode } from "@alcove/core/config/invitationFileHandling";
+import { partnerPinIsPresent } from "@alcove/signing/signing";
+import { withInvitationRetainMode } from "@alcove/exchange-file/invitationFileHandling";
 import {
   unusableSettings,
   unusableSettingsError,
-} from "@alcove/core/config/unusableSettings";
-import { resolveExchangeInputs } from "@alcove/core/exchange";
+} from "@alcove/exchange-file/unusableSettings";
+import { resolveExchangeInputs } from "@alcove/exchange/exchange";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import { invalidExchangeSpecError } from "@alcove/party-files/configAsWritten";

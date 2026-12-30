@@ -18,7 +18,7 @@
     "start": "tsx src/standalone.ts",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
-    "type-check": "tsc --noEmit"
+    "type-check": "node ../../node_modules/typescript-7/bin/tsc --noEmit"
   },
   "files": [
     "src"
@@ -34,8 +34,8 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@alcove/core": "file:../../packages/core",
     "@alcove/testkit": "file:../../packages/testkit",
+    "@alcove/webrtc": "file:../../packages/webrtc",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16"
   }

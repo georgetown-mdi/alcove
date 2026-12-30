@@ -8,19 +8,20 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import {
   clearManagedExchanges,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,
@@ -32,9 +33,10 @@ import {
   typeInto,
 } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectColumnTableInNoSizeContainer } from "./reflowChecks";
 import { expectStepAccessible } from "./stepChecks";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The accept flow and the recurring setup that follows it, driven from the
@@ -152,15 +154,16 @@ async function acceptByKeyboard(): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File(["first_name,last_name\nAlice,Smith\n"], "cohort_intake.csv", {
       type: "text/csv",
     }),
   );
-  await expect.element(page.getByText("cohort_intake.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort_intake.csv", { exact: true }))
+    .toBeInTheDocument();
   await toggle(control("checkbox", /./));
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await expect
@@ -169,6 +172,7 @@ async function acceptByKeyboard(): Promise<void> {
   await activate(control("button", "Accept and continue"));
 
   await expectHeadingFocused("Confirm your columns");
+  expectColumnTableInNoSizeContainer();
   await expect
     .element(page.getByText("All 2 keys can match"))
     .toBeInTheDocument();
@@ -184,7 +188,7 @@ test("accept: review, consent, columns and the result, from the keyboard", async
   await acceptByKeyboard();
   await expectHeadingFocused("Exchange complete");
   await expect
-    .element(page.getByText(/12.*matched records/))
+    .element(page.getByText(/^Exchange complete.*12.*matched records/))
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
   await tabTo(control("link", "Download result: results.csv"));

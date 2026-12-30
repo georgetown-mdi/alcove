@@ -1,7 +1,7 @@
 /**
  * A one-off browser SFTP run on the hosted build, on either side of the
- * invitation: the connection typed for it, the relay it dials, the password
- * held in memory for the run, and the server key a person confirmed, kept in
+ * invitation: the connection typed for it, the relay it dials, the password or
+ * key held in memory for the run, and the server key a person confirmed, kept in
  * this page's memory for later attempts on the same invitation
  * (docs/spec/SFTP_CONNECTION.md, The browser SFTP path).
  */
@@ -10,13 +10,18 @@ import { useState } from "react";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 
-import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import {
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
+} from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
+import { untilAborted } from "@psi/untilAborted";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
+import { NO_SFTP_SIGN_IN, emptySftpSignIn, sftpCredential } from "./sftpSignIn";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 import { useServerRefusalNotice } from "./ServerRefusalNotice";
 
@@ -26,6 +31,8 @@ import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
+import type { SftpSignIn } from "./sftpSignIn";
 
 /** What a confirmed server key is kept for. */
 export interface ConfirmedHostKeyScope {
@@ -123,12 +130,12 @@ export interface HostedSftpRun {
   connection: SFTPConnectionConfig;
   /** The SFTP relay the run dials. */
   relayUrl: string;
-  /** The password typed for this run, held in memory only. */
-  password: string;
-  /** Drops the typed password. Called beside the update that records the
-   * run's failure or its outputs, so the render that first shows either has
-   * no password left to retry with. */
-  dropPassword: () => void;
+  /** What this run signs in with, held in memory only. */
+  signIn: SftpSignIn;
+  /** Drops the typed password or the opened key. Called beside the update that
+   * records the run's failure or its outputs, so the render that first shows
+   * either has neither left to retry with. */
+  dropSignIn: () => void;
   /** Asks the operator whether to trust a server key seen for the first
    * time. */
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
@@ -148,15 +155,13 @@ export type CommittedHostedSftp = Pick<
   "connection" | "relayUrl"
 >;
 
-/**
- * A page's hosted SFTP run: the password typed for it, this browser's SFTP
- * relay setting, and what the run was started on. The password is kept only
- * in this state and dropped when the run ends, so a retry asks for it again;
- * the run reads it each time it starts.
- */
-export function useHostedSftpRun(): {
-  password: string;
-  setPassword: (password: string) => void;
+/** What {@link useHostedSftpRun} holds of a page's hosted SFTP run. */
+export interface HostedSftpRunState {
+  signIn: SftpSignIn;
+  setSignIn: (signIn: SftpSignIn) => void;
+  /** Drops the typed password or the opened key, and keeps the choice between
+   * the two. */
+  dropSignIn: () => void;
   /** This browser's own SFTP relay setting, followed as the page changes it. */
   ownRelay: SftpRelayRead;
   setOwnRelay: (setting: SftpRelayRead) => void;
@@ -170,8 +175,17 @@ export function useHostedSftpRun(): {
   signedIn: SFTPConnectionConfig | undefined;
   hostKeyDialog: ReactElement;
   serverRefusalNotice: ReactElement;
-} {
-  const [password, setPassword] = useState("");
+}
+
+/**
+ * A page's hosted SFTP run: what it signs in with, this browser's SFTP relay
+ * setting, and what the run was started on. The password or the key is kept only
+ * in this state and dropped when the run ends, so a retry asks for it again;
+ * the run reads it each time it starts.
+ */
+export function useHostedSftpRun(): HostedSftpRunState {
+  const [signIn, setSignIn] = useState(NO_SFTP_SIGN_IN);
+  const dropSignIn = () => setSignIn(({ method }) => emptySftpSignIn(method));
   const [ownRelay, setOwnRelay] = useState(readSftpRelaySetting);
   const [committed, setCommitted] = useState<CommittedHostedSftp>();
   const [signedIn, setSignedIn] = useState<SFTPConnectionConfig>();
@@ -185,16 +199,17 @@ export function useHostedSftpRun(): {
       ? undefined
       : {
           ...committed,
-          password,
-          dropPassword: () => setPassword(""),
+          signIn,
+          dropSignIn,
           confirmPresentedKey,
           onServerRefusalWait,
           confirmedKeys,
           onSignedIn: setSignedIn,
         };
   return {
-    password,
-    setPassword,
+    signIn,
+    setSignIn,
+    dropSignIn,
     ownRelay,
     setOwnRelay,
     commit: setCommitted,
@@ -215,16 +230,20 @@ export interface HostedSftpRunOptions {
   /** This run accepts the invitation, so it meets the inviter's waiting file
    * however old it is. */
   accepting?: boolean;
+  /** Where the page keeps this run, so that a reload can wait again. */
+  runRecord?: SftpRunRecord;
 }
 
 /**
  * Open a hosted SFTP run's connection: use the key confirmed earlier on this
  * invitation where one is kept, otherwise check the server's key with the
- * operator and keep it on a yes, then sign in with the typed password and
- * meet the partner in the exchange's folders. The wait for the partner ends at
- * the core peer wait or the invitation's expiry, whichever is first. A server
- * that refuses the relay's connection at either dial is tried again
- * (`serverRefusalRetry`). The SSH client loads here, on the first SFTP run.
+ * operator and keep it on a yes, then sign in with the typed password or the
+ * opened key and meet the partner in the exchange's folders. The wait for the
+ * partner ends at the file-sync peer wait or the invitation's expiry, whichever
+ * is first. A server that refuses the relay's connection at either dial is
+ * tried again (`serverRefusalRetry`). With a `runRecord`, it first waits for
+ * the close of the run before it, which shows its failure while its close still
+ * writes to the folder. The SSH client loads here, on the first SFTP run.
  *
  * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would
  *   start at or after the invitation's expiry.
@@ -232,11 +251,20 @@ export interface HostedSftpRunOptions {
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
   invitation: { basis: object; expires: string | undefined },
-  { signal, onRunNotice, onWaitUntil, accepting }: HostedSftpRunOptions,
+  {
+    signal,
+    onRunNotice,
+    onWaitUntil,
+    accepting,
+    runRecord,
+  }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
+  const credential = sftpCredential(hosted.signIn);
+  if (runRecord !== undefined)
+    await untilAborted(runRecord.earlierClosed(), signal);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
-  const endpoint = { relayUrl: hosted.relayUrl, password: hosted.password };
+  const endpoint = { relayUrl: hosted.relayUrl, ...credential };
   const probe = browserSftpHostKeyProbe(endpoint);
   const dialing = serverRefusalRetry({
     signal,
@@ -285,8 +313,10 @@ export async function openHostedSftpRun(
         Math.max(1, waitUntil - Date.now()),
       ),
       signal,
-      meetLonePartnerOfAnyAge: accepting === true,
+      meetYoungestPartnerHello: accepting === true,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+      ...(runRecord !== undefined && { runRecord }),
+      onPartnerRunEnded: () => onRunNotice(PARTNER_RUN_ENDED_RUN_NOTICE),
     });
   });
   hosted.onSignedIn?.(connection);

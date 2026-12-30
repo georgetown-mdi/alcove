@@ -65,7 +65,7 @@ const DEPLOY_EXCLUDED = new Set([
 // a build-setup change via the setup action) silently never deploys -- a stale
 // deploy that is invisible both here and in a workflow-diff review. This is a
 // fixed floor, not a mirror of the whole filter: the set is stable (it does not
-// change when web/core subdirs are added or removed), so the check only fires
+// change when subdirs are added or removed), so the check only fires
 // when an entry is actually deleted, which is exactly the bug worth catching.
 const REQUIRED_DEPLOY_INPUTS = [
   "lib/**", // vendored @openmined/psi.js tgz, bundled into the artifact
@@ -147,7 +147,7 @@ describe("ci path-filter drift guard (logic)", () => {
     "apps/console/src/server/routes/**",
     "apps/web/public/**",
     "apps/web/src/**",
-    "packages/core/src/**",
+    "packages/exchange/src/**",
   ];
 
   it("treats an enumerated subtree as covered, at directory granularity", () => {

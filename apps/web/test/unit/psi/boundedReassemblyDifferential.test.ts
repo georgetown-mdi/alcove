@@ -11,8 +11,8 @@ import {
 import {
   normalizeBinary,
   packWithLibrary,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
@@ -22,7 +22,7 @@ import type { DataConnection } from "peerjs";
 
 // This suite is the differential counterpart to boundedReassembly.test.ts: rather
 // than hand-rolled BinaryPack fixtures, it drives this app's receive path, which
-// reads every datagram through core's reassembler, against the real
+// reads every datagram through `@alcove/webrtc`'s reassembler, against the real
 // peerjs-js-binarypack `pack`/`unpack` (the library peerjs uses on the wire,
 // reached through apps/web's own `peerjs`/`peerjs-js-binarypack` dependency), so
 // a divergence between the defensive pre-scan and the real unpacker is caught.

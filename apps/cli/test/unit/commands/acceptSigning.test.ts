@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { expect, test } from "vitest";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { commandsToCopyBeneath } from "@alcove/errors/commandsToCopy";
 import { configFileArgument } from "@alcove/party-files/commandLine";
 

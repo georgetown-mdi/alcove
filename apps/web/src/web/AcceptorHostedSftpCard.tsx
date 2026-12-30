@@ -1,6 +1,6 @@
 import { Stack, Text } from "@mantine/core";
 
-import { acceptorDirectories } from "@alcove/core/config/invitationFileHandling";
+import { acceptorDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { hostedSftpConnectionErrors } from "@exchange/hostedSftpConnection";
@@ -12,12 +12,13 @@ import type {
   SftpRelayForExchange,
   SftpRelayRead,
 } from "@psi/transport/sftpRelaySetting";
-import type { SFTPEndpoint } from "@alcove/core/config/invitation";
+import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 
 import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
 } from "@exchange/hostedSftpConnection";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /** What the relay is for, on the accepting side. */
 export const ACCEPTOR_SFTP_RELAY_INTRO =
@@ -66,25 +67,26 @@ function relaySourceNote(
 /**
  * The hosted accept's SFTP card: the relay this browser dials, and the account
  * on the partner-named server. The server, port and directory, or the two
- * folders of a split endpoint, are the invitation's, shown fixed; the username, password and server fingerprint
- * are typed here. The password is held by the caller, apart from the other
- * values, and never stored.
+ * folders of a split endpoint, are the invitation's, shown fixed; the username,
+ * the password or key file, and the server fingerprint are given here. What the
+ * run signs in with is held by the caller, apart from the other values, and
+ * never stored.
  */
 export function AcceptorHostedSftpCard({
   endpoint,
   account,
-  password,
+  signIn,
   relay,
   onAccountChange,
-  onPasswordChange,
+  onSignInChange,
   onRelayChange,
 }: {
   endpoint: SFTPEndpoint;
   account: HostedSftpAccount;
-  password: string;
+  signIn: SftpSignIn;
   relay: SftpRelayForExchange;
   onAccountChange: (change: Partial<HostedSftpAccount>) => void;
-  onPasswordChange: (password: string) => void;
+  onSignInChange: (signIn: SftpSignIn) => void;
   onRelayChange: (setting: SftpRelayRead) => void;
 }) {
   const values = acceptorHostedSftpValues(endpoint, account);
@@ -124,8 +126,8 @@ export function AcceptorHostedSftpCard({
             }),
           })
         }
-        password={password}
-        onPasswordChange={onPasswordChange}
+        signIn={signIn}
+        onSignInChange={onSignInChange}
         locatorFixed
         directories={acceptorDirectories(endpoint)}
       />

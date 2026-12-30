@@ -12,7 +12,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 
 0.9.0 is all of the work that AI agents do on Alcove.
 
-Shipped in a published beta, 0.9.0-beta.2 or earlier:
+Shipped in a published beta, 0.9.0-beta.3 or earlier:
 
 - Browser SFTP in the public web application: a browser party runs an SFTP exchange with a CLI party through the first-party relay
 - A published, signed image of the SFTP relay, the WebSocket-to-TCP proxy, so an operator need not build it from a checkout ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy))
@@ -23,9 +23,6 @@ Shipped in a published beta, 0.9.0-beta.2 or earlier:
 - `alcove relay check` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
 - Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
 - The one-field key warning on the CLI's own displays
-
-Built since 0.9.0-beta.2, for 0.9.0-beta.3:
-
 - P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
 - Two accessibility conformance reports (VPAT®, self-assessed), generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept in step with it by a check: the [Section 508 report](ACCESSIBILITY_REPORT.md), answering WCAG 2.0 Level A and AA and the Section 508 provisions, and the [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md), answering WCAG 2.1 Level A and AA
 
@@ -33,7 +30,7 @@ Still to build, the user-facing work it waits on:
 
 - Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
-- Fixes for what a screen-reader pass with NVDA on Windows found in the web application and the console, and a pass with VoiceOver on a Mac, with the conformance reports updated from both
+- Fixes for what screen-reader passes with NVDA on Windows and VoiceOver on a Mac found in the web application and the console, with the conformance reports updated from both
 
 ## Version 1.0.0
 
@@ -45,10 +42,10 @@ Still to build, the user-facing work it waits on:
 
 ## Possible later work
 
-Captured in [DESIGN.md#possible-extensions](DESIGN.md#possible-extensions). These are research directions rather than committed work:
+These are research directions rather than committed work. [DESIGN.md#possible-extensions](DESIGN.md#possible-extensions) discusses the first; it also describes two things already built, the WebSocket relay and the installable web app.
 
 - Threshold and weighted scoring via secure multi-party computation
-- ML-KEM-1024 and ML-DSA-87 where a runtime does not yet offer them: in the `-fips` image once a validated module it can ship performs them, and in Firefox and Safari once a release offers them by default. Each trigger is re-checked monthly, and they are recorded in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md#the-dated-wait) and in the [post-quantum and FIPS plan](COMPLIANCE.md#the-post-quantum-and-fips-plan), not in DESIGN.md
+- ML-KEM-1024 and ML-DSA-87 where a runtime does not yet offer them: in the `-fips` image once a validated module it can ship performs them, and in Firefox and Safari once a release offers them by default. Each trigger is re-checked monthly, and they are recorded in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md#the-dated-wait) and in the [post-quantum and FIPS plan](COMPLIANCE_CRYPTOGRAPHY.md#the-post-quantum-and-fips-plan), not in DESIGN.md
 - Electron desktop distribution of the web application. The progressive-web-app half is built: the hosted application is installable and its shell renders offline (see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#installing-the-app))
 
 ## See also

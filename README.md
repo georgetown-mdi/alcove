@@ -2,7 +2,7 @@
 
 Alcove: Open Source Encrypted Matching and Sharing
 
-Alcove is an open-source tool that lets two organizations find the records (individuals) they have in common with the option of exchanging data about those shared records, without either organization revealing the records they do not share; each learns how many records the other holds. It performs privacy-preserving record linkage (PPRL) using a cryptographic protocol called private set intersection (PSI).
+Alcove is an open-source tool that lets two organizations find the records (individuals) they have in common with the option of exchanging data about those shared records, without either organization revealing the records they do not share. It performs privacy-preserving record linkage (PPRL) using a cryptographic protocol called private set intersection (PSI).
 
 Guides and documentation: [alcoveproject.org](https://alcoveproject.org).
 
@@ -34,7 +34,7 @@ To run the web app from source instead, see [apps/web/README.md](apps/web/README
 
 ## Key features
 
-- **Match without disclosure.** Each party keeps its full dataset private; the protocol reveals which records the two parties have in common and how many records each holds.
+- **Match without disclosure.** Each party keeps its full dataset private; the protocol reveals which records the two parties have in common.
 - **Optional data exchange for matched records.** Beyond identifying matches, parties can share selected columns (for example, program enrollment dates or contact information).
 - **Configurable matching.** Records are matched on linkage keys built from identifier fields such as name, date of birth, or SSN, with built-in data cleaning and standardization so both parties' data is compared consistently.
 - **No third party holds your data.** The web app encrypts data in each party's browser before sending it to the other; the command line app uses an SFTP server or shared folder that you control, or exchanges encrypted data with a partner's browser over WebRTC. What is sent, stored, and logged, and to whom: [PRIVACY.md](PRIVACY.md).
@@ -51,8 +51,8 @@ To run the web app from source instead, see [apps/web/README.md](apps/web/README
 This repository includes two synthetic datasets you can use to try the tool without touching real records: [`test_data/fake_data_1.csv`](test_data/fake_data_1.csv) and [`test_data/fake_data_2.csv`](test_data/fake_data_2.csv). Each contains fabricated names, SSNs, and dates of birth, with partial overlap between the two files, so you can run a complete practice exchange. One party uses each file. What the partner needs depends on how you run it:
 
 - **Web app**: a browser and the other file. You create the invitation at the web app's address and send your partner the link (for example, by secure email); they open it and pick their file.
-- **Console**: the other file, and the same SFTP server or shared folder you chose. Your partner runs the command line app or a console of their own, and accepts with the invitation you send them.
-- **Command line app**: the other file, and the same SFTP server or shared folder. For an exchange with a browser partner, they need only a browser and the invitation you send them (see [Exchanging with a browser partner](#exchanging-with-a-browser-partner)).
+- **Console**: the other file. Your partner runs the command line app, a console of their own, or the web app, and accepts with the invitation you send them. If you chose an SFTP server or a shared folder, they use the same one; the web app cannot use a shared folder.
+- **Command line app**: the other file, and the same SFTP server or shared folder. For an exchange with a browser partner, they need only a browser and the invitation you send them (see [A partner in the browser](https://alcoveproject.org/cli-other#a-partner-in-the-browser)).
 
 ## Web app
 
@@ -66,77 +66,23 @@ The step-by-step guides are [Invite with the web app](https://alcoveproject.org/
 
 ## CLI App Quickstart
 
-This app has a pre-built Docker image that can be used.
-
 The command below runs a quick exchange. An administrator of the SFTP server can read the columns you send, and could stand in for your partner. For an exchange protected by a shared secret, and for any recurring one, follow [Invite a partner](https://alcoveproject.org/cli-invite) and [Accept an invitation](https://alcoveproject.org/cli-accept).
 
-To link a file:
-
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-2. Within the Docker terminal (or in a Windows/Mac/Linux terminal window), run:  
-```sh
-docker pull docker.io/gumdi/alcove:latest
-docker run -it --rm --mount type=bind,src=WORK_PATH,dst=/work docker.io/gumdi/alcove:latest sftp://SFTP_USER@SFTP_HOST:SFTP_PORT/SFTP_PATH --server-password=@PASSWORD_FILE INPUT_FILE OUTPUT_FOLDER
-```  
-Replacing each of the following:
-   * `WORK_PATH` - the absolute path to a directory on your machine that contains your input file (Docker refuses a bare relative name such as `psi-exchange`; in a Mac or Linux terminal, `"$PWD"` stands for the current directory). The container can only read and write inside this directory, and the output folder is in it. Example: `/Users/me/psi-exchange` (Mac/Linux) or `C:\Users\me\psi-exchange` (Windows).
-   * `SFTP_USER`, `SFTP_HOST`, `SFTP_PORT` - standard SFTP connection information: the account username, the server address, and the port (usually `22`; if you use the default you can omit `:SFTP_PORT`).
-   * `PASSWORD_FILE` - a file in `WORK_PATH` holding the SFTP account's password, so the password stays out of the command line and your shell history. Example: `passwd`.
-   * `SFTP_PATH` - path from the **root** of the SFTP server to a directory that both parties can read and write; the exchange happens through files placed here. Example: `/exchanges/county-a-county-b`.
-   * `INPUT_FILE` - your data file: a CSV with the columns to match on (such as name, date of birth, or SSN) and, optionally, columns with data to share with the other party for matched records. A column whose name Alcove recognizes as a match column, such as `first_name`, `date_of_birth`, or `ssn`, is never sent (the ones a built-in key uses are matched on, and the rest are held back and listed before the run); this command sends every other column, record id columns included, and lists them before it connects (see [Quick exchange](https://alcoveproject.org/docs/CLI#quick-exchange)). A relative path is resolved inside `WORK_PATH`. Example: `clients.csv`.
-   * `OUTPUT_FOLDER` - the folder the run writes its result and exchange record in, each run under its own time-stamped names. It is created if missing, and a relative path is resolved inside `WORK_PATH`. Example: `./` for `WORK_PATH` itself, or `matches/`.
-
-If `docker pull` stops with a certificate error or a refusal behind your organization's proxy, see [the image download fails with a certificate error](support/windows-network-filedrop/troubleshooting.md#the-image-download-fails-with-a-certificate-error).
-
-A complete example, run from `/Users/me/psi-exchange` containing `clients.csv`:
+[Install Docker and pull the image](https://alcoveproject.org/cli-install#install), make a new folder holding your input file (`clients.csv`) and a file with the SFTP account's password (`passwd`), and run this from that folder (on Windows, in PowerShell), with your SFTP username, server, and the directory you and your partner share in the address:
 
 ```sh
-docker run -it --rm --mount type=bind,src=/Users/me/psi-exchange,dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd clients.csv matches/
+docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd clients.csv matches/
 ```
 
-The `-it` flag connects your terminal to the container. On the first connection, Alcove shows the SFTP server's host-key fingerprint and asks you to confirm it; check it against the fingerprint your server administrator gives you before answering yes. Without `-it` there is no terminal to ask at, and Alcove refuses to connect to a server whose fingerprint it has not been given.
+It lists the columns it will send before it connects. On the first connection, Alcove shows the SFTP server's host-key fingerprint and asks you to confirm it; check it against the fingerprint your server administrator gives you before answering yes.
 
-To run without a terminal, as a scheduled job does, read the fingerprint first, confirm it with your server administrator, and pass it on each run:
-
-```sh
-docker run --rm docker.io/gumdi/alcove:latest doctor host-key sftp://sftp.example.org
-```
-
-Then paste the whole fingerprint it printed in place of `SHA256:FINGERPRINT` in the run command:
-
-```sh
-docker run --rm --mount type=bind,src=/Users/me/psi-exchange,dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd --server-host-key-fingerprint=SHA256:FINGERPRINT clients.csv matches/
-```
-
-See [Reading a host key with `doctor host-key`](https://alcoveproject.org/docs/CLI#reading-a-host-key-with-doctor-host-key).
-
-Because the only content accessible to the container is what is in `WORK_PATH`, we recommend making a new directory and placing the file you wish to link in it.
-
-If you use Docker Desktop -- on Mac, Windows, or Linux -- skip this paragraph: it makes the mounted directory reachable by the container, so the commands above work as written. The container runs unprivileged, as uid 1000. Under Docker Engine on Linux the directory keeps its own ownership, so give it to that uid once -- `sudo chown 1000:1000 WORK_PATH` -- if your account is not itself uid 1000. If an earlier Alcove image has already written into that directory, the files it left belong to root, and the directory needs `sudo chown -R 1000:1000 WORK_PATH` to hand those over as well. See [The user the image runs as](https://alcoveproject.org/docs/DEPLOYMENT#the-user-the-image-runs-as) for both, and for the alternative of running the container as your own account.
-
-The output file is a CSV giving the linkage between the two parties' records. See [Output](docs/spec/PROTOCOL.md#output) for the exact column layout and naming rules.
-
-To practice before using real data, the repository provides two synthetic input files in [`test_data/`](test_data/); each party uses one.
-
-### Exchanging with a browser partner
-
-The command line app also exchanges over WebRTC with a partner who uses the web app, with no SFTP server or shared folder between you. Invite them from the directory holding your input, replacing `Agency A` with your organization's name:
-
-```sh
-docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest invite --identity "Agency A" https://psi.alcoveproject.org/ clients.csv matches/
-```
-
-It prints an invitation and waits. Send it to your partner over a trusted channel; they paste it under **Have an invitation? Paste it here** at [https://psi.alcoveproject.org](https://psi.alcoveproject.org). See [Inviting over WebRTC](https://alcoveproject.org/docs/CLI#inviting-over-webrtc).
-
-### Running it on a schedule
-
-1. Set the exchange up once with `invite` on one side and `accept` on the other.
-2. That writes `alcove.yaml` and a key file into your working directory.
-3. Each later run is `exchange INPUT_FILE OUTPUT_FOLDER` from the same directory, with no further coordination.
-4. Each run rotates the shared secret in the key file, so keep the directory between runs.
-5. Hand that command to cron or the Windows Task Scheduler, as [Scheduling the run](https://alcoveproject.org/docs/CLI#scheduling-the-run) shows.
-
-For a first recurring exchange step by step, every command, and what each exit code means, see the [command line guide](https://alcoveproject.org/docs/CLI).
+- The command for Podman, and for Docker Engine on Linux, which needs `--user`: [The command form](https://alcoveproject.org/cli-install#the-command-form).
+- Which columns it sends, and which it matches on: [Quick exchange](https://alcoveproject.org/docs/CLI#quick-exchange).
+- `docker pull` stops with a certificate error or a refusal behind your organization's proxy: [the image download fails with a certificate error](support/windows-network-filedrop/troubleshooting.md#the-image-download-fails-with-a-certificate-error).
+- A partner who uses the web app, with no SFTP server or shared folder between you: [A partner in the browser](https://alcoveproject.org/cli-other#a-partner-in-the-browser).
+- Running it on a schedule: [Schedule it](https://alcoveproject.org/cli-schedule).
+- What the result file holds: [The result file](https://alcoveproject.org/docs/CLI#the-result-file).
+- Every command: [command line guide](https://alcoveproject.org/docs/CLI). What each exit code means: [When a run fails](https://alcoveproject.org/docs/WHEN_A_RUN_FAILS).
 
 ## Web Console Quickstart
 
@@ -163,7 +109,7 @@ For an SFTP or WebRTC exchange, which syncs no folder with your partner, the thr
 
 Publishing to `127.0.0.1` keeps the unauthenticated console reachable only from this machine, and works the same on Linux, macOS, and Windows. For SFTP and WebRTC exchanges and the other settings, see the [console guide](https://alcoveproject.org/docs/CONSOLE).
 
-The `serve` role also runs as your own account with `--user`, and then needs `JOB_SFTP_CREDENTIAL_DIR` set to a path that account can create, outside every folder you mounted. [The user the image runs as](https://alcoveproject.org/docs/DEPLOYMENT#the-user-the-image-runs-as) gives the console form of the command.
+The `serve` role also runs as your own account with `--user`, and then needs `JOB_SFTP_CREDENTIAL_DIR` set to a path that account can create, outside every folder you mounted. [The user the image runs as](https://alcoveproject.org/docs/RUNNING_THE_CONTAINER#the-user-the-image-runs-as) gives the console form of the command.
 
 ## More on the command line app
 

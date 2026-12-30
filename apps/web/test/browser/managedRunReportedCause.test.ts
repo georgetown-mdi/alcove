@@ -100,7 +100,9 @@ async function runToFailure(title: string): Promise<void> {
   const runButton = page.getByRole("button", { name: "Run exchange" });
   await expect.element(runButton).toBeEnabled();
   await runButton.click();
-  await expect.element(page.getByText(title)).toBeInTheDocument();
+  await expect
+    .element(page.getByText(title, { exact: true }))
+    .toBeInTheDocument();
 }
 
 /** The mounted transport failure: the seat's own sentence, the label over the

@@ -6,7 +6,6 @@ import {
 import {
   builtInRuleChoiceStatement,
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
@@ -17,12 +16,12 @@ import {
   UNRECOGNIZED_TRANSFORM_NOTE,
   ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/declaredNameBound";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageKeysAtPrecisionFloor,
@@ -35,23 +34,23 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { hostileVariants } from "@alcove/consent/testing/displayEscapingFixtures";
 import {
   BEL,
   ESC,
   PRINTABLE_ASCII,
   RLO,
-  hostileVariants,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   LinkageKey,
   LinkageStrategy,
@@ -59,7 +58,7 @@ import type {
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ConsentFact } from "@alcove/core/consent/consentFacts";
+import type { ConsentFact } from "@alcove/consent/consentFacts";
 
 import { ALLOWED_RELAYS_SCOPE } from "../../src/allowedRelays";
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";
@@ -183,9 +182,9 @@ const declaredReceiveHeading = (declaredTotal: number): string =>
   `(your partner's word, ${declaredTotal} declared):`;
 
 /**
- * A declaration at core's own ceiling, every name long enough to spend the whole
- * escaped display allowance: the shape that decides whether the operator can still
- * reach the question this prompt is asking.
+ * A declaration at the library's own ceiling, every name long enough to spend
+ * the whole escaped display allowance: the shape that decides whether the
+ * operator can still reach the question this prompt is asking.
  *
  * The count overdrives what the intake path can deliver, to pin the
  * cap's arithmetic at the schema ceiling rather than at whatever an encoded token
@@ -719,7 +718,6 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     expect(singlePass).toContain("linkage strategy (enforced): single-pass");
     expect(singlePass).toContain("consented disclosure tradeoff");
     expect(singlePass).toContain("docs/EXCHANGE_REFERENCE.md");
-    expect(singlePass).not.toContain(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT);
   });
 
   test("displayInvitation: count-only terms declaring single-pass state it without the single-pass disclosure", () => {
@@ -735,23 +733,18 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       },
     });
     expect(shown).toContain("linkage strategy (enforced): single-pass");
-    expect(shown).toContain(`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`);
     expect(shown).not.toContain("consented disclosure tradeoff");
     expect(shown).toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
-    );
-    expect(shown).not.toContain(
-      missingFieldConditionStatement("date of birth", "psi"),
+      `      ${missingFieldConditionStatement("date of birth", "psi-c")}\n`,
     );
   });
 
   test("displayInvitation: states what a splitting key does, in the register its strategy puts it in", () => {
-    // A key element that splits its value is matched on each candidate, which is
-    // both a widening and a disclosure, and a count-only exchange states what
-    // its own run discloses in place of the `psi` sentence. The sentence for each case
-    // comes from core's shared classification, so this prompt and the web consent
-    // screen state the consequence in the same words rather than two accounts of
-    // it.
+    // A key element that splits its value is matched on each candidate, which
+    // under `psi` is both a widening and a disclosure. A count-only exchange
+    // states no sentence for it. The sentence comes from the library's shared
+    // classification, so this prompt and the web consent screen state the
+    // consequence in the same words rather than two accounts of it.
     const log = getLogger("accept-display-fan-out-test");
     log.setLevel("silent");
 
@@ -769,9 +762,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       log,
       splittingKeyToken(FUTURE(), "cascade", "psi-c"),
     );
-    expect(counted).toContain("several values per record (enforced):");
-    expect(counted).toContain(CONSENT_FACTS.countOnlyCandidateSets.note);
-    expect(counted).not.toContain(CONSENT_FACTS.fanOutCandidates.note);
+    expect(counted).not.toContain("several values per record");
     expect(counted).toContain("(multiple)");
 
     // Silent for terms that declare no split, so the line is not a fixture of the
@@ -857,11 +848,12 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   });
 
   test("displayInvitation: represents every consent-relevant linkage term, bar the recorded gaps", () => {
-    // Which terms an acceptor's consent turns on is judged once, in core's shared
-    // classification, so this prompt and the web consent summary cannot drift on
-    // the answer. A term is represented here when two sets of terms differing at
-    // that term alone print differently; one the prompt omits prints identically
-    // and has to be recorded as a gap in that same classification.
+    // Which terms an acceptor's consent turns on is judged once, in the
+    // library's shared classification, so this prompt and the web consent
+    // summary cannot drift on the answer. A term is represented here when two
+    // sets of terms differing at that term alone print differently; one the
+    // prompt omits prints identically and has to be recorded as a gap in that
+    // same classification.
     const log = getLogger("accept-display-coverage-test");
     log.setLevel("silent");
     // One token, reused across every rendering, so only the terms move -- minting
@@ -999,10 +991,9 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
 
   test("displayInvitation: a count-only invitation states the swap and the expansion it runs", () => {
     // A count-only round runs a swapped key order and a fuzzy expansion, so
-    // both are stated unqualified, as a `psi` invitation states them, and the
-    // count-only tier adds what the run discloses over the fuzzy candidate
-    // set. The shape is composed from the shared base's key,
-    // the same composition the web screen's pin uses.
+    // both are stated unqualified, as a `psi` invitation states them. The shape
+    // is composed from the shared base's key, the same composition the web
+    // screen's pin uses.
     const log = getLogger("accept-display-count-only-swap-test");
     log.setLevel("silent");
     const out = renderDisplayInvitation(log, {
@@ -1018,7 +1009,6 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     expect(out).not.toContain(PROPOSED_NOT_APPLIED_NOTES.fuzzyComparisons);
     expect(out).toContain("(matched in either order)");
     expect(out).not.toContain("(either order not supported)");
-    expect(out).toContain(CONSENT_FACTS.countOnlyCandidateSets.note);
   });
 
   test("displayInvitation: a deduplicating term states what it discloses and whose records pay it", () => {
@@ -1123,8 +1113,8 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // output under single-pass with no column requested of this party, which
     // is the one combination the exchange closes itself rather than this
     // client choosing not to show it. The prompt reads which of the two
-    // sentences that is from core's resolution of the run, so the register an
-    // acceptor is told stays the register the run actually holds.
+    // sentences that is from the library's resolution of the run, so the
+    // register an acceptor is told stays the register the run actually holds.
     const log = getLogger("accept-display-deduplicate-table-withheld-test");
     log.setLevel("silent");
     const base = sampleToken(FUTURE());
@@ -1161,11 +1151,11 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   test("displayInvitation: a deduplicating term states its disclosure under single-pass too", () => {
     // The renderer withholds what a deduplicating run discloses when the strategy
     // matches no deduplicating cardinality, since stating it would describe a run
-    // that cannot happen -- and it reads that verdict from core rather than from
-    // the strategy's name, so an invitation on the other strategy states the same
-    // disclosure the cascade one does. That the withholding still follows a `false`
-    // verdict is driven over the whole verdict table in core's
-    // invitationSummary.test.ts, which can flip one.
+    // that cannot happen -- and it reads that verdict from the library rather
+    // than from the strategy's name, so an invitation on the other strategy
+    // states the same disclosure the cascade one does. That the withholding
+    // still follows a `false` verdict is driven over the whole verdict table in
+    // the library's invitationSummary.test.ts, which can flip one.
     const log = getLogger("accept-display-deduplicate-single-pass-test");
     log.setLevel("silent");
     const base = sampleToken(FUTURE());
@@ -1449,7 +1439,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // is put in retain mode by its shape (a split pair cannot be configured
     // without it), so a prompt gated on the declaration alone would take consent to
     // a permanent transcript in silence. Both the seeding and this line read
-    // core's endpointRequiresRetainedFiles, so the endpoint that seeds the mode is
+    // @alcove/exchange-file's endpointRequiresRetainedFiles, so the endpoint that seeds the mode is
     // the endpoint that states it.
     const log = getLogger("accept-display-retain-endpoint-test");
     log.setLevel("silent");
@@ -1480,7 +1470,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     expect(sharedRendered).not.toContain(CONSENT_FACTS.retainedFiles.note);
   });
 
-  test("displayInvitation: every classified fact is marked, and holds core's caveat verbatim", () => {
+  test("displayInvitation: every classified fact is marked, and holds the library's caveat verbatim", () => {
     // An acceptor meets two unlike kinds of fact here: ones the exchange holds
     // itself, and ones that are only what the inviting party declared. Treating a
     // partner's declaration as a guarantee is the error this
@@ -1512,9 +1502,9 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       { expectsOutput: false, shareWithPartner: true },
       false,
     );
-    // The count-only tier is the third rendering, because its caveats are the ones no
+    // The count-only facts are the third rendering, because theirs is the caveat no
     // `psi` invitation raises: a table entry the renderer never reaches is exactly
-    // what this test exists to catch, so the tier has to be rendered here rather than
+    // what this test exists to catch, so it has to be rendered here rather than
     // exempted from the sweep.
     //
     // The retain declaration is the fourth, and for the same reason one step further
@@ -1524,19 +1514,13 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       ...sampleToken(FUTURE()),
       inviterRetainsFiles: true,
     });
-    // The fan-out pair is the fifth and sixth, for the same reason again: both
-    // are raised by a linkage key that splits its element's value, and which of
-    // the two follows the algorithm, so no variation above reaches either.
+    // The fan-out fact is the fifth, for the same reason again: it is raised by a
+    // linkage key that splits its element's value, which no variation above has.
     const fanOutMatched = renderDisplayInvitation(
       log,
       splittingKeyToken(FUTURE(), "single-pass"),
     );
-    const countOnlyCandidateSets = renderDisplayInvitation(
-      log,
-      splittingKeyToken(FUTURE(), "cascade", "psi-c"),
-    );
-    // The sole receiver's display limit is the seventh, for the reason the pair
-    // above is a pair: it is raised only by a DEDUPLICATING invitation whose
+    // The sole receiver's display limit is the sixth: it is raised only by a DEDUPLICATING invitation whose
     // inviting party receives the result alone, and no variation above declares
     // the term at all.
     const deduplicatingSoleReceiver = renderDisplayInvitation(log, {
@@ -1548,8 +1532,8 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
         payload: { ...CONSENT_PROBE_TERMS.payload, receive: [] },
       },
     });
-    // And its enforced counterpart is the eighth: the same sole-receiver shape
-    // on the one combination the exchange closes itself, which the seventh's
+    // And its enforced counterpart is the seventh: the same sole-receiver shape
+    // on the one combination the exchange closes itself, which the sixth's
     // cascade cannot reach.
     const deduplicatingTableWithheld = renderDisplayInvitation(log, {
       ...sampleToken(FUTURE()),
@@ -1561,7 +1545,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
         payload: { send: [], receive: [] },
       },
     });
-    // The own-membership pair's enforced half is the ninth: the same one-sided
+    // The own-membership pair's enforced half is the eighth: the same one-sided
     // shape as the second rendering, on the combination that leaves the inviting
     // party blind at the wire. Neither the strategy nor the declared-empty send
     // it takes is reachable by any variation of `output` above.
@@ -1574,8 +1558,8 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
         payload: { send: [], receive: [] },
       },
     });
-    // The chained grouping is the tenth, and the sole-receiver shape is what
-    // puts it out of reach of the seventh and eighth: the sentence rests on a
+    // The chained grouping is the ninth, and the sole-receiver shape is what
+    // puts it out of reach of the sixth and seventh: the sentence rests on a
     // pair the accept takes from the ACCEPTING party, which an invitation
     // keeping the result leaves that party no side of. The probe's own key
     // declares the candidate set the grouping needs.
@@ -1583,7 +1567,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       ...sampleToken(FUTURE()),
       linkageTerms: { ...CONSENT_PROBE_TERMS, deduplicate: true },
     });
-    // The named relay is the eleventh: like the retain declaration it is held
+    // The named relay is the tenth: like the retain declaration it is held
     // on the token rather than in the terms, on the endpoint this time.
     const namingRelay = renderDisplayInvitation(
       log,
@@ -1599,7 +1583,6 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
       renderCountOnlyFacts(),
       retaining,
       fanOutMatched,
-      countOnlyCandidateSets,
       deduplicatingSoleReceiver,
       deduplicatingTableWithheld,
       inviterLearnsNoMembership,
@@ -1610,12 +1593,12 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // The whole table, rather than a list restated here: a caveat this renderer
     // authored for itself instead of reading is absent from the rendering and fails,
     // and one the web reworded on its own side fails there for the same reason.
-    // Bar the facts core marks as reachable from another seat only: the ones a
-    // seat where the ACCEPTING party declares a grouping of its own can state,
-    // which this prompt offers no control over, and the ones a party reading
-    // terms it wrote itself states on a basis an acceptance does not hold.
-    // Both sets are core's judgment, not this test's, so the seats that do
-    // render them are held to the same lists.
+    // Bar the facts the library marks as reachable from another seat only: the
+    // ones a seat where the ACCEPTING party declares a grouping of its own can
+    // state, which this prompt offers no control over, and the ones a party
+    // reading terms it wrote itself states on a basis an acceptance does not
+    // hold. Both sets are the library's judgment, not this test's, so the seats
+    // that do render them are held to the same lists.
     const elsewhere: ReadonlyArray<string> = [
       ...ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
       ...SELF_AUTHORED_EXCHANGE_FACTS,
@@ -1672,43 +1655,10 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   });
 });
 
-// The two count-only sentences spelled out rather than read from the shared table,
-// for the reason the refusal caveat below is spelled out: an acceptor can ACT on
-// either -- the first states the guarantee, the second states what it does not
-// cover -- so an edit to either has to be made here as well, on this surface,
-// rather than followed. The tier's remaining wording is read from the table, where
-// a surface restating it on its own is what fails.
+// Spelled out rather than read from the shared table: it states the whole of what a
+// count-only exchange reveals, so an edit to it has to be made here as well.
 const COUNT_ONLY_STATEMENT =
-  "Only the number of records you have in common is revealed, not which " +
-  "records match.";
-const COUNT_ONLY_INPUT_CHOICE_BOUND =
-  "Your partner can learn whether one person is in your data by choosing " +
-  "which records to ask about. A count-only exchange bounds what Alcove " +
-  "hands your partner, not what its choice of records reveals. A crafted " +
-  "list, or a second run differing by one record, turns a count into an " +
-  "answer about one person. A partner that computes the count can also " +
-  "leave a different set of fields blank on each of its records and " +
-  "learn, in one run, which of them are in your data. Alcove does not " +
-  "check what your partner contributes.";
-
-/**
- * The five tier sentences, read from the shared table by this surface and by the
- * web consent screen. The algorithm is what makes them one class: a psi-c
- * invitation reaches every one of them on BOTH surfaces and a `psi` invitation
- * reaches none, so an assertion over this list states a cross-surface invariant.
- *
- * COUNT_ONLY_STATEMENT is not in it. That sentence is shared wording
- * with a different placement on each surface -- the web renders it as its
- * matching-method headline, this prompt beneath the algorithm it names -- so its
- * placement is a fact about this prompt alone and is asserted as one.
- */
-const COUNT_ONLY_TIER_NOTES = [
-  CONSENT_FACTS.countOnlyResult.note,
-  CONSENT_FACTS.countOnlyRoundDisclosures.note,
-  CONSENT_FACTS.countOnlyReportedCount.note,
-  CONSENT_FACTS.countOnlyInputChoice.note,
-  CONSENT_FACTS.countOnlyNoPayload.note,
-];
+  "Alcove shows only how many records you have in common, never which ones.";
 
 /**
  * The decision block for a count-only exchange, over the output direction, the
@@ -1738,12 +1688,11 @@ function renderCountOnlyFacts(
   return block.join("\n");
 }
 
-describe("the count-only tier", () => {
-  test("the count-only tier reaches the prompt, on both surfaces, from one terms document", () => {
-    // The exchange conducts a count-only run, so what an acceptor reads for a psi-c
-    // invitation is the tier stating what it discloses -- never a caveat saying the
-    // algorithm is refused, and never the psi consequence that matched identifiers
-    // are revealed.
+describe("the count-only text", () => {
+  test("the count-only text reaches the prompt, on both surfaces, from one terms document", () => {
+    // The exchange conducts a count-only run, so an acceptor reads for a psi-c
+    // invitation what it reveals -- never a caveat saying the algorithm is refused,
+    // and never the psi consequence that matched identifiers are revealed.
     //
     // apps/web/test/browser/invitationTermsCountOnly pins the same sentences against
     // the same terms document, so the pair cannot drift apart silently.
@@ -1754,25 +1703,20 @@ describe("the count-only tier", () => {
       linkageTerms: COUNT_ONLY_PROBE_TERMS,
     });
     expect(shaped).toContain("PSI algorithm (enforced): psi-c");
-    for (const copy of COUNT_ONLY_TIER_NOTES) expect(shaped).toContain(copy);
+    expect(shaped).toContain(`    ${COUNT_ONLY_STATEMENT}`);
+    expect(shaped).toContain(`    ${CONSENT_FACTS.countOnlyNoPayload.note}`);
     expect(shaped).not.toContain(
       "the shared identifiers of matched records are still revealed",
     );
     expect(shaped).not.toContain("does not yet apply it");
-    // The headline is the other class: shared wording each surface places for
-    // itself, which this prompt prints beneath the algorithm it names. Asserted for
-    // this surface only, so the list above keeps stating the invariant both surfaces
-    // hold rather than one this one alone does.
-    expect(shaped).toContain(`    ${COUNT_ONLY_STATEMENT}`);
-    // Non-vacuous the other way: a `psi` invitation reaches no sentence of the tier,
-    // so the presence above is the algorithm's doing.
+    // Non-vacuous the other way: a `psi` invitation reaches neither sentence, so the
+    // presence above is the algorithm's doing.
     const revealing = renderDisplayInvitation(log, {
       ...sampleToken(FUTURE()),
       linkageTerms: CONSENT_PROBE_TERMS,
     });
-    for (const copy of COUNT_ONLY_TIER_NOTES)
-      expect(revealing).not.toContain(copy);
     expect(revealing).not.toContain(COUNT_ONLY_STATEMENT);
+    expect(revealing).not.toContain(CONSENT_FACTS.countOnlyNoPayload.note);
   });
 
   test("a one-sided count-only invitation states no honest-helper membership disclosure", () => {
@@ -1807,13 +1751,6 @@ describe("the count-only tier", () => {
     expect(countOnly).toContain(
       "  the inviting party will receive the result (enforced): no",
     );
-    // What replaces it, from docs/spec/PSI_C.md's PSI-C learn-basis rows rather
-    // than from a softened version of the claim: the enforced half that hands neither
-    // party a pairing, and what the rounds disclose beside the count.
-    expect(countOnly).toContain(`    ${CONSENT_FACTS.countOnlyResult.note}`);
-    expect(countOnly).toContain(
-      `    ${CONSENT_FACTS.countOnlyRoundDisclosures.note}`,
-    );
     // Non-vacuous the other way: the same one-sided pair under `psi` -- the algorithm
     // the fact is true of -- holds it in full, so the absence above is the
     // algorithm's doing and not the output pair's.
@@ -1833,35 +1770,29 @@ describe("the count-only tier", () => {
     );
   });
 
-  test("a count-only exchange states its disclosure tier on the register the protocol assigns each half", () => {
-    // Each line's marker is the one docs/spec/PSI_C.md's PSI-C section assigns
-    // that row: a party's own
-    // count-only outcome and its view of what the partner receives are held by the
-    // run, the count a both-entitled party did not compute is the other's report,
-    // and the protection a chosen input set defeats rests on the partner
-    // contributing a genuine dataset. Marking any of the three the other way is the
-    // error the vocabulary exists to prevent.
-    const block = renderCountOnlyFacts();
-    expect(block).toContain("  PSI algorithm (enforced): psi-c");
-    expect(block).toContain(`    ${COUNT_ONLY_STATEMENT}`);
-    expect(block).not.toContain("does not yet apply it");
-    expect(block).toContain(
-      "  what a count-only exchange still discloses (enforced):",
-    );
-    expect(block).toContain(
-      "  how the count reaches each of you (your partner's word):",
-    );
-    expect(block).toContain(
-      "  what a count-only exchange does not bound (your partner's word):",
-    );
-    expect(block).toContain(`    ${COUNT_ONLY_INPUT_CHOICE_BOUND}`);
-    // The acceptor's own outbound line, answered by the algorithm rather than by who
-    // receives the count: both parties are entitled here, so the entitlement-driven
-    // sentence would have listed columns instead.
-    expect(block).toContain("  columns you will send (enforced): (none)");
-    expect(block).toContain(`    ${CONSENT_FACTS.countOnlyNoPayload.note}`);
-    expect(block).not.toContain("the inviting party receives no result");
-  });
+  test.each([
+    ["both parties receive", { expectsOutput: true, shareWithPartner: true }],
+    [
+      "the accepting party alone receives",
+      { expectsOutput: false, shareWithPartner: true },
+    ],
+    [
+      "the inviting party alone receives",
+      { expectsOutput: true, shareWithPartner: false },
+    ],
+  ] as const)(
+    "a count-only decision block states the count sentence and no column, and nothing else on the count (%s)",
+    (_label, output) => {
+      expect(renderCountOnlyFacts(output).split("\n")).toEqual([
+        "  columns you will send (enforced): (none)",
+        `    ${CONSENT_FACTS.countOnlyNoPayload.note}`,
+        expect.stringMatching(/^ {2}inviting party /),
+        `    ${CONSENT_FACTS.invitingParty.note}`,
+        "  PSI algorithm (enforced): psi-c",
+        `    ${COUNT_ONLY_STATEMENT}`,
+      ]);
+    },
+  );
 
   test("a count-only rendering refuses a resolved outbound set rather than state (none) over it", () => {
     // The "(none)" line states a precondition -- psi-c admits no payload in either
@@ -1896,7 +1827,7 @@ describe("the count-only tier", () => {
   test("a count-only rendering refuses terms that declare a payload column", () => {
     // The mirror of the check above, on the partner's side of it: the invitation is
     // partner-controlled, and a psi-c document declaring a send or a receive is one
-    // the spec refuses (docs/spec/PSI_C.md, PSI-C). Printed, the tier's no-payload
+    // the spec refuses (docs/spec/PSI_C.md, PSI-C). Printed, the no-payload
     // sentence would stand above this same prompt's blocks listing the columns that
     // invitation will send or asks for -- a guarantee stated over the declaration
     // contradicting it. Driven on each direction with the flag forced on, so the check
@@ -1932,20 +1863,6 @@ describe("the count-only tier", () => {
         },
       }),
     ).toContain("    - risk_score");
-  });
-
-  test("the count a party did not compute is caveated only where both parties are entitled to one", () => {
-    // Where exactly one party is entitled to the count, that party is the receiver by
-    // the role rule and computes its own, so no report crosses and a line saying one
-    // does would name a frame the run does not send. The bound on the guarantee is
-    // not conditional in the same way and stays.
-    const oneSided = renderCountOnlyFacts({
-      expectsOutput: false,
-      shareWithPartner: true,
-    });
-    expect(oneSided).not.toContain("how the count reaches each of you");
-    expect(oneSided).not.toContain(CONSENT_FACTS.countOnlyReportedCount.note);
-    expect(oneSided).toContain("  what a count-only exchange does not bound");
   });
 });
 
@@ -2055,7 +1972,7 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
   test("displayInvitation: a param is named as the document writes it", () => {
     // The acceptor meets this name on this line and in the message of a
     // refusal of the same param, both in the schema's snake_case spelling. The
-    // CLI's config-file renderer cuts an issue path at `params`; core's
+    // CLI's config-file renderer cuts an issue path at `params`; the library's
     // decode-error renderer prints the path whole, camelized key included.
     const log = getLogger("accept-display-param-spelling-test");
     log.setLevel("silent");

@@ -3,7 +3,7 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 
 import {
@@ -13,6 +13,7 @@ import {
 } from "@exchange/acceptorColumnsModel";
 import {
   clearManagedExchanges,
+  createManagedExchange,
   getManagedExchange,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -22,7 +23,6 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 import { generateInvitation } from "@psi/invitation";
 import { receiptSettingEdit } from "@recurring/managedReceiptSettingModel";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
@@ -36,6 +36,7 @@ import {
   readBrowserCsv,
 } from "../liveWebrtc/browserPeer";
 import { CLI_IDENTITY } from "../liveWebrtc/legTypes";
+import { storeBrowserMadeKey } from "../utils/sftpSignInFixtures";
 
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type {
@@ -43,7 +44,7 @@ import type {
   CliSftpPartyStart,
 } from "../devServer/sftpCliParty";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
@@ -148,18 +149,19 @@ function connectionTo(target: SshTarget): SFTPConnectionConfig {
   };
 }
 
-/** Save the exchange and let its sign-in key into the server's account. */
+/** Save the exchange with a key an earlier build made in this browser, and let
+ * that key into the server's account. */
 async function save(
   target: SshTarget,
   fields: Omit<NewManagedExchange, "label" | "sftpRelayUrl">,
 ): Promise<string> {
-  const { record, authorizedKeysLine } = await createManagedSftpExchange({
+  const { id } = await createManagedExchange({
     ...fields,
     label: "Riverbend over SFTP",
     sftpRelayUrl: target.relayUrl,
   });
-  await commands.authorizeSshKey(target.id, authorizedKeysLine);
-  return record.id;
+  await commands.authorizeSshKey(target.id, await storeBrowserMadeKey(id));
+  return id;
 }
 
 /** The exchange saved by the inviting party, and its invitation. */

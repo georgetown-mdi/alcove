@@ -11,14 +11,16 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { ProcessState } from "@alcove/core/psi/participant";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
+import { ProcessState } from "@alcove/psi/participant";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isImplementedKexSuite } from "@alcove/core/kex";
+import { isImplementedKexSuite } from "@alcove/session/kex";
 import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
+import { messageFromReceivedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 
 import {
   MAX_CLI_MESSAGE_RESPONSE_BYTES,
@@ -35,6 +37,10 @@ import {
   refusedSftpServerOf,
 } from "@alcove/console-job-api/jobCreateRefusal";
 import {
+  WARNING_FINISHED_MESSAGE_FIELD,
+  isRelayedInformationSource,
+} from "@alcove/console-job-api/relayedNoticeSources";
+import {
   acceptanceChoicesRefusalOf,
   acceptanceRefusalOf,
   createdJobFilesKeptOf,
@@ -44,7 +50,8 @@ import {
   stampOfResultPath,
 } from "@alcove/console-job-api/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
-import { isRelayedInformationSource } from "@alcove/console-job-api/relayedNoticeSources";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
+import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
 import { refusedColumnNames } from "@psi/columnNames";
@@ -53,13 +60,14 @@ import { whenDiagnostic } from "@utils/diagnostics";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
 import type {
   EntityClusterShape,
   EntityClusterSummary,
-} from "@alcove/core/psi/entityClosure";
+} from "@alcove/psi/entityClosure";
 import type { ExchangeDriver, ExchangeDriverEvents } from "../exchangeDriver";
 import type {
   ExchangeErrorCategory,
@@ -86,10 +94,11 @@ import type {
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/linkageTermsNegotiation";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
@@ -185,9 +194,9 @@ export interface ServerJobExchangeDriverConfig {
    * nothing about it reaches the partner. Absent allows none. */
   allowedBlankColumns?: Array<string>;
   /** The field delimiter this party's own input is read by and its own result
-   * file written with -- core's local `csv_delimiter`. Local: the partner reads
-   * their own file by their own choice, and nothing about this one crosses.
-   * Absent composes no key, so the run reads and writes commas. */
+   * file written with -- the library's local `csv_delimiter`. Local: the
+   * partner reads their own file by their own choice, and nothing about this
+   * one crosses. Absent composes no key, so the run reads and writes commas. */
   csvDelimiter?: string;
   options?: JobExchangeOptions;
   /** Whether this run's settings came from the configuration the operator
@@ -449,8 +458,9 @@ export class RelayedTerminalError extends Error {
   exitCode: number | undefined = undefined;
   /** The CLI's next step, apart from the report {@link message} then holds
    * ({@link ERROR_NEXT_STEP_FIELD}): escaped by the relay, and escaped again
-   * where the seat shows it. */
-  nextStep: string | undefined = undefined;
+   * where the seat shows it, save the parts the relay marked as this party's
+   * own ({@link ERROR_NEXT_STEP_SPANS_FIELD}). */
+  nextStep: string | MessageWithOperatorText | undefined = undefined;
   /** The CLI's steps about the network's proxy, which {@link nextStep} or
    * {@link message} ends with too ({@link ERROR_PROXY_STEPS_FIELD}): escaped
    * by the relay, and escaped again where the seat shows them. */
@@ -519,6 +529,7 @@ export function relayedTermsChangeOf(
     received,
     sent,
     partnerDeduplicate,
+    partnerDeduplicateOn,
     otherTerms,
   } = source;
   const otherTermsList = stringList(otherTerms);
@@ -529,6 +540,7 @@ export function relayedTermsChangeOf(
   const sentChange = sent === undefined ? undefined : columnsChangeOf(sent);
   if (
     (firstRun !== undefined && typeof firstRun !== "boolean") ||
+    (partnerDeduplicateOn !== undefined && partnerDeduplicateOn !== true) ||
     (received !== undefined && receivedChange === undefined) ||
     (sent !== undefined && sentChange === undefined)
   )
@@ -550,6 +562,7 @@ export function relayedTermsChangeOf(
       received: receivedChange,
       sent: sentChange,
       partnerDeduplicate: deduplicate,
+      ...(partnerDeduplicateOn === true ? { partnerDeduplicateOn } : {}),
       otherTerms: otherTermsList,
     },
   };
@@ -558,7 +571,7 @@ export function relayedTermsChangeOf(
 /**
  * The relayed terminal failure whose own message states the next step, built
  * for an `error` event carrying `recoveryHint` (docs/spec/CLI_EVENTS.md). It
- * is marked by core's `markStatesItsOwnNextStep`, so {@link hasRecoveryHint}
+ * is marked by `markStatesItsOwnNextStep`, so {@link hasRecoveryHint}
  * answers for a relayed failure exactly as it does for one this browser raised,
  * and the seat shows the message rather than fixed copy that would contradict
  * it.
@@ -897,6 +910,20 @@ export async function fetchSftpConnection(
   }
 }
 
+/** Whether `value` is one server fingerprint, or a list of at least one. */
+function isHostKeyFingerprints(
+  value: unknown,
+): value is string | Array<string> {
+  const entries: Array<unknown> = Array.isArray(value) ? value : [value];
+  return (
+    entries.length > 0 &&
+    entries.every(
+      (entry) =>
+        typeof entry === "string" && HOST_KEY_FINGERPRINT_REGEX.test(entry),
+    )
+  );
+}
+
 /**
  * Validate the sftp response body into the credential-free projection, or
  * null when it reports `configured: false` or is malformed -- a partial or
@@ -905,7 +932,8 @@ export async function fetchSftpConnection(
  * default to an empty array: a missing or malformed field is treated as "no
  * warnings" rather than dropping the connection (a warning is advisory, not
  * critical). An unknown `zeroSetupRefusal` token is dropped the same way: job
- * create still refuses the run it names.
+ * create still refuses the run it names. So is a malformed `username` or
+ * `hostKeyFingerprint`, which only fill in the edit form.
  *
  * The remote directory is admitted in exactly one of its two forms: the
  * single shared `path`, or a COMPLETE `inboundPath`/`outboundPath` pair. A
@@ -925,6 +953,8 @@ export function sftpConnectionProjectionOf(
     configured,
     host,
     port,
+    username,
+    hostKeyFingerprint,
     path,
     inboundPath,
     outboundPath,
@@ -957,6 +987,10 @@ export function sftpConnectionProjectionOf(
   if (path !== undefined && inboundPath !== undefined) return null;
   const connection: SftpConnectionProjection = { host };
   if (port !== undefined) connection.port = port;
+  if (typeof username === "string" && username.length > 0)
+    connection.username = username;
+  if (isHostKeyFingerprints(hostKeyFingerprint))
+    connection.hostKeyFingerprint = hostKeyFingerprint;
   if (path !== undefined) connection.path = path;
   if (inboundPath !== undefined && outboundPath !== undefined) {
     connection.inboundPath = inboundPath;
@@ -1286,8 +1320,8 @@ function entityClusterShapeOf(value: unknown): EntityClusterShape | undefined {
 
 /** Whether a shape distribution accounts for exactly the summary's own totals:
  * the clusters of every shape sum to the cluster count, and the records each
- * shape holds, once per cluster of that shape, sum to each party's total. Core
- * composes the two halves from one pass over the same clusters
+ * shape holds, once per cluster of that shape, sum to each party's total. The
+ * library composes the two halves from one pass over the same clusters
  * (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure), so a frame
  * whose halves disagree is malformed rather than a distribution to render. Each
  * running total is compared as it grows, keeping it inside the safe integers
@@ -1467,15 +1501,19 @@ function errorMessageOf(event: RelayEvent): {
 
 /** The relayed event's next step ({@link ERROR_NEXT_STEP_FIELD}), where it is
  * text and the message came from the chain: the flat field already ends with
- * the step. */
+ * the step. It is marked where the event's parts of it are well-formed and join
+ * back to it. */
 function errorNextStepOf(
   event: RelayEvent,
   fromChain: boolean,
-): string | undefined {
+): string | MessageWithOperatorText | undefined {
   const nextStep = event[ERROR_NEXT_STEP_FIELD];
-  return fromChain && typeof nextStep === "string" && nextStep.length > 0
-    ? nextStep
-    : undefined;
+  if (!fromChain || typeof nextStep !== "string" || nextStep.length === 0)
+    return undefined;
+  return (
+    messageFromReceivedSpans(nextStep, event[ERROR_NEXT_STEP_SPANS_FIELD]) ??
+    nextStep
+  );
 }
 
 /**
@@ -1890,6 +1928,14 @@ export function createServerJobReattachDriver(
   };
 }
 
+/** When the console took `event` in, or undefined where it states no time this
+ * can read, as a console at another version may not. */
+function relayedAtOf(event: Record<string, unknown>): Date | undefined {
+  if (typeof event.relayedAt !== "string") return undefined;
+  const at = new Date(event.relayedAt);
+  return Number.isNaN(at.getTime()) ? undefined : at;
+}
+
 /**
  * Consume a job's SSE event stream and fold each frame onto the typed lifecycle
  * events, shared by the create-then-run and the re-attach drivers. An aborted
@@ -1907,6 +1953,7 @@ async function consumeJobStream(
     onError,
     onWarning,
     onNotice,
+    onHeldNotice,
     onPartnerReached,
     onPartnerProgress,
     onOwnProgress,
@@ -1915,6 +1962,30 @@ async function consumeJobStream(
   // Read the live abort state through a call so the re-checks across each
   // `await` below are not narrowed to a constant by the first guard.
   const aborted = () => signal.aborted;
+  // The warnings whose words depend on how the run ends, shown once it has.
+  const heldToTheEnd: Array<Record<string, unknown>> = [];
+  // Set by the wait for the partner and by any stage; a later
+  // `waitingForPartner` is then ignored.
+  let pastStart = false;
+  const withOwnTextMarked = (event: Record<string, unknown>, message: string) =>
+    messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
+    message;
+  const showWarning = (event: Record<string, unknown>, message: string) => {
+    const show =
+      isRelayedInformationSource(event.source) && onNotice !== undefined
+        ? onNotice
+        : onWarning;
+    show?.(withOwnTextMarked(event, message));
+  };
+  const showHeld = (
+    words: "message" | typeof WARNING_FINISHED_MESSAGE_FIELD,
+  ) => {
+    for (const held of heldToTheEnd.splice(0)) {
+      const message = held[words];
+      if (typeof message === "string" && message.length > 0)
+        showWarning(held, message);
+    }
+  };
   try {
     for await (const event of client.openEventStream(jobId, signal)) {
       if (aborted()) return;
@@ -1924,7 +1995,10 @@ async function consumeJobStream(
           break;
         case "stage": {
           const id = event.id;
-          if (typeof id === "string") onStage(id);
+          if (typeof id === "string") {
+            pastStart = true;
+            onStage(id, relayedAtOf(event));
+          }
           break;
         }
         case "warning": {
@@ -1943,15 +2017,19 @@ async function consumeJobStream(
                 : message,
             ),
           );
-          if (typeof message === "string" && message.length > 0) {
-            const show =
-              isRelayedInformationSource(event.source) && onNotice !== undefined
-                ? onNotice
-                : onWarning;
-            show?.(message);
-          }
+          if (typeof event[WARNING_FINISHED_MESSAGE_FIELD] === "string") {
+            heldToTheEnd.push(event);
+            if (typeof message === "string" && message.length > 0)
+              onHeldNotice?.(withOwnTextMarked(event, message));
+          } else if (typeof message === "string" && message.length > 0)
+            showWarning(event, message);
           break;
         }
+        case "waitingForPartner":
+          if (pastStart) break;
+          pastStart = true;
+          onStage(WAITING_STAGE_ID, relayedAtOf(event));
+          break;
         case "partnerReached":
           onPartnerReached?.();
           break;
@@ -1978,7 +2056,8 @@ async function consumeJobStream(
               final.record.createdAt,
               final.record.termsAvailable,
             );
-          onResult(outputs);
+          showHeld(WARNING_FINISHED_MESSAGE_FIELD);
+          onResult(outputs, { finishedAt: relayedAtOf(event) });
           await raiseTeardownLeftoverFilesNotice(
             client,
             jobId,
@@ -1989,6 +2068,7 @@ async function consumeJobStream(
           return;
         }
         case "error": {
+          showHeld("message");
           onError({
             category: errorCategoryOf(event),
             error: relayedTerminalErrorOf(event),
@@ -2017,13 +2097,16 @@ async function consumeJobStream(
     // the stream, so a terminal-less close is a truncated stream rather than
     // a completed run. Report it so the contract's exactly-one-terminal
     // guarantee holds at the driver boundary instead of leaving the run hung.
-    if (!aborted())
+    if (!aborted()) {
+      showHeld("message");
       onError({
         category: "exchange",
         error: new Error("the exchange event stream ended without a result"),
       });
+    }
   } catch (error) {
     if (aborted()) return;
+    showHeld("message");
     onError({ category: "exchange", error });
   }
 }

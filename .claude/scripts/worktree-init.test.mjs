@@ -297,7 +297,7 @@ beforeAll(() => {
       name: "@fixture/core",
       version: "0.0.0",
       private: true,
-      // The control revision below ends by building core.
+      // The control revision below ends by building packages/core.
       scripts: { build: "node -e 0" },
     }),
   );
@@ -555,7 +555,7 @@ describe("installing a branch whose lockfile the primary's install does not matc
 });
 
 describe("a tree provisioned before the primary was reinstalled", () => {
-  // Dropping the root's widget 2.0.0 lets npm hoist core's 1.0.0 out of
+  // Dropping the root's widget 2.0.0 lets npm hoist packages/core's 1.0.0 out of
   // packages/core/node_modules, the move that takes a link's target away.
   const rehoistedPair = (name) => {
     const source = join(root, `${name}-source`);

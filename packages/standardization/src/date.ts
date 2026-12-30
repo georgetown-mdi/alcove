@@ -1,6 +1,5 @@
 import { dateOfBirthParseSteps } from "./builtInStandardization.ts";
-import { readRowColumn } from "@alcove/csv/file";
-import type { CSVRow } from "@alcove/csv/file";
+import { columnCells, type CSVRows } from "@alcove/csv/packedRows";
 import { compileSteps, runCompiledPipeline } from "./standardization.ts";
 
 /**
@@ -29,7 +28,6 @@ export type CandidateDateFormat = (typeof CANDIDATE_DATE_FORMATS)[number];
  * The cap counts every non-empty value iterated, including values that no
  * candidate can parse (noise). A column with many leading noise values may
  * exhaust the cap before any format is inferred.
- * @internal
  */
 export const INFER_DATE_SCAN_CAP = 1000;
 
@@ -159,8 +157,8 @@ export function inferDateFormat(values: Iterable<string>): string | undefined {
  * `inferDateFormat(columnValues(rows, dobColumn))`.
  */
 export function* columnValues(
-  rows: Iterable<CSVRow>,
+  rows: CSVRows,
   column: string,
 ): Generator<string> {
-  for (const row of rows) yield readRowColumn(row, column) ?? "";
+  for (const cell of columnCells(rows, column)) yield cell ?? "";
 }

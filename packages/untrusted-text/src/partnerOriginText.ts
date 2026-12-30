@@ -18,7 +18,7 @@ declare const partnerOriginBrand: unique symbol;
  * assignable to `string`, so assignment, `+`, template interpolation and (on the
  * list) `join` are compile errors; {@link errorWithPartnerCauseLinks} is the one
  * way out, and a second way out removes the guarantee. `String(value)` and
- * `.toString()` still compile (pinned by `test/utils/partnerOriginText.test.ts`).
+ * `.toString()` still compile (pinned by `test/partnerOriginText.test.ts`).
  * The brand is over `symbol`, since a `string`-based brand leaves `+` and
  * interpolation compiling. A schema-pinned protocol token is not branded.
  * Design: docs/spec/DISPLAY_ESCAPE.md, Display sanitization escape format.

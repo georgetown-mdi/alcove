@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -8,9 +8,10 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
+import { AFTER_OTHER_LINES_MS } from "@components/useDeferredAnnouncement";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
@@ -34,6 +35,8 @@ import { expectLayoutHolds } from "./reflowChecks";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 import { expectStepAccessible } from "./stepChecks";
+import { failureBox } from "./failureArea";
+import { listenForStatus } from "./spokenStatus";
 
 // The hosted app's SFTP screens from the keyboard alone (keyboardOnly.ts): the
 // inviter's SFTP form, the accepting side's SFTP card, the question each asks
@@ -49,9 +52,7 @@ const FINGERPRINT = `SHA256:${"B".repeat(43)}`;
 
 vi.mock("@psi/transport/sftpRunConnection", () => ({
   browserSftpHostKeyProbe: () => async () => {
-    await expect
-      .poll(() => document.activeElement?.tagName, { timeout: 5_000 })
-      .toBe("H1");
+    await expect.poll(() => document.activeElement?.tagName).toBe("H1");
     return {
       fingerprint: `SHA256:${"B".repeat(43)}`,
       keyType: "ssh-ed25519",
@@ -80,13 +81,14 @@ async function chooseInputByKeyboard(): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File([BROWSER_CSV], "cohort.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort.csv", { exact: true }))
+    .toBeInTheDocument();
 }
 
 /** The invite flow to its last step with SFTP chosen, its form empty. */
@@ -121,19 +123,22 @@ async function reachSftpFormByKeyboard(): Promise<void> {
 async function typeAccountByKeyboard(): Promise<void> {
   await typeInto(control("textbox", "Username"), "sam");
   expect(document.activeElement?.getAttribute("autocomplete")).toBe("username");
-  await typeInto(control("textbox", "Password"), "a-typed-password");
+  await typeInto(control("textbox", "SFTP password"), "a-typed-password");
 }
 
 const keyQuestion = () =>
   page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
 
-/** The question about the server's key takes focus and passes both scans. */
+/** The question about the server's key opens with the focus on what it says,
+ * the fingerprint included, and passes both scans. */
 async function keyQuestionByKeyboard(): Promise<void> {
   const dialog = keyQuestion();
   await expect.element(dialog).toMatchTextContent(FINGERPRINT);
   await expect
-    .poll(() => dialog.element().contains(document.activeElement))
-    .toBe(true);
+    .poll(() => document.activeElement?.textContent)
+    .toContain(FINGERPRINT);
+  expect(dialog.element().contains(document.activeElement)).toBe(true);
+  expect(document.activeElement?.textContent).not.toContain("Trust this key");
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
   await expectLayoutHolds(dialog.element());
@@ -186,8 +191,8 @@ test("invite over SFTP: the Save your exchange file screen, from the keyboard", 
   await expectStepAccessible(app.container);
 });
 
-/** The accept flow to a started run, which asks about the server's key. */
-async function startAcceptByKeyboard(): Promise<void> {
+/** The accept flow to its columns step, the account's fields empty. */
+async function reachAcceptAccountByKeyboard(): Promise<void> {
   window.location.hash = await encodeInvitation({
     version: "2",
     linkageTerms: acceptorTerms,
@@ -212,10 +217,56 @@ async function startAcceptByKeyboard(): Promise<void> {
   await activate(control("button", "Accept and continue"));
 
   await expectHeadingFocused("Confirm your columns");
+}
+
+/** The accept flow to a started run, which asks about the server's key. */
+async function startAcceptByKeyboard(): Promise<void> {
+  await reachAcceptAccountByKeyboard();
   await expectStepAccessible(app.container);
   await typeAccountByKeyboard();
   await activate(control("button", "Start exchange"));
 }
+
+test("accept over SFTP: what holds Start is spoken as each field of the account is left, not while it is typed", async () => {
+  await reachAcceptAccountByKeyboard();
+  const region = () =>
+    page.getByTestId("verdict-announcement").element().textContent;
+  const reason = () =>
+    page.getByTestId("launch-blocked-reason").element().textContent;
+  const pastTheDelay = () =>
+    new Promise((resolve) => setTimeout(resolve, AFTER_OTHER_LINES_MS + 500));
+  await expect.poll(region).not.toBe("");
+  const [verdict] = /^All \d+ linkage keys .*?columns\./.exec(region()) ?? [""];
+  expect(verdict).not.toBe("");
+  expect(region()).toBe(`${verdict} ${reason()}`);
+  await tabTo(control("textbox", "Username"));
+  const listening = listenForStatus();
+  onTestFinished(() => listening.stop());
+  const heard = () =>
+    listening.heard().filter((text) => text.startsWith("All "));
+
+  const beforeUsername = reason();
+  await userEvent.keyboard("sam");
+  await pastTheDelay();
+  expect(reason()).not.toBe(beforeUsername);
+  expect(heard()).toEqual([]);
+
+  await userEvent.tab();
+  await pastTheDelay();
+  const passwordHolds = `${verdict} ${reason()}`;
+  expect(reason()).toMatch(/password/i);
+  expect(heard()).toEqual([passwordHolds]);
+
+  await tabTo(control("textbox", "SFTP password"));
+  await userEvent.keyboard("a-typed-password");
+  await pastTheDelay();
+  expect(reason()).toBe("");
+  expect(heard()).toEqual([passwordHolds]);
+
+  await userEvent.tab();
+  await pastTheDelay();
+  expect(heard()).toEqual([passwordHolds, verdict]);
+});
 
 test("accept over SFTP: the account card and the server key question, from the keyboard", async () => {
   await startAcceptByKeyboard();
@@ -237,11 +288,11 @@ test.each([
     await refuse();
     await expectQuestionClosed();
     await expect
-      .poll(() => document.activeElement?.getAttribute("role"))
-      .toBe("alert");
+      .poll(() => document.activeElement?.getAttribute("data-testid"))
+      .toBe("run-failure");
     // Past the dialog's own return of focus, which must not take it back.
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(document.activeElement?.getAttribute("role")).toBe("alert");
+    await expect.element(failureBox()).toHaveFocus();
     expect(document.activeElement?.textContent).toContain("was not trusted");
     await expectStepAccessible(app.container);
   },

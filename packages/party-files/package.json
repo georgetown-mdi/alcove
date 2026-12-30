@@ -17,11 +17,14 @@
   },
   "dependencies": {
     "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/connection": "file:../../packages/connection",
     "@alcove/connection-settings": "file:../../packages/connection-settings",
-    "@alcove/core": "file:../../packages/core",
     "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/errors": "file:../../packages/errors",
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/session": "file:../../packages/session",
+    "@alcove/signing": "file:../../packages/signing",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "yaml": "^2.9.1"
   },

@@ -26,6 +26,7 @@ import {
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
 } from "@console/mountedConfiguration";
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { pastedTextEscapingNoteFor } from "@psi/scheduledRunCommand";
 
@@ -53,7 +54,7 @@ import type { ReactElement } from "react";
 // it ran, up to and including putting back a mode the operator had left.
 
 /** A canonical 43-character fingerprint: the final character comes from the
- * aligned set core's regex requires. */
+ * aligned set `@alcove/signing`'s regex requires. */
 const FINGERPRINT = "B".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";
@@ -293,6 +294,9 @@ function ReceiptsHarness({
 }
 
 const app = createAppMount();
+
+/** Why the console gave no fingerprint. */
+const refusal = page.getByTestId("signing-key-refusal");
 
 /** Asserts that the card's commands on a file in the secrets folder are the
  * installed `alcove`'s, ending on each of `endings` in order, each with how to
@@ -981,7 +985,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByRole("alert").getByText("at the file you picked"))
+      .element(refusal.getByText("at the file you picked"))
       .toBeInTheDocument();
     expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
       { identity: IDENTITY, identityLocation, sharedFolders: "console" },
@@ -1214,8 +1218,9 @@ describe("ReceiptsCard: choosing the signed receipt before the console's report"
         .element(createButton())
         .not.toHaveAttribute("data-loading", "true");
       expect(request.bodies).toHaveLength(1);
-      // The missing key is the one alert: no failure is shown.
-      expect(page.getByRole("alert").elements()).toHaveLength(1);
+      // Past the time a refusal takes to show.
+      await new Promise((done) => setTimeout(done, 2 * ARRIVAL_DELAY_MS));
+      expect(refusal.query()).toBeNull();
       expect(app.container.textContent).toContain(IDENTITY_MISSING_PROBLEM);
       expect(makingKey).toBe(false);
     },
@@ -1451,7 +1456,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
 
     for (const sentence of [
       "By default the console creates it in your working folder, or in the folder mounted at /run/signing where there is one. You can also pick a file in your secrets folder. Either way the configuration you take to the command line names the same file.",
-      "In use:Your working folder (default)",
+      "In use: Your working folder (default)",
       "Your signing key was made (.alcove-signing-identity.json in your working folder).",
       "Your signing key is written into your working folder, beside this exchange's other files, because it has to outlive the run and be a file you still have afterwards. Treat that folder like the results themselves: keep it readable only by you, and do not put it on shared storage. To keep the key apart from them, mount a folder of its own at /run/signing and start the console again.",
     ])
@@ -1486,7 +1491,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     expect(stub.bodies).toHaveLength(1);
     for (const sentence of [
       `By default the console keeps it as ${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}. To keep it somewhere else, pick a file in your secrets folder. Either way`,
-      `In use:${ACCOUNT_FILE} in ${ACCOUNT_FOLDER} (default)`,
+      `In use: ${ACCOUNT_FILE} in ${ACCOUNT_FOLDER} (default)`,
       `Your signing key was made (${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}).`,
       signingFolderIdentityAtRestNotice(ACCOUNT_KEY),
     ])
@@ -1754,7 +1759,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await expect
       .element(page.getByText("Your signing key was"))
       .toMatchTextContent(`(${PICKED_IDENTITY} in your secrets folder).`);
-    expect(shown()).toContain(`In use:secrets / ${PICKED_IDENTITY}`);
+    expect(shown()).toContain(`In use: secrets / ${PICKED_IDENTITY}`);
 
     await page.getByRole("button", { name: "Use the default" }).click();
     expect(latestDraft.identityLocation).toBeUndefined();
@@ -2050,7 +2055,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
 
     await show.click();
     await expect
-      .element(page.getByRole("alert").first())
+      .element(refusal)
       .toMatchTextContent(
         `There is no signing key at ${named}. Create the key at the command line with the command below for your system, with NAME your name, or copy there the file that already holds your key. Then show the fingerprint again.`,
       );
@@ -2061,7 +2066,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
 
     await show.click();
     await expect
-      .element(page.getByRole("alert").first())
+      .element(refusal)
       .toMatchTextContent(
         `Your signing key could not be read from ${named}. Signing key file at /work/keys/agency.json could not be read: EACCES. Fix that file, or put your signing key file there, then show the fingerprint again.`,
       );
@@ -2113,15 +2118,14 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
       );
       const named = `${identityFile}, the file your alcove.yaml names.`;
       const show = page.getByRole("button", { name: "Show my fingerprint" });
-      const alert = page.getByRole("alert").first();
 
       await show.click();
       await expect
-        .element(alert)
+        .element(refusal)
         .toMatchTextContent(`There is no signing key at ${named} ${step}`);
       await show.click();
       await expect
-        .element(alert)
+        .element(refusal)
         .toMatchTextContent(
           `Your signing key could not be read from ${named} It is malformed. ${step}`,
         );

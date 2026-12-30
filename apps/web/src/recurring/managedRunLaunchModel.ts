@@ -22,16 +22,22 @@ import {
   isShardStalled,
   isTrustBoundaryFailure,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
-import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
+import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
+import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import {
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshSignInFailedError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
 import {
   CHANGE_SAVED_SERVER_REMEDY,
   OWN_LEFTOVER_FILES_STEP,
@@ -54,6 +60,10 @@ import {
   ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
 } from "@psi/managed/managedInputGuard";
+import {
+  ManagedSftpAccountChangedError,
+  browserSftpSignInFailure,
+} from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import {
   ProviderTurnMintError,
   turnKeyFailureOf,
@@ -81,6 +91,7 @@ import {
   sentence,
   sharedNameText,
   signingIdentityMissingText,
+  spreadsheetInputText,
   statesNothingSent,
   storageText,
   termsShortfallText,
@@ -95,10 +106,12 @@ import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 import { serverRefusalRetriedNote } from "@psi/transport/serverRefusalRetry";
+import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
 import { unusablePartnerDataRun } from "@psi/managed/managedRecordLastRun";
 
 import {
   RELAY_KEY_NOT_REGISTERED_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -113,7 +126,7 @@ import type {
   ManagedRunRecovery,
 } from "@psi/managed/managedFailureNotice";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
@@ -189,6 +202,46 @@ function failureState(
  * step. */
 function wholeMessage(message: string): ManagedFailureText {
   return { cause: message, step: "", recurs: false };
+}
+
+const LOCKED_ACCOUNT_RISK = "Repeated failed sign-ins can lock the account.";
+
+/** The step of this page, where a saved sign-in shows no field until Replace.
+ * Where nothing shows that the server refused the sign-in, the key or password
+ * may be right. */
+function signInFailedStep(failed: BrowserSshSignInFailedError): string {
+  if (failed instanceof BrowserSshPasswordNotOfferedError)
+    return (
+      "Before the next run, give a private key file under SFTP sign-in " +
+      "(choose Replace if a password is saved). If you have none, ask the " +
+      "server's administrator."
+    );
+  if (failed instanceof BrowserSshSignInUnfinishedError && !failed.serverEnded)
+    return (
+      "Run the exchange again. If this keeps happening, check the key or " +
+      "password under SFTP sign-in (choose Replace if one is saved)."
+    );
+  return (
+    "Before the next run, give the right key or password under SFTP " +
+    "sign-in (choose Replace if one is saved), or ask the server's " +
+    "administrator whether the account accepts it."
+  );
+}
+
+/** The text of a sign-in to the SFTP server that did not succeed. */
+function signInFailedText(error: unknown): ManagedFailureText {
+  let failed: BrowserSshSignInFailedError | undefined;
+  causeChainSome(error, (link) => {
+    if (!(link instanceof BrowserSshSignInFailedError)) return false;
+    failed = link;
+    return true;
+  });
+  if (failed === undefined) return wholeMessage(webFailureMessage(error));
+  return wholeMessage(
+    sanitizeErrorForDisplay(
+      failed.withStep(`${signInFailedStep(failed)} ${LOCKED_ACCOUNT_RISK}`),
+    ),
+  );
 }
 
 /** The text of a run refused over another run's files, or `undefined` for any
@@ -326,7 +379,10 @@ const SFTP_MISSED_FAILURE: ManagedRunFailure = {
  * scheduled run only queries, so its step names no prompt. The file and folder
  * names are the operator's own.
  */
-function liveInputText(error: unknown): ManagedFailureText | undefined {
+function liveInputText(
+  error: unknown,
+  inFolder: boolean,
+): ManagedFailureText | undefined {
   if (
     !(error instanceof ManagedInputError) ||
     error.rejection.reason !== "acquire"
@@ -347,6 +403,7 @@ function liveInputText(error: unknown): ManagedFailureText | undefined {
         };
   if (cause instanceof ManagedInputFileTooLargeError)
     return oversizedInputText();
+  if (isSpreadsheetFileError(cause)) return spreadsheetInputText(inFolder);
   if (!(cause instanceof ManagedInputFileMissingError)) return undefined;
   const { fileName, folderName } = cause;
   return {
@@ -415,8 +472,10 @@ export function recordedPartnerCertificateRefusal(
  * live failure is: a refused partner certificate ({@link
  * recordedPartnerCertificateRefusal}), networks that let no direct connection
  * open, a connection that did not open with this build's relay left off, or an
- * SFTP run's shared name, unconfirmed message write, refused connection, or
- * folder holding another run's files, or a blank matching column. Unusable partner data has a warning of
+ * SFTP run's shared name, unconfirmed message write, refused connection,
+ * failed sign-in, unusable sign-in key, lack of anything to sign in with, or
+ * folder holding another run's files,
+ * or a blank matching column. Unusable partner data has a warning of
  * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
  * run, and for all but the refusal once the secret expired, which has a state
  * of its own.
@@ -439,6 +498,9 @@ export function recordedRunFailure(
     tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused" ||
+    tier === "sftp-sign-in" ||
+    tier === "sftp-sign-in-key-unusable" ||
+    tier === "sftp-sign-in-missing" ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -650,6 +712,9 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "earlier-attempt-file": "withheld",
   "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
+  "sftp-sign-in": "withheld",
+  "sftp-sign-in-key-unusable": "withheld",
+  "sftp-sign-in-missing": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
@@ -828,7 +893,10 @@ function classifyLaunchState(
     case "custody-unreadable":
       return failureState(benign, NOT_RUNNABLE_TEXT);
     case "input": {
-      const text = liveInputText(error);
+      const text = liveInputText(
+        error,
+        storedWorkingDirectoryUsable(records.atLaunch.workingDirectoryHandle),
+      );
       return text === undefined ? recorded(benign) : failureState(benign, text);
     }
     case "terms-shortfall":
@@ -972,6 +1040,27 @@ function classifyLaunchState(
   const cause = failureCauseOf(error);
   if (liveTransport && cause?.kind === "sftp-connections-refused")
     return recorded("sftp-connections-refused");
+  // The live error says which way the sign-in ended, which no record holds.
+  const signInFailure =
+    liveTransport ||
+    shownTier === "sftp-sign-in" ||
+    shownTier === "sftp-sign-in-key-unusable" ||
+    shownTier === "sftp-sign-in-missing"
+      ? browserSftpSignInFailure(error)
+      : undefined;
+  if (signInFailure === "key-unusable")
+    return recorded("sftp-sign-in-key-unusable");
+  if (error instanceof ManagedSftpAccountChangedError)
+    return failureState("sftp-sign-in-missing", {
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      ...wholeMessage(webFailureMessage(error)),
+    });
+  if (signInFailure === "missing") return recorded("sftp-sign-in-missing");
+  if (signInFailure !== undefined)
+    return failureState("sftp-sign-in", {
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      ...signInFailedText(error),
+    });
   if (liveTransport && cause?.kind === "role-taken")
     return failureState(cause.kind, {
       cause: failureCauseSentence(cause),

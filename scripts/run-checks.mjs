@@ -167,7 +167,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-06-30",
     description:
-      "No library package loads a cryptographic library but the PSI engine, or any node:crypto, node:crypto elsewhere in shipped source is used only as its reasoned list states, and only the listed transit modules encrypt: what COMPLIANCE.md's crypto.subtle and nothing-encrypted-on-disk statements rest on.",
+      "No library package loads a cryptographic library but the PSI engine, or any node:crypto, node:crypto elsewhere in shipped source is used only as its reasoned list states, and only the listed transit modules encrypt: what COMPLIANCE_CONTROLS.md's crypto.subtle and nothing-encrypted-on-disk statements rest on.",
   },
   {
     script: "check:workflow-agent-models",
@@ -329,7 +329,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
     description:
-      "Every bold UI label in the guides under site/guides/ matches a string in the web app, the console, the CLI, or core, except the bold text listed as not a label, and every VitePress include under docs/ and site/ names a file and region that exist.",
+      "Every bold UI label in the guides under site/guides/ matches a string in the web app, the console, the CLI, or the library, except the bold text listed as not a label, and every VitePress include under docs/ and site/ names a file and region that exist.",
   },
   {
     script: "check:accessibility-report",
@@ -357,7 +357,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
     description:
-      "The cosign verify command docs/RELEASES.md publishes, the release workflow's self-verify step, and the publish sequence name one release identity; the identity it publishes for a main deploy's manifest is the one pages_deploy.yaml signs and verifies under.",
+      "The cosign verify command docs/VERIFYING_A_RELEASE.md publishes, the release workflow's self-verify step, and the publish sequence name one release identity; the identity it publishes for a main deploy's manifest is the one pages_deploy.yaml signs and verifies under.",
   },
   {
     script: "check:workflow-permissions",

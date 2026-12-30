@@ -95,6 +95,22 @@ export function lostContent(root: Element): Array<string> {
   return lost;
 }
 
+/** Fails when the columns table or an element around it is a CSS size
+ * container: Safari with VoiceOver can crash on a table inside one. */
+export function expectColumnTableInNoSizeContainer(): void {
+  const containers: Array<string> = [];
+  let element: Element | null = page
+    .getByRole("columnheader", { name: "How it is used", exact: true })
+    .element();
+  while (element !== null) {
+    const { containerType } = getComputedStyle(element);
+    if (containerType !== "normal")
+      containers.push(describe(element, `is a ${containerType} container`));
+    element = element.parentElement;
+  }
+  expect(containers).toEqual([]);
+}
+
 async function nextFrames(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
   for (let frame = 0; frame < 2; frame += 1)
@@ -110,7 +126,7 @@ const MAX_TRANSITION_ROUNDS = 5;
  * viewport change set off, React's included. A running CSS transition, such
  * as a disclosure panel still opening at a fixed height, is finished, and the
  * frames after it let its end handler run. */
-async function settled(root: Element): Promise<void> {
+export async function settled(root: Element): Promise<void> {
   await nextFrames();
   for (let round = 0; round < MAX_TRANSITION_ROUNDS; round += 1) {
     const transitions = root

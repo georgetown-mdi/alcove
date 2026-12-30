@@ -1,7 +1,7 @@
 // Stryker configuration for mutation testing the CLI's accept command against
 // the CLI unit tier: `npm run test:mutation:cli`, and nightly through
 // .github/workflows/nightly_mutation.yaml. scripts/stryker-security.mjs reads
-// both exports, as it does packages/core/stryker.config.mjs: `scoreFloors` is
+// both exports, as it does packages/session/stryker.config.mjs: `scoreFloors` is
 // the corpus and each file's committed floor, the default export the Stryker
 // configuration itself. The floor rules: docs/TESTING.md, The floors.
 //
@@ -11,7 +11,7 @@
 // Per-file mutation-score floors, in whole percent, measured on the commit that
 // set them and rounded down; raised when tests raise the score, never lowered.
 export const scoreFloors = {
-  "apps/cli/src/commands/accept.ts": 81,
+  "apps/cli/src/commands/accept.ts": 85,
   "apps/cli/src/commands/acceptSigning.ts": 89,
 };
 
@@ -20,7 +20,7 @@ export default {
   testRunner: "vitest",
   vitest: {
     configFile: "apps/cli/vitest.stryker.config.mts",
-    // As in the core configuration: only the test files whose imports reach
+    // As in the library configuration: only the test files whose imports reach
     // a mutated file run, narrowed per mutant by perTest.
     related: true,
   },

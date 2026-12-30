@@ -172,7 +172,7 @@ describe("inviter sharing summary: one column name in both voices", () => {
     // instead: the spoken summary names the same set the chips do, and neither
     // form can reorder the copy around it. Debounced, so poll for it.
     await expect
-      .poll(() => liveRegionTexts(), { timeout: 3_000 })
+      .poll(() => liveRegionTexts())
       .toContain(
         `Columns sent to your partner: ${isolatedColumnName(bidiColumn)}.`,
       );
@@ -236,7 +236,7 @@ describe("a common ID in the column table", () => {
     await expect
       .element(page.getByRole("heading", { name: "How each column is used" }))
       .toBeInTheDocument();
-    expect(shownUse("Medicaid ID")).toBe("Unique record identifier - not sent");
+    expect(shownUse("Medicaid ID")).toBe("Record identifier - not sent");
     expect(shownUse("dob")).toBe("Used to match - not sent");
   });
 
@@ -257,7 +257,7 @@ describe("a common ID in the column table", () => {
       .element(page.getByRole("heading", { name: "How each column is used" }))
       .toBeInTheDocument();
     expect(shownUse("Medicaid ID")).toBe(
-      "Unique record identifier - sent to your partner",
+      "Record identifier - sent to your partner",
     );
   });
 });
@@ -329,6 +329,7 @@ describe("a common ID's name in the column table", () => {
     const input = page.getByLabelText(NAME_LABEL);
     await userEvent.fill(input, "");
     await expect.element(input).toHaveValue("");
+    await userEvent.tab();
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("Enter a Common ID name.");
@@ -360,16 +361,17 @@ describe("column-name isolation: what the wrapper does not contain", () => {
   //
   // Which sinks share the residual no longer decides what an operator's header
   // can do to their screen: every name below is composed here as a prop, while a
-  // name read from a CSV loses all nine bidi control characters at core's parse
-  // boundary (`sanitizingHeaderTransform`, packages/csv/src/file.ts), so
-  // neither the unmatched PDI nor the open override this measures survives to any
-  // sink. What remains for the sinks that were left undriven -- the
-  // check-your-answers "Columns shared" row, the acceptor ledger's send row, the
-  // visually-hidden live regions, and the accessible-name compositions in
-  // MatchingSharingSection and MetadataGrid -- is a name entering by some route
-  // other than a CSV header. Nothing bounds that today: the terms schema's
-  // name-class fields are length-bounded strings, and adding the bound is the
-  // next change's work rather than this wrapper's.
+  // name read from a CSV loses all nine bidi control characters at the
+  // library's parse boundary (`sanitizingHeaderTransform`,
+  // packages/csv/src/file.ts), so neither the unmatched PDI nor the open
+  // override this measures survives to any sink. What remains for the sinks
+  // that were left undriven -- the check-your-answers "Columns shared" row, the
+  // acceptor ledger's send row, the visually-hidden live regions, and the
+  // accessible-name compositions in MatchingSharingSection and MetadataGrid --
+  // is a name entering by some route other than a CSV header. Nothing bounds
+  // that today: the terms schema's name-class fields are length-bounded
+  // strings, and adding the bound is the next change's work rather than this
+  // wrapper's.
   //
   // Written as escapes, never as raw bytes, so the source of a test about
   // invisible characters is itself readable.

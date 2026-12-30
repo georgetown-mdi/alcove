@@ -6,6 +6,8 @@ import {
   endsPartnerCertificateTrust,
   trustJobPartnerCertificate,
 } from "@psi/jobClient/partnerCertificateTrustClient";
+import { AnswerInPlace } from "@components/AnswerInPlace";
+import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 
 import {
@@ -18,7 +20,7 @@ import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { configurationNotSavedLine } from "./mountedConfiguration";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 
 import type {
   PartnerCertificateTrustEnding,
@@ -98,9 +100,11 @@ export function PartnerCertificateTrust({
         </dd>
       </dl>
       {answer !== undefined ? (
-        <Text size="sm" mt="xs" role="status">
-          {trustAnsweredStep(answer, openedRun)}
-        </Text>
+        <AnswerInPlace>
+          <Text size="sm" mt="xs">
+            {trustAnsweredStep(answer, openedRun)}
+          </Text>
+        </AnswerInPlace>
       ) : (
         <>
           <ConfigurationRewriteButton
@@ -109,18 +113,20 @@ export function PartnerCertificateTrust({
             rewrites={rewrites}
             write={trust}
           />
-          {state.status === "failed" && (
-            <Text size="sm" mt="xs" role="status">
-              {configurationNotSavedLine({
-                message:
-                  state.outcome === "error" &&
-                  rewrites?.heldReason !== undefined
-                    ? TRUST_NOT_CONFIRMED
-                    : PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
-                detail: state.detail,
-              })}
-            </Text>
-          )}
+          <StatusRegion>
+            {state.status === "failed" && (
+              <Text size="sm" mt="xs">
+                {configurationNotSavedLine({
+                  message:
+                    state.outcome === "error" &&
+                    rewrites?.heldReason !== undefined
+                      ? TRUST_NOT_CONFIRMED
+                      : PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
+                  detail: state.detail,
+                })}
+              </Text>
+            )}
+          </StatusRegion>
         </>
       )}
     </>

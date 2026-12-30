@@ -116,11 +116,14 @@ export interface OpenedSftpServerChange {
 /**
  * The credential-free projection `GET /api/jobs/sftp` serves. Built field by
  * field from the entry, never by spreading it, so no credential reference or
- * new field leaks into it.
+ * new field leaks into it. `username` and `hostKeyFingerprint` fill in the
+ * form that edits the connection, and nothing else reads them.
  */
 export interface SftpConnectionProjection {
   host: string;
   port?: number;
+  username?: string;
+  hostKeyFingerprint?: string | Array<string>;
   path?: string;
   /** The peer-written directory of a split pair; present with
    * {@link outboundPath}, never with {@link path}. */

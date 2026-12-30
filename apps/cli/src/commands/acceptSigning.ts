@@ -7,11 +7,11 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   existingSigningKeyAdvice,
   PARTNER_SIGNS,
-} from "@alcove/core/consent/partnerSigns";
+} from "@alcove/consent/partnerSigns";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -21,12 +21,12 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type {
   CertificateBody,
   SigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -59,7 +59,7 @@ import {
   type NameCheck,
 } from "../certificateModeIdentity";
 import type { ConsentSurfaceSink } from "../invitationDisplay";
-import { defaultKeyFileFor } from "../keyFile";
+import { needsNoKeyFileFlag } from "../keyFile";
 import {
   optionalIdentity,
   resolveKeptConfigurationIdentity,
@@ -962,7 +962,7 @@ export function partnerSignsNote(params: {
   const configFile = configFileArgument(params.configPath);
   const keyFile =
     params.keyPath === undefined ||
-    params.keyPath === defaultKeyFileFor(params.configPath)
+    needsNoKeyFileFlag(params.configPath, params.keyPath)
       ? ""
       : ` --key-file=${wholeCommandArgument(params.keyPath)}`;
   return (

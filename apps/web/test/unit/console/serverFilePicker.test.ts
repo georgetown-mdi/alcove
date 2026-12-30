@@ -54,6 +54,16 @@ const reactHarness = vi.hoisted(() => {
     return keep({ value: produce(), deps }).value;
   };
 
+  const queueEffect = (
+    effect: () => unknown,
+    deps?: ReadonlyArray<unknown>,
+  ) => {
+    const existing = slotAt();
+    if (existing === undefined || depsChanged(existing.deps, deps))
+      queued.push(effect);
+    keep({ value: undefined, deps });
+  };
+
   return {
     hooks: {
       useState: (initial: unknown) => {
@@ -88,12 +98,8 @@ const reactHarness = vi.hoisted(() => {
         memoized(factory, deps),
       useCallback: (callback: unknown, deps?: ReadonlyArray<unknown>) =>
         memoized(() => callback, deps),
-      useEffect: (effect: () => unknown, deps?: ReadonlyArray<unknown>) => {
-        const existing = slotAt();
-        if (existing === undefined || depsChanged(existing.deps, deps))
-          queued.push(effect);
-        keep({ value: undefined, deps });
-      },
+      useEffect: queueEffect,
+      useLayoutEffect: queueEffect,
     },
     reset() {
       slots.length = 0;

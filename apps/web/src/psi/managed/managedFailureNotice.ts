@@ -22,12 +22,14 @@ import {
 } from "@alcove/failure-causes/termsDifference";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
+import { SPREADSHEET_OR_ZIP_FILE_STEP } from "@alcove/csv/spreadsheetFile";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
+import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/exchange/signingChecks";
 
 import {
   BLANK_COLUMN_LABEL,
   blankColumnsClause,
+  columnsMissingValuesClause,
   notAllowedBlank,
 } from "../blankColumns";
 import {
@@ -57,7 +59,9 @@ import {
   PARTNER_SET_TOO_LARGE_REMEDY,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  REPLACE_SFTP_SIGN_IN_KEY_STEP,
   SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   SHARD_STALLED_MESSAGE,
   TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
@@ -87,8 +91,8 @@ import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedFailureTier } from "./managedFailureTiers";
 import type { ManagedLocalState } from "./managedLocalStateShape";
 import type { RelayFix } from "../transport/relayStep";
@@ -254,6 +258,10 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
 export const BLANK_COLUMN_UNNAMED_CLAUSE =
   "a column used for matching has no usable value in any row";
 
+const LAST_FOUR_COLUMN_UNNAMED_CLAUSE =
+  "a column used for matching holds only the last four digits of a Social " +
+  "Security number";
+
 /** The most characters the columns take in a notification, which a system cuts
  * off at its end, where the step is. */
 const NOTIFIED_COLUMNS_MAX = 160;
@@ -276,9 +284,13 @@ export function matchingColumnBlankText(
     (clause.length <= NOTIFIED_COLUMNS_MAX
       ? clause
       : columns.length === 1
-        ? BLANK_COLUMN_UNNAMED_CLAUSE
-        : `${columns.length} columns used for matching have no usable ` +
-          "value in any row") +
+        ? columns[0]?.lastFourOnly === true
+          ? LAST_FOUR_COLUMN_UNNAMED_CLAUSE
+          : BLANK_COLUMN_UNNAMED_CLAUSE
+        : columns.some(({ lastFourOnly }) => lastFourOnly === true)
+          ? columnsMissingValuesClause(columns.length)
+          : `${columns.length} columns used for matching have no usable ` +
+            "value in any row") +
     ".";
   const left = notAllowedBlank(columns, allowedBlankColumns);
   const tag = columns.map(({ name }) => name).join(",");
@@ -327,6 +339,21 @@ export function oversizedInputText(): ManagedFailureText {
       "takes larger files.",
     sent: "nothing-left",
     tag: "oversized",
+  };
+}
+
+/** The input file's first bytes are a spreadsheet's or a zip file's.
+ * `inFolder` says the run read it from the exchange's folder, not from a file
+ * chosen for the run. */
+export function spreadsheetInputText(inFolder: boolean): ManagedFailureText {
+  const put = inFolder
+    ? `Put the CSV in this exchange's folder as ${MANAGED_INPUT_FILE_NAME}.`
+    : "Choose the CSV file again.";
+  return {
+    cause: "Your input file is a spreadsheet or a zip file, not a CSV.",
+    step: `${SPREADSHEET_OR_ZIP_FILE_STEP} ${put}`,
+    sent: "nothing-left",
+    tag: "spreadsheet",
   };
 }
 
@@ -765,7 +792,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       return {
         cause: "The input file could not be read.",
         step:
-          "Check that a CSV file is in place " +
+          "Check that a CSV file, not a spreadsheet, is in place " +
           `(${MANAGED_INPUT_FILE_NAME} in this exchange's folder, where it ` +
           "has one) and that this app can still open the folder.",
       };
@@ -841,6 +868,67 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       };
     },
   },
+  // The entry does not say which of the two ended the sign-in.
+  "sftp-sign-in": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      cause:
+        "The SFTP server refused the sign-in, or the connection ended before " +
+        "the sign-in finished.",
+      step:
+        "Before the next run, replace the key or password under SFTP sign-in " +
+        "on this page, or ask the SFTP server's administrator whether the " +
+        "account still accepts it: repeated failed sign-ins can lock the " +
+        "account.",
+      notification: {
+        step:
+          "Open this app and replace the key or password under SFTP sign-in " +
+          "on the exchange's page, or ask the SFTP server's administrator.",
+      },
+      // A sign-in cut by a lost network can succeed at the next run.
+      recurs: false,
+    }),
+  },
+  "sftp-sign-in-key-unusable": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      cause:
+        "This browser could not sign with this exchange's SFTP sign-in key, " +
+        "so it did not try to sign in to the server.",
+      step: REPLACE_SFTP_SIGN_IN_KEY_STEP,
+      notification: {
+        step:
+          "Open this app and, under SFTP sign-in on the exchange's page, " +
+          "choose Replace and give your private key file or password.",
+      },
+    }),
+  },
+  "sftp-sign-in-missing": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      cause:
+        "The run had no private key or password it could use for the " +
+        "exchange's SFTP server, so it did not connect.",
+      step:
+        "Under SFTP sign-in on this page, give your private key file or " +
+        "password. A scheduled run needs it saved in this browser.",
+      notification: {
+        step:
+          "Open this app and save your private key or password under SFTP " +
+          "sign-in on the exchange's page.",
+      },
+      // One may be saved since an import replaced the exchange.
+      recurs: false,
+    }),
+  },
   // What this tier's run sent is left out: the terms exchange that meets the
   // change is past the boundary such a claim is gated on.
   "terms-change": {
@@ -852,20 +940,18 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         ? {
             cause: `${TERMS_DIFFER}, and this run did not take theirs on.`,
             step:
-              `${TERMS_DIFFER_PLAN} Apply or decline theirs on this ` +
-              `exchange's page. ${SEND_YOUR_TERMS_STEP}`,
+              `${TERMS_DIFFER_PLAN} Review theirs on this exchange's page. ` +
+              SEND_YOUR_TERMS_STEP,
             notification: {
               step:
-                "Open this app to apply their terms, or send them a terms " +
+                "Open this app to review their terms, or send them a terms " +
                 "update with yours. Runs stop until one of you applies the " +
                 "other's.",
             },
             recurs: false,
           }
         : {
-            cause:
-              `${TERMS_DIFFER}, and theirs were declined, so this exchange ` +
-              "is unchanged.",
+            cause: `${TERMS_DIFFER}, and this run did not take theirs on.`,
             step:
               `${TERMS_DIFFER_PLAN} To apply theirs, run it again and accept ` +
               `them. ${SEND_YOUR_TERMS_STEP}`,

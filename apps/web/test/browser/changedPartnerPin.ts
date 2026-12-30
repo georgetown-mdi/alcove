@@ -1,13 +1,14 @@
 import { expect, vi } from "vitest";
 import { page } from "vitest/browser";
 
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
 import {
   TRUSTED_FILE_CHANGED_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "@console/partnerCertificateRefusal";
 
+import { expectAnswerFocused, failureControlNames } from "./failureArea";
 import { expectConsole } from "./expectedConsole";
 
 /** The terminal of a run whose partner presented a certificate other than the
@@ -29,12 +30,11 @@ const CHECK_THE_PIN =
   "fingerprint was not written. Check that signing.partner_fingerprint in " +
   "the alcove.yaml there is the fingerprint your partner gives you, then ";
 
-/** The end of the text for a run of the opened file, and for any other. */
+/** The end of the text for a run of the opened file, and of an invitation
+ * created or accepted here. */
 const ENDING = {
   opened: "choose Try again.",
-  held:
-    "discard this run on the start page, choose Create an invitation there, " +
-    'and choose "Open configuration in my folder".',
+  setUpHere: 'choose "Go back to editing".',
 };
 
 /** Expect the refusal on the devtools console, and answer its trust, over the
@@ -87,11 +87,6 @@ async function expectTrustAnswered(
   await page
     .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
     .click();
-  await expect
-    .element(page.getByText(step, { exact: true }))
-    .toHaveAttribute("role", "status");
-  const alert = page.getByRole("alert").element();
-  expect(
-    [...alert.querySelectorAll("button, a")].map((el) => el.textContent),
-  ).toEqual(actions);
+  await expectAnswerFocused(step);
+  expect(failureControlNames()).toEqual(actions);
 }

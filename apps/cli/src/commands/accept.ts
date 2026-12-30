@@ -9,9 +9,9 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
-import { listedSettings } from "@alcove/core/config/unusableInvitation";
-import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
+import { CONNECTION_BLOCK_NOTICE } from "@alcove/exchange-file/connectionGuidance";
+import { listedSettings } from "@alcove/exchange-file/unusableInvitation";
+import { parseUsableExchangeSpec } from "@alcove/exchange-file/unusableSettings";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
@@ -28,6 +28,7 @@ import {
   withoutIgnoredTransformSettings,
 } from "@alcove/standardization/unusableSteps";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -47,18 +48,21 @@ import type {
   ServerProvision,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import {
   invitationRequiresRetainedFiles,
   withInvitationRetainMode,
   type EndpointDirectories,
-} from "@alcove/core/config/invitationFileHandling";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/invitationFileHandling";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import { partnerSignsWhereYouDoNot } from "@alcove/core/consent/partnerSigns";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import { partnerSignsWhereYouDoNot } from "@alcove/consent/partnerSigns";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 import {
@@ -242,6 +246,7 @@ import {
   looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
+import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import type { KeptHostKeyPin } from "../failureRemedy";
 import {
   dialedBrokerHostAndPort,
@@ -261,6 +266,7 @@ import {
   allowBlankColumnFlag,
   addSweepOptions,
   INCLUDE_MATCHING_KEY_OPTION,
+  connectionFlagsGiven,
   connectionOverridesFrom,
   parseCommonBootstrapArgs,
   warnConnectionPerPollShortInterval,
@@ -1802,7 +1808,7 @@ export async function validateAccept(params: {
   if (
     keptConfig !== undefined &&
     ownDeduplicate !== undefined &&
-    ownDeduplicate !== (keptConfig.linkageTerms.deduplicate ?? false)
+    ownDeduplicate !== keptConfig.linkageTerms.deduplicate
   )
     log.warn(
       `--deduplicate has no effect on this acceptance: it keeps the ` +
@@ -2343,8 +2349,12 @@ async function validateOnlineAccept(
     keptSpec ?? dataSpec,
     myIdentity,
     rows,
-    keptSpec === undefined ? "command-line" : "configuration",
+    keptSpec === undefined ? "accept-command-line" : "configuration",
   );
+  // The invitation's own folders were checked as they were taken
+  // ({@link onlineAcceptConnection}).
+  if (keptTake === undefined && endpointDirectories === undefined)
+    await refuseMissingUrlFolders(connection, options.outboundPath);
   // A key already stored beside the kept configuration is taken in place,
   // and the exchange then runs from the two as `alcove exchange` runs it,
   // on the configuration's own connection, and whose key save replaces a
@@ -2708,7 +2718,7 @@ async function validateOfflineAccept(
       dataSpec,
       myIdentity,
       rows,
-      "command-line",
+      "accept-command-line",
     );
     // The same binding the URL-driven mode sets on its prepared exchange, for
     // the same single run: the cardinality side the invitation declared for
@@ -3030,7 +3040,7 @@ function logKeptConfigurationTakeOutcome(params: {
   const expiry =
     take.next.expires === undefined
       ? "which does not expire"
-      : `which expires ${redactAndSanitizeForDisplay(take.next.expires)}`;
+      : `which expires ${redactAndSanitizeForDisplay(localTimeText(take.next.expires))}`;
   log.info(
     "took this invitation into the configuration at " +
       `${shownPath(configPath)}: ` +
@@ -4014,7 +4024,7 @@ async function runAcceptedExchange(
     outboundPathFlag: options.outboundPath,
     // The inviter may have waited since it made the invitation. An age the
     // operator set still applies.
-    meetLonePartnerOfAnyAge:
+    meetYoungestPartnerHello:
       ready.connection.channel !== "webrtc" &&
       ready.connection.options?.ignoreFilesOlderThanMs === undefined,
     verbosity: options.verbosity,
@@ -4024,6 +4034,7 @@ async function runAcceptedExchange(
     eventStream,
     reuseExistingConfig: ready.reuseExistingConfig,
     keptIdentityFile: ready.keptIdentityFile,
+    settingOptions: connectionFlagsGiven(options),
     namesKeptServer,
     keptHostKeyPin: ready.mode === "online" ? ready.keptHostKeyPin : undefined,
     writeWithoutRenamingNoticeShown:

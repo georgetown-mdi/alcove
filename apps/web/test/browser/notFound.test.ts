@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import { NotFound } from "@components/NotFound";
 
-import { createAppMount } from "./renderApp";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 // NotFound reaches the home route through Mantine's polymorphic `component` prop
 // (`<Button component={Link} to="/">`). With the stubbed Link exposing `to` as
@@ -27,6 +27,14 @@ afterEach(() => {
 });
 
 describe("NotFound", () => {
+  test("names the page in the window's title, and gives the title back on leaving", async () => {
+    document.title = "Alcove - encrypted matching and sharing";
+    app.render(createElement(NotFound));
+    await expect.poll(() => document.title).toBe("Page not found - Alcove");
+    app.unmount();
+    expect(document.title).toBe("Alcove - encrypted matching and sharing");
+  });
+
   test("'Start over' renders as a link to the home route", async () => {
     app.render(createElement(NotFound));
 
@@ -39,7 +47,18 @@ describe("NotFound", () => {
     await expect.element(startOver).toHaveAttribute("href", "/");
   });
 
+  test("'Go back' is left out of a page with none before it", async () => {
+    vi.spyOn(window.history, "length", "get").mockReturnValue(1);
+    app.render(createElement(NotFound));
+    await expect
+      .element(page.getByRole("link", { name: "Start over" }))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(page.getByRole("button", { name: "Go back" }).query()).toBeNull();
+  });
+
   test("'Go back' is a button that calls history.back()", async () => {
+    vi.spyOn(window.history, "length", "get").mockReturnValue(2);
     const back = vi
       .spyOn(window.history, "back")
       .mockImplementation(() => undefined);

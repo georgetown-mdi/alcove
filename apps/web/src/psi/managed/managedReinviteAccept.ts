@@ -25,9 +25,9 @@
  * (./managedReinviteAcceptDriver.ts).
  */
 
-import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
-import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
-import { isInvitationExpired } from "@alcove/core/config/invitation";
+import { compareTerms } from "@alcove/exchange/linkageTermsNegotiation";
+import { invitationRequiresRetainedFiles } from "@alcove/exchange-file/invitationFileHandling";
+import { isInvitationExpired } from "@alcove/exchange-file/invitation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import { freshSetupSecretRotation } from "./managedReinvite";
@@ -37,7 +37,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { ManagedExchangeAcceptedReinviteRotation } from "./managedRecordReinvite";
 import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
@@ -163,7 +163,7 @@ function fileHandlingMatchesRecord(
 
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
- * core's comparison of the record's own terms, `checked`, against the
+ * the library's comparison of the record's own terms, `checked`, against the
  * inviter's finds no difference it refuses on, `payload.send` stated from its
  * `metadata` as its runs state it, which send no column without one,
  * and the partner's `deduplicate` held to the one the record expects.

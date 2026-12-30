@@ -13,9 +13,10 @@ import {
 
 // Coverage of the parse bans in apps/web/eslint.config.js. Two share one
 // no-restricted-properties block: JSON this app did not produce is parsed
-// through @alcove/core's parseBoundedJson, and a fetched body is read through
-// the bounded read in src/psi/jobClient/jobApiBody.ts rather than Response.json(). The
-// property-access form of each (the same form packages/core/src uses) closes the
+// through @alcove/untrusted-text's parseBoundedJson, and a fetched body is read
+// through the bounded read in src/psi/jobClient/jobApiBody.ts rather than
+// Response.json(). The
+// property-access form of each (the same form packages/exchange/src uses) closes the
 // alias, computed-access, and destructure routes around a direct call as well.
 // The third, `fetchedBodyReadBan`, is a no-restricted-syntax selector covering
 // the other two whole-body reads -- `.text()` and `.arrayBuffer()` -- which a
@@ -167,7 +168,7 @@ describe("the web raw-JSON.parse ban", { timeout: 60_000 }, () => {
   }
 
   // The reach the syntactic form does not have: both need value-flow analysis,
-  // and both are left to review, exactly as packages/core/src's identical ban
+  // and both are left to review, exactly as packages/exchange/src's identical ban
   // states of itself.
   for (const [shape, source] of [
     ["a renamed JSON object", 'const J = JSON;\nconst value = J.parse("{}");'],

@@ -43,9 +43,10 @@ import {
   snakeizeKey,
   snakeizeKeyForDisplay,
 } from "@alcove/document-schema/camelizeKeys";
-import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { connectionFromLocator } from "@alcove/exchange-file/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -61,10 +62,16 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeLocator } from "@alcove/exchange-file/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeFileComposition } from "./managedRecordBuild";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+
+/** Upper bound, in bytes, on a configuration file an import reads, applied
+ * before the bounded parse, and on the exchange document embedded in a backup.
+ * Lower than the backup's own cap, since a configuration holds no accounting of
+ * disclosures. */
+export const MAX_CONFIGURATION_IMPORT_BYTES = 1_000_000;
 
 /** A channel a credential-free locator exists for: every channel the shared
  * exchange-file schema names. */
@@ -617,7 +624,8 @@ export function ownRelayRefusal(
 
 /** Why a backup of this exchange is not made, or undefined where one is: its
  * restore refuses what is named here (`refuseDocumentNotHeld` and
- * `refuseOwnRelayNotHeld`, {@link ./managedCommandLineImport.ts}). */
+ * `refuseOwnRelayNotHeld`, {@link ./managedCommandLineImport.ts}, and
+ * {@link MAX_CONFIGURATION_IMPORT_BYTES}). */
 export function backupRefusal({
   exchangeFile,
   ownRelay,
@@ -651,6 +659,15 @@ export function backupRefusal({
       "in your partner's invitation",
       "backed up",
       "Ask your partner for a new invitation, and accept it.",
+    );
+  if (
+    new TextEncoder().encode(serializeExchangeDocument(exchangeFile)).length >
+    MAX_CONFIGURATION_IMPORT_BYTES
+  )
+    return (
+      "This exchange cannot be backed up: its settings are too large for a " +
+      "backup file. Set up this exchange again with your partner, with fewer " +
+      "columns or shorter descriptions."
     );
   return undefined;
 }

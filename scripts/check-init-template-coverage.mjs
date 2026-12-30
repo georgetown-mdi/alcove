@@ -4,7 +4,7 @@
 // docs/CLI.md (Initialization) and the template's header claim that the file
 // `alcove init` writes documents each configuration option inline. Both drift
 // when a field is added to the exchange schema without a template line, so
-// this check compares two sets of key paths: the schema core exports
+// this check compares two sets of key paths: the schema the library exports
 // (ExchangeSpecSchema) and the keys of the two templates `renderConfigTemplate`
 // writes without an input file (sftp default and filedrop directory), read from
 // their rendered text, active or in a commented-out example. It fails naming
@@ -436,7 +436,7 @@ export const initTemplateInputs = () => ({
   inputs: [
     CONFIG_TEMPLATE,
     "apps/cli/package.json",
-    ...packageSourceInputs("packages/core"),
+    ...packageSourceInputs("packages/exchange-file"),
   ],
 });
 
@@ -463,7 +463,7 @@ export async function renderTemplates() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { default: YAML } = await import("yaml");
   const { ExchangeSpecSchema } =
-    await import("@alcove/core/config/exchangeSpec");
+    await import("@alcove/exchange-file/exchangeSpec");
   const templates = await renderTemplates();
   const schema = schemaKeyPaths(ExchangeSpecSchema);
   const documented = new Set();

@@ -1,4 +1,4 @@
-import { isHistoryVerifierOf } from "@alcove/core/rotationHistory";
+import { isHistoryVerifierOf } from "@alcove/session/rotationHistory";
 import {
   annotate,
   annotationKey,

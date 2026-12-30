@@ -4,9 +4,9 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
   mintRunRelayCredential,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { ConnectionError } from "@alcove/errors/errors";
-import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
@@ -21,7 +21,7 @@ import type {
   WebSocketRelayParking,
 } from "../../../src/psi/transport/exchangeRelayCheck.js";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
+import type { RelayEnrollmentWithinWait } from "@alcove/relay/relayRegistrarClient";
 import type { WebSocketRelayConnectionOptions } from "../../../src/psi/transport/websocketRelayConnection.js";
 
 // The web check of an exchange's relays, driven with fake peer connections

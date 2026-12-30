@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 // be written" WARN is asserted (proving the failure is reported) rather than
 // leaked to the suite output, and so the INFO lines the successful writes emit
 // can be asserted for what they tell the operator. getLogger is the only
-// @alcove/core export replaced; everything else stays real.
+// @alcove/untrusted-text/logger export replaced; everything else stays real.
 const logCapture = vi.hoisted(() => ({
   infos: [] as string[],
   warnings: [] as string[],
@@ -38,13 +38,13 @@ import {
   parseAgreedTerms,
   type AgreedTerms,
   AGREED_TERMS_VERSION,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   parseExchangeRecord,
   parseVerificationKeys,
   type ExchangeRecord,
   type VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 
 import {
   agreedTermsPathFor,
@@ -182,7 +182,7 @@ test("writeExchangeRecord is non-fatal when the destination is unwritable", () =
     );
   }).not.toThrow();
   expect(written?.kind).toBe("failed");
-  const failure = written?.kind === "failed" ? written.message : undefined;
+  const failure = written?.kind === "failed" ? written.message.text : undefined;
   expect(failure).toContain("the exchange record could not be written to");
   expect(failure).toContain(recordFilePath);
   expect(failure).toContain("the exchange completed, so do not run it again");
@@ -277,7 +277,7 @@ test("a terminated run's lost record is not reported as a completed exchange", (
     "test",
   );
   expect(written.kind).toBe("failed");
-  const failure = written.kind === "failed" ? written.message : undefined;
+  const failure = written.kind === "failed" ? written.message.text : undefined;
   expect(failure).toContain("the exchange record could not be written to");
   expect(failure).toContain("disclosed before it failed");
   expect(failure).not.toContain("the exchange completed");

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import {
   consoleRoot,

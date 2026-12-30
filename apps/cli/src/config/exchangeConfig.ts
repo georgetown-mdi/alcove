@@ -1,6 +1,6 @@
 import type { CheckWarning } from "@alcove/cli-contract";
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { parseUsableExchangeSpec } from "@alcove/exchange-file/unusableSettings";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -12,8 +12,9 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
@@ -110,6 +111,9 @@ interface LoadConfigSettings {
    * {@link settingsUnreadBy} names for a run.
    */
   unread?: ReadonlySet<string>;
+  /** The caller saves the next secret over the key file: see `loadKeyFile` in
+   * keyFile.ts. */
+  savesNextSecret?: boolean;
 }
 
 /**
@@ -137,6 +141,7 @@ export function loadConfig(
       readExchangeConfig(options, keyStore.kind, settings),
       invitedKeyFile,
       keyStore,
+      settings,
     );
   } catch (err) {
     throw configLoadFailure(err, options.configFile);
@@ -169,7 +174,7 @@ export async function loadConfigOpeningKeyStore(
   beforeOpen?.(read.connection, keyStore);
   await keyStore.open();
   try {
-    return withStoredKey(read, undefined, keyStore);
+    return withStoredKey(read, undefined, keyStore, settings);
   } catch (err) {
     throw configLoadFailure(err, options.configFile);
   }
@@ -264,7 +269,7 @@ export function reportConnectionFlags(
       ...options,
       // This call runs before the channel is narrowed to sftp/filedrop below, so
       // connection.options is typed SharedOptions | FileSyncOptions; read
-      // connectionPerPoll through a FileSyncOptions cast (as the core webrtc
+      // connectionPerPoll through a FileSyncOptions cast (as the library's webrtc
       // refines do), which yields undefined on a SharedOptions block that cannot
       // hold it.
       connectionPerPoll:
@@ -410,8 +415,8 @@ function readExchangeConfig(
     // to the config union is refused here until runProtocol learns to run it
     // (CONTRIBUTING.md, Transport branching). The `never` binding is what makes
     // that a check rather than a hope: it compiles only while the list above
-    // covers every channel the union contains, so adding one to core without
-    // adding it here fails the build rather than reaching an operator.
+    // covers every channel the union contains, so adding one to the library
+    // without adding it here fails the build rather than reaching an operator.
     const unsupported: never = connection;
     throw new UsageError(
       `the ${(unsupported as { channel: string }).channel} channel is not ` +
@@ -444,11 +449,13 @@ function withStoredKey(
   read: ReadExchangeConfig,
   invitedKeyFile: KeyFile | undefined,
   keyStore: KeyStore,
+  { savesNextSecret }: LoadConfigSettings,
 ): LoadedExchangeConfig {
   const log = getLogger("exchange");
   const { connection, specAuth, exchangeDataSpec, identityFileAsWritten } =
     read;
-  const keyData = invitedKeyFile ?? keyStore.startingContents();
+  const keyData =
+    invitedKeyFile ?? keyStore.startingContents({ savesNextSecret });
   // A missing key file is a configuration problem (exit 64), consistent with
   // the missing-config case above.
   if (keyData === undefined) {
@@ -474,7 +481,7 @@ function withStoredKey(
     const expiredAt = keyData.expires ?? "(unknown)";
     const message = messageWithOperatorText`the shared secret in ${operatorSuppliedText(
       keyStore.location,
-    )} expired at ${expiredAt}, so no exchange was attempted.`;
+    )} expired ${localTimeText(expiredAt)}, so no exchange was attempted.`;
     throw markRemedyContext(
       markFailureCause(operatorUsageError(message), {
         kind: "shared-secret-unusable",

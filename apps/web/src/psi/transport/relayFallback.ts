@@ -2,10 +2,10 @@ import {
   ConnectionError,
   InternalConsistencyError,
 } from "@alcove/errors/errors";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 
 import { parkWebSocketRelayConnection } from "./websocketRelayConnection";
 
@@ -13,7 +13,7 @@ import type {
   ExchangePath,
   RelayFallbackAdapter,
   WebRtcPathFailure,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "./runConnection";
@@ -21,12 +21,12 @@ import type { WebSocketRelayConnectionOptions } from "./websocketRelayConnection
 import type { WebSocketRelayForRun } from "./runRelayPlan";
 import type { WebSocketRelayWatch } from "./runRelayWatch";
 
-export type { WebRtcPathFailure } from "@alcove/core/connection/relayFallback";
+export type { WebRtcPathFailure } from "@alcove/relay/relayFallback";
 
 /**
  * The fallback from WebRTC to the WebSocket relay
  * (docs/spec/WEBRTC_TRANSPORT.md, Falling back to the WebSocket relay), run by
- * core's {@link raceWebRtcAgainstRelays} over this application's transports.
+ * @alcove/relay's {@link raceWebRtcAgainstRelays} over this application's transports.
  */
 
 const log = getLogger("relayFallback");

@@ -12,23 +12,24 @@ import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_LOCATOR_URLS,
 } from "@alcove/connection-settings/connection";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 import {
   deriveRelayKey,
   mintRunRelayCredential,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import {
   builder as inviteBuilder,
   relayUrlFlag,
   validateInvite,
 } from "../../../src/commands/invite";
+import { mintedInvitation } from "../../mintedInvitation";
 import { saveConfig } from "../../../src/config";
 import { exitCodeForError } from "../../../src/util/exit";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
@@ -257,14 +258,16 @@ describe("online invite", () => {
     });
     if (ready.mode !== "online") throw new Error("expected online mode");
 
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).toEqual({
       channel: "webrtc",
       host: "peers.example.org",
       path: "/psi",
       relay: { turn: [OWN_TURN], stun: [OWN_STUN] },
     });
-    await expectNoCredentialIn(ready.invitation);
+    await expectNoCredentialIn((await mintedInvitation(ready)).invitation);
 
     // The bootstrap writes this connection as the configuration's block.
     saveConfig(options.configFile, {
@@ -290,7 +293,9 @@ describe("online invite", () => {
       log: quietLog("invite-relay-online-none").log,
     });
     if (ready.mode !== "online") throw new Error("expected online mode");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).not.toHaveProperty("relay");
     expect(ready.connection).not.toHaveProperty("turn");
     expect(ready.connection).not.toHaveProperty("stun");
@@ -315,7 +320,9 @@ describe("online invite", () => {
     if (ready.mode !== "online") throw new Error("expected online mode");
     expect(warned(info, "--turn applies only to a webrtc URL")).toBe(true);
     expect(ready.connection).not.toHaveProperty("turn");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).not.toHaveProperty("relay");
   });
 });
@@ -388,12 +395,16 @@ describe("relay locator bounds", () => {
       scratch(),
       turnUrls(MAX_RELAY_LOCATOR_URLS),
     );
-    const onlineToken = await decodeInvitation(online.invitation);
+    const onlineToken = await decodeInvitation(
+      (await mintedInvitation(online)).invitation,
+    );
     expect(onlineToken.connectionEndpoint).toMatchObject({
       relay: { turn: turnUrls(MAX_RELAY_LOCATOR_URLS) },
     });
     const offline = await offlineWithTurn(scratch(), [longest]);
-    const offlineToken = await decodeInvitation(offline.invitation);
+    const offlineToken = await decodeInvitation(
+      (await mintedInvitation(offline)).invitation,
+    );
     expect(offlineToken.connectionEndpoint).toMatchObject({
       relay: { turn: [longest] },
     });
@@ -428,7 +439,9 @@ describe("offline invite from a webrtc configuration", () => {
     });
     expect(ready.mode).toBe("offlineFromConfig");
 
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     // The mount point is named as this CLI dials it: "/" for an absent one.
     expect(token.connectionEndpoint).toEqual({
       channel: "webrtc",
@@ -437,7 +450,7 @@ describe("offline invite from a webrtc configuration", () => {
       path: "/",
       relay: { turn: [OWN_TURN], stun: [OWN_STUN] },
     });
-    await expectNoCredentialIn(ready.invitation, [
+    await expectNoCredentialIn((await mintedInvitation(ready)).invitation, [
       STATIC_TURN,
       STATIC_USERNAME,
       STATIC_CREDENTIAL,
@@ -457,7 +470,9 @@ describe("offline invite from a webrtc configuration", () => {
       acceptTimeout: 900,
       log: quietLog("invite-relay-offline-none").log,
     });
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).toEqual({
       channel: "webrtc",
       host: "peers.example.org",
@@ -530,7 +545,9 @@ describe("offline invite from a webrtc configuration", () => {
       acceptTimeout: 900,
       log: quietLog("invite-relay-offline-ipv6").log,
     });
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).toEqual({
       channel: "webrtc",
       host: "[2001:db8::1]",
@@ -556,9 +573,11 @@ describe("offline invite from a webrtc configuration", () => {
       acceptTimeout: 900,
       log: quietLog("invite-relay-offline-static").log,
     });
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).not.toHaveProperty("relay");
-    await expectNoCredentialIn(ready.invitation, [
+    await expectNoCredentialIn((await mintedInvitation(ready)).invitation, [
       STATIC_TURN,
       STATIC_USERNAME,
       STATIC_CREDENTIAL,
@@ -581,7 +600,9 @@ describe("offline invite from a webrtc configuration", () => {
     expect(
       info.mock.calls.some((call) => String(call[0]).includes(" and --")),
     ).toBe(false);
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.connectionEndpoint).toEqual({
       channel: "webrtc",
       host: "peers.example.org",

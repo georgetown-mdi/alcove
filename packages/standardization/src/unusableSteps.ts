@@ -113,7 +113,8 @@ function compileRefusal(step: StandardizationStep): string | undefined {
       return (
         `the pattern of this ${step.function} step is not a regular ` +
         "expression Alcove can run. Correct it, in RE2 syntax, which has no " +
-        "lookahead, lookbehind or backreferences."
+        "lookahead, lookbehind or backreferences, and without deeply nested " +
+        "groups or very large repeat counts."
       );
     if (step.function === "phonetic")
       return (

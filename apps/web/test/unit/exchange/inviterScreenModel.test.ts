@@ -53,7 +53,7 @@ import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the inviter
 // model's own fixture is: four linkage types, one identifier, and one
@@ -234,15 +234,24 @@ describe("what the terms declare", () => {
       editor: edited.editor,
       announcement: "Demoted client_id.",
       editorAnnouncement: "The key list shows no built-in rules.",
+      problemsListed: ["Choose a column."],
     });
     expect(state.editor).toBe(edited.editor);
     expect(disclosedColumnNames(state.editor?.draft.metadata ?? [])).toContain(
       "program_code",
     );
     expect(state.announcement).toBe("Demoted client_id.");
+    expect(state.problemsBeforeEdit).toEqual(["Choose a column."]);
     expect(state.editorAnnouncement).toBe(
       "The key list shows no built-in rules.",
     );
+    // Nothing of the edit is left to say once another step is shown.
+    expect(
+      webInviterScreenReducer(state, {
+        type: "section-shown",
+        section: "review",
+      }),
+    ).toMatchObject({ announcement: "", problemsBeforeEdit: undefined });
   });
 
   test("a column edit that announces nothing about the keys clears the keys announcement", () => {
@@ -257,6 +266,7 @@ describe("what the terms declare", () => {
       editor: announced.editor,
       announcement: "",
       editorAnnouncement: "",
+      problemsListed: [],
     });
     expect(state.editorAnnouncement).toBe("");
   });
@@ -986,13 +996,13 @@ describe("a write of the opened configuration whose answer is lost", () => {
       answer: { kind: "absent" },
       reason:
         "There is no alcove.yaml in your working folder. Put it back, then " +
-        "open it again.",
+        'choose "Go back to editing" again.',
     },
     {
       answer: { kind: "unavailable" },
       reason:
-        "The console could not read your working folder. Try opening " +
-        "alcove.yaml again.",
+        'The console could not read your working folder. Choose "Go back ' +
+        'to editing" to try again.',
     },
   ] satisfies Array<{ answer: MountedConfigurationAnswer; reason: string }>)(
     "with no answer lost, a reopening that opens no file ($answer.kind) says why, and one that opens it ends that",
@@ -1154,7 +1164,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
     ).toBe("a\\u202eb");
     for (const status of ["absent", "unavailable"] as const)
       expect(configurationNotReopenedReason({ status })).toMatch(
-        /open(ing alcove.yaml| it) again/,
+        /choose "Go back to editing" (?:again|to try again)/i,
       );
     for (const status of ["unread", "reading"] as const)
       expect(configurationNotReopenedReason({ status })).toBeUndefined();

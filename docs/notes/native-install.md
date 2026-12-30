@@ -44,9 +44,9 @@ Nothing in the tree is specific to Alpine Linux.
 | Installs `samba-client` for `alcove doctor probe` | `Dockerfile`; `apps/cli/src/doctor/probe.ts` | None ([doctor probe](#doctor-probe-without-smbclient)) |
 | Runs as an unprivileged user; `/app` is root-owned so the process cannot rewrite its own code; only `/work`, `/run/alcove` and the home folder `/home/node` are writable | `Dockerfile` | Program files are read-only only under a per-machine install ([measured](#what-a-windows-11-desktop-showed-measured)) |
 | Sees only what is mounted | `docs/CONSOLE.md` | Sees everything the operator's account can |
-| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/DEPLOYMENT.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator. It does not govern a network share ([measured](#what-a-windows-11-desktop-showed-measured)) |
+| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/RUNNING_THE_CONTAINER.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator. It does not govern a network share ([measured](#what-a-windows-11-desktop-showed-measured)) |
 | Has a `-fips` variant on a validated module | `Dockerfile.fips`; `docs/RELEASES.md` | None. The native install is a non-FIPS artifact and makes the default image's claim: it embeds no validated cryptographic module |
-| Is signed with Cosign and has a build provenance attestation | `docs/RELEASES.md`, Verifying a Release | A build provenance attestation on the release asset, as the hosted web manifest has, plus an Authenticode signature ([Signing, distribution and updates](#signing-distribution-and-updates)) |
+| Is signed with Cosign and has a build provenance attestation | `docs/VERIFYING_A_RELEASE.md` | A build provenance attestation on the release asset, as the hosted web manifest has, plus an Authenticode signature ([Signing, distribution and updates](#signing-distribution-and-updates)) |
 
 The CLI bundle and the PSI worker file each hold the code of the workspace packages they use, so the tree has no copy of one and no link to one (measured on a staged runtime).
 The links left in the production tree are npm's `.bin` links.
@@ -151,7 +151,7 @@ How the built launcher (item 1, `native/windows/launcher/alcove.c`) runs Node.js
 - It prepends the heap ceiling to any `NODE_OPTIONS` the caller set, as `docker-entrypoint.sh` does. A CLI unit test holds the two ceilings equal.
 - It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit. It also waits when the console window closes, until Node.js exits or Windows ends the launcher ([measured on the runner](#how-the-console-starts-the-cli-child)).
 - It puts Node.js in a job that ends it when the launcher ends, so a launcher ended from outside, by Task Scheduler for one, leaves no Node.js running.
-- When it cannot start Node.js it names the path it tried and exits 70, as for any failure to find the install folder. The remedy follows the system error: reinstall Alcove when `node.exe` is missing or not an executable, ask the computer's administrator to allow that `node.exe` when access, an application-control policy or security software refused it, and run the command again, then reinstall, for any other error. It exits 64 for arguments too long for a Windows command line and 69, with a message to run the command again, when it is out of memory or cannot set `NODE_OPTIONS`, the codes `docs/CLI.md`, Exit codes, gives to invalid input and to availability failures.
+- When it cannot start Node.js it names the path it tried and exits 70, as for any failure to find the install folder. The remedy follows the system error: reinstall Alcove when `node.exe` is missing or not an executable, ask the computer's administrator to allow that `node.exe` when access, an application-control policy or security software refused it, and run the command again, then reinstall, for any other error. It exits 64 for arguments too long for a Windows command line and 69, with a message to run the command again, when it is out of memory or cannot set `NODE_OPTIONS`, the codes `docs/WHEN_A_RUN_FAILS.md`, Exit codes, gives to invalid input and to availability failures.
 
 How a start uses the record, as the owner chose on 2026-12-21 ("1"):
 
@@ -334,7 +334,7 @@ All of it is built. On 2026-12-25 the folder dialog opened in front of Microsoft
 
 Every install instruction names the container image first, as the recommended default.
 The native install appears after it, for a Windows computer with no container engine, with a link to its page.
-That covers the README, [DEPLOYMENT.md](../DEPLOYMENT.md), [CLI.md](../CLI.md) and [CONSOLE.md](../CONSOLE.md).
+That covers the README, [RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md), [CLI.md](../CLI.md) and [CONSOLE.md](../CONSOLE.md).
 
 ### The native page
 
@@ -347,7 +347,7 @@ It states plainly what the native install gives up:
 - **Read-only program files.** A per-user install puts Alcove's code where the operator's account can change it.
 - **A machine of its own.** On a shared Remote Desktop or virtual-desktop machine, other signed-in users can reach the console, so it is for a machine only the operator uses.
 - **The `-fips` variant.** The native install embeds no validated cryptographic module, as the default image does not.
-- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare. How a user checks the installer itself is in [RELEASES.md](../RELEASES.md#windows-installer).
+- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare. How a user checks the installer itself is in [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#windows-installer).
 
 It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, that a key already in the working folder is used while the account's folder has none, and that Windows on ARM is untested, until item 12 tests it.
 
@@ -368,8 +368,9 @@ The page gives the block rules, for an SFTP server, and not the rest of the reci
 
 ### Existing docs that change
 
-- [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7, Release integrity and the "Release signatures and build provenance" row name the installer's build provenance attestation and say that it has no signature; item 15 changes that when it signs.
-- [RELEASES.md](../RELEASES.md): the artifact table, the jobs that make the installer, and how to verify it.
+- [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7 and Release integrity in [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md), and the inventory's "Release signatures and build provenance" row, name the installer's build provenance attestation and say that it has no signature; item 15 changes that when it signs.
+- [RELEASES.md](../RELEASES.md): the artifact table and the jobs that make the installer.
+- [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md): how to verify it.
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
 - [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.
 - [DESIGN.md](../DESIGN.md), Architecture, and the opening of [CONSOLE.md](../CONSOLE.md), which call the CLI containerized.
@@ -420,7 +421,7 @@ The native entry is not a launcher revived:
 
 ### How a user verifies and updates
 
-- **Verify.** The release attaches the MSI with a build provenance attestation, which a user checks with the command in [RELEASES.md](../RELEASES.md#windows-installer). Once item 15 is built it also has an Authenticode signature, which Windows shows in the installer's prompt and `Get-AuthenticodeSignature` prints.
+- **Verify.** The release attaches the MSI with a build provenance attestation, which a user checks with the command in [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#windows-installer). Once item 15 is built it also has an Authenticode signature, which Windows shows in the installer's prompt and `Get-AuthenticodeSignature` prints.
 - **Update.** There is no `docker pull` of a signed digest. A user or their IT runs `winget upgrade` or installs the newer MSI over the old one. The install does not update itself.
 
 ## The CI job on the packaged artifact

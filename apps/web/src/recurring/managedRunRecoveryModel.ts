@@ -12,7 +12,7 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
 import type { ManagedStandingConditionView } from "./managedStandingConditionModel";
-import type { UnusableSettingKind } from "@alcove/core/config/unusableInvitation";
+import type { UnusableSettingKind } from "@alcove/exchange-file/unusableInvitation";
 
 /**
  * The managed run surface's failure recovery: the confirmation gate a live failure
@@ -36,16 +36,17 @@ export type ManagedReinviteSite = "recovery" | "detail";
 export type ManagedReinviteFailureCause =
   "saved-server-refused" | "secret-changed" | "other";
 
-/** A mint refused because every exchange under the saved terms would be: core's
- * reasons, and whether the exchange can take a partner's terms update. */
+/** A mint refused because every exchange under the saved terms would be: the
+ * library's reasons, and whether the exchange can take a partner's terms
+ * update. */
 export interface ManagedReinviteTermsRefusal {
   cause: "terms-refused";
   reasons: ReadonlyArray<string>;
   takesTermsUpdate: boolean;
 }
 
-/** A mint refused for settings the invitation would hold, in core's sentences,
- * and the kinds of those settings (`UnusableInvitationError`). */
+/** A mint refused for settings the invitation would hold, in the library's
+ * sentences, and the kinds of those settings (`UnusableInvitationError`). */
 interface ManagedReinviteUnusableSetting {
   cause: "unusable-setting";
   stated: string;

@@ -11,12 +11,12 @@ import "@mantine/core/styles.css";
 import {
   AGREED_TERMS_VERSION,
   serializeAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 
 import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 
@@ -29,7 +29,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectStepAccessible } from "./stepChecks";
 
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The verify flow driven from the keyboard alone (keyboardOnly.ts): the record
@@ -83,19 +83,15 @@ async function exchangeRecord() {
  * its chosen-file card. */
 async function chooseFile(label: string, file: File): Promise<void> {
   await tabTo((focused) => focused.getAttribute("aria-label") === label);
-  const input = document.activeElement?.querySelector('input[type="file"]');
-  expect(input, `no file input under '${label}'`).not.toBeNull();
+  const input = document.activeElement;
   await userEvent.upload(page.elementLocator(input as HTMLElement), file);
-  await expect.element(page.getByText(file.name)).toBeInTheDocument();
+  await expect
+    .element(page.getByText(file.name, { exact: true }))
+    .toBeInTheDocument();
 }
 
 async function expectVerdictFocused(title: string): Promise<void> {
-  await expect
-    .element(page.getByText(title, { exact: true }))
-    .toBeInTheDocument();
-  await expect
-    .poll(() => document.activeElement?.getAttribute("data-testid"))
-    .toBe("verdict");
+  await expect.element(page.getByText(title, { exact: true })).toHaveFocus();
 }
 
 const app = createAppMount();

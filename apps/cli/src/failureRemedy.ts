@@ -31,12 +31,15 @@ import {
   UPDATE_ALCOVE_STEP,
 } from "@alcove/failure-causes/checkProblem";
 import {
+  BOTH_FILES_LAST_FOUR_STEP,
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
+  failureCauseSentence,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
+  metYoungestPartnerFileStep,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
@@ -63,11 +66,13 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
+  markOwnValues,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   shownCommandWord,
   shownOperatorText,
@@ -99,7 +104,12 @@ import {
   vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
-import { missingDrive, noDriveFact, noDriveStep } from "./missingDrive";
+import {
+  missingDrive,
+  networkPathExample,
+  noDriveFact,
+  noDriveStep,
+} from "./missingDrive";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 import { CONFIGURED_TERMS_PLAN } from "./termsRefusalRemedy";
 
@@ -109,6 +119,13 @@ import { CONFIGURED_TERMS_PLAN } from "./termsRefusalRemedy";
  * for every other run.
  */
 export type ArrivalWait = "exchange" | "online-invitation";
+
+/**
+ * What ends an online `alcove invite`'s wait for the partner: the option given,
+ * the lifetime an invitation has by default, or the longest wait a timer holds.
+ */
+export type InvitationWaitEnd =
+  "accept-timeout" | "expires-in" | "default-lifetime" | "longest-wait";
 
 /**
  * Where the person who ran the command changes its SFTP settings: the
@@ -129,16 +146,32 @@ export type KeptHostKeyPin = "from-configuration" | "replaced-by-option";
 /**
  * Where the person allows a column this run matches on to be blank: the
  * configuration file, or the command line of a run that takes no setting from
- * one.
+ * one, which is an `alcove invite` that writes the terms from its own file
+ * (`command-line`), a quick exchange, or an `alcove accept`, whose terms are
+ * the invitation's.
  */
-export type BlankColumnsAllowedIn = "configuration" | "command-line";
+export type BlankColumnsAllowedIn =
+  | "configuration"
+  | "command-line"
+  | "quick-exchange-command-line"
+  | "accept-command-line";
 
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
   readonly arrivalWait: ArrivalWait;
+  /** What ended an online `alcove invite`'s wait. */
+  readonly invitationWaitEnd?: InvitationWaitEnd;
+  /** Whether that invitation had expired when the run failed. */
+  readonly invitationExpired?: boolean;
+  /** The run is an `alcove accept` that runs the exchange. */
+  readonly acceptingInvitation?: boolean;
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
+  /** The options, each as `--name`, the run took a setting from in place of
+   * its configuration; a step names these, and the configuration's key for
+   * any other setting. */
+  readonly settingOptions?: ReadonlySet<string>;
   /** See {@link KeptHostKeyPin}; absent where no kept configuration bears on
    * the pinned key. */
   readonly keptHostKeyPin?: KeptHostKeyPin;
@@ -364,11 +397,17 @@ const PASS_NEW_FINGERPRINT =
 
 const hostKeyChangedStep = (
   _cause: FailureCauseOfKind<"sftp-host-key-changed">,
-  { sftpSettings, keptHostKeyPin }: RemedyContext,
+  { sftpSettings, keptHostKeyPin, settingOptions }: RemedyContext,
 ): string => {
   const confirm =
     "Confirm the new fingerprint with whoever runs the server before you " +
     "accept it. If they changed the key, ";
+  // The option replaces the configuration's pin, so editing that changes nothing.
+  if (
+    sftpSettings !== "command-line" &&
+    settingOptions?.has("--server-host-key-fingerprint") === true
+  )
+    return `${confirm}${PASS_NEW_FINGERPRINT}, then run again.`;
   if (
     sftpSettings !== "command-line" ||
     keptHostKeyPin === "from-configuration"
@@ -394,12 +433,36 @@ const CREDENTIAL_OPTIONS = {
     "--server-private-key",
 } as const;
 
-/** A retry with the same credential is refused the same way, so each step
- * changes something first. */
-const signInRefusedStep = (
-  { credential }: FailureCauseOfKind<"sftp-sign-in-refused">,
-  { sftpSettings }: RemedyContext,
+/** Where a run that has a configuration took the username and `credential` it
+ * signed in with: each option of `settingOptions`, and the configuration for
+ * the rest. */
+const configuredCredentialSource = (
+  credential: keyof typeof CREDENTIAL_OPTIONS,
+  settingOptions: ReadonlySet<string> = new Set(),
 ): string => {
+  const settings = [
+    ["--server-username", "username"],
+    ...(credential === "key" ? [] : [["--server-password", "password"]]),
+    ...(credential === "password"
+      ? []
+      : [["--server-private-key", "private_key"]]),
+  ];
+  if (!settings.some(([option]) => settingOptions.has(option)))
+    return "under connection.server";
+  const sources = settings.map(([option, key]) =>
+    settingOptions.has(option) ? option : `connection.server.${key}`,
+  );
+  return `${sources.slice(0, -1).join(", ")} and ${sources.at(-1)}`;
+};
+
+/** A retry with the same credential is refused the same way, so each step
+ * changes something first. A sign-in the server did not finish may have been
+ * refused or not, so its step says to check first. */
+const signInStep = (
+  cause: FailureCauseOfKind<"sftp-sign-in-refused" | "sftp-sign-in-unfinished">,
+  { sftpSettings, settingOptions }: RemedyContext,
+): string => {
+  const { credential } = cause;
   const onCommandLine = sftpSettings === "command-line";
   if (credential === undefined)
     return onCommandLine
@@ -409,7 +472,23 @@ const signInRefusedStep = (
           "under connection.server, then run again.";
   const setWhere = onCommandLine
     ? CREDENTIAL_OPTIONS[credential]
-    : "under connection.server";
+    : configuredCredentialSource(credential, settingOptions);
+  if (cause.kind === "sftp-sign-in-unfinished")
+    return (
+      `Check the username and ${
+        credential === "password"
+          ? "password"
+          : credential === "key"
+            ? "private key"
+            : "the credentials"
+      } this run signs in with (${setWhere}) before you run again: a server ` +
+      "can refuse a wrong one this way, and repeats can lock the account. If " +
+      "they are correct, run again" +
+      (cause.timedOutMs === undefined
+        ? ", and if it stops here again, "
+        : " with a longer --connection-timeout, and if it stops here again, ") +
+      "ask the server's administrator why."
+    );
   return (
     `Correct the username or ${
       credential === "password"
@@ -425,7 +504,7 @@ const signInRefusedStep = (
 
 const serverUnreachableStep = (
   { failure }: FailureCauseOfKind<"sftp-server-unreachable">,
-  { sftpSettings = "configuration" }: RemedyContext,
+  { sftpSettings = "configuration", settingOptions }: RemedyContext,
 ): string => {
   const configured = sftpSettings === "configuration";
   if (failure === "name-not-resolved")
@@ -435,7 +514,9 @@ const serverUnreachableStep = (
         : `the host name ${ADDRESS_GIVEN}`
     }, and that this computer can look it up, then run again.`;
   const hostAndPort = configured
-    ? "the server's host and port (connection.server)"
+    ? settingOptions?.has("--server-port") === true
+      ? "the server's host (connection.server.host) and port (--server-port)"
+      : "the server's host and port (connection.server)"
     : `the host and port ${ADDRESS_GIVEN}` +
       (sftpSettings === "command-line" ? " (or in --server-port)" : "");
   return failure === "no-connection"
@@ -452,13 +533,16 @@ const serverUnreachableStep = (
 
 const sftpFolderMissingStep = (
   _cause: FailureCauseOfKind<"sftp-folder-missing">,
-  { sftpSettings }: RemedyContext,
+  { sftpSettings, settingOptions }: RemedyContext,
 ): string =>
   "Ask your partner or the server's administrator which folder to use, " +
   `correct its path ${
     sftpSettings === "command-line"
       ? `${ADDRESS_GIVEN} (or in --outbound-path)`
-      : "under connection.server"
+      : "under connection.server" +
+        (settingOptions?.has("--outbound-path") === true
+          ? " (or in --outbound-path)"
+          : "")
   } or have it created, then run again.`;
 
 const SFTP_SERVER_NOT_SSH_REMEDIES = {
@@ -624,26 +708,81 @@ const FILE_HANDLING_SETTING_KEYS = {
   "lockless-rendezvous": "lockless_rendezvous",
 } as const;
 
+/** The `settingOptions` of a run with no configuration, which has only these
+ * options to change how it handles files. */
+export const FILE_HANDLING_OPTIONS: ReadonlySet<string> = new Set(
+  Object.keys(FILE_HANDLING_SETTING_KEYS).map((setting) => `--${setting}`),
+);
+
+const fileHandlingMismatchStep = (
+  { setting }: FailureCauseOfKind<"file-handling-mismatch">,
+  { settingOptions }: RemedyContext,
+): string =>
+  settingOptions?.has(`--${setting}`) === true
+    ? `Run again with --${setting} or --no-${setting}, whichever matches ` +
+      "your partner's setting."
+    : `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
+      "partner's, then run again.";
+
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
 
+// An accepting run cannot tell whether its partner waits at a command line or
+// in a browser, nor whether that wait has ended.
 const partnerNeverArrived = (
+  cause: FailureCauseOfKind<"partner-never-arrived">,
+  context: RemedyContext,
+): string => {
+  const remedy = noShowRemedy(cause, context);
+  if (context.acceptingInvitation !== true) return remedy;
+  // No browser exchanges through a shared folder.
+  const page =
+    cause.channel === "filedrop"
+      ? ""
+      : ", or they no longer have their invitation page";
+  return (
+    `${remedy} If their 'alcove invite' was waiting for you and has ` +
+    `stopped${page}, ask them for a new invitation.`
+  );
+};
+
+const noShowRemedy = (
   {
     channel,
     sharedName,
     ignoredHello,
   }: FailureCauseOfKind<"partner-never-arrived">,
-  { arrivalWait, fromKeyFile }: RemedyContext,
+  {
+    arrivalWait,
+    invitationWaitEnd,
+    invitationExpired,
+    fromKeyFile,
+  }: RemedyContext,
 ): string => {
+  // No partner answered an online invitation before it was printed, so a file
+  // too old for this run was not its partner's.
+  const ignoredPartner =
+    ignoredHello !== undefined && arrivalWait !== "online-invitation";
   if (sharedName === true)
-    return ignoredHello === undefined
-      ? SHARED_PEER_ID_REMEDY
-      : `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`;
-  if (ignoredHello !== undefined) return IGNORED_HELLO_REMEDY;
+    return ignoredPartner
+      ? `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`
+      : SHARED_PEER_ID_REMEDY;
+  if (ignoredPartner) return IGNORED_HELLO_REMEDY;
   if (arrivalWait === "online-invitation")
     return (
+      (invitationExpired === undefined
+        ? ""
+        : invitationExpired
+          ? "The invitation has expired. "
+          : "This command stopped waiting before the invitation expires, so " +
+            "your partner can no longer accept it. ") +
       "Run alcove invite again and have your partner accept the new " +
-      "invitation while it waits; --accept-timeout sets how long to wait."
+      "invitation while it waits" +
+      (invitationWaitEnd === "longest-wait"
+        ? "."
+        : invitationWaitEnd === "expires-in"
+          ? "; --expires-in sets how long to wait."
+          : "; --accept-timeout sets how long to wait.")
     );
   const check =
     channel === "filedrop"
@@ -809,15 +948,34 @@ function matchingColumnBlank(
   { columns }: FailureCauseOfKind<"matching-column-blank">,
   { blankColumnsAllowedIn }: RemedyContext,
 ): string {
-  const [these, them, options] =
+  const [these, them, options, blankOnes] =
     columns.length === 1
-      ? ["this column", "it", "this option"]
-      : ["these columns", "them", "these options"];
-  const correct = `Correct the input file. If ${these} may be blank, `;
-  return blankColumnsAllowedIn === "command-line"
-    ? `${correct}run again with ${options}:\n  ` +
-        columns.map(({ name }) => allowBlankColumnWords(name)).join(" ")
-    : `${correct}add ${them} to allowed_blank_columns in alcove.yaml.`;
+      ? ["this column", "it", "this option", "a column that may be blank"]
+      : ["these columns", "them", "these options", "columns that may be blank"];
+  const lastFour = columns.filter(({ lastFourOnly }) => lastFourOnly === true);
+  const typeStep =
+    lastFour.length === 0
+      ? ""
+      : blankColumnsAllowedIn === "command-line"
+        ? "To match on the last four digits alone, name the column ssn4 in " +
+          "the file. "
+        : blankColumnsAllowedIn === "quick-exchange-command-line"
+          ? `${BOTH_FILES_LAST_FOUR_STEP} `
+          : "";
+  const inConfiguration =
+    blankColumnsAllowedIn === undefined ||
+    blankColumnsAllowedIn === "configuration";
+  const allowed = inConfiguration
+    ? `add ${them} to allowed_blank_columns in alcove.yaml.`
+    : `run again with ${options}:\n  ` +
+      columns.map(({ name }) => allowBlankColumnWords(name)).join(" ");
+  return (
+    `Correct the input file. ${typeStep}` +
+    (lastFour.length === columns.length
+      ? `To match without the full number, mark ${these} as ${blankOnes}: `
+      : `If ${these} may be blank, `) +
+    allowed
+  );
 }
 
 /**
@@ -963,7 +1121,8 @@ export const CLI_FAILURE_REMEDIES: {
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
   "sftp-server-unreachable": serverUnreachableStep,
-  "sftp-sign-in-refused": signInRefusedStep,
+  "sftp-sign-in-refused": signInStep,
+  "sftp-sign-in-unfinished": signInStep,
   "sftp-folder-missing": sftpFolderMissingStep,
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
@@ -975,9 +1134,7 @@ export const CLI_FAILURE_REMEDIES: {
   "sftp-lock-file-not-created": () => SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   "exchange-file-not-regular": () =>
     "Remove it from the exchange folder, then run again.",
-  "file-handling-mismatch": ({ setting }) =>
-    `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
-    "partner's, then run again.",
+  "file-handling-mismatch": fileHandlingMismatchStep,
   "result-not-delivered": ({ failure }) =>
     "The exchange itself completed, so re-running conducts a second one: " +
     `fix the receiving command to ${RECEIVING_COMMAND_FIXES[failure]}, and ` +
@@ -1020,11 +1177,15 @@ export function remedyForCause(
  * The part of {@link RemedyContext} {@link markRemedyContext} records; each
  * other field has a mark of its own.
  */
-type RunRemedyContext = Partial<
+export type RunRemedyContext = Partial<
   Pick<
     RemedyContext,
     | "arrivalWait"
+    | "invitationWaitEnd"
+    | "invitationExpired"
+    | "acceptingInvitation"
     | "sftpSettings"
+    | "settingOptions"
     | "keptHostKeyPin"
     | "blankColumnsAllowedIn"
     | "fromKeyFile"
@@ -1044,10 +1205,12 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "shared-secret-unusable",
   "sftp-server-unreachable",
   "sftp-sign-in-refused",
+  "sftp-sign-in-unfinished",
   "sftp-host-key-not-pinned",
   "sftp-host-key-not-read",
   "sftp-host-key-changed",
   "sftp-folder-missing",
+  "file-handling-mismatch",
   "matching-column-blank",
 ]);
 
@@ -1098,35 +1261,85 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
 }
 
 /**
- * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
- * chain, else `undefined`: also for a tagged kind with no row here, since a
- * cause read off an error's tag is typed rather than checked, and for a key
- * file refused by a command whose message states its own step for it.
+ * This party's own paths, and the commands that name one, as the remedy for
+ * `cause` shows them, and the example path a missing drive's step ends with.
+ * Only for a remedy of fixed text and such values: one that also names a
+ * column, a host or a proxy, which a partner or a server can have chosen, has
+ * none.
  */
+function ownPathsInRemedy(
+  cause: FailureCause,
+  { termsApplyCommand, ownKeyArgument }: RemedyContext,
+): string[] {
+  switch (cause.kind) {
+    case "key-file-unusable":
+      return cause.problem === "unreadable"
+        ? [
+            shownPath(
+              cause.accessRefused === true
+                ? cause.path
+                : path.dirname(cause.path),
+            ),
+          ]
+        : [networkPathExample("file")];
+    case "folder-missing":
+      return [networkPathExample("folder")];
+    case "result-file-not-written":
+      return [shownPath(cause.path)];
+    case "terms-change-not-taken":
+      return termsApplyCommand === undefined ? [] : [termsApplyCommand];
+    case "partner-refused-certificate":
+      return ownKeyArgument === undefined ? [] : [ownKeyArgument];
+    default:
+      return [];
+  }
+}
+
+/** {@link markedFailureRemedy} as plain text. */
 export function failureRemedy(err: unknown): string | undefined {
+  return markedFailureRemedy(err)?.text;
+}
+
+/**
+ * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
+ * chain, with this party's own paths marked, else `undefined`: also for a
+ * tagged kind with no row here, since a cause read off an error's tag is typed
+ * rather than checked, and for a key file refused by a command whose message
+ * states its own step for it. A remedy {@link markRemedyForRun} recorded takes
+ * its place, unmarked: it can name a file another party chose.
+ */
+export function markedFailureRemedy(
+  err: unknown,
+): MessageWithOperatorText | undefined {
+  const forRun = annotationOf(err, REMEDY_FOR_RUN);
+  if (forRun !== undefined) return messageWithOperatorText`${forRun}`;
   const cause = failureCauseOf(err);
   if (cause?.kind === "key-file-unusable" && statesItsOwnNextStep(err))
     return undefined;
-  return cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind)
+  if (cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind))
+    return undefined;
+  const context: RemedyContext = {
+    ...DEFAULT_CONTEXT,
+    ...annotationOf(err, REMEDY_CONTEXT),
+    hostKeyTrustForRunOnly:
+      annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
+    termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
+    columnsNotSent: annotationOf(err, COLUMNS_NOT_SENT),
+    ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
+    folderSource: folderSourceOf(err),
+    inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
+  };
+  const remedy = remedyForCause(cause, context);
+  return remedy === undefined
     ? undefined
-    : remedyForCause(cause, {
-        ...DEFAULT_CONTEXT,
-        ...annotationOf(err, REMEDY_CONTEXT),
-        hostKeyTrustForRunOnly:
-          annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
-        termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
-        columnsNotSent: annotationOf(err, COLUMNS_NOT_SENT),
-        ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
-        folderSource: folderSourceOf(err),
-        inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
-      });
+    : markOwnValues(remedy, ownPathsInRemedy(cause, context));
 }
 
 // Kinds whose remedy answers terms this run did not take, the memory it
-// lacked, a wait or rename a setting changes, or the folder the results file
-// could not be written in, which an online setup's step
-// for what it saved does not address, so that step follows the remedy rather
-// than taking its place.
+// lacked, a wait or rename a setting changes, the folder the results file
+// could not be written in, or a host key to confirm before another run, which
+// an online setup's step for what it saved does not address, so that step
+// follows the remedy rather than taking its place.
 const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "terms-change-not-taken",
   "payload-columns-declined",
@@ -1134,6 +1347,7 @@ const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "inactivity-limit-reached",
   "rename-refused",
   "result-file-not-written",
+  "sftp-host-key-changed",
 ]);
 
 /**
@@ -1141,11 +1355,63 @@ const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
  * ({@link keyFileSavedConfigNotWrittenRemedy}) for the cause `err` holds,
  * else `undefined`.
  */
-export function remedyAboveSetupStep(err: unknown): string | undefined {
+export function remedyAboveSetupStep(
+  err: unknown,
+): MessageWithOperatorText | undefined {
   const cause = failureCauseOf(err);
   return cause !== undefined && KINDS_REMEDIED_ABOVE_SETUP_STEP.has(cause.kind)
-    ? failureRemedy(err)
+    ? markedFailureRemedy(err)
     : undefined;
+}
+
+/** The partner file a run met as the youngest of several. */
+export interface YoungestPartnerFile {
+  readonly name: string;
+  readonly count: number;
+}
+
+// The causes that end a run before it verified its partner.
+const KINDS_BEFORE_VERIFIED: ReadonlySet<FailureCauseKind> = new Set([
+  "partner-never-arrived",
+  "key-exchange-timed-out",
+  "partner-not-verified",
+]);
+
+/**
+ * The step for a run that met `met` and ended on `err` before it verified its
+ * partner, in place of every other step for that failure; `undefined` for any
+ * other ending, and for a peer timeout that reports a shared name, whose step
+ * stays. The bounded window's refusal and the refusal of the met file's id
+ * state the same step in their own messages.
+ */
+export function metYoungestOfSeveralStep(
+  met: YoungestPartnerFile | undefined,
+  err: unknown,
+): string | undefined {
+  const cause = failureCauseOf(err);
+  if (cause?.kind === "partner-never-arrived" && cause.sharedName === true)
+    return undefined;
+  return met === undefined ||
+    cause === undefined ||
+    !KINDS_BEFORE_VERIFIED.has(cause.kind)
+    ? undefined
+    : metYoungestPartnerFileStep({
+        shownName: redactAndSanitizeForDisplay(met.name),
+        count: met.count,
+      });
+}
+
+const REMEDY_FOR_RUN = annotationKey<string>("remedy for this run alone");
+
+/**
+ * Record on `err` the display-safe `remedy` {@link failureRemedy} states for it
+ * in place of its cause's. An error that is not an object is returned
+ * unchanged.
+ */
+export function markRemedyForRun<E>(err: E, remedy: string): E {
+  if (typeof err === "object" && err !== null)
+    annotate(err, REMEDY_FOR_RUN, remedy);
+  return err;
 }
 
 const TERMS_APPLY_COMMAND = annotationKey<string>(
@@ -1370,9 +1636,28 @@ export function configurationStepIncomplete(
 }
 
 /**
+ * The warning for a host key the SFTP server presented and this side refused,
+ * on a run that ends on something else: a completed exchange, a signal, or a
+ * failure reported before the refusal.
+ */
+export function hostKeyRefusedWarning(refusal: unknown): string {
+  const cause = failureCauseOf(refusal);
+  const happened =
+    cause === undefined
+      ? "The SFTP server presented a host key this run could not check, so " +
+        "it ended without connecting to that server again."
+      : failureCauseSentence(cause);
+  return (
+    `${happened} Confirm that key with the server's administrator before the ` +
+    "next run."
+  );
+}
+
+/**
  * How a run ended: on a failure, whose message or fixed next step states a step
  * of its own or not, or on a signal. `authenticationFailed` marks a failure
- * that began the key exchange and failed to authenticate (exit 77).
+ * that began the key exchange and failed to authenticate (exit 77), and never a
+ * refused host key, which exits 77 too.
  * `exchangeComplete` marks a run whose exchange had completed, which no step
  * tells the person to retry or start over.
  */
@@ -1381,6 +1666,15 @@ export type RunEnding = (
       readonly kind: "failed";
       readonly errorStatesItsStep: boolean;
       readonly authenticationFailed?: boolean;
+      /** The partner check is what failed, not another security check. */
+      readonly partnerNotVerified?: boolean;
+      /** An abort that states nothing ended the key exchange over SFTP, on a
+       * run that is not known to be the inviting side's: an inviting partner
+       * that starts again sends one (`partnerStoppedKeyExchange`). */
+      readonly partnerStoppedKeyExchange?: boolean;
+      /** The SFTP server presented a host key this side refused. The failure's
+       * own step says what to do about the server. */
+      readonly hostKeyRefused?: boolean;
     }
   | { readonly kind: "interrupted" }
 ) & { readonly exchangeComplete?: boolean };
@@ -1636,14 +1930,49 @@ export interface RunKeyFileState {
   readonly keyStoreKind: KeyStoreKind;
 }
 
+type AuthenticatingSetup = Pick<OnlineSetupConfiguration, "kept">;
+
+const newSecretStep = (
+  kind: KeyStoreKind,
+  onlineSetup: AuthenticatingSetup | undefined,
+): string =>
+  onlineSetup === undefined
+    ? newInvitationRemedy(kind, "holds-key")
+    : onlineSetupRemedy(kind, onlineSetup.kept);
+
+/** The cause first where the catalog names it, then the step. */
 const authenticationFailedStep = (
   kind: KeyStoreKind,
-  onlineSetup: Pick<OnlineSetupConfiguration, "kept"> | undefined,
+  onlineSetup: AuthenticatingSetup | undefined,
+  ending: Extract<RunEnding, { kind: "failed" }>,
 ): string =>
-  `Authentication failed, and a retry with this ${keyStoreWords(kind).noun} ` +
-  `fails the same way. ${onlineSetup === undefined ? newInvitationRemedy(kind, "holds-key") : onlineSetupRemedy(kind, onlineSetup.kept)} If the SFTP server's host key is not the ` +
-  "pinned one, confirm the server's key with its administrator and pin " +
-  "that key instead.";
+  ending.partnerStoppedKeyExchange === true
+    ? partnerStoppedKeyExchangeStep(kind, onlineSetup)
+    : (ending.partnerNotVerified === true
+        ? `${failureCauseSentence({ kind: "partner-not-verified" })} A retry `
+        : "Authentication failed, and a retry ") +
+      `with this ${keyStoreWords(kind).noun} fails the same way. ` +
+      newSecretStep(kind, onlineSetup);
+
+/** What this side saw of the abort, which nothing authenticates, then the
+ * step. */
+function partnerStoppedKeyExchangeStep(
+  kind: KeyStoreKind,
+  onlineSetup: AuthenticatingSetup | undefined,
+): string {
+  const happened =
+    "A message in the exchange folder ended this run before the two sides " +
+    "had verified each other, as can happen when your partner starts their " +
+    "run again.";
+  const same =
+    onlineSetup === undefined
+      ? `with the same ${keyStoreWords(kind).noun}`
+      : "with the same invitation";
+  return (
+    `${happened} Run the same command again, ${same}. If that run ends the ` +
+    `same way, start over. ${newSecretStep(kind, onlineSetup)}`
+  );
+}
 
 /**
  * The line stating what `state` leaves the two parties holding on a run that
@@ -1676,11 +2005,16 @@ export function keyFileStateStep(
   switch (state.standing) {
     case "unchanged":
       return ending.kind === "failed" && ending.authenticationFailed === true
-        ? authenticationFailedStep(state.keyStoreKind, setup)
+        ? authenticationFailedStep(state.keyStoreKind, setup, ending)
         : undefined;
     case "partner-may-lead":
       if (setup !== undefined)
         return keyFileNotSavedRemedy(ending, state.keyStoreKind, setup.kept);
+      if (ending.kind === "failed" && ending.hostKeyRefused === true)
+        return (
+          `${behind}. Once the server's administrator has confirmed its host ` +
+          `key, run the exchange again with the existing ${noun}.`
+        );
       return retryRuledOut
         ? `${behind}, so the next run may need a new invitation from your ` +
             "partner."

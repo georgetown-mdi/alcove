@@ -1406,7 +1406,7 @@ Two folders on one share take one volume of the folder that holds both, mounted
 at `/rendezvous`, with each folder named by `JOB_RENDEZVOUS_DIR` and
 `JOB_RENDEZVOUS_OUTBOUND_DIR`: the form the pair of the 17 September 2026
 pass was measured in.
-[DEPLOYMENT.md](../../docs/DEPLOYMENT.md) describes a volume for each folder at
+[RUNNING_THE_CONTAINER.md](../../docs/RUNNING_THE_CONTAINER.md) describes a volume for each folder at
 the console's two fixed paths, which no run has measured on one share.
 
 Docker stores the share password in cleartext in the

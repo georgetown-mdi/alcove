@@ -6,19 +6,19 @@ import { APPLY_DRY_RUN_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import { namesSameFile } from "@alcove/cli-contract/config-paths";
 
-import { stripInvitationWhitespace } from "@alcove/core/config/invitation";
+import { stripInvitationWhitespace } from "@alcove/exchange-file/invitation";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,
   TermsUpdateRefusedError,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import { UsageError } from "@alcove/errors/errors";
-import { assertTermsRunnable } from "@alcove/core/exchange";
+import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import {
   changedPartnerBoundTerms,
   compareTerms,
   termsDeltaIsEmpty,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import { partnerTermsUpdateCommands } from "@alcove/failure-causes/partnerCommands";
 import {
   messageWithOperatorText,
@@ -29,13 +29,13 @@ import {
   keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { TermsUpdate } from "@alcove/core/config/termsUpdate";
+import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import type {
   PartnerBoundTerms,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 import { withCommandBlockToCopy } from "@alcove/errors/commandsToCopy";
@@ -326,7 +326,7 @@ interface UpdateChanges {
 }
 
 /**
- * The update's changes to the configuration: the terms as core compares
+ * The update's changes to the configuration: the terms as the library compares
  * them against the partner's, the partner-bound terms the write changes, and
  * the partner's `deduplicate` this party records. A payload column's
  * description changes none of them.
@@ -336,11 +336,14 @@ function updateChanges(
   update: TermsUpdate,
   accepted: AcceptedInvitationTerms,
 ): UpdateChanges {
-  const { delta, otherTermDifferences } = compareTerms(
-    existing.linkageTerms,
-    update.linkageTerms,
-    { partnerDeduplicate: existing.expectedPartnerDeduplicate },
-  );
+  // `partnerDeduplicateOn` is left out: `stated` has a line for it, whichever
+  // value the update records.
+  const {
+    delta: { partnerDeduplicateOn: _statedOnItsOwnLine, ...delta },
+    otherTermDifferences,
+  } = compareTerms(existing.linkageTerms, update.linkageTerms, {
+    partnerDeduplicate: existing.expectedPartnerDeduplicate,
+  });
   const changedTerms = changedPartnerBoundTerms(
     existing.linkageTerms,
     accepted.linkageTerms,

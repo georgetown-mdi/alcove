@@ -12,7 +12,7 @@
  * `.alcove.key` together, kept CLI-separable rather than becoming a third format:
  *
  * - `exchangeDocument` embeds the exchange-file document as a valid `alcove.yaml`,
- *   written by core's `serializeExchangeDocument` -- the writer Alcove's own
+ *   written by @alcove/exchange-file's `serializeExchangeDocument` -- the writer Alcove's own
  *   `saveConfig` uses, so the embedded half is the file the CLI would write;
  * - `key` is the `.alcove.key` pair -- `sharedSecret` and, when a bound is in
  *   force, `expires`, and any pending relay key registration -- so the secret
@@ -23,7 +23,10 @@
  *   relays and the use of this site's relay server, the SFTP relay, the
  *   fingerprint of the browser identity the exchange signs with, and a marker
  *   saying the source held a working folder), cleanly separable and
- *   ignorable by the CLI toolchain.
+ *   ignorable by the CLI toolchain;
+ * - `disclosureAccounting` is the exchange's accounting of disclosures as the
+ *   browser stores it: its runs' exchange records, and never the verification
+ *   keys, which no browser store holds.
  *
  * `recentRuns` is left out: it is the list of earlier outcomes this device's
  * page shows, and an imported record starts it again from the `lastRun` the
@@ -43,7 +46,10 @@
  * reconstructed record is re-validated through {@link parseManagedExchangeRecord}
  * before it is a record. A malformed or tampered artifact is rejected by throwing;
  * a caller installs nothing on a rejection, so a bad import cannot corrupt the
- * store.
+ * store. The accounting alone is no ground for a rejection: one that does not
+ * validate is left out of the import and reported
+ * ({@link ImportedDisclosureAccounting}), so a damaged history cannot cost the
+ * operator the exchange.
  */
 
 import {
@@ -54,16 +60,18 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { keyFileFieldNameForDisplay } from "@alcove/core/config/keyFile";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { UsageError } from "@alcove/errors/errors";
+import { keyFileFieldNameForDisplay } from "@alcove/session/keyFile";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { newerFormatMemberMessage } from "@alcove/document-schema/formatVersion";
-import { parseStoredExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { parseStoredExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import { z } from "zod";
 
 import { StoredOwnRelaySchema } from "../transport/ownRelaySetting";
+import { parseImportedDisclosureAccounting } from "../disclosureAccounting";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
@@ -80,6 +88,7 @@ import {
   refuseDocumentNotHeld,
   refuseOwnRelayNotHeld,
 } from "./managedCommandLineImport";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 import { raisedStandingCondition } from "./managedRecordLastRun";
 
@@ -93,20 +102,24 @@ import type {
   ManagedStandingCondition,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import type { StoredDisclosureAccounting } from "../disclosureAccounting";
 import type { ZodType } from "zod";
 
 /** The MIME type the artifact downloads as; it is a JSON document. */
 export const MANAGED_EXCHANGE_ARTIFACT_MIME = "application/json";
 
 /** Upper bound, in bytes, on an artifact file the web import path will read,
- * applied before {@link parseSensitiveJson}'s own bounded parse. Mirrors the
- * linkage-terms import's fixed pre-parse cap. */
-export const MAX_ARTIFACT_IMPORT_BYTES = 1_000_000;
+ * applied before {@link parseSensitiveJson}'s own bounded parse, and on one an
+ * export writes with the accounting in it ({@link composeManagedBackup}). Sized
+ * for the accounting: some thousands of runs. Everything else in the file is
+ * held to {@link MAX_CONFIGURATION_IMPORT_BYTES}
+ * ({@link refuseOversizedBesideAccounting}). */
+export const MAX_ARTIFACT_IMPORT_BYTES = 20_000_000;
 
 /** The record fields the artifact holds alongside the two CLI halves -- the
  * fields the CLI's config-plus-key pair does not have. Cleanly separable and
@@ -177,6 +190,11 @@ interface ManagedExchangeArtifact {
   key: ManagedExchangeKeyPair;
   /** The browser-only fields (see {@link ManagedExchangeArtifactLocal}). */
   local: ManagedExchangeArtifactLocal;
+  /** The exchange's accounting of disclosures exactly as the store holds it, an
+   * envelope with its own version; absent where the exchange has none, and
+   * `null` where it was too large for the file. `unknown` because the import
+   * validates it apart from the rest ({@link readImportedAccounting}). */
+  disclosureAccounting?: unknown;
 }
 
 /**
@@ -212,12 +230,16 @@ export function keyFileFieldsFromRecord(
  * from this artifact re-grants the folder -- and leaves behind a marker in
  * `local` recording that the source held it, so an import can name the grant to
  * take again. The record's `id` is not included either, since an import
- * mints a fresh local record rather than copying this one, nor is an SFTP
- * exchange's client key, which cannot leave this browser: a restored exchange
- * gets a new one on first use.
+ * mints a fresh local record rather than copying this one, nor is what an SFTP
+ * exchange signs in with: a restored exchange holds no sign-in, and its page
+ * asks for one.
+ *
+ * `accounting` is the stored accounting value, unparsed: one this build cannot
+ * read travels as stored, for a build that can.
  */
 export function encodeManagedExchangeArtifact(
   record: RunnableManagedExchangeRecord,
+  accounting?: unknown,
 ): ManagedExchangeArtifact {
   const standing = raisedStandingCondition(record);
   return {
@@ -254,6 +276,7 @@ export function encodeManagedExchangeArtifact(
         ? { heldOutputFolder: true }
         : {}),
     },
+    ...(accounting !== undefined ? { disclosureAccounting: accounting } : {}),
   };
 }
 
@@ -266,6 +289,41 @@ export function serializeManagedExchangeArtifact(
   artifact: ManagedExchangeArtifact,
 ): string {
   return `${JSON.stringify(artifact, null, 2)}\n`;
+}
+
+/** The bytes of a backup, and whether the accounting had to stay out of them. */
+export interface ComposedManagedBackup {
+  /** The file's contents. */
+  serialized: string;
+  /** Set where the exchange has an accounting and the file does not hold it,
+   * since with it the file would pass {@link MAX_ARTIFACT_IMPORT_BYTES}. */
+  accountingLeftOut?: true;
+}
+
+/**
+ * Compose the backup of `record` with its stored `accounting`. A file over the
+ * import's cap could not be restored at all, and the shared secret in it matters
+ * most, so an accounting that would take the file there is left out whole and
+ * marked so, never shortened: a shortened one would restore as a false account.
+ */
+export function composeManagedBackup(
+  record: RunnableManagedExchangeRecord,
+  accounting: unknown,
+): ComposedManagedBackup {
+  const serialized = serializeManagedExchangeArtifact(
+    encodeManagedExchangeArtifact(record, accounting),
+  );
+  if (
+    accounting === undefined ||
+    utf8Length(serialized) <= MAX_ARTIFACT_IMPORT_BYTES
+  )
+    return { serialized };
+  return {
+    serialized: serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(record, null),
+    ),
+    accountingLeftOut: true,
+  };
 }
 
 /** The local block's validator: reader-rejects-unknown (strict), reusing the
@@ -307,6 +365,7 @@ const artifactSchema: ZodType<ManagedExchangeArtifact> = z
     exchangeDocument: z.string(),
     key: keyPairFieldsSchema,
     local: artifactLocalSchema,
+    disclosureAccounting: z.unknown().optional(),
   })
   .strict()
   .refine(
@@ -330,10 +389,13 @@ const MANAGED_EXCHANGE_ARTIFACT_V4 = "alcove-managed-exchange-backup/v4";
 /** The v5 backup literal. */
 const MANAGED_EXCHANGE_ARTIFACT_V5 = "alcove-managed-exchange-backup/v5";
 
+/** The v6 backup literal. */
+const MANAGED_EXCHANGE_ARTIFACT_V6 = "alcove-managed-exchange-backup/v6";
+
 /** The backup file's migrations, run in memory at every import. A backup is
  * never rewritten: the next one an export writes is at the current version.
  * A v3 backup's exchange signs nothing, so its step moves the version alone,
- * as do the steps from v4 and v5; the tags before v3 are development ones no step
+ * as do the steps from v4, v5, and v6; the tags before v3 are development ones no step
  * leads from. */
 export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
@@ -353,6 +415,11 @@ export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
       }),
       Object.freeze({
         from: MANAGED_EXCHANGE_ARTIFACT_V5,
+        to: MANAGED_EXCHANGE_ARTIFACT_V6,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_ARTIFACT_V6,
         to: MANAGED_EXCHANGE_ARTIFACT_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
@@ -373,7 +440,8 @@ export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
  * parser.
  *
  * @param migrations the backup's migrations; this build's by default.
- * @throws {UsageError} if the bytes are not parseable JSON.
+ * @throws {UsageError} if the bytes are not parseable JSON, or hold more beside
+ *   the accounting than an import reads.
  * @throws {FormatMigrationError} if the document is at an earlier version and
  *   its migration fails, naming the cause.
  * @throws {ZodError} if the parsed value is not a valid artifact.
@@ -383,11 +451,41 @@ export function parseManagedExchangeArtifact(
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS,
 ): ManagedExchangeArtifact {
   const raw = parseSensitiveJson(source, "managed exchange backup");
+  refuseOversizedBesideAccounting(raw);
   const parsed = artifactSchema.safeParse(
     localWithoutStoredHold(migrateOnRead(raw, migrations)),
   );
   if (parsed.success) return parsed.data;
   throw new z.ZodError(parsed.error.issues.map(unknownMembersNamedForDisplay));
+}
+
+/**
+ * Refuse a backup that reaches the file's cap with anything but its accounting:
+ * the embedded exchange document, which goes to the YAML parser, and the rest
+ * taken together are each held to {@link MAX_CONFIGURATION_IMPORT_BYTES}.
+ *
+ * @throws {UsageError} if either is over it.
+ */
+function refuseOversizedBesideAccounting(raw: unknown): void {
+  if (typeof raw !== "object" || raw === null) return;
+  const {
+    exchangeDocument,
+    disclosureAccounting: _accounting,
+    ...rest
+  } = raw as Record<string, unknown>;
+  for (const part of [exchangeDocument, rest])
+    if (
+      utf8Length(typeof part === "string" ? part : JSON.stringify(part)) >
+      MAX_CONFIGURATION_IMPORT_BYTES
+    )
+      throw new UsageError(
+        "managed exchange backup holds more than " +
+          `${MAX_CONFIGURATION_IMPORT_BYTES} bytes beside its accounting`,
+      );
+}
+
+function utf8Length(text: string): number {
+  return new TextEncoder().encode(text).length;
 }
 
 /** The backup with an earlier build's hold dropped from its `local` block
@@ -425,7 +523,7 @@ function unknownMembersNamedForDisplay(
  * `expires`, and any pending relay registration come from the key pair, and
  * the local fields pass through unchanged, so the first run of a restored
  * record retries a pending registration before it connects. Built through
- * {@link buildManagedExchangeRecord} -- a fresh `id`, the v12 `schemaVersion`,
+ * {@link buildManagedExchangeRecord} -- a fresh `id`, the v13 `schemaVersion`,
  * re-validated through the record schema -- so a malformed document or secret
  * is rejected and nothing is installed. A relay url the record schema keeps is
  * kept, and a setting no run can use holds the restored record's runs
@@ -521,13 +619,43 @@ function heldPlatformGrants(
   ];
 }
 
-/** What an import gets out of the artifact's bytes: the runnable record, and which
- * device-local grants the source record held that no artifact can bring with it. */
+/** What an artifact's accounting of disclosures turned out to be: absent, held
+ * and validated, left out of the file when it was written, or refused by the
+ * validation a stored accounting is held to. */
+export type ImportedDisclosureAccounting =
+  | { kind: "none" }
+  | { kind: "accounting"; accounting: StoredDisclosureAccounting }
+  | { kind: "left-out" }
+  | { kind: "unreadable" };
+
+/** Read the accounting out of a validated artifact. Never throws, so what the
+ * accounting holds cannot refuse the exchange beside it. */
+function readImportedAccounting(
+  artifact: ManagedExchangeArtifact,
+): ImportedDisclosureAccounting {
+  const { disclosureAccounting: raw } = artifact;
+  if (raw === undefined) return { kind: "none" };
+  if (raw === null) return { kind: "left-out" };
+  try {
+    return {
+      kind: "accounting",
+      accounting: parseImportedDisclosureAccounting(raw),
+    };
+  } catch {
+    return { kind: "unreadable" };
+  }
+}
+
+/** What an import gets out of the artifact's bytes: the runnable record, which
+ * device-local grants the source record held that no artifact can bring with it,
+ * and the accounting of disclosures. */
 export interface ImportedManagedExchangeArtifact {
   /** The reconstructed record, holding neither platform handle. */
   record: ManagedExchangeRecord;
   /** The grants the source held (see {@link heldPlatformGrants}). */
   heldGrants: Array<ManagedPlatformGrant>;
+  /** The accounting of disclosures the artifact holds. */
+  accounting: ImportedDisclosureAccounting;
 }
 
 /**
@@ -549,5 +677,6 @@ export function importManagedExchangeArtifact(
   return {
     record: reconstructRecordFromArtifact(artifact),
     heldGrants: heldPlatformGrants(artifact),
+    accounting: readImportedAccounting(artifact),
   };
 }

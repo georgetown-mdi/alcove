@@ -7,7 +7,7 @@ import YAML from "yaml";
 import {
   generateSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
 import { configurationProblems } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";

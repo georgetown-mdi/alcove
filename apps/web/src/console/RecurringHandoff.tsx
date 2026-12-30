@@ -14,7 +14,7 @@ import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
-import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/core/config/keyStore";
+import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/exchange-file/keyStore";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { alcoveVersion } from "@utils/clientConfig";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
@@ -519,7 +519,7 @@ function CommandSteps({
 }
 
 /** The all-modes caveats ({@link handoffCaveats}), and the paths the Docker
- * lines mount when they are shown. */
+ * lines mount when they are shown; nothing where there are none. */
 function Caveats({
   handoff,
   dockerLinesShown,
@@ -530,6 +530,7 @@ function Caveats({
   const caveats = handoffCaveats(handoff, alcoveVersion());
   if (dockerLinesShown && handoff.bindPaths.length > 0)
     caveats.push(bindPathsCaveat(handoff.bindPaths));
+  if (caveats.length === 0) return null;
   return (
     <>
       <h3 className={styles.handoffHeading}>Before you schedule it</h3>

@@ -74,20 +74,37 @@ describe("the job-create refusal copy", () => {
     },
   );
 
-  test("a WebRTC inviter's working-folder refusals say what to move before trying again", () => {
+  test.each(Object.keys(TOKEN_CATEGORIES) as Array<JobCreateRefusalReason>)(
+    "%s names the way back to editing exactly where its alert offers it",
+    (reason) => {
+      for (const seat of SEATS)
+        for (const channel of CHANNELS) {
+          const failure = failureFor(
+            "config",
+            new JobApiRequestError(400, "refused", undefined, reason),
+            { inputSource: WORK_FILE, channel, seat },
+          );
+          expect(/"Go back to editing"/.test(failure.message)).toBe(
+            failure.opensFilesAgain === true ||
+              failure.reopensConfiguration === true,
+          );
+        }
+    },
+  );
+
+  test("a WebRTC inviter's working-folder refusals say what to move or open", () => {
     const copy = (reason: JobCreateRefusalReason) =>
       failureFor(
         "config",
         new JobApiRequestError(400, "refused", undefined, reason),
         { inputSource: WORK_FILE, channel: "webrtc", seat: "inviter" },
       ).message;
-    for (const reason of [
-      "working-folder-configuration-present",
-      "working-folder-console-exchange",
-    ] as const)
-      expect(copy(reason)).toMatch(
-        /move alcove\.yaml and \.alcove\.key out of your working folder, then try again\. Keep the \.alcove\.key you move: the exchange it belongs to cannot run without it\.$/,
-      );
+    expect(copy("working-folder-configuration-present")).toMatch(
+      /To run what is there now, choose "Go back to editing"\.$/,
+    );
+    expect(copy("working-folder-console-exchange")).toMatch(
+      /move alcove\.yaml and \.alcove\.key out of your working folder, then try again\. Keep the \.alcove\.key you move: the exchange it belongs to cannot run without it\.$/,
+    );
     expect(copy("working-folder-invitation-absent")).toBe(
       "The console did not start this exchange. The alcove.yaml and " +
         ".alcove.key created with this invitation are no longer in your " +

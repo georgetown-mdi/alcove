@@ -1,19 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import {
-  Alert,
-  Anchor,
-  Button,
-  Checkbox,
-  NumberInput,
-  TextInput,
-  Textarea,
-} from "@mantine/core";
+import { Alert, Anchor, Checkbox, TextInput, Textarea } from "@mantine/core";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import {
   MAX_AGE_DAYS_LABEL,
+  MAX_AGE_FIELD_NAME,
   MAX_AGE_LABEL,
   RETENTION_NOTE_LABEL,
   RETENTION_NOTE_NOTICE_WEB,
@@ -22,8 +15,9 @@ import {
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { probeManagedStoreOpen } from "@psi/managed/managedExchangeStore";
 
-import { CopyableCode } from "@components/CopyableCode";
+import { BusyButton } from "@components/BusyButton";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
+import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import { workingDirectoryGrantSupported } from "@psi/managed/managedWorkingDirectory";
 
 import styles from "@styles/app.module.css";
@@ -58,6 +52,11 @@ export const SAVED_WITHOUT_TURN_TOKEN =
   "The saved exchange keeps your Cloudflare TURN key id but not its API " +
   "token. Enter the token on the exchange's page, under Connection settings, " +
   "before the next run.";
+
+/** What saving does with an SFTP run's sign-in, before and after the save. */
+export const SAVED_WITHOUT_SFTP_SIGN_IN =
+  "Your SFTP password or private key is not saved with it: each run asks for " +
+  "it, unless you save it on the exchange's page.";
 
 const TURN_TOKEN_SAVE_TEXT: Readonly<Record<TurnTokenSave, string>> = {
   stored: SAVED_WITH_TURN_TOKEN,
@@ -98,7 +97,6 @@ export function ManageExchangeOffer({
   signs = false,
   sftp = false,
   turnToken,
-  authorizedKeysLine,
   onManage,
 }: {
   status: ManageOfferStatus;
@@ -110,14 +108,11 @@ export function ManageExchangeOffer({
   /** Whether the run signed a receipt, which the saved exchange keeps doing
    * with the same identity. */
   signs?: boolean;
-  /** Whether the run went over SFTP, so the saved exchange signs in with a
-   * key this browser makes at the save. */
+  /** Whether the run went over SFTP, whose sign-in the save does not keep. */
   sftp?: boolean;
   /** What the save does, or did, with the API token of the Cloudflare TURN key
    * the run used; absent where the saved exchange's runs use none. */
   turnToken?: TurnTokenSave;
-  /** The saved SFTP exchange's `authorized_keys` line, shown once saved. */
-  authorizedKeysLine?: string;
   onManage: (choices: ManageOfferChoices) => void;
 }) {
   const [label, setLabel] = useState("");
@@ -165,20 +160,7 @@ export function ManageExchangeOffer({
         {turnToken !== undefined && (
           <p className={styles.small}>{TURN_TOKEN_SAVE_TEXT[turnToken]}</p>
         )}
-        {authorizedKeysLine !== undefined && (
-          <>
-            <p className={styles.small}>
-              Later runs sign in to the SFTP server with a key kept in this
-              browser, not a password. Before the next run, send this line to
-              the server&apos;s administrator to add to the account&apos;s
-              authorized_keys file. Until then, runs cannot sign in.
-            </p>
-            <CopyableCode
-              code={authorizedKeysLine}
-              ariaLabel="authorized_keys line"
-            />
-          </>
-        )}
+        {sftp && <p className={styles.small}>{SAVED_WITHOUT_SFTP_SIGN_IN}</p>}
       </div>
     );
 
@@ -193,7 +175,7 @@ export function ManageExchangeOffer({
   if (!storeAvailable)
     return (
       <div className={styles.callout}>
-        <p className={styles.calloutLead}>Save as a recurring exchange</p>
+        <h2 className={styles.calloutLead}>Save as a recurring exchange</h2>
         <p className={styles.small}>
           This browser cannot store recurring exchanges - private browsing may
           be blocking storage, or this browser does not support it. Your one-off
@@ -228,7 +210,7 @@ export function ManageExchangeOffer({
 
   return (
     <div className={styles.callout}>
-      <p className={styles.calloutLead}>Save as a recurring exchange</p>
+      <h2 className={styles.calloutLead}>Save as a recurring exchange</h2>
       <p className={styles.small}>
         Save this exchange in this browser to run it again with the same
         partner, without a new invitation.
@@ -240,9 +222,7 @@ export function ManageExchangeOffer({
       </p>
       {sftp && (
         <p className={`${styles.small} ${styles.sub}`}>
-          Saving makes a sign-in key for the SFTP server in this browser. The
-          browser does not let the key be exported. The server&apos;s
-          administrator adds it to the account before the next run.
+          {SAVED_WITHOUT_SFTP_SIGN_IN}
         </p>
       )}
       {turnToken !== undefined && (
@@ -277,8 +257,10 @@ export function ManageExchangeOffer({
         mt="sm"
       />
       {maxAgeEnabled && (
-        <NumberInput
+        <NamedStepNumberInput
           label={MAX_AGE_DAYS_LABEL}
+          stepUnit="day"
+          fieldName={MAX_AGE_FIELD_NAME}
           value={maxAgeDays}
           min={1}
           max={MAX_TOKEN_MAX_AGE_DAYS}
@@ -315,10 +297,10 @@ export function ManageExchangeOffer({
             "The exchange was not stored. Your one-off exchange is unaffected - try again."}
         </Alert>
       )}
-      <Button
+      <BusyButton
         mt="sm"
         className={styles.wrapLabel}
-        loading={depositing}
+        busy={depositing}
         disabled={!canManage}
         onClick={() =>
           onManage({
@@ -331,7 +313,7 @@ export function ManageExchangeOffer({
         }
       >
         Save as a recurring exchange
-      </Button>
+      </BusyButton>
     </div>
   );
 }

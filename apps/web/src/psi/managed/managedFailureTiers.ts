@@ -45,7 +45,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"transport"` -- that kind, or a cancelled run (retry).
  * - `"unexplained"` -- a failed-closed (`auth`) handshake with no benign
  *   explanation, or a failed run with no recorded kind.
- * - `"none"` -- no failure recorded.
+ * - `"none"` -- no failure recorded, or an SFTP sign-in failure that an import
+ *   followed.
  */
 export type ManagedFailureTier =
   | Exclude<ManagedExchangeFailureKind, "auth" | "cancelled">
@@ -92,6 +93,21 @@ function importedBeforeLastRun(
   const lastRun = record.lastRun;
   if (importedAt === undefined || lastRun === undefined) return false;
   return Date.parse(importedAt) < Date.parse(lastRun.at);
+}
+
+/**
+ * Whether the run stamped in `lastRun` came before an import that no success
+ * has followed. A fresh install signs in to an SFTP server with a key made for
+ * it, so an entry about the key before it says nothing of that one.
+ */
+function importedAfterLastRun(
+  record: ManagedExchangeRecord,
+  local: ManagedLocalState | undefined,
+): boolean {
+  const importedAt = local?.imported?.importedAt;
+  const lastRun = record.lastRun;
+  if (importedAt === undefined || lastRun === undefined) return false;
+  return Date.parse(lastRun.at) < Date.parse(importedAt);
 }
 
 /**
@@ -275,6 +291,10 @@ function recordedFailureTier(
       return importedSinceLastSuccess(local) ? "imported" : "unexplained";
     case "cancelled":
       return "transport";
+    case "sftp-sign-in":
+    case "sftp-sign-in-key-unusable":
+    case "sftp-sign-in-missing":
+      return importedAfterLastRun(record, local) ? "none" : failureKind;
     default:
       return failureKind;
   }

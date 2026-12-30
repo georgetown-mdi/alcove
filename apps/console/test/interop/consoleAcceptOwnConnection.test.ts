@@ -159,6 +159,12 @@ async function partnerInvitation(
     const configPath = path.join(workspace.partnerDir, JOB_FILE_NAMES.config);
     writeFileSync(configPath, edit(readFileSync(configPath, "utf8")));
   }
+  return sentInvitation();
+}
+
+/** The invitation the partner's `alcove invite` creates over its
+ * configuration. */
+async function sentInvitation(): Promise<string> {
   const invite = await startCli({
     args: ["invite", "input.csv"],
     cwd: workspace.partnerDir,
@@ -588,6 +594,17 @@ describe("the files a console acceptance wrote, through the real alcove", () => 
     });
   }
 
+  /** The run of the working folder's files once `manager` has opened them. */
+  async function openedRun(manager: JobManager): Promise<string> {
+    expect(manager.openMountedConfiguration().present).toBe(true);
+    const {
+      sharedSecret: _secret,
+      inputCsv: _csv,
+      ...run
+    } = validIntent({ inputFile: { name: "input.csv" } });
+    return manager.createJob({ ...run, mountedConfigurationOpened: true });
+  }
+
   /** The text of the console's result file, once its run `id` and the
    * partner's have linked. */
   async function linkedResult(
@@ -741,16 +758,48 @@ describe("the files a console acceptance wrote, through the real alcove", () => 
     ).toMatchObject({ kind: "refused", reason: "keptConfiguration" });
     expect(FILES.map(folderText)).toEqual(written);
 
-    manager.openMountedConfiguration();
-    const {
-      sharedSecret: _secret,
-      inputCsv: _csv,
-      ...run
-    } = validIntent({ inputFile: { name: "input.csv" } });
-    const id = await manager.createJob({
-      ...run,
-      mountedConfigurationOpened: true,
+    const id = await openedRun(manager);
+    expect(pairsFromResultText(await linkedResult(manager, id))).toEqual(
+      CONSOLE_PAIRS,
+    );
+  });
+
+  test("a run over a kept alcove.yaml, stopped over a setting there, links once the file is corrected, the run discarded and the file opened", async () => {
+    const manager = filedropConsole();
+    const accept = async (invitation: string) =>
+      validFiledropAcceptanceIntent({
+        invitationReference: await reviewedReference(manager, invitation),
+        inputFile: { name: "input.csv" },
+      });
+    const earlier = await accept(await filedropPartnerInvitation());
+    await discard(manager, await manager.createJob(earlier));
+    const keptFileWaits = (peerTimeoutMs: number) =>
+      fillInFileDropConnection({
+        configPath: path.join(workspace.dataRoot, JOB_FILE_NAMES.config),
+        dropDir: workspace.dropDir,
+        pollIntervalMs: POLL_INTERVAL_MS,
+        peerTimeoutMs,
+      });
+    keptFileWaits(1000);
+    rmSync(path.join(workspace.partnerDir, JOB_FILE_NAMES.key));
+    const intent = await accept(await sentInvitation());
+    const stopped = await manager.createJob(intent);
+    await waitFor(() => manager.getJob(stopped)?.terminal != null, {
+      timeoutMs: JOB_DEADLINE_MS,
+      message: "the run did not end",
     });
+    expect(manager.getJob(stopped)?.terminal?.outcome).toBe("failed");
+    expect(manager.getJobView(stopped)?.configuration).toMatchObject({
+      keptConfiguration: true,
+    });
+
+    keptFileWaits(PEER_TIMEOUT_MS);
+    await discard(manager, stopped);
+    await expect(manager.createJob(intent)).rejects.toMatchObject({
+      name: "WorkingFolderFilesRefusedError",
+      fault: "present",
+    });
+    const id = await openedRun(manager);
     expect(pairsFromResultText(await linkedResult(manager, id))).toEqual(
       CONSOLE_PAIRS,
     );

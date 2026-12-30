@@ -1,10 +1,10 @@
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import {
   CoordinationServerUnreachableError,
@@ -19,6 +19,7 @@ import {
   undeclaredColumnsRunNotice,
 } from "@psi/runWarnings";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInvite";
@@ -30,9 +31,10 @@ import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { runRelayHosts } from "@psi/transport/runRelayPlan";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
+import { keptSftpRunRecord } from "@exchange/pendingInvitation";
 import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 import { openHostedSftpRun } from "@exchange/hostedSftpRun";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
@@ -43,7 +45,7 @@ import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { HostedSftpRun } from "@exchange/hostedSftpRun";
 import type { OneOffTurnToken } from "@exchange/oneOffTurnKey";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 import type { Transport } from "@psi/transportChooser";
 
 const log = getLogger("browserInviterRun");
@@ -299,6 +301,7 @@ export function browserInviterDriver({
         onWaitUntil: (until) => {
           if (!signal.aborted) onListeningUntil(until);
         },
+        runRecord: keptSftpRunRecord(token.encoded),
       },
     );
     return { ...opened, psi, prepared };

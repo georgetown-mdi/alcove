@@ -9,15 +9,15 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
-import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
 import { SERVER_REFUSAL_TEXT } from "@psi/transport/serverRefusalRetry";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { STOP_TRYING_LABEL } from "@exchange/ServerRefusalNotice";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -25,6 +25,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
+import { failureBox } from "./failureArea";
 
 import type * as ExchangeDriverModule from "@psi/exchangeDriver";
 
@@ -112,7 +113,7 @@ async function chooseInput(): Promise<void> {
 async function typeAccount(): Promise<void> {
   await userEvent.fill(page.getByLabelText("Username"), "sam");
   await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     "a-typed-password",
   );
 }
@@ -131,18 +132,17 @@ async function expectNoticeUntilTheRunFails(): Promise<void> {
   await expectNoticeOnceTrusted();
   expect(
     page.getByRole("heading", { level: 1 }).element().textContent,
-  ).not.toMatch(/Exchange (complete|failed)/);
-  expect(page.getByText("Exchange failed").query()).toBeNull();
+  ).not.toMatch(/Exchange (complete|stopped)/);
 
   wait.fail?.(new Error("the wait ended"));
-  await expect.element(page.getByRole("alert")).toBeVisible();
+  await expect.element(failureBox()).toBeVisible();
   await expect
     .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
     .not.toBeInTheDocument();
 }
 
 /** Expect the wait a refused run shows, with its control, then stop it and
- * expect the refusal's alert, with the password asked for again. */
+ * expect the refusal, with the password asked for again. */
 async function expectRefusalWaitUntilStopped(): Promise<void> {
   const shown = page.getByTestId("server-refusal-wait");
   await expect.element(shown).toBeVisible();
@@ -154,11 +154,11 @@ async function expectRefusalWaitUntilStopped(): Promise<void> {
   await expect
     .element(page.getByRole("status").filter({ hasText: text }))
     .toBeInTheDocument();
-  expect(page.getByRole("alert").query()).toBeNull();
+  expect(failureBox().query()).toBeNull();
 
   await page.getByRole("button", { name: STOP_TRYING_LABEL }).click();
   await expect.element(shown).not.toBeInTheDocument();
-  const alert = page.getByRole("alert");
+  const alert = failureBox();
   await expect.element(alert).toBeVisible();
   await expect
     .element(
@@ -169,7 +169,7 @@ async function expectRefusalWaitUntilStopped(): Promise<void> {
     .toBeVisible();
   expect(alert.element().textContent).not.toContain("tried again");
   await expect
-    .element(page.getByLabelText(RETRY_PASSWORD_LABEL, { exact: true }))
+    .element(page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }))
     .toHaveValue("");
   expect(document.activeElement).not.toBe(document.body);
 }
@@ -217,7 +217,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     await expect
       .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
       .not.toBeInTheDocument();
-    expect(page.getByRole("alert").query()).toBeNull();
+    expect(failureBox().query()).toBeNull();
   });
 
   /** Create an SFTP invitation, which starts its run. */
@@ -226,7 +226,9 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     app.render(createElement(InviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await chooseInput();
-    await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("cohort.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();

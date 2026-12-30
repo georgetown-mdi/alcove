@@ -26,7 +26,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";

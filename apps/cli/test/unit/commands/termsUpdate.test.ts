@@ -8,24 +8,24 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import { PEM_MAPPING_KEY } from "@alcove/core/testing/pemMappingKey";
+import { PEM_MAPPING_KEY } from "@alcove/untrusted-text/testing/pemMappingKey";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -310,7 +310,7 @@ describe("alcove terms update", () => {
     ]);
   });
 
-  test("prints the update core's shared composition encodes for the configuration", async () => {
+  test("prints the update the library's shared composition encodes for the configuration", async () => {
     editAgencyA();
     const spec = readSpec(partnership.a.config);
     const printed = await runUpdate();
@@ -882,6 +882,25 @@ describe("alcove terms apply", () => {
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
     expect(lines).toContain("  linkage terms: no change");
     expect(lines).toContain("  your partner's deduplicate: recorded as false");
+  });
+
+  test("an update recording that the partner's deduplicate is on says so once", async () => {
+    saveConfig(partnership.a.config, {
+      ...readSpec(partnership.a.config),
+      linkageTerms: { ...partnership.aTerms, deduplicate: true },
+    });
+    const { expectedPartnerDeduplicate: _unused, ...unrecorded } = readSpec(
+      partnership.b.config,
+    );
+    saveConfig(partnership.b.config, unrecorded);
+    const update = await runUpdate();
+    promptConfirmMock.mockResolvedValue("no");
+
+    const { stderr } = await runApply(update);
+    expect(stderr.split("\n")).toContain(
+      "  your partner's deduplicate: recorded as true",
+    );
+    expect(stderr).not.toContain("your partner's duplicate matches");
   });
 
   test("applies terms whose payload.send differs from what this party's metadata transmits", async () => {

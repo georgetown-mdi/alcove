@@ -7,14 +7,16 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
+import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
 import { dateTimeLabel } from "./formatting";
 
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
  * Fold one driver `onWarning` message into a seat's accumulated run warnings.
@@ -26,17 +28,20 @@ import type { PreparedExchange } from "@alcove/core/exchange";
  * driver `onWarning` slot folds through this function; the seat warning-sink
  * lint rule (`apps/web/eslint.config.js`) holds that routing. `maxLength` is a
  * whole-message composition budget, not the per-value default -- see
- * docs/spec/DISPLAY_ESCAPE.md, "Display sanitization escape format".
+ * docs/spec/DISPLAY_ESCAPE.md, "Display sanitization escape format". A message
+ * that marks this party's own paths shows those as typed and escapes the rest.
  */
 export function appendSanitizedRunWarning<TWarning extends string>(
   current: ReadonlyArray<TWarning>,
-  message: string,
+  message: string | MessageWithOperatorText,
 ): Array<TWarning | Displayable> {
   return [
     ...current,
-    sanitizeForDisplay(message, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    }),
+    typeof message === "string"
+      ? sanitizeForDisplay(message, {
+          maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+        })
+      : redactAndRenderWarning(message),
   ];
 }
 
@@ -58,6 +63,15 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run, so this run is waiting for a new one. Ask your partner to start their " +
   "run again.";
 
+/** What a browser SFTP run states when it ended the partner's run: the partner
+ * had met this side's last run, which ended without the partner being told.
+ * A partner stopped after its key exchange refuses the stop message as
+ * unencrypted, and its app can ask for a new invitation, which is not needed. */
+export const PARTNER_RUN_ENDED_RUN_NOTICE =
+  "Your partner had already started this exchange with your last run, which " +
+  "has ended, so their run was ended too. Ask your partner to start their run " +
+  "again with the same invitation, even if their app says to get a new one.";
+
 /** What a WebRTC run states, once, when the coordination server first refuses
  * its registration because it still holds this side's id. The run withdraws it
  * ({@link withdrawRunWarning}) as soon as the server admits a registration it
@@ -69,6 +83,7 @@ export const HELD_ID_RUN_NOTICE =
 /** The notices that say what a run is doing before it meets the partner. */
 const NOTICES_OF_THE_WAIT: ReadonlyArray<string> = [
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
   HELD_ID_RUN_NOTICE,
 ];
 

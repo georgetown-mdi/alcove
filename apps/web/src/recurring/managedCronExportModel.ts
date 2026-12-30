@@ -21,8 +21,8 @@
 import {
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+} from "@alcove/relay/relayCredential";
+import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { turnUrlStunUrl } from "@alcove/connection-settings/connection";
@@ -232,9 +232,9 @@ export function sftpPlaceholderExportNote(
   )
     return undefined;
   return (
-    "This exchange signs in to the SFTP server with a key that cannot leave " +
-    `this browser, so alcove.yaml holds ${SFTP_PRIVATE_KEY_PLACEHOLDER} as ` +
-    "its private_key. Before you run it, replace that with @ and the path of " +
+    "The export leaves out what this browser signs in to the SFTP server " +
+    `with, so alcove.yaml holds ${SFTP_PRIVATE_KEY_PLACEHOLDER} as its ` +
+    "private_key. Before you run it, replace that with @ and the path of " +
     "a private key file the SFTP account accepts. Alcove refuses to run it " +
     "until then."
   );
@@ -322,12 +322,12 @@ export const RUN_IN_FLIGHT_EXPORT_NOTE =
   "Download again once it ends: the run replaces the shared secret a " +
   "download now holds.";
 
-/** What neither export takes with it, shown once in the backup panel beside
- * the command-line panel: the accounting of disclosures is kept in this
- * browser and is in no exported file. */
-export const EXPORT_LEAVES_ACCOUNTING_NOTE =
-  "Neither this backup nor the command-line files include the accounting " +
-  "of disclosures. To keep a copy of it, export the accounting as CSV.";
+/** What the command-line export does not take with it, shown in the backup panel
+ * beside the command-line panel: the backup holds the accounting of disclosures,
+ * and the command line's two files have no place for it. */
+export const COMMAND_LINE_LEAVES_ACCOUNTING_NOTE =
+  "The command-line files do not include the accounting of disclosures. To " +
+  "keep a copy with them, export the accounting as CSV.";
 
 /** The lines running `composed` on `schedule`, from `image`. */
 function scheduledRunLines(

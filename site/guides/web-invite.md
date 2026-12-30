@@ -1,6 +1,6 @@
 ---
 reader: An analyst who invites a partner to an exchange
-needs: A CSV file with a header row, up to 200 MB; a partner who uses the web app; a trusted channel such as secure email
+needs: A CSV file with a header row, up to 200 MB; a partner who uses the web app, the console, or the command line app; a trusted channel such as secure email
 before: "[Agree on terms](./agree-on-terms.md)"
 partner: "[Accept with the web app](./web-accept.md)"
 next: "[Run it on a schedule](./web-schedule.md)"
@@ -8,7 +8,7 @@ next: "[Run it on a schedule](./web-schedule.md)"
 
 # Invite with the web app
 
-Create an invitation at [psi.alcoveproject.org](https://psi.alcoveproject.org/), send it to your partner, and run the exchange with both of your pages open.
+Create an invitation at [psi.alcoveproject.org](https://psi.alcoveproject.org/), send it to your partner, and keep your page open while the two of you run the exchange.
 
 ## Practice with sample data
 
@@ -50,9 +50,11 @@ Screen: Step 1 of 3 - Your file
 
 Enter **Your name or agency**. Your partner sees it in the invitation.
 Drag your CSV onto the page, or select it to browse.
+If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 If the screen lists **Problems** saying a column "produces no" value "in any row", Alcove found no usable value in that column, so it cannot match on it. Check the column; made-up test values such as `123-45-6789` are rejected. If the column is meant to be empty, tick **May be blank** under it on the next screen.
+If it says the column "holds only the last four digits" of a Social Security number, choose a file with full numbers or, on the next screen, set its type to **Last 4 of Social Security number** to match on those digits, or tick **May be blank** to match without them.
 Choose **Continue to matching & sharing**.
 
 ### 2. Matching & sharing
@@ -116,7 +118,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Live, in this browser** | Your browsers connect directly | Usual: your partner uses the web app |
-| **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
+| **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password or your private key file. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
 | **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | You both reach one shared folder, and your partner accepts in the console or on the command line. The web app does not run a shared-folder exchange |
 
 **Over SFTP, in this browser** has two more choices. The defaults are one shared folder, with each exchange file deleted once it is read:
@@ -157,8 +159,8 @@ Where the exchange uses a WebSocket relay, **Check relays** shows whether each W
 The page waits for your partner, 10 minutes with **Live, in this browser** and up to 1 hour with **Over SFTP, in this browser**, and shows the time it stops, as "This page waits until 10:24 AM for your partner to connect".
 If your partner has not connected by then, the page shows **Your partner did not connect**. Agree on a time, then choose **Keep waiting** to listen again.
 Once the invitation has expired, choose **Start over with a fresh invitation** and send the new one.
-If you reload the page with **Live, in this browser**, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
-With **Over SFTP, in this browser**, a reload ends the wait, and the page does not offer the invitation again: create a new one and send it.
+If you reload the page, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
+With **Over SFTP, in this browser**, enter your SFTP password or choose your private key file first; the page does not keep either. If your partner had already started, the page tells you to ask them to start again with the same invitation, even if their app says to get a new one.
 
 The exchange starts when your partner chooses **Start exchange**.
 
@@ -191,4 +193,4 @@ Keep the record, keys, agreed terms, input and result together as long as your r
 
 To run the same exchange again with this partner, follow [Run it on a schedule](./web-schedule.md) before you leave this screen: the save offer appears only here.
 
-More detail: [How to check a record against your files later](../../docs/WEB_APP.md#checking-a-record-later), [How large a file the web app can match](../../docs/DEPLOYMENT.md#how-large-an-exchange-can-be).
+More detail: [How to check a record against your files later](../../docs/WEB_APP.md#checking-a-record-later), [How large a file the web app can match](../../docs/DEPLOYMENT.md#how-large-an-exchange-can-be), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

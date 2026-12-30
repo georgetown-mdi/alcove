@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { joinRawErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -296,7 +296,7 @@ describe("mintConsoleInvitation", () => {
       { kind: "kept-file-refused", detail: "bad key" },
     ],
     [
-      "core's refusal of the settings",
+      "the library's refusal of the settings",
       400,
       { error: "connection.path: too long" },
       { kind: "settings-refused", detail: "connection.path: too long" },
@@ -345,7 +345,7 @@ describe("mintConsoleInvitation", () => {
 });
 
 describe("consoleInvitationMintAlert", () => {
-  test("core's refusal of the settings is shown escaped, with what to do", () => {
+  test("the library's refusal of the settings is shown escaped, with what to do", () => {
     expect(
       consoleInvitationMintAlert({
         kind: "settings-refused",
@@ -370,8 +370,8 @@ describe("consoleInvitationMintAlert", () => {
       title: "The invitation was not created",
       message:
         "The alcove.yaml in your working folder no longer names the signing " +
-        "key file this page read from it. Choose Open alcove.yaml again on " +
-        "the first step, then choose Create invitation again.",
+        "key file this page read from it. Open alcove.yaml again on the " +
+        "first step, then choose Create invitation again.",
     });
   });
 

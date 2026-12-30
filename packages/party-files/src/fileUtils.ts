@@ -134,12 +134,14 @@ function parseWindowsAclListing(
 // (explicit allow entries only). A tier that measures nothing -- an unreadable
 // listing, no entry it inspects, no identity to judge one against -- falls
 // through to the tier below or reports the access list unchecked, never
-// silently as owner-only. The three outcomes an operator can get are in
+// silently as owner-only. Returns whether it found such a grant. The three
+// outcomes an operator can get are in
 // docs/spec/CREDENTIAL_STORAGE.md#windows-write-discipline-and-load-check.
 function warnIfWindowsAclOverPermissive(
   keyFilePath: string,
   secretLabel: string,
-): void {
+  correctedByRun: boolean,
+): boolean {
   // Every warning below names the same path, and it is the operator's own, so
   // it renders once as they typed it rather than escaped per message.
   const keyFileDisplay = redactAndRenderOperatorSuppliedText(
@@ -149,6 +151,9 @@ function warnIfWindowsAclOverPermissive(
     `The access list on ${keyFileDisplay} could not be checked: ${reason}; ` +
     `check it by hand with \`icacls "${keyFileDisplay}"\` and restrict the ` +
     `file to owner-only so other users cannot read the ${secretLabel}`;
+  const correctedWhenSaved =
+    `users; the exchange restricts it to you when it saves the next ` +
+    secretLabel;
   let listing: ReturnType<typeof parseWindowsAclListing>;
   try {
     // Whitespace removed rather than trimmed: PowerShell wraps a long line to
@@ -176,7 +181,7 @@ function warnIfWindowsAclOverPermissive(
             "check does not inspect",
         ),
       );
-      return;
+      return false;
     }
     if (
       rules.some(
@@ -189,13 +194,20 @@ function warnIfWindowsAclOverPermissive(
           !EXEMPT_SIDS.has(sid),
       )
     ) {
-      log.warn(
-        `${keyFileDisplay} has ACL entries granting read access to other ` +
-          "users; restrict to owner-read-only via icacls or File " +
-          `Properties to prevent other users from reading the ${secretLabel}`,
-      );
+      if (correctedByRun)
+        log.info(
+          `${keyFileDisplay} has ACL entries granting read access to other ` +
+            correctedWhenSaved,
+        );
+      else
+        log.warn(
+          `${keyFileDisplay} has ACL entries granting read access to other ` +
+            "users; restrict to owner-read-only via icacls or File " +
+            `Properties to prevent other users from reading the ${secretLabel}`,
+        );
+      return true;
     }
-    return;
+    return false;
   }
 
   // icacls fallback. It lists inherited and deny entries as well as explicit
@@ -216,7 +228,7 @@ function warnIfWindowsAclOverPermissive(
     log.warn(
       couldNotRead("neither the PowerShell read nor icacls could be run"),
     );
-    return;
+    return false;
   }
   const aces = parseIcaclsAces(output, keyFilePath);
   // The same rule the PowerShell tier follows: a listing holding no
@@ -225,7 +237,7 @@ function warnIfWindowsAclOverPermissive(
   // examined.
   if (aces.length === 0) {
     log.warn(couldNotRead("icacls listed no recognizable entry"));
-    return;
+    return false;
   }
   const judgeable = aces.filter((ace) => {
     const flags = ace.slice(ace.indexOf(":(") + 1);
@@ -241,7 +253,7 @@ function warnIfWindowsAclOverPermissive(
           "which this check inspects",
       ),
     );
-    return;
+    return false;
   }
   let id: string;
   try {
@@ -257,7 +269,7 @@ function warnIfWindowsAclOverPermissive(
         `\`icacls "${keyFileDisplay}"\` and restrict the file to owner-only ` +
         `so other users cannot read the ${secretLabel}`,
     );
-    return;
+    return false;
   }
   const overPermissive = judgeable.some(
     (ace) =>
@@ -269,13 +281,20 @@ function warnIfWindowsAclOverPermissive(
     // non-owner ACE without claiming it specifically grants read -- a
     // write-only grant on a secret file is a misconfiguration worth flagging
     // too. The PowerShell tier above does mask for read and keeps that wording.
-    log.warn(
-      `${keyFileDisplay} has ACL entries granting access to other users ` +
-        "(inherited entries and specific rights not inspected); restrict to " +
-        "owner-only via icacls or File Properties to prevent other users " +
-        `from accessing the ${secretLabel}`,
-    );
+    if (correctedByRun)
+      log.info(
+        `${keyFileDisplay} has ACL entries granting access to other ` +
+          correctedWhenSaved,
+      );
+    else
+      log.warn(
+        `${keyFileDisplay} has ACL entries granting access to other users ` +
+          "(inherited entries and specific rights not inspected); restrict to " +
+          "owner-only via icacls or File Properties to prevent other users " +
+          `from accessing the ${secretLabel}`,
+      );
   }
+  return overPermissive;
 }
 
 // The ACE lines of an `icacls <path>` listing: the principal:(flags) entries it
@@ -396,7 +415,10 @@ function aclStripFailureMessage(
  * mode check (any group/other bit set) on Unix, the ACL check
  * (`warnIfWindowsAclOverPermissive`) on Windows. `secretLabel` names the
  * secret in the warning ("shared secret" vs "signing private key"). Advisory
- * only: a removed file or unavailable tooling is swallowed.
+ * only: a removed file or unavailable tooling is swallowed. `correctedByRun`
+ * makes the finding information, for a run that writes the file again
+ * owner-only; a check that could not read the access list still warns.
+ * Returns whether the file was found readable by others.
  *
  * Shared by every loader of an owner-only secret file so they get the same
  * check from one implementation.
@@ -404,29 +426,43 @@ function aclStripFailureMessage(
 export function warnIfFileOverPermissive(
   filePath: string,
   secretLabel: string,
-): void {
+  { correctedByRun = false }: { correctedByRun?: boolean } = {},
+): boolean {
   if (process.platform !== "win32") {
     try {
       const { mode } = fs.statSync(filePath);
       if (mode & 0o077) {
-        log.warn(
+        const found =
           `${redactAndRenderOperatorSuppliedText(
             operatorSuppliedText(filePath),
           )} has permissions ` +
-            `${(mode & 0o777).toString(8).padStart(4, "0")}; restrict to ` +
-            `0600 (owner-read-only) to prevent other users from reading the ` +
-            secretLabel,
-        );
+          `${(mode & 0o777).toString(8).padStart(4, "0")}; `;
+        if (correctedByRun)
+          log.info(
+            `${found}the exchange sets them to 0600 (owner-read-only) when ` +
+              `it saves the next ${secretLabel}`,
+          );
+        else
+          log.warn(
+            `${found}restrict to 0600 (owner-read-only) to prevent other ` +
+              `users from reading the ${secretLabel}`,
+          );
+        return true;
       }
     } catch {
       // file may have been removed between read and statSync; warning is
       // advisory
     }
+    return false;
   } else {
     // fs.statSync returns synthetic POSIX mode bits on Windows that do not
     // reflect the actual ACL; warnIfWindowsAclOverPermissive handles its own
     // error paths.
-    warnIfWindowsAclOverPermissive(filePath, secretLabel);
+    return warnIfWindowsAclOverPermissive(
+      filePath,
+      secretLabel,
+      correctedByRun,
+    );
   }
 }
 

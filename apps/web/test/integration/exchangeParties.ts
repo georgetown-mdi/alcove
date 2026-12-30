@@ -29,7 +29,9 @@ const acceptorFile = resolve(webRoot, "../../test_data/fake_data_2.csv");
  * click that opens it: the chooser opens once hydration has attached the
  * handler, so a file set earlier is never lost. */
 export async function chooseFile(page: Page, label: string, path: string) {
-  const dropzone = page.getByLabel(label);
+  const dropzone = page
+    .locator(".mantine-Dropzone-root")
+    .filter({ has: page.getByLabel(label) });
   let chooser: FileChooser | undefined;
   await vi.waitFor(
     async () => {
@@ -59,7 +61,7 @@ export async function createInvitation(
   });
   await chooseFile(inviter, "Your data file", inviterFile);
   await inviter
-    .getByText("fake_data_1.csv")
+    .getByText("fake_data_1.csv", { exact: true })
     .first()
     .waitFor({ timeout: LOAD_TIMEOUT_MS });
   await inviter
@@ -108,7 +110,7 @@ export async function acceptInvitation(
     .fill("Acceptor Org", { timeout: ACTION_TIMEOUT_MS });
   await acceptor.locator("input[type=file]").setInputFiles(acceptorFile);
   await acceptor
-    .getByText("fake_data_2.csv")
+    .getByText("fake_data_2.csv", { exact: true })
     .first()
     .waitFor({ timeout: LOAD_TIMEOUT_MS });
   await acceptor

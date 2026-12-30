@@ -10,7 +10,7 @@ import path from "node:path";
 
 import { isAdmissibleInputName } from "@alcove/console-job-api/workInputName";
 
-import { isConsoleOwnedFolderName } from "./consoleOwnedFiles";
+import { isConsoleOwnedFolderName, isRunOutputName } from "./consoleOwnedFiles";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveMountFile } from "./mountBrowse";
 import { signingIdentityEntryTest } from "./signingIdentity";
@@ -18,9 +18,14 @@ import { signingIdentityEntryTest } from "./signingIdentity";
 import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";
 
 /** Whether `name`, a top-level entry of the working folder, is one the
- * operator may choose: no dot-prefixed name and none of the console's own. */
+ * operator may choose: no dot-prefixed name, none of the console's own, and
+ * none a run writes its output under. */
 export function isWorkingFolderFileChoice(name: string): boolean {
-  return isAdmissibleInputName(name) && !isConsoleOwnedFolderName(name);
+  return (
+    isAdmissibleInputName(name) &&
+    !isConsoleOwnedFolderName(name) &&
+    !isRunOutputName(name)
+  );
 }
 
 /**

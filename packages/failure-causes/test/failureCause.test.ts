@@ -6,6 +6,7 @@ import {
 } from "@alcove/errors/errors";
 
 import { LOCAL_CHECK_CAUSE_SENTENCES } from "../src/checkProblem.ts";
+import { localTimeText } from "../src/localTime.ts";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   FAILURE_CAUSE_KINDS,
@@ -515,6 +516,20 @@ const SAMPLES: {
     },
     { kind: "sftp-sign-in-refused", username: "ana" },
   ],
+  "sftp-sign-in-unfinished": [
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "key",
+      timedOutMs: 30_000,
+    },
+    { kind: "sftp-sign-in-unfinished", username: "ana" },
+  ],
   "sftp-folder-missing": [
     { kind: "sftp-folder-missing", path: "/exchange/county" },
   ],
@@ -606,6 +621,18 @@ const SAMPLES: {
     {
       kind: "matching-column-blank",
       columns: MATCHING_VALUE_TYPES.map((type) => ({ name: type, type })),
+    },
+    {
+      kind: "matching-column-blank",
+      columns: [{ name: "ssn", type: "ssn", lastFourOnly: true }],
+    },
+    {
+      kind: "matching-column-blank",
+      columns: [
+        { name: "ssn", type: "ssn", lastFourOnly: true },
+        { name: "phone", type: "phone_number" },
+        { name: "spouse", type: "ssn", lastFourOnly: true },
+      ],
     },
   ],
   "final-message-unconfirmed": [
@@ -722,8 +749,8 @@ describe("the failure-cause catalog", () => {
       ),
     ).toEqual([
       "The key file's sharedSecret is not a base64url-encoded 32-byte value (43 base64url characters).",
-      "The shared secret expired at 2026-07-08T19:32:00.000Z.",
-      "The shared secret expired at 2026-07-08T19:32:00Z, before the next one was saved.",
+      `The shared secret expired ${localTimeText("2026-07-08T19:32:00.000Z")}.`,
+      `The shared secret expired ${localTimeText("2026-07-08T19:32:00Z")}, before the next one was saved.`,
     ]);
     expect(
       SAMPLES["key-file-unusable"].map((cause) => failureCauseSentence(cause)),
@@ -895,6 +922,7 @@ describe("the failure-cause catalog", () => {
         "sftp-connections-refused",
         "sftp-server-unreachable",
         "sftp-sign-in-refused",
+        "sftp-sign-in-unfinished",
         "sftp-folder-missing",
         "sftp-key-exchange-unsupported",
         "sftp-connect-timed-out",
@@ -909,7 +937,7 @@ describe("the failure-cause catalog", () => {
       "No host key is pinned for the SFTP server, and this run cannot ask anyone to trust the key the server presents, so it did not connect.",
       "The SFTP server's host key was not trusted, so this run sent no credential and pinned nothing.",
       "This run could not read the SFTP server's host key, so it pinned nothing and sent no credential.",
-      `The SFTP server presented a host key with fingerprint SHA256:${"A".repeat(43)}, which is not the one this exchange expects, so this run did not sign in.`,
+      `The SFTP server presented a host key with fingerprint SHA256:${"A".repeat(43)}, which is not the one this exchange expects, so this run ended without connecting to that server again.`,
       "The SFTP server never identified itself: it accepted the connection and closed it having sent nothing, so the connection was most likely stopped in front of the server.",
       "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
@@ -922,6 +950,9 @@ describe("the failure-cause catalog", () => {
       "The SFTP server refused the key for user ana.",
       "The SFTP server refused the password and the key for user ana.",
       "The SFTP server refused to sign in user ana, and this run has no password or key to offer.",
+      "The connection to the SFTP server ended during the sign-in for user ana.",
+      "The SFTP server did not finish the sign-in for user ana within 30 seconds.",
+      "The connection to the SFTP server ended during the sign-in for user ana.",
       "The folder /exchange/county does not exist on the SFTP server.",
       "The SFTP server accepts no key exchange this device can perform: its crypto provider offers no X25519.",
       "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
@@ -1030,6 +1061,8 @@ describe("the failure-cause catalog", () => {
         'column "zip_code" produces no ZIP code, ' +
         'column "state" produces no state, and ' +
         'column "county" produces no county in any row, so they cannot be used for matching, and nothing was sent to your partner.',
+      'Column "ssn" holds only the last four digits of a Social Security number, so the keys that need the full number would find nothing, and nothing was sent to your partner.',
+      'Column "phone" produces no phone number in any row, so it cannot be used for matching, and columns "ssn" and "spouse" hold only the last four digits of a Social Security number, so the keys that need the full number would find nothing, and nothing was sent to your partner.',
     ]);
   });
 
@@ -1218,6 +1251,22 @@ describe("formatWaitDuration", () => {
   ])("%d ms is %s", (ms, text) => {
     expect(formatWaitDuration(ms)).toBe(text);
   });
+});
+
+test.each([
+  [3_587_000, "within 1 hour."],
+  [3_300_000, "within 55 minutes."],
+  [875_000, "within 15 minutes."],
+  [599_000, "within 599 seconds."],
+  [90_000, "within 90 seconds."],
+])("a partner-never-arrived wait of %d ms reads %s", (waitedMs, text) => {
+  expect(
+    failureCauseSentence({
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      waitedMs,
+    }),
+  ).toContain(text);
 });
 
 describe("formatFileAge", () => {
@@ -1972,6 +2021,26 @@ describe("failureCauseFromUntrusted", () => {
       },
     ],
     [
+      "an unfinished SFTP sign-in with no user",
+      { kind: "sftp-sign-in-unfinished", credential: "password" },
+    ],
+    [
+      "an unfinished SFTP sign-in whose credential is off the list",
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "hunter2",
+      },
+    ],
+    [
+      "an unfinished SFTP sign-in whose timeout is no number",
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        timedOutMs: "30000",
+      },
+    ],
+    [
       "a missing SFTP folder with an empty path",
       { kind: "sftp-folder-missing", path: "" },
     ],
@@ -2237,6 +2306,20 @@ describe("failureCauseFromUntrusted", () => {
           { name: "ssn", type: "ssn" },
           { name: "id", type: "identifier" },
         ],
+      },
+    ],
+    [
+      "a last-four mark that is not true",
+      {
+        kind: "matching-column-blank",
+        columns: [{ name: "ssn", type: "ssn", lastFourOnly: false }],
+      },
+    ],
+    [
+      "a last-four mark on another type",
+      {
+        kind: "matching-column-blank",
+        columns: [{ name: "phone", type: "phone_number", lastFourOnly: true }],
       },
     ],
     [

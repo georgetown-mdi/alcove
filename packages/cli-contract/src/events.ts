@@ -1,19 +1,20 @@
 // The schema of the CLI's fd-3 event stream. The contract a supervisor reads,
 // field by field: docs/spec/CLI_EVENTS.md.
 
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 
-import type { HandshakeSecretKind } from "@alcove/core/auth";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PartnerDeduplicateChange,
   PayloadColumnsChange,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
+import type { DisplaySpan } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import type { WarningSource } from "./warningSources.ts";
 
@@ -47,6 +48,7 @@ export const EVENT_TYPES = [
   "stageEnd",
   "warning",
   "metrics",
+  "waitingForPartner",
   "partnerReached",
   "partnerProgress",
   "ownProgress",
@@ -129,6 +131,12 @@ export interface WarningEvent extends EventBase {
    * text is in `columns`.
    */
   unescapedMessage?: string;
+  /**
+   * {@link unescapedMessage} in parts, each saying whether this party chose
+   * its bytes, for a consumer that shows its own paths as typed. Present only
+   * where one part is, on a source in `WARNING_SOURCES_WITH_OWN_TEXT`.
+   */
+  unescapedMessageSpans?: ReadonlyArray<DisplaySpan>;
   /** Lines the `--log-file` could not take; `logFileLoss` only. */
   lostLines?: number;
   /**
@@ -166,6 +174,14 @@ export interface MetricsEvent extends EventBase {
   transportRetries: number;
   /** Connection re-establishment attempts. */
   reconnects: number;
+}
+
+/**
+ * This party is where it meets its partner, and waits for it. See
+ * docs/spec/CLI_EVENTS.md#waitingforpartner.
+ */
+export interface WaitingForPartnerEvent extends EventBase {
+  type: "waitingForPartner";
 }
 
 /**
@@ -250,7 +266,8 @@ export interface ResultEvent extends EventBase {
   intersectionCount?: number;
   /** Matched rows; present exactly when {@link resultWritten} is true. */
   matchedRows?: number;
-  /** The result file's absolute path, escaped; absent for stdout. */
+  /** The result file's absolute path as typed, control characters replaced;
+   * absent for stdout. */
   resultPath?: string;
   /**
    * Whether {@link intersectionCount} is the partner's report rather than this
@@ -287,6 +304,13 @@ export interface ErrorEvent extends EventBase {
    * without the step is {@link message} before that break.
    */
   nextStep?: string;
+  /**
+   * {@link nextStep} in parts, for a consumer that escapes the step again. A
+   * part is marked where no partner or server chose it and it is to be shown
+   * as given: this party's paths, the command lines the step begins with, and
+   * the example network path. Present only where one part is.
+   */
+  nextStepSpans?: ReadonlyArray<DisplaySpan>;
   /**
    * What to check about the network's proxy: the last lines of
    * {@link nextStep}, one entry each, for a supervisor that shows its own
@@ -339,7 +363,8 @@ export interface ErrorEventPartnerCertificate {
 
 /**
  * Whether `value` is an {@link ErrorEvent.partnerCertificate}: exactly the two
- * fields, each a fingerprint in core's canonical form, and not equal.
+ * fields, each a fingerprint in `@alcove/signing`'s canonical form, and not
+ * equal.
  */
 export function isErrorEventPartnerCertificate(
   value: unknown,
@@ -363,7 +388,7 @@ export function isErrorEventPartnerCertificate(
   );
 }
 
-// Keyed by the type, so a side core adds fails to compile here.
+// Keyed by the type, so a side the library adds fails to compile here.
 const OLDER_VERSION_SIDES: Readonly<Record<OlderVersionSide, true>> = {
   "this-party": true,
   partner: true,
@@ -391,6 +416,11 @@ export interface ErrorEventTermsChange {
   received?: ErrorEventColumnsChange;
   sent?: ErrorEventColumnsChange;
   partnerDeduplicate?: PartnerDeduplicateChange;
+  /**
+   * Present, and true, where the partner's `deduplicate` is on and this party
+   * holds it to no value. Absent from an earlier release.
+   */
+  partnerDeduplicateOn?: true;
   otherTerms: string[];
 }
 
@@ -400,6 +430,7 @@ export type StreamEvent =
   | StageEndEvent
   | WarningEvent
   | MetricsEvent
+  | WaitingForPartnerEvent
   | PartnerReachedEvent
   | PartnerProgressEvent
   | OwnProgressEvent

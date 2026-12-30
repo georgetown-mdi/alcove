@@ -8,7 +8,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 
 import {
   IDENTITY_NAME_ARGUMENT,
@@ -43,7 +43,7 @@ import type {
   JobSigningIdentityLocation,
 } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffCommand } from "./oneOffCommand";
-import type { SigningMode } from "@alcove/core/config/signing";
+import type { SigningMode } from "@alcove/signing/signing";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**
@@ -53,10 +53,11 @@ import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/doc
  * shared secret the run keeps in its key file stays usable. No React and no
  * I/O.
  *
- * The fingerprint shape and note length ceiling are core's own constants; the
- * note's control-character refusal is the console's own job-intent rule
- * ({@link NOTE_CONTROL_CHAR_PATTERN}, `@alcove/console-job-api/intentSchemas`),
- * read from the same module as the server schema that enforces it.
+ * The fingerprint shape and note length ceiling are the signing and records
+ * packages' own constants; the note's control-character refusal is the
+ * console's own job-intent rule ({@link NOTE_CONTROL_CHAR_PATTERN},
+ * `@alcove/console-job-api/intentSchemas`), read from the same module as the
+ * server schema that enforces it.
  *
  * Regenerating the signing identity is a command-line action, not offered
  * here ({@link identityRegenerationNotice}). The identity is at the console's
@@ -547,9 +548,9 @@ function rekeyGuidance(boundTo: string): string {
 
 /**
  * The one exit left where the bound name is one no terms document may state
- * (`reasonTermsCannotStateIdentity` in `@alcove/core`): naming it in the terms
- * is closed to its holder, so a new identity is the only way out. Core's own
- * answer decides which names those are, read rather than restated so this
+ * (`reasonTermsCannotStateIdentity` in `@alcove/linkage-terms`): naming it in the terms
+ * is closed to its holder, so a new identity is the only way out. The library's
+ * own answer decides which names those are, read rather than restated so this
  * boundary and the run's cannot disagree.
  */
 const DIVERGENCE_REKEY_UNDER_ADMITTED_NAME = "under a name the terms admit";
@@ -611,7 +612,7 @@ export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
  * The comparison is exact, over the terms identity as the run will state it
  * rather than a trimmed form of it, because that is the value the partner
  * authorizes the certificate against and the value the run's own refusal
- * compares (held to core's own predicate by
+ * compares (held to the library's own predicate by
  * `apps/console/test/serverAndPage/consoleReceipts.unit.test.ts`).
  *
  * Both names are escaped here, the single escape site since neither value
@@ -619,8 +620,8 @@ export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
  * the bound one comes out of a file the operator's own command line may have
  * written, so it is display-escaped like any other value read from the mount. A
  * bound name no terms document may state is never named at all, for the reason
- * core's own answer gives, and neither is one 'Your name or agency' cannot be set to
- * ({@link reasonNameFieldCannotStateIdentity}).
+ * the library's own answer gives, and neither is one 'Your name or agency'
+ * cannot be set to ({@link reasonNameFieldCannotStateIdentity}).
  *
  * The remedy is the local name edit and a re-key together, except where the
  * field cannot reach the bound name at all: a name no terms document may state,
@@ -689,10 +690,11 @@ export function fingerprintRequestProblem(
 
 /**
  * The problem certificate mode reports while this exchange names no party. A
- * block, matching core's own refusal (`assertCertificateModeNamesLocalParty`)
- * before any connection opens and the console's job schema at create time: a
- * receipt is trusted by the name in the agreed terms, so an unnamed party
- * leaves the partner nothing to check it against.
+ * block, matching the library's own refusal
+ * (`assertCertificateModeNamesLocalParty`) before any connection opens and the
+ * console's job schema at create time: a receipt is trusted by the name in the
+ * agreed terms, so an unnamed party leaves the partner nothing to check it
+ * against.
  *
  * Distinct from {@link IDENTITY_LABEL_REQUIRED_REASON}, which withholds the
  * fingerprint REQUEST for want of a name; this one holds the RUN, and is
@@ -713,8 +715,8 @@ export const IDENTITY_MISSING_PROBLEM =
   "Create or show your own fingerprint above before signing receipts. The " +
   "exchange refuses to start without a signing key to sign with.";
 
-/** The problem an over-long retention note reports, stated in the ceiling core
- * puts on the record field the note is written into. */
+/** The problem an over-long retention note reports, stated in the ceiling
+ * `@alcove/records` puts on the record field the note is written into. */
 export const RETENTION_NOTE_PROBLEM =
   `The retention note must be ${MAX_TEXT_LENGTH} characters or fewer. It is ` +
   "recorded verbatim in your exchange record, which caps it at that length.";
@@ -748,8 +750,8 @@ export const MAX_AGE_PROBLEM =
  * forget to supply it and silently gate on less.
  *
  * Every entry mirrors a refusal the run itself would make, at the same
- * boundary that already enforces it (core, the console's job schema, or the
- * config schema); see each constant's own doc. A judgement the operator may
+ * boundary that already enforces it (the library, the console's job schema, or
+ * the config schema); see each constant's own doc. A judgement the operator may
  * legitimately choose, rather than a refusal, belongs in
  * {@link receiptsAdvisories} instead.
  */

@@ -5,7 +5,7 @@
 
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
-import { WebRTCEndpointSchema } from "@alcove/core/config/invitation";
+import { WebRTCEndpointSchema } from "@alcove/exchange-file/invitation";
 
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 
@@ -14,9 +14,9 @@ import {
   parseManagedExchangeRecord,
 } from "./managedExchangeRecord";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
  * Pin `fingerprint` as a host key the record's SFTP server may present, in

@@ -1,3 +1,8 @@
+import {
+  SPREADSHEET_FILE_MESSAGE,
+  isSpreadsheetFileName,
+} from "@alcove/csv/spreadsheetFile";
+
 import type { FileRejection } from "@mantine/dropzone";
 
 const REJECTED_FILE_KINDS = {
@@ -15,11 +20,15 @@ export function fileRejectionMessage(
   {
     maxMb,
     noun,
+    dataFile = false,
     log,
   }: {
     /** The dropzone's `maxSize` bound, in MB. */
     maxMb: number;
     noun: keyof typeof REJECTED_FILE_KINDS;
+    /** Whether the dropzone takes the party's data file, so a drop refused
+     * for its type, of spreadsheet names alone, is told how to make a CSV. */
+    dataFile?: boolean;
     log: { warn: (...args: Array<unknown>) => void };
   },
 ): string {
@@ -29,6 +38,16 @@ export function fileRejectionMessage(
     ),
   );
   log.warn(`rejected ${rejections.length} file(s):`, [...codes]);
+  if (
+    dataFile &&
+    rejections.length > 0 &&
+    rejections.every(
+      (rejection) =>
+        rejection.errors.some((error) => error.code === "file-invalid-type") &&
+        isSpreadsheetFileName(rejection.file.name),
+    )
+  )
+    return SPREADSHEET_FILE_MESSAGE;
   const kind = REJECTED_FILE_KINDS[noun];
   const reasons: Array<string> = [];
   if (codes.has("file-too-large"))

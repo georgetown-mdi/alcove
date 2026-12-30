@@ -13,7 +13,7 @@ The commands themselves are in [CLI.md](CLI.md), and the console's screens are i
 ## What is available today
 
 A release's notes, on the [releases page](https://github.com/georgetown-mdi/alcove/releases), say whether it has the Windows installer.
-No release up to 0.9.0-beta.2 has it.
+The first release with it is 0.9.0-beta.3.
 If the release you want has none, use the container image, or the [web app](WEB_APP.md), which needs no install.
 
 - **It is a preview.** The installer is not signed, so Windows stops it until you choose to run it ([For your account](#for-your-account)).
@@ -23,17 +23,19 @@ If the release you want has none, use the container image, or the [web app](WEB_
 - **SFTP to a server on another computer completed**, with a small test file and a test SFTP server on the same local network. It took 1 minute when [checking for files](CLI.md#changing-your-own-settings) every 200 milliseconds, and 16 minutes with the default of every 5 seconds. Check more often only if you control the server. A distant server takes longer, because each linkage key needs many round trips.
 - **Not tested yet:** Windows on ARM.
 
+If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](NETWORK_REQUIREMENTS.md).
+
 ## What you give up
 
 The project does not audit this install, because it does not have the resources to do more.
-A security team that wants to harden Alcove should start from the container image ([DEPLOYMENT.md](DEPLOYMENT.md#docker-deployment)).
+A security team that wants to harden Alcove should start from the container image ([RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#docker-deployment)).
 
 | | Container image | This install |
 | --- | --- | --- |
 | Files Alcove can reach | The folders you mount | Every file your Windows account can reach |
-| Network | [Can be cut off or limited](DEPLOYMENT.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows; [firewall rules](#limit-what-alcove-can-reach-with-the-firewall) can limit it to an SFTP server |
+| Network | [Can be cut off or limited](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows; [firewall rules](#limit-what-alcove-can-reach-with-the-firewall) can limit it to an SFTP server |
 | Alcove's program files | The running program cannot change them | Your account can change them, unless Alcove is installed [for every user](#for-every-user) |
-| FIPS | The `-fips` image embeds a [validated module](COMPLIANCE.md#fips-140) | No validated module |
+| FIPS | The `-fips` image embeds a [validated module](COMPLIANCE_CRYPTOGRAPHY.md#fips-140) | No validated module |
 | The matching engine's compiled code | [Compared with a rebuild from source](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) | Not compared; its build provenance is checked |
 
 **Run the console only on a computer that you alone use.**
@@ -61,7 +63,7 @@ Capital and small letters count as the same:
 Get-FileHash alcove-windows-x64.msi
 ```
 
-What each check shows: [RELEASES.md](RELEASES.md#windows-installer).
+What each check shows: [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#windows-installer).
 
 `alcove.exe` and the matching engine's file, `node.napi.node`, hold code of Microsoft's, whose terms limit how they are passed on.
 If you package Alcove for others or give them the installer, first read the Microsoft entry in `app\NOTICE`, in the folder where Alcove is installed.
@@ -189,7 +191,7 @@ In `alcove.yaml`, write the real path of a shared folder, not a container path s
 The first time you run a WebRTC exchange, Windows Firewall can ask whether to allow **Node.js JavaScript Runtime**, the program that makes Alcove's connections, on public and private networks.
 A test exchange with both parties on one computer completed without an answer. What the answer changes for an exchange with another computer was not tested: ask your IT department what to choose.
 
-To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-first-recurring-exchange).
+To set up a first exchange, follow [Invite a partner](../site/guides/cli-invite.md) or [Accept an invitation](../site/guides/cli-accept.md).
 
 ## Where your files are
 
@@ -275,7 +277,7 @@ What the rules do not cover:
 - **A WebRTC exchange.** It has to reach other addresses, which these rules block.
 
 They were tried with a command line exchange, an install for every user, one SFTP server, and Windows' default of allowing outbound connections.
-For the container image, see [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access).
+For the container image, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access).
 
 ## Check a network shared folder
 
@@ -315,7 +317,9 @@ If you will not run an exchange whose `alcove.yaml` names a file there again, de
 
 ## See also
 
-- [CLI.md](CLI.md) - every command, scheduling, recovery, and exit codes
+- [CLI.md](CLI.md) - every command, and scheduling
+- [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md) - exit codes and recovery
 - [CONSOLE.md](CONSOLE.md) - the console's screens and settings
-- [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, and the network links each kind of exchange opens
+- [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md) - the container image
+- [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - the network links each kind of exchange opens
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary) - who can reach the console, and what it trusts

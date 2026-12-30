@@ -1,0 +1,36 @@
+{
+  "name": "@alcove/webrtc",
+  "version": "0.1.0",
+  "description": "The WebRTC transport's wire and signaling: the PeerJS frames and their bounds, the peer ids two parties meet at, and where the signaling server is",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection": "file:../../packages/connection",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/relay-protocol": "file:../../packages/relay-protocol",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "peerjs-js-binarypack": "^2.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
+    "@alcove/psi": "file:../../packages/psi",
+    "@alcove/session": "file:../../packages/session",
+    "@alcove/testkit": "file:../../packages/testkit",
+    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz"
+  }
+}

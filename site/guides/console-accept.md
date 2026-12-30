@@ -62,7 +62,7 @@ Screen: Step 2 of 3 - Consent & your file
 Tick **I have reviewed the terms my partner proposed and I consent to this exchange**.
 Enter **Your name or agency**. Your partner sees it.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. **Show the first rows** shows how the file was read. Then choose **Use this file**. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 For a shared folder, the screen names the folder under **Confirm the shared folder**: check with your partner that you both use it.
 Choose **Accept and continue**.
 
@@ -72,6 +72,7 @@ Screen: Step 3 of 3 - Confirm your columns
 
 Check that the screen says every key can match, such as "All 30 keys can match".
 If the screen says a column "produces no" value "in any row", Alcove found no usable value in it, so **Start exchange** waits. Go back and choose a corrected file or, if the column is meant to be empty, tick **May be blank** under it.
+If it says the column "holds only the last four digits" of a Social Security number, the keys that need the full number would find nothing. Go back and choose a file with full numbers, or tick **May be blank** to match without them.
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
 <!--@include: ./_id-column.md#app-->
@@ -113,7 +114,7 @@ Nothing to set. The console writes `alcove.yaml` and `.alcove.key` to your worki
 
 Check that your partner's side is running, or will start within your console's wait. If your partner invited with the server's address on the command, their command is already waiting: start as soon as you accept.
 Choose **Start exchange**.
-The status panel shows **Getting ready**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
+The status panel shows **Getting ready**, then **Connecting to your partner**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
@@ -149,4 +150,4 @@ Your next run needs `alcove.yaml` and `.alcove.key`.
 | "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it on the command line from an `alcove.yaml` that names no server or folder. Ask for one as **Before you start** shows, or invite them yourself. |
 | "This invitation has expired. Ask your partner to send a new one." | Ask your partner for a new invitation. |
 
-More detail: [How the console accepts a WebRTC invitation](../../docs/CONSOLE.md#accepting-a-webrtc-invitation), [How the console holds your SFTP sign-in](../../docs/CONSOLE.md#authoring-the-sftp-connection).
+More detail: [How the console accepts a WebRTC invitation](../../docs/CONSOLE.md#accepting-a-webrtc-invitation), [How the console holds your SFTP sign-in](../../docs/CONSOLE.md#authoring-the-sftp-connection), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

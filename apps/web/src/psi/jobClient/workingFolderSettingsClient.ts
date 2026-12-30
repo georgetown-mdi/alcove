@@ -10,8 +10,10 @@ import {
   readBoundedJson,
   readJsonOrNull,
 } from "./jobApiBody";
+import { exchangeFilesOf } from "./consoleInvitationClient";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /**
  * The browser's read of `GET /api/jobs/config/values`: the settings of the
@@ -19,8 +21,14 @@ import type { ConfigShowSetting } from "@alcove/cli-contract";
  * (docs/spec/SERVER_JOB_CONFIGURATION.md, "Showing the working folder's
  * configuration"). This only narrows the body, so a proxy's page or a console
  * at another version reaches the page as an answer it could not read.
+ * `filesKept` names the exchange files in the folder, absent where the answer
+ * named none.
  */
-export type WorkingFolderSettingsAnswer =
+export type WorkingFolderSettingsAnswer = {
+  filesKept?: ReadonlyArray<WorkingFolderExchangeFileName>;
+} & WorkingFolderSettingsRead;
+
+type WorkingFolderSettingsRead =
   /** The working folder holds no `alcove.yaml`. */
   | { kind: "absent" }
   /** Each setting of the file. */
@@ -66,6 +74,14 @@ function settingOf(value: unknown): ConfigShowSetting | undefined {
   return value as unknown as ConfigShowSetting;
 }
 
+/** The answer's `filesKept`, where `body` names any. */
+function filesKeptOf(
+  body: unknown,
+): Pick<WorkingFolderSettingsAnswer, "filesKept"> {
+  const filesKept = isRecord(body) ? exchangeFilesOf(body.filesKept) : [];
+  return filesKept.length === 0 ? {} : { filesKept };
+}
+
 /** Read the settings of the working folder's `alcove.yaml`. Fails toward
  * `unavailable`, which the page treats as no answer. */
 export async function fetchWorkingFolderSettings(
@@ -89,6 +105,7 @@ export async function fetchWorkingFolderSettings(
             ? error
             : UNNAMED_REFUSAL,
         detail: typeof detail === "string" ? detail : null,
+        ...filesKeptOf(body),
       };
     }
     if (!response.ok) return { kind: "unavailable" };
@@ -97,7 +114,7 @@ export async function fetchWorkingFolderSettings(
       MAX_JOB_LISTING_RESPONSE_BYTES,
     );
     if (!isRecord(body)) return { kind: "unavailable" };
-    if (body.present === false) return { kind: "absent" };
+    if (body.present === false) return { kind: "absent", ...filesKeptOf(body) };
     if (body.present !== true || !Array.isArray(body.settings))
       return { kind: "unavailable" };
     const settings = body.settings.map(settingOf);
@@ -106,6 +123,7 @@ export async function fetchWorkingFolderSettings(
     return {
       kind: "shown",
       settings: settings as Array<ConfigShowSetting>,
+      ...filesKeptOf(body),
     };
   } catch {
     return { kind: "unavailable" };

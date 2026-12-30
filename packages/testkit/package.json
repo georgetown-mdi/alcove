@@ -10,8 +10,10 @@
     "./benchMeasurement": "./src/benchMeasurement.ts",
     "./cliParty": "./src/cliParty.ts",
     "./connectProxy": "./src/connectProxy.ts",
+    "./expectRejection": "./src/expectRejection.ts",
     "./loopbackTlsCert": "./src/loopbackTlsCert.ts",
     "./mulberry32": "./src/mulberry32.ts",
+    "./nativeAddon": "./src/nativeAddon.ts",
     "./nativeSshd": "./src/nativeSshd.ts",
     "./oversizedPatterns": "./src/oversizedPatterns.ts",
     "./p384MaskingReference": "./src/p384MaskingReference.ts",
@@ -22,6 +24,7 @@
     "./reviewedInvitation": "./src/reviewedInvitation.ts",
     "./scratchDirs": "./src/scratchDirs.ts",
     "./serviceArguments": "./src/serviceArguments.ts",
+    "./stressMemory": "./src/stressMemory.ts",
     "./waitFor": "./src/waitFor.ts"
   }
 }

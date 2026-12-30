@@ -32,17 +32,17 @@ auditors and implementors.
 A minted exchange file is an ordinary `alcove.yaml`. There is no web-specific
 format, no parallel schema, and no field a CLI-authored config could not also
 hold. The web mint layer (`mintExchangeFile` in
-`packages/core/src/config/exchangeFile.ts`) expands the credential-free locator
+`packages/exchange-file/src/exchangeFile.ts`) expands the credential-free locator
 into a connection block and serializes the parse result -- not the
 pre-validation input -- through the same `snakeizeKeys` + YAML `stringify`
 discipline `serializeExchangeDocument`
-(`packages/core/src/config/exchangeDocument.ts`) applies, the function the
+(`packages/exchange-file/src/exchangeDocument.ts`) applies, the function the
 CLI's `saveConfig` (`apps/cli/src/config.ts`) calls to write its output.
 
 Assembly and validation are one function below the mint, `assembleExchangeSpec`
 in the same module: it builds the exchange from the camelCase parts, attaching
 each optional key only where the caller supplied a value, and returns what
-`ExchangeSpecSchema` (`packages/core/src/config/exchangeSpec.ts`) -- the schema
+`ExchangeSpecSchema` (`packages/exchange-file/src/exchangeSpec.ts`) -- the schema
 both applications share -- parsed rather than what it was handed. That single
 assembly rule, and not the mint, is what more than one artifact rests on: the
 web app's managed-record composer (`apps/web/src/psi/managed/managedRecordBuild.ts`)
@@ -76,7 +76,7 @@ below.
   in `alcove.yaml` and no mint path has a value for. So a minted file that omits
   the block has no secret and no place to put one, and leaves the max-age
   policy to whoever runs it. This mirrors `serializeExchangeDocument`
-  (`packages/core/src/config/exchangeDocument.ts`), which strips
+  (`packages/exchange-file/src/exchangeDocument.ts`), which strips
   `shared_secret` and `expires` from any `authentication` block a caller
   leaves populated -- and leaves `token_max_age_days` standing, the same as
   when `saveConfig` (`apps/cli/src/config.ts`) calls it to write its output;
@@ -93,7 +93,7 @@ below.
 - **The SFTP placeholder username.** Where the composing party gave no
   `username`, a minted SFTP connection has the shared placeholder constant
   `PLACEHOLDER_SSH_USERNAME` = `REPLACE_WITH_SSH_USERNAME`
-  (`packages/core/src/config/endpointProducer.ts`). The placeholder is
+  (`packages/exchange-file/src/endpointProducer.ts`). The placeholder is
   not a valid credential: `alcove exchange` refuses a configuration that still
   holds any `REPLACE_WITH_` value before it connects, naming the field. For
   the username, whether the file or `--server-username` holds the placeholder,
@@ -109,7 +109,7 @@ field.
 
 ## Local paths the file names
 
-A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `packages/party-files/src/configFilePaths.ts`) and the console's checks of the same paths share. The operator's guide to it is [The working directory](../CLI.md#the-working-directory).
+A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `packages/party-files/src/configFilePaths.ts`) and the console's checks of the same paths share. The operator's summary of it is **Paths** under [Configuration](../CLI.md#configuration).
 
 ### The settings that name a path
 
@@ -119,33 +119,50 @@ A relative path written in the configuration file is read from the folder holdin
 
 ### Paths that are not file settings
 
-- **The input file, the results folder, and the log file.** No setting names them. They are command-line arguments and resolve against the working directory.
-- **The key file.** No setting names it. Without `--key-file`, it is `.alcove.key` in the folder holding the configuration file named by `--config-file`, or in the working directory where no configuration file is named; a typed `--key-file` resolves against the working directory. A configuration with a `key_store` keeps its key there and reads no key file.
+- **The input file, the results folder, and the log file.** No setting names them. They are command-line arguments and resolve against the working directory, as `--identity-file` and an `@path` flag value do.
+- **The key file.** No setting names it. Without `--key-file`, it is `.alcove.key` in the folder holding the configuration file named by `--config-file`, or in the working directory where no configuration file is named, or the `alcove.key` in that folder where there is no `.alcove.key`; a typed `--key-file` resolves against the working directory. A configuration with a `key_store` keeps its key there and reads no key file. A stated limit: to compare it with an `alcove.key`, the command opens a `.alcove.key` it takes by default once before it reads it, whether or not an `alcove.key` is there, so a named pipe at that path whose writer writes once can be used up by that open, and the command then waits for another writer and says nothing; a key file named with `--key-file` is not opened that way.
+- **The default key file of an earlier release.** Earlier releases read and wrote the default key file in the working directory. Where `--config-file` names a configuration in another folder, no `--key-file` is given, and the working directory holds a `.alcove.key` that is not the key file beside the configuration, the command uses the one beside the configuration and warns once, naming both. If you meant the working directory's key file, name it with `--key-file`. Where the configuration's folder holds no key file and the working directory does, a command that reads the key file says so before it refuses, naming the working directory's file.
 - **A file-drop folder.** `path`, `inbound_path`, and `outbound_path` of a `filedrop` connection are absolute paths, and the schema refuses a relative one.
 
 ### How a written path resolves
 
 - **The folder.** The folder holding the configuration file as `--config-file` names it, a link to the file not followed. A relative `--config-file` is first made absolute against the working directory.
-- **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so a link before a `..` is followed first.
-- **A file in a folder the operator named.** Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..` in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds. Windows applies the `..` to the text first.
-- **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. An absolute path is used as written.
+- **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so `../shared/pw` in `/home/op/configs/alcove.yaml` is the path `/home/op/configs/../shared/pw`. Where a link comes before the `..`, the system follows the link first, as it does for any path you type. An error about such a file names the setting, the path as written, and the joined path tried.
+- **A file in a folder the operator named.** Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..` in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds: a result or exchange record in `OUTPUT_FOLDER`, a message in a shared folder, or the signing key beside a configuration. With `out` a link, `out/..` is the folder above the one `out` leads to, and the shared-folder warnings and the paths Alcove prints refer to that folder. Windows applies the `..` to the text first.
+- **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. `~user` is not resolved. A `..` after it is left for the system to resolve, on the command line as in `alcove.yaml`, so `~/lnk/../id.json` names one file wherever it is written. An absolute path is used as written.
 - **A setting the command does not read.** It is left as written and not checked, such as an SFTP credential a `--server-*` flag replaces for the run, an `@path` in the `auth` of a `server.provision` block with `mode: create`, or `signing.identity_file` where the mode signs with none.
-- **A working-directory conflict.** Where the working directory holds a file at a relative path that is not the file the folder gives, or the folder gives none, the command reads the folder's path and warns once, naming both.
+- **A working-directory conflict.** Earlier releases resolved the file's relative paths against the working directory. Where a relative path in the configuration names a file from the working directory and a different file, or none, from the configuration's folder, the command reads the path from the configuration's folder and warns once, before it writes anything. The warning names the setting, the path as written, the file the command reads, and the file earlier releases read. If you meant the working directory's file, write its path in that setting. A path that names one file from both, through a link or the same folder, draws no warning, and neither does a setting the command does not read, such as `signing.identity_file` under `alcove relay check`.
+
+### Where a leading `~` is expanded
+
+Which paths are expanded:
+
+- The path inside an `@`-file reference, wherever one is resolved.
+- `--config-file` and `--key-file`, on every command; surrounding whitespace is removed, and a value left empty is a usage error (exit 64).
+- On `alcove exchange`, the input and output paths and `signing.identity_file`.
+- On `alcove signing fingerprint`, `--identity-file`; on `alcove record verify`, `RECORD`, `--keys`, `--signed-record`, `--identity-file`, and `signing.identity_file`.
+- Not the quick exchange's positionals, and no positional path on `alcove invite` or `alcove accept`: there a `~/` path is taken literally and creates a directory named `~`, so pass an absolute path.
 
 ### Forms refused
 
-A path whose leading form cannot name the file it means is refused at load with a usage error (exit 64), naming the setting, the path as written, and the configuration's folder:
+A path whose leading form cannot name the file it means is refused at load with a usage error (exit 64), naming the setting, the path as written, and the configuration's folder. `alcove exchange` refuses it as it loads the configuration, before it connects to the server or your partner and before it writes anything (a configuration with a `key_store` signs in to the store first).
 
-- **Off Windows.** A path beginning with a drive letter: `C:\x`, `C:/x`, and `C:x`.
+- **Off Windows,** and so in a container. A path beginning with a drive letter: `C:\x`, `C:/x`, and `C:x`. Write `./C:x` for a file of that name beside the configuration.
 - **On Windows.** A drive-relative path such as `C:x`, which names a file from the current folder of a drive, and a path with one leading separator such as `/x` or `\x`, which names a file from the root of the current drive. Neither depends on the configuration's folder. `C:\x` and `\\server\share` are absolute and used as written.
 
 ### What a writer saves
 
-A command that writes a path given on the command line into the file (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) saves the text that names the same file when read from the file's folder. A file inside the folder is saved relative to it, and a file outside is saved as an absolute path, or as typed where it was given with `~/`. Where the text it would save is one a load refuses, the command refuses the path before it writes anything.
+A command that writes a path given on the command line into the file -- `config set`, a `--save` run, `invite`, `accept` -- saves (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) the text that names the same file when read from the file's folder. A `..` in the path is kept.
+
+- Whether a file lies inside the folder is decided by where the system finds it, not by the text. Where a link leads out of the folder, the file is outside it, and so is a path the system cannot open, such as one with a `..` after a folder that is not there.
+- A file inside the configuration's folder is saved relative to it: as typed when the command runs in that folder, and otherwise as the part of your path below the folder (`../cfg/a/b/../c` for a configuration in `../cfg` is saved as `a/b/../c`). Either way, a path whose first name would read as a Windows drive is saved with `./` in front, such as `./C:id.json` for a file named `C:id.json`, typed as `C:id.json` or from outside the folder.
+- A path typed in the configuration's folder that goes up out of it and back in, such as `../cfg/id.json` typed in `cfg`, is saved as typed, and the command warns, naming the setting and the saved path: the path names the folder by its name, so it is not found once the folder is renamed or mounted under another name, as in a container. To keep the configuration portable, give the path from the folder with no `..`, such as `id.json`.
+- A file outside the folder is saved as the working directory and the path joined as text, so the system resolves it as it would have from where you typed it. This holds in the configuration's folder too: `../shared/pw` typed in `/home/op/configs` is saved as `/home/op/configs/../shared/pw`. An absolute or `~/` path is saved as typed. The command warns, naming the setting and the saved path, whichever folder it runs in: such a path is not found once the configuration is used on another machine or mounted in a container. To keep the configuration portable, move the file into the configuration's folder.
+- Where the text it would save is one a load refuses, the command refuses the path, naming the flag and the path as given, before it writes anything: a Windows drive path such as `C:\data\pw`, typed on Linux or macOS in the configuration's folder, which is most likely a path on another machine, or a root-relative `\data\pw` on Windows.
 
 ## The `server.provision` block
 
-`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
+`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/exchange-file/src/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
 
 A `bearer` or `password` in the block's `auth` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
 
@@ -243,7 +260,7 @@ that promises, and what it does not, is bounded:
 ## Versioning and compatibility policy
 
 The hosted web application is continuously deployed; a CLI in the field is
-pinned to whatever `@alcove/core` version its release shipped with. A newer web
+pinned to whatever version of the library its release shipped with. A newer web
 app can therefore mint a file whose schema is newer than an older CLI's. The
 file states a format version so that an older CLI reads every file it can, and
 refuses by name every file it cannot.
@@ -257,7 +274,7 @@ kept as written and never compared
 It is optional in a hand-authored file, where its
 absence means 1, and every file Alcove writes states it. This build reads
 versions 1, 2, 3, 4 and 5 (`EXCHANGE_FILE_VERSION_POLICY`,
-`packages/core/src/config/exchangeSpec.ts`).
+`packages/exchange-file/src/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
 `packages/document-schema/src/formatVersion.ts`) lists each field a version after
@@ -321,7 +338,7 @@ that file at the key.
 ### What a written file targets
 
 Every writer of the file writes it at the lowest version its content needs
-(`atLowestExchangeFileVersion`, `packages/core/src/config/exchangeSpec.ts`).
+(`atLowestExchangeFileVersion`, `packages/exchange-file/src/exchangeSpec.ts`).
 The writers are the web application's minting, `alcove init`, the
 configuration `alcove invite` and `alcove accept` save, the console's run
 configuration and export, and the web application's command-line and backup
@@ -450,10 +467,12 @@ release shipped, or a page production served
 
 - **Backward.** A change to either file's schema or to a reader of it keeps
   every file a served build wrote readable, with the meaning it had there.
-  `packages/core/test/config/shippedStoredFormats.test.ts` reads both files as
-  each shipped image's CLI wrote them, from the release's directory under
-  `packages/core/test/config/fixtures/shipped/`, and compares what it reads
-  with the expected value beside each file. Each release adds its own, and the
+  The `shippedStoredFormats.repository.test.ts` of `packages/exchange-file` reads
+  the `alcove.yaml` and the `shippedStoredFormats.test.ts` of
+  `packages/session` the key file as each shipped
+  image's CLI wrote them, from the release's directory under
+  `packages/testkit/shipped/`, and compares what it reads with the expected
+  value beside each file. Each release adds its own, and the
   test fails for a release `CHANGELOG.md` names with no directory. It reads
   the files a production page wrote the same way, from a directory named for
   the page's commit: the exchange file the inviter's page downloads, and the
@@ -546,7 +565,7 @@ The schema takes some values no run can use, or that a run would take and give
 every record no value or the same one. It takes them so that an exchange the web
 app saved or a backup already holding one still opens. A command
 that reads an `alcove.yaml` refuses them once the schema has taken the file
-(`unusableSettings`, `packages/core/src/config/unusableSettings.ts`), naming the
+(`unusableSettings`, `packages/exchange-file/src/unusableSettings.ts`), naming the
 setting and the form it takes, before it writes anything or connects to
 anything, except a `key_store` it reads first where a bullet below says so.
 
@@ -672,7 +691,7 @@ Limits:
 Two keys are not settings, but files written while they were hold them:
 
 - `connection.options.unexpected_files`, on `sftp` and `filedrop`
-  (`withoutUnexpectedFiles`, `packages/core/src/config/exchangeSpec.ts`).
+  (`withoutUnexpectedFiles`, `packages/exchange-file/src/exchangeSpec.ts`).
 - `signing.partner_predecessor`, which a run of Alcove 0.9.0-beta.2 wrote beside
   the partner's pin (`withoutPartnerPredecessor`, in the same file). What a
   partner's new signing key takes is in
@@ -898,7 +917,7 @@ managed run fills it.
 An explicit `receive: []` states "receive nothing" and is not filled. A
 document CLI writes for an exchange with the list unset says, where the key
 would go, that the first run fills it (`annotateUnsetPayloadReceive`,
-`packages/core/src/config/exchangeDocument.ts`), and the write that records the
+`packages/exchange-file/src/exchangeDocument.ts`), and the write that records the
 list removes that comment.
 
 ## Terms-binding consent
@@ -911,7 +930,7 @@ per-party and local -- never exchanged, cross-checked, or folded into the
 agreed-terms hash -- and it is enforced at run time rather than merely recorded.
 
 `runExchange` holds the value the partner presents at the terms exchange to it
-(`assertPresentedDeduplicateMatchesInvitation`, `packages/core/src/internal/exchange/termsRefusals.ts`)
+(`assertPresentedDeduplicateMatchesInvitation`, `packages/exchange/src/internal/termsRefusals.ts`)
 and aborts on a contradiction as an `InvitationTermDivergenceError` -- a
 `ConnectionError` of kind `protocol`, CLI exit 76 -- before any key or payload
 moves. The refusal is one-sided by construction: only the accepting party holds
@@ -949,7 +968,7 @@ accepted no declaration.
 
 ## Terms update
 
-A terms update is the artifact that changes an established partnership's linkage terms without a new invitation (`alcove terms update` mints it, `alcove terms apply` consumes it; operator behavior in [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership)). It is implemented in `packages/core/src/config/termsUpdate.ts`.
+A terms update is the artifact that changes an established partnership's linkage terms without a new invitation (`alcove terms update` mints it, `alcove terms apply` consumes it; operator behavior in [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership)). It is implemented in `packages/exchange-file/src/termsUpdate.ts`.
 
 ### Relation to the invitation token
 
@@ -1004,7 +1023,7 @@ Minting an update states `payload.send` on the rule an invitation minted from th
 ## Channel-binding semantics
 
 An invitation may bind a connection endpoint (the credential-free
-`ConnectionEndpoint` locator, `packages/core/src/config/invitation.ts`) so the
+`ConnectionEndpoint` locator, `packages/exchange-file/src/invitation.ts`) so the
 accepting party can reach the rendezvous without separate out-of-band setup. An
 endpoint names exactly one channel, and the accepting party's tool must be able
 to drive that channel. There is no cross-transport promise and no renegotiation:
@@ -1065,7 +1084,7 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 - **The file has no secret.** As above, a minted file has no
   `authentication` block, and `serializeExchangeDocument`
-  (`packages/core/src/config/exchangeDocument.ts`) strips
+  (`packages/exchange-file/src/exchangeDocument.ts`) strips
   `shared_secret`/`expires` regardless, whether the caller is `saveConfig`
   (`apps/cli/src/config.ts`) or another writer. The 256-bit setup secret an
   invitation holds
@@ -1085,7 +1104,7 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 ### The key file schema
 
-`KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
+`KeyFileSchema` and `serializeKeyFile` (`packages/session/src/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
 
 A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused and the file is unchanged. The refusal of an `--invitation` over a key file already there and the web application's import name the version and its cause, never a value; the CLI's read states that the file is not a key file this version reads (`malformed`) and names neither. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
 
@@ -1112,7 +1131,8 @@ that began and has not saved its rotated secret.
   file may still hold the marker, since the write renames into place before it
   flushes the directory.
 - **What supersedes it.** A recorded outcome supersedes the marker: a key
-  exchange that fails closed (a `"security"`-kind `ConnectionError`) removes
+  exchange that fails closed (a `"security"`-kind `ConnectionError`, except an
+  SFTP server's refused host key, which says nothing of the secret) removes
   it through the same write before the run reports that failure, and so does
   a run that completed its key exchange and ended at the terms exchange with
   neither side able to have stored the next secret -- before the responder
@@ -1279,7 +1299,7 @@ are the ordering authority for that path, and it is fail-closed at each step:
 2. **Compare with a stored key.** Where the key store holds a key, nothing is
    ever written over it. A key whose `invitationVerifier` is the verifier of
    the decoded secret, compared in constant time over the 32 derived bytes
-   (`isHistoryVerifierOf` in `packages/core/src/rotationHistory.ts`), is the
+   (`isHistoryVerifierOf` in `packages/session/src/rotationHistory.ts`), is the
    key this invitation provided: the run states that it uses the key already
    saved, then runs from the stored key and configuration as a run without
    `--invitation` does, and takes nothing else from the invitation, its

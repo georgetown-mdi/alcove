@@ -6,6 +6,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
+import { flushSync } from "react-dom";
+
 import { UsageError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
@@ -31,6 +33,8 @@ import {
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
 import { HostedSftpConnectionFields } from "@web/HostedSftpConnectionFields";
+import { NO_SFTP_SIGN_IN } from "@exchange/sftpSignIn";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { UNREADABLE_HOST_PASTE } from "@psi/sftpServerFields";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 
@@ -42,8 +46,9 @@ import type {
   BrowserHostKeyTrustDeps,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { HostedSftpConnectionValues } from "@exchange/hostedSftpConnection";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 // The parts of a hosted SFTP inviter, each on its own: the connection form
 // with its run password, this browser's own SFTP relay, and the first-use
@@ -77,20 +82,20 @@ function persistedText(): string {
 describe("the hosted SFTP connection form", () => {
   test("keeps the typed password out of the connection, the URL and storage", async () => {
     const password = "typed-at-the-run-7Q";
-    let seen: { values: HostedSftpConnectionValues; password: string } = {
+    let seen: { values: HostedSftpConnectionValues; signIn: SftpSignIn } = {
       values: EMPTY_HOSTED_SFTP_CONNECTION,
-      password: "",
+      signIn: NO_SFTP_SIGN_IN,
     };
     function Form() {
       const [values, setValues] = useState(EMPTY_HOSTED_SFTP_CONNECTION);
-      const [typed, setTyped] = useState("");
-      seen = { values, password: typed };
+      const [signIn, setSignIn] = useState(NO_SFTP_SIGN_IN);
+      seen = { values, signIn };
       return createElement(HostedSftpConnectionFields, {
         values,
         errors: hostedSftpConnectionErrors(values),
         onChange: (change) => setValues((now) => ({ ...now, ...change })),
-        password: typed,
-        onPasswordChange: setTyped,
+        signIn,
+        onSignInChange: setSignIn,
       });
     }
     app.render(createElement(Form));
@@ -103,7 +108,9 @@ describe("the hosted SFTP connection form", () => {
       page.getByRole("textbox", { name: "Username" }),
       "ana",
     );
-    const passwordField = page.getByLabelText("Password", { exact: true });
+    const passwordField = page.getByLabelText(SFTP_PASSWORD_LABEL, {
+      exact: true,
+    });
     await userEvent.fill(passwordField, password);
     await expect.element(passwordField).toHaveAttribute("type", "password");
     await expect
@@ -113,7 +120,7 @@ describe("the hosted SFTP connection form", () => {
       .element(page.getByRole("button", { name: "Toggle password visibility" }))
       .toHaveAttribute("tabindex", "0");
 
-    expect(seen.password).toBe(password);
+    expect(seen.signIn).toEqual({ method: "password", password });
     const connection = hostedSftpConnection(seen.values);
     expect(connection).toEqual({
       channel: "sftp",
@@ -143,8 +150,8 @@ describe("an address pasted into the server field", () => {
           changes.push(change);
           setValues((now) => ({ ...now, ...change }));
         },
-        password: "",
-        onPasswordChange: () => undefined,
+        signIn: NO_SFTP_SIGN_IN,
+        onSignInChange: () => undefined,
         ...fixed,
       });
     }
@@ -171,7 +178,7 @@ describe("an address pasted into the server field", () => {
         .element(page.getByRole("textbox", { name, exact: true }))
         .toHaveValue(value);
     await expect
-      .element(page.getByLabelText("Password", { exact: true }))
+      .element(page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }))
       .toHaveValue("");
     expect(JSON.stringify(changes)).not.toContain("hunter2");
     expect(shownAndHeldText()).not.toContain("hunter2");
@@ -188,7 +195,7 @@ describe("an address pasted into the server field", () => {
     expect(changes).toEqual([{ host: "sftp.example.org", username: "ana" }]);
   });
 
-  test("is cleared where it is refused, with an alert the field is described by until something is typed", async () => {
+  test("is cleared where it is refused, with an alert the field is described with until something is typed", async () => {
     const host = renderFields();
     await expect.element(host).toBeVisible();
     const refusal = page
@@ -197,16 +204,18 @@ describe("an address pasted into the server field", () => {
     pasteText(host.element(), "sftp://ana@sftp.example.org/drop\nhunter2");
     await expect.element(host).toHaveValue("");
     await expect.element(refusal).toBeVisible();
-    expect(refusal.element().id).not.toBe("");
-    expect(host.element().getAttribute("aria-describedby")).toContain(
-      refusal.element().id,
-    );
+    await expect
+      .element(host)
+      .toHaveAccessibleDescription(
+        expect.stringContaining(UNREADABLE_HOST_PASTE),
+      );
     expect(changes).toEqual([{ host: "" }]);
     expect(shownAndHeldText()).not.toContain("hunter2");
 
     await userEvent.fill(host, "s");
     await expect.element(refusal).not.toBeInTheDocument();
     await userEvent.clear(host);
+    await userEvent.tab();
     await expect
       .element(page.getByText("Enter the SFTP server address."))
       .toBeVisible();
@@ -260,7 +269,7 @@ describe("this browser's own SFTP relay", () => {
     expect(changes.map((change) => change.kind)).toEqual(["set", "none"]);
   });
 
-  test("refuses a url core refuses, with core's reason, and stores nothing", async () => {
+  test("refuses a url the library refuses, with the library's reason, and stores nothing", async () => {
     renderSetting();
     await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(
@@ -336,11 +345,15 @@ describe("the first-use check of the server's key", () => {
     return confirmation.dialog;
   }
 
+  /** Mounts the harness before it returns, so `confirm` is this mount's. */
+  function mountHarness() {
+    flushSync(() => app.render(createElement(Harness)));
+  }
+
   async function trustThroughDialog(
     button: "Trust this key" | "Do not trust it",
   ) {
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const trust = establishBrowserHostKeyTrust(
       {
         channel: "sftp",
@@ -386,8 +399,7 @@ describe("the first-use check of the server's key", () => {
   test("wraps a fingerprint and a server name wider than the dialog", async () => {
     const fingerprint = `SHA256:${"W".repeat(200)}`;
     const host = `sftp-${"long".repeat(50)}.example.org`;
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const asked = confirm({ ...PRESENTED, fingerprint }, { host });
     const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
     for (const text of [fingerprint, host]) {
@@ -415,8 +427,7 @@ describe("the first-use check of the server's key", () => {
       fingerprint: "SHA256:8tX0b0Uq3sYw7hN2v1kQm5rLcZpG9dJfE4aRiOyTnWs",
       keyType: "ecdsa-sha2-nistp256",
     };
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const first = confirm(PRESENTED, SERVER);
     const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
     await expect.element(dialog).toMatchTextContent(PRESENTED.fingerprint);
@@ -428,8 +439,7 @@ describe("the first-use check of the server's key", () => {
   });
 
   test("answers no to an open question when the page holding it unmounts", async () => {
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const asked = confirm(PRESENTED, SERVER);
     await expect
       .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }))

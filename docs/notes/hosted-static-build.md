@@ -62,7 +62,7 @@ Measured on the Pages emulator (wrangler 4.147.0):
 - two rules matching one path both apply, so an `/assets/` file gets the `/*` headers beside its `Cache-Control`, and a 304 answer has the `/*` headers too;
 - every file's default `Cache-Control` is `public, max-age=0, must-revalidate`.
 
-Measured on 2026-12-28 on the emulator of the wrangler version the deployment uses (4.175.0), on this build's output with its `assets/404.html`:
+Measured on 2026-12-28 on the emulator of wrangler 4.175.0, on this build's output with its `assets/404.html`:
 
 - a missing file under `/assets/` gets `assets/404.html` with status 404, the `/*` headers, and `Cache-Control: no-store` in place of the `/assets/*` rule's;
 - `/`, `/saved/an-id`, `/no/such`, `/api/x`, and `/assets` get the root `index.html` with 200;
@@ -71,6 +71,6 @@ Measured on 2026-12-28 on the emulator of the wrangler version the deployment us
 
 The emulator has no cache in front of it. On the same day the project site, `alcoveproject.org`, which is on Pages in the same Cloudflare zone and has a `404.html` but no `Cache-Control` rule for `/assets/`, answered a missing `/assets/` file twice with 404, `no-store`, and `cf-cache-status: BYPASS`, so Cloudflare's cache did not keep it.
 
-Not measured, so the harness follows the Pages documentation: `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. The checks the deployed edge has answered are recorded in [DEPLOYMENT.md](../DEPLOYMENT.md#headers-caching-and-the-fallback-document): Pages adds `access-control-allow-origin: *` to every response and `_headers` does not remove it, and a build file has an `ETag` and is answered 304 when a request names it. On some files the deployed site's `Cache-Control` differs from the harness's default ([The host configuration file](#the-host-configuration-file)).
+Not measured, so the harness follows the Pages documentation: `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. The checks the deployed edge has answered are recorded in [infra/hosted/README.md](../../infra/hosted/README.md#headers-and-caching-on-cloudflare-pages): Pages adds `access-control-allow-origin: *` to every response and `_headers` does not remove it, and a build file has an `ETag` and is answered 304 when a request names it. On some files the deployed site's `Cache-Control` differs from the harness's default ([The host configuration file](#the-host-configuration-file)).
 
 `csvWorkerProd` fails on any browser message naming a failed import of peerjs's `PeerErrorType`.

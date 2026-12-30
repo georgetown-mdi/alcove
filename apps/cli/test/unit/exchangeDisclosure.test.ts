@@ -11,7 +11,6 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
@@ -19,20 +18,23 @@ import {
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "@alcove/core/consent/consentFacts";
-import { resolveExchangeInputs } from "@alcove/core/exchange";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/consentFacts";
+import { resolveExchangeInputs } from "@alcove/exchange/exchange";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger, setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import type { ConsentFact } from "@alcove/core/consent/consentFacts";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import type { ConsentFact } from "@alcove/consent/consentFacts";
 
 import { prepareDataset } from "../../src/commands/exchange";
 import {
@@ -541,7 +543,7 @@ test("a quick exchange names the first id column as the record identifier, above
     "  record identifier: case_id, the first id column in your file",
   );
   expect(at).toBeGreaterThan(-1);
-  // The console confirm renders the same core statement
+  // The console confirm renders the same library statement
   // (directExchangeModel.test.ts).
   expect(lines[at]).toBe(
     `  record identifier: ${inferredRecordIdentifierStatement(
@@ -672,7 +674,7 @@ test("a key with a missing-date condition states, beneath it, the line every rev
   );
 });
 
-test("on count-only terms the missing-date line states what the rounds disclose, not the psi disclosure", () => {
+test("on count-only terms the missing-date line states the pairs the key matches alone", () => {
   const lines = missingDateTerms("psi-c");
   const keyAt = lines.indexOf(MISSING_DATE_KEY_LINE);
   expect(keyAt).toBeGreaterThanOrEqual(0);
@@ -830,9 +832,7 @@ test("a count-only exchange states what it reveals and that it sends no columns"
   }).join("\n");
   expect(lines).toContain("PSI algorithm (enforced): psi-c");
   expect(lines).toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
-  expect(lines).toContain(
-    "A count-only exchange sends no data columns in either direction",
-  );
+  expect(lines).toContain("No columns are sent in either direction.");
 });
 
 test("a count-only exchange whose input marks a column lists none, and says the run stops", () => {
@@ -851,9 +851,7 @@ test("a count-only exchange whose input marks a column lists none, and says the 
   expect(lines.join("\n")).toContain(
     "Your input marks one or more columns to send to your partner, which a count-only exchange cannot do, so this run stops before it starts.",
   );
-  expect(lines.join("\n")).toContain(
-    "A count-only exchange sends no data columns in either direction",
-  );
+  expect(lines).toContain("    No columns are sent in either direction.");
 });
 
 test("a count-only run keeps that account whichever party the count goes to", () => {
@@ -869,13 +867,11 @@ test("a count-only run keeps that account whichever party the count goes to", ()
   ).join("\n");
   expect(lines).toContain("  columns you will send (enforced): (none)");
   expect(lines).not.toContain("- diagnosis");
-  expect(lines).toContain(
-    "A count-only exchange sends no data columns in either direction",
-  );
+  expect(lines).toContain("No columns are sent in either direction.");
   expect(lines).toContain("so this run stops before it starts");
 });
 
-// --- The count-only tier -------------------------------------------------------
+// --- The count-only text -------------------------------------------------------
 
 // The count-only shapes a configuration file can run: several keys, one with a
 // missing-field condition, under either strategy, the count going to both
@@ -902,41 +898,30 @@ test("the count-only probe terms hold several keys and a missing-field condition
 });
 
 test.each(countOnlyRunShapes)(
-  "a count-only run states the tier the accept display states ($label)",
+  "a count-only run states the sentence the accept display states, and nothing else on the count ($label)",
   ({ terms }) => {
     const lines = rendered(terms);
-    // The accept display's own lines for the same terms, from the algorithm
-    // line down to the input-choice note, appear here unbroken.
     const accepted: string[] = [];
     logDecisionFacts(
       (line) => accepted.push(line),
       summarizeInvitation({ linkageTerms: terms }),
       [],
     );
-    const tierStart = accepted.indexOf("  PSI algorithm (enforced): psi-c");
-    const tierEnd = accepted.indexOf(
-      `    ${CONSENT_FACTS.countOnlyInputChoice.note}`,
-    );
-    expect(tierStart).toBeGreaterThanOrEqual(0);
-    expect(tierEnd).toBeGreaterThan(tierStart);
-    const tier = accepted.slice(tierStart, tierEnd + 1);
-    const at = lines.indexOf(tier[0]);
+    const algorithm = [
+      "  PSI algorithm (enforced): psi-c",
+      `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
+    ];
+    expect(accepted.slice(-2)).toEqual(algorithm);
+    const at = lines.indexOf(algorithm[0]);
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(lines.slice(at, at + tier.length)).toEqual(tier);
-
-    expect(tier).toEqual(
-      expect.arrayContaining([
-        `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
-        `    ${CONSENT_FACTS.countOnlyResult.note}`,
-        `    ${CONSENT_FACTS.countOnlyRoundDisclosures.note}`,
-        `    ${CONSENT_FACTS.countOnlyInputChoice.note}`,
-      ]),
-    );
-    expect(
-      tier.includes(`    ${CONSENT_FACTS.countOnlyReportedCount.note}`),
-    ).toBe(terms.output.shareWithPartner);
-    expect(lines.join("\n")).toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
+    expect(lines.slice(at, at + 4)).toEqual([
+      ...algorithm,
+      `  linkage strategy (enforced): ${terms.linkageStrategy}`,
+      "  duplicate matches (enforced): no more than one of your records " +
+        "matches a single one of your partner's",
+    ]);
+    expect(lines).toContain(
+      `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,
     );
   },
 );
@@ -986,7 +971,7 @@ test("a run that withholds the partner's half of the table says so instead", () 
 
 test("a count-only run states no own-membership fact, since its helper learns none", () => {
   // The non-receiving party of a count-only run is the sender: it computes
-  // nothing from the round, and what the run does disclose is the algorithm's.
+  // nothing from the round.
   const lines = rendered({
     ...localTerms,
     algorithm: "psi-c",
@@ -1099,21 +1084,17 @@ const swappedKeyTerms: LinkageTerms = {
 
 test("a key splitting one value states what the run matches on", () => {
   // The other surface reading this fact is the acceptance display, and both
-  // read core's shared classification, so an operator meets the widening in
-  // the same words whether it accepted an invitation or wrote its own terms.
+  // read the library's shared classification, so an operator meets the widening
+  // in the same words whether it accepted an invitation or wrote its own terms.
   const lines = rendered(splittingKeyTerms).join("\n");
   expect(lines).toContain("several values per record (enforced):");
   expect(lines).toContain(CONSENT_FACTS.fanOutCandidates.note);
 
-  // A count-only run states its own fact in place of the `psi` one, and the
-  // line is silent where the terms declare no split: it is not a fixture of
-  // the display.
-  const countOnly = rendered({
-    ...splittingKeyTerms,
-    algorithm: "psi-c",
-  }).join("\n");
-  expect(countOnly).toContain(CONSENT_FACTS.countOnlyCandidateSets.note);
-  expect(countOnly).not.toContain(CONSENT_FACTS.fanOutCandidates.note);
+  // The line is silent on a count-only run, and where the terms declare no
+  // split: it is not a fixture of the display.
+  expect(
+    rendered({ ...splittingKeyTerms, algorithm: "psi-c" }).join("\n"),
+  ).not.toContain("several values per record");
   expect(rendered(localTerms).join("\n")).not.toContain(
     "several values per record",
   );
@@ -1445,7 +1426,6 @@ test("single-pass linkage states the disclosure it trades for its round trip", (
   }).join("\n");
   expect(lines).toContain("linkage strategy (enforced): single-pass");
   expect(lines).toContain("single-pass linkage means one of you sends");
-  expect(lines).not.toContain(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT);
 });
 
 test("count-only terms declaring single-pass state it without the single-pass disclosure", () => {
@@ -1457,7 +1437,6 @@ test("count-only terms declaring single-pass state it without the single-pass di
     linkageStrategy: "single-pass",
   }).join("\n");
   expect(lines).toContain("linkage strategy (enforced): single-pass");
-  expect(lines).toContain(`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`);
   expect(lines).not.toContain("single-pass linkage means one of you sends");
 });
 
@@ -1500,10 +1479,10 @@ function everyRendering(): string {
     .join("\n");
 }
 
-test("every note core marks as this seat's own is a line this display prints", () => {
-  // The set is core's judgment, read from it rather than restated here, and it
-  // is the same list the acceptance sweep excludes by -- so a fact added to it
-  // and rendered by nobody fails here instead of passing both suites.
+test("every note the library marks as this seat's own is a line this display prints", () => {
+  // The set is the library's judgment, read from it rather than restated here,
+  // and it is the same list the acceptance sweep excludes by -- so a fact added
+  // to it and rendered by nobody fails here instead of passing both suites.
   const facts: ReadonlyArray<ConsentFact> = SELF_AUTHORED_EXCHANGE_FACTS.map(
     (id) => CONSENT_FACTS[id],
   );
@@ -1534,13 +1513,13 @@ test("no line names an inviting or accepting party", () => {
 // --- The terms this display is bound to state ---------------------------------
 
 test("the display represents every consent-relevant linkage term, bar the recorded gaps", () => {
-  // Which terms a reader's decision turns on is judged once, in core's shared
-  // classification, so this display and the two acceptance surfaces cannot
-  // drift on the answer. A term is represented here when two sets of terms
-  // differing at that term alone print differently; one this display omits
-  // prints identically and has to be recorded as a gap in that same
-  // classification, which is what keeps a term added to core from landing
-  // here silently.
+  // Which terms a reader's decision turns on is judged once, in the library's
+  // shared classification, so this display and the two acceptance surfaces
+  // cannot drift on the answer. A term is represented here when two sets of
+  // terms differing at that term alone print differently; one this display
+  // omits prints identically and has to be recorded as a gap in that same
+  // classification, which is what keeps a term added to the library from
+  // landing here silently.
   //
   // One metadata document, reused across every rendering, so only the terms
   // move: it is what the run resolved from the operator's own input file

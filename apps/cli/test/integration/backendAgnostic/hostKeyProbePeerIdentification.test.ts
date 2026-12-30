@@ -44,8 +44,9 @@ test(
   async () => {
     // The command's own path, deps and all: it builds the probe connection from
     // the URL and dials it through the adapter, which is where the diagnosis
-    // lives. Core keeps the diagnosed rejection under its host-key message, so
-    // the operator reads what answered on the line the command fails with.
+    // lives. The probe keeps the diagnosed rejection under its host-key
+    // message, so the operator reads what answered on the line the command
+    // fails with.
     const peer = await countingPeer((socket) => socket.end(HTTP_ERROR_PAGE));
     try {
       const raised = await probeHostKeyLines({

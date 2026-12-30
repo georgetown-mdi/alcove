@@ -23,9 +23,8 @@ with no application around it: the standalone runner is a broker and nothing
 else. A closure here is the packages it can reach at run time: those its built
 code loads and executes, as distinct from those its manifest declares. A package
 the broker never calls is no exploitable path, but an advisory against it still
-forces a redeploy. `@alcove/core`, whose dependencies include a schema
-validator, parsers and the PSI bindings, is a development dependency of the
-broker, for its tests alone.
+forces a redeploy. `@alcove/exchange`, whose dependencies include a schema
+validator, parsers and the PSI bindings, is none of them.
 
 The host unit (`infra/broker/alcove-broker.service`) runs the broker as one
 built file, `services/broker.mjs`, which holds the standalone runner, the
@@ -41,7 +40,7 @@ The broker imports each library module it calls by its path, and
 `BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists the ones it may, all
 in `@alcove/untrusted-text`: the two that escape untrusted text for an operator,
 and the one that parses untrusted JSON under structural bounds. ESLint refuses
-a static import of every other module of every library package, core's included.
+a static import of every other module of every library package.
 That refusal matches package names, so the rule in `eslint.declared-imports.mjs`
 also refuses the broker, the WebSocket service and both relays an import by a
 path into another workspace.
@@ -50,7 +49,7 @@ A module is only as narrow as what it imports, so what is held is the built file
 rather than the import list alone. `scripts/service-bundles.test.mjs` builds a
 file that re-exports everything the listed modules have, as the broker's own
 file is built, and fails when that file holds a package at all. Its canary does
-the same with a core module that imports a package and fails unless the build is
+the same with a library module that imports a package and fails unless the build is
 refused.
 
 The broker's request refusal, standalone runner and pre-upgrade bounds are in

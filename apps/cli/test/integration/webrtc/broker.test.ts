@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import {
   getDiagnosticSink,
   getLogger,
@@ -54,16 +54,16 @@ async function freshIds(): Promise<{ inviterId: string; acceptorId: string }> {
 
 /** The logger name the broker's reports are written under, in the runner
  * (packages/peerjs-broker/src/standalone.ts) and by any embedding that writes
- * them through a prefixed core logger. */
+ * them through a prefixed library logger. */
 const BROKER_LOG_CONTEXT = "peerjs-broker";
 
 /**
- * The prefix core's prefixed logger builds for a warning from the broker at
- * `at`, read off the sink a consumer installs. The clock is fixed to the
+ * The prefix the library's prefixed logger builds for a warning from the broker
+ * at `at`, read off the sink a consumer installs. The clock is fixed to the
  * instant the line under test was written, so what is left to compare is the
  * prefix itself.
  */
-function corePrefixAt(at: Date): string {
+function libraryPrefixAt(at: Date): string {
   const previousSink = getDiagnosticSink();
   let captured: string | undefined;
   setDiagnosticSink((_methodName, prefix) => {
@@ -78,7 +78,9 @@ function corePrefixAt(at: Date): string {
     setDiagnosticSink(previousSink);
   }
   if (captured === undefined)
-    throw new Error("core's prefixed logger wrote no warning to the sink");
+    throw new Error(
+      "the library's prefixed logger wrote no warning to the sink",
+    );
   return captured;
 }
 
@@ -296,12 +298,12 @@ test("a broker diagnostic reaches stderr, leaving the ready-line stdout alone", 
   expect(broker.stdout()).toMatch(/^alcove-broker \d+\n$/);
 }, 60_000);
 
-test("a broker diagnostic opens with the prefix core would have written", async () => {
-  // The runner writes its stderr lines itself rather than through core's
-  // logger, so its line shape can move without core's. An embedding that hands
-  // the same reports to a prefixed core logger under the same context writes
-  // lines an operator reads beside the runner's, so the two are held equal
-  // here.
+test("a broker diagnostic opens with the prefix the library would have written", async () => {
+  // The runner writes its stderr lines itself rather than through the library's
+  // logger, so its line shape can move without the library's. An embedding that
+  // hands the same reports to a prefixed library logger under the same context
+  // writes lines an operator reads beside the runner's, so the two are held
+  // equal here.
   const { inviterId } = await freshIds();
   let socket: WebSocket | undefined;
   const client = await connectToBroker({
@@ -333,14 +335,14 @@ test("a broker diagnostic opens with the prefix core would have written", async 
     );
 
   // The timestamp is read off the line so the rest can be compared byte for
-  // byte; that it is the instant of the write, in the ISO form core renders,
-  // is what the two assertions below hold.
+  // byte; that it is the instant of the write, in the ISO form the library
+  // renders, is what the two assertions below hold.
   const timestamp = opening[1];
   expect(new Date(timestamp).toISOString()).toBe(timestamp);
   expect(Date.parse(timestamp)).toBeGreaterThanOrEqual(sentAt);
   expect(Date.parse(timestamp)).toBeLessThanOrEqual(observedAt);
 
-  const prefix = corePrefixAt(new Date(timestamp));
+  const prefix = libraryPrefixAt(new Date(timestamp));
   expect(line?.slice(0, prefix.length + 1)).toBe(`${prefix} `);
 }, 60_000);
 

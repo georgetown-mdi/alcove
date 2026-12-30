@@ -18,8 +18,10 @@ import {
   noRegexInToMatchObject,
 } from "./eslint.boundaries.mjs";
 import declaredImports from "./eslint.declared-imports.mjs";
+import outsidePaths from "./eslint.outside-paths.mjs";
 import relativeImport from "./eslint.relative-imports.mjs";
 import {
+  OUTSIDE_TEST_SUFFIX,
   libraryPackageDirs,
   WEB_RULE_PACKAGES,
   librarySourceDirs,
@@ -57,7 +59,7 @@ function scopeToDir(dir, configs, extensions = "ts,tsx,js,jsx") {
 
 // The operator-facing display sinks this repo emits diagnostics through: the
 // `console` methods, and a loglevel logger reached through the receivers used in
-// core/src and cli/src -- a `log`/`logger` local, a `.log`/`.logger` field, a
+// the library and cli/src -- a `log`/`logger` local, a `.log`/`.logger` field, a
 // `deps.log()` accessor, or a getLogger(...) call emitted on directly.
 const OPERATOR_DISPLAY_SINK =
   "CallExpression:matches(" +
@@ -84,8 +86,8 @@ const OPERATOR_FACING_SINKS = [OPERATOR_DISPLAY_SINK, OPERATOR_PROMPT_SINK];
 
 // The three ways a raw error reaches display text: reading `.message` off it,
 // coercing it (String(err), `${err}`, or handing the value straight to the
-// sink), and the two message accessors -- core's exported `errorMessage` and the
-// `errMessage` local the file-sync modules define.
+// sink), and the two message accessors -- the library's exported `errorMessage`
+// and the `errMessage` local the file-sync modules define.
 const RAW_ERROR_RENDER =
   "MemberExpression[property.name='message'], " +
   "CallExpression[callee.name=/^(String|errorMessage|errMessage)$/], " +
@@ -161,6 +163,7 @@ export const DISPLAYABLE_PRODUCERS = [
   "renderOperatorSuppliedText",
   "renderOperatorSuppliedSpanText",
   "redactAndRenderOperatorSuppliedText",
+  "redactAndRenderWarning",
   "shownOperatorText",
   "shownPath",
   "displayText",
@@ -172,6 +175,7 @@ export const DISPLAYABLE_PRODUCERS = [
   "renderDialedBroker",
   "payloadReceiveTakenNotice",
   "matchedFieldEntry",
+  "inDisplayQuotes",
 ];
 const DISPLAYABLE_PRODUCER_PATTERN = DISPLAYABLE_PRODUCERS.join("|");
 const DISPLAYABLE_VALUE = [
@@ -186,7 +190,7 @@ const DISPLAYABLE_VALUE = [
 // `...Error`), and the two composers that fold labelled fragments into a cause
 // chain -- chainDetailCauses (packages/errors/src/errors.ts), which builds one
 // Error per fragment, and fittedCauseLink
-// (packages/core/src/connection/transportOperationBounds.ts), whose result is
+// (packages/file-sync/src/transportOperationBounds.ts), whose result is
 // one such fragment.
 const ERROR_TEXT_COMPOSITION = [
   "NewExpression[callee.name=/Error$/]",
@@ -329,10 +333,10 @@ const librarySourceRestrictedSyntax = [
   ...noBareStringLengthBound,
 ];
 
-// The named-import route to the raw YAML parsers, closed across
-// packages/core/src. Factored out so the narrower core block below that sets
+// The named-import route to the raw YAML parsers, closed across every library
+// package's src/. Factored out so the narrower library block below that sets
 // its own no-restricted-imports options can re-carry it.
-const coreYamlRawParserImportBan = {
+const libraryYamlRawParserImportBan = {
   name: "yaml",
   importNames: ["parse", "parseDocument", "parseAllDocuments"],
   message:
@@ -444,12 +448,30 @@ export default tseslint.config(
     plugins: { "relative-import": relativeImport },
     rules: { "relative-import/file-extension": "error" },
   },
-  // A library package or a service imports only what its package.json declares,
-  // and no other workspace by a path. Shipped source takes the "dependencies"
-  // alone; everything else (tests, src/testing, tool configs) takes the
-  // development ones too, its own and the root's.
+  // A library test that reads outside its package says so in its file name, which
+  // makes CI run it whenever it runs the library tests. The stress and fuzz trees
+  // are left out: no pull request chooses them by package.
+  // Coverage: scripts/eslint-outside-paths.test.mjs.
+  ...libraryPackageDirs().map((dir) => ({
+    files: [`${dir}/test/**/*.ts`],
+    ignores: [
+      `${dir}/test/*${OUTSIDE_TEST_SUFFIX}`,
+      `${dir}/test/stress/**`,
+      `${dir}/test/fuzz/**`,
+    ],
+    plugins: { "outside-paths": outsidePaths },
+    rules: { "outside-paths/outside-path": ["error", { workspace: dir }] },
+  })),
+  // A library package, a service or the CLI's machine interface imports only what
+  // its package.json declares, and no other workspace by a path. Shipped source
+  // takes the "dependencies" alone; everything else (tests, src/testing, tool
+  // configs) takes the development ones too, its own and the root's.
   // Coverage: scripts/eslint-declared-imports.test.mjs.
-  ...[...libraryPackageDirs(), ...SERVICE_PACKAGES].flatMap((dir) => [
+  ...[
+    ...libraryPackageDirs(),
+    ...SERVICE_PACKAGES,
+    "packages/cli-contract",
+  ].flatMap((dir) => [
     {
       files: [`${dir}/**/*.{ts,tsx,js,jsx,mjs}`],
       plugins: { "declared-imports": declaredImports },
@@ -513,7 +535,7 @@ export default tseslint.config(
       ],
       // no-restricted-properties (a property-access ban, not a CallExpression
       // selector) so the ban also catches an alias, a computed access, and a
-      // destructure -- same form as packages/core/src's ban below.
+      // destructure -- same form as the library packages' ban below.
       "no-restricted-properties": [
         "error",
         {
@@ -606,7 +628,7 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          paths: [coreYamlRawParserImportBan],
+          paths: [libraryYamlRawParserImportBan],
           patterns: crossWorkspaceImportBans.packages,
         },
       ],
@@ -675,7 +697,7 @@ export default tseslint.config(
     // replaces a rule's options. A dynamic import() is not matched.
     // Coverage: scripts/eslint-binarypack-library-import-ban.test.mjs.
     files: [
-      "packages/core/src/connection/binaryPackEncode.ts",
+      "packages/webrtc/src/binaryPackEncode.ts",
       "packages/connection/src/binaryPackBounds.ts",
     ],
     rules: {
@@ -683,7 +705,7 @@ export default tseslint.config(
         "error",
         {
           paths: [
-            coreYamlRawParserImportBan,
+            libraryYamlRawParserImportBan,
             {
               name: "peerjs-js-binarypack",
               message: BINARYPACK_LIBRARY_IMPORT_MESSAGE,
@@ -702,8 +724,9 @@ export default tseslint.config(
   },
   {
     // The signaling broker's share of the three bans above. It reaches their
-    // chokepoints through its `@alcove/untrusted-text` dependency, so unlike the core and CLI
-    // blocks it carves out no exemption of its own: it owns no chokepoint.
+    // chokepoints through its `@alcove/untrusted-text` dependency, so unlike
+    // the library and CLI blocks it carves out no exemption of its own: it owns
+    // no chokepoint.
     //
     // The untrusted-JSON ban is the one with a live adversary behind it: the
     // broker's `socket.on("message")` handler parses bytes any unauthenticated
@@ -716,7 +739,7 @@ export default tseslint.config(
     //
     // The raw-error ban applies because the diagnostics sink writes a peer's own
     // error text to the operator's log, and the YAML ban because a config reader
-    // added here would leak source bytes exactly as one in core would.
+    // added here would leak source bytes exactly as one in the library would.
     //
     // packages/websocket-service takes this block too, since the broker runs
     // it; the relay block below restates the rules for the files the relays
@@ -735,7 +758,7 @@ export default tseslint.config(
           selector:
             "CallExpression[callee.object.name='YAML'][callee.property.name=/^(parse|parseDocument|parseAllDocuments)$/]",
           message:
-            "Parse operator/credential files through @alcove/core (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
+            "Parse operator/credential files through @alcove/document-schema/sensitiveFile (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
         },
         ...noRawErrorAtDisplaySink,
         ...noDisplayableAsErrorArgument,
@@ -753,7 +776,7 @@ export default tseslint.config(
               name: "yaml",
               importNames: ["parse", "parseDocument", "parseAllDocuments"],
               message:
-                "Parse operator/credential files through @alcove/core; do not import yaml's raw parsers directly.",
+                "Parse operator/credential files through @alcove/document-schema/sensitiveFile; do not import yaml's raw parsers directly.",
             },
           ],
           patterns: [
@@ -803,7 +826,7 @@ export default tseslint.config(
           selector:
             "CallExpression[callee.object.name='YAML'][callee.property.name=/^(parse|parseDocument|parseAllDocuments)$/]",
           message:
-            "Parse operator/credential files through @alcove/core (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
+            "Parse operator/credential files through @alcove/document-schema/sensitiveFile (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
         },
         ...noRawErrorAtDisplaySink,
         ...noDisplayableAsErrorArgument,
@@ -816,7 +839,7 @@ export default tseslint.config(
               name: "yaml",
               importNames: ["parse", "parseDocument", "parseAllDocuments"],
               message:
-                "Parse operator/credential files through @alcove/core; do not import yaml's raw parsers directly.",
+                "Parse operator/credential files through @alcove/document-schema/sensitiveFile; do not import yaml's raw parsers directly.",
             },
           ],
           patterns: [

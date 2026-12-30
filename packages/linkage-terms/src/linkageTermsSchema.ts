@@ -132,7 +132,7 @@ const UNSTATABLE_IDENTITY_REASONS: Record<IdentityRule, string> = {
 /**
  * Why no terms document may state `identity` as a party name, as a clause, or
  * undefined when one may. The one answer the CLI's certificate-divergence
- * warning and core's `assertLocalCertificateAuthorizesAgreedIdentity` read:
+ * warning and @alcove/exchange's `assertLocalCertificateAuthorizesAgreedIdentity` read:
  * where there is a reason, a config edit cannot reconcile the label and a
  * re-key is the remedy. The clause names the class, never the label.
  */
@@ -1051,10 +1051,9 @@ interface LegalAgreement {
   /** Identifier of the legal agreement (e.g. "MOU-2025-0042"). */
   reference: string;
   /**
-   * The purpose or authority for this disclosure, recorded in cleartext so the
-   * exchange record serves alone as a HIPAA 164.528 / FERPA 99.32 disclosure
-   * log entry. Never a protected, linkage-field or payload value. Omitted, not
-   * empty, when the agreement states none.
+   * The purpose or authority for this disclosure, recorded in cleartext in
+   * the exchange record. Never a protected, linkage-field or payload value.
+   * Omitted, not empty, when the agreement states none.
    */
   purpose?: string;
   /**
@@ -1435,8 +1434,9 @@ function transformRegexIssue(
       code: "custom",
       message:
         "a linkage key element transform uses a regular expression outside the " +
-        "linear-time dialect (RE2 syntax); rewrite it without backreferences " +
-        "or lookaround",
+        "linear-time dialect (RE2 syntax); rewrite it without backreferences, " +
+        "lookaround, escapes RE2 lacks, deeply nested groups or very large " +
+        "repeat counts",
       path: ["linkageKeys"],
     };
   if (refusal.reason === "empty-matching-delimiter")

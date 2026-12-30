@@ -1,0 +1,31 @@
+{
+  "name": "@alcove/consent",
+  "version": "0.1.0",
+  "description": "What a person is asked to agree to: the summary of an invitation's terms, and the facts and cautions stated with it",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/signing": "file:../../packages/signing",
+    "@alcove/standardization": "file:../../packages/standardization",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text"
+  },
+  "devDependencies": {
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "zod": "^4.6.7"
+  }
+}

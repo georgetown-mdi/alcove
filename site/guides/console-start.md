@@ -16,6 +16,7 @@ Set up and run one exchange from a screen on your own machine, first with test d
 Make a new folder for this one exchange, such as `C:\Users\you\Documents\alcove-state` or `~/alcove-state`, and put your CSV file in it.
 This is your working folder: the console reads your file there and writes each run's results there.
 It sees nothing outside this folder.
+If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 ### 2. Run the start command in that folder
 
@@ -71,6 +72,8 @@ Without `--userns`, the console cannot write into your folder and says "The cons
 The first start downloads the image from Docker Hub. If that download is refused, put `ghcr.io/georgetown-mdi/alcove:latest` in place of `docker.io/gumdi/alcove:latest` in the command, and add `--env JOB_IMAGE_REGISTRY=ghcr.io` before the image name so the scheduled-run commands the console shows pull from the same registry: it is the same image on the GitHub Container Registry.
 
 You should see: a line ending `Listening on http://0.0.0.0:3000`. That is the address inside the container; you open the one in the next step.
+
+If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](../../docs/NETWORK_REQUIREMENTS.md).
 
 ### 3. Open the console
 
@@ -200,7 +203,7 @@ When you start the console again and open it in the same browser, it shows **Fil
 An exchange's `alcove.yaml` and `.alcove.key` stay in your working folder; a quick exchange has neither. Move both out before you start a new exchange.
 An SFTP connection you set up is forgotten when the console stops; set it up again.
 
-More detail: [What the console keeps after a restart](../../docs/CONSOLE.md#restarting-cancels-and-forgets-the-exchange), [Every setting the console takes at start](../../docs/CONSOLE.md#turning-the-job-api-on).
+More detail: [What the console keeps after a restart](../../docs/CONSOLE.md#restarting-cancels-and-forgets-the-exchange), [Every setting the console takes at start](../../docs/CONSOLE.md#turning-the-job-api-on), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).
 
 ## Use a shared folder on a network drive
 
@@ -223,4 +226,4 @@ Mount the folder first. Then add it as a [shared folder](#your-working-folder), 
 
 :::
 
-More detail: [Check a folder before the console uses it](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).
+More detail: [Check a folder before the console uses it](../../docs/RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as).

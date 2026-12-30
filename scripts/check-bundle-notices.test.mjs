@@ -219,10 +219,10 @@ describe("cliRuntimePackageDirs", () => {
       write("tree/package.json", {
         name: "mirrored",
         private: true,
-        workspaces: ["packages/core", "apps/cli"],
+        workspaces: ["packages/exchange", "apps/cli"],
       });
-      write("tree/packages/core/package.json", {
-        name: "@alcove/core",
+      write("tree/packages/exchange/package.json", {
+        name: "@alcove/exchange",
         version: "1.0.0",
       });
       write("tree/apps/cli/package.json", {
@@ -236,16 +236,19 @@ describe("cliRuntimePackageDirs", () => {
         lockfileVersion: 3,
         requires: true,
         packages: {
-          "": { name: "mirrored", workspaces: ["packages/core", "apps/cli"] },
+          "": {
+            name: "mirrored",
+            workspaces: ["packages/exchange", "apps/cli"],
+          },
           "apps/cli": {
             name: "alcove",
             version: "1.0.0",
             dependencies: { "prod-dep": "1.0.0" },
             devDependencies: { "dev-dep": "1.0.0" },
           },
-          "packages/core": { name: "@alcove/core", version: "1.0.0" },
-          "node_modules/@alcove/core": {
-            resolved: "packages/core",
+          "packages/exchange": { name: "@alcove/exchange", version: "1.0.0" },
+          "node_modules/@alcove/exchange": {
+            resolved: "packages/exchange",
             link: true,
           },
           "node_modules/alcove": { resolved: "apps/cli", link: true },
@@ -258,8 +261,8 @@ describe("cliRuntimePackageDirs", () => {
       });
       mkdirSync(join(base, "tree/node_modules/@alcove"), { recursive: true });
       symlinkSync(
-        "../../packages/core",
-        join(base, "tree/node_modules/@alcove/core"),
+        "../../packages/exchange",
+        join(base, "tree/node_modules/@alcove/exchange"),
       );
       symlinkSync("../apps/cli", join(base, "tree/node_modules/alcove"));
       for (const name of ["prod-dep", "prod-sub", "dev-dep"]) {
@@ -303,7 +306,9 @@ describe("unattributedPackages", () => {
   it("holds the CLI's runtime packages against the committed NOTICE", () => {
     const runtime = cliRuntimePackageDirs();
     expect(runtime).toContain(join(repoRoot, "node_modules/werift"));
-    expect(runtime).not.toContain(join(repoRoot, "node_modules/@alcove/core"));
+    expect(runtime).not.toContain(
+      join(repoRoot, "node_modules/@alcove/exchange"),
+    );
     expect(
       unattributedPackages(
         runtime,
@@ -322,13 +327,12 @@ describe("bundleNoticesInputs", () => {
       ),
       "package-lock.json",
       "package.json",
-      "packages/core/package.json",
       "packages/*/package.json",
       "apps/*/package.json",
       "tsconfig*.json",
-      "packages/core/tsconfig*.json",
       "packages/*/tsconfig*.json",
       "apps/*/tsconfig*.json",
+      "packages/webrtc/src/**",
       "NOTICE",
     ]);
     expect(newPackageImports).toBe(true);

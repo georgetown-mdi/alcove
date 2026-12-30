@@ -18,7 +18,6 @@ import {
   CHECK_INPUTS,
   REPLACED_CHECKS,
   addedPackageImports,
-  consumersOf,
   directImports,
   formatPlan,
   importClosure,
@@ -37,6 +36,7 @@ import {
 } from "./check-changed.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
 import { moduleResolver } from "./lib/moduleResolution.mjs";
+import { consumersOf } from "./lib/packageGraph.mjs";
 import { CHECKS } from "./run-checks.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -193,7 +193,7 @@ function facts(texts = TEXTS) {
     ].map((tsconfig) => ({
       name: tsconfig,
       dirs: [dirname(tsconfig)],
-      command: ["tsc", "-p", tsconfig],
+      command: ["node", "tsc", "-p", tsconfig],
     })),
     indexFiles: ["packages/lib/src/main.ts"],
     eslintConfigs: ["eslint.config.mjs", "eslint.rules.mjs"],
@@ -310,7 +310,7 @@ describe("the format, lint and typecheck steps", () => {
     expect(byScript("lint web").share).toBe(false);
     const typecheck = byScript("typecheck apps/cli/tsconfig.test.json");
     expect(typecheck.command).toEqual([
-      "npx",
+      "node",
       "tsc",
       "-p",
       "apps/cli/tsconfig.test.json",
@@ -784,7 +784,7 @@ describe("reading the package imports a diff adds", () => {
       "@@ -1,0 +2,7 @@",
       '+import { x } from "left-pad";',
       '+import "./side-effect";',
-      '+import { y } from "@alcove/core";',
+      '+import { y } from "@alcove/exchange";',
       '+import { readFileSync } from "node:fs";',
       '+import { join } from "path";',
       '+const lazy = await import("@scope/pkg/sub");',
@@ -802,10 +802,15 @@ describe("reading the package imports a diff adds", () => {
 
   it("tells a package from a builtin, a workspace package and a path", () => {
     expect(isPackageSpecifier("react-dom/client")).toBe(true);
-    for (const specifier of ["fs/promises", "node:os", "@alcove/core", "../x"])
+    for (const specifier of [
+      "fs/promises",
+      "node:os",
+      "@alcove/exchange",
+      "../x",
+    ])
       expect(isPackageSpecifier(specifier), specifier).toBe(false);
-    expect(isShippedSource("packages/core/src/a.ts")).toBe(true);
-    expect(isShippedSource("packages/core/test/utils/a.ts")).toBe(false);
+    expect(isShippedSource("packages/exchange/src/a.ts")).toBe(true);
+    expect(isShippedSource("packages/exchange/test/utils/a.ts")).toBe(false);
     expect(isShippedSource("scripts/a.mjs")).toBe(false);
   });
 
@@ -872,7 +877,7 @@ describe("the facts read from this repository", () => {
   it("finds the workspaces, the script projects and the tsc projects", async () => {
     const real = await repositoryFacts(ROOT);
     expect(real.unitWorkspaces.map((workspace) => workspace.dir)).toEqual(
-      expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
+      expect.arrayContaining(["packages/exchange", "apps/cli", "apps/web"]),
     );
     expect(
       real.unitWorkspaces.every((workspace) => workspace.config !== undefined),
@@ -884,7 +889,7 @@ describe("the facts read from this repository", () => {
       expect.arrayContaining(["scripts", ".claude/hooks"]),
     );
     expect(real.typecheck.flatMap((project) => project.dirs)).toEqual(
-      expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
+      expect.arrayContaining(["packages/exchange", "apps/cli", "apps/web"]),
     );
     expect(real.indexFiles).toContain("packages/cli-contract/src/index.ts");
     expect(real.files).toEqual(expect.arrayContaining(real.indexFiles));
@@ -892,7 +897,7 @@ describe("the facts read from this repository", () => {
       expect.arrayContaining(["eslint.config.mjs", "eslint.boundaries.mjs"]),
     );
     const consumers = consumersOf(real.packages);
-    expect([...consumers.get("packages/core")]).toEqual(
+    expect([...consumers.get("packages/exchange")]).toEqual(
       expect.arrayContaining(["apps/cli", "apps/web", "packages/cli-contract"]),
     );
     expect(
@@ -931,7 +936,7 @@ describe("the facts read from this repository", () => {
       real.unitWorkspaces.find((workspace) => workspace.dir === dir).unit;
     for (const workspace of real.unitWorkspaces)
       expect(workspace.unit?.include.length, workspace.dir).toBeGreaterThan(0);
-    expect(unitOf("packages/core").exclude).toContain("test/stress/**");
+    expect(unitOf("packages/exchange").exclude).toContain("test/stress/**");
     expect(
       inUnitProject(
         "apps/web/test/a.unit.test.ts",
@@ -974,19 +979,19 @@ describe("the facts read from this repository", () => {
     );
   });
 
-  it("leaves the app tests that import a changed core file to CI", async () => {
+  it("leaves the app tests that import a changed library file to CI", async () => {
     const real = await repositoryFacts(ROOT);
     const importer = "apps/cli/test/unit/keyFile.test.ts";
-    expect(real.read(importer)).toContain("@alcove/core/");
-    for (const path of [
-      "packages/core/src/config/keyFile.ts",
-      "packages/core/src/testing/minimalExchange.ts",
+    expect(real.read(importer)).toContain("@alcove/session/keyFile");
+    for (const [path, own] of [
+      ["packages/session/src/keyFile.ts", "packages/session"],
+      ["packages/exchange/src/testing/minimalExchange.ts", "packages/exchange"],
     ]) {
       const { run } = planChecks({ paths: [path] }, real).tests;
       expect(
         run.map((entry) => entry.project),
         path,
-      ).toEqual(["packages/core"]);
+      ).toEqual([own]);
     }
   });
 
@@ -1016,6 +1021,13 @@ describe("the facts read from this repository", () => {
     ["packages/failure-causes/src/failureCause.ts", "packages/failure-causes"],
     ["packages/standardization/src/date.ts", "packages/standardization"],
     ["packages/connection/src/frameSize.ts", "packages/connection"],
+    ["packages/file-sync/src/abortMarker.ts", "packages/file-sync"],
+    ["packages/relay/src/relayFallback.ts", "packages/relay"],
+    ["packages/webrtc/src/rendezvous.ts", "packages/webrtc"],
+    ["packages/session/src/kex.ts", "packages/session"],
+    ["packages/psi/src/roundSet.ts", "packages/psi"],
+    ["packages/signing/src/signingKeys.ts", "packages/signing"],
+    ["packages/records/src/signedReceipt.ts", "packages/records"],
   ])(
     "runs for a change to %s the tests of its own package alone",
     async (path, own) => {
@@ -1250,7 +1262,7 @@ describe("the inputs the skippable checks derive", () => {
     );
   });
 
-  it("skip for a core source change what neither scans core nor loads it", () => {
+  it("skip for a library source change what neither scans the library nor loads it", () => {
     expect(skipped("packages/csv/src/file.ts")).toEqual(
       declaring([
         "check:alert-roles",
@@ -1283,7 +1295,7 @@ describe("the inputs the skippable checks derive", () => {
     ["check:web-config-native-load", "apps/web/vite.config.ts"],
     [
       "check:webrtc-provider-options-unread",
-      "packages/core/src/connection/peerjsWire.ts",
+      "packages/webrtc/src/peerjsWire.ts",
     ],
   ])("run %s for a change to %s", (script, path) => {
     expect(real.files, `${path} is gone: name another input`).toContain(path);

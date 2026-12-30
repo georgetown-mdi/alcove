@@ -28,7 +28,7 @@
  * per-run peer-id derivation are unit-testable without a real broker.
  */
 
-import { WebRTCEndpointSchema } from "@alcove/core/config/invitation";
+import { WebRTCEndpointSchema } from "@alcove/exchange-file/invitation";
 
 import {
   BROKER_REGISTRATION_TIMEOUT_MS,
@@ -57,10 +57,10 @@ import type { RunRelayPlan } from "../transport/runRelayPlan";
 import type { WebRtcPathFailure } from "../transport/relayFallback";
 
 import type { DataConnection } from "peerjs";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type Peer from "peerjs";
-import type { TurnProviderTransport } from "@alcove/core/turnProvider";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { TurnProviderTransport } from "@alcove/relay/turnProvider";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
@@ -309,7 +309,7 @@ export interface ManagedRunRelayPlanOptions {
 export interface ManagedProviderTurnDependencies {
   /** The token stored for the record `id`; the store's when unset. */
   readToken?: (id: string) => Promise<string | undefined>;
-  /** How the mint is sent; core's default when unset. */
+  /** How the mint is sent; `@alcove/relay`'s default when unset. */
   transport?: TurnProviderTransport;
 }
 

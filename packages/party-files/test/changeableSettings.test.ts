@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { settingNames } from "@alcove/core/config/settingKinds";
+import { settingNames } from "@alcove/exchange-file/settingKinds";
 
 import {
   changeableSetting,

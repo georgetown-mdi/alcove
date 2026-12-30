@@ -11,24 +11,24 @@ import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   deriveOurIdColumn,
   reconstructCommittedData,
   reproductionMismatchCauses,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core/records/recordVerification";
+} from "@alcove/records/recordVerification";
 
 import {
   SAVED_EXCHANGE_UNREADABLE_MESSAGE,
@@ -50,21 +50,21 @@ import type {
   CommittedPayload,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type {
   DualSignedRecordVerificationReport,
   SignedReceiptPartyReport,
-} from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/records/signedReceiptVerification";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { RecordVerificationReport } from "@alcove/records/recordVerification";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { CanonicalValue } from "@alcove/document-schema/canonical";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
@@ -139,7 +139,7 @@ async function fixtures(): Promise<{
 }
 
 // Parse a CSV the same way the browser page will: this test does not spin up the
-// worker, so it uses core's own header-keyed shape directly.
+// worker, so it uses the library's own header-keyed shape directly.
 function parseInputCsv(): Array<Record<string, string>> {
   return [
     { pid: "P0", dose: "10mg" },
@@ -1280,9 +1280,10 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
   });
 
   test("a pin that is not a fingerprint is refused rather than verified with", async () => {
-    // core compares a malformed pin as a non-match, which would be reported as
-    // a partner certificate that does not match -- a diagnosis of the record
-    // for a fault in the typed value. The surface gates it; this refuses it.
+    // the library compares a malformed pin as a non-match, which would be
+    // reported as a partner certificate that does not match -- a diagnosis of
+    // the record for a fault in the typed value. The surface gates it; this
+    // refuses it.
     const { record } = await fixtures();
     const { signed } = await signedFixture(record);
     for (const anchors of [

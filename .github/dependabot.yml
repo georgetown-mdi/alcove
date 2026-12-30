@@ -85,8 +85,8 @@ updates:
           - "@vitest/browser"
           - "@vitest/browser-playwright"
           - "@vitest/coverage-v8"
-          # canonicalize is inlined into every build that holds @alcove/core
-          # rather than resolved at runtime, so each bump is an individual,
+          # canonicalize is inlined into every build that holds
+          # @alcove/document-schema rather than resolved at runtime, so each bump is an individual,
           # reviewable PR instead of riding along in this batch -- see
           # "Inlined dependencies and their remediation path" in
           # docs/spec/THIRD_PARTY_CODE.md.
@@ -242,9 +242,9 @@ updates:
 
   # The PSI engine's own npm tree, engine/package.json and package-lock.json,
   # outside the workspaces: its two runtime dependencies and the JavaScript
-  # build and test toolchain. Bazel, bazelisk's workflow input and the Bazel
-  # modules are not read by Dependabot; engine/DEPENDENCY_PINS.md gives their
-  # route. The PSI Engine workflow builds and tests each bump.
+  # build and test toolchain. Dependabot does not read the pins in the engine's
+  # CMake files and tools/fetch-toolchain.sh; engine/DEPENDENCY_PINS.md gives
+  # their route. The PSI Engine workflow builds and tests each bump.
   - package-ecosystem: npm
     directory: "/engine"
     target-branch: "staging"

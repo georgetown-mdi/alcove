@@ -20,7 +20,7 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type { PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * The inviter waits for its partner's data channel in real Chromium over the

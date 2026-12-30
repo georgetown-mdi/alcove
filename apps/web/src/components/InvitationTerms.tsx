@@ -17,7 +17,6 @@ import { useReducedMotion } from "@mantine/hooks";
 
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
@@ -32,20 +31,20 @@ import {
   UNRECOGNIZED_TRANSFORM_NOTE,
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
   summarizeInvitation,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/consent/declaredNameBound";
 import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { oneFieldTermsMark } from "@alcove/core/consent/oneFieldKey";
+import { oneFieldTermsMark } from "@alcove/consent/oneFieldKey";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { ColumnChips } from "@components/ColumnChips";
@@ -60,6 +59,7 @@ import {
 import {
   DEDUPLICATE_CONTROL_DESCRIPTION,
   DEDUPLICATE_CONTROL_LABEL,
+  OWN_DUPLICATE_MATCHES,
 } from "@psi/deduplicateChoice";
 import { SINGLE_PASS_TERMS_STATEMENT } from "@psi/linkageStrategyChoice";
 import { acceptorMaySetDeduplicate } from "@psi/acceptInvitation";
@@ -71,11 +71,11 @@ import type { ReactNode, Ref } from "react";
 import type {
   InvitationConditionLine,
   InvitationKeySummary,
-} from "@alcove/core/consent/invitationSummary";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+} from "@alcove/consent/invitationSummary";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { OneFieldKeyMark } from "@alcove/core/consent/oneFieldKey";
+import type { OneFieldKeyMark } from "@alcove/consent/oneFieldKey";
 
 function yesNo(value: boolean): string {
   return value ? "Yes" : "No";
@@ -88,7 +88,7 @@ export const LESS_CERTAIN_TERMS_LINE =
   "strategies to see which.";
 
 /** The mark under each one-field key in the opened key list. The consequence is
- * stated once, by core's `ONE_FIELD_KEY_COPY.termsLine` outside the list, so
+ * stated once, by @alcove/consent's `ONE_FIELD_KEY_COPY.termsLine` outside the list, so
  * each key states only the fact. Its own strings: `keyLine` also serves the key
  * editors and the CLI, which show it alone. */
 export const ONE_FIELD_KEY_MARK = {
@@ -401,7 +401,7 @@ function MatchKeyDisclosure({
         </Text>
       )}
       {/* What a match through this key discloses, so it stays visible with the
-          key rather than inside the collapsed detail. Core's fixed copy. */}
+          key rather than inside the collapsed detail. The library's fixed copy. */}
       {summary.condition !== undefined && (
         <Text size="xs" c="dimmed">
           {summary.condition}
@@ -466,7 +466,7 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
                 {/* Lead with the plain matching consequence: the literal slice
                     phrase when faithful, else the glossary description, else --
                     for a function the pipeline does not recognize -- the shared note saying
-                    so. Fixed/sanitized copy, read from core so the two consent
+                    so. Fixed/sanitized copy, read from the library so the two consent
                     surfaces cannot state an unexplained rule differently. */}
                 <Text size="xs" c="dimmed">
                   {transform.effect !== undefined
@@ -512,7 +512,7 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
  * as that headline, never one collapse-level down, so a reader can never see a
  * headline as in force while what qualifies it is hidden. Copy is read from
  * `CONSENT_FACTS`, `PROPOSED_NOT_APPLIED_NOTES`, and the deduplicate disclosure
- * statements in `@alcove/core`, which the CLI accept prompt renders too, so the
+ * statements in `@alcove/consent`, which the CLI accept prompt renders too, so the
  * two surfaces cannot state one fact two ways.
  *
  * Result sharing is stated viewer-relative, and both non-receipts are enforced: a
@@ -522,8 +522,8 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
  * (docs/notes/one-sided-disclosure.md), which is not disclosed under `psi-c`.
  *
  * An attached legal agreement renders whole (reference, purpose, expiry) because
- * its purpose is the field a 45 CFR 164.528 / FERPA exception turns on
- * (docs/COMPLIANCE.md).
+ * the exchange record copies all three (docs/spec/EXCHANGE_RECORD.md, "The
+ * governance block's keys").
  *
  * `perspective` selects the heading, intro, and viewer-centric framing for the
  * two contexts this renders in (`review`, `proposing`); `framing`
@@ -666,8 +666,9 @@ export function InvitationTerms({
   // A count of the columns the inviter will SEND the acceptor for matched records --
   // inbound partner data the acceptor receives. A count, not names: bounded at
   // decode (MAX_PAYLOAD_ENTRIES) and already sanitized, so no partner free text
-  // enters the core. Lands in the acceptor's "what you receive" group. Absent under
-  // "proposing": the inviter's own send is shown as chips there instead.
+  // enters the core. Lands in the acceptor's "what you receive" group.
+  // Absent under "proposing": the inviter's own send is shown as chips there
+  // instead.
   const sendCount = summary.payload?.send.length ?? 0;
   // Direction-first, and a DECLARATION (definite): summary.payload.send is the
   // inviter's agreed send set, which each terms exchange compares against the set
@@ -699,8 +700,8 @@ export function InvitationTerms({
   // Whether the exchange withholds the PARTNER's half of the association table,
   // on the same viewer-relative swap as the receipt fields above: the partner is
   // the accepting party under "proposing" and the inviting party otherwise, and
-  // core resolves a verdict for each half. It selects which own-membership
-  // sentence the block below states.
+  // the library resolves a verdict for each half. It selects which
+  // own-membership sentence the block below states.
   const partnerTableWithheld =
     perspective === "proposing"
       ? summary.acceptorTableWithheld
@@ -722,8 +723,8 @@ export function InvitationTerms({
   // psi-c admits no payload in either direction; a document or input metadata
   // declaring one is refused where the terms are authored and at the agreed-terms
   // run boundary (docs/spec/PSI_C.md, PSI-C). This throw is the render-side
-  // safety check behind those refusals: rendering "no data columns in either
-  // direction" over a declared column would take the operator's consent to a
+  // safety check behind those refusals: rendering "No columns are sent in either
+  // direction." over a declared column would take the operator's consent to a
   // disclosure that happens. The invitation is partner-controlled, so this side
   // cannot assume the authoring refusal ran -- only that its own decode applied
   // the same rule (@alcove/linkage-terms's LinkageTermsSchema).
@@ -771,7 +772,8 @@ export function InvitationTerms({
   // frame, not a direction, so it has its own tier with a fixed "Legal
   // agreement" aria-label distinct from its lead heading.
 
-  // The fields with a partner-authored allowedCharacters class stay
+  // The fields with an allowedCharacters class the built-in terms do not set
+  // (summarizeInvitation leaves a built-in one out) stay
   // always-visible: a partner-defined character-class constraint applies to a
   // linkage field, so the acceptor must be on notice before consenting rather than
   // finding it dimmed inside the collapsed "Other details" disclosure. The class is
@@ -780,6 +782,20 @@ export function InvitationTerms({
   const constrainedFields = summary.linkageFields.filter(
     (field) => field.allowedCharacters !== undefined,
   );
+  // What each party that turned duplicate matching on set, for the line shown
+  // while "Other details", which holds the setting, is closed.
+  const duplicateMatchesOn = [
+    ...(summary.deduplicate
+      ? [
+          DUPLICATE_MATCHES_HEADLINE[
+            partnerDeclaresOwnDeduplicate
+              ? "partnerDeclared"
+              : "invitationRoles"
+          ].deduplicating,
+        ]
+      : []),
+    ...(ownDeduplicate?.value ? [`${OWN_DUPLICATE_MATCHES.allowed}.`] : []),
+  ];
   // The "Other details" toggle is self-describing: a one-line summary of the
   // disclosure's contents renders beneath it and is associated as the toggle's
   // aria-describedby (detailsSummaryId), so a reader -- sighted or not -- knows what
@@ -900,7 +916,7 @@ export function InvitationTerms({
               states the algorithm as the reason rather than the entitlement the
               block below reads -- under psi-c the partner may well receive the
               count, and a sentence reasoning from receipt would be answering a
-              different question. Read from `@alcove/core` like every other block
+              different question. Read from `@alcove/consent` like every other block
               in this slot; fixed first-party copy, naming no column. */}
           {countOnly && (
             <Term label={outboundSendSlotLabel}>
@@ -913,7 +929,7 @@ export function InvitationTerms({
               slot ahead of every other block in it (see the precedence above).
               Rendered at normal weight, not dimmed: it sits beside the egress
               request, which must never read more prominently than what actually
-              leaves. Read from `@alcove/core`, one copy for every surface. */}
+              leaves. Read from `@alcove/consent`, one copy for every surface. */}
           {outboundNoPayloadRenders && (
             <Term label={outboundSendSlotLabel}>
               <Text size="sm">{OUTBOUND_SEND_NO_PAYLOAD_SENTENCE}</Text>
@@ -972,29 +988,6 @@ export function InvitationTerms({
               </>
             )}
           </Text>
-          {/* The count-only headline states a disclosure guarantee, so by the
-              caveat-placement rule the caveats sit beside it rather than one expand
-              down: what the enforced half covers, what the rounds disclose past the
-              count, and the bound a partner's choice of input puts on all of it.
-              Read from the shared table with its basis. */}
-          {countOnly && (
-            <>
-              <Text size="xs" c="dimmed">
-                {CONSENT_FACTS.countOnlyResult.note}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {CONSENT_FACTS.countOnlyRoundDisclosures.note}
-              </Text>
-              {summary.countOnlyCandidateSets && (
-                <Text size="xs" c="dimmed">
-                  {CONSENT_FACTS.countOnlyCandidateSets.note}
-                </Text>
-              )}
-              <Text size="xs" c="dimmed">
-                {CONSENT_FACTS.countOnlyInputChoice.note}
-              </Text>
-            </>
-          )}
         </Term>
 
         {/* Result sharing, stated viewer-relative so each party reads its own
@@ -1015,21 +1008,11 @@ export function InvitationTerms({
           <Text size="sm">
             {partnerReceiptLabel}: {yesNo(partnerReceivesResult)}
           </Text>
-          {/* Where a count-only run entitles BOTH parties, only one computes the
-              count and the other is sent that party's report, so one side's "Yes"
-              above is a number Alcove did not check. Where exactly one party is
-              entitled, that party computes its own count, so no report exists to
-              caveat. */}
-          {countOnly && viewerReceivesResult && partnerReceivesResult && (
-            <Text size="xs" c="dimmed">
-              {CONSENT_FACTS.countOnlyReportedCount.note}
-            </Text>
-          )}
           {partnerReceivesResult ? (
-            // The partner DOES receive: the accountable disclosure (the 164.528
-            // event). A "Yes" has no false-guarantee risk, so it stays a plain
-            // disclosure, but a brief pointer marks that once the result is out, the
-            // agreement -- not this tool -- governs its use.
+            // The partner DOES receive: the disclosure itself. A "Yes" has no
+            // false-guarantee risk, so it stays a plain disclosure, but a brief
+            // pointer marks that once the result is out, the agreement -- not
+            // this tool -- governs its use.
             <Text size="xs" c="dimmed">
               {CONSENT_FACTS.partnerReceivesResult.note}
             </Text>
@@ -1041,7 +1024,7 @@ export function InvitationTerms({
                   wherever the run returns it that half of the table
                   (docs/notes/one-sided-disclosure.md). Not disclosed
                   under `psi-c`, whose non-receiving party is the sender and learns no
-                  membership. WHICH of the two sentences renders follows core's
+                  membership. WHICH of the two sentences renders follows the library's
                   resolution of the run (partnerTableWithheld), never a reading of the
                   strategy and the payload declaration made here. */}
               {summary.algorithm !== "psi-c" && (
@@ -1159,8 +1142,8 @@ export function InvitationTerms({
             Viewer-neutral, since which party becomes the disclosing sender is
             settled at exchange time. Mirrors the inviter's Alert and the CLI's
             linkageStrategyNote: count-only terms declaring single-pass run the
-            cascade's rounds, so they state the strategy as written without the
-            single-pass disclosure (docs/spec/PSI_C.md, PSI-C). */}
+            cascade's rounds, so they state the strategy as written and nothing
+            beneath it (docs/spec/PSI_C.md, PSI-C). */}
         {summary.linkageStrategy === "single-pass" && (
           // No emphasis tag on the lead: the Term's bold "Linkage strategy"
           // caption already anchors the block, so a second bold restating it would
@@ -1169,9 +1152,7 @@ export function InvitationTerms({
             {runsSinglePassLink(summary) ? (
               <Text size="sm">{SINGLE_PASS_TERMS_STATEMENT}</Text>
             ) : (
-              <Text size="sm">
-                Single-pass. {COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}
-              </Text>
+              <Text size="sm">Single-pass.</Text>
             )}
           </Term>
         )}
@@ -1182,8 +1163,7 @@ export function InvitationTerms({
             prompt state the consequence in the same words. Rendered from the
             element transforms the invitation declares; the inviter's own data
             standardization can fan out a field no invitation shows, so this claims
-            nothing about the whole of what the inviter runs. A count-only
-            exchange states its own line beside the matching method instead. */}
+            nothing about the whole of what the inviter runs. */}
         {summary.fansOut && summary.fanOutApplied && !countOnly && (
           <Term label="Several values per record">
             <Text size="sm">{CONSENT_FACTS.fanOutCandidates.note}</Text>
@@ -1304,7 +1284,7 @@ export function InvitationTerms({
           the field, a FIXED system label, then the raw sanitized class in its OWN
           bounded Text under the tier's partner-defined heading -- never
           joined into one sentence, since a crafted value could impersonate system
-          chrome. Advisory (core's `withinAllowedCharacters` warns, does not
+          chrome. Advisory (the library's `withinAllowedCharacters` warns, does not
           enforce), so the copy states an expectation, not a guarantee. */}
       {constrainedFields.length > 0 && (
         <TermsTier
@@ -1322,7 +1302,7 @@ export function InvitationTerms({
                   {field.label}
                 </Text>
                 {/* The fixed system label as static JSX, then the raw class in
-                      its own bounded Text between core-derived chrome, so partner
+                      its own bounded Text between library-derived chrome, so partner
                       text cannot display as the label. field.allowedCharacters is
                       present here (the filter above selects on it), sanitized once
                       in summarizeInvitation. */}
@@ -1348,10 +1328,9 @@ export function InvitationTerms({
       {/* The legal agreement is a cross-cutting GOVERNANCE frame, not a disclosure
           direction, so it has its own labelled group, placed last: it frames the
           decision rather than leading ahead of what the acceptor actually
-          discloses. Its purpose is the field a 45 CFR 164.528 / FERPA exception
-          turns on (docs/COMPLIANCE.md), so it is shown whole -- reference,
-          purpose, and expiry -- with no "Other details" entry. Pre-sanitized by
-          summarizeInvitation. */}
+          discloses. The exchange record copies its reference, purpose, and
+          expiry (docs/spec/EXCHANGE_RECORD.md), so all three are shown, with
+          no "Other details" entry. Pre-sanitized by summarizeInvitation. */}
       {summary.legalAgreement !== undefined && (
         <TermsTier
           heading="This invitation attaches a legal agreement."
@@ -1425,6 +1404,9 @@ export function InvitationTerms({
       <Text id={detailsSummaryId} size="xs" c="dimmed">
         Contains {joinList(otherDetailsContents)}.
       </Text>
+      {!detailsOpen && duplicateMatchesOn.length > 0 && (
+        <Text size="sm">{duplicateMatchesOn.join(" ")}</Text>
+      )}
 
       <div id={detailsId}>
         <Collapse expanded={detailsOpen}>
@@ -1536,7 +1518,7 @@ export function InvitationTerms({
               {/* The pair, on a seat where this party sets its own side: both
                 declared values and what the combination discloses, over the
                 invitation's value and the one the operator has selected. The
-                sentence is core's, the same fact the run states after the terms
+                sentence is the library's, the same fact the run states after the terms
                 exchange (describeResolvedMatching), read here before any key or
                 payload moves. */}
               {ownDeduplicate !== undefined && (
@@ -1562,7 +1544,7 @@ export function InvitationTerms({
                     pairing no both-sided cardinality: the accept refuses that
                     pair (deriveAcceptedLinkageTerms), so the consequence is stated
                     with the control rather than met at the accept action. Read
-                    from core's verdict on the invitation alone, and rendered
+                    from the library's verdict on the invitation alone, and rendered
                     whatever this party's value stands at, so it is on screen
                     before the value that completes the combination is set. */}
                   {summary.acceptorDeduplicateRefused && (
@@ -1573,7 +1555,7 @@ export function InvitationTerms({
                 </>
               )}
               {/* The combination this pair resolves to, refused at the seat
-                rather than mid-run. Core's own message: it names the strategy
+                rather than mid-run. The library's own message: it names the strategy
                 to change and the one-sided pair to fall back to, so it does not
                 read as a setting that cannot be had. Gated on the refusal
                 alone, not on the control: a pair the caller refuses is stated
@@ -1616,7 +1598,7 @@ export function InvitationTerms({
                   {/* The sole-receiver statement states the withholding this
                     client makes; what the exchange itself does with the grouping
                     is the fact beside it, read from the shared table. WHICH of the
-                    two renders follows core's resolution of the run
+                    two renders follows the library's resolution of the run
                     (acceptorTableWithheld), never a reading of the strategy and the
                     payload request made here. Only that shape needs either: where
                     the inviting party shares the result, the accepting party is
@@ -1655,7 +1637,7 @@ export function InvitationTerms({
                 entitled to no result: the pair statement above states what
                 the result holds, and this states what the exchange still
                 sends the partner's process. WHICH of the two renders follows
-                core's resolution of the run (inviterTableWithheld), never a
+                the library's resolution of the run (inviterTableWithheld), never a
                 reading of the strategy and the payload declaration made
                 here. */}
               {ownDeduplicate?.value === true &&

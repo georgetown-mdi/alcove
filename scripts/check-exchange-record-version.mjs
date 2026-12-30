@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The two obligations on EXCHANGE_RECORD_VERSION: `npm run
 // check:exchange-record-version`. Reads
-// the literal out of packages/core/src/records/exchangeRecord.ts (not the built
+// the literal out of packages/records/src/exchangeRecord.ts (not the built
 // package: this runs before any build), the recovery sources
 // RECOVERY_ENTRY_POINTS names, and the release marker apps/cli/package.json's
 // version, through lib/releaseManifest.mjs.
@@ -55,8 +55,7 @@ import {
 export { RELEASE_MANIFEST, RESET_RELEASE };
 
 /** Where the record version literal is declared. */
-export const RECORD_VERSION_SOURCE =
-  "packages/core/src/records/exchangeRecord.ts";
+export const RECORD_VERSION_SOURCE = "packages/records/src/exchangeRecord.ts";
 
 /** This file, named by every failure that asks for an edit to it. */
 export const CHECK_SOURCE = "scripts/check-exchange-record-version.mjs";

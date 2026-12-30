@@ -2,6 +2,8 @@
 
 import { afterEach, expect, test, vi } from "vitest";
 
+import { page } from "vitest/browser";
+
 import { createElement } from "react";
 
 // Load Mantine's stylesheet so the alert renders with its real geometry.
@@ -86,6 +88,28 @@ function lineCount(node: HTMLElement): number {
   const tops = [...range.getClientRects()].map((rect) => Math.round(rect.top));
   return new Set(tops).size;
 }
+
+test.each([
+  { heading: "no heading", underStoppedHeading: false },
+  { heading: "a heading that says it stopped", underStoppedHeading: true },
+])(
+  "a stop under $heading is one group, named and described, that takes the focus and is not live",
+  async ({ underStoppedHeading }) => {
+    const failure = failureFor("exchange", new RelayedTerminalError(REPORT));
+    app.render(createElement(FailureAlert, { failure, underStoppedHeading }));
+    const box = page.getByRole("group", { name: failure.title, exact: true });
+    await expect.element(box).toHaveFocus();
+    await expect
+      .element(box)
+      .toHaveAccessibleDescription(expect.stringContaining(failure.message));
+    expect(
+      page.getByText(failure.title, { exact: true }).query() === null,
+    ).toBe(underStoppedHeading);
+    expect(
+      document.querySelector('[role="alert"], [role="status"], [aria-live]'),
+    ).toBeNull();
+  },
+);
 
 test("the reported cause renders outside the seat's own sentence", async () => {
   const { failure, message, label, report } = await mountedAlert();

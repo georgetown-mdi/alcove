@@ -18,12 +18,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { Worker } from "node:worker_threads";
 
-import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import {
-  InProcessPsiEngine,
-  type PsiEngineMode,
-} from "@alcove/core/psi/psiEngine";
-import { type WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
+import { type PsiBackendSelection } from "@alcove/psi/psiBackend";
+import { InProcessPsiEngine, type PsiEngineMode } from "@alcove/psi/psiEngine";
+import { type WorkerPsiEngine } from "@alcove/psi/psiWorkerEngine";
 import {
   ResidentSetMeter,
   collectGarbage,
@@ -47,15 +44,17 @@ import {
 //
 //   node --import tsx apps/cli/test/bench/psiCostProbe.ts \
 //     --role joiner|starter --backend native|wasm --elements 1048576 \
-//     [--setup-elements 1048576] [--move-request] [--count-only] \
-//     [--inputs dir] [--out runs.jsonl]
+//     [--setup-elements 1048576] [--move-request] [--move-response] \
+//     [--count-only] [--inputs dir] [--out runs.jsonl]
 //
 // --elements is the request's size and --setup-elements the setup's: as many
 // by default for the joiner, and 1,000 for the starter.
 //
 // - joiner: takes the setup, creates its request, and matches the response,
 //   every value of the smaller set shared. `addedPeakBytes` is the joiner's
-//   full round, and the first step the setup taken and held.
+//   full round, and the first step the setup taken and held. With
+//   --move-response the response is handed over to the worker, as a cascade
+//   round's is over file-sync.
 // - starter: creates its setup, then answers the request. `addedPeakBytes` at
 //   the default setup is the starter's row. With --setup-elements n
 //   --elements 4000000 --move-request, the first step is a single-pass
@@ -109,6 +108,7 @@ export interface PsiCostRecord extends HostDescription {
   readonly elements: number;
   readonly setupElements: number;
   readonly requestMoved: boolean;
+  readonly responseMoved: boolean;
   readonly steps: ReadonlyArray<PsiCostStep>;
   /** The highest peak of any step, beyond the process before the first. */
   readonly addedPeakBytes: number;
@@ -264,6 +264,7 @@ async function runJoiner(
   party: MeasuredParty,
   elements: number,
   setupElements: number,
+  responseMoved: boolean,
   inputs: string,
   scratch: string,
 ): Promise<void> {
@@ -286,7 +287,10 @@ async function runJoiner(
   const [matched] = await party.step(
     "computeAssociationTable",
     elements * POINT_BYTES,
-    () => engine.computeAssociationTable(readFileSync(response)),
+    () =>
+      engine.computeAssociationTable(readFileSync(response), {
+        transfer: responseMoved,
+      }),
   );
   const shared = Math.min(values.length, setupElements);
   requireThat(
@@ -353,6 +357,7 @@ function parseFlags(args: string[]) {
       elements: { type: "string" },
       "setup-elements": { type: "string" },
       "move-request": { type: "boolean", default: false },
+      "move-response": { type: "boolean", default: false },
       "count-only": { type: "boolean", default: false },
       inputs: { type: "string" },
       out: { type: "string" },
@@ -372,6 +377,8 @@ function parseFlags(args: string[]) {
   );
   if (role === "joiner" && values["move-request"])
     throw new Error("--move-request takes --role starter");
+  if (role === "starter" && values["move-response"])
+    throw new Error("--move-response takes --role joiner");
   if (role === "joiner" && values["count-only"])
     throw new Error("--count-only takes --role starter");
   if (values["count-only"] && values["move-request"])
@@ -386,6 +393,7 @@ function parseFlags(args: string[]) {
     elements,
     setupElements,
     requestMoved: values["move-request"],
+    responseMoved: values["move-response"],
     inputs: values.inputs,
     out: values.out,
   };
@@ -393,7 +401,8 @@ function parseFlags(args: string[]) {
 
 async function run(args: string[]): Promise<void> {
   const flags = parseFlags(args);
-  const { role, backend, mode, elements, setupElements, requestMoved } = flags;
+  const { role, backend, mode, elements, setupElements } = flags;
+  const { requestMoved, responseMoved } = flags;
   requireThat(
     existsSync(WORKER_ENTRY),
     `${WORKER_ENTRY} is missing: run npm run build -w apps/cli`,
@@ -405,7 +414,14 @@ async function run(args: string[]): Promise<void> {
   const party = new MeasuredParty(backend, role, mode);
   try {
     if (role === "joiner")
-      await runJoiner(party, elements, setupElements, inputs, scratch);
+      await runJoiner(
+        party,
+        elements,
+        setupElements,
+        responseMoved,
+        inputs,
+        scratch,
+      );
     else
       await runStarter(
         party,
@@ -431,6 +447,7 @@ async function run(args: string[]): Promise<void> {
     elements,
     setupElements,
     requestMoved,
+    responseMoved,
     steps,
     addedPeakBytes:
       Math.max(...steps.map((step) => step.memory.peakBytes)) -

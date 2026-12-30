@@ -23,7 +23,7 @@ import {
 
 import type { CSVParseRows } from "@psi/workers/csvParseController";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // What a run reads from a persisted working folder after the input file in it
 // is replaced, exercised against real Chromium: the three ways an export job,

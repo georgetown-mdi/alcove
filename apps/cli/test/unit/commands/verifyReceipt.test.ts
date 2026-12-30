@@ -21,48 +21,48 @@ import {
   MAX_AGREED_TERMS_FILE_BYTES,
   serializeAgreedTerms,
   AGREED_TERMS_VERSION,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   EXCHANGE_RECORD_VERSION,
   serializeExchangeRecord,
   serializeVerificationKeys,
   buildExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
-import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+} from "@alcove/records/exchangeRecord";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/signing/mlDsa87";
 import {
   serializeDualSignedRecord,
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   signReceiptBlock,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
   serializeSigningIdentity,
   SIGNING_IDENTITY_VERSION,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   firstPartyNote,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
-import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
+import type { RecordVerificationReport } from "@alcove/records/recordVerification";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type {
   DualSignedRecordVerificationReport,
   SignedReceiptPartyReport,
-} from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/records/signedReceiptVerification";
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 
 import {
   RECEIPT_VERIFICATION_FAILED_EXIT_CODE,
@@ -123,7 +123,7 @@ vi.mock("node:v8", async (importActual) => {
 /** A signing key file v0.9.0-beta.2 wrote, stating the certificate it replaced. */
 const UPGRADED_KEY_FILE = fileURLToPath(
   new URL(
-    "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
+    "../../../../../packages/testkit/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
     import.meta.url,
   ),
 );

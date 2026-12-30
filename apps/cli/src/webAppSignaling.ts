@@ -1,5 +1,5 @@
-import { resolveWebAppSignalingServer as resolveInCore } from "@alcove/core/webAppSignaling";
-import type { ResolveWebAppSignalingServerOptions } from "@alcove/core/webAppSignaling";
+import { resolveWebAppSignalingServer as resolveInLibrary } from "@alcove/webrtc/webAppSignaling";
+import type { ResolveWebAppSignalingServerOptions } from "@alcove/webrtc/webAppSignaling";
 
 /** What a refusal tells the operator to give instead of the web app's address. */
 const INSTEAD =
@@ -7,8 +7,8 @@ const INSTEAD =
   "author `channel: webrtc` in alcove.yaml and run 'alcove exchange'.";
 
 /**
- * Core's resolution of the coordination server a web app publishes, its
- * refusals ending on what to give `alcove invite` instead.
+ * `@alcove/webrtc`'s resolution of the coordination server a web app publishes,
+ * its refusals ending on what to give `alcove invite` instead.
  *
  * @throws {UsageError} when the address is not a bare web app address, or the
  *   app answers with no usable document (exit 64).
@@ -19,5 +19,5 @@ export function resolveWebAppSignalingServer(
   address: URL,
   options: Omit<ResolveWebAppSignalingServerOptions, "remedy"> = {},
 ): Promise<URL> {
-  return resolveInCore(address, { ...options, remedy: INSTEAD });
+  return resolveInLibrary(address, { ...options, remedy: INSTEAD });
 }

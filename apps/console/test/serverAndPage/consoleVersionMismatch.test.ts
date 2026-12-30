@@ -15,7 +15,8 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 );
 
 // The CLI's terminal events for each side of a version mismatch: the report
-// is core's refusal at the key exchange, or at a file-sync rendezvous hello.
+// is the refusal raised at the key exchange, or at a file-sync rendezvous
+// hello.
 const KEX_REPORT: Record<OlderVersionSide, string> = {
   "this-party":
     "the partner runs a version of Alcove this party cannot exchange with; " +

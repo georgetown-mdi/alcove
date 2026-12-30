@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
   Alert,
@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   Textarea,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -19,9 +20,12 @@ import {
   deleteSignalingServer,
   putSignalingServer,
 } from "@psi/jobClient/signalingServerClient";
+import { BusyButton } from "@components/BusyButton";
 import { OWN_RELAY_REFUSED_PREFIX } from "@alcove/console-job-api/signalingServer";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import {
   EMPTY_OWN_RELAY_DRAFT,
@@ -40,6 +44,7 @@ import {
   signalingServerAddress,
   signalingServerReachProblem,
 } from "./signalingServerModel";
+import { usePickerFocus } from "./stageFocus";
 
 import type { ReactNode } from "react";
 
@@ -60,6 +65,10 @@ function problemText(problems: ReadonlyArray<string>): string | undefined {
 function anyRelayProblem(problems: OwnRelayProblems): boolean {
   return Object.values(problems).some((list) => list.length > 0);
 }
+
+const REACH_TITLE = "Your partner may not reach this server";
+
+const ENROLLMENT_TITLE = "Enroll this exchange at your relay";
 
 const SUPERSEDED_MESSAGE =
   "Another change to the address took effect first. Check the address below " +
@@ -127,13 +136,16 @@ function HeldOwnRelay({ relay }: { relay: JobOwnRelay }) {
  * (`noRelaySummary`), with Set a relay, or the relay the fields set, with
  * Change and Remove. They show while `open`, or while a value is refused or
  * does not read as a relay. Done reads them and, where every value reads,
- * closes them. While `fixed` nothing here can be changed.
+ * closes them. While `fixed` nothing here can be changed. `errorTakesFocus`
+ * says that the card gives the first problem's field the focus, which reads it,
+ * so that no problem is an alert that would cut that off.
  */
 export function OwnRelayFields({
   use = "invitation",
   noRelaySummary = NO_RELAY_SUMMARY,
   relay,
   problems,
+  errorTakesFocus = false,
   open,
   fixed = false,
   onChange,
@@ -145,6 +157,7 @@ export function OwnRelayFields({
   noRelaySummary?: string;
   relay: OwnRelayDraft;
   problems: OwnRelayProblems;
+  errorTakesFocus?: boolean;
   open: boolean;
   fixed?: boolean;
   onChange: (change: Partial<OwnRelayDraft>) => void;
@@ -155,6 +168,7 @@ export function OwnRelayFields({
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
   const read = ownRelayFromDraft(relay);
+  const errorProps = errorTakesFocus ? {} : { role: "alert" };
 
   if (open || anyRelayProblem(problems) || !read.ok)
     return (
@@ -169,7 +183,7 @@ export function OwnRelayFields({
           readOnly={fixed}
           onChange={(event) => onChange({ turn: event.currentTarget.value })}
           error={problemText(problems.turn)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <TextInput
           label="WebSocket relay url, optional"
@@ -180,7 +194,7 @@ export function OwnRelayFields({
             onChange({ websocket: event.currentTarget.value })
           }
           error={problemText(problems.websocket)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <TextInput
           label="Relay registrar address, optional"
@@ -191,7 +205,7 @@ export function OwnRelayFields({
             onChange({ registrarUrl: event.currentTarget.value })
           }
           error={problemText(problems.registrarUrl)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <TextInput
           label="Exchange id at the registrar"
@@ -202,7 +216,7 @@ export function OwnRelayFields({
             onChange({ exchangeId: event.currentTarget.value })
           }
           error={problemText(problems.exchangeId)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <Button
           size="xs"
@@ -272,6 +286,23 @@ export function SignalingServerCard({
   const [relayOpen, setRelayOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [justSet, setJustSet] = useState(false);
+  const { triggerRef } = usePickerFocus(server === null || editing);
+  const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
+  const formRef = useRef<HTMLDivElement>(null);
+  const [focusError, setFocusError] = useState(false);
+  // Whether the address's error, and those of the relay fields, are left to the
+  // field with the focus to read. Where not, they are alerts. Done in the relay
+  // fields changes the second alone, so that an address's error already on the
+  // page is not spoken again.
+  const [addressTakesFocus, setAddressTakesFocus] = useState(false);
+  const [relayTakesFocus, setRelayTakesFocus] = useState(false);
+  const pressedSetRef = useRef<Element>(null);
+  useEffect(() => {
+    if (!focusError) return;
+    setFocusError(false);
+    formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [focusError]);
 
   function changeRelay(change: Partial<OwnRelayDraft>) {
     setRelay((draft) => ({ ...draft, ...change }));
@@ -286,12 +317,22 @@ export function SignalingServerCard({
   function startEditing(held: SignalingServerProjection) {
     setAddress(held.webAppOrigin ?? signalingServerAddress(held));
     resetRelay(ownRelayDraft(held.ownRelay));
+    setJustSet(false);
+    focusFieldNext();
     setEditing(true);
+  }
+
+  function focusRefused() {
+    const takesFocus = focusNotMovedFrom(pressedSetRef.current);
+    setAddressTakesFocus(takesFocus);
+    setRelayTakesFocus(takesFocus);
+    setFocusError(takesFocus);
   }
 
   function closeRelay() {
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
+      setRelayTakesFocus(false);
       setRelayProblems(relayProblemsOf(read));
       return;
     }
@@ -303,6 +344,7 @@ export function SignalingServerCard({
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
       setRelayProblems(relayProblemsOf(read));
+      focusRefused();
       return;
     }
     setRelayProblems(NO_RELAY_PROBLEMS);
@@ -317,9 +359,11 @@ export function SignalingServerCard({
       setEditing(false);
       setAddress("");
       resetRelay(EMPTY_OWN_RELAY_DRAFT);
+      setJustSet(true);
       onSet(result.server);
       return;
     }
+    focusRefused();
     if (
       result.kind === "refused" &&
       result.message.startsWith(OWN_RELAY_REFUSED_PREFIX)
@@ -343,16 +387,33 @@ export function SignalingServerCard({
     await deleteSignalingServer();
     setAddress("");
     resetRelay(EMPTY_OWN_RELAY_DRAFT);
+    setJustSet(false);
     onCleared();
   }
+
+  const reachProblem = server ? signalingServerReachProblem(server) : undefined;
+  const enrollment = server
+    ? ownRelayEnrollmentNotice(server.ownRelay)
+    : undefined;
+  // The review's own line says at the same moment that the invitation can be
+  // created.
+  const spokenSet = useSpokenAfterOthers(
+    justSet && server && !editing
+      ? [
+          "The address was set.",
+          ...(reachProblem !== undefined ? [`${REACH_TITLE}.`] : []),
+          ...server.warnings.map((warning) => sanitizeForDisplay(warning)),
+          ...(enrollment !== undefined ? [`${ENROLLMENT_TITLE}.`] : []),
+        ].join(" ")
+      : "",
+  );
 
   if (server === undefined) return null;
 
   if (server !== null && !editing) {
-    const reachProblem = signalingServerReachProblem(server);
-    const enrollment = ownRelayEnrollmentNotice(server.ownRelay);
     return (
       <Stack gap="xs" mt="xs" className={styles.wrapLongText}>
+        <VisuallyHidden role="status">{spokenSet}</VisuallyHidden>
         <Text size="sm">
           Connects through{" "}
           <span className={styles.mono}>
@@ -378,9 +439,10 @@ export function SignalingServerCard({
         )}
         {reachProblem !== undefined && (
           <Alert
+            role="note"
             color="info"
             icon={<IconInfoCircle aria-hidden />}
-            title="Your partner may not reach this server"
+            title={REACH_TITLE}
           >
             {reachProblem}
           </Alert>
@@ -388,6 +450,7 @@ export function SignalingServerCard({
         {server.warnings.map((warning) => (
           <Alert
             key={warning}
+            role="note"
             color="info"
             icon={<IconInfoCircle aria-hidden />}
           >
@@ -404,47 +467,53 @@ export function SignalingServerCard({
         )}
         {enrollment !== undefined && (
           <Alert
+            role="note"
             color="info"
             icon={<IconInfoCircle aria-hidden />}
-            title="Enroll this exchange at your relay"
+            title={ENROLLMENT_TITLE}
           >
             {enrollment}
           </Alert>
         )}
         <Group gap="sm">
           <Button
+            ref={triggerRef}
             size="xs"
             variant="default"
             onClick={() => startEditing(server)}
           >
             Change address or relay
           </Button>
-          <Button
+          <BusyButton
             size="xs"
             variant="subtle"
             color="error"
             onClick={() => void clear()}
           >
             Clear address and relay
-          </Button>
+          </BusyButton>
         </Group>
       </Stack>
     );
   }
 
   return (
-    <Stack gap="xs" mt="xs">
+    <Stack ref={formRef} gap="xs" mt="xs">
+      <VisuallyHidden role="status" />
       <TextInput
+        ref={fieldRef}
         label="Coordination server or web app address"
         description="A coordination server's wss:// address, or an Alcove web app's https:// address, which names its own coordination server."
         placeholder="wss://... or https://..."
         value={address}
         onChange={(event) => setAddress(event.currentTarget.value)}
         error={refusal}
+        errorProps={addressTakesFocus ? {} : { role: "alert" }}
       />
       <OwnRelayFields
         relay={relay}
         problems={relayProblems}
+        errorTakesFocus={relayTakesFocus}
         open={relayOpen}
         onChange={changeRelay}
         onOpen={() => setRelayOpen(true)}
@@ -452,14 +521,17 @@ export function SignalingServerCard({
         onRemove={() => resetRelay(EMPTY_OWN_RELAY_DRAFT)}
       />
       <Group gap="sm">
-        <Button
+        <BusyButton
           size="xs"
-          loading={saving}
+          busy={saving}
           disabled={address.trim() === ""}
-          onClick={() => void save()}
+          onClick={(event) => {
+            pressedSetRef.current = event.currentTarget;
+            void save();
+          }}
         >
           Set address and relay
-        </Button>
+        </BusyButton>
         <Button
           size="xs"
           variant="subtle"

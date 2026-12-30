@@ -53,8 +53,14 @@ async function boundaryHits(filePath, source) {
 // A src path and a path outside src per workspace: the src files are the ones
 // whose blocks repeat the groups alongside another rule's options, and the
 // test and build-config files are covered only by the broad boundary blocks.
-const CORE_SRC = resolve(repoRoot, "packages/core/src/boundaryFixture.ts");
-const CORE_TEST = resolve(repoRoot, "packages/core/test/boundaryFixture.ts");
+const LIBRARY_SRC = resolve(
+  repoRoot,
+  "packages/exchange/src/boundaryFixture.ts",
+);
+const LIBRARY_TEST = resolve(
+  repoRoot,
+  "packages/exchange/test/boundaryFixture.ts",
+);
 const BROKER_SRC = resolve(
   repoRoot,
   "packages/peerjs-broker/src/boundaryFixture.ts",
@@ -91,16 +97,20 @@ const WEB_OUTSIDE_SRC_FIRST_PARSE = resolve(
 // pattern: matching is gitignore-style, where `dir/**` matches only strictly
 // beneath `dir` and never `dir` itself.
 const REFUSED = [
-  ["packages/core/src", CORE_SRC, "../../../apps/cli/src/protocol"],
-  ["packages/core/src", CORE_SRC, "../../../apps/web/src/psi/exchange"],
-  ["packages/core/src", CORE_SRC, "../../../apps/web"],
-  ["packages/core/src", CORE_SRC, "../../../apps/console/src/server/main"],
-  ["packages/core/src", CORE_SRC, "../../../apps/console"],
-  ["packages/core/src", CORE_SRC, "alcove"],
-  ["packages/core/src", CORE_SRC, "alcove-console"],
-  ["packages/core/src", CORE_SRC, "alcove-web"],
-  ["packages/core/test", CORE_TEST, "../../../apps/cli/src/protocol"],
-  ["packages/core/test", CORE_TEST, "alcove"],
+  ["packages/exchange/src", LIBRARY_SRC, "../../../apps/cli/src/protocol"],
+  ["packages/exchange/src", LIBRARY_SRC, "../../../apps/web/src/psi/exchange"],
+  ["packages/exchange/src", LIBRARY_SRC, "../../../apps/web"],
+  [
+    "packages/exchange/src",
+    LIBRARY_SRC,
+    "../../../apps/console/src/server/main",
+  ],
+  ["packages/exchange/src", LIBRARY_SRC, "../../../apps/console"],
+  ["packages/exchange/src", LIBRARY_SRC, "alcove"],
+  ["packages/exchange/src", LIBRARY_SRC, "alcove-console"],
+  ["packages/exchange/src", LIBRARY_SRC, "alcove-web"],
+  ["packages/exchange/test", LIBRARY_TEST, "../../../apps/cli/src/protocol"],
+  ["packages/exchange/test", LIBRARY_TEST, "alcove"],
   [
     "packages/peerjs-broker/src",
     BROKER_SRC,
@@ -147,8 +157,8 @@ const REFUSED = [
 // Imports each tree must keep accepting: the package channel the apps are meant
 // to use, and within-workspace relative paths that climb but stay inside.
 const ACCEPTED = [
-  ["packages/core/src", CORE_SRC, "./utils/boundedJson"],
-  ["packages/core/test", CORE_TEST, "../src/file"],
+  ["packages/exchange/src", LIBRARY_SRC, "./utils/boundedJson"],
+  ["packages/exchange/test", LIBRARY_TEST, "../src/file"],
   ["packages/peerjs-broker/src", BROKER_SRC, "./contrib/index.ts"],
   ["apps/cli/src", CLI_SRC, "@alcove/csv/file"],
   ["apps/cli/test", CLI_TEST, "../../src/protocol"],
@@ -185,8 +195,12 @@ describe("the cross-workspace import ban", { timeout: 60_000 }, () => {
 
   it("applies the ban to every path it lints, with no type-aware rule", async () => {
     for (const [tree, filePath, expectedPatterns] of [
-      ["packages/core/src", CORE_SRC, crossWorkspaceImportBans.packages],
-      ["packages/core/test", CORE_TEST, crossWorkspaceImportBans.packages],
+      ["packages/exchange/src", LIBRARY_SRC, crossWorkspaceImportBans.packages],
+      [
+        "packages/exchange/test",
+        LIBRARY_TEST,
+        crossWorkspaceImportBans.packages,
+      ],
       [
         "packages/peerjs-broker/src",
         BROKER_SRC,

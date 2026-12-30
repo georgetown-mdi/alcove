@@ -35,8 +35,8 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // The hand-off cap against the longest command a create can put in one, and the
-// refusal of settings past the node budget of core's compose, which a mint
-// reaches before it writes a file.
+// refusal of settings past the node budget of the library's compose, which a
+// mint reaches before it writes a file.
 
 /**
  * Bound for the case that composes settings at every schema maximum: a

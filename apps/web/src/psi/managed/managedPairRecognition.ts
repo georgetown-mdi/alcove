@@ -16,6 +16,7 @@ import { runnableManagedExchange } from "./managedExchangeRecord";
 
 import type { ManagedCopyOrder } from "./managedCopyOrder";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { ManagedSftpCredential } from "./managedSftpCredential";
 
 /** What a stored record an import may land in holds: a configuration only, or
  * a secret of its own. */
@@ -30,6 +31,10 @@ export interface ManagedStoredCopy {
   /** Which copy is newer, where the two rotation histories decide it
    * ({@link ./managedCopyOrder.ts}); absent where they do not. */
   order?: ManagedCopyOrder;
+  /** What the exchange signs in to its SFTP server with, where one is saved
+   * and replacing the exchange with the import removes it
+   * ({@link ./managedSftpCredential.ts}). */
+  signInRemoved?: ManagedSftpCredential["method"];
 }
 
 /** What a pair import asks of the reconciliation beyond the pair itself: the

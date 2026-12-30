@@ -25,7 +25,7 @@ import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 // error. Every boundary routes through the one exitCodeForError
 // (src/util/exit.ts), so a boundary that stops reading it, or reads it and
 // reports something else, changes what an unattended supervisor is told. The
-// codes are docs/CLI.md's exit-code table. Each test plants one error at the
+// codes are the table in docs/WHEN_A_RUN_FAILS.md. Each test plants one error at the
 // module call the boundary wraps; the exchange command's three boundaries are
 // pinned the same way in exchange.test.ts, on the handler harness they need.
 // These say what a boundary reports for an error that reaches it, and nothing
@@ -68,17 +68,15 @@ vi.mock("../../../src/sensitiveFile", async (importActual) => {
 // doctor host-key builds its own FileSyncConnection over a real ssh2 adapter, so
 // both are replaced: the connection rejects with whatever the running test
 // planted, and the adapter stands in for the client that would otherwise be
-// constructed on the way to it. Everything else in core stays real, so the error
-// classes the boundary reads are the ones the source imports.
+// constructed on the way to it. Everything else in the library stays real, so
+// the error classes the boundary reads are the ones the source imports.
 vi.mock("../../../src/connection/ssh2SftpAdapter", () => ({
   SSH2SFTPClientAdapter: class {},
 }));
 
-vi.mock("@alcove/core/connection/fileSyncConnection", async (importActual) => {
+vi.mock("@alcove/file-sync/fileSyncConnection", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/connection/fileSyncConnection")
-    >();
+    await importActual<typeof import("@alcove/file-sync/fileSyncConnection")>();
   return {
     ...actual,
     FileSyncConnection: class {

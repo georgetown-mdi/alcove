@@ -6,7 +6,10 @@ import { commandBelow, installedCommandLine } from "@psi/oneOffCommand";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { alcoveVersion } from "@utils/clientConfig";
 
-import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import {
+  GO_BACK_TO_EDITING,
+  OPEN_CONFIGURATION_LABEL,
+} from "./mountedConfiguration";
 
 import type { OneOffCommand } from "@psi/oneOffCommand";
 import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
@@ -102,7 +105,7 @@ export function termsApplyOutcomeMessage(
           "started, so nothing was applied. " +
           (discards
             ? "Choose Discard, then open it again."
-            : "Start over, and open it again if the step asks you to."),
+            : `Start over, and ${GO_BACK_TO_EDITING} if the step offers it.`),
       };
     case "proposal-changed":
       return {
@@ -126,8 +129,9 @@ export function termsApplyOutcomeMessage(
           "The console did not confirm that their terms were applied to " +
           "alcove.yaml. Check the terms in that file. If they are not " +
           `your partner's, apply them from the command line with the ${commandBelow(command)}. ` +
-          `Then ${discards ? "choose Discard" : "start over"} and open ` +
-          "alcove.yaml again.",
+          (discards
+            ? "Then choose Discard and open alcove.yaml again."
+            : `Then start over and ${GO_BACK_TO_EDITING}.`),
         command,
       };
     }

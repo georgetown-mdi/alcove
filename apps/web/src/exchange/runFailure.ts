@@ -26,16 +26,17 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
-  sanitizeKeepingLineBreaks,
+  sanitizeSpansKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
-import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
+import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
+import { partnerStoppedKeyExchange } from "@alcove/connection/keyExchangeAbort";
 
 import {
   BrowserSftpFileHandlingMismatchError,
@@ -68,6 +69,16 @@ import {
   consolePartnerCertificateRefusal,
 } from "@console/partnerCertificateRefusal";
 import {
+  GO_BACK_TO_EDITING,
+  NEWER_KEY_FILE_REMEDY,
+  NEWER_KEY_FILE_TITLE,
+  OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE,
+  SFTP_SERVER_CHANGED_TITLE,
+  USE_FILE_IDENTITY_LABEL,
+  newInvitationFromConfigurationStep,
+  sftpServerChangedMessage,
+} from "@console/mountedConfiguration";
+import {
   INVITATION_NOT_HELD_REMEDY,
   keptWorkingFolderFilesSteps,
   moveOutOfWorkingFolderStep,
@@ -79,13 +90,6 @@ import {
   RelayedTerminalError,
   readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import {
-  NEWER_KEY_FILE_REMEDY,
-  NEWER_KEY_FILE_TITLE,
-  SFTP_SERVER_CHANGED_TITLE,
-  USE_FILE_IDENTITY_LABEL,
-  sftpServerChangedMessage,
-} from "@console/mountedConfiguration";
 import {
   SERVER_REFUSAL_TEXT,
   serverRefusalOf,
@@ -189,7 +193,7 @@ import type {
   BlankMatchingColumn,
   FailureCause,
 } from "@alcove/failure-causes/failureCause";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 
 import type {
   JobInputSource,
@@ -197,6 +201,7 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
 import type {
@@ -262,16 +267,22 @@ export interface RunFailure {
    * configuration, which has no invitation, set where the remedy is on the
    * review step Start over returns to. */
   freshInvitationBesideRetry?: true;
-  /** Set when the fix for a browser SFTP run's failure is in this party's
-   * SFTP connection: a server key matching none of the exchange's pins, or, on
-   * the acceptor's seat, a password missing or refused. Each seat offers one way back to where it is
-   * set -- the inviter's Review & create, the acceptor's columns step -- and
-   * no retry, fresh invitation, or start-over. */
+  /** Set when a console run's SFTP connection, set on the screen the run
+   * started from, may be the cause of a failure a retry can also get past.
+   * Each seat offers its way back to it beside the retry. */
+  connectionMayResolve?: true;
+  /** Set when the fix for a browser SFTP run's failure is in this party's SFTP
+   * connection: a server key matching none of the exchange's pins, or, on the
+   * acceptor's seat, a password or key file missing or refused. Each seat
+   * offers one way back to where it is set -- the inviter's Review & create,
+   * the acceptor's columns step -- and no retry, fresh invitation, or
+   * start-over. */
   changeSftpConnection?: true;
-  /** Set on the inviter's browser SFTP run when its password was missing or
-   * refused. Beside its retry on the same invitation, the seat offers a way
-   * back to the SFTP connection, where the username is set. */
-  passwordRefused?: true;
+  /** Set on the inviter's browser SFTP run when its password or private key
+   * file was missing or refused. Beside its retry on the same invitation, the
+   * seat offers a way back to the SFTP connection, where the username is
+   * set. */
+  signInRefused?: true;
   /** What the acceptor's seat states beside its way back to the Connection
    * settings, where the TURN key is changed or removed, set when the run's
    * TURN provider issued no credential for that key. The seat shows both only
@@ -288,11 +299,10 @@ export interface RunFailure {
   /** What to do before the retry. Each seat states it beside the retry alone,
    * so an alert whose invitation has expired does not. */
   retryStep?: string;
-  /** Set when the failure's own message states a step outside this
-   * application, as for an SFTP server that takes no password or a
-   * coordination server certificate this host does not trust, or leaves the
-   * step to the report beneath it. The seat offers no action, save the start
-   * page where {@link offersStartPage} is set. */
+  /** Set when the failure's own message states a step outside this application,
+   * as for a coordination server certificate this host does not trust, or
+   * leaves the step to the report beneath it. The seat offers no action, save
+   * the start page where {@link offersStartPage} is set. */
   stepOutsideApp?: true;
   /** Set beside {@link stepOutsideApp} where the report may state no step: the
    * inviter's and the acceptor's seat then offer the start page, the only way
@@ -305,6 +315,14 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
+  /** Set on a console run of an invitation created or accepted here whose way
+   * on is to open its files again: the files refuse the new invitation the
+   * inviter's start-over leads to, and the console runs a changed file only
+   * once it is opened. Each seat opens them itself: the inviter's in place of
+   * its start-over, and the acceptor's in place of its columns step and of its
+   * fresh-invitation link, which it still shows once an offered retry has
+   * expired. An offered retry stays beside it. */
+  opensFilesAgain?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
    * ({@link reattachedRunFailure}). No way on from it discards anything: a
@@ -326,9 +344,9 @@ type RetryDisposition = "offered" | "withheld";
 /**
  * Offered on the retryable `exchange` category only, and withheld there on an
  * internal fault (docs/spec/CLI_EVENTS.md, "The internal-fault code"), whether
- * the console relayed it or core raised it in this tab on the browser channel:
- * a fault in Alcove itself, which a retry re-runs the whole exchange to reach
- * again. Withheld too where the alert's own action or step replaces it
+ * the console relayed it or the library raised it in this tab on the browser
+ * channel: a fault in Alcove itself, which a retry re-runs the whole exchange
+ * to reach again. Withheld too where the alert's own action or step replaces it
  * (`changeSftpConnection`, `stepOutsideApp`): running unchanged meets the
  * same refusal.
  */
@@ -368,10 +386,17 @@ export function sanitizedFailureMessage(error: unknown): string {
   const report = relayedReport(error);
   return error.nextStep === undefined
     ? report
-    : `${report}\n${sanitizeKeepingLineBreaks(
-        error.nextStep,
-        WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-      )}`;
+    : `${report}\n${shownNextStep(error.nextStep)}`;
+}
+
+/** A relayed failure's next step, escaped save the parts marked as this party's
+ * own, which show as typed. */
+function shownNextStep(nextStep: string | MessageWithOperatorText): string {
+  const { text } = sanitizeSpansKeepingLineBreaks(
+    nextStep,
+    WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  );
+  return text;
 }
 
 /**
@@ -574,8 +599,9 @@ export function endedByFailure(failure: RunFailure | undefined): boolean {
  * (`trusted-file-changed`), or its pin changed since the run (`pin-changed`). The
  * first offers the retry, and the second does not. A changed pin offers it to a
  * run of the opened file alone: the console retries the pair of an invitation it
- * created or accepted only over the file as that run left it. Any other failure
- * is returned as it is. */
+ * created or accepted only over the file as that run left it. An answer that
+ * does not offer it opens the run's files again, as the answer's own step says.
+ * Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
   outcome: PartnerCertificateTrustEnding,
@@ -587,7 +613,9 @@ export function withPartnerCertificateAnswered(
   return {
     ...failure,
     partnerCertificateAnswer: outcome,
-    retry: retried ? "offered" : failure.retry,
+    ...(retried
+      ? { retry: "offered" as const }
+      : { opensFilesAgain: true as const }),
   };
 }
 
@@ -721,10 +749,21 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
     message: `The console did not start this exchange. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
   }),
-  // An inviter's run refused over exchange files in the working folder that
-  // are not its invitation's mint; the folder is what has to change.
-  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () =>
-    workingFolderHoldsExchangeFailure(),
+  // A run refused over exchange files in the working folder that are not as
+  // its invitation, or its last run, left them.
+  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: ({ seat }) => ({
+    category: "config",
+    title: "The files in your working folder may have changed",
+    message:
+      `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
+      `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
+      "exchange left it" +
+      // A restart forgets an acceptance's reference, so its retry is refused
+      // as an invitation not held.
+      (seat === "acceptor" ? "" : ", or the console restarted") +
+      `. To run what is there now, ${GO_BACK_TO_EDITING}.`,
+    opensFilesAgain: true,
+  }),
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "They belong to another invitation this console created or accepted.",
@@ -822,8 +861,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "your alcove.yaml set up, under the .alcove.key beside it, and " +
       "there is none in your working folder. Put this exchange's " +
       ".alcove.key, not an older copy, back beside alcove.yaml, then start " +
-      "the run again. If you no longer have it, start again with alcove " +
-      "invite.",
+      "the run again. If you no longer have it, " +
+      newInvitationFromConfigurationStep(true),
   }),
   [MOUNTED_KEY_FILE_INVALID_REFUSAL]: () => ({
     category: "config",
@@ -834,8 +873,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "read. Check that it is a regular file with read permission, and " +
       "repair it if its contents are damaged. Do not put an older copy in " +
       "its place. Then start the run again. If you cannot repair it, move " +
-      ".alcove.key out of your working folder and start again with alcove " +
-      "invite.",
+      ".alcove.key out of your working folder and " +
+      newInvitationFromConfigurationStep(true),
   }),
   [MOUNTED_KEY_FILE_NEWER_REFUSAL]: () => ({
     category: "config",
@@ -859,10 +898,10 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
 
 /** The alert for an inviter's run refused over the files already in the
  * working folder, worded as a refused mint's
- * ({@link keptWorkingFolderFilesSteps}); `whose` says what they belong to,
- * where that is known. The refusal names neither file, so both are named. */
+ * ({@link keptWorkingFolderFilesSteps}); `whose` says what they belong to.
+ * The refusal names neither file, so both are named. */
 function workingFolderHoldsExchangeFailure(
-  whose?: string,
+  whose: string,
 ): JobCreateRefusalFailure {
   return {
     category: "config",
@@ -1019,10 +1058,7 @@ function unusablePartnerDataContent(
     : {
         category,
         title,
-        message: sanitizeKeepingLineBreaks(
-          error.nextStep,
-          WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-        ),
+        message: shownNextStep(error.nextStep),
         ...reportedCauseFields(relayedReport(error)),
       };
 }
@@ -1053,10 +1089,13 @@ function lostWriteContent(
   // is the whole of what the operator has to act on.
   const consoleReported = error instanceof RelayedTerminalError;
   // The CLI's next step for a results file it could not write repeats
-  // `doNotRepeat`.
+  // `doNotRepeat`. The sentence is composed here from the cause, whose folder
+  // crosses as typed, where this page would escape the report's copy of it.
   const cause =
     consoleReported && error.failureCause?.kind === "result-file-not-written"
-      ? relayedReport(error)
+      ? [failureCauseSentence(error.failureCause), causeChainReport(error)]
+          .filter((part) => part !== "")
+          .join(CAUSE_CHAIN_SEPARATOR)
       : sanitizedFailureMessage(error);
   return {
     category,
@@ -1218,13 +1257,16 @@ function browserRunRefusalContent(
     return {
       category: "config",
       blankColumns,
-      title: blankColumnsTitle(blankColumns.length),
+      title: blankColumnsTitle(blankColumns),
       message:
         `${blankColumnsSentence(blankColumns)} Nothing was sent to your ` +
         `partner. ${
           seat === "inviter"
-            ? blankColumnsStep(blankColumns.length, "Start over, then ")
-            : blankColumnsStep(blankColumns.length)
+            ? blankColumnsStep(blankColumns, {
+                first: "Start over, then ",
+                offersLastFourType: true,
+              })
+            : blankColumnsStep(blankColumns)
         }`,
     };
   if (error instanceof LinkageTermsUnsatisfiableError) {
@@ -1277,14 +1319,14 @@ function relayedBlankColumns(
 ): Array<BlankMatchingColumn> | undefined {
   if (cause?.kind !== "matching-column-blank" || inputColumns === undefined)
     return undefined;
-  const found = cause.columns.map(({ name, type }) =>
+  const found = cause.columns.map(({ name, ...facts }) =>
     inputColumns
       .filter(
         (column) =>
           redactAndSanitizeForDisplay(redactAndSanitizeForDisplay(column)) ===
           name,
       )
-      .map((column) => ({ name: column, type })),
+      .map((column) => ({ ...facts, name: column })),
   );
   return found.every((columns) => columns.length > 0)
     ? found.flat()
@@ -1316,7 +1358,18 @@ function relayedTerminalContent(
       title: "Exchange cancelled",
       message:
         "This exchange was cancelled before it finished. Run it again when " +
-        "you are ready.",
+        "you are ready." +
+        // An opened configuration's retry reads the folder's files again, and
+        // a quick exchange leaves none.
+        (openedConfiguration !== undefined || quickExchange === true
+          ? ""
+          : " If the console has restarted since, " +
+            `${OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE}, to run the same ` +
+            "exchange." +
+            (seat === "acceptor"
+              ? ""
+              : " An invitation your partner has not used yet still works " +
+                "until it expires.")),
     };
   // A run the parties' terms stopped before any key moved, whichever party
   // refused: the console's own account, with the differences beside it, in
@@ -1366,9 +1419,9 @@ function relayedTerminalContent(
             ? relayedCause
             : {
                 kind: "matching-column-blank",
-                columns: blankColumns.map(({ name, type }) => ({
-                  name: isolatedColumnName(name),
-                  type,
+                columns: blankColumns.map((column) => ({
+                  ...column,
+                  name: isolatedColumnName(column.name),
                 })),
               },
           {
@@ -1379,6 +1432,7 @@ function relayedTerminalContent(
             openedConfiguration,
             keptConfiguration,
             quickExchange,
+            onStartPage,
           },
         )
       : undefined;
@@ -1411,7 +1465,12 @@ function relayedTerminalContent(
             // the exchange.
             cause.kind === "sftp-host-key-changed" ||
               cause.kind === "sftp-sign-in-refused" ||
+              cause.kind === "sftp-sign-in-unfinished" ||
               cause.kind === "sftp-folder-missing" ||
+              // Another try of a run set up here refuses the edited file.
+              (cause.kind === "sftp-host-key-not-pinned" &&
+                causeCopy.opensFilesAgain === true &&
+                openedConfiguration === undefined) ||
               // The columns are on the acceptor's columns step.
               (blankColumns !== undefined &&
                 seat === "acceptor" &&
@@ -1520,22 +1579,15 @@ function browserSftpSignInContent(
   // with the one recovery that step allows. A declined first-use question is
   // asked again by a retry, so it takes the retryable category.
   const signInRecovery = browserSftpSignInRecovery(error);
-  // The inviter's password is typed at the run, so a missing or refused one
-  // is typed again in the alert and the run retried on the same invitation.
+  // The inviter signs in with what is given at the run, so a missing or refused
+  // password or key file is given again under the alert and the run retried on
+  // the same invitation.
   if (signInRecovery === "change-connection" && seat === "inviter")
     return {
       category: "exchange",
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       message: sanitizedFailureMessage(error),
-      passwordRefused: true,
-    };
-  // This browser signs in only with a password, so the inviter's way on is a
-  // fresh invitation saved for the command-line tool.
-  if (signInRecovery === "none" && seat === "inviter")
-    return {
-      category: "config",
-      title: SFTP_SIGN_IN_REFUSED_TITLE,
-      message: SFTP_NO_PASSWORD_INVITER_MESSAGE,
+      signInRefused: true,
     };
   if (signInRecovery !== undefined)
     return {
@@ -1548,7 +1600,6 @@ function browserSftpSignInContent(
       ...(signInRecovery === "change-connection" && {
         changeSftpConnection: true as const,
       }),
-      ...(signInRecovery === "none" && { stepOutsideApp: true as const }),
     };
   return undefined;
 }
@@ -1576,7 +1627,7 @@ function ownConfigurationContent(
 function securityContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  { seat, openedConfiguration }: ResolvedFailureContext,
+  { channel, seat, openedConfiguration }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (category !== "security") return undefined;
   // A refusal the console relayed whose own message states the cause and the
@@ -1588,7 +1639,7 @@ function securityContent(
   // here. Still the security category, so the alert offers no retry -- the
   // same partner certificate is refused however many times it runs.
   //
-  // One of core's five terms-time pin refusals takes the console's own
+  // One of the library's five terms-time pin refusals takes the console's own
   // remedy copy instead of the refusal's, whose next step is a
   // configuration-file edit ({@link consolePartnerCertificateRefusal}); every
   // other self-explaining refusal states a step that holds here and is shown
@@ -1639,7 +1690,7 @@ function securityContent(
       changeSftpConnection: true,
     };
   // A tagged credential/expiry error's message is composed only from local
-  // values and holds its own recovery guidance (core's recovery-hint
+  // values and holds its own recovery guidance (the library's recovery-hint
   // contract, preserved across authenticateExchange's re-wrap), so it is
   // safe and more accurate to show than partner-blame copy: an expired
   // invitation is not a failed partner check. Still the security category,
@@ -1668,6 +1719,26 @@ function securityContent(
       offersStartPage: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
+  // Only the inviting side ends its partner's run this way, so the inviter's
+  // seat keeps the copy below. Nothing authenticates the abort, so this copy
+  // states only that a message ended the run. The exchange category offers the
+  // retry and keeps the invitation.
+  if (
+    channel === "sftp" &&
+    seat === "acceptor" &&
+    partnerStoppedKeyExchange(error)
+  )
+    return {
+      category: "exchange",
+      title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+      message:
+        "The run ended before the two sides had verified each other. This can " +
+        "happen when your partner starts their run again. None of your data " +
+        "was sent.",
+      retryStep:
+        "Choose Try again to run with the same invitation. If that run ends " +
+        "the same way, ask your partner for a new invitation.",
+    };
   // The authenticated key exchange failed closed: this connection could not
   // be confirmed as the invited partner. Not retryable -- a silent retry
   // would re-run into the same wrong secret, or into a peer that is
@@ -1688,6 +1759,11 @@ function securityContent(
         : "Do not retry; start over with a fresh invitation."),
   };
 }
+
+/** The accepting side's title where an abort that states nothing ended an SFTP
+ * run's key exchange. */
+export const PARTNER_STOPPED_KEY_EXCHANGE_TITLE =
+  "A message in the folder ended this run";
 
 /** The step each seat's alert states beside its retry where the run did not
  * connect and a relay may help, and what the alert offers with it: the
@@ -1744,30 +1820,18 @@ function connectionContent(
           "start their run, then keep waiting.",
         partnerNoShow: true,
       };
-    const dialed = error instanceof PartnerNoShowError;
     const until = timeOfDayLabel(
-      (dialed ? error.waitedUntil : undefined) ?? new Date(),
+      (error instanceof PartnerNoShowError ? error.waitedUntil : undefined) ??
+        new Date(),
     );
-    // Only a WebRTC acceptor calls a page of the partner's: over SFTP both
-    // sides wait in the exchange folder, and the partner may have no page.
-    return seat === "inviter" || !dialed
-      ? {
-          category: "exchange",
-          title: "Your partner did not connect",
-          message:
-            `Your partner did not connect by ${until}, so this page stopped ` +
-            "waiting. None of your data was sent.",
-          partnerNoShow: true,
-        }
-      : {
-          category: "exchange",
-          title: "Your partner's page did not answer",
-          message:
-            `Your partner's page did not answer by ${until}. It may have ` +
-            "closed, or your partner may not have opened it yet. None of " +
-            "your data was sent.",
-          partnerNoShow: true,
-        };
+    return {
+      category: "exchange",
+      title: "Your partner did not connect",
+      message:
+        `Your partner did not connect by ${until}, so this page stopped ` +
+        "waiting. None of your data was sent.",
+      partnerNoShow: true,
+    };
   }
   // The coordination server the invitation's Connection settings named did
   // not answer the inviter's registration: the setting, not a passing network
@@ -1870,16 +1934,16 @@ function connectionContent(
   if (stalled !== undefined) return { category, ...stalled };
   // A failure whose own message states the cause and the next step -- relayed
   // with `recoveryHint` (docs/spec/CLI_EVENTS.md) or raised marked in this
-  // browser, such as core's reply-cap fault: "report it; retrying will not
-  // help". The transport copy below would contradict that step, so a sentence
-  // pointing at the report replaces it. The report stays in the labeled block:
-  // unlike the pin refusals above, its chain can hold a partner- or
-  // server-chosen detail.
+  // browser, such as `@alcove/psi`'s reply-cap fault: "report it; retrying will
+  // not help". The transport copy below would contradict that step, so a
+  // sentence pointing at the report replaces it. The report stays in the
+  // labeled block: unlike the pin refusals above, its chain can hold a partner-
+  // or server-chosen detail.
   if (hasRecoveryHint(error)) {
     const reported = sanitizedFailureMessage(error);
     return {
       category,
-      title: "Exchange failed",
+      title: GENERIC_FAILURE_TITLE,
       message:
         reported.trim() === ""
           ? "The exchange stopped."
@@ -1890,6 +1954,9 @@ function connectionContent(
   }
   return undefined;
 }
+
+/** The title of a failure nothing more specific is known of. */
+export const GENERIC_FAILURE_TITLE = "Exchange failed";
 
 /** The alert of a failure no family states. */
 function unattributedFailureContent(
@@ -1915,7 +1982,7 @@ function unattributedFailureContent(
   // from operator-known facts alone and keeps the retry affordance.
   return {
     category,
-    title: "Exchange failed",
+    title: GENERIC_FAILURE_TITLE,
     message:
       reported.trim() !== ""
         ? "The exchange stopped before it finished. The reason is below."
@@ -1996,14 +2063,6 @@ export {
 /** The alert's title when the operator's first-use answer gave no pin. */
 export const SFTP_KEY_NOT_TRUSTED_TITLE =
   "The SFTP server's key was not trusted";
-
-/** The inviter's alert when the SFTP server takes no password. */
-export const SFTP_NO_PASSWORD_INVITER_MESSAGE =
-  "The SFTP server does not accept a password for this account, and this " +
-  "browser signs in only with a password, so this invitation cannot run " +
-  "here. Start over with a fresh invitation and choose Run it in my own " +
-  "command-line tool instead: the exchange file you save comes with a new " +
-  "invitation to send your partner.";
 
 /**
  * What the run's alert says when the coordination server the invitation's

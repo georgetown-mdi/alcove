@@ -1,7 +1,7 @@
 {
   "name": "@alcove/large-collections",
   "version": "0.1.0",
-  "description": "Maps past the engine's entry limit, and work that yields to the event loop",
+  "description": "Maps past the engine's entry limit, strings held outside the JavaScript heap, and work that yields to the event loop",
   "license": "Apache-2.0",
   "author": "Vincent Dorie <vdorie@gmail.com>",
   "private": true,

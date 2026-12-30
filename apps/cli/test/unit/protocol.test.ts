@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,23 +16,24 @@ import {
 import YAML from "yaml";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type {
   ReleasableTermsRotation,
   TermsRotation,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import type {
   BuiltExchangeRecord,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 
 import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
-import { pathAsDisplayed } from "../platformPaths";
+import { pathAsDisplayed, sharedFolderAsOpened } from "../platformPaths";
+import { setPlatform } from "../stubPlatform";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 
 // Shared state readable inside the vi.mock factory despite ESM hoisting.
@@ -323,9 +325,10 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   // The real runExchange stores the next secret inside its terms exchange
   // through `options.rotation`; every implementation this mock takes makes that
   // store first, as a proceeding terms exchange does -- the responder reports
@@ -387,17 +390,17 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     authenticateConnection: vi.fn(actual.authenticateConnection),
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+vi.mock("@alcove/exchange/failureRecords", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/exchange/failureRecords")>();
+    await importActual<typeof import("@alcove/exchange/failureRecords")>();
   return {
     ...actual,
     exchangeRecordFromFailure: vi.fn().mockReturnValue(undefined),
@@ -405,9 +408,9 @@ vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/payloadExchange")>();
+    await importActual<typeof import("@alcove/exchange/payloadExchange")>();
   return {
     ...actual,
     buildOutputTableRows: vi
@@ -416,11 +419,9 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
@@ -432,8 +433,8 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
 // Replace the SFTP adapter with a transport mock whose connect() drives the
 // configured hostVerifier with a fixed ssh-ed25519 key blob (as ssh2 would)
 // and rejects with ssh2's host-denied message when the verifier refuses, the
-// same harness core's fileSyncConnection host-key tests use. This exercises
-// the real host-key verification wrap in core with no live SSH connection;
+// same harness the fileSyncConnection host-key tests use. This exercises
+// the real host-key verification wrap with no live SSH connection;
 // only the sftp-channel test below constructs this class.
 vi.mock("../../src/connection/ssh2SftpAdapter", () => {
   // A raw OpenSSH ssh-ed25519 host-key blob: uint32 len + "ssh-ed25519" +
@@ -488,18 +489,22 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => {
 import {
   NEW_INVITATION_REMEDY,
   authenticateConnection,
-} from "@alcove/core/auth";
+} from "@alcove/session/auth";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import {
+  createMessagePipe,
+  fromEventConnection,
+} from "@alcove/connection/messageConnection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 import {
   AuthenticationError,
   PeerAbortError,
   ConnectionError,
   causeChainSome,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   InternalConsistencyError,
   OperatorConfigError,
   isPeerWaitTimeout,
@@ -507,49 +512,66 @@ import {
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
   InvitationTermDivergenceError,
+  LocalCopyBehindError,
+  PartnerCopyBehindError,
+  PartnerProtocolRefusalError,
   ProtocolRefusalError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import {
   runExchange,
   describeExchangeStages,
   prepareForExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+} from "@alcove/exchange/failureRecords";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import {
   failureCauseError,
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import {
+  KEX_HANDSHAKE_TIMEOUT_MESSAGE,
+  supportedVersions,
+} from "@alcove/session/kex";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
-} from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/pairTableProjection";
 import {
+  connectionLayer,
+  isPartnerAbortFrame,
+  receiveAfterTerms,
+  sendAbort,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
-import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+import {
+  TERMS_CHANGE_NOT_ACCEPTED_REASON,
+  exchangeTerms,
+} from "@alcove/exchange/protocolSetup";
+import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
 import {
   parseAgreedTerms,
   AGREED_TERMS_VERSION,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   parseExchangeRecord,
   parseVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+  withPartnerCertificateCondition,
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -558,19 +580,22 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
 } from "@alcove/connection/fileSyncFraming";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
-import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
+import {
+  operatorSuppliedSpans,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { shellWord } from "@alcove/party-files/commandLine";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
-import type { PartnerPayload } from "@alcove/core/payloadExchange";
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import type { PartnerPayload } from "@alcove/exchange/payloadExchange";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import {
   isNoHealSaveFailure,
   markNoHealSaveFailure,
@@ -621,7 +646,7 @@ import {
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type FakeVault } from "../fakeVault";
@@ -638,6 +663,7 @@ import {
   configAppearedLateStep,
   failureRemedy,
   markTermsApplyCommand,
+  remedyForCause,
 } from "../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../src/onlineBootstrap";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
@@ -686,9 +712,9 @@ const TWO_PARTY_OPTIONS = {
 };
 
 // LONE_PARTY_PEER_BUDGET_MS is the peer-wait budget for lone-party cases that
-// wait for a partner who never arrives; each spends it in full, and core also
-// races every transport op against a copy of it. It must stay well above the
-// cost of one transport op, or a slow op reports a stalled-transport error
+// wait for a partner who never arrives; each spends it in full, and file-sync
+// also races every transport op against a copy of it. It must stay well above
+// the cost of one transport op, or a slow op reports a stalled-transport error
 // instead of the peer-silence timeout the case is testing. A case whose party
 // reaches teardown holding an unconsumed frame spends this budget a second
 // time, in the terminal-frame drain.
@@ -783,8 +809,8 @@ afterEach(async () => {
   vi.mocked(authenticateConnection).mockReset();
   vi.mocked(authenticateConnection).mockImplementation(
     (
-      await vi.importActual<typeof import("@alcove/core/auth")>(
-        "@alcove/core/auth",
+      await vi.importActual<typeof import("@alcove/session/auth")>(
+        "@alcove/session/auth",
       )
     ).authenticateConnection,
   );
@@ -833,8 +859,8 @@ test("rejects before opening a connection when keyFilePath is whitespace-only", 
 
 test("a first round over the per-set maximum is refused before any file is written", async () => {
   // 301 values held once each, checked against a maximum of 300, stand in for
-  // one past the real maximum: the check's bound is core's to pin, and what
-  // the dispatch decides is that the refusal comes before the transport is
+  // one past the real maximum: the check's bound is the library's to pin, and
+  // what the dispatch decides is that the refusal comes before the transport is
   // built and exits 64.
   const names = Array.from(
     { length: 301 },
@@ -1341,8 +1367,8 @@ test("names a deduplicating cardinality and warns on an over-bound projection", 
     vi.mocked(fs.fstatSync).mockRestore();
   }
 
-  // Composed by core and rendered here unchanged, so the CLI and the browser
-  // seats cannot drift into two wordings of the one fact.
+  // Composed by the library and rendered here unchanged, so the CLI and the
+  // browser seats cannot drift into two wordings of the one fact.
   expect(mockState.infos).toContain(cardinalityNotice);
   expect(mockState.infos).toContain(pairTableAdvisory);
   expect(mockState.warnings).not.toContain(cardinalityNotice);
@@ -1353,18 +1379,19 @@ test("names a deduplicating cardinality and warns on an over-bound projection", 
   // they were raised.
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "warning",
     "metrics",
     "result",
   ]);
-  expect(lines[1].message).toBe(cardinalityNotice);
-  expect(lines[2].message).toBe(pairTableAdvisory);
+  expect(lines[2].message).toBe(cardinalityNotice);
+  expect(lines[3].message).toBe(pairTableAdvisory);
   // Two notices raised at the same boundary, under two sources: a supervisor
   // alerting on the projection alone reads the second without the first.
-  expect(lines[1].source).toBe("resolvedCardinality");
-  expect(lines[2].source).toBe("pairTableAdvisory");
+  expect(lines[2].source).toBe("resolvedCardinality");
+  expect(lines[3].source).toBe("pairTableAdvisory");
 }, 20_000);
 
 describe("a run whose native matching engine does not load", () => {
@@ -1611,8 +1638,8 @@ async function runBothParties(): Promise<void> {
 
 test("states how the closure grouped the result a many-to-many run wrote", async () => {
   // The figures are the run's own; what this pins is that the seat states them
-  // where the operator reads its result, in core's composition rather than one
-  // the CLI writes itself.
+  // where the operator reads its result, in `@alcove/psi`'s composition rather
+  // than one the CLI writes itself.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE, {
       associationTable: [[], []],
@@ -1627,8 +1654,8 @@ test("states how the closure grouped the result a many-to-many run wrote", async
 }, 20_000);
 
 test("says nothing about clusters on a run that reported none", async () => {
-  // Every cardinality but the both-sided one leaves core reporting no summary,
-  // and the seat reads that rather than the cardinality label.
+  // Every cardinality but the both-sided one leaves `@alcove/psi` reporting no
+  // summary, and the seat reads that rather than the cardinality label.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE) as never,
   );
@@ -1691,8 +1718,8 @@ test("puts the cluster summary on the terminal event a many-to-many run emits", 
 }, 20_000);
 
 test("leaves the terminal event without the field on a run that grouped nothing", async () => {
-  // Core composes no summary under any other cardinality, and the seat reads
-  // that rather than the cardinality label: the field's absence is what a
+  // `@alcove/psi` composes no summary under any other cardinality, and the seat
+  // reads that rather than the cardinality label: the field's absence is what a
   // consumer keys on.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE) as never,
@@ -1736,10 +1763,7 @@ test("leaves the terminal event without the field on a run that grouped nothing"
   expect("entityClusters" in terminal).toBe(false);
 }, 20_000);
 
-test("states the partner's deduplicate value and the resolved cardinality on every run", async () => {
-  // The partner's value comes from its own document, so nothing before the terms
-  // exchange states it. Asserted on the one-to-one run above all: that shape
-  // raises no notice, so without this line the operator reads neither fact.
+test("states nothing about deduplication where neither party turned it on", async () => {
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming({
       cardinality: "one-to-one",
@@ -1779,20 +1803,34 @@ test("states the partner's deduplicate value and the resolved cardinality on eve
     }),
   ]);
 
-  // Composed by core and rendered here unchanged, so the CLI and the browser
-  // seats cannot drift into two wordings of the one fact. It is an info line,
-  // not a warning: it states what the run proceeds on rather than an exception
-  // to it, which is why the one-to-one run above still raises nothing.
-  const expected = describeResolvedMatching({
-    localDeduplicate: false,
-    partnerDeduplicate: false,
-    cardinality: "one-to-one",
-  });
-  expect(mockState.infos).toContain(expected);
+  expect(
+    mockState.infos.filter((line) => line.includes("Deduplication")),
+  ).toEqual([]);
   expect(mockState.warnings).toStrictEqual([]);
   expect(
     mockState.infos.filter((line) => ZERO_MATCH_WARNINGS.includes(line)),
   ).toStrictEqual(ZERO_MATCH_WARNINGS);
+}, 20_000);
+
+test("states who turned deduplication on and what the run matches", async () => {
+  const matching = {
+    localDeduplicate: false,
+    partnerDeduplicate: true,
+    cardinality: "one-to-many",
+  } as const;
+  vi.mocked(runExchange).mockImplementation(
+    runExchangeConfirming({
+      ...matching,
+      localRecordCount: 4,
+      localDeclaredRecordCount: 4,
+      partnerRecordCount: 6,
+      localExpectsOutput: true,
+      partnerAssociationTableWithheld: false,
+    }) as never,
+  );
+  await runBothHalves(path.join(tmpDir, "deduplicating"));
+
+  expect(mockState.infos).toContain(describeResolvedMatching(matching));
 }, 20_000);
 
 test("tells a non-receiving party what the run's completion tells it too", async () => {
@@ -1813,8 +1851,8 @@ test("tells a non-receiving party what the run's completion tells it too", async
         localExpectsOutput: false,
         partnerAssociationTableWithheld: false,
       },
-      // What core hands a party its terms give no output: no association table,
-      // which is what the completion line below reads.
+      // What the library hands a party its terms give no output: no association
+      // table, which is what the completion line below reads.
       {
         associationTable: undefined,
         partnerPayload: {},
@@ -1962,8 +2000,8 @@ test("a record the run was asked for and could not write warns on fd 3 and exits
   // supervisor that discards stderr would otherwise see a clean exit 0 for a
   // run that produced no audit artifact. Both machine channels must send it: a
   // warning event ahead of the terminal event, and exit code 73 (EX_CANTCREAT,
-  // per docs/CLI.md) rather than 69, which tells a supervisor to retry. The
-  // terminal event stays `result` since the exchange itself succeeded.
+  // per docs/WHEN_A_RUN_FAILS.md) rather than 69, which tells a supervisor to retry.
+  // The terminal event stays `result` since the exchange itself succeeded.
   const folderA = path.join(tmpDir, "out-a");
   const folderB = path.join(tmpDir, "out-b");
   fs.mkdirSync(recordFilePathIn(folderA, sampleRecord.createdAt), {
@@ -2009,13 +2047,14 @@ test("a record the run was asked for and could not write warns on fd 3 and exits
   // Only party A ran under --event-stream, so every captured line is its own.
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
     "result",
   ]);
-  expect(lines[1].source).toBe("persistenceLoss");
-  expect(String(lines[1].message)).toContain(
+  expect(lines[2].source).toBe("persistenceLoss");
+  expect(String(lines[2].message)).toContain(
     "the exchange record could not be written to",
   );
   // The successful party is untouched: its record landed and its exit is clean.
@@ -2079,14 +2118,15 @@ test(
 
     const lines = takeFd3Lines();
     expect(lines.map((l) => l.type)).toEqual([
+      "waitingForPartner",
       "stages",
       "warning",
       "metrics",
       "result",
     ]);
-    expect(lines[1].source).toBe("persistenceLoss");
-    expect(lines[1].message).toBe(NO_RECORD_BUILT_WARNING);
-    expect(lines[3].resultWritten).toBe(true);
+    expect(lines[2].source).toBe("persistenceLoss");
+    expect(lines[2].message).toBe(NO_RECORD_BUILT_WARNING);
+    expect(lines[4].resultWritten).toBe(true);
     // What the warning asserts: neither the record nor its keys reached disk.
     expect(recordFilesIn(folderA)).toEqual([]);
   },
@@ -2100,7 +2140,8 @@ test("a result file that could not be written fails with the persistence-loss ex
   // boundary with 73 rather than the 69 a transport fault gets, and the terminal
   // event's `output` category names the finer distinction for a reader of fd 3,
   // with the cause and the step.
-  const folderA = path.join(tmpDir, "out-a");
+  // A backslash in the folder's path on every platform.
+  const folderA = path.join(tmpDir, "out\\a");
   fs.mkdirSync(resultFilePath(folderA, sampleRecord.createdAt), {
     recursive: true,
   });
@@ -2158,7 +2199,7 @@ test("a result file that could not be written fails with the persistence-loss ex
   expect(terminal.nextStep).toContain("do not run this exchange again");
   expect(terminal.nextStep).toContain(folderA);
   expect(terminal.message).toContain(
-    "The results file could not be written in the folder",
+    `The results file could not be written in the folder ${folderA}.`,
   );
 }, 20_000);
 
@@ -2166,14 +2207,15 @@ test("a partner-shaped output-phase fault exits 76, not the local write-loss cod
   // The other half of the same boundary. buildOutputTableRows's integrity checks run
   // in the output phase but refuse PARTNER-controlled shapes -- here a payload
   // holding no row for a record the association table matched, thrown by the
-  // real core function -- and 73's published meaning is that what failed is a
-  // local write on this machine. Such a fault is a partner refusal, 76; only the
-  // result file failing to reach disk is stamped. The terminal event's `output`
-  // category still covers it, since the exchange did complete and must not be
-  // re-run.
-  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+  // real library function -- and 73's published meaning is that what failed is
+  // a local write on this machine. Such a fault is a partner refusal, 76; only
+  // the result file failing to reach disk is stamped. The terminal event's
+  // `output` category still covers it, since the exchange did complete and must
+  // not be re-run.
+  const { buildOutputTableRows: libraryBuildOutputTable } =
+    await vi.importActual<typeof import("@alcove/exchange/payloadExchange")>(
+      "@alcove/exchange/payloadExchange",
+    );
   const payloadMissingAMatchedRow: PartnerPayload = {
     columns: ["dob"],
     rowIndices: [5],
@@ -2181,7 +2223,7 @@ test("a partner-shaped output-phase fault exits 76, not the local write-loss cod
   };
   const associationNamingAnotherRow: AssociationTable = [[0], [7]];
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
-    coreBuildOutputTable(
+    libraryBuildOutputTable(
       associationNamingAnotherRow,
       [],
       [],
@@ -2232,7 +2274,7 @@ test("a partner-shaped output-phase fault exits 76, not the local write-loss cod
   const reason = (outcome as PromiseRejectedResult).reason as Error & {
     exitCode?: number;
   };
-  // The real core refusal, not a stand-in shaped like one.
+  // The real library refusal, not a stand-in shaped like one.
   expect(reason.message).toContain(
     "missing rows for association table indices",
   );
@@ -2249,11 +2291,12 @@ test("a partner-shaped output-phase fault reports the post-exchange persistence 
   // A --save or online invite/accept run whose result table cannot be built
   // never writes its configuration or key, and the partner may have saved
   // theirs, so the skipped step is named on fd 3 before the terminal error.
-  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+  const { buildOutputTableRows: libraryBuildOutputTable } =
+    await vi.importActual<typeof import("@alcove/exchange/payloadExchange")>(
+      "@alcove/exchange/payloadExchange",
+    );
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
-    coreBuildOutputTable([[0], [7]], [], [], {
+    libraryBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
       rowIndices: [5],
       rows: [["1990-01-02"]],
@@ -2422,11 +2465,12 @@ test("a result-delivery failure on a relay-registering run does not report a loc
   // The relay key registration writes nothing to this party's disk, so the
   // skipped-persistence notice a failed result raises for a local write does
   // not apply to it; the exchange command registers on its failure path.
-  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+  const { buildOutputTableRows: libraryBuildOutputTable } =
+    await vi.importActual<typeof import("@alcove/exchange/payloadExchange")>(
+      "@alcove/exchange/payloadExchange",
+    );
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
-    coreBuildOutputTable([[0], [7]], [], [], {
+    libraryBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
       rowIndices: [5],
       rows: [["1990-01-02"]],
@@ -2500,13 +2544,14 @@ test("a result-delivery failure on a relay-registering run does not report a loc
 
 test("a partner payload missing a matched row still leaves the record and the receipt", async () => {
   // runExchange completed and returned its audit and the signed receipt,
-  // so the disclosure happened; the partner payload then fails the real core
+  // so the disclosure happened; the partner payload then fails the real library
   // table build. The failure is raised only after both artifacts are on disk.
-  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+  const { buildOutputTableRows: libraryBuildOutputTable } =
+    await vi.importActual<typeof import("@alcove/exchange/payloadExchange")>(
+      "@alcove/exchange/payloadExchange",
+    );
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
-    coreBuildOutputTable([[0], [7]], [], [], {
+    libraryBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
       rowIndices: [5],
       rows: [["1990-01-02"]],
@@ -2565,19 +2610,19 @@ test("a partner payload missing a matched row still leaves the record and the re
 }, 20_000);
 
 test("a single-pass run's stages event names every stage id it emits", async () => {
-  // Core's own list names only the confirming step for single-pass, and which
-  // encrypt and match stages a party then emits follows its role; here one
-  // party emits every one of them, so no id can go unlisted whatever the role.
-  // Its closing end marker is not a stage and reaches neither event.
+  // The library's own list names only the confirming step for single-pass, and
+  // which encrypt and match stages a party then emits follows its role; here
+  // one party emits every one of them, so no id can go unlisted whatever the
+  // role. Its closing end marker is not a stage and reaches neither event.
   const {
     describeExchangeStages: actualDescribeExchangeStages,
     CONFIRMING_PROTOCOL_STAGE_ID,
-  } = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
+  } = await vi.importActual<typeof import("@alcove/exchange/exchange")>(
+    "@alcove/exchange/exchange",
   );
   const { SINGLE_PASS_END_MARKER, SINGLE_PASS_STAGE_IDS } =
-    await vi.importActual<typeof import("@alcove/core/psi/singlePassLink")>(
-      "@alcove/core/psi/singlePassLink",
+    await vi.importActual<typeof import("@alcove/psi/singlePassLink")>(
+      "@alcove/psi/singlePassLink",
     );
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
@@ -2627,7 +2672,7 @@ test("a single-pass run's stages event names every stage id it emits", async () 
   }
 
   const lines = takeFd3Lines();
-  const listed = (lines[0].stages as Array<{ id: string }>).map((s) => s.id);
+  const listed = (lines[1].stages as Array<{ id: string }>).map((s) => s.id);
   const emitted = lines.filter((l) => l.type === "stage").map((l) => l.id);
   const ended = lines.filter((l) => l.type === "stageEnd").map((l) => l.id);
   expect(listed).toEqual(emitted);
@@ -2636,14 +2681,15 @@ test("a single-pass run's stages event names every stage id it emits", async () 
 
 test("a count-only run declaring single-pass lists the cascade's stages and no single-pass stage", async () => {
   // A count-only run takes the cascade's rounds whichever strategy its terms
-  // name, so the stages event is core's list alone (describeExchangeStages).
+  // name, so the stages event is the library's list alone
+  // (describeExchangeStages).
   const { describeExchangeStages: actualDescribeExchangeStages } =
-    await vi.importActual<typeof import("@alcove/core/exchange")>(
-      "@alcove/core/exchange",
+    await vi.importActual<typeof import("@alcove/exchange/exchange")>(
+      "@alcove/exchange/exchange",
     );
   const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
-    typeof import("@alcove/core/psi/singlePassLink")
-  >("@alcove/core/psi/singlePassLink");
+    typeof import("@alcove/psi/singlePassLink")
+  >("@alcove/psi/singlePassLink");
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
   );
@@ -2680,7 +2726,7 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
     vi.mocked(describeExchangeStages).mockReturnValue([]);
   }
 
-  const listed = (takeFd3Lines()[0].stages as Array<{ id: string }>).map(
+  const listed = (takeFd3Lines()[1].stages as Array<{ id: string }>).map(
     (s) => s.id,
   );
   expect(listed).toEqual(
@@ -3014,6 +3060,40 @@ test("runProtocol writes no key when the partner never arrives (accept-timeout)"
   );
   expect(fs.existsSync(keyFile)).toBe(false);
 });
+
+test.each([
+  ["had expired", 500, "The invitation has expired."],
+  [
+    "had not expired",
+    60_000,
+    "This command stopped waiting before the invitation expires,",
+  ],
+])(
+  "runProtocol says at a no-show that the invitation %s",
+  async (_, lifetimeMs, expected) => {
+    const err: unknown = await runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: { pollIntervalMs: 1, peerTimeoutMs: 1_000 },
+      },
+      auth: {
+        sharedSecret: TOKEN_A,
+        expires: new Date(Date.now() + lifetimeMs).toISOString(),
+        keyStore: fileKeyStore(path.join(tmpDir, "a.key")),
+      },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+      arrivalWait: "online-invitation",
+      invitationWaitEnd: "expires-in",
+    }).catch((e: unknown) => e);
+    const rendered = renderFailureForOperator(err);
+    expect(rendered).toContain(`within 1 second.\n${expected}`);
+    expect(rendered).toContain("--expires-in sets how long to wait.");
+  },
+);
 
 /**
  * Wait until each of `handlers` signal handlers has made its last step, the
@@ -3361,7 +3441,8 @@ test("the both-swept advice appears on a flagged run that fails in the key excha
   expect((err as Error).message).toBe("key exchange handshake timed out");
   expect(mockState.errors).toContain(BOTH_SWEPT_GUIDANCE);
   // The console reads the terminal event and recognizes this failure by its
-  // cause. The message keeps core's text, with the CLI's step beneath it.
+  // cause. The message keeps the library's text, with the CLI's step beneath
+  // it.
   const event = buildErrorEvent(err, "run");
   expect(event.category).toBe("exchange");
   expect(event.message.split("\n")[0]).toBe(KEX_HANDSHAKE_TIMEOUT_MESSAGE);
@@ -3387,6 +3468,27 @@ test("the both-swept advice is absent from an unflagged run that fails the same 
   const kexErr = await runPartyToKeyExchangeTimeout();
   expect((kexErr as Error).message).toBe("key exchange handshake timed out");
   expect(mockState.errors).not.toContain(BOTH_SWEPT_GUIDANCE);
+}, 20_000);
+
+test("the both-swept advice of a failure a refused host key displaces follows the confirmation, not on a line of its own", async () => {
+  const sweep = { sweepExchangeFiles: true };
+  const waitErr = await runLonePartyWithNoPartner(sweep);
+  expect(mockState.errors).toEqual([BOTH_SWEPT_GUIDANCE]);
+
+  fs.rmSync(dropDir, { recursive: true, force: true });
+  fs.mkdirSync(dropDir);
+  mockState.errors.length = 0;
+  const hostKey = changedHostKey();
+  hostKey.refuse();
+  try {
+    expect(await runLonePartyWithNoPartner(sweep)).toBe(hostKey.refusal);
+    expect(mockState.errors).toEqual([
+      DISPLACED_LEAD +
+        `${renderFailureForOperator(waitErr)}\n${BOTH_SWEPT_GUIDANCE}`,
+    ]);
+  } finally {
+    hostKey.restore();
+  }
 }, 20_000);
 
 test("the both-swept advice is absent when the sweep could not delete every file", async () => {
@@ -3419,6 +3521,59 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
       "wait.",
   );
 });
+
+test.each([
+  { run: "a quick exchange", configured: false, given: undefined, by: true },
+  { run: "a configuration", configured: true, given: undefined, by: false },
+  {
+    run: "a configuration and another option",
+    configured: true,
+    given: "--peer-id",
+    by: false,
+  },
+  {
+    run: "a configuration and the option",
+    configured: true,
+    given: "--retain-files",
+    by: true,
+  },
+])(
+  "a run on $run has its failed delete's next step name --retain-files: $by",
+  async ({ configured, given, by }) => {
+    let retainFilesByOption: unknown;
+    const openSpy = vi
+      .spyOn(FileSyncConnection.prototype, "open")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        ({ retainFilesByOption } = (
+          this as unknown as { options: { retainFilesByOption: unknown } }
+        ).options);
+        throw new ConnectionError("simulated transport fault", "transport");
+      });
+    const keyFilePath = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
+    try {
+      await expect(
+        runProtocol({
+          connection: { channel: "filedrop", path: dropDir },
+          auth: configured
+            ? { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) }
+            : null,
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: "test-a",
+          fileSyncRuntime:
+            given === undefined
+              ? undefined
+              : { settingOptions: new Set([given]) },
+        }),
+      ).rejects.toThrow("simulated transport fault");
+      expect(retainFilesByOption).toBe(by);
+    } finally {
+      openSpy.mockRestore();
+    }
+  },
+);
 
 test.each([
   { options: undefined, inConfiguration: false, step: "replaces the longer" },
@@ -3810,7 +3965,7 @@ test("the both-swept advice is absent from a flagged retain-mode run", async () 
 // starts, past this side's peer timeout.
 async function runBesideAPartnerWaitingTwoHours(
   peerTimeoutMs: number,
-  fileSyncRuntime: { meetLonePartnerOfAnyAge?: boolean },
+  fileSyncRuntime: { meetYoungestPartnerHello?: boolean },
 ): Promise<PromiseSettledResult<RunProtocolResult>> {
   // The default mock waits for the folder to empty, which a kept one never does.
   vi.mocked(runExchange).mockImplementation((async () => ({
@@ -3820,7 +3975,7 @@ async function runBesideAPartnerWaitingTwoHours(
   })) as never);
   const party = (
     name: string,
-    runtime: { meetLonePartnerOfAnyAge?: boolean } = {},
+    runtime: { meetYoungestPartnerHello?: boolean } = {},
   ) =>
     runProtocol({
       connection: {
@@ -3862,13 +4017,194 @@ async function runBesideAPartnerWaitingTwoHours(
   return result;
 }
 
-test("a run that meets a lone partner of any age exchanges with one that waited longer than its peer timeout", async () => {
+test("a run that meets the youngest partner file whatever its age exchanges with one that waited longer than its peer timeout", async () => {
   const result = await runBesideAPartnerWaitingTwoHours(
     PEER_WAIT_HANG_BACKSTOP_MS,
-    { meetLonePartnerOfAnyAge: true },
+    { meetYoungestPartnerHello: true },
   );
   expect(result).toMatchObject({ status: "fulfilled" });
 }, 20_000);
+
+describe("a first accept that met another party's file as the youngest", () => {
+  const STEP = (name: string): string =>
+    "This run met the youngest of 2 unanswered partner files. It may not be " +
+    "your partner's. Ask them to stop their run. Delete all files ending in " +
+    "-hello-<number>.json in your folder or folders, if no other exchange " +
+    "uses them. Ask them to start again, then accept again, with any new " +
+    `invitation. The file: ${name}`;
+
+  const hellos = (): string[] =>
+    fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
+  function strayHello(ageMinutes: number): string {
+    const name = `${randomUUID()}-hello-46.json`;
+    fs.writeFileSync(
+      path.join(dropDir, name),
+      '{"locklessRendezvous":true,"retainFiles":true}',
+    );
+    const written = new Date(Date.now() - ageMinutes * 60_000);
+    fs.utimesSync(path.join(dropDir, name), written, written);
+    return name;
+  }
+  const party = (
+    name: string,
+    sharedSecret: string,
+    options: {
+      peerTimeoutMs?: number;
+      inactivityTimeoutMs?: number;
+      ignoreFilesOlderThanMs?: number;
+    } = {},
+  ) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+          ignoreFilesOlderThanMs: 15 * 60_000,
+          ...options,
+        },
+      },
+      auth: {
+        sharedSecret,
+        keyStore: fileKeyStore(path.join(tmpDir, `${name}.key`)),
+      },
+      prepared: minimalPrepared,
+      output: path.join(tmpDir, `out-${name}`),
+      verbosity: -1,
+      loggerName: `test-${name}`,
+      fileSyncRuntime: { meetYoungestPartnerHello: name === "accept" },
+      ...(name === "accept" && { signing: signingPersistFixture() }),
+    });
+  // Everything the failed accept printed, one entry for each error line, with
+  // the command boundary's last.
+  async function failedAccept(
+    options?: Parameters<typeof party>[2],
+  ): Promise<{ err: unknown; printed: string[] }> {
+    mockState.errors.length = 0;
+    mockState.infos.length = 0;
+    const [result] = await Promise.allSettled([
+      party("accept", TOKEN_A, options),
+    ]);
+    expect(result.status).toBe("rejected");
+    const err = (result as PromiseRejectedResult).reason as unknown;
+    expect(
+      mockState.infos.filter((line) => line.includes(MISSING_RECEIPT_WARNING)),
+    ).toEqual([]);
+    return {
+      err,
+      printed: [...mockState.errors, renderFailureForOperator(err)],
+    };
+  }
+
+  test("one with another secret ends the run before any data, and the step it prints completes the exchange", async () => {
+    vi.mocked(runExchange).mockImplementation((async () => ({
+      associationTable: [[], []],
+      partnerPayload: {},
+      matching: STUB_MATCHING,
+    })) as never);
+    vi.mocked(runExchange).mockClear();
+    const old = strayHello(20);
+    const other = Promise.allSettled([party("other", TOKEN_B)]);
+    await vi.waitFor(() => expect(hellos()).toHaveLength(2), {
+      timeout: 5_000,
+    });
+    const met = hellos().find((name) => name !== old)!;
+    const { err, printed } = await failedAccept();
+    await other;
+    // The one line of the other party's run, which picked nothing.
+    expect(
+      mockState.errors.filter((line) =>
+        line.includes("A retry with this key file"),
+      ),
+    ).toHaveLength(1);
+    expect(failureCauseOf(err)?.kind).toBe("partner-not-verified");
+    expect(runExchange).not.toHaveBeenCalled();
+    expect(printed.filter((line) => line.includes(met))).toEqual([STEP(met)]);
+    expect(renderFailureForOperator(err)).toBe(
+      "key exchange authentication failed",
+    );
+    expect(buildErrorEvent(err, "run").recoveryHint).toBeUndefined();
+
+    for (const name of hellos()) fs.rmSync(path.join(dropDir, name));
+    const partner = Promise.allSettled([party("partner", TOKEN_A)]);
+    await vi.waitFor(() => expect(hellos()).toHaveLength(1), {
+      timeout: 5_000,
+    });
+    const [again] = await Promise.allSettled([party("accept", TOKEN_A)]);
+    expect(again.status).toBe("fulfilled");
+    expect((await partner)[0].status).toBe("fulfilled");
+  }, 20_000);
+
+  test("one nobody answers for ends at the peer timeout with one step", async () => {
+    strayHello(5);
+    const met = strayHello(1);
+    const { err, printed } = await failedAccept({
+      peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+    });
+    expect(printed).toEqual([
+      "Your partner did not arrive in the shared folder within 2 seconds.\n" +
+        STEP(met),
+    ]);
+    expect(buildErrorEvent(err, "run").nextStep).toBe(STEP(met));
+  }, 20_000);
+
+  // The bounded window's own text is tested in file-sync, where its 30 seconds
+  // can be shortened; this ending also comes before the partner is verified,
+  // from a refusal with no catalog cause.
+  test("one joined by a later file ends with the refusal alone", async () => {
+    strayHello(5);
+    const met = strayHello(1);
+    const failing = failedAccept();
+    await vi.waitFor(
+      () =>
+        expect(
+          fs
+            .readdirSync(dropDir)
+            .filter((name) => name.endsWith(`${met.slice(0, -5)}-ack.json`)),
+        ).toHaveLength(1),
+      { timeout: 5_000 },
+    );
+    strayHello(0);
+    const { printed } = await failing;
+    expect(printed).toEqual([
+      expect.stringContaining("more than one peer hello file"),
+    ]);
+  }, 20_000);
+
+  test("one whose writer goes silent in the key exchange ends with one step", async () => {
+    const old = strayHello(20);
+    const silent = new FileSyncConnection(new LocalFSClient(), {
+      verbose: -1,
+      pollingFrequency: 1,
+    });
+    await silent.open({
+      channel: "filedrop",
+      path: dropDir,
+      options: {
+        pollIntervalMs: 1,
+        retainFiles: true,
+        locklessRendezvous: true,
+        timestampInFilename: true,
+        ignoreFilesOlderThanMs: 15 * 60_000,
+      },
+    });
+    const silentMeets = silent.synchronize();
+    await vi.waitFor(() => expect(hellos()).toHaveLength(2), {
+      timeout: 5_000,
+    });
+    const met = hellos().find((name) => name !== old)!;
+    const failed = await failedAccept({ inactivityTimeoutMs: 1_500 });
+    await silentMeets;
+    await silent.close().catch(() => {});
+    expect(failed.printed.join("\n").split("\n")).toEqual(
+      expect.arrayContaining([KEX_HANDSHAKE_TIMEOUT_MESSAGE, STEP(met)]),
+    );
+    expect(failed.printed.join("\n")).not.toContain("run again");
+  }, 20_000);
+});
 
 test("any other run ignores that partner's file and times out", async () => {
   const result = await runBesideAPartnerWaitingTwoHours(
@@ -3950,13 +4286,12 @@ test.each([
   "%s",
   async (_name, suite, line) => {
     const { authenticateConnection: actualAuthenticateConnection } =
-      await vi.importActual<typeof import("@alcove/core/auth")>(
-        "@alcove/core/auth",
+      await vi.importActual<typeof import("@alcove/session/auth")>(
+        "@alcove/session/auth",
       );
-    const { supportedVersions } =
-      await vi.importActual<typeof import("@alcove/core/kex")>(
-        "@alcove/core/kex",
-      );
+    const { supportedVersions } = await vi.importActual<
+      typeof import("@alcove/session/kex")
+    >("@alcove/session/kex");
     // This process passes the ML-KEM-1024 detection, so both parties offer
     // suite 4 unless one is held to the suite-3 offer.
     if (suite === 3)
@@ -4090,6 +4425,7 @@ test("a completed run ends with one outcome line naming the count, the paths and
     stages: record("stages"),
     stage: record("stage"),
     stageEnd: record("stageEnd"),
+    waitingForPartner: record("waitingForPartner"),
     partnerReached: record("partnerReached"),
     partnerProgress: record("partnerProgress"),
     ownProgress: record("ownProgress"),
@@ -4160,6 +4496,15 @@ test("a completed run ends with one outcome line naming the count, the paths and
   expect(mockState.warnings).toEqual([]);
   const result = emitted.find((e) => e.event === "result");
   expect(result?.args[3]).toEqual({ matchedRows: 2, resultPath: outputA });
+  // A file-sync run says that it waits for the partner once, with nothing
+  // beside it, before the first stage of the exchange.
+  const names = emitted.map((e) => e.event);
+  expect(emitted.filter((e) => e.event === "waitingForPartner")).toEqual([
+    { event: "waitingForPartner", args: [] },
+  ]);
+  expect(names.indexOf("waitingForPartner")).toBeLessThan(
+    names.indexOf("stages"),
+  );
 }, 20_000);
 
 test("a run with no record stamps a folder result from the output stage's start", async () => {
@@ -5325,64 +5670,78 @@ test("a security failure wrapped in a transport failure removes the marker and l
   expect(loadKeyFile(keyFileB)).toEqual({ sharedSecret: TOKEN_A });
 }, 20_000);
 
-test("a key exchange the partner never answers leaves the marker set", async () => {
-  const keyFileA = path.join(tmpDir, "a.key");
-  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
-  const keyFileB = path.join(tmpDir, "b.key");
-  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
-  // The partner, the initiator, stops before its key exchange, so this side's
-  // marked key exchange ends on the transport, not on a failed-closed
-  // handshake.
-  const realAuthenticate = vi
-    .mocked(authenticateConnection)
-    .getMockImplementation()!;
-  vi.mocked(authenticateConnection).mockImplementation(
-    async (mc, authentication, role, requestEncryption, rotationState) => {
-      if (role === "initiator")
-        throw new ConnectionError("the partner stopped", "transport");
-      return realAuthenticate(
-        mc,
-        authentication,
-        role,
-        requestEncryption,
-        rotationState,
-      );
-    },
-  );
-  // The partner's close sweeps its hello; a partner that joined and closed
-  // before this side next listed the directory would strand this side in the
-  // rendezvous, short of its marker. Hold every close until this side's marker
-  // is written, or until twice the budget, past which its rendezvous has ended.
-  let backstop: ReturnType<typeof setTimeout> | undefined;
-  mockState.teardownGate = Promise.race([
-    new Promise<void>((resolve) => {
-      mockState.onRotationMarked = (keyFilePath) => {
-        if (keyFilePath === keyFileA) resolve();
-      };
-    }),
-    new Promise<void>((resolve) => {
-      backstop = setTimeout(resolve, 2 * LONE_PARTY_PEER_BUDGET_MS);
-    }),
-  ]);
-
-  // A is the responder, the side that writes a marker.
-  const [, resultA] = await runResponderBThenInitiatorA(keyFileB, keyFileA, {
-    connection: {
-      channel: "filedrop",
-      path: dropDir,
-      options: {
-        ...TWO_PARTY_OPTIONS,
-        peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
-        inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+test.each([
+  {
+    ending: "the partner never answers",
+    failure: undefined,
+  },
+  {
+    ending: "a refused SFTP host key ends",
+    failure: new HostKeyRefusedError("refused key"),
+  },
+])(
+  "a key exchange $ending leaves the marker set",
+  async ({ failure }) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    // The partner, the initiator, stops before its key exchange, so this side's
+    // marked key exchange ends on the transport, not on a failed-closed
+    // handshake.
+    const realAuthenticate = vi
+      .mocked(authenticateConnection)
+      .getMockImplementation()!;
+    vi.mocked(authenticateConnection).mockImplementation(
+      async (mc, authentication, role, requestEncryption, rotationState) => {
+        if (role === "initiator")
+          throw new ConnectionError("the partner stopped", "transport");
+        if (failure !== undefined) throw failure;
+        return realAuthenticate(
+          mc,
+          authentication,
+          role,
+          requestEncryption,
+          rotationState,
+        );
       },
-    },
-  });
-  clearTimeout(backstop);
-  expect(resultA.status).toBe("rejected");
-  const left = loadKeyFile(keyFileA);
-  expect(left?.sharedSecret).toBe(TOKEN_A);
-  expect(left?.rotationInFlightSince).toBeDefined();
-}, 20_000);
+    );
+    // The partner's close sweeps its hello; a partner that joined and closed
+    // before this side next listed the directory would strand this side in the
+    // rendezvous, short of its marker. Hold every close until this side's marker
+    // is written, or until twice the budget, past which its rendezvous has ended.
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    mockState.teardownGate = Promise.race([
+      new Promise<void>((resolve) => {
+        mockState.onRotationMarked = (keyFilePath) => {
+          if (keyFilePath === keyFileA) resolve();
+        };
+      }),
+      new Promise<void>((resolve) => {
+        backstop = setTimeout(resolve, 2 * LONE_PARTY_PEER_BUDGET_MS);
+      }),
+    ]);
+
+    // A is the responder, the side that writes a marker.
+    const [, resultA] = await runResponderBThenInitiatorA(keyFileB, keyFileA, {
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+          inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+        },
+      },
+    });
+    clearTimeout(backstop);
+    expect(resultA.status).toBe("rejected");
+    const left = loadKeyFile(keyFileA);
+    expect(left?.sharedSecret).toBe(TOKEN_A);
+    expect(left?.rotationInFlightSince).toBeDefined();
+  },
+  20_000,
+);
 
 test("a token_max_age_days policy stamps expires onto both rotated key files", async () => {
   // The no-policy test above locks in the absent-expiry default; this exercises
@@ -5665,6 +6024,14 @@ test(
   },
 );
 
+const PARTNER_NOT_TOLD =
+  "your partner's run may not know that this run stopped, and can go on " +
+  "waiting. Tell your partner to stop that run before either of you runs " +
+  "the exchange again.";
+
+const partnerNotToldWarnings = (): string[] =>
+  mockState.warnings.filter((line) => line.includes(PARTNER_NOT_TOLD));
+
 /** The messages in the exchange folder, without its control files. */
 const messagesInFolder = (): string[] =>
   fs
@@ -5757,6 +6124,7 @@ test(
         results: fs.readdirSync(output),
         exits: exitSpy.mock.calls,
       }).toEqual({ laterMessages: [], results: [], exits: [[130]] });
+      expect(partnerNotToldWarnings()).toHaveLength(1);
     } finally {
       await partner.close().catch(() => {});
       await Promise.allSettled([stopped]);
@@ -5765,10 +6133,418 @@ test(
   },
 );
 
+test.each([
+  { send: "waits on the partner", partnerTakesFirst: false, warnings: 1 },
+  { send: "has finished", partnerTakesFirst: true, warnings: 0 },
+])(
+  "a signal on an unauthenticated run whose abort frame send $send warns $warnings time(s)",
+  { timeout: 20_000 },
+  async ({ partnerTakesFirst, warnings }) => {
+    let sendingAbort = false;
+    let abortSent = false;
+    vi.mocked(runExchange).mockImplementation((async (
+      conn: MessageConnection,
+    ) => {
+      await conn.send({ message: "first" });
+      sendingAbort = true;
+      await sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]);
+      abortSent = true;
+      // Parked, so the signal finds the run going.
+      return conn.receive();
+    }) as never);
+    const sendSpy = vi.spyOn(FileSyncConnection.prototype, "send");
+
+    const exitSpy = recordProcessExit();
+    const stopped = runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        // Bounds the drain of a frame the partner does not take.
+        options: { ...TWO_PARTY_OPTIONS, inactivityTimeoutMs: 5_000 },
+      },
+      auth: null,
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+    });
+    // Its poller never starts, so it takes a message only as the test deletes
+    // one.
+    const partner = new FileSyncConnection(new LocalFSClient(), {
+      verbose: -1,
+      pollingFrequency: 1,
+    });
+    try {
+      await waitForFirstPartyHello(dropDir);
+      await partner.open({ channel: "filedrop", path: dropDir });
+      await partner.synchronize({ selectVersions: true });
+      await vi.waitFor(() => expect(sendingAbort).toBe(true), {
+        timeout: 5_000,
+      });
+      // The first message, then the abort frame.
+      await vi.waitFor(() => expect(sendSpy).toHaveBeenCalledTimes(2));
+      const [first, ...others] = messagesInFolder();
+      expect(others).toEqual([]);
+      if (partnerTakesFirst) {
+        fs.unlinkSync(path.join(dropDir, first));
+        await vi.waitFor(() => expect(abortSent).toBe(true), {
+          timeout: 5_000,
+        });
+        for (const sent of messagesInFolder())
+          fs.unlinkSync(path.join(dropDir, sent));
+      }
+
+      process.emit("SIGINT");
+      if (!partnerTakesFirst) {
+        // The stop ends the waiting send; taking the first message then ends
+        // the close's wait for it.
+        await Promise.resolve(sendSpy.mock.results[1].value).catch(() => {});
+        fs.unlinkSync(path.join(dropDir, first));
+      }
+      await awaitSignalExits(exitSpy, 130, 1);
+      expect(messagesInFolder()).toEqual([]);
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      sendSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+test("a signal before any partner has started says nothing of a partner's run", async () => {
+  const exitSpy = recordProcessExit();
+  const stopped = runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      options: TWO_PARTY_OPTIONS,
+    },
+    auth: null,
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-a",
+  });
+  try {
+    await waitForFirstPartyHello(dropDir);
+    process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 1);
+    expect(partnerNotToldWarnings()).toEqual([]);
+  } finally {
+    await Promise.allSettled([stopped]);
+    exitSpy.mockRestore();
+  }
+});
+
+/**
+ * Run `exchange` as the exchange of one unauthenticated party, against a partner
+ * that meets it and takes a message only as the test deletes one, its poller
+ * never being started.
+ */
+async function runAgainstIdlePartner(
+  exchange: (
+    conn: MessageConnection,
+    options: {
+      onProtocolConfirmed: (
+        terms: { identity: string },
+        resolvedRole: string,
+        shape: unknown,
+      ) => void;
+    },
+  ) => Promise<unknown>,
+) {
+  vi.mocked(runExchange).mockImplementation((async (
+    conn: MessageConnection,
+    _role: unknown,
+    _prepared: unknown,
+    options: Parameters<typeof exchange>[1],
+  ) => exchange(conn, options)) as never);
+  const exitSpy = recordProcessExit();
+  const stopped = runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      // Bounds the wait at the close for the partner to take the last message.
+      options: { ...TWO_PARTY_OPTIONS, inactivityTimeoutMs: 5_000 },
+    },
+    auth: null,
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-a",
+  });
+  // A failed run rejects before the test awaits it.
+  stopped.catch(() => {});
+  const partner = new FileSyncConnection(new LocalFSClient(), {
+    verbose: -1,
+    pollingFrequency: 1,
+  });
+  await waitForFirstPartyHello(dropDir);
+  await partner.open({ channel: "filedrop", path: dropDir });
+  await partner.synchronize({ selectVersions: true });
+  return { exitSpy, stopped, partner };
+}
+
+test.each([
+  { ends: "is still running", signals: 1, warnings: 1 },
+  { ends: "is still running", signals: 2, warnings: 1 },
+  { ends: "has failed", signals: 1, warnings: 1 },
+  { ends: "has completed", signals: 1, warnings: 0 },
+  { ends: "was stopped by the partner", signals: 1, warnings: 0 },
+])(
+  "an unauthenticated run that $ends, its close waiting on the partner, warns $warnings time(s) at once on $signals signal(s)",
+  { timeout: 20_000 },
+  async ({ ends, signals, warnings }) => {
+    let sent = false;
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(
+      async (conn) => {
+        await conn.send({ message: "first" });
+        sent = true;
+        if (ends === "has failed")
+          throw new ConnectionError("simulated transport fault", "transport");
+        if (ends === "was stopped by the partner") throw new PeerAbortError();
+        if (ends === "has completed")
+          return {
+            associationTable: [[], []],
+            partnerPayload: {},
+            matching: STUB_MATCHING,
+          };
+        return conn.receive();
+      },
+    );
+    try {
+      await vi.waitFor(() => expect(sent).toBe(true), { timeout: 5_000 });
+      if (ends !== "is still running")
+        await vi.waitFor(
+          () => expect(mockState.infos).toContain("closing connection"),
+          { timeout: 5_000 },
+        );
+      const [first] = messagesInFolder();
+
+      for (let sending = 0; sending < signals; sending++)
+        process.emit("SIGINT");
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+      expect(exitSpy).not.toHaveBeenCalled();
+
+      fs.unlinkSync(path.join(dropDir, first));
+      await awaitSignalExits(exitSpy, 130, signals);
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+/** The error a party gets where its partner aborts the terms exchange, over a
+ * difference in the terms or for another reason. */
+async function partnerTermsAbort(abortReasons: string[]): Promise<unknown> {
+  const [own, partner] = createMessagePipe();
+  const { linkageTerms } = minimalPrepared;
+  const failed = exchangeTerms(own, "initiator", linkageTerms, 1).then(
+    () => {
+      throw new Error("the terms exchange completed");
+    },
+    (error: unknown) => error,
+  );
+  await partner.receive();
+  await partner.send({
+    linkageTerms,
+    decision: "abort",
+    protocolVersion: PROTOCOL_VERSION,
+    abortReasons,
+  });
+  return failed;
+}
+
+test.each([
+  {
+    ends: "fails before the terms exchange agreed",
+    warnings: 1,
+    exchange: async () => {
+      throw new ConnectionError("simulated transport fault", "transport");
+    },
+  },
+  {
+    ends: "fails once it has sent an abort frame",
+    warnings: 0,
+    exchange: async (conn: MessageConnection) => {
+      await sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]);
+      throw new ProtocolRefusalError("the terms differ");
+    },
+  },
+  {
+    ends: "ends on its partner's abort frame",
+    warnings: 0,
+    exchange: async () => {
+      throw new PeerAbortError();
+    },
+  },
+  ...[["an unlisted reason"], [TERMS_CHANGE_NOT_ACCEPTED_REASON]].map(
+    (reasons) => ({
+      ends: `ends on its partner's abort of the terms exchange (${reasons[0]})`,
+      warnings: 0,
+      exchange: async () => {
+        throw await partnerTermsAbort(reasons);
+      },
+    }),
+  ),
+])(
+  "an unauthenticated run that $ends warns $warnings time(s) of its partner's run",
+  { timeout: 20_000 },
+  async ({ exchange, warnings }) => {
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(exchange);
+    // Takes each message, so the close does not wait for the partner.
+    const taking = setInterval(() => {
+      for (const name of messagesInFolder())
+        fs.rmSync(path.join(dropDir, name), { force: true });
+    }, 5);
+    try {
+      await expect(stopped).rejects.toThrow();
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+      expect(exitSpy).not.toHaveBeenCalled();
+    } finally {
+      clearInterval(taking);
+      await partner.close().catch(() => {});
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  { write: "is refused", hangs: false },
+  { write: "never finishes", hangs: true },
+])(
+  "an unauthenticated run that fails past the terms exchange and whose abort frame write $write warns once",
+  { timeout: 40_000 },
+  async ({ hangs }) => {
+    let failing = false;
+    const realPut = LocalFSClient.prototype.put;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        if (!failing) return realPut.apply(this, args);
+        return hangs
+          ? new Promise<never>(() => {})
+          : Promise.reject(new Error("the folder is gone"));
+      });
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(
+      async (_conn, options) => {
+        options.onProtocolConfirmed({ identity: "p" }, "sender", {
+          deduplicate: { local: false, partner: false },
+          cardinality: "one-to-one",
+        });
+        failing = true;
+        throw new ConnectionError("simulated local fault", "transport");
+      },
+    );
+    try {
+      await expect(stopped).rejects.toThrow("simulated local fault");
+      expect(partnerNotToldWarnings()).toHaveLength(1);
+    } finally {
+      putSpy.mockRestore();
+      await partner.close().catch(() => {});
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  { write: "then fails", warnings: 1 },
+  { write: "then finishes", warnings: 0 },
+  { write: "is under way at a second signal", warnings: 1 },
+  { write: "is under way as the process ends", warnings: 1 },
+])(
+  "a signal during an abort frame write that $write warns $warnings time(s)",
+  { timeout: 20_000 },
+  async ({ write, warnings }) => {
+    const gate = () => {
+      let release!: () => void;
+      let fail!: (error: Error) => void;
+      const released = new Promise<void>((resolve, reject) => {
+        release = resolve;
+        fail = reject;
+      });
+      released.catch(() => {});
+      return { release, fail, released };
+    };
+    const frameRename = gate();
+    const closeEnd = gate();
+    let sendingAbort = false;
+    let renameHeld = false;
+    const realRename = LocalFSClient.prototype.rename;
+    const realEnd = LocalFSClient.prototype.end;
+    const renameSpy = vi
+      .spyOn(LocalFSClient.prototype, "rename")
+      .mockImplementation(async function (this: LocalFSClient, ...args) {
+        if (sendingAbort && !renameHeld) {
+          renameHeld = true;
+          await frameRename.released;
+        }
+        return realRename.apply(this, args);
+      });
+    // Holds the close open, so the process does not end before the test says.
+    const endSpy = vi
+      .spyOn(LocalFSClient.prototype, "end")
+      .mockImplementation(async function (this: LocalFSClient) {
+        await closeEnd.released;
+        return realEnd.apply(this);
+      });
+    const sendSpy = vi.spyOn(FileSyncConnection.prototype, "send");
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(
+      async (conn) => {
+        sendingAbort = true;
+        await sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]);
+        return conn.receive();
+      },
+    );
+    const warnedAtExit: number[] = [];
+    exitSpy.mockImplementation((() => {
+      warnedAtExit.push(partnerNotToldWarnings().length);
+    }) as never);
+    let signals = 1;
+    try {
+      await vi.waitFor(() => expect(renameHeld).toBe(true), { timeout: 5_000 });
+
+      process.emit("SIGINT");
+      expect(partnerNotToldWarnings()).toEqual([]);
+      if (write === "then fails") {
+        frameRename.fail(new Error("the folder is gone"));
+        await vi.waitFor(() =>
+          expect(partnerNotToldWarnings()).toHaveLength(1),
+        );
+        expect(exitSpy).not.toHaveBeenCalled();
+      } else if (write === "then finishes") {
+        frameRename.release();
+        await sendSpy.mock.results[0].value;
+      } else if (write === "is under way at a second signal") {
+        signals = 2;
+        process.emit("SIGINT");
+        await awaitSignalExits(exitSpy, 130, 1);
+        expect(warnedAtExit).toEqual([1]);
+      }
+      closeEnd.release();
+      await awaitSignalExits(exitSpy, 130, signals);
+      expect(warnedAtExit).toEqual(Array(signals).fill(warnings));
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      frameRename.release();
+      closeEnd.release();
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      for (const spy of [renameSpy, endSpy, sendSpy, exitSpy])
+        spy.mockRestore();
+    }
+  },
+);
+
 // --- Abort-marker echo suppression via runProtocol ---------------------------
 //
 // These pin the orchestrator-side gate that DECIDES whether to write an abort
-// marker, tellPartnerRunEnded in runProtocol; the core test
+// marker, tellPartnerRunEnded in runProtocol; the library test
 // (fileSyncAbortMarker.test.ts) exercises the connection's seal-vs-write
 // machinery directly, so nothing else drives this gate. Both tests run a REAL
 // two-party handshake to the armed state, then inject the fault by throwing
@@ -5793,7 +6569,11 @@ async function awaitBothArmed(): Promise<void> {
     await new Promise<void>((r) => setTimeout(r, 1));
 }
 
-function runAbortParty(keyFilePath: string, name: string): Promise<unknown> {
+function runAbortParty(
+  keyFilePath: string,
+  name: string,
+  fileSyncRuntime?: RunProtocolOptions["fileSyncRuntime"],
+): Promise<unknown> {
   return runProtocol({
     connection: {
       channel: "filedrop",
@@ -5815,15 +6595,286 @@ function runAbortParty(keyFilePath: string, name: string): Promise<unknown> {
     output: undefined,
     verbosity: -1,
     loggerName: name,
+    fileSyncRuntime,
   }) as unknown as Promise<unknown>;
 }
+
+/** The key exchange's abort, as a message in the folder holds it. */
+const KEY_EXCHANGE_ABORT = '"kexMsg":"abort"';
+
+/** Two runs over the exchange folder, each from its own secret and history. */
+async function runKeyExchangePair(
+  parties: ReadonlyArray<{ sharedSecret: string; retired?: string }>,
+) {
+  return Promise.allSettled(
+    parties.map(async ({ sharedSecret, retired }, index) => {
+      const keyFile = path.join(tmpDir, `${index}.key`);
+      const rotationHistory =
+        retired === undefined
+          ? []
+          : [{ verifier: await deriveHistoryVerifier(retired) }];
+      saveKeyFile(keyFile, { sharedSecret, rotationHistory });
+      return runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: {
+            pollIntervalMs: 1,
+            peerTimeoutMs: 2_000,
+            inactivityTimeoutMs: 2_000,
+          },
+        },
+        auth: {
+          sharedSecret,
+          rotationHistory,
+          keyStore: fileKeyStore(keyFile),
+        },
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: `test-${index}`,
+      });
+    }),
+  );
+}
+
+test.each([
+  {
+    refusal: "a shared secret that does not match",
+    parties: [{ sharedSecret: TOKEN_A }, { sharedSecret: TOKEN_B }],
+    narrowed: false,
+    raised: [AuthenticationError, AuthenticationError],
+  },
+  {
+    refusal: "no version in common",
+    parties: [{ sharedSecret: TOKEN_A }, { sharedSecret: TOKEN_A }],
+    narrowed: true,
+    raised: [PartnerProtocolRefusalError, PartnerProtocolRefusalError],
+  },
+  {
+    refusal: "an older copy",
+    parties: [
+      { sharedSecret: TOKEN_B, retired: TOKEN_A },
+      { sharedSecret: TOKEN_A },
+    ],
+    narrowed: false,
+    raised: [PartnerCopyBehindError, LocalCopyBehindError],
+  },
+])(
+  "two runs whose key exchange ends on $refusal do not warn of the partner's run",
+  { timeout: 30_000 },
+  async ({ parties, narrowed, raised }) => {
+    if (narrowed) {
+      const { authenticateConnection: actual } = await vi.importActual<
+        typeof import("@alcove/session/auth")
+      >("@alcove/session/auth");
+      vi.mocked(authenticateConnection).mockImplementationOnce(
+        (conn, auth, role, encrypt, state) =>
+          actual(conn, auth, role, encrypt, state, {
+            ...supportedVersions(),
+            protocol: [999],
+          }),
+      );
+    }
+    const results = await runKeyExchangePair(parties);
+    results.forEach((result, index) => {
+      expect(result.status).toBe("rejected");
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(
+        raised[index],
+      );
+    });
+    expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
+
+test(
+  "a run whose abort of the key exchange cannot be written warns of the partner's run, as its partner does",
+  { timeout: 30_000 },
+  async () => {
+    const realPut = LocalFSClient.prototype.put;
+    let refused = 0;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        if (!String(args[0]).includes(KEY_EXCHANGE_ABORT))
+          return realPut.apply(this, args);
+        refused++;
+        return Promise.reject(new Error("the folder is gone"));
+      });
+    try {
+      const results = await runKeyExchangePair([
+        { sharedSecret: TOKEN_A },
+        { sharedSecret: TOKEN_B },
+      ]);
+      expect(results.map(({ status }) => status)).toEqual([
+        "rejected",
+        "rejected",
+      ]);
+      expect(refused).toBeGreaterThan(0);
+      expect(partnerNotToldWarnings()).toHaveLength(2);
+    } finally {
+      putSpy.mockRestore();
+    }
+  },
+);
+
+/** What the abort marker holds, as the client is given it to write. */
+const isAbortMarkerBody = (body: unknown): boolean =>
+  /^\{"version":1,"token":"/.test(String(body));
+
+/** One party's part in an exchange its run ends in. */
+type EndingExchange = (
+  conn: MessageConnection,
+  role: HandshakeRole,
+) => Promise<unknown>;
+
+const refusedTerms: EndingExchange = (conn, role) =>
+  exchangeTerms(
+    conn,
+    role,
+    {
+      ...minimalPrepared.linkageTerms,
+      linkageStrategy: role === "initiator" ? "cascade" : "single-pass",
+    },
+    1,
+  );
+
+const refusedAfterTerms: EndingExchange = async (conn, role) => {
+  if (role === "responder")
+    return receiveAfterTerms(conn, { parse: (frame: unknown) => frame });
+  await sendAbort(conn, [PSI_SET_REFUSED_ABORT_REASON]);
+  throw new ConnectionError("simulated refusal", "protocol");
+};
+
+describe.each([
+  { run: "a run with a shared secret", configured: true },
+  { run: "a quick exchange", configured: false },
+])("$run whose abort marker cannot be written", ({ configured }) => {
+  test.each([
+    { abort: "of the terms exchange", exchange: refusedTerms },
+    { abort: "past the terms exchange", exchange: refusedAfterTerms },
+  ])(
+    "warns of the partner's run only where its abort $abort is not written either",
+    { timeout: 60_000 },
+    async ({ exchange }) => {
+      const realPut = LocalFSClient.prototype.put;
+      let messagesRefused = false;
+      const putSpy = vi
+        .spyOn(LocalFSClient.prototype, "put")
+        .mockImplementation(function (this: LocalFSClient, ...args) {
+          return messagesRefused || isAbortMarkerBody(args[0])
+            ? Promise.reject(new Error("the folder is gone"))
+            : realPut.apply(this, args);
+        });
+      const bothRuns = async (refuseMessages: boolean) => {
+        fs.rmSync(dropDir, { recursive: true, force: true });
+        fs.mkdirSync(dropDir);
+        mockState.warnings.length = 0;
+        mockState.runExchangeEntries = 0;
+        messagesRefused = false;
+        vi.mocked(runExchange).mockImplementation((async (
+          conn: MessageConnection,
+          role: HandshakeRole,
+        ) => {
+          await awaitBothArmed();
+          const refusing = connectionLayer(conn, {
+            send: (frame: unknown) => {
+              messagesRefused ||= refuseMessages && isPartnerAbortFrame(frame);
+              return conn.send(frame);
+            },
+          });
+          return exchange(refusing, role);
+        }) as never);
+        const results = await Promise.allSettled(
+          ["a", "b"].map((party) => {
+            const keyFile = path.join(tmpDir, `${party}.key`);
+            saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+            return runProtocol({
+              connection: {
+                channel: "filedrop",
+                path: dropDir,
+                options: {
+                  pollIntervalMs: 1,
+                  peerTimeoutMs: 2_000,
+                  inactivityTimeoutMs: 2_000,
+                },
+              },
+              auth: configured
+                ? { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) }
+                : null,
+              prepared: minimalPrepared,
+              output: undefined,
+              verbosity: -1,
+              loggerName: `test-${party}`,
+            });
+          }),
+        );
+        expect(results.map(({ status }) => status)).toEqual([
+          "rejected",
+          "rejected",
+        ]);
+        expect(abortMarkersLeft()).toEqual([]);
+        return partnerNotToldWarnings().length;
+      };
+      try {
+        expect(await bothRuns(false)).toBe(0);
+        expect(await bothRuns(true)).toBe(2);
+      } finally {
+        putSpy.mockRestore();
+      }
+    },
+  );
+});
+
+test(
+  "two runs that refuse each other as they meet do not warn of the partner's run",
+  { timeout: 30_000 },
+  async () => {
+    const results = await Promise.allSettled(
+      [{ retainFiles: true, timestampInFilename: true }, {}].map(
+        (options, index) =>
+          runProtocol({
+            connection: {
+              channel: "filedrop",
+              path: dropDir,
+              options: {
+                pollIntervalMs: 1,
+                peerTimeoutMs: 2_000,
+                inactivityTimeoutMs: 2_000,
+                locklessRendezvous: true,
+                ...options,
+              },
+            },
+            auth: null,
+            prepared: minimalPrepared,
+            output: undefined,
+            verbosity: -1,
+            loggerName: `test-${index}`,
+          }),
+      ),
+    );
+    for (const result of results)
+      expect(
+        failureCauseOf((result as PromiseRejectedResult).reason)?.kind,
+      ).toBe("file-handling-mismatch");
+    expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
 
 const abortMarkersLeft = (): string[] =>
   fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f));
 
-/** Interrupt two parties parked in their exchange, with `atSignal` run just
- * before, and return how long both took to end. */
-async function interruptArmedPair(atSignal: () => void): Promise<number> {
+/** Interrupt two parties parked in their exchange, `signals` times, with
+ * `atSignal` run just before, and return how long both took to end. An exchange
+ * still parked then fails with `lateFailure`. */
+async function interruptArmedPair(
+  atSignal: (
+    exitSpy: ReturnType<typeof recordProcessExit>,
+    failExchanges: (failure: Error) => void,
+  ) => void,
+  signals = 1,
+  lateFailure = new Error("test cleanup"),
+): Promise<number> {
   const exitSpy = recordProcessExit();
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
@@ -5844,14 +6895,16 @@ async function interruptArmedPair(atSignal: () => void): Promise<number> {
     await vi.waitFor(() => expect(pending).toHaveLength(2), {
       timeout: BOTH_ARMED_HANG_BACKSTOP_MS,
     });
-    atSignal();
+    atSignal(exitSpy, (failure) => {
+      for (const reject of pending) reject(failure);
+    });
     const at = Date.now();
-    process.emit("SIGINT");
-    await awaitSignalExits(exitSpy, 130, 2);
+    for (let sending = 0; sending < signals; sending++) process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 2 * signals);
     return Date.now() - at;
   } finally {
     exitSpy.mockRestore();
-    for (const reject of pending) reject(new Error("test cleanup"));
+    for (const reject of pending) reject(lateFailure);
     await Promise.allSettled(parties);
   }
 }
@@ -5862,6 +6915,34 @@ test(
   async () => {
     await interruptArmedPair(() => {});
     expect(abortMarkersLeft()).toHaveLength(2);
+    expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
+
+test(
+  "a second signal warns of the partner before the process ends while the abort marker is being written",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 10_000 },
+  async () => {
+    const putSpy = vi.spyOn(LocalFSClient.prototype, "put");
+    const atExit: { warnings: number; writesGivenUp: number }[] = [];
+    try {
+      await interruptArmedPair((exitSpy) => {
+        putSpy.mockImplementation(() => new Promise<never>(() => {}));
+        exitSpy.mockImplementation((() => {
+          atExit.push({
+            warnings: partnerNotToldWarnings().length,
+            writesGivenUp: mockState.debugs.filter((line) =>
+              line.includes("could not tell the partner"),
+            ).length,
+          });
+        }) as never);
+      }, 2);
+    } finally {
+      putSpy.mockRestore();
+    }
+    // The second signal's exits, then the first's.
+    expect(atExit[1]).toEqual({ warnings: 2, writesGivenUp: 0 });
+    expect(partnerNotToldWarnings()).toHaveLength(2);
   },
 );
 
@@ -5961,6 +7042,47 @@ test(
 );
 
 test.each([
+  { markerWrite: "succeeds", refused: false, warnings: 0 },
+  { markerWrite: "fails", refused: true, warnings: 2 },
+])(
+  "two runs that fail with the abort marker armed, whose write $markerWrite, warn $warnings time(s) of the partner's run",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ refused, warnings }) => {
+    const keyFiles = ["a", "b"].map((party) => {
+      const keyFile = path.join(tmpDir, `${party}.key`);
+      saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+      return keyFile;
+    });
+    let failing = false;
+    const realPut = LocalFSClient.prototype.put;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        return failing && refused
+          ? Promise.reject(new Error("the folder is gone"))
+          : realPut.apply(this, args);
+      });
+    vi.mocked(runExchange).mockImplementation((async () => {
+      await awaitBothArmed();
+      failing = true;
+      throw new ConnectionError("simulated transport fault", "transport");
+    }) as never);
+    try {
+      const results = await Promise.allSettled(
+        keyFiles.map((keyFile, index) =>
+          runAbortParty(keyFile, `test-${index}`),
+        ),
+      );
+      for (const result of results) expect(result.status).toBe("rejected");
+      expect(abortMarkersLeft()).toHaveLength(refused ? 0 : 2);
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      putSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
   {
     failure: "fails",
     put: () => Promise.reject(new Error("the folder is gone")),
@@ -5972,7 +7094,7 @@ test.each([
     debugged: "abort marker write",
   },
 ])(
-  "a signal whose abort marker write $failure still ends the run by the signal's exit code, with a debug line alone",
+  "a signal whose abort marker write $failure still ends the run by the signal's exit code, and says to tell the partner",
   { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 10_000 },
   async ({ put, debugged }) => {
     const putSpy = vi.spyOn(LocalFSClient.prototype, "put");
@@ -5991,6 +7113,7 @@ test.each([
           line.includes(debugged),
       ),
     ).toHaveLength(2);
+    expect(partnerNotToldWarnings()).toHaveLength(2);
     expect([...mockState.warnings, ...mockState.errors].join("\n")).not.toMatch(
       /marker|could not tell the partner/,
     );
@@ -6035,6 +7158,538 @@ test(
     expect(
       fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f)),
     ).toHaveLength(1);
+  },
+);
+
+/** What a run says ahead of a first failure a refused host key displaced. */
+const DISPLACED_LEAD =
+  "this run failed before the SFTP server's host key was refused. " +
+  "Confirm that key with the server's administrator before you act " +
+  "on this first failure: ";
+
+/** A changed host key's refusal, and a stand-in for `hostKeyRefusal`, which
+ * reads it on a connection, or on every one, once `refuse` is called. */
+function changedHostKey() {
+  const presented = `SHA256:${"A".repeat(43)}`;
+  const refusal = markFailureCause(new HostKeyRefusedError("refused key"), {
+    kind: "sftp-host-key-changed",
+    presented,
+  });
+  const refusedOn = new Set<FileSyncConnection>();
+  let refusedOnAll = false;
+  const spy = vi
+    .spyOn(FileSyncConnection.prototype, "hostKeyRefusal", "get")
+    .mockImplementation(function (this: FileSyncConnection) {
+      return refusedOnAll || refusedOn.has(this) ? refusal : undefined;
+    });
+  return {
+    refusal,
+    warnings: () =>
+      mockState.warnings.filter((line) => line.includes(presented)),
+    refuse: (connection?: FileSyncConnection) => {
+      if (connection === undefined) refusedOnAll = true;
+      else refusedOn.add(connection);
+    },
+    restore: () => spy.mockRestore(),
+  };
+}
+
+test.each(
+  [
+    { met: "ending the exchange", atMarkerWrite: false },
+    { met: "at the abort marker write", atMarkerWrite: true },
+  ].flatMap((met) => [
+    { ...met, standing: "both-stored" },
+    { ...met, standing: "partner-may-lead" },
+  ]),
+)(
+  "a host key refused $met is what the run ends on, and no line says to run again before the key is confirmed ($standing)",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ atMarkerWrite, standing }) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    const hostKey = changedHostKey();
+    const markerSpy = vi
+      .spyOn(FileSyncConnection.prototype, "writeAbortMarker")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        hostKey.refuse(this);
+        throw hostKey.refusal;
+      });
+    const fail = (): never => {
+      if (atMarkerWrite)
+        throw new ConnectionError("simulated transport fault", "transport");
+      hostKey.refuse();
+      throw hostKey.refusal;
+    };
+    if (standing === "partner-may-lead")
+      driveTermsExchange({
+        responder: async (rotation) => {
+          rotation.partnerMayHoldNextSecret?.(true);
+          fail();
+        },
+        initiator: async (rotation, nextSecret) => {
+          await rotation.store(nextSecret);
+          fail();
+        },
+      });
+    else
+      vi.mocked(runExchange).mockImplementation((async () => {
+        await awaitBothArmed();
+        fail();
+      }) as never);
+
+    try {
+      const results = await Promise.allSettled([
+        runAbortParty(keyFileA, "test-a"),
+        runAbortParty(keyFileB, "test-b"),
+      ]);
+      for (const result of results) {
+        const { reason } = result as PromiseRejectedResult;
+        expect(reason).toBe(hostKey.refusal);
+        expect(exitCodeForError(reason)).toBe(77);
+        expect(failureRemedy(reason)).toContain("Confirm the new fingerprint");
+      }
+      expect(hostKey.warnings()).toEqual([]);
+    } finally {
+      hostKey.restore();
+      markerSpy.mockRestore();
+    }
+    const [firstFailures, keyFileLines] = [true, false].map((first) =>
+      mockState.errors.filter(
+        (line) => line.includes("simulated transport fault") === first,
+      ),
+    );
+    expect(firstFailures).toEqual(
+      Array.from({ length: atMarkerWrite ? 2 : 0 }, () =>
+        expect.stringMatching(
+          /^this run failed before the SFTP server's host key was refused\. Confirm that key with the server's administrator before you act on this first failure: /,
+        ),
+      ),
+    );
+    // A displaced failure's key file line is inside its own line.
+    expect(keyFileLines).toEqual(
+      standing === "partner-may-lead" && !atMarkerWrite
+        ? [
+            expect.stringContaining(
+              "Once the server's administrator has confirmed its host key, " +
+                "run the exchange again with the existing key file.",
+            ),
+          ]
+        : [],
+    );
+  },
+);
+
+/** Fail both parties in the key exchange, once both are in it, so neither ends
+ * on the other's abort marker. */
+function failInKeyExchange(fail: () => never): void {
+  let started = 0;
+  let bothStarted: () => void = () => {};
+  const both = new Promise<void>((resolve) => {
+    bothStarted = resolve;
+  });
+  vi.mocked(authenticateConnection).mockImplementation(async () => {
+    started += 1;
+    if (started === 2) bothStarted();
+    await both;
+    return fail();
+  });
+}
+
+/** Fail both parties in the terms exchange: the initiator after its save, and
+ * the responder after its own where `responderStores`. */
+const failInTermsExchange =
+  (responderStores: boolean) =>
+  (fail: () => never): void =>
+    driveTermsExchange({
+      initiator: async (rotation, nextSecret) => {
+        await rotation.store(nextSecret);
+        fail();
+      },
+      responder: async (rotation, nextSecret) => {
+        rotation.partnerMayHoldNextSecret?.(true);
+        if (responderStores) await rotation.store(nextSecret);
+        fail();
+      },
+    });
+
+const directoryGone = () =>
+  new ConnectionError("the exchange directory went away", "transport");
+
+test.each([
+  {
+    failure: "the partner not verified",
+    arrange: failInKeyExchange,
+    raise: () =>
+      markFailureCause(
+        new AuthenticationError("key exchange authentication failed"),
+        { kind: "partner-not-verified" },
+      ),
+    steps: [
+      "A retry with this key file fails the same way.",
+      "A retry with this key file fails the same way.",
+    ],
+  },
+  {
+    failure: "another catalog cause",
+    arrange: failInKeyExchange,
+    raise: () =>
+      markFailureCause(
+        new ConnectionError("the partner never arrived", "transport"),
+        { kind: "partner-never-arrived" },
+      ),
+    remedy: remedyForCause({ kind: "partner-never-arrived" }),
+    steps: [],
+  },
+  {
+    failure: "no catalog cause",
+    arrange: failInKeyExchange,
+    raise: directoryGone,
+    steps: [],
+  },
+  {
+    failure: "one side behind its partner and one ahead of it",
+    arrange: failInTermsExchange(false),
+    raise: directoryGone,
+    steps: [
+      "had not saved the next shared secret",
+      "Retry the exchange with the same key file; if authentication fails",
+    ],
+  },
+  {
+    failure: "both sides stored and one side ahead of its partner",
+    arrange: failInTermsExchange(true),
+    raise: directoryGone,
+    steps: [
+      "Your partner saved it too",
+      "Retry the exchange with the same key file; if authentication fails",
+    ],
+  },
+])(
+  "a first failure displaced by a refused host key keeps the steps the run would have stated, after the confirmation, for $failure",
+  { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
+  async ({ arrange, raise, remedy, steps }) => {
+    const hostKey = changedHostKey();
+    const runBoth = async (folder: string, refused: boolean) => {
+      const shared = path.join(tmpDir, folder);
+      fs.mkdirSync(shared);
+      arrange(() => {
+        if (refused) hostKey.refuse();
+        throw raise();
+      });
+      mockState.errors.length = 0;
+      const results = await Promise.allSettled(
+        ["a", "b"].map((party) => {
+          const keyFile = path.join(tmpDir, `${folder}-${party}.key`);
+          saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+          return runProtocol({
+            connection: {
+              channel: "filedrop",
+              path: shared,
+              options: TWO_PARTY_OPTIONS,
+            },
+            auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
+            prepared: minimalPrepared,
+            output: undefined,
+            verbosity: -1,
+            loggerName: `test-${party}`,
+          });
+        }),
+      );
+      return {
+        reasons: results.map(
+          (result) => (result as PromiseRejectedResult).reason as unknown,
+        ),
+        errors: [...mockState.errors],
+      };
+    };
+    try {
+      const asStated = await runBoth("accepted", false);
+      const displaced = await runBoth("refused", true);
+
+      expect(displaced.reasons).toEqual([hostKey.refusal, hostKey.refusal]);
+      expect(asStated.errors).toHaveLength(steps.length);
+      for (const step of steps)
+        expect(asStated.errors.join("\n")).toContain(step);
+      const rendered = renderFailureForOperator(asStated.reasons[0]);
+      if (remedy !== undefined) expect(rendered).toContain(remedy);
+      const ownSteps =
+        steps.length === 0 ? [[], []] : asStated.errors.map((step) => [step]);
+      expect([...displaced.errors].sort()).toEqual(
+        ownSteps
+          .map((own) => DISPLACED_LEAD + [rendered, ...own].join("\n"))
+          .sort(),
+      );
+    } finally {
+      hostKey.restore();
+    }
+  },
+);
+
+test.each([
+  {
+    setup: "a fresh configuration",
+    kept: false,
+    failure: directoryGone,
+    states: "before you start again.",
+  },
+  {
+    setup: "a kept configuration and a partner that could not save",
+    kept: true,
+    // With no key file before the run, the next run cannot heal the save.
+    emptyStore: true,
+    failure: () =>
+      new PeerAbortError(undefined, NEXT_SECRET_STORE_FAILED_ABORT_REASON),
+    states: "If you accept a new invitation, 'alcove accept' replaces",
+  },
+  {
+    setup: "a kept configuration and a partner that does not sign",
+    kept: true,
+    failure: () =>
+      withPartnerCertificateCondition(
+        markStatesItsOwnNextStep(
+          new ReceiptVerificationError("your partner does not sign receipts"),
+        ),
+        "absent",
+      ),
+    states: 'Ask your partner to sign receipts, or set signing.mode to "none"',
+  },
+  {
+    setup: "a kept configuration and a partner's refusal",
+    kept: true,
+    failure: () =>
+      new ConnectionError(
+        "the partner sent a frame above the inbound bound",
+        "protocol",
+      ),
+    states: PARTNER_REFUSED_NEXT_STEP,
+  },
+])(
+  "an online setup's step for what it saved is stated once, in the displaced first failure's line, with $setup",
+  { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
+  async ({ kept, emptyStore, failure, states }) => {
+    const hostKey = changedHostKey();
+    const cut = async (refused: boolean) => {
+      fs.rmSync(dropDir, { recursive: true, force: true });
+      fs.mkdirSync(dropDir);
+      fs.rmSync(path.join(tmpDir, "a.key"), { force: true });
+      mockState.errors.length = 0;
+      mockState.warnings.length = 0;
+      mockState.infos.length = 0;
+      const fail = (error: Error): never => {
+        if (refused) hostKey.refuse();
+        throw error;
+      };
+      driveTermsExchange({
+        initiator: async (rotation, nextSecret) => {
+          await rotation.store(nextSecret);
+          fail(failure());
+        },
+        responder: async (rotation) => {
+          rotation.partnerMayHoldNextSecret?.(true);
+          fail(directoryGone());
+        },
+      });
+      const { pA, pB, keyFileA } = await startCutPair(
+        kept,
+        "initiator",
+        undefined,
+        { emptyStore },
+      );
+      const [initiator, partner] = (await Promise.allSettled([pA, pB])).map(
+        (result) => (result as PromiseRejectedResult).reason as unknown,
+      );
+      const rendered = renderFailureForOperator(initiator);
+      return {
+        initiator,
+        partner,
+        rendered,
+        errors: [...mockState.errors],
+        output: [
+          ...mockState.warnings,
+          ...mockState.errors,
+          ...mockState.infos,
+          rendered,
+        ].join("\n"),
+        saved: `The key file ${keyFileA} was saved`,
+      };
+    };
+    try {
+      const asStated = await cut(false);
+      const displaced = await cut(true);
+
+      expect(asStated.rendered).toContain(asStated.saved);
+      expect(asStated.rendered).toContain(states);
+      expect(asStated.errors).toHaveLength(1);
+      expect(displaced.initiator).toBe(hostKey.refusal);
+      expect(displaced.output.split(displaced.saved)).toHaveLength(2);
+      expect(displaced.rendered).not.toContain(displaced.saved);
+      expect([...displaced.errors].sort()).toEqual(
+        [
+          DISPLACED_LEAD + asStated.rendered,
+          DISPLACED_LEAD +
+            [
+              renderFailureForOperator(asStated.partner),
+              ...asStated.errors,
+            ].join("\n"),
+        ].sort(),
+      );
+    } finally {
+      hostKey.restore();
+    }
+  },
+);
+
+test("a displaced first failure and the refused host key each name the option the run was given", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const settingOptions = new Set([
+    "--retain-files",
+    "--server-host-key-fingerprint",
+  ]);
+  const cause = {
+    kind: "file-handling-mismatch",
+    setting: "retain-files",
+    thisSideOn: true,
+  } as const;
+  const hostKey = changedHostKey();
+  failInKeyExchange(() => {
+    hostKey.refuse();
+    throw markFailureCause(
+      new ConnectionError("the settings differ", "transport"),
+      cause,
+    );
+  });
+  try {
+    const results = await Promise.allSettled([
+      runAbortParty(keyFileA, "test-a", { settingOptions }),
+      runAbortParty(keyFileB, "test-b", { settingOptions }),
+    ]);
+    for (const result of results) {
+      const { reason } = result as PromiseRejectedResult;
+      expect(reason).toBe(hostKey.refusal);
+      expect(failureRemedy(reason)).toContain("--server-host-key-fingerprint");
+    }
+  } finally {
+    hostKey.restore();
+  }
+  const displaced = expect.stringMatching(
+    /^this run failed before the SFTP server's host key was refused[^]*--no-retain-files/,
+  );
+  expect(mockState.errors).toEqual([displaced, displaced]);
+});
+
+test.each(
+  (["completed", "stopped by a signal", "failed"] as const).flatMap((ending) =>
+    // A failure's own case before its teardown is the test above.
+    (ending === "failed" ? [true] : [false, true]).map((atTeardown) => ({
+      ending,
+      atTeardown,
+      met: atTeardown ? "at its teardown" : "before its teardown",
+    })),
+  ),
+)(
+  "a run $ending keeps its outcome and warns once of a host key refused $met",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ ending, atTeardown }) => {
+    const hostKey = changedHostKey();
+    const realClose = FileSyncConnection.prototype.close;
+    const closeSpy = vi
+      .spyOn(FileSyncConnection.prototype, "close")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        hostKey.refuse(this);
+        return realClose.call(this);
+      });
+    const beforeTeardown = (): void => {
+      if (!atTeardown) hostKey.refuse();
+    };
+    try {
+      if (ending === "stopped by a signal")
+        await interruptArmedPair(beforeTeardown);
+      else {
+        const keyFileA = path.join(tmpDir, "a.key");
+        const keyFileB = path.join(tmpDir, "b.key");
+        saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+        saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+        const fault = new ConnectionError("simulated fault", "transport");
+        if (ending === "failed")
+          vi.mocked(runExchange).mockImplementation((async () => {
+            await awaitBothArmed();
+            throw fault;
+          }) as never);
+        const runtime = {
+          onOutputComplete: () => {
+            beforeTeardown();
+            return { persisted: true };
+          },
+        };
+        expect(
+          await Promise.allSettled([
+            runAbortParty(keyFileA, "test-a", runtime),
+            runAbortParty(keyFileB, "test-b", runtime),
+          ]),
+        ).toEqual(
+          Array.from({ length: 2 }, () =>
+            ending === "failed"
+              ? { status: "rejected", reason: fault }
+              : {
+                  status: "fulfilled",
+                  value: expect.objectContaining({ outcome: "completed" }),
+                },
+          ),
+        );
+      }
+    } finally {
+      hostKey.restore();
+      closeSpy.mockRestore();
+    }
+    const warning =
+      `${failureCauseSentence(failureCauseOf(hostKey.refusal)!)} Confirm ` +
+      "that key with the server's administrator before the next run.";
+    // One from each party.
+    expect(hostKey.warnings()).toEqual([warning, warning]);
+  },
+);
+
+test.each([
+  { reported: "before", step: "Confirm the new fingerprint" },
+  { reported: "after", step: "Confirm that key" },
+])(
+  "a stopped run whose failure is a refused host key, reported $reported its cleanup ends, says once to confirm the key and once to tell the partner",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ reported, step }) => {
+    const hostKey = changedHostKey();
+    const markerSpy = vi
+      .spyOn(FileSyncConnection.prototype, "writeAbortMarker")
+      .mockImplementation(() => Promise.reject(hostKey.refusal));
+    try {
+      await interruptArmedPair(
+        (_exitSpy, failExchanges) => {
+          hostKey.refuse();
+          if (reported === "before") failExchanges(hostKey.refusal);
+        },
+        1,
+        hostKey.refusal,
+      );
+    } finally {
+      hostKey.restore();
+      markerSpy.mockRestore();
+    }
+    const lines = [...mockState.errors, ...mockState.warnings];
+    // One of each from each party.
+    expect(
+      lines.filter((line) =>
+        line.startsWith("error in flight when SIGINT arrived: refused key"),
+      ),
+    ).toHaveLength(2);
+    expect(
+      lines.flatMap((line) => line.match(/Confirm (the new|that) \w+/g) ?? []),
+    ).toEqual([step, step]);
+    expect(partnerNotToldWarnings()).toHaveLength(2);
   },
 );
 
@@ -6184,15 +7839,12 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   // The stderr line names the value and the file it went into. The two
   // parties run concurrently, so it is found by the file it names rather than
   // by its position in the log.
-  const displayedConfigA = pathAsDisplayed(configA);
-  const stated = mockState.infos.find((m) => m.includes(displayedConfigA));
+  const stated = mockState.infos.find((m) => m.includes(configA));
   expect(stated).toBeDefined();
-  // The path is the operator's own argument and reaches them through one
-  // escape pass, so a separator the escape doubles must not arrive quadrupled.
-  // Where the separator is not a backslash the two forms are one string and
-  // there is nothing for a second pass to change.
-  if (displayedConfigA !== configA)
-    expect(stated).not.toContain(pathAsDisplayed(displayedConfigA));
+  // The path is the operator's own argument, so it reaches them as typed.
+  // Where the separator is not a backslash the two forms are one string.
+  const escapedConfigA = pathAsDisplayed(configA);
+  if (escapedConfigA !== configA) expect(stated).not.toContain(escapedConfigA);
   expect(stated).toContain(ADOPTED_FINGERPRINT);
   // The invitation's channel is trusted, so the line asks for no comparison
   // over another one.
@@ -6232,12 +7884,11 @@ test("a signing identity file inside the shared folder is warned of on both sink
     String(line.message).includes("signing key file"),
   );
   expect(identityEvents).toHaveLength(1);
-  expect(identityEvents[0].message).toContain(pathAsDisplayed(sharedIdentity));
-  expect(
-    mockState.warnings.filter((m) =>
-      m.includes(`signing key file ${sharedIdentity}`),
-    ),
-  ).toHaveLength(1);
+  const found =
+    `the signing key file ${sharedIdentity} is inside the shared folder ` +
+    `${sharedFolderAsOpened(dropDir)}. `;
+  expect(identityEvents[0].message).toContain(found);
+  expect(mockState.warnings.filter((m) => m.includes(found))).toHaveLength(1);
 }, 20_000);
 
 test("a partner's ML-DSA-87 signatures left unchecked are stated on both sinks", async () => {
@@ -6384,7 +8035,7 @@ const signedReceiptFixture: DualSignedRecord = {
 };
 
 test("writes the signed receipt when no exchange record was built", async () => {
-  // The two artifacts are independent: core signs the receipt from the
+  // The two artifacts are independent: the library signs the receipt from the
   // mutually-verifiable facts whether or not this party's local record built, so
   // a record-build failure (which leaves audit undefined, warned and swallowed
   // inside runExchange) must not discard a completed signed receipt -- the
@@ -6622,12 +8273,12 @@ test.each([
 
 // --- The record a terminated run leaves behind -------------------------------
 //
-// A run that reaches the signed-receipt swap has already disclosed, so core hands
-// the self-attested record of that disclosure back on the error it throws
-// (docs/spec/PROTOCOL.md, Self-attested record). This pins runProtocol's half:
-// the catch writes that record to the same destination a completed run's goes to,
-// under --no-record it writes nothing, and the record itself is what says the run
-// terminated.
+// A run that reaches the signed-receipt swap has already disclosed, so the
+// library hands the self-attested record of that disclosure back on the error
+// it throws (docs/spec/PROTOCOL.md, Self-attested record). This pins
+// runProtocol's half: the catch writes that record to the same destination a
+// completed run's goes to, under --no-record it writes nothing, and the record
+// itself is what says the run terminated.
 
 const terminatedAudit: BuiltExchangeRecord = {
   record: {
@@ -6727,10 +8378,10 @@ test(
 );
 
 // The other shape of the same loss on the failing path: the record was owed --
-// the run had disclosed -- and core could not build it, so there is nothing to
-// write and nothing to hand back. Core warns at the build, on the operator log
-// alone, which an unattended run discards; these two pin that the machine stream
-// states the fact, and only when it is true.
+// the run had disclosed -- and the library could not build it, so there is
+// nothing to write and nothing to hand back. The library warns at the build, on
+// the operator log alone, which an unattended run discards; these two pin that
+// the machine stream states the fact, and only when it is true.
 
 test(
   "a terminated run whose record could not be written reports the loss on the stream",
@@ -6838,8 +8489,8 @@ test(
     const folderA = path.join(tmpDir, "out-a");
 
     // A failure raised before the payloads flowed: no disclosure to attest, so
-    // core marks the error neither way, which is what the mocked defaults stand
-    // for here.
+    // the library marks the error neither way, which is what the mocked
+    // defaults stand for here.
     vi.mocked(runExchange).mockImplementation((async () => {
       await awaitBothArmed();
       throw new Error("simulated failure before any payload crossed");
@@ -7164,9 +8815,14 @@ describe("undeclared columns of a run whose configuration has no metadata block"
     );
   });
 
-  test.each(["'", "\\"])(
-    "name in words a delimiter whose argument the sink's escape changes: %s",
-    (csvDelimiter) => {
+  test.each([
+    ["linux", "'"],
+    ["linux", "\\"],
+    ["win32", "\\"],
+  ] as const)(
+    "on %s, name in words a delimiter whose argument the sink's escape changes: %s",
+    (platform, csvDelimiter) => {
+      onTestFinished(setPlatform(platform));
       const notice = undeclaredColumnsNotice(
         { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
         { path: "alcove.yaml", csvDelimiter },
@@ -7182,6 +8838,23 @@ describe("undeclared columns of a run whose configuration has no metadata block"
       ).toContain(step);
     },
   );
+
+  test("on Windows, give the command for a single quote, which the sink's escape leaves alone", () => {
+    onTestFinished(setPlatform("win32"));
+    const notice = undeclaredColumnsNotice(
+      { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
+      { path: "alcove.yaml", csvDelimiter: "'" },
+    );
+    const step =
+      "To send one, run alcove init --config-file=columns.yaml " +
+      '--csv-delimiter="\'" INPUT_FILE, copy the metadata block of ';
+    expect(notice).toContain(step);
+    expect(
+      sanitizeForDisplay(notice ?? "", {
+        maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+      }),
+    ).toContain(step);
+  });
 
   test("keep the record identifier's own sentence after it", () => {
     const notice = undeclaredColumnsNotice(
@@ -7421,7 +9094,7 @@ test("preflightRun warns of a run short of memory on the event stream, the read 
     type: "warning",
     source: "memoryShortfall",
     message: expect.stringMatching(
-      /^This run may run out of memory .*your 4,000,000 records need about 5\.83 GB of memory, and this container's limit is 1\.00 GB/,
+      /^This run may run out of memory .*your 4,000,000 records need about 2\.63 GB of memory, and this container's limit is 1\.00 GB/,
     ),
   });
 });
@@ -9900,7 +11573,10 @@ const PARTNER_STEPS = {
     NEW_INVITATION_REMEDY,
 };
 
-/** A failure that states its own next step, as core's terminal refusals do. */
+/**
+ * A failure that states its own next step, as the library's terminal refusals
+ * do.
+ */
 const ownStepFailure = () =>
   markStatesItsOwnNextStep(
     new ConnectionError(
@@ -10647,11 +12323,12 @@ const expectNoRetryOrStartOver = (rendered = "") => {
 };
 
 const failToBuildResult = async () => {
-  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+  const { buildOutputTableRows: libraryBuildOutputTable } =
+    await vi.importActual<typeof import("@alcove/exchange/payloadExchange")>(
+      "@alcove/exchange/payloadExchange",
+    );
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
-    coreBuildOutputTable([[0], [7]], [], [], {
+    libraryBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
       rowIndices: [5],
       rows: [["1990-01-02"]],
@@ -11343,6 +13020,7 @@ test("a close that throws on a completed run still emits the terminal result eve
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
@@ -11587,15 +13265,16 @@ test("a count-only run's terminal event includes the count beside resultWritten:
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
   ]);
-  expect(lines[2].resultWritten).toBe(false);
-  expect(lines[2].intersectionCount).toBe(7);
+  expect(lines[3].resultWritten).toBe(false);
+  expect(lines[3].intersectionCount).toBe(7);
   // The provenance the human line states rides the same event, so a console
   // rendering only fd 3 caveats the number exactly where the terminal does.
-  expect(lines[2].countReportedByPartner).toBe(true);
+  expect(lines[3].countReportedByPartner).toBe(true);
 }, 20_000);
 
 test("a receiver seat's count-only event reports the count as computed here", async () => {
@@ -11641,13 +13320,14 @@ test("a receiver seat's count-only event reports the count as computed here", as
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
   ]);
-  expect(lines[2].resultWritten).toBe(false);
-  expect(lines[2].intersectionCount).toBe(7);
-  expect(lines[2].countReportedByPartner).toBe(false);
+  expect(lines[3].resultWritten).toBe(false);
+  expect(lines[3].intersectionCount).toBe(7);
+  expect(lines[3].countReportedByPartner).toBe(false);
 }, 20_000);
 
 test("a withheld result's terminal event has no count at all", async () => {
@@ -11773,6 +13453,7 @@ test("an emitter passed instead of the flag receives every event, and no second 
     stages: record("stages"),
     stage: record("stage"),
     stageEnd: record("stageEnd"),
+    waitingForPartner: record("waitingForPartner"),
     partnerReached: record("partnerReached"),
     partnerProgress: record("partnerProgress"),
     ownProgress: record("ownProgress"),
@@ -11824,8 +13505,13 @@ test("an emitter passed instead of the flag receives every event, and no second 
   // the terminal call has what the deduplicate pair resolved to, both optional
   // arguments absent (the builder omits their fields entirely for it), and the
   // written table. A run with no key exchange names no suite.
-  expect(emitted.map((e) => e.event)).toEqual(["stages", "metrics", "result"]);
-  expect(emitted[2].args).toEqual([
+  expect(emitted.map((e) => e.event)).toEqual([
+    "waitingForPartner",
+    "stages",
+    "metrics",
+    "result",
+  ]);
+  expect(emitted[3].args).toEqual([
     STUB_MATCHING,
     undefined,
     undefined,
@@ -11855,6 +13541,7 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
     stages: recordB("stages"),
     stage: recordB("stage"),
     stageEnd: recordB("stageEnd"),
+    waitingForPartner: recordB("waitingForPartner"),
     partnerReached: recordB("partnerReached"),
     partnerProgress: recordB("partnerProgress"),
     ownProgress: recordB("ownProgress"),
@@ -11939,17 +13626,24 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
   const reportedByA = typesA.includes("warning:logFileLoss");
   expect(reportedByA ? typesA : typesB).toEqual(
     reportedByA
-      ? ["stages", "warning:logFileLoss", "metrics", "result"]
-      : ["stages", "logFileLoss", "metrics", "result"],
+      ? [
+          "waitingForPartner",
+          "stages",
+          "warning:logFileLoss",
+          "metrics",
+          "result",
+        ]
+      : ["waitingForPartner", "stages", "logFileLoss", "metrics", "result"],
   );
   expect(reportedByA ? typesB : typesA).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
   ]);
   const [message, lostLines] = reportedByA
-    ? [lines[1].message, lines[1].lostLines]
-    : partyB[1].args;
+    ? [lines[2].message, lines[2].lostLines]
+    : [(partyB[2].args[0] as MessageWithOperatorText).text, partyB[2].args[1]];
   expect(lostLines).toBe(3);
   expect(message).toContain("3 diagnostic lines could not be written");
   expect(message).toMatch(
@@ -12184,6 +13878,7 @@ test("a loss reported from the pre-terminal hook precedes the terminal events an
 
   expect(called).toBe(true);
   expect(takeFd3Lines().map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
@@ -12256,6 +13951,7 @@ test("a throw from the pre-terminal hook does not fail the completed exchange", 
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
@@ -12263,8 +13959,8 @@ test("a throw from the pre-terminal hook does not fail the completed exchange", 
   ]);
   // The cause stays on the human log; the stream warning has first-party
   // prose only, so no pre-rendered error text reaches it double-escaped.
-  expect(lines[1].source).toBe("persistenceLoss");
-  expect(String(lines[1].message)).not.toContain("let one escape");
+  expect(lines[2].source).toBe("persistenceLoss");
+  expect(String(lines[2].message)).not.toContain("let one escape");
   expect(mockState.errors.some((line) => line.includes("let one escape"))).toBe(
     true,
   );
@@ -12425,9 +14121,9 @@ for (const writeWithoutRenaming of [true, false])
 // on the event stream from their REAL production paths (not a hand-built
 // ConnectionError): a failed key-exchange authentication driven by a genuine
 // mismatched-secret handshake over the real filedrop transport, and an SFTP
-// host-key verification failure driven through core's real hostVerifier wrap
-// (mocked transport). Both exit 77, the authentication code, pinned through the
-// real runOrExit mapper fed the real captured error.
+// host-key verification failure driven through file-sync's real hostVerifier
+// wrap (mocked transport). Both exit 77, the authentication code, pinned
+// through the real runOrExit mapper fed the real captured error.
 
 test("a mismatched shared secret under --event-stream emits category security and maps to exit 77", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
@@ -12492,11 +14188,12 @@ test("a mismatched shared secret under --event-stream emits category security an
 
   // Exactly one terminal event, classified security, after the metrics summary.
   const lines = takeFd3Lines();
-  expect(lines).toHaveLength(2);
-  expect(lines[0].type).toBe("metrics");
-  expect(lines[1].type).toBe("error");
-  expect(lines[1].category).toBe("security");
-  expect(lines[1].v).toBe(1);
+  expect(lines).toHaveLength(3);
+  expect(lines[0].type).toBe("waitingForPartner");
+  expect(lines[1].type).toBe("metrics");
+  expect(lines[2].type).toBe("error");
+  expect(lines[2].category).toBe("security");
+  expect(lines[2].v).toBe(1);
 
   // Feed the real captured error through the real command exit mapper.
   const exitSpy = captureProcessExit();
@@ -12511,9 +14208,9 @@ test("a mismatched shared secret under --event-stream emits category security an
 }, 20_000);
 
 test("an SFTP host-key mismatch under --event-stream emits category security, its cause and its step, and maps to exit 77", async () => {
-  // The pinned fingerprint is well-formed but matches no key, so core's real
-  // hostVerifier wrap (driven by the mocked adapter's connect) fails closed
-  // with its mismatch error.
+  // The pinned fingerprint is well-formed but matches no key, so file-sync's
+  // real hostVerifier wrap (driven by the mocked adapter's connect) fails
+  // closed with its mismatch error.
   mockFd3Open();
   let err: unknown;
   try {
@@ -12575,9 +14272,9 @@ test("a host-key divergence under --event-stream emits a warning event and still
   // interception, and a supervisor that discards child stderr on success (the
   // console job runner) would otherwise lose it -- so it must ride the fd-3
   // stream as a structured warning event, in addition to the human warn line.
-  // Core composes the notice raw, so the partner's fingerprint -- a value it
-  // advertised -- holds a backslash and a non-ASCII character here, and each
-  // sink below is held to escaping it exactly once.
+  // The library composes the notice raw, so the partner's fingerprint -- a
+  // value it advertised -- holds a backslash and a non-ASCII character here,
+  // and each sink below is held to escaping it exactly once.
   const divergence =
     "Both observed key type 'ssh-ed25519', but this party observed " +
     `fingerprint SHA256:${"A".repeat(43)} while the partner observed ` +
@@ -12632,21 +14329,23 @@ test("a host-key divergence under --event-stream emits a warning event and still
     vi.mocked(fs.fstatSync).mockRestore();
   }
 
-  // A's full stream: the one-shot (empty, mocked) stage list, the divergence
+  // A's full stream: the wait for the partner, the one-shot (empty, mocked)
+  // stage list, the divergence
   // warning, the metrics summary, and the success terminal event. The mocked
   // runExchange fires no onStage, so there is no stageEnd line.
   const lines = takeFd3Lines();
-  expect(lines).toHaveLength(4);
-  expect(lines[0].type).toBe("stages");
-  expect(lines[1].type).toBe("warning");
-  expect(lines[1].v).toBe(1);
+  expect(lines).toHaveLength(5);
+  expect(lines[0].type).toBe("waitingForPartner");
+  expect(lines[1].type).toBe("stages");
+  expect(lines[2].type).toBe("warning");
+  expect(lines[2].v).toBe(1);
   // The security signal of this stream, under a source of its own: a supervisor
   // alerting on it alone never has to read the prose of a routine notice.
-  expect(lines[1].source).toBe("hostKeyDivergence");
-  expect(lines[1].message).toBe(escapedOnce);
-  expect(lines[1].unescapedMessage).toBe(divergence);
-  expect(lines[2].type).toBe("metrics");
-  expect(lines[3].type).toBe("result");
+  expect(lines[2].source).toBe("hostKeyDivergence");
+  expect(lines[2].message).toBe(escapedOnce);
+  expect(lines[2].unescapedMessage).toBe(divergence);
+  expect(lines[3].type).toBe("metrics");
+  expect(lines[4].type).toBe("result");
 
   // The stderr warn line is un-prefixed, unlike the "terms exchange:" lines
   // onWarning produces, and escapes the notice once.
@@ -12654,7 +14353,7 @@ test("a host-key divergence under --event-stream emits a warning event and still
 }, 20_000);
 
 test("a terms-exchange warning under --event-stream reaches the fd-3 warning event", async () => {
-  // The partner-width notice (packages/core/src/protocolSetup.ts) is a
+  // The partner-width notice (packages/exchange/src/protocolSetup.ts) is a
   // terms-exchange warning, so it rides onWarning. An unattended run is the case
   // it exists for -- nobody is watching the terminal when a scheduled exchange
   // runs wider than the terms its operator agreed to -- so it has to land on the
@@ -12727,8 +14426,8 @@ test("a terms-exchange warning past the per-value cap reaches stderr as whole as
   // interpolated -- so both CLI sinks must hold one text; neither may
   // deliver less of it than the other. Capping the stderr line at the
   // per-value cap would delete the recovery clause a composed warning ends
-  // on while fd 3 relays the whole of it. No warning core composes today is
-  // this wide, so the width is manufactured here.
+  // on while fd 3 relays the whole of it. No warning the library composes today
+  // is this wide, so the width is manufactured here.
   const partnerKeys = Array.from(
     { length: 12 },
     (_, index) => `partner_linkage_key_${index}`,
@@ -12850,16 +14549,17 @@ test("a failed configuration step under --event-stream emits a warning event bef
   // makes, so its warning follows the stage list and precedes the rest.
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
     "result",
   ]);
-  expect(lines[1].source).toBe("persistenceLoss");
-  expect(String(lines[1].message)).toContain("did not complete");
+  expect(lines[2].source).toBe("persistenceLoss");
+  expect(String(lines[2].message)).toContain("did not complete");
   // The cause stays on the human log, which the warning event does not repeat
   // (its own escape pass would double-escape rendered error text).
-  expect(String(lines[1].message)).not.toContain("simulated config write");
+  expect(String(lines[2].message)).not.toContain("simulated config write");
   expect(
     mockState.errors.some((m) => m.includes("simulated config write failure")),
   ).toBe(true);
@@ -12919,6 +14619,7 @@ test("a successful run under --event-stream reports stage timing and counters", 
   // A stageEnd closes each stage: the first when the second starts, the second
   // when the exchange completes. The metrics summary precedes the terminal event.
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "stage",
     "stageEnd",
@@ -13695,6 +15396,7 @@ test(
     // stages, stage(1) -- no stageEnd for the aborted in-flight stage -- metrics,
     // then the classified terminal error.
     expect(lines.map((l) => l.type)).toEqual([
+      "waitingForPartner",
       "stages",
       "stage",
       "metrics",

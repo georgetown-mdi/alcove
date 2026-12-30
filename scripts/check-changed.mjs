@@ -8,14 +8,13 @@
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
 // through another module is left to CI, as is another workspace's test that
-// imports a changed file of core or of a package taken out of it, or a changed
-// index file of cli-contract, and a workspace's `corpus` project, except the files of it the diff changes.
-// It prints what it selected and what it skipped, each with its reason, runs
-// past a failure, and exits 1 if anything failed, 2 on a usage error or a
-// missing base. `--plan` prints the selection and runs nothing. CI runs every
-// check and suite on the pull request whatever this selects; the rules, the
-// measurements and what selection misses: docs/notes/repo-check-scripts.md,
-// Local check selection.
+// imports a changed library file or a changed index file of cli-contract, and a workspace's `corpus` project,
+// except the files of it the diff changes. It prints what it selected and what
+// it skipped, each with its reason, runs past a failure, and exits 1 if
+// anything failed, 2 on a usage error or a missing base. `--plan` prints the
+// selection and runs nothing. CI runs every check and suite on the pull request
+// whatever this selects; the rules, the measurements and what selection misses:
+// docs/notes/repo-check-scripts.md, Local check selection.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -50,6 +49,7 @@ import {
   libraryPackageDirs,
 } from "./lib/libraryPackages.mjs";
 import { compilerOptions, moduleResolver } from "./lib/moduleResolution.mjs";
+import { consumersOf, workspacePackages } from "./lib/packageGraph.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -148,12 +148,11 @@ export const REPLACED_CHECKS = {
 };
 
 /**
- * Core and the packages taken out of it: every library but those of the web app
- * and the console server. Most app tests import a module of one, and CI runs
- * them, so a changed file of one selects no test of another workspace for
- * importing it.
+ * The library: every library package but those of the web app and the console
+ * server. Most app tests import a module of one, and CI runs them, so a changed
+ * file of one selects no test of another workspace for importing it.
  */
-const CORE_PACKAGES = libraryPackageDirs().filter(
+const LIBRARY_PACKAGES = libraryPackageDirs().filter(
   (dir) => !WEB_RULE_PACKAGES.includes(dir),
 );
 
@@ -262,7 +261,8 @@ export const isShippedSource = (path) =>
   hasExtension(path, MODULE_EXTENSIONS) &&
   !isTestPath(path);
 
-// By text: the closures of many checks' inputs each reach all of core's source.
+// By text: the closures of many checks' inputs each reach all of the library's
+// source.
 const specifiersOf = new Map();
 const loadedSpecifiers = (text) => {
   if (!specifiersOf.has(text))
@@ -279,7 +279,7 @@ const fromDirectoryOf = (from, specifier) =>
 /**
  * A function placing a workspace package's specifier at the source file its
  * `exports` map names, relative to the root `read` and `files` answer for, or at
- * nothing for any other specifier. A specifier of {@link CORE_PACKAGES} or the
+ * nothing for any other specifier. A specifier of {@link LIBRARY_PACKAGES} or the
  * {@link INDEXED_PACKAGE} is such an other: most of their modules reach much of
  * the package, so a check that reads one says so in its `inputs`.
  */
@@ -289,7 +289,7 @@ export function packageSources(files, read) {
       .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
       .filter(
         (path) =>
-          ![...CORE_PACKAGES, INDEXED_PACKAGE].includes(posix.dirname(path)),
+          ![...LIBRARY_PACKAGES, INDEXED_PACKAGE].includes(posix.dirname(path)),
       )
       .map((path) => {
         const { name, exports: map = {} } = JSON.parse(read(path));
@@ -470,27 +470,8 @@ export async function repositoryFacts(root = repositoryRoot()) {
   };
   const exists = (path) => fileSet.has(path);
   const scripts = rootScripts(root);
-  const { workspaces } = JSON.parse(read("package.json"));
 
-  const packages = matchPaths(
-    root,
-    files,
-    workspaces.map((glob) => globPathspec(`${glob}/package.json`)),
-  )
-    .sort()
-    .map((path) => {
-      const json = JSON.parse(read(path));
-      return {
-        name: json.name,
-        dir: posix.dirname(path),
-        hasTests: json.scripts?.test !== undefined,
-        depends: Object.keys({
-          ...json.dependencies,
-          ...json.devDependencies,
-          ...json.peerDependencies,
-        }),
-      };
-    });
+  const packages = workspacePackages(root);
   const configOf = (dir) =>
     ["vitest.config", "vite.config"]
       .flatMap((stem) =>
@@ -563,33 +544,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
       packageSource: packageSources(files, read),
     }),
   };
-}
-
-/**
- * The workspaces consuming each workspace package, directly or through
- * another, by directory.
- */
-export function consumersOf(packages) {
-  const byName = new Map(packages.map((pkg) => [pkg.name, pkg.dir]));
-  const direct = new Map(packages.map((pkg) => [pkg.dir, new Set()]));
-  for (const pkg of packages) {
-    for (const name of pkg.depends) {
-      if (byName.has(name)) direct.get(byName.get(name)).add(pkg.dir);
-    }
-  }
-  const closure = new Map();
-  for (const pkg of packages) {
-    const seen = new Set();
-    const queue = [...direct.get(pkg.dir)];
-    while (queue.length > 0) {
-      const next = queue.shift();
-      if (seen.has(next) || next === pkg.dir) continue;
-      seen.add(next);
-      queue.push(...direct.get(next));
-    }
-    closure.set(pkg.dir, seen);
-  }
-  return closure;
 }
 
 // Whether `configText` names `path` as a string relative to `configDir`.
@@ -938,7 +892,7 @@ export function planChecks(change, facts) {
   );
   const leftToCi = (path, owner) =>
     !under(path, owner) &&
-    (CORE_PACKAGES.some((dir) => under(path, dir)) ||
+    (LIBRARY_PACKAGES.some((dir) => under(path, dir)) ||
       facts.indexFiles.includes(path));
   const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
   const unitTests = new Map(projects.map(({ key }) => [key, 0]));

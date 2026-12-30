@@ -175,8 +175,8 @@ describe("the repository's own shape", () => {
     const directories = workspaceDirectories(repoRoot);
     expect(directories).toContain("");
     expect(directories).toContain("apps/web");
-    expect(directories).toContain("packages/core");
-    // The root manifest names packages/core both outright and through a glob.
+    expect(directories).toContain("packages/exchange");
+    // The root manifest names packages/exchange both outright and through a glob.
     expect(directories).toEqual([...new Set(directories)]);
   });
 

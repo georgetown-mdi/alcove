@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { exchangeTerms } from "@alcove/core/protocolSetup";
+import { exchangeTerms } from "@alcove/exchange/protocolSetup";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -72,8 +72,9 @@ const QUICK =
   "--linkage-strategy, so you both pass the same --linkage-strategy. A " +
   "phone, email, street number, ZIP, state, or county column in only one of " +
   "the two files makes the terms differ: the party whose file has it removes " +
-  "that column. Or agree on the terms through an invitation (alcove invite, " +
-  "then alcove accept).";
+  "that column. If you run different versions of Alcove, update both. Or " +
+  "agree on the terms through an invitation (alcove invite, then alcove " +
+  "accept).";
 
 describe("the next step beneath a terms refusal", () => {
   test.each([
@@ -160,10 +161,12 @@ describe("the next step beneath a terms refusal", () => {
       hasMetadataBlock?: boolean;
       standing?: TermsStanding;
       csvDelimiter?: string;
+      configPath?: string;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
       const { sent = [], received, hasMetadataBlock = true } = params;
       const { standing = "established", csvDelimiter } = params;
+      const { configPath = "alcove.yaml" } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
       const [initiator] = await Promise.allSettled([
@@ -198,7 +201,7 @@ describe("the next step beneath a terms refusal", () => {
         {
           configuration: {
             linkageTerms: { ...terms, payload: { send: named(listed) } },
-            path: "alcove.yaml",
+            path: configPath,
             csvDelimiter,
             hasMetadataBlock,
           },
@@ -245,6 +248,27 @@ describe("the next step beneath a terms refusal", () => {
         true,
       );
       expect(rendered).toContain("set is_payload: true for each in");
+    });
+
+    test("marks this party's configuration path on the event stream and not a name the partner chose, even one that spells the path", async () => {
+      const configPath = "C:\\work\\alcove.yaml";
+      const names = ["a\\b", configPath];
+      const { message, nextStep, nextStepSpans } = buildErrorEvent(
+        await refusedOver({
+          asked: names,
+          metadata: names.map((n) => column(n)),
+          configPath,
+        }),
+        "run",
+      );
+      expect(nextStepSpans?.map((span) => span.text).join("")).toBe(nextStep);
+      expect(message.endsWith(`\n${nextStep}`)).toBe(true);
+      expect(nextStepSpans?.filter((span) => span.operatorSupplied)).toEqual([
+        { text: configPath, operatorSupplied: true },
+      ]);
+      expect(nextStepSpans?.at(-1)?.text).toContain(
+        "The columns:\n  - a\\\\b\n  - C:\\\\work\\\\alcove.yaml",
+      );
     });
 
     test("states the role an ignored or missing entry needs, and a missing input column", async () => {

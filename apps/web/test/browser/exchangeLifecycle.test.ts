@@ -5,14 +5,14 @@ import { beforeAll, expect, inject, test } from "vitest";
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
   prepareForExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   SHARED_SECRET_REGEX,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { sortAssociationTable } from "@alcove/core/testing/associationTableOrder";
+import { sortAssociationTable } from "@alcove/psi/testing/associationTableOrder";
 
 import {
   openOneShotPeerConnection,
@@ -32,7 +32,10 @@ import type {
   ExchangeOutputs,
   RunCompletion,
 } from "../../src/psi/exchangeLifecycle.js";
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { DataConnection } from "peerjs";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
@@ -248,9 +251,9 @@ test("the lifecycle forwards the real protocol-stage progression", (ctx) => {
 
   // The stages runExchange emits flow through runExchangeLifecycle unchanged: the
   // confirming-protocol step (the peer-connect transition ExchangeView keys
-  // `peerConnected` on) followed by one stage per linkage key. A core rename of
-  // these ids would break ExchangeView's stage model, which the stubbed UI tests
-  // cannot catch.
+  // `peerConnected` on) followed by one stage per linkage key. A library rename
+  // of these ids would break ExchangeView's stage model, which the stubbed UI
+  // tests cannot catch.
   const expectedStages = [CONFIRMING_PROTOCOL_STAGE_ID, "stage 1 / 1"];
   expect(responder.stages).toEqual(expectedStages);
   expect(initiator.stages).toEqual(expectedStages);

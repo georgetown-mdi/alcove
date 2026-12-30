@@ -10,10 +10,14 @@ import {
   buildAuthoringRequest,
   credentialSourceError,
   directDirectoryRootRequirement,
+  sameSftpServer,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
+  sftpFormErrors,
+  sftpFormFromConnection,
   sftpFormFromLocator,
+  withFingerprintsOfItsServer,
   withLocatorDirectories,
   withPastedAddress,
 } from "@console/sftpConnectionForm";
@@ -30,9 +34,11 @@ import type {
   SftpCredentialSource,
   SftpEndpointLocator,
   SftpFormField,
+  SftpFormWithHeldFingerprints,
 } from "@console/sftpConnectionForm";
 
-// A valid literal OpenSSH SHA256 host-key fingerprint (matches core's regex).
+// A valid literal OpenSSH SHA256 host-key fingerprint (matches the library's
+// regex).
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
 
 /** A minimal savable form: required fields plus a picked credential file. */
@@ -77,6 +83,30 @@ describe("withPastedAddress", () => {
       ...values,
       host: "sftp.example.gov",
     });
+  });
+});
+
+describe("sftpFormErrors", () => {
+  test("names every field to correct, once each, and the first is sftpFormError", () => {
+    const values: SftpConnectionFormValues = {
+      ...EMPTY_SFTP_FORM,
+      port: "0",
+      outboundDirectory: "",
+    };
+    const errors = sftpFormErrors(values);
+    expect(errors.map(({ field }) => field)).toEqual([
+      "host",
+      "username",
+      "outboundDirectory",
+      "port",
+      "hostKeyFingerprint",
+      "credential",
+    ]);
+    expect(sftpFormError(values)).toEqual(errors[0]);
+  });
+
+  test("is empty for a form that can be saved", () => {
+    expect(sftpFormErrors(validForm())).toEqual([]);
   });
 });
 
@@ -291,7 +321,7 @@ describe("sftpFormError", () => {
   });
 });
 
-describe("sftpFormError (credential combination, core's rules)", () => {
+describe("sftpFormError (credential combination, the library's rules)", () => {
   /** One combination the two companion controls and the sign-in method can
    * reach: the method, whether a passphrase is set, whether keyboard-interactive
    * is armed, and the field a blocking error lands on (`undefined` where the
@@ -303,9 +333,9 @@ describe("sftpFormError (credential combination, core's rules)", () => {
     SftpFormField | undefined,
   ];
 
-  /** All eight of them. Core owns which are coherent; what this pins is that
-   * each incoherent one is REFUSED on the control that resolves it rather than
-   * passed through and discarded. */
+  /** All eight of them. The library owns which are coherent; what this pins is
+   * that each incoherent one is REFUSED on the control that resolves it rather
+   * than passed through and discarded. */
   const COMBINATIONS: ReadonlyArray<Combination> = [
     ["password", false, false, undefined],
     ["password", false, true, undefined],
@@ -335,9 +365,9 @@ describe("sftpFormError (credential combination, core's rules)", () => {
   });
 
   test("every refusal is worded in the console's own controls", () => {
-    // An unmapped core verdict falls through in core's words on the credential
-    // field, naming a configuration key the console never shows; the console's
-    // own wording is what every refused combination must reach.
+    // An unmapped library verdict falls through in the library's words on the
+    // credential field, naming a configuration key the console never shows; the
+    // console's own wording is what every refused combination must reach.
     const messages = [
       PASSPHRASE_REQUIRES_PRIVATE_KEY,
       KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
@@ -451,11 +481,11 @@ describe("sftpFormError (split inbound/outbound directories)", () => {
   );
 
   test("no split-directory message shows a configuration key the form never names", () => {
-    // Core decides WHEN a pair is wrong and words its rules over `inbound_path`
-    // and `outbound_path`; the form maps each verdict to its own labels, and an
-    // unmapped one falls through in core's words. Driving every pair shape this
-    // form can compose holds that mapping complete: a core rewording lands here
-    // as a snake_case key in front of an operator.
+    // The library decides WHEN a pair is wrong and words its rules over
+    // `inbound_path` and `outbound_path`; the form maps each verdict to its own
+    // labels, and an unmapped one falls through in the library's words. Driving
+    // every pair shape this form can compose holds that mapping complete: a
+    // library rewording lands here as a snake_case key in front of an operator.
     const shapes: Array<Partial<SftpConnectionFormValues>> = [
       { remoteDirectory: "/exchange/in", outboundDirectory: "" },
       { remoteDirectory: "", outboundDirectory: "/exchange/out" },
@@ -1174,5 +1204,164 @@ describe("sftpDirectoriesMismatchMessage", () => {
         unfillable: true,
       }),
     ).toContain("so type it yourself.");
+  });
+});
+
+describe("the form that edits a saved connection", () => {
+  test("is filled in with everything but the credential", () => {
+    const form = sftpFormFromConnection({
+      host: "sftp.partner.example",
+      port: 2022,
+      username: "linkage",
+      hostKeyFingerprint: FINGERPRINT,
+      inboundPath: "/in",
+      outboundPath: "/out",
+    });
+    expect(form).toEqual({
+      ...EMPTY_SFTP_FORM,
+      host: "sftp.partner.example",
+      port: "2022",
+      username: "linkage",
+      hostKeyFingerprint: FINGERPRINT,
+      remoteDirectory: "/in",
+      outboundDirectory: "/out",
+    });
+    expect(form.source).toEqual(EMPTY_SFTP_FORM.source);
+  });
+
+  test("holds every fingerprint of a server that has several", () => {
+    const second = `SHA256:${"E".repeat(43)}`;
+    const form = sftpFormFromConnection({
+      host: "h",
+      username: "linkage",
+      hostKeyFingerprint: [FINGERPRINT, second],
+    });
+    expect(
+      authoringRequest({ ...form, source: validForm().source }),
+    ).toMatchObject({ hostKeyFingerprint: [FINGERPRINT, second] });
+  });
+
+  test("leaves empty what an older console does not name", () => {
+    expect(sftpFormFromConnection({ host: "h" })).toEqual({
+      ...EMPTY_SFTP_FORM,
+      host: "h",
+      outboundDirectory: undefined,
+    });
+  });
+});
+
+describe("a saved fingerprint and the server it belongs to", () => {
+  const TYPED = `SHA256:${"I".repeat(43)}`;
+  const opened = validForm({ port: "2022" });
+  const SECOND = `SHA256:${"E".repeat(43)}`;
+  // Each patch in turn, as the form makes it: one of the host or port through
+  // withFingerprintsOfItsServer, any other to the values alone.
+  const edited = (
+    from: SftpConnectionFormValues,
+    ...patches: ReadonlyArray<Partial<SftpConnectionFormValues>>
+  ): SftpConnectionFormValues =>
+    patches.reduce<SftpFormWithHeldFingerprints>(
+      (form, patch) => {
+        const next = { ...form.values, ...patch };
+        return "host" in patch || "port" in patch
+          ? withFingerprintsOfItsServer(form, next, from)
+          : { ...form, values: next };
+      },
+      { values: from, held: [] },
+    ).values;
+
+  test("the same server is the same host and port, whichever way each is written", () => {
+    expect(
+      sameSftpServer(
+        { host: " H.Example ", port: "" },
+        {
+          host: "h.example",
+          port: "22",
+        },
+      ),
+    ).toBe(true);
+    expect(
+      sameSftpServer({ host: "h", port: "22" }, { host: "h", port: "2022" }),
+    ).toBe(false);
+  });
+
+  test.each([{ host: "sftp.other.example" }, { port: "22" }, { host: "" }])(
+    "is removed when the server changes: %o",
+    (patch) => {
+      expect(edited(opened, patch).hostKeyFingerprint).toBe("");
+    },
+  );
+
+  test("comes back with the server it belongs to", () => {
+    expect(
+      edited(opened, { host: "sftp.other.example" }, { host: opened.host }),
+    ).toEqual(opened);
+  });
+
+  const AWAY = { port: "2200" };
+  const BACK = { port: "2022" };
+  const field = (...entries: ReadonlyArray<string>) => ({
+    hostKeyFingerprint: entries.join(", "),
+  });
+  test.each<{
+    name: string;
+    edits: ReadonlyArray<Partial<SftpConnectionFormValues>>;
+    holds: ReadonlyArray<string>;
+  }>([
+    {
+      name: "both come back where none was deleted",
+      edits: [AWAY, BACK],
+      holds: [FINGERPRINT, SECOND],
+    },
+    {
+      name: "one the operator deleted stays deleted",
+      edits: [field(SECOND), AWAY, BACK],
+      holds: [SECOND],
+    },
+    {
+      name: "one deleted stays deleted over a second change and return",
+      edits: [field(SECOND), AWAY, BACK, AWAY, BACK],
+      holds: [SECOND],
+    },
+    {
+      name: "none comes back where the operator deleted them all",
+      edits: [field(), AWAY, BACK],
+      holds: [],
+    },
+    {
+      name: "one typed beside them stays, and they come back beside it",
+      edits: [field(SECOND, TYPED), AWAY, BACK],
+      holds: [SECOND, TYPED],
+    },
+    {
+      name: "one typed beside them and deleted for the other server stays deleted",
+      edits: [field(SECOND, TYPED), AWAY, field(), BACK],
+      holds: [SECOND],
+    },
+  ])("of two saved, $name", ({ edits, holds }) => {
+    const both = validForm({ port: "2022", ...field(FINGERPRINT, SECOND) });
+    expect(edited(both, ...edits)).toEqual({ ...both, ...field(...holds) });
+  });
+
+  test("one typed for the new server stays, on the way back too", () => {
+    for (const host of ["sftp.third.example", opened.host])
+      expect(
+        edited(
+          opened,
+          { host: "sftp.other.example" },
+          { hostKeyFingerprint: TYPED },
+          { host },
+        ),
+      ).toMatchObject({ host, hostKeyFingerprint: TYPED });
+  });
+
+  test("a change of the paste's other parts keeps it", () => {
+    expect(
+      edited(opened, {
+        host: opened.host,
+        username: "other",
+        remoteDirectory: "/x",
+      }),
+    ).toMatchObject({ hostKeyFingerprint: FINGERPRINT });
   });
 });

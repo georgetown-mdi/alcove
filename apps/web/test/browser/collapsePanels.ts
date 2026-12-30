@@ -22,14 +22,6 @@ import type { Locator } from "vitest/browser";
  * that commit and need a stricter, substring-specific gate.
  */
 
-// How long a wait here gives the deferred commit. It lands 50 to 200ms behind
-// the core on a machine under four times as many busy processes as cores, and
-// was measured past a second on one saturated by other work as well, so
-// `expect.poll`'s own 1s default is not a budget these waits can take. The
-// browser project bounds a case at 36 s, so a wait that overruns this reports
-// which panel never committed instead of the case reporting a bare timeout.
-const DEFERRED_COMMIT_TIMEOUT_MS = 10_000;
-
 /**
  * A disclosure's toggle button, located by the whole accessible name it holds,
  * so a button whose name only contains it -- the less certain info button
@@ -66,20 +58,15 @@ function collapseFor(name: string | RegExp): HTMLElement {
  */
 export async function readyPanel(name: string | RegExp): Promise<HTMLElement> {
   await expect
-    .poll(
-      () => {
-        // query(), not element(): a not-yet-present toggle is the expected transient
-        // (query returns null), while an unexpected fault -- e.g. a strict-mode
-        // multiple match -- still throws out of the poll rather than being swallowed.
-        const id = disclosureToggle(name)
-          .query()
-          ?.getAttribute("aria-controls");
-        const panel = id ? document.getElementById(id) : null;
-        // trim so a whitespace-only intermediate render is not treated as settled.
-        return panel?.textContent.trim() ?? "";
-      },
-      { timeout: DEFERRED_COMMIT_TIMEOUT_MS },
-    )
+    .poll(() => {
+      // query(), not element(): a not-yet-present toggle is the expected transient
+      // (query returns null), while an unexpected fault -- e.g. a strict-mode
+      // multiple match -- still throws out of the poll rather than being swallowed.
+      const id = disclosureToggle(name).query()?.getAttribute("aria-controls");
+      const panel = id ? document.getElementById(id) : null;
+      // trim so a whitespace-only intermediate render is not treated as settled.
+      return panel?.textContent.trim() ?? "";
+    })
     .not.toBe("");
   // panelFor re-resolves the same node: the id lives on an always-mounted wrapper
   // the component never unmounts, so it cannot have been swapped since the poll.
@@ -111,25 +98,22 @@ export async function readyCollapse(
  */
 export async function readyDisclosures(container: HTMLElement): Promise<void> {
   await expect
-    .poll(
-      () => {
-        // trim so a whitespace-only intermediate render is not treated as settled.
-        if (container.textContent.trim() === "") return "";
-        const uncommitted = [
-          ...container.querySelectorAll("[aria-expanded][aria-controls]"),
-        ]
-          .filter((toggle) => {
-            const id = toggle.getAttribute("aria-controls");
-            const panel = id ? document.getElementById(id) : null;
-            return (panel?.textContent.trim() ?? "") === "";
-          })
-          .map((toggle) => toggle.textContent.trim());
-        return uncommitted.length === 0
-          ? "committed"
-          : `awaiting: ${uncommitted.join(", ")}`;
-      },
-      { timeout: DEFERRED_COMMIT_TIMEOUT_MS },
-    )
+    .poll(() => {
+      // trim so a whitespace-only intermediate render is not treated as settled.
+      if (container.textContent.trim() === "") return "";
+      const uncommitted = [
+        ...container.querySelectorAll("[aria-expanded][aria-controls]"),
+      ]
+        .filter((toggle) => {
+          const id = toggle.getAttribute("aria-controls");
+          const panel = id ? document.getElementById(id) : null;
+          return (panel?.textContent.trim() ?? "") === "";
+        })
+        .map((toggle) => toggle.textContent.trim());
+      return uncommitted.length === 0
+        ? "committed"
+        : `awaiting: ${uncommitted.join(", ")}`;
+    })
     .toBe("committed");
 }
 
@@ -156,16 +140,13 @@ export async function openDisclosure(
   await userEvent.click(disclosureToggle(name));
   const collapse = collapseFor(name);
   await expect
-    .poll(
-      () => {
-        const shown = collapse.clientHeight;
-        const whole = collapse.scrollHeight;
-        return shown > 0 && shown === whole
-          ? "open"
-          : `opening: ${shown} of ${whole}px`;
-      },
-      { timeout: DEFERRED_COMMIT_TIMEOUT_MS },
-    )
+    .poll(() => {
+      const shown = collapse.clientHeight;
+      const whole = collapse.scrollHeight;
+      return shown > 0 && shown === whole
+        ? "open"
+        : `opening: ${shown} of ${whole}px`;
+    })
     .toBe("open");
   return panel;
 }
@@ -202,7 +183,6 @@ export async function clickSettled(target: Locator): Promise<void> {
   await expect
     .poll(disclosurePanelMoving, {
       message: "a disclosure panel was still opening or closing",
-      timeout: DEFERRED_COMMIT_TIMEOUT_MS,
     })
     .toBe(false);
   await userEvent.click(target);

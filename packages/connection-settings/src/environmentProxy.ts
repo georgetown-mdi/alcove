@@ -126,12 +126,15 @@ function proxyNamedBy(value: string): ProxyVariable["proxy"] {
 }
 
 /** The variable set under the first of `names` holding a value, as Node picks
- * between the two spellings. */
+ * between the two spellings. Windows ignores the case of a name, so there both
+ * read one variable, named in upper case as the guides name it. */
 function readVariable(
   env: NodeJS.ProcessEnv,
   names: readonly string[],
 ): ProxyVariable[] {
-  for (const name of names) {
+  for (const name of process.platform === "win32"
+    ? [...names].reverse()
+    : names) {
     const value = (env[name] ?? "").trim();
     if (value === "") continue;
     const proxy = proxyNamedBy(value);

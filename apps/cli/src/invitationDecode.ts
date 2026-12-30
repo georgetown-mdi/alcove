@@ -1,17 +1,18 @@
 import {
   InvitationDecodeError,
   isInvitationExpired,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   refuseUnusableInvitation,
   UnusableInvitationError,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import { UsageError } from "@alcove/errors/errors";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import type {
   InvitationTextRefusal,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 
@@ -134,11 +135,11 @@ const IGNORED_SETTING_IN_INVITATION_REMEDY =
  * setting no exchange can use.
  */
 export function refuseUnprovidingInvitation(token: InvitationToken): void {
-  if (isInvitationExpired(token.expires))
+  if (token.expires !== undefined && isInvitationExpired(token.expires))
     throw new InvitationRefusedError(
       "expired",
-      `invitation expired at ${token.expires}; ask your partner for a ` +
-        "new invitation",
+      `the invitation expired ${localTimeText(token.expires)}; ask your ` +
+        "partner for a new invitation",
     );
   try {
     refuseUnusableInvitation(token, IGNORED_SETTING_IN_INVITATION_REMEDY);

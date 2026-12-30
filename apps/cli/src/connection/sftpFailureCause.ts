@@ -1,10 +1,12 @@
 // Names, by the failure-cause catalog, a first dial that never reached the SFTP
-// server, a sign-in any dial was refused, and a folder it does not have; and
-// states a server lost after the run had connected in core's account of it. ssh2
-// reports each in words of its own that name no server, user or folder, and a
-// server can write any of those words into its disconnect message, so what
-// decides is a network error code of this host's or the dial's own ending
-// (./sftpDialEnding). A failure with neither is returned as it stands.
+// server, a sign-in the server refused or did not finish on any dial, and a
+// folder it does not have; and
+// states a server lost after the run had connected in `@alcove/file-sync`'s
+// account of it. ssh2 reports each in words of its own that name no server,
+// user or folder, and a server can write any of those words into its disconnect
+// message, so what decides is a network error code of this host's or the dial's
+// own ending (./sftpDialEnding). A failure with neither is returned as it
+// stands.
 
 import {
   NAME_NOT_RESOLVED_CODES,
@@ -13,7 +15,11 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { serverLostError } from "@alcove/core/connection/fileSyncMessageLoop";
+import { serverLostError } from "@alcove/file-sync/fileSyncMessageLoop";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FailureCause,
@@ -21,10 +27,12 @@ import type {
   SftpSignInCredential,
 } from "@alcove/failure-causes/failureCause";
 
+import { sentenceWithOwnValue } from "../ownValueSentence";
 import { peerProbeTargetFromConnectOptions } from "./sftpPeerIdentification";
+import { isFailedSignIn } from "./sftpDialEnding";
 import type { DialEnding } from "./sftpDialEnding";
 
-/** The connect options this module reads, as core assigns them. */
+/** The connect options this module reads, as the connection assigns them. */
 interface DialOptions {
   host?: unknown;
   port?: unknown;
@@ -70,15 +78,29 @@ function dialFailureCause(
   options: DialOptions,
   ending: DialEnding | undefined,
 ): FailureCause | undefined {
-  if (ending === "sign-in-refused") {
-    const { username } = options;
-    if (typeof username !== "string" || username === "") return undefined;
+  // Ahead of the error's code, which a reset during the sign-in has too.
+  if (isFailedSignIn(ending)) {
+    const { username, readyTimeout } = options;
+    if (
+      ending === "key-cannot-sign" ||
+      typeof username !== "string" ||
+      username === ""
+    )
+      return undefined;
     const credential = offeredCredential(options);
-    return {
-      kind: "sftp-sign-in-refused",
+    const signIn = {
       username: redactPrivateKeyMaterial(username),
       ...(credential === undefined ? {} : { credential }),
     };
+    return ending === "sign-in-refused"
+      ? { kind: "sftp-sign-in-refused", ...signIn }
+      : {
+          kind: "sftp-sign-in-unfinished",
+          ...signIn,
+          ...(ending === "sign-in-timed-out" && typeof readyTimeout === "number"
+            ? { timedOutMs: readyTimeout }
+            : {}),
+        };
   }
   const failure = unreachableFailure(error, options.readyTimeout, ending);
   const endpoint = peerProbeTargetFromConnectOptions(options);
@@ -97,13 +119,22 @@ function keepingCode(failure: Error, error: unknown): Error {
   return code === undefined ? failure : Object.assign(failure, { code });
 }
 
-/** `error` under the catalog's sentence for `cause`, keeping its `code` and
- * itself as the `cause` link. */
+/**
+ * `error` under the catalog's sentence for `cause`, keeping its `code` and
+ * itself as the `cause` link. The username is marked as this party's own: no
+ * invitation has one, so it is typed or written in this party's configuration.
+ * A host and a folder can come from the partner's invitation and stay unmarked.
+ */
 function explained(error: unknown, cause: FailureCause): Error {
+  const message =
+    cause.kind === "sftp-sign-in-refused" ||
+    cause.kind === "sftp-sign-in-unfinished"
+      ? sentenceWithOwnValue(cause)
+      : messageWithOperatorText`${failureCauseSentence(cause)}`;
   return markFailureCause(
-    keepingCode(
-      new Error(failureCauseSentence(cause), { cause: error }),
-      error,
+    keepOperatorSuppliedText(
+      keepingCode(new Error(message.text, { cause: error }), error),
+      message,
     ),
     cause,
   );
@@ -111,8 +142,8 @@ function explained(error: unknown, cause: FailureCause): Error {
 
 /**
  * The failure of a dial made with `options` and ended by `ending`, named when
- * the server was not reached or refused the sign-in, else `error` as it stands.
- * A re-dial takes it for a refused sign-in alone.
+ * the server was not reached, or refused or did not finish the sign-in, else
+ * `error` as it stands. A re-dial takes it for a failed sign-in alone.
  *
  * @internal
  */
@@ -129,9 +160,10 @@ export function explainDialFailure(
 
 /**
  * The failure of a re-dial that ends a run which had connected: where
- * {@link explainDialFailure} would name a first dial's, core's account of a
- * server lost for `failedForMs`, in whole seconds rounded up, else `error` as
- * it stands. A refused sign-in arrives named already and keeps its own cause.
+ * {@link explainDialFailure} would name a first dial's, `@alcove/file-sync`'s
+ * account of a server lost for `failedForMs`, in whole seconds rounded up, else
+ * `error` as it stands. A failed sign-in arrives named already and keeps its
+ * own cause.
  *
  * @internal
  */

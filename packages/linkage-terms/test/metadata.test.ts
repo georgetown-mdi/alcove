@@ -252,10 +252,10 @@ test("PersonalID is the identifier, unsent, by default", () => {
 test("other no-separator id spellings are not identifiers", () => {
   expect(
     inferMetadataForEveryColumn(
-      ["caseid", "personalidx", "patientids", "mrns"],
+      ["VisitID", "idid", "personalidx", "patientids", "mrns"],
       [],
     ).map((column) => column.type),
-  ).toEqual(["other", "other", "other", "other"]);
+  ).toEqual(["other", "other", "other", "other", "other"]);
 });
 
 test("the named identifier spellings are not entries of the alias table", () => {
@@ -414,6 +414,278 @@ describe.each(["declaredOnly", "direct"] as const)(
     });
   },
 );
+
+test("each record-number name but idno has its id form in the id names", () => {
+  const idForms = [...RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS]
+    .filter((key) => key !== "idno")
+    .map((key) => key.replace(/no$/, "id"));
+  expect(new Set([...idForms, "personalid", "mrn"])).toEqual(
+    NAMED_IDENTIFIER_LOOKUP_KEYS,
+  );
+});
+
+describe.each(["declaredOnly", "direct"] as const)(
+  "%s mode: an id name written as one word is held back and ranks as an id",
+  (mode) => {
+    test.each([...NAMED_IDENTIFIER_LOOKUP_KEYS])("%j", (key) => {
+      const name = key.toUpperCase();
+      const metadata = inferMetadata(["case_number", name, "notes"], [], {
+        mode,
+      });
+      expect(metadata.find((column) => column.name === name)).toEqual({
+        name,
+        type: "identifier",
+        role: "identifier",
+        isPayload: false,
+      });
+      expect(disclosedColumnNames(metadata)).toEqual(
+        mode === "direct" ? ["notes"] : [],
+      );
+    });
+  },
+);
+
+describe.each(["declaredOnly", "direct"] as const)(
+  "%s mode: a # before an id name written as one word is left out",
+  (mode) => {
+    test.each([
+      ...[...NAMED_IDENTIFIER_LOOKUP_KEYS].map((key) => `#${key}`),
+      "#CaseID",
+      "# CaseID",
+      " #CaseID",
+      "##CaseID",
+      "(#CaseID)",
+      "#MRN",
+      // Ends in `_id`, whatever comes before it.
+      "# Case ID",
+      "#Case_ID",
+      "#ID",
+    ])("%j", (name) => {
+      const metadata = inferMetadata(["case_number", name, "notes"], [], {
+        mode,
+      });
+      expect(metadata.find((column) => column.name === name)).toEqual({
+        name,
+        type: "identifier",
+        role: "identifier",
+        isPayload: false,
+      });
+      expect(disclosedColumnNames(metadata)).toEqual(
+        mode === "direct" ? ["notes"] : [],
+      );
+    });
+  },
+);
+
+test("a # elsewhere in a name, or before any other name, reads as it does without the rule", () => {
+  const typeOf = (name: string) => {
+    const [{ type }] = inferMetadataForEveryColumn([name], [], {
+      mode: "direct",
+    });
+    return type;
+  };
+  expect(typeOf("SSN #")).toBe("ssn");
+  expect(typeOf("SS#")).toBe("ssn");
+  expect(typeOf("Apt #")).toBe("unit");
+  expect(typeOf("Case #")).toBe("identifier");
+
+  const shared = [
+    "#",
+    "# ",
+    "#1",
+    "#2 pencil",
+    "#Visits",
+    "# of Visits",
+    "#VisitID",
+    "Visit #1",
+    "Room #2 Notes",
+    "CaseID #1",
+    "Room#CaseID",
+    "1#CaseID",
+    "Number CaseID",
+    "number_caseid",
+    "Number MRN",
+    "#CaseID Notes",
+    "#CaseIDs",
+  ];
+  expect(
+    disclosedColumnNames(inferMetadata(shared, [], { mode: "direct" })),
+  ).toEqual(shared);
+});
+
+describe("an identifier's name behind a #", () => {
+  const PERSON_IDENTIFYING_TYPES = [
+    "ssn",
+    "ssn4",
+    "common_id",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+    "phone_number",
+    "email_address",
+    "zip_code",
+  ];
+  const tableNames = Object.keys(ALIAS_TYPE_META_MAP);
+  const personNames = tableNames.filter((name) =>
+    PERSON_IDENTIFYING_TYPES.includes(ALIAS_TYPE_META_MAP[name].type),
+  );
+  const directEntry = (name: string) =>
+    inferMetadataForEveryColumn([name], [], { mode: "direct" })[0];
+  const behindNumberSign = (name: string) => [
+    `#${name}`,
+    `# ${name}`,
+    ` ##${name.toUpperCase()}`,
+    `(#${name})`,
+  ];
+
+  test("is sent for no spelling of a person-identifying type", () => {
+    const sent = personNames
+      .flatMap(behindNumberSign)
+      .filter((name) => directEntry(name).isPayload);
+    expect(sent).toEqual([]);
+  });
+
+  test("holds back every ZIP code name in the table, and matches on none", () => {
+    const zipNames = tableNames.filter(
+      (name) => ALIAS_TYPE_META_MAP[name].type === "zip_code",
+    );
+    for (const name of zipNames.flatMap(behindNumberSign))
+      expect(directEntry(name), name).toEqual({
+        name,
+        type: "other",
+        role: "ignored",
+        isPayload: false,
+      });
+  });
+
+  describe.each(["declaredOnly", "direct"] as const)("%s mode", (mode) => {
+    test("reads every ssn name as it reads that name without the #", () => {
+      const ssnNames = tableNames.filter(
+        (name) => ALIAS_TYPE_META_MAP[name].type === "ssn",
+      );
+      for (const name of ssnNames.flatMap(behindNumberSign))
+        expect(inferMetadata([name], [], { mode }), name).toEqual([
+          { name, type: "ssn", role: "linkage", isPayload: false },
+        ]);
+    });
+
+    test("does not read #ssn_status or #ssn4 as an ssn", () => {
+      expect(
+        inferMetadataForEveryColumn(["#ssn_status", "#ssn4"], [], {
+          mode,
+        }).map(({ type }) => type),
+      ).toEqual(["other", "other"]);
+    });
+  });
+
+  test("sends a table name behind a # only where it is of another address type", () => {
+    const sentTypes = tableNames
+      .filter((name) => directEntry(`#${name}`).isPayload)
+      .map((name) => ALIAS_TYPE_META_MAP[name].type);
+    expect([...new Set(sentTypes)].sort()).toEqual([
+      "city",
+      "county",
+      "state",
+      "street_name",
+      "street_number",
+      "unit",
+    ]);
+  });
+
+  test.each([
+    "#address",
+    "# Address",
+    "#addr",
+    "#street_address",
+    "#Street Address",
+    "#StreetAddress",
+    "#zip",
+    "#ZIP",
+    "#Zip Code",
+    "#zipcode",
+    "#zip5",
+    "#Postal Code",
+    "#Zip/Postal Code",
+    "#home_zip",
+    "#Patient Zip",
+    "#ssn4",
+    "#First Name",
+    "#dob",
+    "#phone",
+    "#email",
+    "#cin",
+  ])("%j is held back under direct inference and not matched on", (name) => {
+    expect(directEntry(name)).toEqual({
+      name,
+      type: "other",
+      role: "ignored",
+      isPayload: false,
+    });
+  });
+
+  test.each([
+    ...[...RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS].map((key) => `#${key}`),
+    "#RECORDNO",
+    "# RECORDNO",
+  ])("%j labels the rows and ranks as a record number", (name) => {
+    const metadata = inferMetadata([name, "notes"], [], { mode: "direct" });
+    expect(metadata[0]).toEqual({
+      name,
+      type: "identifier",
+      role: "identifier",
+      isPayload: false,
+    });
+    expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
+    expect(
+      inferMetadata([name, "client_id"], [], { mode: "direct" }).map(
+        ({ role }) => role,
+      ),
+    ).toEqual(["ignored", "identifier"]);
+  });
+
+  test("#identifier ranks as an id, ahead of a record number", () => {
+    expect(
+      inferMetadata(["case_number", "#identifier"], [], {
+        mode: "direct",
+      }).map(({ role }) => role),
+    ).toEqual(["ignored", "identifier"]);
+  });
+
+  test.each([
+    "#",
+    "# of visits",
+    "#visits",
+    "#yes_no",
+    "#unit",
+    "# Unit",
+    "#City",
+    "#state",
+    "#county",
+    "#street_name",
+    "#addresses",
+    "#zips",
+    "#zip_area",
+    "#address_changes",
+    "#ssn_status",
+    "visits #ssn",
+  ])("%j, which names no identifier, is still sent", (name) => {
+    expect(directEntry(name)).toEqual({
+      name,
+      type: "other",
+      role: "payload",
+      isPayload: true,
+    });
+  });
+
+  test("other than an ssn's infers nothing when declared-only", () => {
+    expect(
+      inferMetadata(
+        ["#RECORDNO", "#identifier", "#phone", "#address", "#zip"],
+        [],
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe.each(["declaredOnly", "direct"] as const)(
   "%s mode: a record identifier spelling infers as a client_id column does",

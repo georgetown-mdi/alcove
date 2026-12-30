@@ -8,6 +8,7 @@ import {
   inferMetadata,
   ownResultColumnNames,
 } from "@alcove/linkage-terms/metadata";
+import { getDefaultLinkageTerms } from "../src/builtInLinkageTerms.ts";
 import { getDefaultStandardization } from "../src/builtInStandardization.ts";
 
 import type {
@@ -158,9 +159,39 @@ describe("columnNameLookupKey", () => {
   });
 });
 
+describe("a column named for an identifier behind a #", () => {
+  const termsOf = (columns: string[]) => {
+    const { linkageFields, linkageKeys } = getDefaultLinkageTerms(
+      "",
+      inferMetadata(columns, [], { mode: "direct" }),
+    );
+    return { linkageFields, linkageKeys };
+  };
+  const header = ["first_name", "last_name", "dob", "notes"];
+
+  test("adds what the ssn column adds to the linkage terms where it is an ssn", () => {
+    expect(termsOf(["#ssn", ...header])).toEqual(termsOf(["ssn", ...header]));
+    expect(termsOf(["#ssn", ...header])).not.toEqual(termsOf(header));
+  });
+
+  test("adds nothing to the linkage terms where it is any other", () => {
+    expect(
+      termsOf([
+        "#phone",
+        "#email",
+        "#RECORDNO",
+        "#address",
+        "#street_address",
+        "#zip",
+        ...header,
+      ]),
+    ).toEqual(termsOf(header));
+  });
+});
+
 describe("the recognized names", () => {
   // Every other type's names are composed from lists of words, which the
-  // inference-table check in defaultStandardizationDoc.test.ts pins name by
+  // inference-table check in defaultStandardizationDoc.repository.test.ts pins name by
   // name against the spec.
   const TYPES_LISTED_NAME_BY_NAME: ReadonlySet<string> = new Set([
     "common_id",
@@ -388,9 +419,14 @@ describe("the _id rule on the lookup key", () => {
     ]);
   });
 
-  test("CaseID, with no separator, is not an identifier", () => {
+  test("CaseID, with no separator, is an identifier and is not sent", () => {
     expect(inferMetadata(["CaseID"], [], { mode: "direct" })).toEqual([
-      { name: "CaseID", type: "other", role: "payload", isPayload: true },
+      {
+        name: "CaseID",
+        type: "identifier",
+        role: "identifier",
+        isPayload: false,
+      },
     ]);
   });
 });

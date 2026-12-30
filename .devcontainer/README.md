@@ -26,10 +26,9 @@ to both unless it says otherwise.
   libraries it needs, baked into the image at `/ms-playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`) from the playwright version `package-lock.json`
   pins. See [Playwright and the baked browser](#playwright-and-the-baked-browser).
-- **The PSI engine's build toolchain**: bazelisk (installed as `bazel`), a Java
-  runtime, clang-format 20, and the emsdk toolchain archive, at CI's versions, so
-  `engine/` builds and tests in the container. See
-  [Building the engine](#building-the-engine).
+- **The PSI engine's build toolchain**: CMake, a Java runtime,
+  clang-format 20, and the emsdk toolchain archive, so `engine/` builds and tests
+  in the container. See [Building the engine](#building-the-engine).
 - An **egress firewall** (`init-firewall.sh`) and a loopback CONNECT proxy
   (`init-egress-proxy.sh`), both applied on start; every `ssh` connection goes
   through the proxy.
@@ -74,10 +73,8 @@ Four layers, so prompt-free operation inside is safe:
 
    The default profile's allowlist is `.devcontainer/egress-allowlist`: the
    GitHub names (`github.com`, `api.github.com`, `codeload.github.com`,
-   `*.githubusercontent.com`), two Playwright hosts, `cdn.playwright.dev` and
-   `playwright.download.prss.microsoft.com`, and the two hosts Bazel fetches
-   the engine's build from ([Building the engine](#building-the-engine)). The
-   Playwright hosts are kept for
+   `*.githubusercontent.com`) and two Playwright hosts, `cdn.playwright.dev` and
+   `playwright.download.prss.microsoft.com`. The Playwright hosts are kept for
    Playwright's own version and metadata requests
    (`npx playwright install --dry-run`, the CLI's update check). They are
    admitted by name rather than by address because both are Azure Front Door
@@ -398,7 +395,7 @@ network access; they constrain subsequent sessions.
 Inside the container:
 
 ```sh
-npm run test                       # unit tests (core, cli, web)
+npm run test                       # unit tests (library, cli, web)
 npm run lint
 npm run typecheck
 npm run test:integration -w apps/cli                          # in-process SFTP
@@ -503,13 +500,10 @@ the commands `.github/workflows/psi_engine.yaml` runs
 work, because apt runs over plain HTTP and neither egress lane admits port 80,
 so nothing can be installed in a started container.
 
-**In the image**, at CI's versions:
+**In the image**:
 
-- **bazelisk 1.28.1**, installed as `bazel` and as `bazelisk` in
-  `/usr/local/bin`, from the GitHub release, its sha256 pinned in the
-  Dockerfile. It runs the Bazel release `engine/.bazelversion` names.
-  `engine/package.json` also installs its own bazelisk, which the npm scripts
-  call.
+- **CMake** (`cmake`), whatever version Debian bookworm carries (3.25.1), which is
+  the oldest `engine/CMakeLists.txt` accepts.
 - **A Java runtime** (`default-jre-headless`): the WebAssembly link runs the
   closure compiler's Java build on linux-arm64.
 - **clang-format 20**, the major CI's lint runs. Debian bookworm carries only 14,
@@ -517,24 +511,17 @@ so nothing can be installed in a started container.
   branch of `apt.llvm.org`, whose archive key the build checks against a pinned
   fingerprint. The package version within the major is whatever the branch
   serves. Run it as `clang-format-20`.
-- **The emsdk toolchain archive** (4.0.10), the one tarball the WebAssembly
-  build fetches, downloaded at image build time with its sha256 pinned in the
-  Dockerfile and placed in `/usr/local/share/alcove-bazel-distdir`. The system
-  rc `/etc/bazel.bazelrc` (`.devcontainer/bazel.bazelrc`) names that directory
-  as Bazel's `--distdir`, which Bazel reads ahead of `engine/.bazelrc`, so CI
-  and the engine's files are unchanged. Bazel takes the archive by the URL's
-  file name and checks it against the sha256 the emsdk module declares, so the
-  build fetches nothing for it.
+- **The emsdk toolchain archive** (4.0.10), the compiler the WebAssembly build
+  runs, downloaded at image build time with its sha256 pinned in the Dockerfile
+  and placed in `/usr/local/share/alcove-engine-tools`, the folder `ENGINE_TOOLS`
+  names. `engine/tools/fetch-toolchain.sh` checks it there against its own pinned
+  sha256 and unpacks it beside it on the first WebAssembly build, so the build
+  fetches nothing for it.
 
-**On the egress lane.** Bazel fetches module metadata, its own release, source
-archives and the emsdk toolchain. GitHub, the npm registry and `nodejs.org`
-answer on the IP allowlist, direct. Two hosts need the proxy lane, and are on
-`.devcontainer/egress-allowlist`:
-
-| Host | What Bazel fetches from it |
-| --- | --- |
-| `bcr.bazel.build` | The Bazel Central Registry's module metadata |
-| `releases.bazel.build` | The Bazel release bazelisk runs |
+**On the egress lane.** The build fetches its sources from GitHub and the npm
+registry alone, which answer on the IP allowlist, direct. `ziglang.org`, which
+`fetch-toolchain.sh zig` downloads from, is not admitted, so the Linux prebuilds'
+compiler is CI's.
 
 The emsdk toolchain's address is `storage.googleapis.com/webassembly/...`, and
 that host is not admitted, directly or through the lane. The lane admits a
@@ -542,34 +529,23 @@ destination by the hostname of the tunnel a client asks for, and inside the
 tunnel a client can name any bucket, so any Cloud Storage name admits every
 bucket. The image bakes the archive instead, as it does the Playwright browser.
 
-**How Bazel and bazelisk reach the lane.** Both profiles set `HTTPS_PROXY` and
-its siblings in `containerEnv`, with `NO_PROXY` naming every host the IP
-allowlist admits ([The two lanes](#the-two-lanes-and-which-one-a-request-takes)).
-The variables are the choice because they reach every client in one place: the
-bazelisk the npm scripts spawn from `node_modules/.bin` (a wrapper on `PATH`
-would not stand ahead of it), the Bazel it starts, and `git` and `npm`, which
-keep going direct to the hosts on `NO_PROXY`. Bazel's own settings would reach
-only Bazel.
-
 Frictions:
 
-- **The first build is long and large.** On linux-arm64 in a container capped at
-  four CPUs and 10 GB, with `--jobs=4`, the cold C++ tests took about 5 minutes,
-  the WebAssembly build 10, and the native addon 5. An earlier measurement of the
-  same build put peak memory at 3.6 to 5.2 GB.
-- **Bazel's caches live in the container's own layer** (`~/.cache`), so a
-  rebuilt container fetches and compiles again.
+- **The first build is long.** On linux-arm64 at four jobs, the native addon and
+  the C++ tests took about 2 minutes and the first WebAssembly build, which
+  unpacks Emscripten and builds its system libraries, 6 and a half.
+- **The unpacked Emscripten lives in the container's own layer**, so a rebuilt
+  container unpacks it and builds its system libraries again.
 - **`engine/node_modules` is in the bind-mounted workspace**, so an `npm ci`
   there writes Linux-built modules into the host's tree. Only the repository
   root's `node_modules` has a volume.
 - **A pull request that moves the engine's emsdk version needs an image
   rebuild.** The baked archive serves one emsdk version, so the Dockerfile's
-  `EMSDK_VERSION`, `EMSDK_COMMIT`, `EMSDK_RELEASE_HASH` and two sha256 values move
-  in the same pull request, from that version's entry in `bazel/revisions.bzl` at
-  the emsdk commit `engine/MODULE.bazel` pins. `scripts/emsdk-pin.test.mjs` fails
-  until the version and commit agree. Until the container is rebuilt, a
-  WebAssembly build fails at the firewall when Bazel tries to fetch the new
-  archive from `storage.googleapis.com`.
+  `EMSDK_RELEASE_HASH` and two sha256 values move in the same pull request as the
+  values in `engine/tools/fetch-toolchain.sh`, which says where they come from.
+  `scripts/emsdk-pin.test.mjs` fails until they agree. Until the container is
+  rebuilt, a WebAssembly build fails at the firewall when it tries to fetch the
+  new archive from `storage.googleapis.com`.
 - **A WebAssembly or native build that fetches a new host fails** at the lane's
   403 until the host is on the allowlist and the image is rebuilt, the same as
   any other host.

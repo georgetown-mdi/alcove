@@ -16,7 +16,10 @@ export const BROWSER_HOST_KEY_MISMATCH_GUIDANCE =
   "accept it. If the server's administrator confirms the key was changed, enter the " +
   "new fingerprint in the SFTP connection, then run the exchange again.";
 
-/** Whether `error` is core's host-key mismatch refusal, by its cause. */
+/**
+ * Whether `error` is `@alcove/file-sync`'s host-key mismatch refusal, by its
+ * cause.
+ */
 export function isBrowserHostKeyMismatch(
   error: unknown,
 ): error is AuthenticationError {

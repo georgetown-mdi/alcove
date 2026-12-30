@@ -307,7 +307,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
       const fixture = cyclingAdapter(() => new Error(NEGOTIATION_FAILURE));
       const outcome = await redialAfterRelease(fixture, 3);
 
-      // A rejection is what core's poll loop treats as terminal; `false` there
+      // A rejection is what the poll loop treats as terminal; `false` there
       // would be another skipped cycle, and another tick into the ceiling.
       expect(outcome).toBeInstanceOf(Error);
       expect(fixture.dials()).toBe(2);

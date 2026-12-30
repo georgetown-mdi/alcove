@@ -40,6 +40,14 @@ exchange keeps, in this browser only:
 Nothing is kept on a server. [Removing the
 exchange](#removing-a-managed-exchange) erases all of it.
 
+An exchange you gave no label is listed as "(unnamed exchange)" until it has run
+in this browser. After that, the list and the exchange's page show the name your
+partner gave in the last run here, marked as not verified. The name is only
+shown: it does not become the label, and file names, notifications and the
+question before a removal do not use it. To give the exchange a label, choose
+**Name this exchange** in the list, which opens its page at the **Label** field,
+then save the settings.
+
 ### When a column name stops the save
 
 The stored record bounds the length of every column name the exchange declares,
@@ -170,17 +178,54 @@ its `.alcove.key`, and a backup of an SFTP exchange, become one too (see
 back](#bringing-a-command-line-configuration-back)). Its runs, scheduled ones
 included, connect to the SFTP server through the exchange's SFTP relay: the
 one the completed run used, or the one you gave at the import. They sign in
-with a key this browser makes for the exchange, not your password, which is
-not saved.
+with your own private key file or password, which you give under **SFTP
+sign-in** on the exchange's page.
 
-- **The sign-in key.** The browser does not let the key be exported, so an
-  exchange imported from a file or a backup gets a new one. Once saved, the
-  screen shows it as one `authorized_keys` line, and the exchange's page shows
-  it under **SFTP sign-in key**. Send the line to the server's administrator
-  to add to the account; until then, runs cannot sign in. An imported
-  `alcove.yaml` that names its own credential keeps it for the command line,
-  and the page says to add the line beside it, so the account signs in from
-  either.
+- **Saving it is your choice, off at first.** Unless you tick **Save in this
+  browser for later runs**, each run you start asks for it and nothing of it is
+  kept. A scheduled run has nobody to ask, so it needs one saved.
+- **When it is saved.** With the box ticked, once the SFTP server accepts it
+  in the run you start, even if that run fails later. One the server refuses
+  is not saved and does not take the place of the one you have. **Save
+  sign-in** saves it at once, without a run, so a mistake in it shows only at
+  the next run.
+- **What is saved.** Of a private key file, the key alone, in a form the browser
+  does not let any page export; the file and its passphrase are not saved. A
+  password is saved as it is, and anyone who can open this browser profile can
+  read it, so a private key file is safer.
+- **Changing it.** **Replace** takes another key file or password, and
+  **Forget** removes the one saved. Removing the exchange removes it too, and so
+  does an import that changes the server, its port, the username or the SFTP
+  relay. If you import one in another tab after you type a password or open a
+  key file, the run stops before it signs in and says that an import replaced
+  the exchange. Give the sign-in again if the import was yours. If it was not,
+  remove the exchange and import your own backup.
+- **It stays in this browser.** Saving an exchange after a run does not save
+  what that run signed in with, and a backup and an export never hold it. An
+  imported exchange asks for it. An imported `alcove.yaml` that names its own
+  credential keeps that for the command line, and this browser does not read it.
+- **An exchange with a key Alcove made.** An earlier version made a key in the
+  browser for each SFTP exchange. An exchange that has one still signs in with
+  it, on its schedule too, until you choose **Forget** or another sign-in takes
+  its place. Either deletes that key for good, since nobody has a copy, so
+  **Forget** and **Save sign-in** ask you first. A run does not ask: it saves
+  the new sign-in only once the server accepts it.
+- **A sign-in that fails.** The run stops, and nothing is sent to your partner.
+  The exchange's page, the list, the run history and the notification say so.
+  Replace the key or password under **SFTP sign-in**, or ask the server's
+  administrator whether the account still accepts it. Where the page says only
+  that the connection ended, run it again first. Repeated
+  failed sign-ins can lock the account, so while the app stays open a schedule
+  signs in once in its window where the server refused it or closed the
+  connection, and at most twice in a row where the connection ended some other
+  way. Restarting the app, changing the schedule during the window, or a second
+  app window can add an attempt, and a run you start yourself is never held back
+  (see [the
+  limits](spec/MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed)).
+- **Nothing saved, or a key this browser cannot use.** With nothing saved, a
+  scheduled run stops without trying to sign in. With a saved key this browser
+  cannot use, every run stops, one you start too. Give your key file or
+  password under **SFTP sign-in**, and save it.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
@@ -214,8 +259,8 @@ Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
 
 - **Only the partner who invited can re-invite, and only on the same terms.**
-  The re-invite names the exchange's SFTP server, folder, and relay, never its
-  sign-in key or the server's key. The partner's saved exchange takes the
+  The re-invite names the exchange's SFTP server, folder, and relay, never your
+  key or password or the server's key. The partner's saved exchange takes the
   fresh invitation in place ([Recovery: fast
   re-invite](#recovery-fast-re-invite)). An invitation does not state
   `lockless_rendezvous` on its own, so where the exchange sets it without
@@ -228,7 +273,7 @@ current limit, and its page says what to do instead:
 
 Its backup and its export to the command line carry the SFTP relay; the
 export writes it as `connection.sftp_relay`, which Alcove keeps and does not
-dial. The command line cannot sign in with the key this browser keeps, so an
+dial. The export holds nothing of what this browser signs in with, so an
 exchange saved from a run here exports with `private_key:
 REPLACE_WITH_SSH_PRIVATE_KEY`, which Alcove refuses until you write `@` and
 the path of a key file the account accepts there. An imported `alcove.yaml`
@@ -321,15 +366,16 @@ A scheduled exchange's page has a **Keep it running** section:
     Edge, also the menu > **More tools** > **Apps** > **Install Alcove**.
   - **Safari on a Mac**: **File** > **Add to Dock**. The app it adds does not
     have the exchanges saved in Safari: download the exchange's backup in
-    Safari and import it in the app. An SFTP exchange then signs in with a new
-    key, which the SFTP server's administrator must add ([An exchange run over
+    Safari and import it in the app. An SFTP exchange there asks for your
+    private key file or password again ([An exchange run over
     SFTP](#an-exchange-run-over-sftp)). The section says so beside its install
     sentence.
 - **The checklist** of what a run with nobody present needs: the installed app
   with this exchange in it, start at sign-in or the app opened before each
   window, the computer awake and online during the window, the same browser
-  profile in an ordinary window, and the exchange's folder holding `input.csv`.
-  The section marks the items the page can see (installed, folder chosen).
+  profile in an ordinary window, for an exchange over SFTP a saved key or
+  password, and the exchange's folder holding `input.csv`. The section marks
+  the items the page can see (installed, sign-in saved, folder chosen).
 - **Check readiness for next window** reports whether this page is the
   installed app, whether the folder can be read without a prompt and holds
   `input.csv`, and whether this browser can connect to the coordination server
@@ -526,7 +572,7 @@ Results kept in the browser:
   runs again keeps them past 30 days.
 - **Are removed at once** by removing the exchange, or by the page's clear
   control, which removes the kept results and the notes about where results went
-  without removing the exchange, results already in a folder, or the accounting
+  without removing the exchange, files already in a folder, or the accounting
   of disclosures. Downloading them does not remove them.
 - **Are at most 200 MiB**, the same cap as the input file. A larger result is not
   kept at all, and the next visit states its size and what to do about the
@@ -545,9 +591,44 @@ folder. That is the most the terms allow, not what the next run will match: a
 run that matches fewer records may leave a result that fits ([the
 arithmetic](spec/MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run)).
 
-Each run writes its own file, named by the exchange's label and the run's date
-and time, so a later run never overwrites an earlier one. A count-only run, or
-one whose terms give this party no output, writes no file.
+Each run writes its own results file, named by the exchange's label and the
+run's date and time, so a later run never overwrites an earlier one. A
+count-only run, or one whose terms give this party no output, writes no results
+file.
+
+**The run's record goes in the folder too**, for a scheduled run and for one you
+start: the exchange record, its verification keys, and both parties' agreed
+terms, as `alcove-record-<time>.json`, `alcove-record-<time>.keys.json`, and
+`alcove-record-<time>.terms.json`, the names the command line app uses. The
+results file and the receipt have the same time in their names. With that run's
+input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
+`alcove record verify` checks the record
+([CLI.md](CLI.md#verifying-a-receipt)).
+
+- **A run that stopped after sending** leaves its record there as well. The
+  record says the run did not finish.
+- **Protect the keys like results.** They are written beside the record, as the
+  command line app writes them. With the record and your input, they can show
+  which rows matched, even where the folder holds no results. Send an auditor
+  the record without the keys.
+- **Alcove never removes or replaces a record in the folder**, and `input.csv`
+  is yours to replace: keep each run's input if you want to check its record
+  later.
+- **Where the folder does not take all three files**, the run's results and its
+  entry in the [accounting of disclosures](#the-accounting-of-disclosures) are
+  kept as usual, and the exchange's page says so at your next visit. A run you
+  start says so when it ends, or at your next visit where you had left its page.
+  A folder that already holds a file under one of the three names takes none of
+  them.
+- **When the keys are lost.** The keys are written first, so they are in the
+  folder where only the record or the terms failed. Where the keys did not reach
+  the folder, they are lost for a scheduled run, for a run you started that
+  stopped after sending, and for one whose page you left before downloading
+  them: this browser keeps no copy, so the run's record cannot be checked
+  against its files. A completed run whose page is still open offers them to
+  download.
+- **An app or browser closed while the files are being written** can leave only
+  some of them in the folder, and nothing on the exchange's page says so.
 
 **A signed receipt goes with the results.** A scheduled run of an exchange that
 signs receipts writes its signed receipt to the folder, named like its results,
@@ -557,13 +638,28 @@ is kept here; the exchange's page says where each went. A run with no results
 file keeps its receipt the same way, and so does a run whose results this
 browser would not store. The exchange's page offers a kept receipt for
 download, and the clear control removes it with the results. A kept receipt
-holds no row of your data.
+holds no row of your data. A run you start writes its receipt to the folder
+under the same name, and never keeps it in this browser.
 
-An attended re-run also writes its results into the working folder, beside the
-download its completion screen offers. Where the browser asks again for folder
-access, the re-run asks for edit access before it reads its input, and declining
-stops the run before it connects. Where the folder does not take the file, the
-completion screen says so, and nothing is kept in the browser.
+An attended re-run also writes its results, its signed receipt, and its record
+into the working folder, beside the downloads its completion screen offers.
+Leaving the page stops a run that is still exchanging. A run that had already
+finished exchanging still writes its files. Where the browser asks again for
+folder access, the re-run asks for edit access before it reads its input, and declining
+stops the run before it connects. Where the folder does not take a file, the
+completion screen says so and still offers the download.
+
+**If you leave the page of a run you started** before its files are written, and
+the folder does not take the results or the signed receipt, they are lost: this
+browser keeps no copy. The exchange's page says so at your next visit, with the
+cause and what to do. It says the same where the exchange has no folder and you
+left before the completion screen appeared. It cannot say so where this browser
+had no room to store that note, or where the page says that something stored for
+the exchange cannot be read. If you have no copy of the results,
+run the exchange again with your partner. The clear control removes the note.
+Once the completion screen has said that the folder did not take a file, or has
+offered the downloads of an exchange with no folder, leaving the page leaves no
+note, and a file you did not download is lost.
 
 ### The between-visit notification
 
@@ -618,7 +714,14 @@ A failed run's title is one of these:
   terms and yours differ (see [When your partner's terms
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
   have reached your partner, so you remove this exchange's files from the
-  exchange folder on the server and both of you start the exchange again.
+  exchange folder on the server and both of you start the exchange again, or this
+  browser could not sign with the exchange's SFTP sign-in key, which you replace
+  under **SFTP sign-in**.
+- **Could not sign in to the SFTP server.** The server refused the sign-in, the
+  connection ended before the sign-in finished, a scheduled run found no key
+  or password saved, or an import in another tab changed where the exchange
+  signs in. Give or replace it under **SFTP sign-in** on the exchange's
+  page, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across
   runs](#what-the-setup-consent-covers-across-runs)); their set is [too large
@@ -707,8 +810,8 @@ present:
    is stored before any data is sent, as in an attended run
    ([MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
 5. **The outcome is recorded**, the disclosure is filed to the exchange's
-   accounting, and the results are written into the working folder, or kept in
-   the browser where the folder cannot take them (see [Where a scheduled run's
+   accounting, and the record and the results are written into the working
+   folder, the results kept in the browser where the folder cannot take them (see [Where a scheduled run's
    results go](#where-a-scheduled-runs-results-go)). The next visit shows the
    results, the backup prompt, or the failure, and a notification reports it
    sooner (see [The between-visit
@@ -739,7 +842,7 @@ attack](#a-missed-window-is-neither-desync-nor-attack)).
 
 Where the File System Access API exists (Chromium), you grant each recurring
 exchange **one folder**, and every run reads its input from the file in it named
-**`input.csv`** and writes its results beside it. The command-line export works
+**`input.csv`** and writes its results and its record beside it. The command-line export works
 in the same layout, so an exchange taken to the command line keeps the folder
 (see [Exporting to the command line](#exporting-to-the-command-line)).
 
@@ -817,7 +920,9 @@ exported empty ([What counts as
 blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank)). Nothing is sent and
 the shared secret does not change. The run screen, the next visit, the
 saved-exchanges list, the run history and the notification name the column. A
-scheduled run that stops this way does not try again in that window.
+scheduled run that stops this way does not try again in that window. A Social
+Security number column that holds only the last four digits stops the run the
+same way where the keys need the full number, and each of those places says so.
 
 - **If the file is wrong,** put a corrected file in its place and run again, or
   leave it for the next window.
@@ -1033,8 +1138,8 @@ the list name the setting:
   cleaning step of your own. Export the exchange for the command line, correct
   the setting in the `alcove.yaml`, remove the exchange here, and import the
   `alcove.yaml` and `alcove.key` together. Or set up the exchange again with
-  your partner. For an SFTP exchange that signs in with this browser's key, also
-  write `@` and a key file's path at `private_key` before the import.
+  your partner. For an SFTP exchange saved from a run here, also write `@` and a
+  key file's path at `private_key` before the import.
 
 Removing the exchange and importing its two files loses what the files do not
 hold. Note these first, and set them again after the import:
@@ -1042,9 +1147,8 @@ hold. Note these first, and set them again after the import:
 - the label, the schedule, and the working folder
 - the API token of a Cloudflare TURN key, and whether the exchange uses this
   site's relay server
-- the SFTP sign-in key: this browser makes a new one, whose line on the
-  exchange's page the server's administrator adds to the account before the next
-  run
+- the SFTP private key file or password, which you give again on the
+  exchange's page
 
 The run history, the accounting of disclosures, and any results kept here are
 deleted with the exchange and do not come back, so export the accounting and
@@ -1098,17 +1202,16 @@ with its schedule as it was.
 
 The first run elsewhere moves the exchange: it replaces the shared secret, and
 the copy here can no longer connect to your partner. The page says so beside the
-download, says that the [accounting of
-disclosures](#the-accounting-of-disclosures) stays in this browser and is not in
-the file, and, on an exchange scheduled here, says to turn the schedule here
-off. Over WebRTC, a run of the copy here after a run elsewhere meets no partner,
+download, says that the file contains the [accounting of
+disclosures](#the-accounting-of-disclosures), and, on an exchange scheduled
+here, says to turn the schedule here off. Over WebRTC, a run of the copy here after a run elsewhere meets no partner,
 since where the two parties meet is derived from the secret; its no-show message
 and missed-window notification say that importing the exchange again here makes
 it runnable. Over SFTP, the two meet in the exchange folder and their key
 exchange fails, unless the partner kept the earlier secret. Importing the newer
 backup here asks about the older copy: choose to replace it, and it takes the
-backup's secret and terms in place, keeping its run history and accounting of
-disclosures. Where the backup does not list the columns you receive, or sets no
+backup's secret and terms in place, keeping its run history and adding the
+backup's accounting of disclosures to its own. Where the backup does not list the columns you receive, or sets no
 Allowed relays, the list stored here is kept. Where it does not name your
 partner's fingerprint, the one stored here is kept too, and signed runs check
 your partner's certificate against it.
@@ -1124,7 +1227,10 @@ change of secret also puts the backup state back to asking for a backup.
 text, like the command line's `.alcove.key` ([Key file
 security](SECURITY_DESIGN.md#key-file-security)). Store it where only you can
 read it, never send it over an unencrypted channel, and use an encrypted
-location or a secrets manager if you want it encrypted at rest. It stays usable
+location or a secrets manager if you want it encrypted at rest. It also shows
+whoever reads it your partner's name and the categories, counts, and dates of
+what you disclosed, from the accounting of disclosures, unless that was [too
+large](#the-accounting-of-disclosures) for it. The secret stays usable
 until a run changes the secret or the secret expires. If a copy leaks, follow
 the [compromise response](SECURITY_DESIGN.md#compromise-response): tell your
 partner over another channel and send a fresh invitation.
@@ -1141,10 +1247,11 @@ downloads two files for `alcove exchange` to run under the host's own scheduler:
   security](SECURITY_DESIGN.md#key-file-security)).
 
 Saved into one folder, the two are what the command the panel shows opens. The
-command names the key file (`--key-file=alcove.key`), since the command line's
-default is `.alcove.key` and some browsers drop a leading dot from a
-download's name. Give the same option to any other command you run there, such
-as `alcove check`.
+command names the key file (`--key-file=alcove.key`), since the command line
+writes `.alcove.key` and some browsers drop a leading dot from a download's
+name. Any other command you run there, such as `alcove check`, uses
+`alcove.key` where there is no `.alcove.key`; with Alcove 0.9.0-beta.3 or
+earlier, give it the same option.
 
 The command reads `input.csv`, appends to `exchange.log`, and writes each run's
 result into the folder under that run's time stamp; on an exchange with an
@@ -1192,8 +1299,8 @@ Two things are not in the files:
 
 - **The schedule.** The command line does not read it; the cron entry or
   scheduled task is the schedule there, set to the window the partner expects.
-- **The accounting of disclosures**, which stays in this browser. The backup
-  panel says so once for both downloads.
+- **The accounting of disclosures**, which the backup file contains and these
+  files do not. To keep a copy with them, export the accounting as CSV.
 
 `alcove.yaml` holds the TURN, STUN and WebSocket relay addresses of the
 exchange's Connection settings, and the relay your partner's invitation named,
@@ -1303,8 +1410,9 @@ its key file, whichever channel it runs over. It lands as a
 **configuration-only** exchange: the agreed terms, the connection, and the local
 settings, with no shared secret. Read it in, edit what is editable, download it
 again, and run it where the data and the scheduler are. The page shows the
-command to run; if the key file is named `alcove.key`, not `.alcove.key`, add
-`--key-file=alcove.key` to it. The list's one import control takes an
+command to run; if the key file is named `alcove.key`, not `.alcove.key`, and
+Alcove there is 0.9.0-beta.3 or earlier, add `--key-file=alcove.key` to it.
+The list's one import control takes an
 `alcove.yaml`, as it takes a backup file ([Eviction recovery is the import
 flow](#eviction-recovery-is-the-import-flow)).
 
@@ -1313,8 +1421,8 @@ same pick as the `alcove.yaml`. The file chooser may hide it until hidden files
 are shown, since its name starts with a dot; one exported from this browser is
 `alcove.key`, which is not hidden. The pair lands as an exchange that
 runs here, and the import names each setting of the file it keeps with no
-control here, `metadata` and `standardization` among them, in the file's own
-snake_case. Before the first run here, stop the scheduled command-line run of
+control here: its column types and cleaning steps in those words, and any other
+in the file's own snake_case. Before the first run here, stop the scheduled command-line run of
 the same exchange: each run on either side changes the shared secret, and the
 copy that falls behind can no longer connect to your partner. The pair import:
 
@@ -1346,8 +1454,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   file's `connection.sftp_relay`, or else from this browser's SFTP relay
   setting, and the import does not finish without one. The exchange then
   runs here as [An exchange run over SFTP](#an-exchange-run-over-sftp)
-  states, signing in with a key of its own; a credential the file names is
-  kept for the command line.
+  states. It holds nothing to sign in with, so its page asks for your own
+  private key file or password; a credential the file names is kept for the
+  command line.
 - **Refuses a second copy.** An exchange is recognized by its shared secret: if
   this browser already holds the key file's secret, nothing is imported and the
   refusal names the exchange.
@@ -1356,7 +1465,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   receive count only where both state them, since a first run fills them in.
   You can complete or replace that copy with the files, keeping its run
   history, schedule, and accounting of disclosures as one entry; keep it; or
-  add the files as a new exchange. Where the files do not list the columns you
+  add the files as a new exchange. Where replacing it changes its server, port,
+  username or SFTP relay and an SFTP sign-in is saved for it, the question says
+  that the sign-in will be removed. Where the files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
   that the kept list leaves out, and the import names each one. Where the files
@@ -1764,7 +1875,7 @@ an invitation file** there to read the invitation file into that field, as the
 start page opens one. A file larger than an invitation can be, an empty one,
 or one the browser cannot read is refused, and nothing changes. Where its terms match the
 exchange's, as a run checks them, the exchange takes the new secret and its
-expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
+expiry. It keeps its terms, SFTP sign-in, server key, schedule, relay, and
 connection, and the page says so where the invitation names a different
 server, folder, or relay. An invitation with different terms or another
 channel, or one that keeps the exchange files where the exchange deletes them
@@ -1896,13 +2007,43 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   browser cannot read, is refused with a message saying so, and nothing is
   changed. An update is refused, naming what is wrong, when it is incomplete,
   made for a different exchange or under a replaced secret, altered, made from
-  your own terms, changes terms this exchange cannot take on here (such as the
-  columns used to match), or fails a check `alcove terms apply` makes. An update that
-  passes shows its change as a run shows it. **Accept** saves your partner's
+  your own terms, states terms the exchange cannot be saved with, or fails a
+  check `alcove terms apply` makes. An update that passes shows its change as a run shows it. **Accept** saves your partner's
   terms, and the next run uses them; **Decline** leaves the exchange as it is.
   Where the new terms leave your result file no linkage key to name
   (count-only, single-pass, or no result for you), **Accept** also turns off
   `include_matching_key`, and the check says so.
+  - **A change to what is matched on** needs your input file, so the page can
+    check that your columns cover the new terms. It reads the header and the
+    first rows of `input.csv` in the exchange's folder, or, where there is no
+    folder or its file cannot be read, of a file you pick with **Choose your
+    input file**. The file is read in your browser and not saved.
+  - **Accept is offered only where your columns cover the new terms.** Otherwise
+    the page names each field with no column, and each column you send that the
+    file lacks, and nothing is changed. This page
+    has no way to choose a column for a new field, even where your file has the
+    data under a name Alcove does not recognize. Where the exchange names no
+    columns of its own, each run takes them from your file, so first check that
+    it is the right file, or rename the column to a name Alcove recognizes.
+    Where the exchange read the field from a column your file no longer has, add
+    the column back. Otherwise, to use the terms, set up a new exchange with
+    your partner, where you choose the columns. To keep this exchange, ask your
+    partner for terms without the field.
+  - **A date of birth used only to find records that have none** can go without
+    a column. Every record of yours then counts as having none, and the page
+    says so.
+  - **Your cleaning steps** follow the change: the steps of a field your partner
+    dropped go, the steps of a field that stays are kept, and, where the
+    exchange states its cleaning, a new field gets the built-in steps, with the
+    date format your file uses. Your columns, and which of them you chose to
+    send, stay as they are.
+  - **Whether your partner receives those columns** follows the terms: they are
+    sent only where the terms give your partner the result. Where the new terms
+    change that, the page names the columns your partner starts or stops
+    receiving, before you accept.
+  - **Nothing is saved** where your file's columns or date format, or the
+    exchange itself, changed between the check and **Accept**. The page says
+    which.
 
 Making and applying an update are not offered once the secret has expired, or
 where the terms name no identity for you. An update made while a run is in
@@ -1926,14 +2067,23 @@ change](CLI.md#when-your-partners-terms-change)).
   `deduplicate`, saves the terms and stops the run, and the next run uses them.
   **Decline** stops the run and leaves the exchange as it was. Your partner's
   run waits for your answer only within its own inactivity bound, so answer
-  promptly.
+  promptly. Where your input file does not cover the new terms, there is nothing
+  to accept: the page keeps your partner's terms as a scheduled run does, before
+  it asks, and the question says why, with **Stop this run** as its one button.
+  Where the exchange itself changed while a question that stops the run was
+  open, **Accept** saves nothing, and the page keeps your partner's terms for
+  you to review.
 - **A scheduled run** stops before any linkage key or payload moves, keeps your
   partner's terms beside the exchange in this browser, and notifies you if
-  notifications are on. The exchange's page then offers **Apply**, which saves
-  the terms and changes nothing else, and **Decline**, which drops them. After
-  Decline, scheduled runs stop the same way until one of you applies the other's
-  terms. Both stay offered while a run is in progress; that run keeps
-  the terms it started with, and the exchange holds the applied terms after it.
+  notifications are on.
+
+The exchange's page then offers **Apply**, which saves the kept terms, and
+**Decline**, which drops them. Where the terms change what is matched on, the
+page checks your input file first, as for [a terms
+update](#changing-the-terms-of-a-saved-exchange), and offers **Apply** only where
+your columns cover them. After Decline, scheduled runs stop the same way until
+one of you applies the other's terms. A run in progress keeps the terms it
+started with, and the exchange holds the applied terms after it.
 
 **Accept** and **Apply** turn off `include_matching_key` where the new terms
 leave no key to name. Your partner's run ends with a partner refusal when you
@@ -1955,7 +2105,7 @@ Each recurring exchange keeps its own accounting of what it disclosed: one entry
 per run that sent this party's payload, each entry that run's self-attested
 exchange record. It is the source an operator draws a HIPAA accounting of
 disclosures or a FERPA disclosure record from
-([COMPLIANCE.md](COMPLIANCE.md#hipaa-considerations)), and it is on the
+([COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations)), and it is on the
 exchange's page, below its run history.
 
 - **It is the records, not a summary.** An entry shows what that run's record
@@ -1977,11 +2127,18 @@ exchange's page, below its run history.
   The run history says what happened, and says so when your partner may have
   your terms and record count.
 - **It is exportable** as a CSV, one row per run. A run's own record file,
-  offered to download when the run completes, can also go to an auditor, and
-  the verify page checks one.
-- **It stays in this browser, and is removed with the exchange.** Nothing prunes
-  it, and it is not in the backup file. Export it before removing or handing off
-  the exchange.
+  written to the working folder and offered to download when a run you start
+  completes, can also go to an auditor, and the verify page checks one.
+- **It is removed with the exchange, and a backup file contains a copy.**
+  Nothing prunes it. A backup's copy is as of when the backup was made, so a run
+  filed after that is only in the next one, and [importing the
+  backup](#eviction-recovery-is-the-import-flow) restores it. Export it, or take
+  a backup, before removing the exchange. An accounting too large for the file
+  is left out of it whole ([the
+  bound](spec/MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)). The
+  exchange's page then says that the latest backup does not contain it, whether
+  you downloaded that backup or a scheduled run wrote it, and an import of that
+  file says so too. Export it as CSV.
 
 ### When a run's record is missing from the accounting
 
@@ -2002,7 +2159,11 @@ above the entries:
   naming the run; record that run in your own compliance material too. A note
   a newer version wrote names its run after a reload to the current version,
   or once the newer version is deployed again.
-- **It is removed with the exchange**, and it is not in the backup file.
+- **It is removed with the exchange**, and it is not in the backup file. While
+  the note says that a run's record is missing, or may be, the page says beside
+  each backup download that the backup does not contain that disclosure, or may
+  not. For a run that only the marker below reports, it says so only on the visit
+  that shows the marker.
 
 A run whose tab or browser closed after it was about to send your columns may
 file no record either, and this browser cannot tell whether your partner
@@ -2053,8 +2214,10 @@ files a record until the accounting is cleared. Take both steps, in order:
 
 A cleared accounting shows empty until the next run files into it. Where the run
 history records a completed run, the page names the two ways an accounting is
-emptied: clearing it, or restoring the exchange from a backup file, which holds
-none. Where the stored records are too damaged to download, the page says so;
+emptied: clearing it, or importing the exchange from a file that holds no
+accounting, which the command line's files and a backup from an earlier version
+of the app do not. A backup you took before the records became unreadable may
+hold a copy of them; keep it. Where the stored records are too damaged to download, the page says so;
 clearing still lets the exchange file again.
 
 ### When the accounting could not be read right now
@@ -2165,7 +2328,10 @@ writes a new backup there without asking:
 - **When.** After every scheduled run that completes, once its results are
   delivered, and only where the folder grant still holds with nobody present,
   the same check the results write makes.
-- **What.** The same contents **Back up this exchange** downloads, under a name
+- **What.** The same contents **Back up this exchange** downloads, the accounting
+  of disclosures included unless it is [too
+  large](#the-accounting-of-disclosures), with this run's entry where the run
+  could file it, under a name
   stating the exchange's label and the date and time it was written ([the exact
   name](spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)),
   in the working folder and nowhere else.
@@ -2221,8 +2387,9 @@ names them all and offers three answers:
 
 - **Replace saved copy**, when the backup is newer because the exchange ran
   on another device. The saved copy takes the backup's secret, terms, and
-  schedule in place, and keeps its label, working folder, run history, and
-  [accounting of disclosures](#the-accounting-of-disclosures). It is refused
+  schedule in place, and keeps its label, working folder, and run history. The
+  backup's [accounting of disclosures](#the-accounting-of-disclosures) is added
+  to its own, each run once. It is refused
   while a run of that exchange is in progress. A configuration-only copy can be
   replaced by a backup of that exchange.
 - **Keep saved copy**, when the backup is older: nothing is imported.
@@ -2236,6 +2403,17 @@ rule](spec/MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)). Replacing a cop
 with an older backup leaves it holding a secret your partner has moved past, and
 its next run fails to connect; import the newer backup or re-invite. Importing
 the same backup again after a replace is refused as already here.
+
+**A backup restores the accounting of disclosures.** An exchange added from a
+backup shows the entries the backup holds. Where they could not be restored, the
+exchange is imported all the same and the page says **The accounting of
+disclosures was not restored** and why: the backup's copy is damaged or from a
+version of the app that this one cannot read, it was too large for the file, or
+the accounting of the saved copy you replaced cannot be read. Where it was too
+large, the file holds no copy of it: if the exchange is still in the browser
+that made the backup, export the accounting there as CSV. Otherwise, keep the
+backup file: it may be the only copy of those records. An import refused because
+this browser already holds the backup's secret restores no entries.
 
 **A refused file says why.** A file that does not parse leaves only the file
 itself to check. A file the format rejects, such as a backup exported by a newer
@@ -2265,7 +2443,8 @@ until they remove it or a re-invite replaces it. It is not secret expiry: it
 erases this party's stored information whatever the secret's state. Removal
 covers the browser's storage only, so a backup file stays where it is: one you
 exported is in your own custody, and the backup a scheduled run wrote stays in
-the working folder, where the confirmation names it. You dispose of either (see [Moving the exchange to another
+the working folder, where the confirmation names it, beside the results and
+records runs wrote there. You dispose of either (see [Moving the exchange to another
 device](#moving-the-exchange-to-another-device)).
 
 ## See also
@@ -2278,5 +2457,6 @@ device](#moving-the-exchange-to-another-device)).
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#recurring-exchange-authentication) - the shared-secret rotation, `token_max_age_days`, and re-invite recovery the managed lifecycle reuses
 - [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md) - the self-attested per-run record of what this party disclosed, produced by every successful run
 - [MANAGED_DISCLOSURE_ACCOUNTING.md](spec/MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures) - the accounting of disclosures' stored shape, its append rule, its retention, and the note a run leaves where its record was not filed
-- [COMPLIANCE.md](COMPLIANCE.md#hipaa-considerations) - how those per-run records serve an accounting of disclosures
-- [DEPLOYMENT.md](DEPLOYMENT.md) - the hosted web app deployment posture and the reverse-proxy responsibilities
+- [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations) - how those per-run records serve an accounting of disclosures
+- [DEPLOYMENT.md](DEPLOYMENT.md) - the reverse-proxy responsibilities
+- [infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment) - the hosted web app deployment posture

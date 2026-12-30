@@ -19,4 +19,10 @@ describe("the ledger's heading explanations", () => {
         "and any columns your partner sent.",
     );
   });
+
+  test("the matched-on row says its entries are the names of keys", () => {
+    expect(LEDGER_HEADING_INFO["Matched on"]).toMatch(
+      /^The names of the matching keys .* tried in order\. /,
+    );
+  });
 });

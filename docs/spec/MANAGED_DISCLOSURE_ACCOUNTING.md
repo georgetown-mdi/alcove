@@ -16,7 +16,7 @@ its own origin-local store keyed by the record `id`: the
 [self-attested exchange records](EXCHANGE_RECORD.md) this exchange's runs have
 produced, accumulated in run order. It is what an operator populates a HIPAA
 accounting of disclosures or a FERPA disclosure record from (see
-[COMPLIANCE.md](../COMPLIANCE.md#hipaa-considerations)).
+[COMPLIANCE_PRIVACY_LAWS.md](../COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations)).
 
 **An entry is a run's exchange record, verbatim.** Not a summary of one, and not
 a second format beside it. Every fact the accounting states is a field of that
@@ -31,10 +31,9 @@ from elsewhere.
 `recentRuns` are timestamps and closed enums by design, `recentRuns` bounded
 to ten runs, so they can hold no disclosure and no complete history;
 and an exchange record holds free text a partner authored, which that field set
-excludes. The accounting is
-therefore its own store, which also keeps it out of the export artifact
-structurally, exactly as the three [local
-siblings](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact) are kept out.
+excludes. The accounting is therefore its own store. The backup artifact holds a
+copy of it ([The accounting in the
+artifact](MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)).
 
 **Shape.** One object per exchange: a `version`
 (`alcove-disclosure-accounting/v3`, its own literal) and `entries`, the exchange
@@ -134,7 +133,28 @@ rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). It is bounded
 only by the exchange's own run history: nothing prunes it, since a silently
 dropped entry would falsify the account. Removing the managed exchange erases
 its accounting, and the note of any run it could not file, in the same one-step
-removal, so an operator who must keep it exports it first.
+removal, so an operator who must keep it exports it first, or keeps a backup
+file, which holds the accounting as of when it was made unless it was [too large
+for the file](MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact). The
+exchange's page lists every entry with no paging, so a very long accounting makes
+it open slowly.
+
+### Merging a backup's accounting
+
+An import of a backup writes its accounting under the exchange's `id`, in the
+transaction that installs or replaces the record. A fresh install stores it as
+the exchange's accounting. A replace merges it into the stored one
+(`mergeIntoStoredDisclosureAccounting`, `disclosureAccounting.ts`):
+
+- **Every run of either is kept, each once**, matched on the record's binding
+  nonce, as the append matches. Where both hold a run, the stored entry is kept.
+- **The order is run order.** Each side keeps its own order, and the two are
+  interleaved by the instant each record states.
+- **No stored entry is rewritten**, as for the append.
+- **A stored accounting this build cannot read is left as it is.** The replace
+  goes through, nothing is merged, and the import says so.
+- **The unfiled note is not changed.** Where the merge brings the entry of a run
+  the note retains, filing that run adds no second entry.
 
 ### What an exchange-record version bump does to a stored accounting
 
@@ -242,8 +262,9 @@ removes the exchange:
 | Accounting-scoped reset | Deletes the accounting value alone, so the next run starts a fresh accounting and the exchange can file again | Does not retain the entries; they are destroyed |
 
 Neither alone covers the failure, which is why the surface orders them: the
-export is the only thing that retains the record, and the reset is the only thing
-that restores appendability. The reset is confirmed explicitly, names what is
+export is the only thing in this browser that retains the record, and the reset is
+the only thing that restores appendability. A record file a run wrote, or a backup
+file taken earlier, can hold a copy outside it. The reset is confirmed explicitly, names what is
 destroyed and what is kept, and is never a read's side effect. When the stored
 value is damaged past its envelope -- corruption, or an envelope whose own
 migration failed -- there is nothing to export and the surface says so rather than offering a
@@ -283,7 +304,9 @@ whose tab closes in between leaves one saying that it may have sent
 self-attested exchange record that was filed; a placeholder row for a run that
 was never filed would put a non-attested row into a log whose rows are attested
 artifacts, and every count drawn from the log would have to be qualified by
-which rows are real. The managed record cannot hold it either, for the reason it
+which rows are real. The backup file does not hold it: it states what this browser's
+store failed to file, and its actions file into this browser's accounting. The
+managed record cannot hold it either, for the reason it
 holds no accounting: `lastRun` and `recentRuns` are timestamps and closed enums
 with no free-text field, and they keep at most ten runs.
 

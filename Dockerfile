@@ -8,7 +8,6 @@ ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 WORKDIR /build
 
 COPY .npmrc package.json package-lock.json ./
-COPY packages/core/package.json packages/core/
 COPY packages/crypto-primitives/package.json packages/crypto-primitives/
 COPY packages/errors/package.json packages/errors/
 COPY packages/large-collections/package.json packages/large-collections/
@@ -21,6 +20,16 @@ COPY packages/connection-settings/package.json packages/connection-settings/
 COPY packages/failure-causes/package.json packages/failure-causes/
 COPY packages/standardization/package.json packages/standardization/
 COPY packages/connection/package.json packages/connection/
+COPY packages/file-sync/package.json packages/file-sync/
+COPY packages/relay/package.json packages/relay/
+COPY packages/webrtc/package.json packages/webrtc/
+COPY packages/session/package.json packages/session/
+COPY packages/psi/package.json packages/psi/
+COPY packages/signing/package.json packages/signing/
+COPY packages/records/package.json packages/records/
+COPY packages/exchange-file/package.json packages/exchange-file/
+COPY packages/consent/package.json packages/consent/
+COPY packages/exchange/package.json packages/exchange/
 COPY packages/peerjs-broker/package.json packages/peerjs-broker/
 COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/cli-contract/package.json packages/cli-contract/
@@ -45,15 +54,13 @@ COPY lib lib
 # it is locally and in CI; what that does and does not reach is in
 # docs/spec/THIRD_PARTY_CODE.md.
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol -w packages/document-schema -w packages/linkage-terms -w packages/csv -w packages/connection-settings -w packages/failure-causes -w packages/standardization -w packages/connection -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/party-files -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
+  npm ci -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol -w packages/document-schema -w packages/linkage-terms -w packages/csv -w packages/connection-settings -w packages/failure-causes -w packages/standardization -w packages/connection -w packages/file-sync -w packages/relay -w packages/webrtc -w packages/session -w packages/psi -w packages/signing -w packages/records -w packages/exchange-file -w packages/consent -w packages/exchange -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/party-files -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 
 COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
 # The plugins that write the license text of each package the CLI, console server
 # and browser builds inline, the module that reads from the manifests which
 # packages the CLI build inlines, and its TypeScript plugin.
 COPY scripts/lib/bundleNotices.mjs scripts/lib/bundleNotices.d.mts scripts/lib/cliBundle.mjs scripts/lib/cliBundle.d.mts scripts/lib/transpileTypeScript.mjs scripts/lib/
-COPY packages/core/tsconfig.json packages/core/
-COPY packages/core/src packages/core/src/
 COPY packages/crypto-primitives/tsconfig.json packages/crypto-primitives/
 COPY packages/crypto-primitives/src packages/crypto-primitives/src/
 COPY packages/errors/tsconfig.json packages/errors/
@@ -78,6 +85,26 @@ COPY packages/standardization/tsconfig.json packages/standardization/
 COPY packages/standardization/src packages/standardization/src/
 COPY packages/connection/tsconfig.json packages/connection/
 COPY packages/connection/src packages/connection/src/
+COPY packages/file-sync/tsconfig.json packages/file-sync/
+COPY packages/file-sync/src packages/file-sync/src/
+COPY packages/relay/tsconfig.json packages/relay/
+COPY packages/relay/src packages/relay/src/
+COPY packages/webrtc/tsconfig.json packages/webrtc/
+COPY packages/webrtc/src packages/webrtc/src/
+COPY packages/session/tsconfig.json packages/session/
+COPY packages/session/src packages/session/src/
+COPY packages/psi/tsconfig.json packages/psi/
+COPY packages/psi/src packages/psi/src/
+COPY packages/signing/tsconfig.json packages/signing/
+COPY packages/signing/src packages/signing/src/
+COPY packages/records/tsconfig.json packages/records/
+COPY packages/records/src packages/records/src/
+COPY packages/exchange-file/tsconfig.json packages/exchange-file/
+COPY packages/exchange-file/src packages/exchange-file/src/
+COPY packages/consent/tsconfig.json packages/consent/
+COPY packages/consent/src packages/consent/src/
+COPY packages/exchange/tsconfig.json packages/exchange/
+COPY packages/exchange/src packages/exchange/src/
 COPY packages/cli-contract/tsconfig.json packages/cli-contract/
 COPY packages/cli-contract/src packages/cli-contract/src/
 COPY packages/party-files/tsconfig.json packages/party-files/
@@ -256,7 +283,7 @@ RUN chmod +x /app/docker-entrypoint.sh
 #   /work is the default working directory, so a run with no bind mount still
 #   has somewhere to write. A bind mount replaces it and carries the HOST
 #   directory's ownership instead -- what an operator has to do about that is in
-#   docs/DEPLOYMENT.md.
+#   docs/RUNNING_THE_CONTAINER.md.
 #
 #   /run/alcove is the console's pasted-credential scratch directory
 #   (apps/console/src/jobs/sftpScratch.ts). Its parent /run is root-owned, so an
@@ -265,7 +292,8 @@ RUN chmod +x /app/docker-entrypoint.sh
 #
 # /work and the home directory belong to group 0 with the owner's permissions,
 # so the CLI also runs under an arbitrary uid with gid 0, as OpenShift's
-# restricted SCC starts it (docs/DEPLOYMENT.md, Kubernetes and OpenShift).
+# restricted SCC starts it
+# (docs/RUNNING_THE_CONTAINER.md, Kubernetes and OpenShift).
 RUN mkdir -p /work /run/alcove/sftp-credentials \
   && chown -R node:node /run/alcove \
   && chmod -R 700 /run/alcove \
@@ -279,7 +307,7 @@ ENV HOME=/home/node
 # The folder the CLI keeps the signing identity in, in place of the home
 # folder, which is lost when the container ends. The image never creates it:
 # with nothing mounted there, the identity is kept beside the configuration,
-# with a warning on every run (docs/DEPLOYMENT.md).
+# with a warning on every run (docs/RUNNING_THE_CONTAINER.md).
 ENV ALCOVE_SIGNING_DIR=/run/signing
 
 # Drop to the base image's `node` account (uid 1000, gid 1000) for both roles.
@@ -292,9 +320,9 @@ USER 1000:1000
 
 WORKDIR /work
 
-# --expose-gc lets @alcove/core release the single-pass linkage's transient
+# --expose-gc lets the library release the single-pass linkage's transient
 # allocation peak at the phase boundaries (relieveTransientMemory in
-# packages/core/src/psi/singlePassLink.ts), lowering the receiver's peak RSS; a
+# packages/psi/src/singlePassLink.ts), lowering the receiver's peak RSS; a
 # no-op for every other command. Node consumes the flag, so it does not reach
 # the CLI's argv. The entrypoint script applies the PSI engine's heap ceiling
 # (docs/spec/FILE_SYNC_MEMORY.md, "Memory a PSI round needs") to both roles and

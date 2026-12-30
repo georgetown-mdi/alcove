@@ -14,9 +14,9 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
-import { buildOutputTable } from "@alcove/core/payloadExchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -55,7 +55,6 @@ import {
 } from "@psi/transport/iceGathering";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
-import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
@@ -68,11 +67,11 @@ const WORK_FILE: JobInputSource = {
   name: "clients.csv",
 };
 
-// The single-pass ceiling refusal as core raises it for a browser party: enough
-// declared linkage keys and records that their product crosses the per-party
-// value-slot budget, BROWSER_PSI_SET_MAX_ELEMENTS. The fixture is sized past it
-// rather than derived from it -- a raised ceiling stops the refusal firing and
-// fails below rather than passing quietly.
+// The single-pass ceiling refusal as the library raises it for a browser party:
+// enough declared linkage keys and records that their product crosses the
+// per-party value-slot budget, BROWSER_PSI_SET_MAX_ELEMENTS. The fixture is
+// sized past it rather than derived from it -- a raised ceiling stops the
+// refusal firing and fails below rather than passing quietly.
 const CEILING_KEY_COUNT = 30;
 const CEILING_ROW_COUNT = 279_621;
 
@@ -125,7 +124,9 @@ const ceilingRefusal = (): unknown => {
   );
 };
 
-/** Core's refusal of a partner payload with no row for a matched record. */
+/**
+ * The library's refusal of a partner payload with no row for a matched record.
+ */
 const unusablePartnerDataRefusal = (): unknown => {
   try {
     buildOutputTable([[0], [4]], [{ id: "1" }], [], {
@@ -715,55 +716,62 @@ describe("failureFor", () => {
     expect(failure.message).not.toContain("alcove.yaml");
   });
 
-  test.each([
-    [
-      WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
-      "another invitation this console created or accepted",
-    ],
-    [
-      WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-      "already has alcove.yaml and .alcove.key, and the console left them",
-    ],
-  ] as const)(
-    "a WebRTC run refused over the working folder's files (%s) says what is there and what to move",
-    (reason, whose) => {
-      const failure = failureFor(
-        "exchange",
-        new JobApiRequestError(400, "refused", undefined, reason),
-        { inputSource: WORK_FILE, channel: "webrtc" },
-      );
-      expect(failure.category).toBe("config");
-      expect(failure.retry).toBe("withheld");
-      expect(failure.title).toBe(
-        "Your working folder already has exchange files",
-      );
-      expect(failure.message).toContain(whose);
-      expect(failure.message).toContain(
-        "move alcove.yaml and .alcove.key out of your working folder",
-      );
-      expect(failure.message).toContain(
-        "choose Open configuration in my folder",
-      );
-      expect(failure.message).toContain("Keep the .alcove.key you move");
-    },
-  );
-
-  test("a run refused at its start over the working folder's files is worded as a refused mint", () => {
+  test("a WebRTC run refused over another exchange's files says whose they are and what to move", () => {
     const failure = failureFor(
       "exchange",
       new JobApiRequestError(
         400,
         "refused",
         undefined,
-        WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+        WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
       ),
-      { inputSource: WORK_FILE, channel: "webrtc" },
+      { inputSource: WORK_FILE, channel: "webrtc", seat: "inviter" },
     );
-    expect(failure.message).toBe(
-      "The console did not start this exchange. " +
-        keptWorkingFolderFilesSteps(["alcove.yaml", ".alcove.key"]),
+    expect(failure.category).toBe("config");
+    expect(failure.retry).toBe("withheld");
+    expect(failure.title).toBe(
+      "Your working folder already has exchange files",
     );
+    expect(failure.message).toContain(
+      "another invitation this console created or accepted",
+    );
+    expect(failure.message).toContain(
+      "move alcove.yaml and .alcove.key out of your working folder",
+    );
+    expect(failure.message).toContain("choose Open configuration in my folder");
+    expect(failure.message).toContain("Keep the .alcove.key you move");
   });
+
+  test.each([
+    ["inviter", ", or the console restarted"],
+    ["acceptor", ""],
+  ] as const)(
+    "an %s's run refused over files changed since it left them opens them again",
+    (seat, restarted) => {
+      expect(
+        failureFor(
+          "exchange",
+          new JobApiRequestError(
+            400,
+            "refused",
+            undefined,
+            WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+          ),
+          { inputSource: WORK_FILE, channel: "sftp", seat },
+        ),
+      ).toMatchObject({
+        category: "config",
+        title: "The files in your working folder may have changed",
+        message:
+          "The console did not start this exchange. The alcove.yaml or " +
+          ".alcove.key in your working folder is not as this exchange left it" +
+          `${restarted}. ` +
+          'To run what is there now, choose "Go back to editing".',
+        retry: "withheld",
+        opensFilesAgain: true,
+      });
+    },
+  );
 
   test("a WebRTC run whose working folder refused its files names the files and the folder, and offers a retry", () => {
     const failure = failureFor(
@@ -905,7 +913,11 @@ describe("failureFor", () => {
       expect(failure.title).toBe(title);
       expect(failure.message).toContain("beside alcove.yaml");
       expect(failure.message).toContain(step);
-      expect(failure.message).toContain("start again with alcove invite");
+      expect(failure.message).toContain(
+        'start over, choose "Close this configuration" on the first step, ' +
+          'then "Create invitation" on the Review & create step.',
+      );
+      expect(failure.message).not.toContain("alcove invite");
     },
   );
 
@@ -966,8 +978,8 @@ describe("failureFor", () => {
     expect(failure.retry).toBe("withheld");
     expect(failure.reopensConfiguration).toBe(true);
     expect(failure.message).toBe(
-      "Your credential was not used. Open alcove.yaml again and choose the " +
-        "credential for sftp.elsewhere.example:2222 as county.",
+      'Your credential was not used. Choose "Go back to editing", then ' +
+        "choose the credential for sftp.elsewhere.example:2222 as county.",
     );
   });
 
@@ -1029,12 +1041,12 @@ describe("failureFor", () => {
   });
 
   test("the prepare-time ceiling refusal reaches the operator with its remedies", () => {
-    // core types the single-pass ceiling pre-flight as an OperatorConfigError, so
-    // this alert shows the refusal's own text rather than generic exchange copy.
-    // Checked against the real text core raises, not a copy that could drift.
-    // The other half of the path -- a prepare-phase OperatorConfigError reaching
-    // this builder as `config` at all -- is pinned in exchangeLifecycle.test.ts
-    // against the same base type.
+    // library types the single-pass ceiling pre-flight as an
+    // OperatorConfigError, so this alert shows the refusal's own text rather
+    // than generic exchange copy. Checked against the real text the library
+    // raises, not a copy that could drift. The other half of the path -- a
+    // prepare-phase OperatorConfigError reaching this builder as `config` at
+    // all -- is pinned in exchangeLifecycle.test.ts against the same base type.
     const refusal = ceilingRefusal();
     expect(refusal).toBeInstanceOf(OperatorConfigError);
     const failure = failureFor("config", refusal, { inputSource: WORK_FILE });

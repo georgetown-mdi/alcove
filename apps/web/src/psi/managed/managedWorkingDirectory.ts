@@ -2,8 +2,9 @@
  * The working-folder grant of a managed exchange: the platform layer that asks
  * the operator for the one folder a run reads its input from and writes its
  * results into, reports whether this runtime can offer that at all, and writes
- * one run's results CSV into the folder. The input read, by its one conventioned
- * name, is {@link ./managedInputHandle.ts}.
+ * one run's files into the folder: its results CSV, its signed receipt, and its
+ * exchange record with the record's keys and agreed terms. The input read, by
+ * its one conventioned name, is {@link ./managedInputHandle.ts}.
  *
  * The grant is taken under an operator gesture -- where the exchange is put on
  * a schedule, or on the run surface -- never at run time: `showDirectoryPicker`
@@ -11,12 +12,13 @@
  * the permission is queried and never prompted, through the permission layer in
  * {@link ./managedInputHandle.ts}, in `readwrite` mode for the results write.
  *
- * The folder is never enumerated: the results write looks up and creates only
+ * The folder is never enumerated: each write looks up and creates only
  * the one name it writes, and removes only an entry that write created. The
  * backup a scheduled run writes after its rotation goes through the same write,
  * which for it never replaces an entry already held under its name; the one
  * other removal is the previous automatic backup, by the name the exchange's
- * backup marker recorded for it ({@link removeBackupFromWorkingFolder}).
+ * backup marker recorded for it ({@link removeBackupFromWorkingFolder}). So
+ * nothing here removes or replaces a run's record.
  *
  * Delivery is total: every outcome classifies rather than throwing
  * ({@link ResultsDelivery}), because the run it belongs to has already rotated
@@ -31,6 +33,7 @@
  */
 
 import { runReceiptFileName, runResultsFileName } from "../parkedResults";
+import { exchangeRecordFiles } from "../exchangeRecordFiles";
 
 import {
   HandlePermissionError,
@@ -41,6 +44,8 @@ import type {
   HandlePermissionQuery,
   HandlePermissionState,
 } from "./managedInputHandle";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { ExchangeRecordFile } from "../exchangeRecordFiles";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** The directory picker the File System Access API offers, which the DOM lib does
@@ -130,15 +135,21 @@ export type ResultsDelivery =
 
 /** Whether the folder already holds an entry under this name, so a failed write
  * removes only an entry that write created itself. A directory under the name
- * refuses the file lookup with `TypeMismatchError`, and counts as held. */
+ * refuses the file lookup with `TypeMismatchError`, and counts as held. Rejects
+ * where the lookup fails any other way but `NotFoundError`: the name may be held,
+ * so the caller writes and removes nothing. */
 async function entryHeldAlready(
   directory: FileSystemDirectoryHandle,
   fileName: string,
 ): Promise<boolean> {
   return directory.getFileHandle(fileName).then(
     () => true,
-    (error: unknown) =>
-      error instanceof Error && error.name === "TypeMismatchError",
+    (error: unknown) => {
+      const name = error instanceof Error ? error.name : undefined;
+      if (name === "NotFoundError") return false;
+      if (name === "TypeMismatchError") return true;
+      throw error;
+    },
   );
 }
 
@@ -215,6 +226,28 @@ interface EntryWriteOptions<TReplaceHeld extends boolean> {
   permission: HandlePermissionQuery | undefined;
 }
 
+/** Why the grant does not allow a write with nobody prompted, or `undefined`
+ * where it does. */
+async function writeRefusal(
+  directory: FileSystemDirectoryHandle,
+  permission: HandlePermissionQuery | undefined,
+): Promise<Extract<ResultsDelivery, { kind: "ungranted" }> | undefined> {
+  try {
+    await ensureHandlePermission(
+      directory,
+      "unattended",
+      "readwrite",
+      permission,
+    );
+    return undefined;
+  } catch (error) {
+    return {
+      kind: "ungranted",
+      state: error instanceof HandlePermissionError ? error.state : "denied",
+    };
+  }
+}
+
 /**
  * The one platform write into a granted folder, under the permission rule and
  * cleanup {@link writeResultsToWorkingDirectory} states. With `replaceHeld`
@@ -238,19 +271,8 @@ async function writeEntry(
   content: Blob,
   options: EntryWriteOptions<boolean>,
 ): Promise<EntryWrite> {
-  try {
-    await ensureHandlePermission(
-      directory,
-      "unattended",
-      "readwrite",
-      options.permission,
-    );
-  } catch (error) {
-    return {
-      kind: "ungranted",
-      state: error instanceof HandlePermissionError ? error.state : "denied",
-    };
-  }
+  const ungranted = await writeRefusal(directory, options.permission);
+  if (ungranted !== undefined) return ungranted;
   let writable: FileSystemWritableFileStream | undefined;
   let heldAlready = true;
   try {
@@ -287,6 +309,16 @@ export function unallocatedResultsMessage(
   );
 }
 
+/** The instant every file of one run is stamped with: the exchange record's
+ * `createdAt`, so the results sort beside the record that attests them, or the
+ * run's own instant where no record was built. */
+export function runFilesStamp(
+  audit: BuiltExchangeRecord | undefined,
+  runAt: string,
+): string {
+  return audit?.record.createdAt ?? runAt;
+}
+
 /** How writing one run's results into its exchange's working folder turned out:
  * `"no-folder"` where the record holds no grant this runtime can follow, so
  * nothing was attempted, and otherwise the folder's own {@link ResultsDelivery}. */
@@ -294,15 +326,16 @@ export type RunResultsFolderWrite = { kind: "no-folder" } | ResultsDelivery;
 
 /**
  * Write a completed run's results CSV into the working folder its record holds,
- * under {@link runResultsFileName}'s name for the record's label and the run's
- * own instant. The one entry both a scheduled run and an attended run write
- * through, so the two leave the same file under the same name.
+ * under {@link runResultsFileName}'s name for the record's label and
+ * {@link runFilesStamp}'s instant. The one entry both a scheduled run and an
+ * attended run write through, so the two leave the same file under the same
+ * name.
  *
  * Never rejects, and never prompts ({@link writeResultsToWorkingDirectory}).
  */
 export async function writeRunResultsToWorkingFolder(
   record: Pick<ManagedExchangeRecord, "label" | "workingDirectoryHandle">,
-  runAt: string,
+  stampedAt: string,
   csv: Blob,
   permission?: HandlePermissionQuery,
 ): Promise<RunResultsFolderWrite> {
@@ -311,14 +344,14 @@ export async function writeRunResultsToWorkingFolder(
     return { kind: "no-folder" };
   return writeResultsToWorkingDirectory(
     directory,
-    runResultsFileName(record.label, runAt),
+    runResultsFileName(record.label, stampedAt),
     csv,
     permission,
   );
 }
 
 /**
- * Write a completed scheduled run's signed receipt into the working folder its
+ * Write a completed run's signed receipt into the working folder its
  * record holds, under {@link runReceiptFileName}'s name, by the same rule as its
  * results ({@link writeRunResultsToWorkingFolder}).
  *
@@ -326,7 +359,7 @@ export async function writeRunResultsToWorkingFolder(
  */
 export async function writeRunReceiptToWorkingFolder(
   record: Pick<ManagedExchangeRecord, "label" | "workingDirectoryHandle">,
-  runAt: string,
+  stampedAt: string,
   receipt: Blob,
   permission?: HandlePermissionQuery,
 ): Promise<RunResultsFolderWrite> {
@@ -335,13 +368,90 @@ export async function writeRunReceiptToWorkingFolder(
     return { kind: "no-folder" };
   return writeEntry(
     directory,
-    runReceiptFileName(record.label, runAt),
+    runReceiptFileName(record.label, stampedAt),
     receipt,
     {
       replaceHeld: true,
       permission,
     },
   );
+}
+
+/** How writing one run's record files into its exchange's working folder turned
+ * out. Any outcome but `"written"` and `"no-folder"` means they are not all
+ * there. */
+export type RunRecordFolderWrite =
+  | { kind: "no-folder" }
+  | { kind: "written"; directoryName: string }
+  | Exclude<ResultsDelivery, { kind: "written" }>;
+
+/** The name, before the record's own, of the lock its three files are written
+ * under. */
+const RECORD_FILES_LOCK_PREFIX = "alcove:run-record-files:";
+
+/** Write `files` in order into a folder that holds none of their names. */
+async function writeRecordFiles(
+  directory: FileSystemDirectoryHandle,
+  files: ReadonlyArray<ExchangeRecordFile>,
+  permission: HandlePermissionQuery | undefined,
+): Promise<RunRecordFolderWrite> {
+  const ungranted = await writeRefusal(directory, permission);
+  if (ungranted !== undefined) return ungranted;
+  for (const { fileName } of files)
+    if (await entryHeldAlready(directory, fileName))
+      return recordNameHeld(fileName);
+  for (const { fileName, content } of files) {
+    const write = await writeEntry(
+      directory,
+      fileName,
+      new Blob([content], { type: "application/json" }),
+      { replaceHeld: false, permission },
+    );
+    if (write.kind === "name-held") return recordNameHeld(fileName);
+    if (write.kind !== "written") return write;
+  }
+  return { kind: "written", directoryName: directory.name };
+}
+
+function recordNameHeld(fileName: string): RunRecordFolderWrite {
+  return {
+    kind: "write-failed",
+    error: new Error(`the folder already holds ${fileName}`),
+  };
+}
+
+/**
+ * Write a run's exchange record, its verification keys, and its agreed terms into
+ * the working folder its record holds, under the names the command line gives
+ * them ({@link exchangeRecordFiles}). The keys go first, so a write cut short
+ * never leaves a record whose keys are lost. A write that fails leaves the files
+ * already written.
+ *
+ * One run's keys never end up beside another run's record. A folder that already
+ * holds any of the three names takes none of them, and a record is never
+ * replaced. Two tabs whose runs built records in the same millisecond write in
+ * turn, under a lock on the shared name; another browser writing to the folder
+ * takes no part in that lock.
+ *
+ * Never rejects, and never prompts ({@link writeEntry}).
+ */
+export async function writeRunRecordToWorkingFolder(
+  record: Pick<ManagedExchangeRecord, "workingDirectoryHandle">,
+  audit: BuiltExchangeRecord,
+  permission?: HandlePermissionQuery,
+): Promise<RunRecordFolderWrite> {
+  const directory = record.workingDirectoryHandle;
+  if (directory === undefined || !storedWorkingDirectoryUsable(directory))
+    return { kind: "no-folder" };
+  try {
+    const { keys, record: recordFile, terms } = exchangeRecordFiles(audit);
+    return await globalThis.navigator.locks.request(
+      `${RECORD_FILES_LOCK_PREFIX}${recordFile.fileName}`,
+      () => writeRecordFiles(directory, [keys, recordFile, terms], permission),
+    );
+  } catch (error) {
+    return { kind: "write-failed", error };
+  }
 }
 
 /** How writing a backup file into an exchange's working folder turned out:

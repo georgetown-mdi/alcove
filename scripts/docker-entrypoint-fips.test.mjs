@@ -271,9 +271,9 @@ describe("the engagement probe the image ships", () => {
     .find((l) => l.startsWith("IMAGE_ENGAGEMENT_JSON: "));
   const summary = JSON.parse(line.slice("IMAGE_ENGAGEMENT_JSON: ".length));
 
-  // The primitives docs/COMPLIANCE.md names as dispatching into the validated
-  // module, each keyed to the leg that measures it and to the sentence a
-  // failure of that leg writes. A claim added there without a leg here is a
+  // The primitives docs/COMPLIANCE_CRYPTOGRAPHY.md names as dispatching into
+  // the validated module, each keyed to the leg that measures it and to the
+  // sentence a failure of that leg writes. A claim added there without a leg here is a
   // claim nothing measures.
   const PRODUCT_LEGS = [
     ["aes256gcm_round_trip", "the AES-256-GCM round trip failed"],
@@ -343,8 +343,8 @@ describe("the engagement probe the image ships", () => {
     expect(summary.failures.some((f) => f.includes("X25519"))).toBe(false);
   });
 
-  // docs/COMPLIANCE.md states what an engaged transcript showed of these two
-  // legs, which holds only while a failure of either fails the run.
+  // docs/COMPLIANCE_CONTROLS.md states what an engaged transcript showed of
+  // these two legs, which holds only while a failure of either fails the run.
   const ROTATION_LEGS = [
     ["rotation_value_draw", "the rotation value draw failed"],
     ["aes_kw_wrap_round_trip", "the AES-KW wrap round trip failed"],

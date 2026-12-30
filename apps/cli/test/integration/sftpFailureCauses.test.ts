@@ -6,8 +6,8 @@ import type { AddressInfo, Socket } from "node:net";
 
 import ssh2 from "ssh2";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
@@ -61,6 +61,7 @@ afterEach(() => {
 function run({
   host = srv.host,
   port = srv.port,
+  hostKeyFingerprint = srv.hostKeyFingerprint,
   password,
   folder = remotePath(srv, NS),
   maxReconnectAttempts = 0,
@@ -68,6 +69,7 @@ function run({
 }: {
   host?: string;
   port?: number;
+  hostKeyFingerprint?: string;
   password?: string;
   folder?: string;
   maxReconnectAttempts?: number;
@@ -82,7 +84,7 @@ function run({
   return startCli({
     args: [
       "--server-host-key-fingerprint",
-      srv.hostKeyFingerprint,
+      hostKeyFingerprint,
       secret === undefined ? "--server-private-key" : "--server-password",
       `@${credential}`,
       "--max-reconnect-attempts",
@@ -191,6 +193,41 @@ test("a refused password is offered once, and names the user and never the passw
   expect(finished.stderr).not.toContain(WRONG_PASSWORD);
   expect(finished.fd3).not.toContain(WRONG_PASSWORD);
 });
+
+inProcessOnly(
+  "a password the server closes the connection on is offered once, and not called refused",
+  async () => {
+    const own = await startInProcessSftpServer();
+    own.refuseSignIns("drop");
+    try {
+      const { host, port, hostKeyFingerprint, remoteRoot } = own.handle;
+      const finished = await run({
+        host,
+        port,
+        hostKeyFingerprint,
+        password: WRONG_PASSWORD,
+        folder: remoteRoot,
+        maxReconnectAttempts: 3,
+      });
+      expect(own.passwordsOffered(), describeCliRun("run", finished)).toBe(1);
+      const terminal = terminalOf(finished);
+      expect(headlineOf(terminal)).toBe(
+        "The connection to the SFTP server ended during the sign-in for user usera.",
+      );
+      expect(terminal.cause).toEqual({
+        kind: "sftp-sign-in-unfinished",
+        username: "usera",
+        credential: "password",
+      });
+      expect(terminal.nextStep).toContain("Check the username and password");
+      expect(finished.exitCode).toBe(69);
+      expect(finished.stderr).not.toContain(WRONG_PASSWORD);
+      expect(finished.fd3).not.toContain(WRONG_PASSWORD);
+    } finally {
+      await own.stop();
+    }
+  },
+);
 
 const ROW = {
   first_name: "Bob",

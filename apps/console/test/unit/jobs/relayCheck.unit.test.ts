@@ -12,7 +12,7 @@ import {
   INVITATION_RELAY_ENROLLMENT_WAIT_MS,
   RELAY_CHECK_BOUND_MS,
   relayHostStatementLines,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 

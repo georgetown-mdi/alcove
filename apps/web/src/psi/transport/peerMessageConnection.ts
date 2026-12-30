@@ -4,7 +4,7 @@ import {
 } from "@alcove/connection/messageConnection";
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
@@ -50,18 +50,19 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  * is reported unjudged through `onCloseOutcome`.
  *
  * The inbound path is bounded against a hostile or buggy peer: every datagram
- * is read through core's bounded reassembler ({@link boundChunkReassembly}),
- * and a delivered frame is re-checked by {@link checkDeliveredFrameBound},
- * before core's AEAD wrapper above this connection reads a frame.
- * The outbound path packs through core's iterative encoder
- * ({@link packOutboundFramesIteratively}), so a frame's element count is
- * bounded by memory rather than by the JavaScript stack, and states the same
- * byte bound as the partner's (`outboundWebRtcFrameBound`), which a PSI round
- * sizes the parts of its sets to. It states the browser's receive ceiling
- * (`inboundPsiSetElementCeiling`), which the exchange states to the partner
- * on the terms exchange and holds each partner set to when its first part
- * arrives and at its element scan. The inbound queue holds unreceived frames
- * to `BROWSER_QUEUE_BYTE_CAPACITY`, each charged the length it arrived at.
+ * is read through `@alcove/webrtc`'s bounded reassembler ({@link
+ * boundChunkReassembly}), and a delivered frame is re-checked by
+ * {@link checkDeliveredFrameBound}, before `@alcove/session`'s AEAD wrapper
+ * above this connection reads a frame. The outbound path packs through
+ * `@alcove/webrtc`'s iterative encoder ({@link packOutboundFramesIteratively}),
+ * so a frame's element count is bounded by memory rather than by the JavaScript
+ * stack, and states the same byte bound as the partner's
+ * (`outboundWebRtcFrameBound`), which a PSI round sizes the parts of its sets
+ * to. It states the browser's receive ceiling (`inboundPsiSetElementCeiling`),
+ * which the exchange states to the partner on the terms exchange and holds each
+ * partner set to when its first part arrives and at its element scan. The
+ * inbound queue holds unreceived frames to `BROWSER_QUEUE_BYTE_CAPACITY`, each
+ * charged the length it arrived at.
  *
  * If the channel never opens, the returned promise rejects and the half-open
  * channel is torn down first, since `peer.disconnect()` alone would not
@@ -73,7 +74,10 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  *                 `inboundFrames` builds the reassembler with lowered limits;
  *                 test-only, none is an operator-facing setting. `onCloseOutcome` reports
  *                 {@link PeerCloseOutcome} once per connection, left unwritten
- *                 to the operator here; a non-flushing close reports nothing.
+ *                 to the operator here; a non-flushing close reports nothing,
+ *                 and neither does the close of a connection that ended before
+ *                 it, unless the partner is not known to have read the last
+ *                 message.
  *                 `signal` cuts the close-drain wait short, since @alcove/connection's
  *                 `MessageConnection.close()` takes no arguments of its own.
  *                 `onPathFailed` takes a failed open as a path failure
@@ -120,9 +124,13 @@ export async function openPeerMessageConnection(
       // the read drops it on its first refusal its partials go too.
       const bounds = options?.inboundFrames?.() ?? new BoundedInboundFrames();
       const maxFrameBytes = bounds.limits.maxFrameBytes;
+      let peerCloseRead = false;
       const inbound = boundChunkReassembly(conn, controls.fail, {
         bounds,
         onPending: controls.inboundProgress,
+        onCloseSentinel: () => {
+          peerCloseRead = true;
+        },
       });
       // Replace PeerJS's recursive BinaryPack encode before the first send: its
       // own packer overflows the stack a few thousand matched records in, on
@@ -201,6 +209,10 @@ export async function openPeerMessageConnection(
           } else {
             conn.close();
           }
+        },
+        closeAfterEnd: () => {
+          if (!peerCloseRead && controls.sentMayBeUnread())
+            options?.onCloseOutcome?.("channel-not-open");
         },
       };
     },

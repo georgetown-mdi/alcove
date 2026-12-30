@@ -11,14 +11,17 @@ import {
 } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { alertRoleFor } from "@theme";
 
 import { downloadBlob, triggerBlobDownload } from "@components/blobDownload";
+import { BusyButton } from "@components/BusyButton";
 
 import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
+  managedSftpRunTarget,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -35,11 +38,13 @@ import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { EXCHANGE_ALLOWED_RELAYS_SCOPE } from "@psi/transport/relayRestriction";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { StatusRegion } from "@components/StatusRegion";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useHashTarget } from "@components/useHashTarget";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { dateTimeLabel } from "@psi/formatting";
 
@@ -56,6 +61,7 @@ import {
   lastRunMayHaveSentPayload,
   linkageTermsRows,
   partnerFingerprintRows,
+  partnerNameRow,
   relayRegistrationOffered,
   runHistoryEntries,
   scheduleView,
@@ -97,6 +103,7 @@ import {
   NO_PARKED_RESULTS_NOTE,
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
+  PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
   parkedResultsRows,
@@ -108,6 +115,7 @@ import {
 } from "./managedRunHolder";
 import {
   REPEATED_MISS_TITLE,
+  SCHEDULE_NEEDS_SIGN_IN_NOTE,
   UNCHANGED_INPUT_TITLE,
 } from "./scheduleSurfacingModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
@@ -171,7 +179,9 @@ import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
 export function ManagedExchangeDetail({
   record,
   host,
+  sftpSignInSaved,
   accountingRead,
+  backupLeftOutAccounting = false,
   unfiledDisclosureRead,
   unrecordedRunFlagged,
   parkedResultsRead,
@@ -204,12 +214,18 @@ export function ManagedExchangeDetail({
     | "reinviting"
     | "invitationTaken"
   >;
+  /** Whether this browser holds what an SFTP exchange signs in with; absent
+   * while that is not known and for any other exchange. */
+  sftpSignInSaved?: boolean | undefined;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
    * accounting beside flags, so a failed read can never render as "nothing was
    * disclosed" and a store that did not answer can never render as a value this
    * build refused. */
   accountingRead: DisclosureAccountingRead | undefined;
+  /** Whether the stored backup marker says the latest backup does not hold the
+   * accounting, which was too large for it. */
+  backupLeftOutAccounting?: boolean;
   /** How reading the note of any run whose record never reached the accounting
    * turned out; `undefined` while the read is in flight. Classified like the
    * accounting read: a store that did not answer must not render as "nothing is
@@ -286,7 +302,9 @@ export function ManagedExchangeDetail({
   return (
     <>
       <RunSchedule record={record} resultSizeWarning={resultSizeWarning} />
-      {scheduled && !isConsoleBuild() && <KeepRunningSection record={record} />}
+      {scheduled && !isConsoleBuild() && (
+        <KeepRunningSection record={record} sftpSignInSaved={sftpSignInSaved} />
+      )}
       <RunHistory record={record} />
       <ParkedResultsView
         read={parkedResultsRead}
@@ -296,6 +314,7 @@ export function ManagedExchangeDetail({
       />
       <ConfigurationView
         record={record}
+        accountingRead={accountingRead}
         onReinviteToChangeTerms={onReinviteToChangeTerms}
         canReinvite={canReinvite}
         runInFlight={runInFlight}
@@ -346,6 +365,7 @@ export function ManagedExchangeDetail({
       />
       <DisclosureAccountingView
         read={accountingRead}
+        leftOutOfBackup={backupLeftOutAccounting}
         unfiledRead={unfiledDisclosureRead}
         unrecordedRunFlagged={unrecordedRunFlagged}
         completedRunOnRecord={completedRunRecorded(record)}
@@ -372,28 +392,43 @@ export function ManagedExchangeDetail({
  * A caveat (`row.note`) renders below the value, on its own line: it is this
  * app's own fixed copy, not a value the partner or operator chose (those reach
  * the row through `row.value` / `row.values` / `row.muted` instead).
+ *
+ * It renders in a {@link ConfigRowList}.
  */
-export function ConfigRowItem({ row }: { row: ConfigRow }) {
+function ConfigRowItem({ row }: { row: ConfigRow }) {
   return (
     <div className={styles.dlRow}>
-      <span className={styles.dlLabel}>{row.label}</span>
+      <dt className={styles.dlLabel}>{row.label}</dt>
       {row.values !== undefined ? (
-        <ul className={styles.dlValueList}>
-          {row.values.map((entry, index) => (
-            <li key={index}>{entry}</li>
-          ))}
-        </ul>
+        <dd className={styles.dlValues}>
+          <ul className={styles.dlValueList}>
+            {row.values.map((entry, index) => (
+              <li key={index}>{entry}</li>
+            ))}
+          </ul>
+        </dd>
       ) : row.muted !== undefined ? (
-        <span className={styles.sub}>{row.muted}</span>
+        <dd className={styles.sub}>{row.muted}</dd>
       ) : (
-        <span>{row.value}</span>
+        <dd>{row.value}</dd>
       )}
       {row.note !== undefined && (
-        <span className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
+        <dd className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
           {row.note}
-        </span>
+        </dd>
       )}
     </div>
+  );
+}
+
+/** The description list of {@link ConfigRowItem} rows. */
+export function ConfigRowList({ rows }: { rows: ReadonlyArray<ConfigRow> }) {
+  return (
+    <dl className={styles.dlList}>
+      {rows.map((row) => (
+        <ConfigRowItem key={row.label} row={row} />
+      ))}
+    </dl>
   );
 }
 
@@ -412,6 +447,7 @@ export function ConfigRowItem({ row }: { row: ConfigRow }) {
  */
 function ConfigurationView({
   record,
+  accountingRead,
   onReinviteToChangeTerms,
   canReinvite,
   runInFlight,
@@ -421,6 +457,7 @@ function ConfigurationView({
   reinviteFailure,
 }: {
   record: ManagedExchangeRecord;
+  accountingRead: DisclosureAccountingRead | undefined;
   onReinviteToChangeTerms: () => void;
   canReinvite: boolean;
   runInFlight: boolean;
@@ -432,21 +469,22 @@ function ConfigurationView({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Configuration</h2>
-      {record.side !== undefined && (
-        <div className={styles.dlRow}>
-          <span className={styles.dlLabel}>Your side</span>
-          <span>{SIDE_LABELS[record.side]}</span>
-        </div>
-      )}
-      {connectionRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
-      {partnerFingerprintRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
-      {linkageTermsRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
+      <ConfigRowList
+        rows={[
+          ...(record.side !== undefined
+            ? [
+                {
+                  label: "Your side",
+                  value: sanitizeForDisplay(SIDE_LABELS[record.side]),
+                },
+              ]
+            : []),
+          ...connectionRows(record.exchangeFile),
+          partnerNameRow(accountingRead),
+          ...partnerFingerprintRows(record.exchangeFile),
+          ...linkageTermsRows(record.exchangeFile),
+        ]}
+      />
       <p className={`${styles.small} ${styles.sub}`}>
         Re-inviting gives the exchange a new secret on the same terms. What you
         can change is under {CHANGE_TERMS_TITLE} below; for anything else, set
@@ -469,14 +507,14 @@ function ConfigurationView({
               ? "The new invitation names this exchange's SFTP server and relay."
               : "The new invitation names this exchange's coordination server."}
           </p>
-          <Button
+          <BusyButton
             variant="default"
             onClick={onReinviteToChangeTerms}
-            loading={reinviting}
+            busy={reinviting}
             disabled={runInFlight}
           >
             Re-invite with the same terms
-          </Button>
+          </BusyButton>
           <ManagedRunHolderNote
             holder={runHolder}
             text={REINVITE_HELD_BY_RUN_TEXT}
@@ -607,6 +645,12 @@ function LocalFieldsEditor({
     workingDirectoryGrantSupported(),
   );
   const canSave = localFieldsSavable && scheduleValid;
+  // The title of the notice the tick shows: one already there as the page
+  // opens is read in its place.
+  const [scheduleTicked, setScheduleTicked] = useState(false);
+  const spokenNotice = useSpokenAfterOthers(
+    schedule.enabled && scheduleTicked ? PARKED_RESULTS_SCHEDULE_TITLE : "",
+  );
 
   function editSchedule(fields: Partial<ScheduleFormValues>) {
     scheduleForm.edit(fields);
@@ -645,9 +689,10 @@ function LocalFieldsEditor({
         label="Run this exchange on an agreed schedule"
         description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
         checked={schedule.enabled}
-        onChange={(event) =>
-          editSchedule({ enabled: event.currentTarget.checked })
-        }
+        onChange={(event) => {
+          editSchedule({ enabled: event.currentTarget.checked });
+          setScheduleTicked(event.currentTarget.checked);
+        }}
         mt="sm"
       />
       {schedule.enabled && (
@@ -657,15 +702,20 @@ function LocalFieldsEditor({
           onEdit={editSchedule}
         />
       )}
+      {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
+        <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
+      )}
       <WorkingFolderGrantField
         grant={grant}
         onGrant={onGrantWorkingFolder}
         onStopUsing={onStopUsingWorkingFolder}
       />
+      <VisuallyHidden role="status">{spokenNotice}</VisuallyHidden>
       {schedule.enabled && (
         <Alert
           color="info"
-          title="Where a scheduled run's results go when the folder cannot take them"
+          role="presentation"
+          title={PARKED_RESULTS_SCHEDULE_TITLE}
           mt="sm"
         >
           {PARKED_RESULTS_SCHEDULE_NOTE}
@@ -789,20 +839,22 @@ function ScheduleEntryFieldset({
         }}
         mt="xs"
       />
-      <Button
+      <BusyButton
         variant="default"
         mt="xs"
         disabled={partnerText.trim() === ""}
         onClick={fillFromPartnerText}
       >
         Fill in from this schedule
-      </Button>
-      {filledFromPartner && (
-        <p className={`${styles.small} ${styles.statusLineOk}`}>
-          Filled in from your partner&apos;s schedule. Check the fields below,
-          then save.
-        </p>
-      )}
+      </BusyButton>
+      <StatusRegion>
+        {filledFromPartner && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            Filled in from your partner&apos;s schedule. Check the fields below,
+            then save.
+          </p>
+        )}
+      </StatusRegion>
       <TextInput
         label="First agreed run window (date)"
         description="The date, on your own calendar, of the first window you and your partner agreed on."
@@ -913,11 +965,15 @@ function WorkingFolderGrantField({
   return (
     <div className={styles.callout}>
       <h3 className={styles.eyebrow}>Folder</h3>
-      {grant.kind === "granted" && (
-        <p className={`${styles.small} ${styles.sub}`}>
-          {workingFolderGrantedNote(grant.name)}
-        </p>
-      )}
+      {/* A live region mounted before a folder is chosen, here or in the
+          page's folder prompt, so the choice is announced. */}
+      <div role="status">
+        {grant.kind === "granted" && (
+          <p className={`${styles.small} ${styles.sub}`}>
+            {workingFolderGrantedNote(grant.name)}
+          </p>
+        )}
+      </div>
       {failed === "grant" && (
         <Alert
           color={grantFailedColor}
@@ -935,24 +991,24 @@ function WorkingFolderGrantField({
           Nothing changed: runs keep using this folder. Try stopping again.
         </Alert>
       )}
-      <Button
+      <BusyButton
         variant="default"
-        loading={busy}
+        busy={busy}
         onClick={() => take("grant", onGrant)}
       >
         {grant.kind === "granted"
           ? "Choose a different folder"
           : "Choose folder"}
-      </Button>
+      </BusyButton>
       {grant.kind === "granted" && (
-        <Button
+        <BusyButton
           variant="subtle"
           mt="xs"
           disabled={busy}
           onClick={() => take("stop-using", onStopUsing)}
         >
           Stop using this folder
-        </Button>
+        </BusyButton>
       )}
     </div>
   );
@@ -1078,7 +1134,7 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
       )}
       {entries.length === 0 ? (
         <p className={styles.small}>
-          No finished run yet. Finished runs will appear here.
+          No run since you saved it. Runs appear here when they end.
         </p>
       ) : (
         <>
@@ -1088,18 +1144,18 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
           <ol aria-label="Recent runs" className={styles.runHistoryList}>
             {entries.map((entry, index) => (
               <li key={`${String(index)}-${entry.at}`} className={styles.dlRow}>
-                <span className={styles.dlLabel}>
+                <p className={styles.dlLabel}>
                   {entry.outcome}
                   {entry.failure !== undefined
                     ? `: ${entry.failure}`
                     : ""} - {entry.when}
-                </span>
+                </p>
                 {entry.failureDetail !== undefined && (
-                  <span className={styles.dlNote}>{entry.failureDetail}</span>
+                  <p className={styles.dlNote}>{entry.failureDetail}</p>
                 )}
-                <span>{entry.disclosure}</span>
+                <p>{entry.disclosure}</p>
                 {entry.healNote !== undefined && (
-                  <span className={styles.dlNote}>{entry.healNote}</span>
+                  <p className={styles.dlNote}>{entry.healNote}</p>
                 )}
               </li>
             ))}
@@ -1146,7 +1202,7 @@ export function ParkedResultsView({
    * its empty state for an exchange whose runs will land here. */
   scheduled: boolean;
   onRetryRead: () => void;
-  /** Remove everything this exchange's scheduled runs left here. Rejects on a
+  /** Remove everything this exchange's runs left here. Rejects on a
    * store failure, which the confirm shows while staying open. */
   onClear: () => Promise<void>;
 }) {
@@ -1158,7 +1214,7 @@ export function ParkedResultsView({
   shownBefore.current = true;
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Results from scheduled runs</h2>
+      <h2 className={styles.eyebrow}>Results from earlier runs</h2>
       {/* Not shown for a value this build cannot read: the retention it states
           is the one that does not apply to such a value, and the statement
           below says so. */}
@@ -1179,9 +1235,9 @@ export function ParkedResultsView({
           mt="sm"
         >
           <p>{UNAVAILABLE_PARKED_RESULTS_NOTE}</p>
-          <Button variant="default" mt="sm" onClick={onRetryRead}>
+          <BusyButton variant="default" mt="sm" onClick={onRetryRead}>
             Try reading them again
-          </Button>
+          </BusyButton>
         </Alert>
       ) : read.kind === "unreadable" ? (
         <Alert color="warn" title="These results cannot be read" mt="sm">
@@ -1200,8 +1256,8 @@ export function ParkedResultsView({
               : undefined;
           return (
             <div key={row.runAt} className={styles.dlRow}>
-              <span className={styles.dlLabel}>{row.when}</span>
-              <span>{row.summary}</span>
+              <p className={styles.dlLabel}>{row.when}</p>
+              <p>{row.summary}</p>
               {parked !== undefined && (
                 <Button
                   variant="light"
@@ -1222,13 +1278,11 @@ export function ParkedResultsView({
                   Download signed receipt
                 </Button>
               )}
-              <span
-                className={`${styles.dlNote} ${styles.small} ${styles.sub}`}
-              >
+              <p className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
                 {parked !== undefined || receipt !== undefined
                   ? `Kept until ${row.until}.`
                   : `Recorded here until ${row.until}.`}
-              </span>
+              </p>
             </div>
           );
         })
@@ -1246,7 +1300,7 @@ export function ParkedResultsView({
 }
 
 /**
- * The control that removes what this exchange's scheduled runs left in this
+ * The control that removes what this exchange's runs left in this
  * browser, now rather than at the retention: the rows, the notes of results
  * written to the granted folder, and the states recorded where results were not
  * kept, in one step.
@@ -1332,14 +1386,15 @@ function factRow(fact: DisclosureFact): ConfigRow {
  * no affordance either -- the recovery arms belong to a read that reached a
  * verdict.
  *
- * Every count and empty state here speaks for THIS browser's copy: the
- * export/import artifact migrates the runnable exchange without its
- * accounting (see {@link ../psi/managedExchangeStore.ts}), so an imported
- * device starts an accounting of its own, where an unqualified "nothing was
- * disclosed" would be treated as the partnership's whole history.
+ * Every count and empty state here speaks for THIS browser's copy: a backup
+ * restores the accounting as of when it was made, or without it where that was
+ * too large for the file, and the command line's files hold none, so an
+ * unqualified "nothing was disclosed" on an imported exchange would be treated
+ * as the partnership's whole history.
  */
 function DisclosureAccountingView({
   read,
+  leftOutOfBackup,
   unfiledRead,
   unrecordedRunFlagged,
   completedRunOnRecord,
@@ -1352,6 +1407,9 @@ function DisclosureAccountingView({
   onRetryRead,
 }: {
   read: DisclosureAccountingRead | undefined;
+  /** Whether the latest backup does not hold this accounting, which was too large
+   * for it. */
+  leftOutOfBackup: boolean;
   /** How reading the note of the runs this accounting is short turned out (see
    * {@link UnfiledDisclosureNotice}). */
   unfiledRead: UnfiledDisclosureRead | undefined;
@@ -1396,7 +1454,10 @@ function DisclosureAccountingView({
   // Entries come only from the validated accounting, so the stored form the
   // recovery hands back as a file has no path into anything rendered here.
   const accounting = read?.kind === "accounting" ? read.accounting : undefined;
-  const entries = accounting === undefined ? [] : disclosureEntries(accounting);
+  const entries = useMemo(
+    () => (accounting === undefined ? [] : disclosureEntries(accounting)),
+    [accounting],
+  );
   const partialCount = entries.filter((entry) => entry.partial).length;
   // How many runs the accounting is short, which qualifies the count of entries
   // below: a count of what is here reads as a count of what was disclosed unless
@@ -1489,9 +1550,7 @@ function DisclosureAccountingView({
               }
               headingOrder={3}
             >
-              {entry.facts.map((fact) => (
-                <ConfigRowItem key={fact.label} row={factRow(fact)} />
-              ))}
+              <ConfigRowList rows={entry.facts.map(factRow)} />
             </DisclosureSection>
           ))}
           <Button variant="default" onClick={exportCsv} mt="sm">
@@ -1500,8 +1559,14 @@ function DisclosureAccountingView({
         </>
       )}
       <p className={`${styles.small} ${styles.sub}`}>
-        Kept in this browser and removed with the exchange.{" "}
-        {entries.length > 0 && <>Export it to keep a copy. </>}
+        Kept in this browser until you remove the exchange.{" "}
+        {leftOutOfBackup
+          ? "The latest backup does not contain the accounting of disclosures, which was too large for a backup file."
+          : "Each backup file contains a copy as of when it was made."}{" "}
+        {entries.length > 0 &&
+          (leftOutOfBackup
+            ? "To keep a copy, export it as CSV. "
+            : "Export it to keep a copy. ")}
         To check a saved run record, open the{" "}
         <Link to="/verify">verify page</Link>.
       </p>
@@ -1618,13 +1683,11 @@ function UnfiledDisclosureNotice({
           </p>
           {rows.map((row) => (
             <div key={row.key} className={styles.dlRow}>
-              <span className={styles.dlLabel}>{row.when}</span>
-              {row.partner !== undefined && <span>{row.partner}</span>}
-              <span
-                className={`${styles.dlNote} ${styles.small} ${styles.sub}`}
-              >
+              <p className={styles.dlLabel}>{row.when}</p>
+              {row.partner !== undefined && <p>{row.partner}</p>}
+              <p className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
                 {row.note}
-              </span>
+              </p>
             </div>
           ))}
           {fileable > 0 && (
@@ -1696,9 +1759,9 @@ function MayHaveSentAlert({
       </p>
       {runs.map((run) => (
         <div key={run.at} className={styles.dlRow}>
-          <span id={`${idPrefix}-${run.at}`} className={styles.dlLabel}>
+          <p id={`${idPrefix}-${run.at}`} className={styles.dlLabel}>
             {run.when}
-          </span>
+          </p>
           <Button
             variant="default"
             aria-describedby={`${idPrefix}-${run.at}`}
@@ -1792,11 +1855,11 @@ function FileUnfiledDisclosuresControl({
 
   return (
     <>
-      <Button variant="default" mt="sm" loading={filing} onClick={file}>
+      <BusyButton variant="default" mt="sm" busy={filing} onClick={file}>
         {count === 1
           ? "Add this record to the accounting"
           : "Add these records to the accounting"}
-      </Button>
+      </BusyButton>
       {fileFailed && (
         <p className={styles.small}>
           The records could not be added and are still kept in this browser. If
@@ -1814,8 +1877,8 @@ function FileUnfiledDisclosuresControl({
  *
  * An empty accounting is not by itself evidence that no run has disclosed. The
  * recovery reset destroys the entries while leaving the exchange -- run history
- * included -- standing; the export/import artifact migrates the runnable
- * exchange without its accounting; and a run that stopped after sending files
+ * included -- standing; an import can bring the exchange without its
+ * accounting; and a run that stopped after sending files
  * its entry best-effort, so a failed filing leaves an entry missing whether or
  * not anybody was there for the notice it raises (see
  * docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md, "When an entry is written"). So
@@ -1832,7 +1895,7 @@ function FileUnfiledDisclosuresControl({
  *   plain empty state.
  *
  * No reading claims the exchange disclosed nothing: all three speak for this
- * browser's copy, since the accounting does not travel with the exchange.
+ * browser's copy, since the exchange may have arrived without its accounting.
  */
 function EmptyAccountingNotice({
   completedRunOnRecord,
@@ -1858,8 +1921,9 @@ function EmptyAccountingNotice({
     );
   return (
     <p className={styles.small}>
-      No run has filed a disclosure here yet. An exchange imported from a backup
-      does not bring its earlier device&apos;s accounting.
+      No run has filed a disclosure here yet. An exchange imported from the
+      command line&apos;s files, or from a backup made by an earlier version of
+      this app, does not bring its earlier accounting.
     </p>
   );
 }
@@ -1871,7 +1935,7 @@ function EmptyAccountingNotice({
  * recovery -- not the reset, which destroys records this read has no evidence
  * are damaged. The documented cause is transient and self-healing (another tab
  * holding an older version of the store open; see
- * {@link ../psi/managedExchangeStore.ts}), so the affordance is to read again.
+ * {@link ../psi/managed/managedExchangeStore.ts}), so the affordance is to read again.
  *
  * Reading again rather than reloading the page: a reload ends a run in
  * progress, and this section sits below the run controls.
@@ -1887,9 +1951,9 @@ function UnavailableAccountingNotice({
         This does not mean nothing was disclosed, and nothing stored was
         changed. Close any other tab this app is open in, then try again.
       </p>
-      <Button variant="default" mt="sm" onClick={onRetryRead}>
+      <BusyButton variant="default" mt="sm" onClick={onRetryRead}>
         Try reading it again
-      </Button>
+      </BusyButton>
     </Alert>
   );
 }
@@ -1982,7 +2046,7 @@ function StalePageAccountingNotice({
  * docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md,
  * "The recovery offered is export then reset"): the EXPORT is the only thing
  * that retains the record -- the accounting is a HIPAA/FERPA disclosure
- * source and nothing else holds it --
+ * source and nothing else in this browser holds it --
  * and the RESET is the only thing that restores appendability, since the read
  * failure is an append failure too. Reversing the order loses the record the
  * export would have saved.
@@ -2047,17 +2111,18 @@ function UnreadableAccountingRecovery({
         {stored !== undefined ? (
           <p>
             The records themselves are still stored, in the form the app that
-            wrote them used. Download them first - that is the only way to keep
-            them - and then start a fresh accounting, which destroys them and
-            lets this exchange file its disclosures again.
+            wrote them used. Download them first, since this browser holds no
+            other copy, and then start a fresh accounting, which destroys them
+            and lets this exchange file its disclosures again.
           </p>
         ) : (
           <p>
             What is stored could not be read even in its stored form, so there
-            is no export of it from here. What remains is any record file you
-            downloaded yourself when a run finished; a run that finished
-            unattended left none. Starting a fresh accounting destroys what is
-            stored and lets this exchange file its disclosures again.
+            is no export of it from here. What remains is any run&apos;s record
+            file you downloaded or that a run wrote to the folder you chose, and
+            any backup file made before this. Starting a fresh accounting
+            destroys what is stored and lets this exchange file its disclosures
+            again.
           </p>
         )}
       </Alert>

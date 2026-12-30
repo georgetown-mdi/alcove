@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -19,8 +19,8 @@ import {
 import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { showsReceiptSetting } from "@recurring/managedReceiptSettingModel";
 
-import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeLocator } from "@alcove/exchange-file/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -330,7 +330,7 @@ describe("a signing block whose mode is none", () => {
 });
 
 describe("the settings held without an editor", () => {
-  test("are named in the file's snake_case, never their values", () => {
+  test("are named in plain words or by their name in the file, never their values", () => {
     const record = configuration("sftp", {
       metadata: [
         {
@@ -348,7 +348,10 @@ describe("the settings held without an editor", () => {
       "metadata",
     ]);
     const notice = heldSettingsNotice(record);
-    expect(notice).toContain("expected_partner_deduplicate, metadata");
+    expect(notice).toContain(
+      "This configuration states settings this app keeps unchanged but does " +
+        "not edit: column types, expected_partner_deduplicate.",
+    );
     expect(notice).not.toContain("program_code");
   });
 

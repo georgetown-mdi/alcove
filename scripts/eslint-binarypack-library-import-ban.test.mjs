@@ -6,8 +6,8 @@ import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the peerjs-js-binarypack import ban in the repo-root
-// eslint.config.mjs: core's BinaryPack encoder and structural pre-scan never
-// import the library their differential suites compare them against
+// eslint.config.mjs: the library's BinaryPack encoder and structural pre-scan
+// never import the library their differential suites compare them against
 // (docs/spec/WEBRTC_STACK.md). A ban that stops matching keeps reporting
 // zero problems, indistinguishable from clean source, so each case is linted
 // through the real repo config against the two guarded paths, with the
@@ -23,15 +23,12 @@ const eslint = new ESLint({
 });
 
 const GUARDED_FILES = [
-  resolve(repoRoot, "packages/core/src/connection/binaryPackEncode.ts"),
+  resolve(repoRoot, "packages/webrtc/src/binaryPackEncode.ts"),
   resolve(repoRoot, "packages/connection/src/binaryPackBounds.ts"),
 ];
 
-// Core's PeerJS framing unpacks with the library, so the ban must not reach it.
-const UNGUARDED_FILE = resolve(
-  repoRoot,
-  "packages/core/src/connection/peerjsWire.ts",
-);
+// The PeerJS framing unpacks with the library, so the ban must not reach it.
+const UNGUARDED_FILE = resolve(repoRoot, "packages/webrtc/src/peerjsWire.ts");
 
 const LINT_TIMEOUT_MS = 30_000;
 
@@ -89,7 +86,7 @@ describe(
         ).toHaveLength(0);
       });
 
-      it(`keeps core's raw YAML parser and app-import bans in ${relative(repoRoot, filePath)}`, async () => {
+      it(`keeps the library's raw YAML parser and app-import bans in ${relative(repoRoot, filePath)}`, async () => {
         const messages = await importBanMessages(
           filePath,
           'import { parse } from "yaml";\nimport { x } from "../../../../apps/cli/src/x";\n',
@@ -101,7 +98,7 @@ describe(
       });
     }
 
-    it("does not reach core's PeerJS framing, which unpacks with the library", async () => {
+    it("does not reach the library's PeerJS framing, which unpacks with the library", async () => {
       expect(
         await binaryPackHits(
           UNGUARDED_FILE,

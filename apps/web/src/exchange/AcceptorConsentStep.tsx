@@ -1,10 +1,16 @@
-import { Alert, Button, Checkbox, Text, TextInput } from "@mantine/core";
+import { useEffect, useId, useRef, useState } from "react";
+
+import { Alert, Checkbox, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
+import { BusyButton } from "@components/BusyButton";
+import { FocusedAlert } from "@components/FocusedAlert";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
+import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import styles from "@styles/app.module.css";
 
 import { LegalAgreementFieldset } from "./LegalAgreementFieldset";
@@ -84,6 +90,29 @@ export function AcceptorConsentStep({
   fileMissingText: string;
 }) {
   const legalAgreement = acceptorLegalAgreementDisplay(invitation.terms);
+  const delimiter = resolveCsvDelimiter(delimiterChoice);
+  // Each thing the gate reads, in the order the step asks for it.
+  const heldReason = pairRefused
+    ? "Go back to the terms and resolve the duplicate-matching settings to continue."
+    : ready || parsing
+      ? undefined
+      : !consented
+        ? "Check the box above to consent before you continue."
+        : statedName === undefined && name.trim() === ""
+          ? "Enter your name or agency above to continue."
+          : (nameError ?? (delimiter.ok ? undefined : delimiter.refusal));
+  const heldReasonId = useId();
+  // The refusal of a press takes the focus, a second one the same as the first.
+  const [presses, setPresses] = useState(0);
+  const acceptRef = useRef<HTMLButtonElement>(null);
+  const fileMissingRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusNotMovedFrom(acceptRef.current)) fileMissingRef.current?.focus();
+  }, [fileMissing, presses]);
+  const parseAlertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusNotMovedFrom(acceptRef.current)) parseAlertRef.current?.focus();
+  }, [parseAlert]);
   return (
     <>
       <p className={styles.eyebrow}>Step 2 of 3</p>
@@ -117,25 +146,27 @@ export function AcceptorConsentStep({
       <CsvDelimiterField
         choice={delimiterChoice}
         onChange={onDelimiterChoice}
-        disabled={parsing}
         note={CSV_DELIMITER_LOCAL_NOTICE}
       />
       {intake}
       {sharedFolder}
       <p className={`${styles.small} ${styles.sub}`}>{fileAssurance}</p>
       {fileMissing && (
-        <Alert
-          role="alert"
+        <FocusedAlert
+          key={presses}
+          ref={fileMissingRef}
           color="error"
           title="Choose a data file"
           icon={<IconAlertCircle aria-hidden />}
           mt="md"
         >
           {fileMissingText}
-        </Alert>
+        </FocusedAlert>
       )}
       {parseAlert !== undefined && (
         <Alert
+          ref={parseAlertRef}
+          tabIndex={-1}
           role="alert"
           color="error"
           title={parseAlert.title}
@@ -157,16 +188,24 @@ export function AcceptorConsentStep({
         </Alert>
       )}
       <div className={styles.workFoot}>
-        <Button disabled={!ready || parsing || pairRefused} onClick={onAccept}>
+        <BusyButton
+          ref={acceptRef}
+          busy={parsing}
+          disabled={!ready || pairRefused}
+          aria-describedby={heldReason === undefined ? undefined : heldReasonId}
+          onClick={() => {
+            setPresses((count) => count + 1);
+            onAccept();
+          }}
+        >
           Accept and continue
-        </Button>
-        {/* The pair refusal re-read here, since browser history can
+        </BusyButton>
+        {/* The pair refusal is among them, since browser history can
             restore this step past the review step's own disabled
             Continue: the control that clears it is back on the terms. */}
-        {pairRefused && (
-          <Text size="sm" c="dimmed" mt="xs">
-            Go back to the terms and resolve the duplicate-matching settings to
-            continue.
+        {heldReason !== undefined && (
+          <Text id={heldReasonId} size="sm" c="dimmed" mt="xs">
+            {heldReason}
           </Text>
         )}
       </div>

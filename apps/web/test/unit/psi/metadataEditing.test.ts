@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   assertPayloadSendDisclosed,
   preparePayload,
-} from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/payloadExchange";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
@@ -241,7 +241,7 @@ describe("payloadSendForMetadata authors the shared send declaration", () => {
 
   test("the authored send can never over-declare what metadata transmits", () => {
     // Derived from the disclosed set, so it is a subset of (equal to) what
-    // preparePayload sends -- core's over-declaration reject accepts it.
+    // preparePayload sends -- the library's over-declaration reject accepts it.
     const metadata = inferMetadata(
       ["ssn", "first_name", "notes", "member_id"],
       [],
@@ -696,20 +696,16 @@ describe("the common ID column type", () => {
       ["ignored", "Ignored"],
     ]);
     expect(labels(true)).toEqual([
-      ["match", "Unique record identifier - not sent"],
-      ["match-sent", "Unique record identifier - sent to your partner"],
+      ["match", "Record identifier - not sent"],
+      ["match-sent", "Record identifier - sent to your partner"],
       ["payload", "Sent to your partner"],
       ["ignored", "Ignored"],
     ]);
   });
 
   test.each([
-    [false, "identifier", "Unique record identifier - not sent"],
-    [
-      true,
-      "identifier-sent",
-      "Unique record identifier - sent to your partner",
-    ],
+    [false, "identifier", "Record identifier - not sent"],
+    [true, "identifier-sent", "Record identifier - sent to your partner"],
   ] as const)(
     "is offered the identifier choices beside its own where it has role: identifier (is_payload: %s)",
     (isPayload, current, label) => {
@@ -778,8 +774,8 @@ describe("a column with role: identifier", () => {
         options.find(({ value }) => value === disclosureOf(column))?.label,
       ).toBe(
         isPayload
-          ? "Unique record identifier - sent to your partner"
-          : "Unique record identifier - not sent",
+          ? "Record identifier - sent to your partner"
+          : "Record identifier - not sent",
       );
     },
   );

@@ -190,7 +190,7 @@ export function statesItsOwnNextStep(
  * A failure the operator remedies by changing a configuration, an input, or
  * how the operation is invoked, rather than by retrying a transport. This is
  * the public API contract for the 64-vs-69 exit-code split: callers outside
- * `packages/core`, the CLI included, check `instanceof UsageError` to
+ * the library, the CLI included, check `instanceof UsageError` to
  * distinguish such a problem from a transport failure and exit with 64
  * (EX_USAGE) rather than 69 (EX_UNAVAILABLE).
  *
@@ -522,7 +522,7 @@ export class FrameSizeExceededError extends UsageError {
 /**
  * A directory listing over its entry-count or filename-length bound, refused while
  * the adapter enumerates it, before the listing is held in memory. Its figures are
- * in `connection/transportOperationBounds.ts`, enforced by the CLI adapters and the
+ * in `@alcove/file-sync/transportOperationBounds`, enforced by the CLI adapters and the
  * browser SFTP transport. Classified, marked and composed as
  * {@link FrameSizeExceededError} is; call sites pass the
  * directory path and the offending entry name as `details` fragments.
@@ -568,10 +568,10 @@ export class TransportOperationStalledError extends UsageError {
 /**
  * A failed check on this implementation's own state: two derivations of one
  * quantity disagreeing, an exhaustiveness branch reached, or a precondition its
- * own callers guarantee broken. Core and CLI guards throw it rather than a plain
- * `Error` (`scripts/check-internal-fault-throws.mjs`). The CLI exits 70, not 64 or
- * the retried 69, and supplies the next step beneath an unmarked instance
- * (docs/spec/CLI_EVENTS.md, The internal-fault code).
+ * own callers guarantee broken. The library and CLI guards throw it rather than
+ * a plain `Error` (`scripts/check-internal-fault-throws.mjs`). The CLI exits
+ * 70, not 64 or the retried 69, and supplies the next step beneath an unmarked
+ * instance (docs/spec/CLI_EVENTS.md, The internal-fault code).
  */
 export class InternalConsistencyError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -582,7 +582,7 @@ export class InternalConsistencyError extends Error {
 
 /**
  * The failure of a PSI operation whose worker reported no progress for its
- * timeout (`shardStalledError`, `psi/shardedPsiEngine.ts`). Classified
+ * timeout (`shardStalledError`, `@alcove/psi/shardedPsiEngine`). Classified
  * as any unrecognized error is, so a run stopped on it is retried; its class
  * is what lets a front end name the cause ({@link isShardStalled}).
  */
@@ -596,8 +596,8 @@ export class ShardStalledError extends Error {
 /**
  * A refusal by the partner or the agreed terms: incompatible terms or protocol
  * version, a partner abort, or a frame or payload this party cannot read. A retry
- * reaches the same refusal; the CLI exits 76 (docs/CLI.md, Exit codes). A plain
- * `Error`, so the web's alerts and the event category treat it as one.
+ * reaches the same refusal; the CLI exits 76 (docs/WHEN_A_RUN_FAILS.md, Exit codes).
+ * A plain `Error`, so the web's alerts and the event category treat it as one.
  */
 export class ProtocolRefusalError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -641,8 +641,8 @@ export class PartnerProtocolRefusalError extends ProtocolRefusalError {
  * (docs/spec/SFTP_SESSION_RECOVERY.md). {@link FileSyncMessageLoop}'s send path, which
  * must not reuse a name the peer may have consumed, tells it apart from a
  * determined failure. A plain `Error`, so the poll loop reschedules
- * (`fileSyncConnection.test.ts`); only an instance whose message states the
- * recovery is marked {@link markStatesItsOwnNextStep}.
+ * (`packages/file-sync/test/fileSyncConnection.test.ts`); only an instance
+ * whose message states the recovery is marked {@link markStatesItsOwnNextStep}.
  */
 export class TransportWriteIndeterminateError extends Error {
   constructor(message: string, options: { cause: unknown }) {
@@ -723,7 +723,7 @@ export class PeerAbortError extends ConnectionError {
  * one, or the WebRTC coordination server presented a TLS certificate that
  * did not verify. A retry against the same secret or the same server
  * reaches the same refusal, so the CLI gives this class `EX_NOPERM` (77)
- * rather than the retryable 69 (see docs/CLI.md, Exit codes).
+ * rather than the retryable 69 (see docs/WHEN_A_RUN_FAILS.md, Exit codes).
  *
  * A {@link ConnectionError} of kind `"security"`, so a consumer classifying
  * on the kind still treats it as a trust-boundary failure. Not every
@@ -735,6 +735,35 @@ export class AuthenticationError extends ConnectionError {
   constructor(message: string, options?: ErrorOptions) {
     super(message, "security", options);
     this.name = "AuthenticationError";
+  }
+}
+
+/**
+ * A dedicated error kind for the receipt step so the CLI can report a
+ * failed partner-signature or fingerprint-pin check as a security event
+ * distinct from a plain transport drop. It is a {@link ConnectionError} of
+ * kind `"security"`, marking it as a trust-boundary failure a consumer must
+ * not silently retry. The CLI's exit-code mapping reads the class and
+ * yields 76 (EX_PROTOCOL): the partner's certificate or signature was
+ * refused, not this party's configuration, and a retry meets the same
+ * partner.
+ */
+export class ReceiptVerificationError extends ConnectionError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, "security", options);
+    this.name = "ReceiptVerificationError";
+  }
+}
+
+/**
+ * The SFTP server presented a host key this side's check refused, at a run's
+ * first connection or later in it. A caller that retries or absorbs a failed
+ * file operation ends the run on this one instead.
+ */
+export class HostKeyRefusedError extends AuthenticationError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "HostKeyRefusedError";
   }
 }
 
@@ -823,7 +852,7 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
 /**
  * Tags a failure the PSI library raised while it handled a frame, the one
  * failure the PSI frame boundary reports as the partner's frame failing to
- * decode (`decodePsiBinaryFrame`, `internal/psi/psiBinaryFrame.ts`). Every other
+ * decode (`decodePsiBinaryFrame`, `packages/psi/src/internal/psiBinaryFrame.ts`). Every other
  * failure crosses that boundary unchanged, so a fault on this party's machine,
  * a step stopped on connection loss, or a refusal the engine names keeps its
  * own message.
@@ -835,7 +864,7 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
  *
  * The PSI worker boundary carries an error as its message alone, so the tag
  * rides its reply as a field of its own and is re-applied to the rebuilt
- * error on the host side (`psi/psiWorkerEngine.ts`).
+ * error on the host side (`@alcove/psi/psiWorkerEngine`).
  */
 export function markPsiLibraryFailure(error: unknown): object {
   const failure =

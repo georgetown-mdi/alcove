@@ -776,7 +776,7 @@ describe("scanFrameStructure on a frame of bin/raw values", () => {
  * payload and receipt messages, and the CLI leg's AEAD envelope. Shapes taken from
  * the send sites in kex.ts, protocolSetup.ts, participant.ts, cascadeLink.ts,
  * singlePassLink.ts, payloadExchange.ts, signedReceipt.ts, and
- * connection/encryptedMessageConnection.ts.
+ * @alcove/session/encryptedMessageConnection.
  * Field values are representative rather than real; only the SHAPES bind the key
  * rule, since a JS object's own keys are strings whatever they hold. */
 function webrtcSendSiteValues(): Array<{ label: string; value: Packable }> {

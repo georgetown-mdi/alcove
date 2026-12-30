@@ -27,6 +27,7 @@ import {
   profileJobInput,
   useJobInputDir,
 } from "@jobs/workInputs";
+import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 import { sampleInputValues } from "@psi/columnSamples";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -175,6 +176,19 @@ describe("listJobInputs", () => {
     ])
       fs.writeFileSync(path.join(dir, name), "{}");
     expect(listJobInputs(dir).files.map((file) => file.name)).toEqual([
+      "people.csv",
+    ]);
+  });
+
+  test("leaves out the results, records and receipts runs wrote into the folder", () => {
+    const dir = tempDir("input");
+    writeFixture(dir, "people.csv");
+    writeFixture(dir, "alcove-results-from-last-year.csv");
+    const names = runArtifactNames("2026-12-27T14-05-09-123Z");
+    for (const name of [...Object.values(names), "exchange.log"])
+      writeFixture(dir, name);
+    expect(listJobInputs(dir).files.map((file) => file.name)).toEqual([
+      "alcove-results-from-last-year.csv",
       "people.csv",
     ]);
   });
@@ -359,9 +373,35 @@ describe("profileJobInput", () => {
     });
   });
 
+  test.each([
+    ["a zip under a .csv name", "cohort.csv", "PK\u0003\u0004\n"],
+    ["a zip under a .xls name", "cohort.xls", "PK\u0003\u0004\n"],
+    [
+      "an OLE file",
+      "cohort.csv",
+      Buffer.from("d0cf11e0a1b11ae1", "hex").toString("latin1"),
+    ],
+  ])("refuses %s by its first bytes", async (_, name, content) => {
+    const dir = tempDir("input");
+    fs.writeFileSync(path.join(dir, name), content, "latin1");
+    for (const read of [profileJobInput, firstRowsOfJobInput])
+      await expect(read(dir, name, new Set())).rejects.toMatchObject({
+        code: "spreadsheet",
+      });
+  });
+
+  test("reads a text export named .xls", async () => {
+    const dir = tempDir("input");
+    fs.writeFileSync(path.join(dir, "cohort.xls"), "ssn\n111223334\n");
+    for (const read of [profileJobInput, firstRowsOfJobInput])
+      await expect(read(dir, "cohort.xls", new Set())).resolves.toMatchObject({
+        columns: ["ssn"],
+      });
+  });
+
   test("classifies a single-line ceiling trip as too_large", async () => {
     // A header line with no terminator past the CSV single-line byte ceiling trips
-    // the core guard, which the profile pass maps to the too_large code.
+    // the library guard, which the profile pass maps to the too_large code.
     const dir = tempDir("input");
     fs.writeFileSync(
       path.join(dir, "huge.csv"),

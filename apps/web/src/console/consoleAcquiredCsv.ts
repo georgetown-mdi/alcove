@@ -2,6 +2,7 @@ import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { CSVRow } from "@alcove/csv/file";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
+import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
 /**
  * The file facts the console acquires from the server-side profile instead of the
@@ -65,4 +66,17 @@ export function consoleAcquiredCsv(
     },
   });
   return csv as AcquiredCsv & AcceptorAcquiredCsv;
+}
+
+/** {@link consoleAcquiredCsv} of the mounted file `profile` describes. */
+export function profiledCsv(
+  profile: ProfiledJobInput,
+): AcquiredCsv & AcceptorAcquiredCsv {
+  return consoleAcquiredCsv({
+    fileName: profile.name,
+    sizeBytes: profile.sizeBytes,
+    columns: profile.columns,
+    rowCount: profile.rowCount,
+    dateInputFormats: profile.dateInputFormats,
+  });
 }

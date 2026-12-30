@@ -16,17 +16,18 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
-import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import { exchangeRecordFromFailure } from "@alcove/exchange/failureRecords";
 import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
+import { fakeRelaySockets } from "@alcove/relay/testing/fakeRelaySocket";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
-import { runExchange } from "@alcove/core/exchange";
+import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
+import { runExchange } from "@alcove/exchange/exchange";
 
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import { StandardizedDataset } from "@alcove/standardization/standardization";
 
 import {
@@ -72,14 +73,14 @@ import type {
   ExchangeResult,
   PreparedExchange,
   RunExchangeOptions,
-} from "@alcove/core/exchange";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+} from "@alcove/exchange/exchange";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { PsiProgress } from "@alcove/core/psi/participant";
-import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { PsiProgress } from "@alcove/psi/participant";
+import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 // runExchange, the open-handshake, and the authenticated key exchange are the
 // heavy operations the owner runs uniformly; mock them so the contract
@@ -99,12 +100,12 @@ const logCapture = vi.hoisted(() => ({
   warnings: [] as Array<string>,
 }));
 
-// The records a test attaches to a run failure, standing in for the one core
-// attaches past this party's payload send: that attachment is internal to
-// runExchange, which is mocked here.
+// The records a test attaches to a run failure, standing in for the one the
+// library attaches past this party's payload send: that attachment is internal
+// to runExchange, which is mocked here.
 const attachedRecords = vi.hoisted(() => new WeakMap<object, unknown>());
 
-vi.mock("@alcove/core/exchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -112,7 +113,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+vi.mock("@alcove/exchange/failureRecords", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -919,7 +920,7 @@ describe("runExchangeLifecycle", () => {
     expect(s.onResult).not.toHaveBeenCalled();
   });
 
-  test("a run failure past the payload send reports the record core attached", async () => {
+  test("a run failure past the payload send reports the record the library attached", async () => {
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     const failure = new ConnectionError("peer closed the channel", "closed");
@@ -943,7 +944,7 @@ describe("runExchangeLifecycle", () => {
     expect(s.onResult).not.toHaveBeenCalled();
   });
 
-  test("an initiator whose partner could not save the next secret reports that it kept none, keeping the record core attached", async () => {
+  test("an initiator whose partner could not save the next secret reports that it kept none, keeping the record the library attached", async () => {
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     const abort = new PeerAbortError(
@@ -1073,7 +1074,7 @@ describe("runExchangeLifecycle", () => {
     // StandardizationTermsError, were it to show up from the run half (none does
     // today), must stay the generic 'exchange', never the actionable 'config'
     // meant for a pre-connection data problem -- a structural guarantee, so a
-    // future core change that threw one mid-run cannot silently mislabel it.
+    // future library change that threw one mid-run cannot silently mislabel it.
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     mockedRunExchange.mockRejectedValue(
@@ -1664,9 +1665,9 @@ describe("runExchangeLifecycle", () => {
 
   // --- The resolved run shape, named at the pre-round callback ---------------
 
-  /** Drive core's pre-round callback with one resolved shape, then end the run
-   * the way `outcome` says. The shape is what `runExchange` hands a front end
-   * after the terms exchange and before the first round. */
+  /** Drive the library's pre-round callback with one resolved shape, then end
+   * the run the way `outcome` says. The shape is what `runExchange` hands a
+   * front end after the terms exchange and before the first round. */
   function runExchangeConfirming(
     runShape: ResolvedRunShape,
     outcome: "resolve" | "reject" = "resolve",
@@ -1706,9 +1707,9 @@ describe("runExchangeLifecycle", () => {
   test("raises the run's resolved-shape notices ahead of its own terminal", async () => {
     // The operator has to be able to read what the terms resolved to while the
     // run is still going, so these arrive at the callback that produced them
-    // rather than with the result. Core composes both strings; this seat only
-    // routes them to the notice slot its transport warnings already take, and
-    // the resolved pair to the status slot ahead of them.
+    // rather than with the result. The library composes both strings; this seat
+    // only routes them to the notice slot its transport warnings already take,
+    // and the resolved pair to the status slot ahead of them.
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     const { acquire } = makeResources();
@@ -1888,7 +1889,7 @@ describe("a run with a signing identity", () => {
   test.each([
     ["is told, with the not-checked qualifier", "ml-dsa-87-not-checked"],
     ["is told", "verified"],
-    ["is not told where core reports none", undefined],
+    ["is not told where the library reports none", undefined],
   ] as const)("a first contact %s", async (_case, selfSignature) => {
     const presented = "f".repeat(43);
     mockedRunExchange.mockImplementation(async (_mc, _role, _p, options) => {
@@ -1920,7 +1921,7 @@ describe("a run with a signing identity", () => {
 
   test.each([
     ["is told", true],
-    ["is not told where core reports nothing", false],
+    ["is not told where the library reports nothing", false],
   ])(
     "a partner's unchecked ML-DSA-87 signatures %s",
     async (_case, notChecked) => {
@@ -2189,46 +2190,13 @@ describe("the partner's progress figure", () => {
   });
 });
 
-/** A browser `WebSocket` to the relay, as the relay transport uses it, with
- * the relay's side driven by the test. */
-class FakeRelaySocket extends EventTarget {
-  binaryType: BinaryType = "blob";
-  readyState = 0;
-  bufferedAmount = 0;
-  readonly sent: Array<string | Uint8Array> = [];
-  closedWith: number | undefined;
-
-  send(data: string | Uint8Array): void {
-    this.sent.push(data);
-  }
-
-  close(code?: number): void {
-    if (this.readyState >= 2) return;
-    this.closedWith = code;
-    this.readyState = 3;
-  }
-
-  open(): void {
-    this.readyState = 1;
-    this.dispatchEvent(new Event("open"));
-  }
-
-  fromRelay(data: string | Uint8Array): void {
-    const payload =
-      typeof data === "string"
-        ? data
-        : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-    this.dispatchEvent(new MessageEvent("message", { data: payload }));
-  }
-}
-
 describe("runExchangeLifecycle over a WebSocket relay connection", () => {
   test("a relay-carried acquisition reaches the key exchange and closes through the relay", async () => {
     mockedAuthenticate.mockImplementation((connection) =>
       Promise.resolve(authenticatedOver(connection)),
     );
     mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
-    const sockets: Array<FakeRelaySocket> = [];
+    const { createSocket, dialed } = fakeRelaySockets();
     const release = vi.fn();
     let relayConnection: MessageConnection | undefined;
     const acquire: Acquire = async ({ signal, onCloseOutcome }) => {
@@ -2240,11 +2208,7 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
           "1d970dcfd9f445a4c83c4ee3b03845209f891b2931e8b7bb2b41a17dd2249a9e",
         signal,
         onCloseOutcome,
-        createSocket: () => {
-          const socket = new FakeRelaySocket();
-          sockets.push(socket);
-          return socket as unknown as WebSocket;
-        },
+        createSocket,
       });
       return {
         connection: relayConnection,
@@ -2261,13 +2225,12 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
       signal: new AbortController().signal,
       ...s,
     });
-    await vi.waitFor(() => expect(sockets).toHaveLength(1));
-    const socket = sockets[0];
+    const socket = await dialed(1);
     socket.open();
-    socket.fromRelay('{"type":"paired"}');
-    socket.fromRelay('{"type":"start"}');
+    socket.control("paired");
+    socket.control("start");
     await vi.waitFor(() =>
-      expect(socket.sent.at(-1)).toEqual(packCloseSentinel()),
+      expect(socket.sent.at(-1)).toEqual(new Uint8Array(packCloseSentinel())),
     );
     socket.fromRelay(packCloseSentinel());
     await run;
@@ -2284,7 +2247,7 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
     expect(s.onResult).toHaveBeenCalledTimes(1);
     expect(s.onError).not.toHaveBeenCalled();
     expect(s.onWarning).not.toHaveBeenCalled();
-    expect(socket.closedWith).toBe(1000);
+    expect(socket.closeCalls).toEqual([1000]);
     expect(release).toHaveBeenCalledTimes(1);
   });
 });

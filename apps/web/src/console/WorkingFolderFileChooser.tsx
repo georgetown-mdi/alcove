@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId } from "react";
 
 import {
   Button,
@@ -25,6 +25,7 @@ import {
   workingFolderFileListingAnnouncement,
   workingFolderFileUseLabel,
 } from "./workingFolderFileChooserModel";
+import { useListing } from "./useListing";
 
 import type {
   INVITATION_BROWSE_PURPOSE,
@@ -66,25 +67,12 @@ export function WorkingFolderFileChooser({
 }) {
   const labelId = useId();
   const hintId = useId();
-  const [listing, setListing] = useState<SecretsEntriesResult | "loading">(
-    "loading",
-  );
-  const listingId = useRef(0);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const { listing, refreshing, readAgain } = useListing<SecretsEntriesResult>();
 
-  const load = useCallback(async () => {
-    const id = ++listingId.current;
-    setListing("loading");
-    const result = await fetchMountEntries("folder", [], fetch, purpose);
-    if (!mounted.current || id !== listingId.current) return;
-    setListing(result);
-  }, [purpose]);
+  const load = useCallback(
+    () => readAgain(() => fetchMountEntries("folder", [], fetch, purpose)),
+    [readAgain, purpose],
+  );
 
   useEffect(() => {
     void load();
@@ -92,6 +80,7 @@ export function WorkingFolderFileChooser({
 
   const refresh = (
     <RefreshButton
+      refreshing={refreshing}
       onRefresh={() => {
         onRefresh?.();
         void load();
@@ -115,7 +104,10 @@ export function WorkingFolderFileChooser({
           {text.hint}
         </Text>
         <VisuallyHidden role="status" aria-live="polite">
-          {workingFolderFileListingAnnouncement(listing, text)}
+          {workingFolderFileListingAnnouncement(
+            refreshing ? "loading" : listing,
+            text,
+          )}
         </VisuallyHidden>
         {renderListing(listing, text, chosen, onChoose, refresh)}
       </Stack>

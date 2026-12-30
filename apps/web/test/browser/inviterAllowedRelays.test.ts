@@ -11,7 +11,7 @@ import { createElement } from "react";
 // bar, intercepting the clicks this walk makes.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   ALLOWED_RELAYS_FIELD_DESCRIPTION,
@@ -146,7 +146,9 @@ async function openReview(relay?: OwnRelayEntry) {
     ),
     new File([INVITER_CSV], "clients.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -275,6 +277,7 @@ describe("InviterScreen: the review's Allowed relays", () => {
     const refusal = () => page.getByText(/^Line 1: enter /);
 
     await setRelays("turns:relay.example.org:443");
+    await userEvent.tab();
     await expect.element(refusal()).toBeInTheDocument();
     await expect.element(refusal()).not.toHaveAttribute("role", "alert");
     await expect

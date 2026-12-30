@@ -18,6 +18,7 @@ import {
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 
 import { createAppMount } from "./renderApp";
+import { expectAnswerFocused } from "./failureArea";
 
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
@@ -87,9 +88,7 @@ describe("PartnerCertificateTrust", () => {
     });
     await control.click();
 
-    await expect
-      .element(page.getByRole("status"))
-      .toHaveTextContent(TRUSTED_PRESENTED_FINGERPRINT_STEP);
+    await expectAnswerFocused(TRUSTED_PRESENTED_FINGERPRINT_STEP);
     expect(
       app.container.querySelector("button"),
       "the control is gone once trusted",
@@ -107,9 +106,7 @@ describe("PartnerCertificateTrust", () => {
       .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
       .click();
 
-    await expect
-      .element(page.getByRole("status"))
-      .toHaveTextContent(pinChangedStep(true));
+    await expectAnswerFocused(pinChangedStep(true));
     expect(
       app.container.querySelector("button"),
       "the pin on file is the operator's, so nothing is left to trust",
@@ -124,9 +121,7 @@ describe("PartnerCertificateTrust", () => {
       .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
       .click();
 
-    await expect
-      .element(page.getByRole("status"))
-      .toHaveTextContent(TRUSTED_FILE_CHANGED_STEP);
+    await expectAnswerFocused(TRUSTED_FILE_CHANGED_STEP);
     expect(app.container.textContent).not.toContain("Try again");
     expect(app.container.querySelector("button")).toBeNull();
   });

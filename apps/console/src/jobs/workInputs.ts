@@ -13,7 +13,8 @@ import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { createFieldCoverageAccumulator } from "@alcove/standardization/fieldCoverage";
-import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
+import { isProtocolGrammarName } from "@alcove/file-sync/fileSyncNames";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {
@@ -32,7 +33,7 @@ import {
   stepPatternsWithinCap,
 } from "@alcove/console-job-api/intentSchemas";
 
-import { CONSOLE_WRITTEN_NAMES } from "./consoleOwnedFiles";
+import { CONSOLE_WRITTEN_NAMES, isRunOutputName } from "./consoleOwnedFiles";
 
 import { JOB_DATA_ROOT_ENV, JOB_INPUT_DIR_ENV, jobDirectory } from "./jobEnv";
 
@@ -135,11 +136,19 @@ export function jobInputFilePath(resolvedDir: string, name: string): string {
 }
 
 /** Whether `name` is a file the console or an exchange writes into the folder
- * -- a console-written name, or a file in the exchange's protocol filename
+ * -- a console-written name, a run's own output ({@link isRunOutputName}) where
+ * runs write into this folder, or a file in the exchange's protocol filename
  * grammar, which a shared-folder exchange on a one-folder console writes beside
  * the inputs -- rather than an input. */
-function isConsoleOrExchangeFileName(name: string): boolean {
-  return CONSOLE_WRITTEN_NAMES.has(name) || isProtocolGrammarName(name);
+function isConsoleOrExchangeFileName(
+  name: string,
+  holdsRunOutput: boolean,
+): boolean {
+  return (
+    CONSOLE_WRITTEN_NAMES.has(name) ||
+    (holdsRunOutput && isRunOutputName(name)) ||
+    isProtocolGrammarName(name)
+  );
 }
 
 /** The realpath of `filePath`, or undefined when it cannot be resolved. The
@@ -165,10 +174,16 @@ function realpathOrUndefined(filePath: string): string | undefined {
  * writes ({@link isConsoleOrExchangeFileName}), and any whose realpath is in
  * `credentialPaths` -- the credential and signing-identity files the current
  * connection and opened configuration reference.
+ *
+ * `workingFolder` is the folder runs write their output into. A file under a
+ * run's output name is an input only in another folder
+ * ({@link isSeparateInputDir}), so it is left out where `workingFolder` is
+ * undefined.
  */
 export function listJobInputs(
   resolvedDir: string | undefined,
   credentialPaths: ReadonlySet<string> = new Set(),
+  workingFolder?: string,
 ): JobInputListing {
   if (resolvedDir === undefined)
     return { configured: false, readable: true, files: [] };
@@ -178,9 +193,13 @@ export function listJobInputs(
   } catch {
     return { configured: true, readable: false, files: [] };
   }
+  const holdsRunOutput = !isSeparateInputDir(resolvedDir, workingFolder);
   const files: Array<JobInputFileEntry> = [];
   for (const name of names) {
-    if (!isAdmissibleInputName(name) || isConsoleOrExchangeFileName(name))
+    if (
+      !isAdmissibleInputName(name) ||
+      isConsoleOrExchangeFileName(name, holdsRunOutput)
+    )
       continue;
     const filePath = path.join(resolvedDir, name);
     let stat: fs.Stats;
@@ -206,15 +225,16 @@ export function listJobInputs(
 
 /**
  * {@link resolveJobInputFile}, only for a name the input listing offers
- * ({@link listJobInputs}, under the same `credentialPaths`). Otherwise a
- * {@link JobInputNotFoundError}.
+ * ({@link listJobInputs}, under the same `credentialPaths` and
+ * `workingFolder`). Otherwise a {@link JobInputNotFoundError}.
  */
 function resolveListedJobInputFile(
   resolvedDir: string,
   name: string,
   credentialPaths: ReadonlySet<string>,
+  workingFolder: string | undefined,
 ): { filePath: string; stat: fs.Stats } {
-  const { files } = listJobInputs(resolvedDir, credentialPaths);
+  const { files } = listJobInputs(resolvedDir, credentialPaths, workingFolder);
   if (!files.some((file) => file.name === name))
     throw new JobInputNotFoundError();
   return resolveJobInputFile(resolvedDir, name);
@@ -226,8 +246,14 @@ export function listedJobInputFilePath(
   resolvedDir: string,
   name: string,
   credentialPaths: ReadonlySet<string>,
+  workingFolder?: string,
 ): string {
-  return resolveListedJobInputFile(resolvedDir, name, credentialPaths).filePath;
+  return resolveListedJobInputFile(
+    resolvedDir,
+    name,
+    credentialPaths,
+    workingFolder,
+  ).filePath;
 }
 
 /**
@@ -249,8 +275,10 @@ export function isSeparateInputDir(
 
 /** Classify a CSV read's fault into a closed code; the underlying error (a read
  * fault embedding the mounted path, or a parser error holding cell bytes) is
- * never exposed. A ceiling trip is the one distinguishable non-generic case. */
+ * never exposed. */
 function csvReadFault(error: unknown): JobInputProfileError {
+  if (isSpreadsheetFileError(error))
+    return new JobInputProfileError("spreadsheet");
   return new JobInputProfileError(
     error instanceof CsvLineByteCeilingError ? "too_large" : "parse_failed",
   );
@@ -267,8 +295,14 @@ export async function firstRowsOfJobInput(
   name: string,
   credentialPaths: ReadonlySet<string>,
   csvDelimiter?: string,
+  workingFolder?: string,
 ): Promise<CSVFirstRows> {
-  const filePath = listedJobInputFilePath(resolvedDir, name, credentialPaths);
+  const filePath = listedJobInputFilePath(
+    resolvedDir,
+    name,
+    credentialPaths,
+    workingFolder,
+  );
   let read: CSVFirstRows;
   try {
     read = await loadCSVFirstRows(
@@ -306,11 +340,13 @@ export async function profileJobInput(
   name: string,
   credentialPaths: ReadonlySet<string>,
   csvDelimiter?: string,
+  workingFolder?: string,
 ): Promise<JobInputProfile> {
   const { filePath, stat } = resolveListedJobInputFile(
     resolvedDir,
     name,
     credentialPaths,
+    workingFolder,
   );
   const stream = fs.createReadStream(filePath);
   const samples = new Map<string, Array<string>>();
@@ -398,8 +434,14 @@ export async function coverageJobInput(
   credentialPaths: ReadonlySet<string>,
   csvDelimiter?: string,
   signal?: AbortSignal,
+  workingFolder?: string,
 ): Promise<Array<FieldValueCoverage>> {
-  const filePath = listedJobInputFilePath(resolvedDir, name, credentialPaths);
+  const filePath = listedJobInputFilePath(
+    resolvedDir,
+    name,
+    credentialPaths,
+    workingFolder,
+  );
   if (signal?.aborted) throw new JobInputCoverageAbortedError();
   const stream = fs.createReadStream(filePath);
   // A no-op error listener so destroying the stream on abort -- or an open fault that

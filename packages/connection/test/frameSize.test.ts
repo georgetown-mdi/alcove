@@ -46,7 +46,7 @@ test("recordCountField rejects a record count above the explicit bound at decode
 });
 
 // --- MAX_PSI_DECODE_ELEMENTS: the per-set maximum and its security props ----
-// The absolute element ceiling (internal/connection/psiElementScan.ts is the enforcer) is
+// The absolute element ceiling (src/psiElementScan.ts is the enforcer) is
 // the protocol's per-set maximum, a set being joined from parts rather than read
 // as one frame. It rests on the numeric properties pinned here.
 

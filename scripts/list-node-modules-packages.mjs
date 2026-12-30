@@ -3,7 +3,7 @@
 //
 // The measured half of image_smoke.yaml's production-scope step, which runs this
 // over the built image's /app/node_modules and over the tree
-// `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` resolves from
+// `npm ci --omit=dev --omit=optional -w apps/cli` resolves from
 // the committed lockfile on the runner, then diffs the two lists. Both sides run
 // the same lister so a difference is a difference in the trees.
 //

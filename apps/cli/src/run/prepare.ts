@@ -1,10 +1,10 @@
 import {
   assertSharedSecretReadyForHandshake,
   offerablePrevious,
-} from "@alcove/core/auth";
+} from "@alcove/session/auth";
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -12,11 +12,15 @@ import {
   WEBRTC_ROLE_MISSING,
   WEBRTC_ROLE_REMEDY,
 } from "@alcove/failure-causes/checkProblem";
-import { selectRunRelay } from "@alcove/core/relayCredential";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { markOwnValue } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  redactAndRenderWarning,
+  redactPrivateKeyMaterial,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -24,8 +28,8 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PreparedExchange } from "@alcove/core/exchange";
-import type { RelayCredential } from "@alcove/core/relayCredential";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { RelayCredential } from "@alcove/relay/relayCredential";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 import { allowedRelaysRunNotice } from "../allowedRelays";
@@ -242,7 +246,7 @@ export function webRtcDialWithProviderTurn(
 /**
  * The previous secret a webrtc run also waits for its partner under: the key
  * file's, on the acceptor, the only side that can be ahead there, where the
- * handshake would offer it at `now` (core's `offerablePrevious`). `undefined`
+ * handshake would offer it at `now` (@alcove/session's `offerablePrevious`). `undefined`
  * otherwise, so a run holding none, or holding one as the inviter, waits under
  * the current secret alone. The handshake decides again with its own clock, so
  * one that expires during the wait fails authentication there.
@@ -292,8 +296,9 @@ async function holdsLoadedSecrets(
 
 /**
  * The parked-receive deadline a file-sync run's message bridge applies: the
- * configured `inactivity_timeout_ms`, else core's default. `peer_timeout_ms`
- * bounds the rendezvous in `FileSyncConnection.open()` and never this.
+ * configured `inactivity_timeout_ms`, else the library's default.
+ * `peer_timeout_ms` bounds the rendezvous in `FileSyncConnection.open()` and
+ * never this.
  *
  * @internal exported for testing
  */
@@ -370,14 +375,14 @@ export function warnUndeclaredColumns(params: {
 }): boolean {
   const { prepared, alreadyWarned, log, emit, configuration } = params;
   if (alreadyWarned) return alreadyWarned;
-  const undeclaredNotice = undeclaredColumnsNotice(prepared, configuration);
-  if (undeclaredNotice === undefined) return alreadyWarned;
-  log.info(
-    redactAndSanitizeForDisplay(undeclaredNotice, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    }),
-  );
-  emit((e) => e.warning("undeclaredColumns", undeclaredNotice));
+  const text = undeclaredColumnsNotice(prepared, configuration);
+  if (text === undefined) return alreadyWarned;
+  const notice =
+    configuration === undefined
+      ? text
+      : markOwnValue(text, redactPrivateKeyMaterial(configuration.path));
+  log.info(redactAndRenderWarning(notice));
+  emit((e) => e.warning("undeclaredColumns", notice));
   return true;
 }
 
@@ -722,6 +727,7 @@ export async function prepareTransport(
     verbosity: number;
     logFile: string | undefined;
     fileSyncRuntime: FileSyncRuntimeOptions;
+    settingOptions: ReadonlySet<string> | undefined;
     log: ReturnType<typeof getLogger>;
     emit: (fn: (e: EventStreamEmitter) => void) => void;
   },
@@ -742,6 +748,7 @@ export async function prepareTransport(
     verbosity,
     logFile,
     fileSyncRuntime,
+    settingOptions,
     log,
     emit,
   } = params;
@@ -816,11 +823,7 @@ export async function prepareTransport(
   });
   const payloadSendNotice = payloadSendBeyondConfigurationNotice(prepared);
   if (payloadSendNotice !== undefined) {
-    log.warn(
-      redactAndSanitizeForDisplay(payloadSendNotice, {
-        maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-      }),
-    );
+    log.warn(redactAndRenderWarning(payloadSendNotice));
     emit((e) => e.warning("payloadSendBeyondConfiguration", payloadSendNotice));
   }
   const checked = await checkRunLocalInputs({
@@ -845,7 +848,7 @@ export async function prepareTransport(
     logFilePath:
       logFile === undefined ? undefined : normalizeLogFilePath(logFile),
   })) {
-    log.warn(warning);
+    log.warn(redactAndRenderWarning(warning));
     emit((e) => e.warning("runFilesInSharedFolder", warning));
   }
   if (writeRecord) {
@@ -857,8 +860,11 @@ export async function prepareTransport(
     });
     const left = readUnfinishedRunNote(build.unfinishedRunNotePath);
     if (left !== undefined) {
-      const notice = unfinishedRunNotice(left, "run");
-      log.warn(notice);
+      const notice = markOwnValue(
+        unfinishedRunNotice(left, "run"),
+        shownPath(left.path),
+      );
+      log.warn(redactAndRenderWarning(notice));
       emit((e) => e.warning("unfinishedRun", notice));
     }
   }
@@ -920,10 +926,11 @@ export async function prepareTransport(
       ...(fileSyncRuntime.forceRetainSweep !== undefined && {
         forceRetainSweep: fileSyncRuntime.forceRetainSweep,
       }),
-      ...(fileSyncRuntime.meetLonePartnerOfAnyAge !== undefined && {
-        meetLonePartnerOfAnyAge: fileSyncRuntime.meetLonePartnerOfAnyAge,
+      ...(fileSyncRuntime.meetYoungestPartnerHello !== undefined && {
+        meetYoungestPartnerHello: fileSyncRuntime.meetYoungestPartnerHello,
       }),
       inactivityTimeoutSettable: true,
+      retainFilesByOption: settingOptions?.has("--retain-files") === true,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
       inboundFrameMemoryCheck: inboundFrameMemoryCheck(),
     });

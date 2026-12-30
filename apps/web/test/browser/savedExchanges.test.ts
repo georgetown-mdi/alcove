@@ -5,8 +5,8 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+} from "@alcove/signing/signingIdentity";
+import { assembleExchangeSpec } from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -60,28 +60,28 @@ import {
   KEY_FILE_ALONE_REASON,
   PAIR_IMPORTED_NOTICE,
 } from "@recurring/managedImportFiles";
+import { PARTNER_NAME_NOTE, SIDE_LABELS } from "@recurring/managedDetailModel";
 import {
   SFTP_RELAY_IMPORT_TITLE,
   SFTP_SIDE_MISSING,
 } from "@recurring/ImportSftpRelayQuestion";
-import {
-  ensureManagedSftpClientKey,
-  getManagedSftpClientKey,
-} from "@psi/managed/managedSftpClientKey";
 import { SFTP_RELAY_BLANK_SAVE } from "@web/SftpRelaySetting";
-import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { WebLobby } from "@web/WebLobby";
 import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
+import { disclosureRecord } from "../utils/disclosureFixtures";
 import { repeatedMisses } from "../utils/repeatedMisses";
+import { storedSignIn } from "../utils/sftpSignInFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { expectLayoutHolds } from "./reflowChecks";
+import { listenForStatus } from "./spokenStatus";
 
 import type {
   ManagedExchangeSchedule,
@@ -270,9 +270,12 @@ describe("lobby: the recurring-exchange pointer is gated on a saved exchange", (
     // eviction leaves no rows yet is exactly when a backup import matters.
     await expect
       .element(
-        page.getByText("Have a backup file from a saved exchange?", {
-          exact: false,
-        }),
+        page.getByText(
+          "Have a backup file or an alcove.yaml from a saved exchange?",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     // Nothing to run again, so that framing is not offered.
@@ -303,7 +306,9 @@ describe("saved list route: the always-list surface", () => {
     app.render(createElement(SavedExchanges));
 
     await expect
-      .element(page.getByText("Riverbend quarterly"))
+      .element(
+        page.getByRole("heading", { level: 2, name: "Riverbend quarterly" }),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Open exchange" }))
@@ -384,6 +389,152 @@ describe("saved list route: the always-list surface", () => {
     });
     await expect.element(backUp).toBeInTheDocument();
     expect((await backUp.element()).getAttribute("href")).toBe("/saved/$id");
+  });
+
+  test("each control of a row starts with its label and names the row's exchange, and a row starts with its heading", async () => {
+    const opensAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    for (const label of ["Riverbend quarterly", ""]) {
+      const stored = await createRunnableExchange(newExchange({ label }));
+      await putManagedExchange({
+        ...stored,
+        ...repeatedMisses(schedule(-60 * 60 * 1000, { nextWindow: opensAt }), [
+          "no-partner",
+          "no-partner",
+        ]),
+      });
+    }
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of ["Riverbend quarterly", "(unnamed exchange)"]) {
+      for (const button of ["Open exchange", "Remove"])
+        await expect
+          .element(
+            page.getByRole("button", {
+              name: `${button}: ${name}`,
+              exact: true,
+            }),
+          )
+          .toHaveTextContent(button);
+      for (const link of ["Not backed up - back up now", "Compare schedules"])
+        await expect
+          .element(
+            page.getByRole("link", { name: `${link}: ${name}`, exact: true }),
+          )
+          .toHaveTextContent(link);
+      const row = page.getByRole("listitem").filter({ hasText: name });
+      expect(row.getByRole("heading", { level: 2 }).element().textContent).toBe(
+        name,
+      );
+    }
+  });
+
+  test("only a row with no label links to the field that names it, after a run here too", async () => {
+    await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
+    await createRunnableExchange(newExchange({ label: "" }));
+    const ran = await createRunnableExchange(newExchange({ label: "" }));
+    await appendDisclosureRecordToStore(
+      ran.id,
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of [
+      "(unnamed exchange)",
+      "(unnamed exchange) with Riverbend, a name not verified",
+    ])
+      await expect
+        .element(
+          page.getByRole("link", {
+            name: `Name this exchange: ${name}`,
+            exact: true,
+          }),
+        )
+        .toHaveTextContent("Name this exchange");
+    expect(
+      page.getByRole("link", { name: "Name this exchange" }).elements(),
+    ).toHaveLength(2);
+    await expect
+      .element(
+        page.getByRole("heading", { level: 2, name: "Riverbend quarterly" }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a row with no label is called by its partner's unverified name once it has run here, but its removal is not", async () => {
+    const stored = await createRunnableExchange(newExchange({ label: "" }));
+    await appendDisclosureRecordToStore(
+      stored.id,
+      await disclosureRecord({ partnerIdentity: "River\u202ebend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    const shown = "River\\u202ebend";
+    const row = page.getByRole("listitem").filter({ hasText: shown });
+    await expect
+      .element(row.getByRole("heading", { level: 2, name: shown }))
+      .toBeInTheDocument();
+    await expect.element(row.getByText(PARTNER_NAME_NOTE)).toBeInTheDocument();
+    const controlName = `(unnamed exchange) with ${shown}, a name not verified`;
+    for (const button of ["Open exchange", "Remove"])
+      await expect
+        .element(
+          row.getByRole("button", {
+            name: `${button}: ${controlName}`,
+            exact: true,
+          }),
+        )
+        .toBeInTheDocument();
+    await row.getByRole("button", { name: `Remove: ${controlName}` }).click();
+    await expect
+      .element(page.getByText("Remove this exchange?", { exact: false }))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(stored.id))?.label).toBe("");
+  });
+
+  test("a partner's name equal to another exchange's label gives the two rows different control names", async () => {
+    const opensAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const ids: Array<string> = [];
+    for (const label of ["Riverbend", ""]) {
+      const stored = await createRunnableExchange(newExchange({ label }));
+      await putManagedExchange({
+        ...stored,
+        ...repeatedMisses(schedule(-60 * 60 * 1000, { nextWindow: opensAt }), [
+          "no-partner",
+          "no-partner",
+        ]),
+      });
+      ids.push(stored.id);
+    }
+    await appendDisclosureRecordToStore(
+      ids[1],
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of [
+      "Riverbend",
+      "(unnamed exchange) with Riverbend, a name not verified",
+    ]) {
+      for (const button of ["Open exchange", "Remove"])
+        await expect
+          .element(
+            page.getByRole("button", {
+              name: `${button}: ${name}`,
+              exact: true,
+            }),
+          )
+          .toBeInTheDocument();
+      for (const link of ["Not backed up - back up now", "Compare schedules"])
+        await expect
+          .element(
+            page.getByRole("link", { name: `${link}: ${name}`, exact: true }),
+          )
+          .toBeInTheDocument();
+    }
   });
 
   test("a populated list offers the quick path as a one-off alternative", async () => {
@@ -719,9 +870,11 @@ describe("saved list route: delete is a fully supported, always-available action
         created.sharedSecret,
         "2026-07-10T09:00:00.000Z",
         {
-          kind: "folder",
-          folderName: "Riverbend exchange",
-          fileName: "folder-backed-up-backup.alcove.json",
+          savedAs: {
+            kind: "folder",
+            folderName: "Riverbend exchange",
+            fileName: "folder-backed-up-backup.alcove.json",
+          },
         },
       ),
     ).toBe("marked");
@@ -1070,18 +1223,123 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await chooseIn(LIST_IMPORT, backupOf(listed));
 
     await expect
-      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE))
+      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     // Nothing changed, so the refusal is information.
     expect(
-      alertStatus(page.getByText(ALREADY_HELD_IMPORT_TITLE).element()),
+      alertStatus(
+        page.getByText(ALREADY_HELD_IMPORT_TITLE, { exact: true }).element(),
+      ),
     ).toBe("info");
     await expect
       .element(
-        page.getByText('"Riverbend quarterly" already runs', { exact: false }),
+        page
+          .getByText('"Riverbend quarterly" already runs', { exact: false })
+          .last(),
       )
       .toBeInTheDocument();
     expect(await listManagedExchanges()).toEqual([listed]);
+  });
+
+  test("a refused file is spoken with its reason, from a region that was there before it", async () => {
+    const listed = await createRunnableExchange(newExchange());
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+    await chooseIn(LIST_IMPORT, backupOf(listed));
+    await expect
+      .poll(() => status.heard().join("\n"))
+      .toMatch(
+        /^That exchange is already here\. "Riverbend quarterly" already runs/m,
+      );
+    status.stop();
+  });
+
+  test("the question a backup raises is spoken, and again when it is raised again", async () => {
+    const listed = await createRunnableExchange(newExchange());
+    const newer = runnableManagedExchangeOrRefuse({
+      ...listed,
+      sharedSecret: generateSharedSecret(),
+    });
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+    const asked = () =>
+      status.heard().filter((text) => text === `${LIVE_COPY_IMPORT_TITLE}.`);
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await expect.poll(() => asked()).toHaveLength(1);
+    await page.getByRole("button", { name: "Keep saved copy" }).click();
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await expect.poll(() => asked()).toHaveLength(2);
+    status.stop();
+  });
+
+  test("the folder to choose and the history not restored are two notices, with one button onward", async () => {
+    const source = await createRunnableExchange(newExchange());
+    const artifact = encodeManagedExchangeArtifact(source, { damaged: true });
+    const bytes = serializeManagedExchangeArtifact({
+      ...artifact,
+      local: { ...artifact.local, heldOutputFolder: true },
+    });
+    await clearManagedExchanges();
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+
+    await chooseIn(LIST_IMPORT, bytes);
+
+    for (const title of [
+      "Choose this exchange's folder again",
+      "The accounting of disclosures was not restored",
+    ])
+      await expect
+        .element(page.getByText(title, { exact: true }))
+        .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Open this exchange" }).elements(),
+    ).toHaveLength(1);
+    await expect
+      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .toContain(
+        "Choose this exchange's folder again. The accounting of disclosures was not restored.",
+      );
+    status.stop();
+  });
+
+  test("a backup whose accounting cannot be read adds the exchange and says the history was not restored", async () => {
+    const source = await createRunnableExchange(newExchange());
+    const bytes = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(source, { damaged: true }),
+    );
+    await clearManagedExchanges();
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+
+    await chooseIn(LIST_IMPORT, bytes);
+
+    await expect
+      .element(
+        page.getByText("The accounting of disclosures was not restored", {
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Keep the backup file", { exact: false }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Open this exchange" }))
+      .toBeInTheDocument();
+    const [restored] = await listManagedExchanges();
+    expect(restored.sharedSecret).toBe(source.sharedSecret);
   });
 
   test("a newer backup replaces the saved copy in place, leaving one entry", async () => {
@@ -1097,12 +1355,14 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 
     await chooseIn(LIST_IMPORT, backupOf(newer));
     await expect
-      .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
+      .element(page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     // Nothing is imported until it is answered, so the question is information.
-    expect(alertStatus(page.getByText(LIVE_COPY_IMPORT_TITLE).element())).toBe(
-      "info",
-    );
+    expect(
+      alertStatus(
+        page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).element(),
+      ),
+    ).toBe("info");
     expect(page.getByText(/open it from the list/i).query()).toBeNull();
     await page.getByRole("button", { name: "Replace saved copy" }).click();
 
@@ -1112,7 +1372,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     expect((await listManagedExchanges()).map(({ id }) => id)).toEqual([
       listed.id,
     ]);
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
   });
 
   test("a copy rotated past the backup is named; keep imports nothing, add puts it beside", async () => {
@@ -1130,7 +1392,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 
     await chooseIn(LIST_IMPORT, bytes);
     await expect
-      .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
+      .element(page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(
@@ -1142,7 +1404,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     expect(await listManagedExchanges()).toEqual([rotated]);
 
     await page.getByRole("button", { name: "Keep saved copy" }).click();
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
     expect(await listManagedExchanges()).toEqual([rotated]);
 
     await chooseIn(LIST_IMPORT, bytes);
@@ -1171,7 +1435,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 
     await chooseIn(LIST_IMPORT, bytes);
     await expect
-      .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
+      .element(page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByText("2 saved exchanges", { exact: false }))
@@ -1186,7 +1450,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       .toBeInTheDocument();
 
     await page.getByRole("button", { name: "Keep saved copies" }).click();
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
     expect(await listManagedExchanges()).toEqual(before);
 
     await chooseIn(LIST_IMPORT, bytes);
@@ -1194,7 +1460,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await expect
       .poll(async () => (await listManagedExchanges()).length)
       .toBe(3);
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
     expect(await getManagedExchange(listed.id)).toEqual(
       before.find(({ id }) => id === listed.id),
     );
@@ -1273,7 +1541,7 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     ]);
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const stored = await listManagedExchanges();
     const imported = stored.filter(
@@ -1504,7 +1772,7 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     ]);
 
     await expect
-      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE))
+      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(listed.sharedSecret);
     expect(await listManagedExchanges()).toHaveLength(1);
@@ -1530,11 +1798,48 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
       { bytes: exported.key.text, name: "alcove.key" },
     ]);
 
-    const title = page.getByText(STORED_COPY_IMPORT_TITLE);
+    const title = page.getByText(STORED_COPY_IMPORT_TITLE, { exact: true });
     await expect.element(title).toBeInTheDocument();
     // Nothing is imported until it is answered, so the question is information.
     expect(alertStatus(title.element())).toBe("info");
     expect(await listManagedExchanges()).toEqual([listed]);
+  });
+});
+
+describe("saved list route: what is spoken of an import that stops with a notice", () => {
+  test("that it was imported, and the exchange's name", async () => {
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const exported = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(newExchange()),
+      ),
+    );
+    const status = listenForStatus();
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
+      ),
+      [
+        new File([exported.config.text], "alcove.yaml"),
+        new File([exported.key.text], ".alcove.key"),
+      ],
+    );
+    const [imported] = await vi.waitFor(async () => {
+      const records = await listManagedExchanges();
+      expect(records).toHaveLength(1);
+      return records;
+    });
+    await expect
+      .poll(() => status.heard().join("\n"))
+      .toContain(
+        imported.label === ""
+          ? "The exchange was imported."
+          : `Imported "${imported.label}".`,
+      );
+    status.stop();
   });
 });
 
@@ -1597,7 +1902,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
       ],
     );
     await expect
-      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
+      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
   }
 
@@ -1623,7 +1928,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     const fingerprint = await loadIdentityFile("County Health Dept");
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByText(fingerprint, { exact: false }))
@@ -1649,7 +1954,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
           'Health Dept". Load the signing key file for "County Health Dept".',
       );
     await expect
-      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
+      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     expect(await listManagedExchanges()).toHaveLength(0);
     expect(await listSigningIdentities()).toEqual([]);
@@ -1676,7 +1981,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     await userEvent.click(offered);
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.signingIdentity).toEqual({
@@ -1747,7 +2052,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
       ],
     );
     await expect
-      .element(page.getByText(SFTP_RELAY_IMPORT_TITLE))
+      .element(page.getByText(SFTP_RELAY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
   }
 
@@ -1767,7 +2072,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     );
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.sftpRelayUrl).toBe(FILE_RELAY);
@@ -1776,8 +2081,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
       channel: "sftp",
       server: { privateKey: "@~/.ssh/id_alcove" },
     });
-    expect(await getManagedSftpClientKey(stored.id)).toBeUndefined();
-    expect(await ensureManagedSftpClientKey(stored.id)).toBeDefined();
+    expect(await storedSignIn(stored.id)).toBeUndefined();
   });
 
   test("pre-fills this browser's relay setting where the file names none", async () => {
@@ -1793,7 +2097,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     );
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.sftpRelayUrl).toBe(SETTING_RELAY);

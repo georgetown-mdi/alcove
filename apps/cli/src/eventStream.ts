@@ -5,19 +5,21 @@ import {
   UsageError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import {
-  FAILURE_CAUSE_PATH_MAX_LENGTH,
-  failureCauseOf,
-} from "@alcove/failure-causes/failureCause";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   isTrustBoundaryFailure,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { onProxyNotice } from "@alcove/connection-settings/environmentProxy";
 import {
+  displaySpansOf,
+  holdsOperatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  redactAndRenderWarning,
   redactAndSanitizeForDisplay,
   redactAndFitUnescaped,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -25,18 +27,19 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { HandshakeSecretKind } from "@alcove/core/auth";
-import type { ExchangeStageDefinition } from "@alcove/core/exchange";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
+import type { ExchangeStageDefinition } from "@alcove/exchange/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   EVENT_RESULT_CLUSTER_SHAPES_MAX,
@@ -47,7 +50,9 @@ import {
   WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   failureCauseStreamField,
   isProgressPercent,
+  isWarningSourceWithOwnText,
   ownProgressStep,
+  ownValueField,
   toStreamCount,
 } from "@alcove/cli-contract";
 import type {
@@ -65,6 +70,7 @@ import type {
   StageEvent,
   StagesEvent,
   StreamEvent,
+  WaitingForPartnerEvent,
   WarningEvent,
   WarningSource,
 } from "@alcove/cli-contract";
@@ -72,7 +78,7 @@ import type {
 import {
   exitCodeForError,
   installTerminalFailureReporter,
-  nextStepBeneathFailure,
+  markedNextStepBeneathFailure,
   proxySteps,
   renderFailureForOperator,
 } from "./util/exit";
@@ -122,7 +128,7 @@ export function classifyTerminalError(
     : "exchange";
 }
 
-/** Build the one-shot stage-list event from core's stage definitions. */
+/** Build the one-shot stage-list event from the library's stage definitions. */
 export function buildStagesEvent(
   stages: ExchangeStageDefinition[],
 ): StagesEvent {
@@ -167,6 +173,11 @@ export function buildStageEndEvent(
   };
 }
 
+/** Build the event for this party waiting where it meets its partner. */
+export function buildWaitingForPartnerEvent(): WaitingForPartnerEvent {
+  return { v: EVENT_STREAM_VERSION, type: "waitingForPartner" };
+}
+
 /** Build the event for a partner that is online with no connection open yet. */
 export function buildPartnerReachedEvent(): PartnerReachedEvent {
   return { v: EVENT_STREAM_VERSION, type: "partnerReached" };
@@ -204,12 +215,21 @@ export function buildOwnProgressEvent(
 /**
  * Build a warning event from the notice that raised it and its message.
  * `source` is required rather than defaulted so a new warning site cannot
- * compile until it chooses a {@link WARNING_SOURCES} value.
+ * compile until it chooses a {@link WARNING_SOURCES} value. The spans `message`
+ * marks as this party's own are read only on a source in
+ * `WARNING_SOURCES_WITH_OWN_TEXT`; on any other the text is escaped whole.
  */
 export function buildWarningEvent(
   source: WarningSource,
-  message: string,
+  message: string | MessageWithOperatorText,
 ): WarningEvent {
+  const text = typeof message === "string" ? message : message.text;
+  const composed = isWarningSourceWithOwnText(source) ? message : text;
+  const unescapedMessage = redactAndFitUnescaped(
+    text,
+    WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  );
+  const spans = displaySpansOf(composed);
   return {
     v: EVENT_STREAM_VERSION,
     type: "warning",
@@ -221,13 +241,14 @@ export function buildWarningEvent(
     // warning-composition budget (WARNING_MESSAGE_MAX_DISPLAY_LENGTH) rather
     // than the per-value default. Full rationale: docs/spec/CLI_EVENTS.md
     // (the `warning` message field).
-    message: redactAndSanitizeForDisplay(message, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    }),
-    unescapedMessage: redactAndFitUnescaped(
-      message,
-      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    ),
+    message: redactAndRenderWarning(composed),
+    unescapedMessage,
+    // Spans describe the text only where neither redaction nor the cut
+    // changed it.
+    ...(unescapedMessage === text &&
+      spans.some((span) => span.operatorSupplied) && {
+        unescapedMessageSpans: spans,
+      }),
   };
 }
 
@@ -248,7 +269,7 @@ function mlDsa87SelfSignatureField(
  * ML-DSA-87 self-signature was not checked.
  */
 export function buildPartnerCertificatePinnedEvent(
-  message: string,
+  message: string | MessageWithOperatorText,
   selfSignature: PinnedCertificateSelfSignature,
 ): WarningEvent {
   return {
@@ -308,9 +329,9 @@ export function buildMetricsEvent(
  * terminal without it: it is the only channel a consumer that reads fd 3 alone
  * has for what the agreed `deduplicate` pair resolved to.
  *
- * `entityClusters` is passed only for a run core composed a cluster summary
- * for, and is omitted entirely otherwise and where the summary holds more
- * shapes than {@link EVENT_RESULT_CLUSTER_SHAPES_MAX}.
+ * `entityClusters` is passed only for a run `@alcove/psi` composed a cluster
+ * summary for, and is omitted entirely otherwise and where the summary holds
+ * more shapes than {@link EVENT_RESULT_CLUSTER_SHAPES_MAX}.
  *
  * `table` is passed exactly when a result table was written, and is what
  * `resultWritten` is read off: the matched row count, and the result file's
@@ -335,9 +356,7 @@ export function buildResultEvent(
           matchedRows: toStreamCount(table.matchedRows),
           ...(table.resultPath !== undefined
             ? {
-                resultPath: redactAndSanitizeForDisplay(table.resultPath, {
-                  maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-                }),
+                resultPath: ownValueField(table.resultPath),
               }
             : {}),
         }
@@ -351,9 +370,9 @@ export function buildResultEvent(
     },
     // The one numeric field of this stream that a partner can influence (the
     // count-report leg sends the receiver's tally to the sender), so it takes
-    // the same non-negative whole-number floor the metrics counters take. Core
-    // bounds the reported figure to the smaller of the two exchanged record
-    // counts before it gets here.
+    // the same non-negative whole-number floor the metrics counters take.
+    // `@alcove/psi` bounds the reported figure to the smaller of the two
+    // exchanged record counts before it gets here.
     ...(count !== undefined
       ? {
           intersectionCount: toStreamCount(count.intersectionCount),
@@ -393,9 +412,9 @@ function copyClusterSummary(
 
 /**
  * Whether a failure states its own next step anywhere in its cause chain
- * (core's `statesItsOwnNextStep`). The chain is walked for the reason the
- * stderr path walks it (`apps/cli/src/protocol.ts`): a wrap of such a failure
- * still states the next step it promises.
+ * (the library's `statesItsOwnNextStep`). The chain is walked for the reason
+ * the stderr path walks it (`apps/cli/src/protocol.ts`): a wrap of such a
+ * failure still states the next step it promises.
  *
  * @internal exported for testing
  */
@@ -414,7 +433,7 @@ export function buildErrorEvent(
   phase: ErrorPhase,
   exitCode: number = exitCodeForError(error),
 ): ErrorEvent {
-  const nextStep = nextStepBeneathFailure(error);
+  const nextStep = markedNextStepBeneathFailure(error);
   const proxyLines = proxySteps(error);
   return {
     v: EVENT_STREAM_VERSION,
@@ -424,7 +443,10 @@ export function buildErrorEvent(
     // cause chain, so route it through the display-boundary sanitizer that
     // stderr uses; the category and version fields are this party's own vocabulary.
     message: renderFailureForOperator(error),
-    ...(nextStep !== undefined ? { nextStep } : {}),
+    ...(nextStep !== undefined ? { nextStep: nextStep.text } : {}),
+    ...(nextStep !== undefined && holdsOperatorSuppliedText(nextStep)
+      ? { nextStepSpans: nextStep.spans }
+      : {}),
     ...(proxyLines.length > 0 ? { proxySteps: proxyLines } : {}),
     ...(errorStatesItsOwnNextStep(error) || nextStep !== undefined
       ? { recoveryHint: true as const }
@@ -524,6 +546,7 @@ export function termsDeltaStreamFields(
           },
         }
       : {}),
+    ...(delta.partnerDeduplicateOn ? { partnerDeduplicateOn: true } : {}),
     otherTerms: delta.otherTerms.map((difference) =>
       redactAndSanitizeForDisplay(difference, {
         maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -604,9 +627,10 @@ class EventStreamWriter {
     }
     if (event.type === "result" || event.type === "error")
       this.terminated = true;
-    // Two fields hold text no escape has touched (a warning's
-    // `unescapedMessage`, a fill warning's `columns`), so the line is encoded
-    // to printable ASCII rather than left to `JSON.stringify` alone.
+    // Three fields hold text no escape has touched (a warning's
+    // `unescapedMessage` and its spans, a fill warning's `columns`), so the
+    // line is encoded to printable ASCII rather than left to `JSON.stringify`
+    // alone.
     const line = asciiSafeJsonText(JSON.stringify(event)) + "\n";
     const buf = Buffer.from(line, "utf8");
     let offset = 0;
@@ -638,19 +662,27 @@ export interface EventStreamEmitter {
   stages(stages: ExchangeStageDefinition[]): void;
   stage(id: string, label: string): void;
   stageEnd(id: string, durationMs: number): void;
+  /** This party is where it meets its partner, and waits for it. */
+  waitingForPartner(): void;
   /** The partner is online, before any connection to it has opened. */
   partnerReached(): void;
   /** The partner's progress figure, or `undefined` to clear it. */
   partnerProgress(percent: number | undefined): void;
   /** What is shown of this party's own step, or `undefined` to clear it. */
   ownProgress(shown: ShownStepProgress | undefined): void;
-  warning(source: WarningSource, message: string): void;
+  warning(
+    source: WarningSource,
+    message: string | MessageWithOperatorText,
+  ): void;
   payloadReceiveTaken(
     message: Displayable,
     shownColumns: readonly string[],
     columnCount: number,
   ): void;
-  logFileLoss(message: string, lostLines: number): void;
+  logFileLoss(
+    message: string | MessageWithOperatorText,
+    lostLines: number,
+  ): void;
   /**
    * An `invitationRelayEnrollment` warning, holding `secretKind` where the run
    * enrolls both its current and its previous secret.
@@ -664,7 +696,7 @@ export interface EventStreamEmitter {
    * where the pinned certificate's ML-DSA-87 self-signature was not checked.
    */
   partnerCertificatePinned(
-    message: string,
+    message: string | MessageWithOperatorText,
     selfSignature: PinnedCertificateSelfSignature,
   ): void;
   metrics(
@@ -698,6 +730,7 @@ function createEventStreamEmitter(
     stage: (id, label) => writer.emit(buildStageEvent(id, label)),
     stageEnd: (id, durationMs) =>
       writer.emit(buildStageEndEvent(id, durationMs)),
+    waitingForPartner: () => writer.emit(buildWaitingForPartnerEvent()),
     partnerReached: () => writer.emit(buildPartnerReachedEvent()),
     partnerProgress: (percent) =>
       writer.emit(buildPartnerProgressEvent(percent)),
@@ -812,7 +845,7 @@ export function emitTo(
  * handler's `process.exit` is never raced.
  */
 export function reportPersistenceLoss(
-  notice: string,
+  notice: string | MessageWithOperatorText,
   eventStream: EventStreamEmitter | undefined,
 ): void {
   eventStream?.warning("persistenceLoss", notice);

@@ -1,17 +1,17 @@
 // The web app's WebRTC data-channel inbound bound (docs/spec/TRANSPORT_BOUNDS.md):
-// every datagram PeerJS's data channel delivers is read through core's bounded
+// every datagram PeerJS's data channel delivers is read through the bounded
 // reassembler, `BoundedInboundFrames`, the one the CLI and both WebSocket relay
 // paths read through, so every inbound path applies one set of bounds in one
 // set of words.
 
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { binaryByteLength } from "@alcove/connection/binaryValue";
-import { toFrameBytes } from "@alcove/core/connection/peerjsWire";
+import { toFrameBytes } from "@alcove/webrtc/peerjsWire";
 
 import type { DataConnection } from "peerjs";
-import type { InboundOutcome } from "@alcove/core/connection/webrtcInboundBounds";
+import type { InboundOutcome } from "@alcove/webrtc/webrtcInboundBounds";
 
 /** A message handed to PeerJS's `_handleDataMessage`: `data` is what the data
  * channel delivered, binary for a PeerJS sender, but a data channel types each
@@ -37,10 +37,11 @@ interface PeerDataConnection {
  * `protocol` refusal if `data` is a binary frame larger than `maxBytes`,
  * otherwise `undefined`. Runs at the stable `data` event, so the bound holds at
  * the public layer however the frame reached it. A parsed object/array returns
- * `undefined`: the reassembler's bounds govern it before delivery and core's
- * count/structure bounds after. Binary is `@alcove/connection`'s brand check
- * (`binaryByteLength`), so an object that only inherits from binary data is not
- * measured as one. The refusal holds only the fixed limit, no peer bytes.
+ * `undefined`: the reassembler's bounds govern it before delivery and the
+ * library's count/structure bounds after. Binary is `@alcove/connection`'s
+ * brand check (`binaryByteLength`), so an object that only inherits from binary
+ * data is not measured as one. The refusal holds only the fixed limit, no peer
+ * bytes.
  */
 export function checkDeliveredFrameBound(
   data: unknown,
@@ -93,9 +94,11 @@ export function assertChunkReassemblySupported(conn: DataConnection): void {
  * @param fail     Latches a terminal failure (the connection's `controls.fail`).
  * @param options  `bounds`, the reassembler to read through, a fresh
  *                 {@link BoundedInboundFrames} unless a test passes one with
- *                 lowered limits; and `onPending`, called for each chunk kept
+ *                 lowered limits; `onPending`, called for each chunk kept
  *                 toward a frame that is not yet whole (the connection's
- *                 `controls.inboundProgress`).
+ *                 `controls.inboundProgress`); and `onCloseSentinel`, called on
+ *                 reading the peer's close sentinel, before the close it asks
+ *                 for.
  * @returns `requireBinaryFrames`, forwarded to the reassembler (see
  *   `MessageConnection.requireBinaryFrames`).
  * @throws If the PeerJS internal is not as expected (a broken upgrade
@@ -104,11 +107,16 @@ export function assertChunkReassemblySupported(conn: DataConnection): void {
 export function boundChunkReassembly(
   conn: DataConnection,
   fail: (error: ConnectionError) => void,
-  options?: { bounds?: BoundedInboundFrames; onPending?: () => void },
+  options?: {
+    bounds?: BoundedInboundFrames;
+    onPending?: () => void;
+    onCloseSentinel?: () => void;
+  },
 ): { requireBinaryFrames: () => void } {
   assertChunkReassemblySupported(conn);
   // Read out of `options` so that no closure below holds `options.bounds`.
   const onPending = options?.onPending;
+  const onCloseSentinel = options?.onCloseSentinel;
   let bounds: BoundedInboundFrames | undefined =
     options?.bounds ?? new BoundedInboundFrames();
 
@@ -124,6 +132,7 @@ export function boundChunkReassembly(
       return;
     }
     if (outcome.kind === "close") {
+      onCloseSentinel?.();
       conn.close();
       return;
     }

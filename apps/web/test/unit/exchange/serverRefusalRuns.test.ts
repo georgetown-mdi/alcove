@@ -8,23 +8,26 @@ import {
   vi,
 } from "vitest";
 
-import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
-import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
+import { assembleExchangeSpec } from "@alcove/exchange-file/exchangeFile";
+import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordRefusedError,
   BrowserSshRelayClosedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   ConfirmedHostKeyMemory,
   openHostedSftpRun,
 } from "@exchange/hostedSftpRun";
+import {
+  createManagedExchange,
+  getManagedExchange,
+} from "@psi/managed/managedExchangeStore";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 import { failureFor } from "@exchange/runFailure";
-import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
 import { runManagedRerun } from "@psi/managed/managedRun";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -34,7 +37,7 @@ import { transportHolding } from "../../utils/inMemorySftpTransport";
 
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ServerRefusalWait } from "@psi/transport/serverRefusalRetry";
 
@@ -71,10 +74,13 @@ function sshString(body: Buffer): Buffer {
   length.writeUInt32BE(body.length);
   return Buffer.concat([length, body]);
 }
-const HOST_KEY = Buffer.concat([
-  sshString(Buffer.from("ssh-ed25519")),
-  sshString(Buffer.alloc(32, 7)),
-]);
+const ed25519HostKey = (fill: number) =>
+  Buffer.concat([
+    sshString(Buffer.from("ssh-ed25519")),
+    sshString(Buffer.alloc(32, fill)),
+  ]);
+const HOST_KEY = ed25519HostKey(7);
+const OTHER_HOST_KEY = ed25519HostKey(9);
 
 const connection = (hostKeyFingerprint?: string): SFTPConnectionConfig => ({
   channel: "sftp",
@@ -103,7 +109,13 @@ let dials: Array<Dial>;
 /** What each coming dial is refused with, in order; undefined for one the
  * server answers, as it answers every later one. */
 let refusals: Array<Error | undefined>;
+/** The key each coming dial the server answers presents, in order;
+ * {@link HOST_KEY} once they run out. */
+let hostKeys: Array<Buffer>;
 let waits: Array<ServerRefusalWait>;
+/** How many dials the saved exchange's run had made each time it said that
+ * the server accepted its sign-in. */
+let acceptedAfter: Array<number>;
 let ended: AbortController;
 
 type HostVerifier = (blob: Buffer, verify: (ok: boolean) => void) => void;
@@ -120,7 +132,8 @@ function dialServer(options: BrowserSftpTransportOptions): FileTransportClient {
         reject(refusal);
         return;
       }
-      (connectOptions["hostVerifier"] as HostVerifier)(HOST_KEY, (accepted) => {
+      const hostKey = hostKeys.shift() ?? HOST_KEY;
+      (connectOptions["hostVerifier"] as HostVerifier)(hostKey, (accepted) => {
         dial.outcome = accepted ? "signed in" : "key read";
         if (accepted) resolve();
         else reject(new Error("the host key was refused"));
@@ -148,7 +161,9 @@ beforeEach(() => {
   files = new Map();
   dials = [];
   refusals = [];
+  hostKeys = [];
   waits = [];
+  acceptedAfter = [];
   ended = new AbortController();
   server.dial = dialServer;
   vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
@@ -187,8 +202,8 @@ function openHosted(
     {
       connection: connection(pin),
       relayUrl: RELAY,
-      password: PASSWORD,
-      dropPassword: () => {},
+      signIn: { method: "password", password: PASSWORD },
+      dropSignIn: () => {},
       confirmPresentedKey,
       onServerRefusalWait,
       confirmedKeys: new ConfirmedHostKeyMemory(),
@@ -203,7 +218,7 @@ function openHosted(
 }
 
 function saveExchange({ pin, expires }: { pin?: string; expires?: string }) {
-  return createManagedSftpExchange({
+  return createManagedExchange({
     label: "Riverbend over SFTP",
     exchangeFile: assembleExchangeSpec({
       connection: connection(pin),
@@ -221,7 +236,7 @@ async function openSaved(
   { expiresInMs = 3_600_000, answerAfterMs = 0 } = {},
 ) {
   const asksAboutKey = answerAfterMs > 0;
-  const { record } = await saveExchange({
+  const record = await saveExchange({
     pin: asksAboutKey ? undefined : await computeHostKeyFingerprint(HOST_KEY),
   });
   fakeClock();
@@ -232,6 +247,11 @@ async function openSaved(
     },
     {
       signal: ended.signal,
+      given: {
+        credential: { password: PASSWORD },
+        givenFor: record,
+        onAccepted: () => acceptedAfter.push(dials.length),
+      },
       onRunNotice: () => {},
       ...(attended && { onServerRefusalWait }),
       ...(asksAboutKey && {
@@ -444,7 +464,7 @@ describe("a saved exchange's run the server refuses", () => {
           ) => critical({}),
         },
       });
-      const { record } = await saveExchange({
+      const record = await saveExchange({
         pin: await computeHostKeyFingerprint(HOST_KEY),
         expires: new Date(Date.now() + 10_000).toISOString(),
       });
@@ -457,6 +477,7 @@ describe("a saved exchange's run the server refuses", () => {
           handshake: (_input, _beginKeyExchange, read) =>
             openManagedSftpRunConnection(read, {
               signal: ended.signal,
+              given: { credential: { password: PASSWORD }, givenFor: read },
               onRunNotice: () => {},
               onServerRefusalWait,
             }),
@@ -472,6 +493,56 @@ describe("a saved exchange's run the server refuses", () => {
       ]);
     },
   );
+
+  test.each([
+    ["at its page, on the first dial", true, []],
+    ["at its page, on a retry", true, [stated()]],
+    ["on its schedule", false, []],
+  ])(
+    "does not sign in %s to a server whose key is not the pinned one",
+    async (_name, attended, refused) => {
+      refusals = [...refused];
+      hostKeys = [OTHER_HOST_KEY];
+      const { opened } = await openSaved(attended);
+      expect(await endOf(opened)).toBeInstanceOf(Error);
+
+      expect(outcomes()).toEqual([...refused.map(() => "refused"), "key read"]);
+      expect(files.size).toBe(0);
+    },
+  );
+
+  test.each([
+    ["at its page", true],
+    ["on its schedule", false],
+  ])(
+    "says the sign-in was accepted %s only once the server has accepted it",
+    async (_name, attended) => {
+      refusals = [new BrowserSshPasswordRefusedError("ana")];
+      const refused = await openSaved(attended);
+      expect(await endOf(refused.opened)).toBeInstanceOf(
+        BrowserSshPasswordRefusedError,
+      );
+      expect(acceptedAfter).toEqual([]);
+      vi.useRealTimers();
+
+      refusals = attended ? [stated()] : [];
+      dials = [];
+      await openSaved(attended);
+      await untilSignedIn();
+      expect(outcomes().at(-1)).toBe("signed in");
+      expect(acceptedAfter).toEqual([dials.length]);
+    },
+  );
+
+  test("does not sign in where a retry meets another key than the one just trusted", async () => {
+    refusals = [undefined, stated()];
+    hostKeys = [HOST_KEY, OTHER_HOST_KEY];
+    const { opened } = await openSaved(true, { answerAfterMs: 1 });
+    expect(await endOf(opened)).toBeInstanceOf(Error);
+
+    expect(outcomes()).toEqual(["key read", "refused", "key read"]);
+    expect(files.size).toBe(0);
+  });
 
   test("does not sign in after an answer about the key that came too late", async () => {
     const { opened } = await openSaved(true, {

@@ -18,8 +18,8 @@ import type {
  * CLI worker's `workerData`; see {@link encodePsiWorkerInit}), so it is available
  * synchronously at worker startup and the worker's message channel then handles
  * only crypto requests. `{ type: "module" }` lets the worker use ESM imports
- * (`@alcove/core`, the WASM worker build). The real `Worker` is structurally wider
- * than the narrow interface the host drives, so adapt it.
+ * (`@alcove/psi`, the WASM worker build). The real `Worker` is structurally
+ * wider than the narrow interface the host drives, so adapt it.
  */
 export const defaultSpawnPsiCryptoWorker: SpawnPsiCryptoWorker = (init) =>
   new Worker(new URL("./psiCrypto.worker.ts", import.meta.url), {

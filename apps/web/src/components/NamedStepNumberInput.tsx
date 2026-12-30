@@ -7,12 +7,15 @@ import styles from "@styles/app.module.css";
 import type { NumberInputHandlers, NumberInputProps } from "@mantine/core";
 
 /** The step buttons' names: "One more day of inactivity", "Five fewer
- * hours of window length". The field name keeps two fields sharing a unit apart. */
+ * hours of window length", or "Increase Length" where the field counts nothing
+ * with a name. The field name keeps two fields sharing a unit apart. */
 function stepButtonNames(
   step: number,
-  stepUnit: string,
+  stepUnit: string | undefined,
   fieldName: string,
 ): { up: string; down: string } {
+  if (stepUnit === undefined)
+    return { up: `Increase ${fieldName}`, down: `Decrease ${fieldName}` };
   const amount = step === 1 ? "One" : String(step);
   const unit = step === 1 ? stepUnit : `${stepUnit}s`;
   return {
@@ -23,8 +26,8 @@ function stepButtonNames(
 
 /**
  * A Mantine NumberInput whose step buttons are named controls rather than
- * Mantine's own, which are unnamed and hidden from assistive tech. The buttons
- * stay out of the Tab order, as Mantine's are: the arrow keys step the focused
+ * Mantine's own, which are unnamed, for every number field. The buttons stay
+ * out of the Tab order, as Mantine's are: the arrow keys step the focused
  * field.
  */
 export function NamedStepNumberInput({
@@ -33,9 +36,9 @@ export function NamedStepNumberInput({
   ...props
 }: Omit<NumberInputProps, "rightSection" | "handlersRef"> & {
   /** The singular unit one step adds or removes ("day", "hour"). */
-  stepUnit: string;
-  /** The field's name as the step buttons say it, in lower case
-   * ("inactivity"). */
+  stepUnit?: string;
+  /** The field's name as the step buttons say it: in lower case
+   * ("inactivity") beside a unit, its label without one. */
   fieldName: string;
 }) {
   const handlers = useRef<NumberInputHandlers>(undefined);

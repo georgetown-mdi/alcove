@@ -86,9 +86,9 @@ let priorSink: DiagnosticSink | undefined;
 beforeEach(() => {
   capturedLines = [];
   priorSink = getDiagnosticSink();
-  // Core's process-wide diagnostic sink is where a prefixed logger's output goes
-  // once a consumer installs one, so it reads what the broker wrote without
-  // stubbing the broker's own logger.
+  // The library's process-wide diagnostic sink is where a prefixed logger's
+  // output goes once a consumer installs one, so it reads what the broker wrote
+  // without stubbing the broker's own logger.
   setDiagnosticSink((_method, prefix, args) => {
     capturedLines.push([prefix, ...args.map((arg) => String(arg))].join(" "));
   });
@@ -100,8 +100,8 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()?.();
 });
 
-/** Only the broker's lines: the capture is process-wide, so another core logger
- * emitting during a test must not be treated as a broker diagnostic. */
+/** Only the broker's lines: the capture is process-wide, so another library
+ * logger emitting during a test must not be treated as a broker diagnostic. */
 function brokerLines(): Array<string> {
   return capturedLines.filter((line) =>
     line.includes(`[${BROKER_LOG_CONTEXT}]`),

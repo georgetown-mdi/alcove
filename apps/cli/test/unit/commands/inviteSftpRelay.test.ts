@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
@@ -17,6 +17,7 @@ import {
   sftpRelayFlag,
   validateInvite,
 } from "../../../src/commands/invite";
+import { mintedInvitation } from "../../mintedInvitation";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
@@ -110,7 +111,9 @@ test("validateInvite: an online sftp invitation names the relay, at version 2", 
     sftpRelay: RELAY,
     log,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.version).toBe("2");
   expect(token.connectionEndpoint).toEqual({
     channel: "sftp",
@@ -132,7 +135,9 @@ test("validateInvite: an invitation that names no sftp server reports the flag i
     sftpRelay: RELAY,
     log,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toBeUndefined();
   expect(token.version).toBe("1");
   expect(info.mock.calls.map((call) => String(call[0]))).toContainEqual(
@@ -225,7 +230,9 @@ async function inviteFromConfig(dir: string, sftpRelay?: string) {
     ...(sftpRelay !== undefined && { sftpRelay }),
     log,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   return {
     endpoint: token.connectionEndpoint,
     warned: warn.mock.calls.map((call) => String(call[0])),

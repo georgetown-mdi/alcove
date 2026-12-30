@@ -84,6 +84,7 @@ export type JobInputProfileResult =
  * through. */
 const PROFILE_ERROR_CODES: ReadonlyArray<JobInputProfileErrorCode> = [
   "too_large",
+  "spreadsheet",
   "not_a_csv",
   "parse_failed",
 ];
@@ -504,8 +505,8 @@ async function probeJobRendezvous(
         ? body.outboundLocator
         : undefined;
     // A split console whose body names no outbound locator could mint only half
-    // a pair, which core refuses at the mint; degrade to unavailable rather than
-    // offering a card that fails there.
+    // a pair, which the library refuses at the mint; degrade to unavailable
+    // rather than offering a card that fails there.
     if (split && outboundLocator === undefined)
       return { configured: false, ...windows };
     const outboundFolderName = body.outboundFolderName;
@@ -606,7 +607,7 @@ function coverageRatesOf(body: unknown): Array<FieldValueCoverage> | null {
   for (const entry of rates) {
     if (!isRecord(entry)) return null;
     const { output, input, total, produced, rate, unavailable } = entry;
-    const { onlyEmptyValues } = entry;
+    const { onlyEmptyValues, lastFourOnly } = entry;
     if (typeof output !== "string" || output.length === 0) return null;
     if (typeof input !== "string") return null;
     if (typeof total !== "number" || !Number.isFinite(total)) return null;
@@ -615,6 +616,7 @@ function coverageRatesOf(body: unknown): Array<FieldValueCoverage> | null {
     if (unavailable !== undefined && typeof unavailable !== "boolean")
       return null;
     if (onlyEmptyValues !== undefined && onlyEmptyValues !== true) return null;
+    if (lastFourOnly !== undefined && lastFourOnly !== true) return null;
     parsed.push({
       output,
       input,
@@ -623,6 +625,7 @@ function coverageRatesOf(body: unknown): Array<FieldValueCoverage> | null {
       rate,
       unavailable: unavailable ?? false,
       ...(onlyEmptyValues !== undefined ? { onlyEmptyValues } : {}),
+      ...(lastFourOnly !== undefined ? { lastFourOnly } : {}),
     });
   }
   return parsed;

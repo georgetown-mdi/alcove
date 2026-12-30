@@ -5,11 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import PSI from "@openmined/psi.js";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError } from "@alcove/errors/errors";
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -22,7 +22,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 
@@ -56,7 +56,7 @@ import { captureStdio } from "../loggingTestSupport";
 
 // Agency B runs from a configuration listing no payload columns it receives,
 // against Agency A, whose metadata sends `notes` and `county`: B's first run
-// with the handlers `alcove exchange` passes core.
+// with the handlers `alcove exchange` passes the library.
 
 const promptConfirmMock = vi.mocked(promptConfirm);
 const psiLibrary = await PSI();
@@ -387,6 +387,7 @@ function recordingEmitter(): {
     stages: unexpected,
     stage: unexpected,
     stageEnd: unexpected,
+    waitingForPartner: unexpected,
     partnerReached: unexpected,
     partnerProgress: unexpected,
     ownProgress: unexpected,

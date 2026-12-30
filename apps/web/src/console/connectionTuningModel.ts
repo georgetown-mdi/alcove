@@ -125,10 +125,10 @@ const IGNORE_FILES_OLDER_THAN_SUBJECT = "The age past which to ignore files";
 
 /**
  * One duration as the card holds it: the magnitude as raw field text (blank means
- * unset, so the field is left off entirely and core's default applies) and the
- * unit it is authored in. Holding the magnitude as text rather than a number is
- * what lets a half-typed or non-numeric value be reported as a form problem
- * instead of silently becoming `NaN` in an option block.
+ * unset, so the field is left off entirely and the library's default applies)
+ * and the unit it is authored in. Holding the magnitude as text rather than a
+ * number is what lets a half-typed or non-numeric value be reported as a form
+ * problem instead of silently becoming `NaN` in an option block.
  */
 export interface DurationField {
   magnitude: string;
@@ -157,10 +157,10 @@ interface TimeoutFieldRow {
   /** What the field's form problems call it. */
   problemSubject: string;
   units: ReadonlyArray<DurationUnit>;
-  /** The field as a fresh card holds it: blank, in the unit core's default
-   * for it reads naturally in. */
+  /** The field as a fresh card holds it: blank, in the unit the library's
+   * default for it reads naturally in. */
   defaultDraft: DurationField;
-  /** Core's default for the field on the flow's channel. */
+  /** The library's default for the field on the flow's channel. */
   defaultMs: (capabilities: ConnectionTuningCapabilities) => number;
   description: (capabilities: ConnectionTuningCapabilities) => string;
 }
@@ -262,8 +262,8 @@ export interface ConnectionTuningDraft extends Record<
 /**
  * The card's starting state: every field unset and the SFTP session mode off,
  * which is the behaviour a console exchange has today. Each field's starting unit
- * is the one core's default for it reads naturally in, so an operator who types a
- * magnitude and nothing else authors a sensible scale.
+ * is the one the library's default for it reads naturally in, so an operator
+ * who types a magnitude and nothing else authors a sensible scale.
  */
 export const CONNECTION_TUNING_DEFAULT: ConnectionTuningDraft = {
   pollInterval: { magnitude: "", unit: "s" },
@@ -350,7 +350,8 @@ function timerMs(field: DurationField): number | undefined | null {
  * The retry budget the draft states, or `undefined` when blank. `null` for a value
  * that is not a non-negative integer, reported as a form problem.
  * Zero is admissible and meaningful -- "connect once, do not reconnect" -- so this
- * is a nonnegative check, not a positive one, exactly as core's field is.
+ * is a nonnegative check, not a positive one, exactly as the library's field
+ * is.
  */
 function reconnectAttempts(raw: string): number | undefined | null {
   const trimmed = raw.trim();
@@ -468,35 +469,46 @@ function timeoutProblem(
   return undefined;
 }
 
+/** The card's fields that can hold a value a run refuses. */
+type CheckedTuningField = DurationFieldName | "maxReconnectAttempts";
+
+/** Everything wrong with the draft, in the order of
+ * {@link connectionTuningFieldProblems}. The run is blocked while this is
+ * non-empty, so a value the intent schema would refuse is caught here, at
+ * authoring time. */
+export function connectionTuningProblems(
+  draft: ConnectionTuningDraft,
+  capabilities: ConnectionTuningCapabilities = SFTP_CONNECTION_TUNING,
+): Array<string> {
+  return Object.values(connectionTuningFieldProblems(draft, capabilities));
+}
+
 /**
- * Everything wrong with the draft, as messages to show beside the card --
- * empty when it is admissible. The run is blocked while this is non-empty,
- * so a value the intent schema would refuse is caught here, at authoring
- * time.
+ * What is wrong with the draft, as the message each field shows -- empty when
+ * the draft is admissible.
  *
  * These are shape rules on what the operator typed, plus the ceilings
  * the run itself refuses ({@link MAX_TIMER_MS}) --
  * never a judgement about a value both accept: that draws an advisory
  * ({@link connectionTuningAdvisories}) instead.
  */
-export function connectionTuningProblems(
+export function connectionTuningFieldProblems(
   draft: ConnectionTuningDraft,
   capabilities: ConnectionTuningCapabilities = SFTP_CONNECTION_TUNING,
-): Array<string> {
-  const problems: Array<string> = [];
+): Partial<Record<CheckedTuningField, string>> {
+  const problems: Partial<Record<CheckedTuningField, string>> = {};
   if (capabilities.pollInterval) {
     if (durationMs(draft.pollInterval) === null)
-      problems.push(durationProblem("The check interval"));
+      problems.pollInterval = durationProblem("The check interval");
     else if (timerMs(draft.pollInterval) === null)
-      problems.push(
+      problems.pollInterval =
         `The check interval cannot be longer than ${MAX_TIMER_MS} ms ` +
-          `(about ${MAX_TIMEOUT_WHOLE_DAYS} days), ` +
-          "the longest interval an exchange accepts.",
-      );
+        `(about ${MAX_TIMEOUT_WHOLE_DAYS} days), ` +
+        "the longest interval an exchange accepts.";
   }
   for (const row of TIMEOUT_FIELD_ROWS) {
     const problem = timeoutProblem(draft[row.field], row.problemSubject);
-    if (problem !== undefined) problems.push(problem);
+    if (problem !== undefined) problems[row.field] = problem;
   }
   if (
     holdsExchangeFolder(capabilities) &&
@@ -506,14 +518,14 @@ export function connectionTuningProblems(
       draft.ignoreFilesOlderThan,
       IGNORE_FILES_OLDER_THAN_SUBJECT,
     );
-    if (windowProblem !== undefined) problems.push(windowProblem);
+    if (windowProblem !== undefined)
+      problems.ignoreFilesOlderThan = windowProblem;
   }
   if (reconnectAttempts(draft.maxReconnectAttempts) === null)
-    problems.push(
+    problems.maxReconnectAttempts =
       "The number of times to retry a failed connection must be a whole " +
-        "number, 0 or more. Enter one, or leave it " +
-        `blank for the default (${DEFAULT_MAX_RECONNECT_ATTEMPTS}).`,
-    );
+      "number, 0 or more. Enter one, or leave it " +
+      `blank for the default (${DEFAULT_MAX_RECONNECT_ATTEMPTS}).`;
   return problems;
 }
 
@@ -606,7 +618,7 @@ export function connectionTuningSummary(
 }
 
 /**
- * The placeholder each duration field shows: core's own default for that
+ * The placeholder each duration field shows: the library's own default for that
  * field, so an operator who leaves it blank can see what the run will
  * actually use. When the default is a whole number in the field's current
  * unit, that bare number is shown. Otherwise a rounded bare number would
@@ -662,7 +674,7 @@ export function ignoreFilesOlderThanDefaultMs(
     : peerTimeoutDefaultMs(capabilities);
 }
 
-/** Core's check-interval default for the flow's channel, for the card's
+/** The library's check-interval default for the flow's channel, for the card's
  * placeholder. */
 export function pollIntervalDefaultMs(
   capabilities: ConnectionTuningCapabilities,

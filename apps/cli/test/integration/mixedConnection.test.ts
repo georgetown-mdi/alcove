@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -137,8 +137,8 @@ test("joiner rendezvous recovers from a transient rename failure", async () => {
   // the joiner's atomic <id>-joining-<n>.json -> <id>-hello-<n>.json rename must
   // recover transparently rather than crash the rendezvous. The mocked unit tests pin
   // the adapter's retry contract in isolation; this drives it through the real
-  // adapter and a real server so an adapter<->core wiring regression (e.g. the
-  // predicate stops matching the real numeric code) is caught here.
+  // adapter and a real server so an adapter<->file-sync wiring regression (e.g.
+  // the predicate stops matching the real numeric code) is caught here.
   await sftpAdapter.put(
     Buffer.from(LOCK_HELLO_BODY),
     `${SFTP_PATH}/${lockHelloName(localConn.id)}`,

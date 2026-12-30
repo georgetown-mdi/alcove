@@ -12,9 +12,9 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { columnValues, inferDateFormat } from "@alcove/standardization/date";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
   LinkageStrategy,
   LinkageTerms,
@@ -22,8 +22,11 @@ import type {
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import type { CSVRow } from "@alcove/csv/file";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import type { CSVRows } from "@alcove/csv/packedRows";
 
 import { preparedWhereBlankAllowedIn } from "./blankColumns";
 import type { BlankColumnsAllowedIn } from "./failureRemedy";
@@ -32,7 +35,7 @@ import { singleValue } from "./util/flags";
 /**
  * The exchange-data portion of a spec: linkage terms (always present once
  * resolved) plus the optional metadata and standardization. Distinct from
- * core's ExchangeDataSpec, whose linkageTerms is Partial because it models the
+ * @alcove/exchange's ExchangeDataSpec, whose linkageTerms is Partial because it models the
  * not-yet-resolved input to prepareForExchange; here resolution has happened.
  */
 export type ResolvedDataSpec = Omit<ExchangeSpec, "connection">;
@@ -102,7 +105,7 @@ export function parseLinkageStrategyFlag(
 
 /** The input rows {@link buildDataSpec} infers a spec from. */
 interface BuildDataSpecRows {
-  rawRows: Array<CSVRow>;
+  rawRows: CSVRows;
   columns: string[];
   /** The 1-based positions this read removed control characters from
    * ({@link loadInputRows}'s own field), so the empty-name refusal below names
@@ -246,7 +249,7 @@ export function metadataListingColumns(
 export function prepareForOnlineExchange(
   dataSpec: ResolvedDataSpec,
   identity: string,
-  rows: { rawRows: Array<CSVRow>; columns: string[] },
+  rows: { rawRows: CSVRows; columns: string[] },
   blankColumnsAllowedIn: BlankColumnsAllowedIn,
 ): PreparedExchange {
   return preparedWhereBlankAllowedIn(blankColumnsAllowedIn, () =>

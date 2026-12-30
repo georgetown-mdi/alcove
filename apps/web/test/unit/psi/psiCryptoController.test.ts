@@ -1,5 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { packValues } from "@alcove/psi/testing/packedValues";
+
 import {
   createBrowserPsiEngineFactory,
   createBufferingRequestRouter,
@@ -8,11 +10,11 @@ import {
   encodePsiWorkerInit,
 } from "../../../src/psi/workers/psiCryptoController.js";
 
-import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 import type {
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core/psi/psiWorkerEngine";
+} from "@alcove/psi/psiWorkerEngine";
 
 import type {
   PsiCryptoWorker,
@@ -39,11 +41,16 @@ class FakePsiCryptoWorker implements PsiCryptoWorker {
   onmessageerror: ((event: unknown) => void) | null = null;
   readonly posted: Array<PsiWorkerRequest> = [];
   readonly keyPorts: Array<PsiKeyPortsMessage> = [];
+  readonly transfers: Array<Array<Transferable> | undefined> = [];
   terminations = 0;
 
-  postMessage(message: Parameters<PsiCryptoWorker["postMessage"]>[0]): void {
-    if (!("kind" in message)) this.posted.push(message);
-    else if (message.kind === "key-ports") this.keyPorts.push(message);
+  postMessage(
+    ...[message, transfer]: Parameters<PsiCryptoWorker["postMessage"]>
+  ): void {
+    if (!("kind" in message)) {
+      this.posted.push(message);
+      this.transfers.push(transfer);
+    } else if (message.kind === "key-ports") this.keyPorts.push(message);
   }
 
   terminate(): void {
@@ -135,7 +142,7 @@ describe("createPsiCryptoWorkerHandle", () => {
     const handle = createPsiCryptoWorkerHandle(fake);
     const request: PsiWorkerRequest = {
       id: 3,
-      body: { method: "createClientRequest", values: ["x"] },
+      body: { method: "createClientRequest", values: packValues(["x"]) },
     };
     handle.postMessage(request);
     expect(fake.posted).toEqual([request]);
@@ -205,8 +212,10 @@ describe("createBrowserPsiEngineFactory", () => {
     expect(worker.posted).toHaveLength(1);
     expect(worker.posted[0]?.body).toEqual({
       method: "createClientRequest",
-      values: ["a", "b"],
+      values: packValues(["a", "b"]),
     });
+    const { bytes, starts } = packValues(["a", "b"]);
+    expect(worker.transfers).toEqual([[bytes.buffer, starts.buffer]]);
 
     const result = new Uint8Array([1, 2, 3]);
     worker.replyOkToLast(result);
@@ -286,7 +295,7 @@ describe("createBufferingRequestRouter", () => {
 
   const req = (id: number): PsiWorkerRequest => ({
     id,
-    body: { method: "createClientRequest", values: [String(id)] },
+    body: { method: "createClientRequest", values: packValues([String(id)]) },
   });
 
   test("buffers requests during load, then drains them in order and routes the rest directly", async () => {

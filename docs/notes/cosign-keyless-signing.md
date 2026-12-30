@@ -7,10 +7,10 @@ title: "Keyless Cosign Signing for Release Images"
 _Status: decided, and built. This note records the choice to sign release
 container images keylessly through Sigstore rather than with a project-held
 Cosign key, what was weighed against it, the evidence the decision rests on, and
-what it does not settle. The verification commands a partner runs, and the
-release procedure around them, are in
-[RELEASES.md](../RELEASES.md#verifying-a-release); the framing for an agency
-assessment is in [COMPLIANCE.md](../COMPLIANCE.md#release-integrity). See
+what it does not settle. The verification commands a partner runs are in
+[VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md), and the release procedure
+around them in [RELEASES.md](../RELEASES.md); the framing for an agency
+assessment is in [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#release-integrity). See
 [docs/notes/README.md](README.md)._
 
 ## The decision
@@ -69,7 +69,7 @@ the project has to keep correct.
 command is longer: two required `--certificate-` arguments in place of one
 `--key`. In exchange it needs no fetched file, so it can be copied out of the
 release notes and run as-is, and both arguments are constants across every
-release rather than per-release values. RELEASES.md states what each argument
+release rather than per-release values. VERIFYING_A_RELEASE.md states what each argument
 pins and why omitting one is not an option, because the failure mode is a
 command that still exits zero while checking less than the reader thinks. That
 was judged acceptably simple.
@@ -161,7 +161,7 @@ attestation policy to `Audit`. Both matched pod creation only and had no
 `matchConditions` entry. With each identity naming `refs/heads/main`, the
 signature policy refused both pods, and the attestation policy recorded a
 `PolicyViolation` event for each, its check having found no matching
-certificate identity. The attestation policy has not been run set to `Deny`
+certificate identity. That run did not set the attestation policy to `Deny`
 under a branch identity.
 
 A run on the maintainer's machine on 2026-12-23 applied an attestation policy
@@ -219,7 +219,7 @@ entry that sends Kyverno an update only when it changes an image:
 request.operation == 'CREATE' || object.spec.containers.map(c, c.image) != oldObject.spec.containers.map(c, c.image) || object.spec.?initContainers.orValue([]).map(c, c.image) != oldObject.spec.?initContainers.orValue([]).map(c, c.image)
 ```
 
-The policies in `docs/DEPLOYMENT.md` have the entry, and differ from that form
+The policies in `docs/RUNNING_THE_CONTAINER.md` have the entry, and differ from that form
 only in lacking the two additions for the run's own registry. With the entry,
 the run created pods of the release from both registries, of busybox, and of
 the copy with neither, and repeated the pod updates and the running-work steps
@@ -296,6 +296,28 @@ The release's signature is a Cosign 3 bundle. The run did not establish why the
 policy found no signature. It tried no image that the policy admits, so a fault
 in the policy as written is not ruled out.
 
+A run on GitHub's linux/amd64 runners on 2026-12-28 (run 52356525283) applied
+each policy on its own to release v0.9.0-beta.3's default image on both
+registries: Kubernetes 1.37.0 (kind), Kyverno chart 3.10.0 (app v1.20.0). The
+policies were the guide's, `matchConditions` entry included, with one more image
+pattern and `allowInsecureRegistry: true` for the run's own registry, and, for
+the branch cases, the identity naming `refs/heads/main`. All 13 cases passed
+under each policy:
+
+- The release image was admitted by digest from each registry, and as a
+  container and init container. The copy with both was admitted.
+- The copy with neither was refused with the policy's own message in a new pod,
+  in a new pod's init container, and by `kubectl set image` on a running pod's
+  container and init container.
+- A label change was accepted, and a Job running the release image completed.
+- Each registry's image was refused under the branch identity, the message
+  giving the release tag's identity as the one found.
+- The attestation-only copy was refused by the signature policy and admitted by
+  the attestation policy.
+
+It did not run the FIPS variant or SFTP relay image, arm64, Kyverno 1.19, or
+OpenShift.
+
 ### Where each registry serves a signature
 
 A run on the maintainer's machine on 2026-12-25 asked each registry for the
@@ -325,7 +347,7 @@ ghcr.io's two hosts allowed:
   image, and an altered manifest was refused.
 
 The steps are in
-[RELEASES.md](../RELEASES.md#verifying-without-internet-access).
+[VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#verifying-without-internet-access).
 
 ### A damaged layer
 
@@ -348,7 +370,7 @@ It then copied the folder and damaged one file in each copy: the largest
 - The checksum list was made in the undamaged folder with
   `find . -type f -exec shasum -a 256 {} +`, then checked in each copy with
   `shasum -a 256 -c`.
-- The stand-in folder column is the release page's Linux list commands, run on
+- The stand-in folder column is the verification page's Linux list commands, run on
   2026-12-26 with coreutils 9.1 in a Linux container. The folder had the layout
   `cosign save` writes and random files, the damaged one 100 MB. `cosign` was
   not run on it.
@@ -356,7 +378,7 @@ It then copied the folder and damaged one file in each copy: the largest
 - A byte order mark at the start of a list made both skip the first file with a
   warning and exit 0. With CRLF line ends, `sha256sum` passed the undamaged
   folder and `shasum` failed every file.
-- The Windows column is the release page's two PowerShell commands, each saved
+- The Windows column is the verification page's two PowerShell commands, each saved
   to a script file and run on 2026-12-26 in Windows PowerShell 5.1.26100.10248
   on Windows 11, with random files in the same layout, the damaged one 100 MB.
   PowerShell 7 was not installed, and `cosign` was not run.
@@ -364,7 +386,7 @@ It then copied the folder and damaged one file in each copy: the largest
   Git for Windows' `sha256sum` read it, and the PowerShell check passed the
   list the Linux `sha256sum` had made.
 - Making the list with no folder, and checking with no list, each exited 1.
-- [RELEASES.md](../RELEASES.md#verifying-without-internet-access) gives the
+- [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#verifying-without-internet-access) gives the
   checksum list, and the comparison with file names for a folder that came
   without a list or with the list beside it. The comparison needs no list and
   does not find a missing file.
@@ -414,4 +436,4 @@ say about it. An assessment will ask about one consequence: the SSH tag
 signature is the only signature in a release that rests on a key a person
 holds. Every other claim over a release artifact rests on the release
 workflow's identity and on this repository's Actions configuration --
-which [COMPLIANCE.md](../COMPLIANCE.md#release-integrity) states as a limit.
+which [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#release-integrity) states as a limit.

@@ -64,7 +64,31 @@ describe("the stream field", () => {
     });
   });
 
-  it("escapes and bounds a key file's path, and keeps its problem", () => {
+  it.each([
+    { kind: "key-file-unusable", problem: "missing" },
+    { kind: "result-file-not-written" },
+  ] as const)(
+    "states the path of a $kind cause as typed, however often it is relayed",
+    (facts) => {
+      const relayedTwice = (path: string) => {
+        const once = failureCauseStreamField({ ...facts, path })!;
+        expect(failureCauseStreamField(once)).toEqual(once);
+        return (once as { path: string }).path;
+      };
+      const typed = "C:\\Users\\Jos\u00e9\\exchange";
+      expect(relayedTwice(typed)).toBe(typed);
+      expect(relayedTwice("/a\u001b[2Jb\nc\u2028d")).toBe(
+        "/a<1b>[2Jb<0a>c<2028>d",
+      );
+      const deep = relayedTwice("\\d".repeat(FAILURE_CAUSE_PATH_MAX_LENGTH));
+      expect(deep.length).toBeLessThanOrEqual(
+        FAILURE_CAUSE_PATH_MAX_LENGTH + 40,
+      );
+      expect(deep.startsWith("\\d\\d")).toBe(true);
+    },
+  );
+
+  it("renders and bounds a key file's path, and keeps its problem", () => {
     const field = failureCauseStreamField({
       kind: "key-file-unusable",
       path: `/data/\u001b[2J${"k".repeat(FAILURE_CAUSE_PATH_MAX_LENGTH)}`,
@@ -207,23 +231,10 @@ describe("the stream field", () => {
       },
     ],
     [
-      "username",
-      {
-        kind: "sftp-sign-in-refused",
-        username: "ana\u202e\u001b[2J",
-        credential: "password",
-      },
-    ],
-    [
       "path",
       { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
     ],
-    [
-      "folder",
-      { kind: "result-file-not-written", path: "/work/\u001b[2Jresults" },
-    ],
-  ] as const)("escapes the %s of a cause that states one", (named, cause) => {
-    const field = named === "folder" ? "path" : named;
+  ] as const)("escapes the %s of a cause that states one", (field, cause) => {
     const raw = (cause as unknown as Record<string, string>)[field];
     expect(failureCauseStreamField(cause)).toEqual({
       ...cause,
@@ -232,6 +243,22 @@ describe("the stream field", () => {
       }),
     });
   });
+
+  it.each(["sftp-sign-in-refused", "sftp-sign-in-unfinished"] as const)(
+    "states the SFTP username of %s as typed, its control characters replaced",
+    (kind) => {
+      const stated = (username: string) =>
+        failureCauseStreamField({ kind, username });
+      expect(stated("COUNTY\\ana")).toEqual({
+        kind,
+        username: "COUNTY\\ana",
+      });
+      expect(stated("COUNTY\\ana\u001b[2J")).toEqual({
+        kind,
+        username: "COUNTY\\ana<1b>[2J",
+      });
+    },
+  );
 
   it.each(["own", "invitation"] as const)(
     "states an %s relay as the source of a failed relay connection",
@@ -453,6 +480,13 @@ describe("the stream field", () => {
       },
       { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
       { kind: "sftp-sign-in-refused", username: "ana" },
+      { kind: "sftp-sign-in-unfinished", username: "ana", credential: "key" },
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "password",
+        timedOutMs: 30_000,
+      },
       { kind: "sftp-folder-missing", path: "/exchange/county" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
@@ -616,6 +650,7 @@ describe("the stream field", () => {
       columns: [
         { name: "ssn\u001b[2J", type: "ssn", rows: 12 },
         { name: "phone", type: "phone_number" },
+        { name: "SSN", type: "ssn", lastFourOnly: true },
       ],
     } as const;
     const line = JSON.stringify({
@@ -629,6 +664,7 @@ describe("the stream field", () => {
       columns: [
         { name: "ssn\\x1b[2J", type: "ssn" },
         { name: "phone", type: "phone_number" },
+        { name: "SSN", type: "ssn", lastFourOnly: true },
       ],
     });
     expect(failureCauseFromUntrusted(read)).toEqual(read);

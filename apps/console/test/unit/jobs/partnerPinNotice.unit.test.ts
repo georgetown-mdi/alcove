@@ -7,19 +7,25 @@ import { parseDocument } from "yaml";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  ERROR_MESSAGE_CHAIN_FIELD,
+  ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
+} from "@alcove/console-job-api/relayErrorChain";
+import {
   PARTNER_PIN_UNRECORDABLE_FAILURE,
   partnerCertificatePinnedNotice,
   recordedPartnerFingerprint,
 } from "@jobs/partnerPinNotice";
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
+import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 import { composeConfigDocument } from "@jobs/intentConfig";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
   STUB_CLI_PATH,
+  STUB_CONFIG_FILE_AS_TYPED_TOKEN,
   STUB_CONFIG_FILE_TOKEN,
   awaitTerminalEmitted,
   openedConfigurationRun,
@@ -331,6 +337,26 @@ describe("the relayed notice states no container path", () => {
     );
   });
 
+  test("the parts the CLI marked its path in do not cross either", async () => {
+    const before = `Pinned ${ADOPTED_FINGERPRINT} in `;
+    const { dataRoot, record } = await runCertificateJob(
+      "pin-spans",
+      pinAdoptingChildEnv({
+        unescapedMessage: `${before}${STUB_CONFIG_FILE_AS_TYPED_TOKEN}`,
+        unescapedMessageSpans: [
+          { text: before, operatorSupplied: false },
+          { text: STUB_CONFIG_FILE_AS_TYPED_TOKEN, operatorSupplied: true },
+        ],
+      }),
+    );
+    const notice = soleWarning(record);
+    expect(notice.message).toBe(
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
+    );
+    expect(notice).not.toHaveProperty(WARNING_MESSAGE_SPANS_FIELD);
+    expectNothingCrossed(record, dataRoot);
+  });
+
   test("a run that signs nothing relays the CLI's warning as written", async () => {
     // Only a signing run pins a certificate, so console copy stating this run
     // adopted a pin is composed only where this server launched one that could:
@@ -379,16 +405,17 @@ const ADOPTION_WRITE_FAILURE =
   "signing.partner_fingerprint in that file by hand.";
 
 /** One certificate-mode job whose child emits `message` as its terminal
- * failure, run to that terminal: the data root it ran under, the buffered
+ * failure, with `fields` beside it, run to that terminal: the data root it ran under, the buffered
  * record, and the single failure among its events. */
 async function runWithTerminalFailure(
   label: string,
   message: string,
+  fields: Partial<RelayEvent> = {},
 ): Promise<{ dataRoot: string; record: JobRecord; failure: RelayEvent }> {
   const { dataRoot, record } = await runCertificateJob(label, {
     STUB_EXIT_CODE: "64",
     STUB_FD3_EVENTS: JSON.stringify([
-      { v: 1, type: "error", category: "config", message },
+      { v: 1, type: "error", category: "config", message, ...fields },
     ]),
   });
   return { dataRoot, record, failure: soleFailure(record) };
@@ -435,6 +462,37 @@ describe("the relayed first-contact failure states no container path", () => {
     expect(failure[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       PARTNER_PIN_UNRECORDABLE_FAILURE,
     ]);
+    expectNothingCrossed(record, dataRoot);
+  });
+
+  test("a data root the CLI's message spells as typed is still recognized", async () => {
+    const { dataRoot, record, failure } = await runWithTerminalFailure(
+      "pin-typed-back\\slash",
+      ADOPTION_WRITE_FAILURE.replaceAll(
+        STUB_CONFIG_FILE_TOKEN,
+        STUB_CONFIG_FILE_AS_TYPED_TOKEN,
+      ),
+    );
+    expect(failure.message).toBe(PARTNER_PIN_UNRECORDABLE_FAILURE);
+    expectNothingCrossed(record, dataRoot);
+  });
+
+  test("a data root the CLI marks as typed in its next step is still recognized", async () => {
+    const report = "the fingerprint could not be recorded";
+    const parts = [
+      { text: "Make ", operatorSupplied: false },
+      { text: STUB_CONFIG_FILE_AS_TYPED_TOKEN, operatorSupplied: true },
+      { text: " writable.", operatorSupplied: false },
+    ];
+    const nextStep = parts.map(({ text }) => text).join("");
+    const { dataRoot, record, failure } = await runWithTerminalFailure(
+      "pin-step-back\\slash",
+      `${report}\n${nextStep}`,
+      { nextStep, nextStepSpans: parts },
+    );
+    expect(failure.message).toBe(PARTNER_PIN_UNRECORDABLE_FAILURE);
+    expect(failure).not.toHaveProperty(ERROR_NEXT_STEP_FIELD);
+    expect(failure).not.toHaveProperty(ERROR_NEXT_STEP_SPANS_FIELD);
     expectNothingCrossed(record, dataRoot);
   });
 
@@ -488,7 +546,7 @@ describe("the relayed first-contact failure states no container path", () => {
       /alcove ((identity|signing) )?fingerprint/,
     );
     // The run stopped at or before the terms exchange, so no row of the
-    // operator's file moved (packages/core/src/exchange/signingChecks.ts, the
+    // operator's file moved (packages/exchange/src/signingChecks.ts, the
     // terms-time pin resolution).
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(/sent none of your data/);
   });

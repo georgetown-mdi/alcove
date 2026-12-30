@@ -1,5 +1,5 @@
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { RETAIN_MODE_OPTIONS } from "@alcove/exchange-file/invitationFileHandling";
 
 import {
   hostKeyFingerprintEntries,
@@ -16,11 +16,11 @@ import {
 import type {
   ExchangeFileConnection,
   ExchangeFileInput,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import type {
   FileDropEndpoint,
   SFTPEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { HostedSftpConnectionValues } from "./hostedSftpConnection";
 import type { PartnerResult } from "./trustFooter";

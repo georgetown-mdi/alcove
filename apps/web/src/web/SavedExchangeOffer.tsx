@@ -16,6 +16,7 @@ import {
   savedExchangesForInvitation,
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
+import { BusyButton } from "@components/BusyButton";
 import { ManagedRunHolderNote } from "@recurring/ManagedRunHolderNote";
 import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "@recurring/managedRunHolder";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
@@ -48,7 +49,7 @@ import type {
   SavedExchangeOfferChannel,
   SavedExchangeOfferState,
 } from "./savedExchangeOfferModel";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { PendingSigningChange } from "@recurring/partnerReinviteModel";
 
 /**
@@ -243,15 +244,15 @@ function OfferedSavedExchanges({
           note={savedExchangeOfferKeepsPinNote(offered, token)}
         />
         <Group gap="xs">
-          <Button
+          <BusyButton
             onClick={() => void take(false)}
-            loading={offered.busy}
+            busy={offered.busy}
             disabled={
               offered.view.pending !== undefined || inFlight || signing.held
             }
           >
             {USE_FOR_SAVED_EXCHANGE_LABEL}
-          </Button>
+          </BusyButton>
           <Button
             variant="default"
             onClick={acceptAsNew}

@@ -41,7 +41,6 @@ const INTEROP = "npm run test:interop -w apps/web -w apps/console";
 // The suites that gate a release: the command of each matrix leg, with the
 // environment that selects what it runs against.
 const GATING_SUITES = [
-  "npm run test:corpus -w packages/core",
   "npm run test:integration -w apps/cli",
   "npm run test:integration -w apps/cli -- --maxWorkers=4",
   "npm run test:integration:backend-agnostic -w apps/cli",
@@ -50,10 +49,11 @@ const GATING_SUITES = [
   "npm run test:integration:webrtc -w apps/cli",
   INTEROP,
   "npm run test:libraries",
+  "npm run test:libraries -- corpus",
+  "npm run test:libraries -- exchange",
   "npm run test:unit -w apps/console",
   "npm run test:unit -w apps/web",
   "npm run test:unit -w packages/cli-contract -w apps/cli",
-  "npm run test:unit -w packages/core",
   "npm run test:unit -w packages/peerjs-broker",
   "npm run test:unit -w packages/sftp-relay",
   "npm run test:unit -w packages/websocket-relay",
@@ -337,19 +337,22 @@ describe("the release's test gate", () => {
       ["npm run test:integration:webrtc -w apps/cli runs 0 times, not 1"],
     ],
     [
-      "core's suite dropped from the web call",
+      "a library suite dropped from the web call",
       ({ web }) =>
-        web.jobs.suite.strategy.matrix.include.splice(legNamed(web, "core"), 1),
-      ["npm run test:unit -w packages/core runs 0 times, not 1"],
+        web.jobs.suite.strategy.matrix.include.splice(
+          legNamed(web, "exchange package"),
+          1,
+        ),
+      ["npm run test:libraries -- exchange runs 0 times, not 1"],
     ],
     [
       "a suite run twice",
       ({ cli }) =>
         cli.jobs.suite.strategy.matrix.include.push({
-          suite: "core",
-          command: "npm run test:unit -w packages/core",
+          suite: "exchange package",
+          command: "npm run test:libraries -- exchange",
         }),
-      ["npm run test:unit -w packages/core runs 2 times, not 1"],
+      ["npm run test:libraries -- exchange runs 2 times, not 1"],
     ],
     [
       "a build that does not wait on the tests",
@@ -441,7 +444,7 @@ describe("the release's test gate", () => {
       },
       expect.arrayContaining([
         `web does not call ${CALLS.web} for a release`,
-        "npm run test:unit -w packages/core runs 0 times, not 1",
+        "npm run test:libraries -- exchange runs 0 times, not 1",
       ]),
     ],
   ])("reports %s", (_what, plant, problems) => {

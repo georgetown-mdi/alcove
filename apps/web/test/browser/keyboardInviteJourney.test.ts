@@ -9,7 +9,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
@@ -23,6 +23,7 @@ import {
   typeInto,
 } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectColumnTableInNoSizeContainer } from "./reflowChecks";
 import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
 
@@ -73,8 +74,7 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File(
@@ -86,11 +86,14 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await expectStepAccessible(app.container);
   await activate(control("button", "Continue to matching & sharing"));
 
   await expectHeadingFocused("Matching & sharing");
+  expectColumnTableInNoSizeContainer();
   await expectStepAccessible(app.container);
   await activate(control("button", "Continue to review & create"));
 
@@ -138,7 +141,7 @@ test("invite: a failed run takes focus and its retry is reachable from the keybo
 
   await expect
     .poll(() => document.activeElement?.textContent ?? "")
-    .toContain("Exchange failed");
+    .toContain("The exchange stopped before it finished");
   await expectStepAccessible(app.container);
   await activate(control("button", "Try again"));
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));

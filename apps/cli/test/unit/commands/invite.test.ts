@@ -11,8 +11,8 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-} from "@alcove/core/config/connectionGuidance";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/connectionGuidance";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   disclosedColumnNames,
@@ -30,14 +30,25 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import {
+  type ConnectionConfig,
+  MAX_TIMEOUT_SECONDS,
+} from "@alcove/connection-settings/connection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { localTimeText } from "@alcove/failure-causes/localTime";
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
 
 // Wrap inferMetadata as a passthrough spy: header inference discloses only
 // short alias names, so the over-long-name refusal at the mint is reached by
@@ -85,12 +96,14 @@ import {
   type InvitationFolderNames,
   invitationExpiryNotice,
   offlineAbandonNotice,
+  onlineInvitationTimes,
   onlineWaitInvalidationNotice,
   persistedPeerBudgetNotice,
   resolveInvitePositionals,
   validateInvite,
   webAppAcceptLink,
 } from "../../../src/commands/invite";
+import { mintedInvitation } from "../../mintedInvitation";
 import { readInviteConfigSource, saveConfig } from "../../../src/config";
 import { DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import {
@@ -262,7 +275,9 @@ test("validateInvite: a missing input that is a URL is named without its credent
     }
     expect(thrown).toBeInstanceOf(InputNotFoundError);
     const rendered = sanitizeErrorForDisplay(thrown);
-    expect(rendered).toBe("sfpt://host.example/drop does not exist");
+    expect(rendered).toBe(
+      "sfpt://host.example/drop does not exist. Name a file on this computer.",
+    );
     expect(rendered).not.toContain("alice");
     expect(rendered).not.toContain("hunter2");
   }
@@ -346,17 +361,89 @@ test("validateInvite: an online OUTPUT naming a regular file exits 64 and writes
 
 // --- onlineWaitInvalidationNotice --------------------------------------------
 
-test("onlineWaitInvalidationNotice: states the invitation is void on cancel/timeout and points at re-invite", () => {
-  const notice = onlineWaitInvalidationNotice(900);
-  // The accept-timeout bound is shown so the user knows how long the wait lasts.
-  expect(notice).toContain("900s");
-  // Each pre-acceptance exit that voids the invitation is named.
-  expect(notice).toContain("Ctrl-C");
-  expect(notice).toContain("connection times out");
-  expect(notice).toContain("accept-timeout");
-  // The consequence and the recovery: the invitation is unusable; re-invite.
-  expect(notice).toContain("can no longer be accepted");
-  expect(notice).toContain("alcove invite");
+const ONE_HOUR = 3_600;
+const PAST_THE_CAP = 60 * 86_400;
+
+test.each([
+  [
+    "neither option",
+    undefined,
+    undefined,
+    ONE_HOUR,
+    ONE_HOUR,
+    "default-lifetime",
+  ],
+  [
+    "--accept-timeout alone, shorter than an hour",
+    900,
+    undefined,
+    900,
+    900,
+    "accept-timeout",
+  ],
+  [
+    "--accept-timeout alone, longer than an hour",
+    7_200,
+    undefined,
+    7_200,
+    7_200,
+    "accept-timeout",
+  ],
+  ["--expires-in alone", undefined, 7_200, 7_200, 7_200, "expires-in"],
+  ["both, the wait shorter", 900, 7_200, 7_200, 900, "accept-timeout"],
+  ["both, the wait longer", 7_200, 900, 900, 900, "expires-in"],
+  [
+    "--expires-in past the longest timer",
+    undefined,
+    PAST_THE_CAP,
+    PAST_THE_CAP,
+    MAX_TIMEOUT_SECONDS,
+    "longest-wait",
+  ],
+])(
+  "onlineInvitationTimes: %s",
+  (_, acceptTimeout, expiresIn, lifetimeSeconds, waitSeconds, waitEnd) => {
+    expect(onlineInvitationTimes(acceptTimeout, expiresIn)).toEqual({
+      lifetimeSeconds,
+      waitSeconds,
+      waitEnd,
+    });
+  },
+);
+
+test("onlineWaitInvalidationNotice: states the expiry alone where the command waits until it", () => {
+  const expires = "2026-07-08T19:32:00.000Z";
+  expect(
+    onlineWaitInvalidationNotice(
+      onlineInvitationTimes(undefined, undefined),
+      expires,
+    ),
+  ).toBe(
+    `Your partner can accept until ${localTimeText(expires)}, while this ` +
+      "command waits. If this command stops first, run 'alcove invite' again " +
+      "for a new invitation.",
+  );
+});
+
+test("onlineWaitInvalidationNotice: tells a shorter wait from the expiry the partner is shown", () => {
+  const expires = "2026-07-08T19:32:00.000Z";
+  expect(
+    onlineWaitInvalidationNotice(onlineInvitationTimes(900, ONE_HOUR), expires),
+  ).toBe(
+    "Your partner can accept only while this command waits: up to 15 " +
+      "minutes (--accept-timeout). The expiry they are shown, " +
+      `${localTimeText(expires)}, does not extend that. If this command ` +
+      "stops first, run 'alcove invite' again for a new invitation.",
+  );
+});
+
+test("onlineWaitInvalidationNotice: an expiry past the longest timer names the wait's own limit", () => {
+  const notice = onlineWaitInvalidationNotice(
+    onlineInvitationTimes(undefined, PAST_THE_CAP),
+    "2026-07-08T19:32:00.000Z",
+  );
+  expect(notice).toContain("up to about 24 days, the longest it can wait.");
+  expect(notice).not.toContain("--accept-timeout");
 });
 
 // --- offlineAbandonNotice ----------------------------------------------------
@@ -422,11 +509,10 @@ test("validateInvite: online aborts on a pre-existing key file and leaves it unt
 
 test("validateInvite: an input whose exchange the heap can never hold is refused online, where the exchange follows, and not offline", async () => {
   const { input, options } = onlineFixture();
-  // Under what one record takes through an exchange, and over what it takes to
-  // read.
+  // Under what one record takes in an exchange. An offline invite weighs nothing.
   const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
     ...v8.getHeapStatistics(),
-    heap_size_limit: 100,
+    heap_size_limit: 1,
   });
   try {
     const refusal: unknown = await validateInvite({
@@ -560,7 +646,9 @@ test("validateInvite: online sftp emits a credential-free endpoint the acceptor 
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toEqual({
     channel: "sftp",
     host: "sftp.example.org",
@@ -600,7 +688,9 @@ test("validateInvite: online webrtc emits the coordination server as a credentia
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toEqual({
     channel: "webrtc",
     host: "peers.example.org",
@@ -681,7 +771,9 @@ test("validateInvite: a plaintext webrtc invite warns that the endpoint cannot h
   if (ready.mode !== "online") throw new Error("expected online mode");
   if (ready.connection.channel !== "webrtc") throw new Error("expected webrtc");
   expect(ready.connection.server.secure).toBe(false);
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toEqual({
     channel: "webrtc",
     host: "127.0.0.1",
@@ -709,7 +801,9 @@ test("validateInvite: a webrtc invite declares no retain mode and reports the fl
     acceptTimeout: 900,
     log,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.inviterRetainsFiles).toBeUndefined();
   expect(
     infoSpy.mock.calls.some(
@@ -736,7 +830,9 @@ test("validateInvite: a bare-host webrtc URL still emits a mount point on the en
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toEqual({
     channel: "webrtc",
     host: "peers.example.org",
@@ -843,7 +939,9 @@ test("validateInvite: a webrtc invite reports every dropped --server-* flag", as
     port: 8443,
     path: "/psi",
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   const decodedToken = JSON.stringify(token);
   for (const value of Object.values(secrets))
     if (typeof value === "string") expect(decodedToken).not.toContain(value);
@@ -908,7 +1006,9 @@ test("validateInvite: a webrtc invite reports --server-port/--server-username ig
   expect(ready.connection.server.port).toBe(8443);
   expect(ready.connection.server.username).toBeUndefined();
   // Nor does either reach the endpoint the acceptor seeds its own block from.
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toEqual({
     channel: "webrtc",
     host: "peers.example.org",
@@ -955,6 +1055,67 @@ test("validateInvite: online states which timeout bounds this wait", async () =>
   warnSpy.mockRestore();
   infoSpy.mockRestore();
 });
+
+test.each([
+  [
+    "neither option",
+    undefined,
+    undefined,
+    "this run waits for your partner to accept until the invitation expires. " +
+      "Pass --accept-timeout to set that wait.",
+  ],
+  [
+    "--accept-timeout alone",
+    7_200,
+    undefined,
+    "--accept-timeout (7200s) is how long this run waits for your partner to " +
+      "accept.",
+  ],
+  [
+    "--expires-in alone",
+    undefined,
+    7_200,
+    "this run waits for your partner to accept until the invitation expires, " +
+      "which --expires-in (7200s) sets.",
+  ],
+  [
+    "an --accept-timeout past --expires-in",
+    7_200,
+    1_200,
+    "this run waits for your partner to accept until the invitation expires, " +
+      "which --expires-in (1200s) sets.",
+  ],
+  [
+    "an --expires-in past the longest timer",
+    undefined,
+    PAST_THE_CAP,
+    "this run waits about 24 days for your partner to accept, the longest it " +
+      "can wait.",
+  ],
+])(
+  "validateInvite: online --peer-timeout with %s names what ends the wait",
+  async (_, acceptTimeout, expiresInSeconds, bound) => {
+    const { input, options } = onlineFixture();
+    const log = getLogger("invite-peer-timeout-bound-test");
+    log.setLevel("silent");
+    const infoSpy = vi.spyOn(log, "info");
+    await validateInvite({
+      resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
+      options: { ...options, peerTimeout: 60 },
+      acceptTimeout,
+      expiresInSeconds,
+      log,
+    });
+    expect(
+      infoSpy.mock.calls
+        .map((c) => String(c[0]))
+        .filter((m) => m.startsWith("--peer-timeout ")),
+    ).toEqual([
+      `--peer-timeout does not bound this online invitation: ${bound}`,
+    ]);
+    infoSpy.mockRestore();
+  },
+);
 
 test("validateInvite: online without --peer-timeout says nothing about it", async () => {
   const { input, options } = onlineFixture();
@@ -1005,11 +1166,13 @@ function secondsFigure(milliseconds: number): RegExp {
   return new RegExp(`\\b${milliseconds / 1000}s`);
 }
 
+const WAIT_OF_900S = onlineInvitationTimes(900, undefined);
+
 test("persistedPeerBudgetNotice: names the file-sync default when no budget was written", () => {
   // The absent-field case is the one an operator cannot read off the saved file,
   // so the notice names both what bounded this run and what bounds the next one.
   for (const channel of ["sftp", "filedrop"] as const) {
-    const notice = persistedPeerBudgetNotice(undefined, 900, channel);
+    const notice = persistedPeerBudgetNotice(undefined, WAIT_OF_900S, channel);
     expect(notice).toContain("no connection.options.peer_timeout_ms");
     expect(notice).toContain("--accept-timeout (900s)");
     expect(notice).toContain(`(${DEFAULT_PEER_TIMEOUT_MS / 1000}s)`);
@@ -1023,7 +1186,7 @@ test("persistedPeerBudgetNotice: names the webrtc transport's own arrival defaul
   // different number. Naming the file-sync figure here would tell the operator
   // to expect an hour at a rendezvous that gives up after ten minutes. The
   // channel-open and silence budgets are not arrival waits, so neither is named.
-  const notice = persistedPeerBudgetNotice(undefined, 900, "webrtc");
+  const notice = persistedPeerBudgetNotice(undefined, WAIT_OF_900S, "webrtc");
   expect(notice).toContain("no connection.options.peer_timeout_ms");
   expect(notice).toMatch(secondsFigure(DEFAULT_RENDEZVOUS_TIMEOUT_MS));
   expect(notice).not.toMatch(secondsFigure(DEFAULT_CHANNEL_OPEN_TIMEOUT_MS));
@@ -1039,7 +1202,7 @@ test("persistedPeerBudgetNotice: cites the reference for a channel with no named
   // down rather than quoting a number that would be wrong.
   const notice = persistedPeerBudgetNotice(
     undefined,
-    900,
+    WAIT_OF_900S,
     "quic" as ConnectionConfig["channel"],
   );
   expect(notice).toContain("docs/EXCHANGE_REFERENCE.md");
@@ -1048,12 +1211,42 @@ test("persistedPeerBudgetNotice: cites the reference for a channel with no named
 });
 
 test("persistedPeerBudgetNotice: names the recorded budget when one was written", () => {
-  const notice = persistedPeerBudgetNotice(60, 900, "sftp");
+  const notice = persistedPeerBudgetNotice(60, WAIT_OF_900S, "sftp");
   expect(notice).toContain("connection.options.peer_timeout_ms as 60000 (60s)");
   expect(notice).toContain("--accept-timeout (900s) bounded this run alone");
   // The value that was written, not the accept window, is what a later run gets.
   expect(notice).not.toContain(`${DEFAULT_PEER_TIMEOUT_MS / 1000}s`);
 });
+
+test.each([
+  ["neither option", undefined, undefined, "the invitation's expiry"],
+  ["--accept-timeout alone", 900, undefined, "--accept-timeout (900s)"],
+  ["--expires-in alone", undefined, 7_200, "the invitation's expiry"],
+  [
+    "an --accept-timeout past --expires-in",
+    7_200,
+    1_200,
+    "the invitation's expiry",
+  ],
+  [
+    "an --expires-in past the longest timer",
+    undefined,
+    PAST_THE_CAP,
+    "the longest this command can wait (about 24 days)",
+  ],
+])(
+  "persistedPeerBudgetNotice: with %s, names what ended this run's wait",
+  (_, acceptTimeout, expiresIn, bound) => {
+    const times = onlineInvitationTimes(acceptTimeout, expiresIn);
+    expect(persistedPeerBudgetNotice(undefined, times, "sftp")).toContain(
+      `: ${bound} bounded this run alone, so a later`,
+    );
+    expect(persistedPeerBudgetNotice(60, times, "sftp")).toContain(
+      `. ${bound.charAt(0).toUpperCase()}${bound.slice(1)} bounded this run ` +
+        "alone.",
+    );
+  },
+);
 
 test("validateInvite: online states the disclosed columns in the token and its terms' payload.send", async () => {
   // An input with non-linkage columns: `id` infers as the row identifier, which
@@ -1075,7 +1268,9 @@ test("validateInvite: online states the disclosed columns in the token and its t
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.linkageTerms.payload?.send?.map(({ name }) => name)).toEqual(
     disclosedColumnNames(
       inferMetadata(
@@ -1107,7 +1302,9 @@ test("validateInvite: offline infer-from-input states the disclosed columns in t
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.linkageTerms.payload?.send).toEqual([]);
   if (ready.mode !== "offline") throw new Error("expected offline mode");
   expect(ready.dataSpec.linkageTerms).toEqual(token.linkageTerms);
@@ -1125,7 +1322,9 @@ test("validateInvite: an all-linkage input states an empty send set", async () =
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.linkageTerms.payload?.send).toEqual([]);
 });
 
@@ -1168,7 +1367,9 @@ test("validateInvite: an over-long unrecognized column is not sent, so it does n
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.linkageTerms.payload?.send).toEqual([]);
 });
 
@@ -1224,7 +1425,9 @@ test("validateInvite: --linkage-strategy single-pass authors single-pass terms a
     });
     // The selection flows into the authored terms the invitation holds, so the
     // mandatory-consistency check sees single-pass on both sides.
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.linkageStrategy).toBe("single-pass");
     // The disclosure tradeoff is shown at the point of selection.
     const info = infoSpy.mock.calls.map((c) => String(c[0])).join("\n");
@@ -1248,7 +1451,9 @@ test("validateInvite: omitting --linkage-strategy authors cascade with no disclo
       acceptTimeout: 900,
       log,
     });
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.linkageStrategy).toBe("cascade");
     const info = infoSpy.mock.calls.map((c) => String(c[0])).join("\n");
     expect(info).not.toContain("consented disclosure tradeoff");
@@ -1276,7 +1481,9 @@ test("validateInvite: offline infer-from-input also applies the selected single-
       log,
     });
     expect(ready.mode).toBe("offline");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.linkageStrategy).toBe("single-pass");
     // The offline-infer path emits the same disclosure note as the online path;
     // assert it fired so deleting the note from this branch is caught here, not
@@ -1306,7 +1513,9 @@ test("validateInvite: --linkage-strategy is warned-ignored when terms come from 
       log,
     });
     expect(ready.mode).toBe("offlineFromConfig");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     // cascade: the config's strategy, not the ignored flag's single-pass.
     expect(token.linkageTerms.linkageStrategy).toBe("cascade");
     const warn = warnSpy.mock.calls.map((c) => String(c[0])).join("\n");
@@ -1339,7 +1548,9 @@ test("validateInvite: a config's single-pass strategy is preserved when no flag 
       log,
     });
     expect(ready.mode).toBe("offlineFromConfig");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.linkageStrategy).toBe("single-pass");
     // Keyed to this flag: the same path reports every other flag the config is
     // authoritative for, and one of those firing is not this one staying quiet.
@@ -1369,7 +1580,9 @@ test("validateInvite: an online retain-mode invite declares it on the token", as
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.inviterRetainsFiles).toBe(true);
 });
 
@@ -1388,7 +1601,9 @@ test("validateInvite: an online delete-mode invite declares nothing", async () =
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.inviterRetainsFiles).toBeUndefined();
 });
 
@@ -1421,9 +1636,51 @@ test("validateInvite: a retain-mode config declares it on the token", async () =
     log: silentLog,
   });
   expect(ready.mode).toBe("offlineFromConfig");
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.inviterRetainsFiles).toBe(true);
 });
+
+test.each([
+  ["a complete block", { channel: "filedrop", path: "/mnt/share" }, true],
+  [
+    "a block holding a placeholder",
+    {
+      channel: "sftp",
+      server: { host: "REPLACE_WITH_HOST", username: "alcove" },
+    },
+    false,
+  ],
+  ["no block", undefined, false],
+])(
+  "validateInvite: %s in the configuration is reported as filled in or not",
+  async (_label, connection, filledIn) => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-filled-"));
+    tmpDirs.push(dir);
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      YAML.stringify({
+        ...(connection !== undefined && { connection }),
+        linkage_terms: defaultTerms(),
+      }),
+    );
+    const ready = await validateInvite({
+      resolved: { mode: "offline" },
+      options: testOptions({
+        configFile: configPath,
+        keyFile: path.join(dir, ".alcove.key"),
+      }),
+      acceptTimeout: 900,
+      log: silentLog,
+    });
+    expect(ready).toMatchObject({
+      mode: "offlineFromConfig",
+      connectionFilledIn: filledIn,
+    });
+  },
+);
 
 // --- the endpoint of a complete sftp or filedrop configuration ---------------
 
@@ -1469,7 +1726,7 @@ async function inviteFromConnection(
   });
   expect(ready.mode).toBe("offlineFromConfig");
   return {
-    token: await decodeInvitation(ready.invitation),
+    token: await decodeInvitation((await mintedInvitation(ready)).invitation),
     warnings: warnSpy.mock.calls.map((call) => String(call[0])),
     infos: infoSpy.mock.calls.map((call) => String(call[0])),
   };
@@ -1933,7 +2190,9 @@ test("validateInvite: a webrtc config declares nothing, whatever its options say
     log: silentLog,
   });
   expect(ready.mode).toBe("offlineFromConfig");
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.inviterRetainsFiles).toBeUndefined();
 });
 
@@ -1946,7 +2205,9 @@ test("validateInvite: a config without retain mode declares nothing", async () =
       acceptTimeout: 900,
       log: silentLog,
     });
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.inviterRetainsFiles).toBeUndefined();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1972,7 +2233,9 @@ test("validateInvite: the offline-infer path declares nothing, even under --reta
     log: silentLog,
   });
   expect(ready.mode).toBe("offline");
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.inviterRetainsFiles).toBeUndefined();
 });
 
@@ -2000,7 +2263,7 @@ async function onlineInvite(
   });
   return {
     ready,
-    token: await decodeInvitation(ready.invitation),
+    token: await decodeInvitation((await mintedInvitation(ready)).invitation),
     warnings: warnSpy.mock.calls.map((call) => String(call[0])),
     infos: infoSpy.mock.calls.map((call) => String(call[0])),
   };
@@ -2140,7 +2403,9 @@ test("validateInvite: a split online invite emits the pair verbatim, acceptor mi
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   if (token.connectionEndpoint?.channel !== "sftp")
     throw new Error("expected sftp endpoint");
   // Verbatim at emit: no pre-swap.
@@ -2169,7 +2434,9 @@ test("validateInvite: an offline invitation has no endpoint (field stays optiona
     acceptTimeout: 900,
     log: silentLog,
   });
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.connectionEndpoint).toBeUndefined();
 });
 
@@ -2250,7 +2517,9 @@ test("validateInvite: derives terms from a config when no input file is given", 
     expect(ready.configPath).toBe(configPath);
     expect(ready.linkageTerms).toEqual(terms);
     // The minted invitation holds the config's terms, not inferred ones.
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms).toEqual(terms);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -2286,7 +2555,9 @@ test("validateInvite: a reused config supplies the identity, so no flag is neede
       expect(ready.mode).toBe("offlineFromConfig");
       if (ready.mode !== "offlineFromConfig") return;
       expect(ready.linkageTerms.identity).toBe("Agency Config");
-      const token = await decodeInvitation(ready.invitation);
+      const token = await decodeInvitation(
+        (await mintedInvitation(ready)).invitation,
+      );
       expect(token.linkageTerms.identity).toBe("Agency Config");
       expect(
         warnSpy.mock.calls
@@ -2328,7 +2599,9 @@ test("validateInvite: --identity over a reused config is reported, not applied",
     if (ready.mode !== "offlineFromConfig") return;
     // The token the partner reads holds the config's label, not the flag's.
     expect(ready.linkageTerms.identity).toBe("Agency Config");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.identity).toBe("Agency Config");
     const ignored = warnSpy.mock.calls
       .map((call) => String(call[0]))
@@ -2352,7 +2625,7 @@ test("validateInvite: --identity over a reused config is reported, not applied",
 // A mint given no flag reads its input by the config's csv_delimiter, so the
 // check made at mint time reads the CSV the way the exchange that config
 // governs will; a flag reads this run instead and reports what that config
-// still holds. The accepted set and the round trip are core's own.
+// still holds. The accepted set and the round trip are the library's own.
 
 /** A config holding `csvDelimiter` (or none) beside a pipe-delimited input: the
  *  shape a party whose source system exports pipes runs. */
@@ -2411,7 +2684,7 @@ test("validateInvite: the config's csv_delimiter reads the input its terms are c
         acceptTimeout: 900,
         log,
       }),
-    ).rejects.toThrow("this configuration's own exchange refuses to run");
+    ).rejects.toThrow('its fields are separated by "|"');
   } finally {
     fs.rmSync(commas.dir, { recursive: true, force: true });
   }
@@ -2598,7 +2871,9 @@ test("validateInvite: config-as-source states the metadata's disclosed columns a
     });
     expect(ready.mode).toBe("offlineFromConfig");
     if (ready.mode !== "offlineFromConfig") return;
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.payload?.send?.map(({ name }) => name)).toEqual(
       disclosedColumnNames(metadata),
     );
@@ -2625,7 +2900,9 @@ test("validateInvite: config-as-source with no metadata block states no send set
     expect(ready.mode).toBe("offlineFromConfig");
     if (ready.mode !== "offlineFromConfig") return;
     expect(ready.statedPayloadSend).toBeUndefined();
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.payload?.send).toBeUndefined();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -2726,25 +3003,15 @@ test("validateInvite: a config plus a disagreeing input is refused before mintin
   });
   try {
     expect(rendered).toContain(
-      "this CSV cannot satisfy every linkage key the configuration declares",
-    );
-    expect(rendered).toContain(
-      "1 of the 2 linkage keys cannot be produced from this input's columns",
+      "this CSV has no column of type ssn for linkage field ssn, so 1 of the " +
+        "2 linkage keys cannot be produced from this input's columns",
     );
     // The mint holds nobody to these terms yet, so the shared fragment counts the
     // keys without calling them agreed.
     expect(rendered).not.toContain("agreed linkage key");
-    expect(rendered).toContain("linkage key the CSV cannot produce: SSN");
-    expect(rendered).toContain(
-      "this CSV has no column of type ssn for linkage field ssn",
-    );
-    // The mint states what generating would cost and points at the operator's
-    // own authoring, naming the file the terms came from: there is no partner to
-    // renegotiate with until this invitation is sent.
-    expect(rendered).toContain(
-      "Generating an invitation would hand your partner terms that this " +
-        "configuration's own exchange refuses to run",
-    );
+    // The mint points at the operator's own authoring, naming the file the
+    // terms came from: there is no partner to renegotiate with until this
+    // invitation is sent.
     expect(rendered).toContain(
       "To fix: provide a CSV that covers the required field types, then generate the " +
         `invitation again; these terms come from ${pathAsDisplayed(configPath)}.`,
@@ -2785,8 +3052,8 @@ test("validateInvite: a config declaring no linkage key never reaches the mint g
   // The third blocking shape the mint gate grades. A configuration cannot hold
   // it: the terms schema floors linkageKeys at one entry, so the config parse
   // refuses the document before the gate sees it. The gate still grades the shape
-  // (it consumes core's whole verdict), which is what keeps a terms document
-  // reaching it by some other route from minting vacuously.
+  // (it consumes the library's whole verdict), which is what keeps a terms
+  // document reaching it by some other route from minting vacuously.
   const { dir, configPath, keyPath } = withConfig({
     ...twoKeyTerms(),
     linkageKeys: [],
@@ -2875,7 +3142,9 @@ test("validateInvite: a config whose payload.send names other columns states the
     });
     expect(ready.mode).toBe("offlineFromConfig");
     if (ready.mode !== "offlineFromConfig") return;
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.linkageTerms.payload?.send).toEqual([{ name: "notes" }]);
     expect(ready.statedPayloadSend).toEqual([{ name: "notes" }]);
     expect(ready.payloadSendReplaced).toBe(true);
@@ -3634,7 +3903,9 @@ test("validateInvite: --expires-in sets the token's expiry to the override", asy
     log: silentLog,
   });
   const after = Date.now();
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.expires).toBeDefined();
   if (token.expires === undefined) return;
   // The expiry is two hours past the moment the token was minted, which lies in
@@ -3660,7 +3931,9 @@ test("validateInvite: omitting --expires-in keeps the one-hour default", async (
     log: silentLog,
   });
   const after = Date.now();
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.expires).toBeDefined();
   if (token.expires === undefined) return;
   const oneHour = 60 * 60 * 1000;
@@ -3726,7 +3999,9 @@ test("validateInvite: an --expires-in at the one-year maximum is accepted", asyn
     log: silentLog,
   });
   const after = Date.now();
-  const token = await decodeInvitation(ready.invitation);
+  const token = await decodeInvitation(
+    (await mintedInvitation(ready)).invitation,
+  );
   expect(token.expires).toBeDefined();
   if (token.expires === undefined) return;
   const oneYear = 365 * 24 * 60 * 60 * 1000;
@@ -3749,7 +4024,9 @@ test("validateInvite: --expires-in applies on the offlineFromConfig path", async
     });
     const after = Date.now();
     expect(ready.mode).toBe("offlineFromConfig");
-    const token = await decodeInvitation(ready.invitation);
+    const token = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     expect(token.expires).toBeDefined();
     if (token.expires === undefined) return;
     const twoHours = 2 * 60 * 60 * 1000;
@@ -3761,14 +4038,11 @@ test("validateInvite: --expires-in applies on the offlineFromConfig path", async
   }
 });
 
-test("validateInvite: online warns when --expires-in is shorter than --accept-timeout", async () => {
+test("validateInvite: online says the wait ends at an --expires-in shorter than --accept-timeout", async () => {
   const { input, options } = onlineFixture();
   const log = getLogger("invite-lifetime-warn-test");
   log.setLevel("silent");
   const infoSpy = vi.spyOn(log, "info");
-  // 5m lifetime under a 15m accept-timeout: the inviter would wait past the
-  // point the token can be honored, so the warning fires and names the resolved
-  // override lifetime (300s), not the default hour.
   await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     options,
@@ -3780,8 +4054,9 @@ test("validateInvite: online warns when --expires-in is shorter than --accept-ti
     infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
-        c[0].includes("exceeds the invitation") &&
-        c[0].includes("(300s)"),
+        c[0].includes("--accept-timeout (900s)") &&
+        c[0].includes("--expires-in (300s)") &&
+        c[0].includes("stops waiting when the invitation expires"),
     ),
   ).toBe(true);
   infoSpy.mockRestore();
@@ -4207,7 +4482,9 @@ test.each([
         acceptTimeout: 900,
         log: silentLog,
       });
-      const token = await decodeInvitation(ready.invitation);
+      const token = await decodeInvitation(
+        (await mintedInvitation(ready)).invitation,
+      );
       expect(token.linkageTerms.payload?.send).toBeUndefined();
       expect(await inviteFromConfig(configPath, keyPath)).toBe(before);
     } finally {
@@ -4513,6 +4790,14 @@ test("handler: an interrupted online invite prints no completion line", async ()
   }
 });
 
+/** A bootstrap whose server is up and, over webrtc, whose registration is
+ * accepted, so the invitation is printed, and whose exchange completes. */
+const announceAndComplete: typeof runOnlineBootstrap = async (params) => {
+  await params.issueInvitation?.();
+  params.onSignalingRegistered?.();
+  return { outcome: "completed" };
+};
+
 test("handler: online hands the accept budget to the run and reports what was saved", async () => {
   // The two ends of the split, at the boundary where they part: the accept
   // timeout reaches the bootstrap as this run's budget alone, and the summary
@@ -4540,11 +4825,20 @@ test("handler: online hands the accept budget to the run and reports what was sa
     const stderr = stdio.stderrWrites.join("");
     expect(exit).not.toHaveBeenCalled();
     const params = runOnlineBootstrapMock.mock.lastCall?.[0];
-    expect(params?.runOnlyPeerTimeoutSeconds).toBe(300);
+    expect(await params?.issueInvitation?.()).toMatchObject({
+      waitSeconds: 300,
+      waitEnd: "accept-timeout",
+    });
     // Nothing wrote the same budget into the connection that bootstrap
     // persists.
     expect(params?.connection.options?.peerTimeoutMs).toBeUndefined();
-    expect(stderr).toContain(persistedPeerBudgetNotice(undefined, 300, "sftp"));
+    expect(stderr).toContain(
+      persistedPeerBudgetNotice(
+        undefined,
+        onlineInvitationTimes(300, undefined),
+        "sftp",
+      ),
+    );
   } finally {
     stdio.restore();
     exit.mockRestore();
@@ -4664,10 +4958,7 @@ test("handler: a webrtc online invite tells the partner to accept, with no URL a
   // refuses it.
   const { input, options } = onlineFixture();
   const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
-  runOnlineBootstrapMock.mockImplementation(async (params) => {
-    params.onSignalingRegistered?.();
-    return { outcome: "completed" };
-  });
+  runOnlineBootstrapMock.mockImplementation(announceAndComplete);
   const exit = captureProcessExit();
   const stdio = captureStdio();
   try {
@@ -4712,9 +5003,7 @@ test("handler: the server-URL accept template names the identity too", async () 
   // are pinned against.
   const { input, options } = onlineFixture();
   const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
-  runOnlineBootstrapMock.mockImplementation(async () => ({
-    outcome: "completed",
-  }));
+  runOnlineBootstrapMock.mockImplementation(announceAndComplete);
   const exit = captureProcessExit();
   const stdio = captureStdio();
   try {
@@ -4754,10 +5043,7 @@ test("handler: a web app invite prints the accept link for either partner", asyn
     ),
   );
   const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
-  runOnlineBootstrapMock.mockImplementation(async (params) => {
-    params.onSignalingRegistered?.();
-    return { outcome: "completed" };
-  });
+  runOnlineBootstrapMock.mockImplementation(announceAndComplete);
   const exit = captureProcessExit();
   const stdio = captureStdio();
   const printed: string[] = [];
@@ -4868,6 +5154,7 @@ describe("handler: when an online invitation is printed", () => {
       "wss://peers.example.org/psi",
       async (params) => {
         expect(params.onSignalingRegistered).toBeDefined();
+        await params.issueInvitation?.();
         const before = vi.mocked(console.log).mock.calls.length;
         params.onSignalingRegistered?.();
         printedAtRegistration =
@@ -4883,7 +5170,7 @@ describe("handler: when an online invitation is printed", () => {
     let printedBeforeConnecting: number | undefined;
     await runInvite("sftp://host/drop", async (params) => {
       expect(params.onSignalingRegistered).toBeUndefined();
-      expect(params.onServerUp).toBeUndefined();
+      await params.issueInvitation?.();
       printedBeforeConnecting = vi.mocked(console.log).mock.calls.length;
       return { outcome: "completed" };
     });
@@ -4904,9 +5191,7 @@ test("handler: an online file-drop accept template names the partner's folder by
   const drop = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-drop-"));
   tmpDirs.push(drop);
   const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
-  runOnlineBootstrapMock.mockImplementation(async () => ({
-    outcome: "completed",
-  }));
+  runOnlineBootstrapMock.mockImplementation(announceAndComplete);
   const exit = captureProcessExit();
   const stdio = captureStdio();
   try {
@@ -5256,7 +5541,7 @@ describe("handler: the --server-provision credential file on an online invite", 
     fs.writeFileSync(tokenFile, "wake-token\n");
     const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
     runOnlineBootstrapMock.mockImplementation(async (params) => {
-      expect(params.onServerUp).toBeUndefined();
+      await params.issueInvitation?.();
       expect(params.onSignalingRegistered).toBeDefined();
       return { outcome: "completed" };
     });
@@ -5285,7 +5570,7 @@ describe("handler: the --server-provision credential file on an online invite", 
     let printedBeforeServerUp: number | undefined;
     runOnlineBootstrapMock.mockImplementation(async (params) => {
       printedBeforeServerUp = printed.length;
-      params.onServerUp?.();
+      await params.issueInvitation?.();
       return { outcome: "completed" };
     });
     const logSpy = vi.spyOn(console, "log").mockImplementation((...args) => {
@@ -5427,10 +5712,7 @@ describe("handler: an @path connection credential on an online invite", () => {
     const passwordFile = path.join(path.dirname(input), "server.password");
     fs.writeFileSync(passwordFile, "file-password\n");
     const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
-    runOnlineBootstrapMock.mockResolvedValue({
-      outcome: "completed",
-      configWriteError: undefined,
-    });
+    runOnlineBootstrapMock.mockImplementation(announceAndComplete);
     const printed: string[] = [];
     const logSpy = vi.spyOn(console, "log").mockImplementation((...args) => {
       printed.push(args.map(String).join(" "));

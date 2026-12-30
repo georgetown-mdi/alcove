@@ -8,7 +8,7 @@ import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { descriptorFor } from "@alcove/standardization/standardizationStepParams";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { lastNameColumn } from "@alcove/standardization/personColumns";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import { stepCanEmptyRealizedValue } from "@alcove/standardization/linkageSatisfiability";
 
@@ -242,9 +242,10 @@ describe("a coalesce that substitutes nothing where it sits", () => {
 
   test("a coalesce declaring no default substitutes nothing either", () => {
     // The editor's own `default` control is a text input, so a coalesce with no
-    // default arrives on an imported document; core runs it as a pass-through,
-    // so the surface must not claim a substitution. Reported against the default
-    // rather than the position, because an emptying rule already precedes it.
+    // default arrives on an imported document; the library runs it as a
+    // pass-through, so the surface must not claim a substitution. Reported
+    // against the default rather than the position, because an emptying rule
+    // already precedes it.
     const preceding = [{ function: "null_if", params: { values: ["X"] } }];
     expect(inertCoalesceCause({ function: "coalesce" }, preceding)).toBe(
       "no-text-default",
