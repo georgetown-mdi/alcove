@@ -13,7 +13,7 @@ For each finding:
 1. Re-derive it from the code at `$SHA`; do not trust the reviewer's quotes or line numbers.
    Search the whole repository, tests and every workspace included, not only the files the finding names.
 2. A claim that something is absent (no test, no caller, no bound, no log) is decided only by a command whose output you cite.
-3. Security findings: reproduce where feasible, at the production values the deployment uses (configs, units, `docs/DEPLOYMENT.md`), not only at a test's reduced cap.
+3. Security findings: reproduce where feasible, at the production values the deployment uses (configs, units, `docs/DEPLOYMENT.md`, `infra/hosted/README.md`), not only at a test's reduced cap.
    State what an attacker needs, what it costs them, and what the maintainer would see.
    A security finding you refute stays in your file with the reason.
 4. Simplification findings: confirm the duplication or non-use by a census (every workspace, tests, config keys, persisted and wire schemas), and check the proposal against the control rule in the reviewer brief, Lens 4: a proposal that removes or weakens a control, or turns a refusal into a warning or back, is refuted as proposed.
