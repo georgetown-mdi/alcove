@@ -1414,9 +1414,9 @@ describe("InvitationTerms: always-visible egress and legal-agreement facts, tier
     // -- reference, PURPOSE, and expiry -- is shown in the core as its own labelled
     // group (named by a short fixed "Legal agreement" aria-label, distinct from its
     // lead sentence so a screen reader does not read that sentence twice), not a bare
-    // "attaches an agreement" flag, since the purpose is the field a 164.528 accounting
-    // / FERPA exception turns on (docs/COMPLIANCE.md) and must be clear at the
-    // consent point.
+    // "attaches an agreement" flag, since the exchange record copies all three
+    // (docs/spec/EXCHANGE_RECORD.md) and they must be clear at the consent
+    // point.
     await render(terms);
     await expect.element(toggle("Other details")).toBeInTheDocument();
 

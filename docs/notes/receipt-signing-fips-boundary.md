@@ -91,9 +91,9 @@ confidentiality argument against a non-approved algorithm, receipt signing has n
 such counterweight to offer.
 
 **2. Its entire compliance surface is the SC-13 algorithm inventory.** Receipt
-signing appears in exactly one row of the control mapping in
-[COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), the SC-13
-cryptographic-protection row; there is no non-repudiation or AU-10 row anywhere
+signing appears under exactly one control of the mapping in
+[COMPLIANCE.md](../COMPLIANCE.md#sc-13-which-publication-specifies-each-operation),
+SC-13, cryptographic protection; there is no non-repudiation or AU-10 row anywhere
 in that document for it to be defended by. Fully visible in the inventory,
 defended by nothing -- so an assessor's first pass over the algorithm list is
 also the last word on it.

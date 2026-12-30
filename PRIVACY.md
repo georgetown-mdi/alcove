@@ -1,7 +1,7 @@
 ---
 title: "Privacy Statement"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-29"
 ---
 
 # Privacy statement
@@ -15,7 +15,7 @@ This is not a privacy notice for your agency's own data subjects, and it is not 
 ## The project's role
 
 - **Alcove is software you run, not a service run on your behalf.** The one exception is the hosted deployment of the web application, covered below.
-- **The deploying agency is the sole controller of the data it processes.** The project is not a controller, processor, or business associate for that data. It never receives it.
+- **The deploying agency decides what data it processes.** The project never receives it in readable form: its hosted services see connection metadata, relay keys, and ciphertext.
 - **The project collects, transmits, and retains no personal data on its own behalf**, in either deployment. There are no accounts, no registration, no license check, no usage analytics, and no telemetry, and no update ping other than the web application's own check for a new version of itself: an installed app running a schedule asks the site that served it for a new version of its code once an hour, a request that site's host sees like any page load ([docs/MANAGED_EXCHANGE.md](docs/MANAGED_EXCHANGE.md#how-a-new-version-reaches-an-installed-app)). A recurring exchange's page does the same while it is open and visible: it asks the site that served it for one small static file, sending no data, every 15 seconds ([docs/MANAGED_EXCHANGE.md](docs/MANAGED_EXCHANGE.md#what-works-with-no-network)).
 - **What the two parties disclose to each other is governed by their data sharing agreement**, not by this project. Alcove enforces the protocol; the agreement decides what may be exchanged under it.
 

@@ -463,8 +463,8 @@ The signature plan is part of the open decision below.
 
 The masking is an elliptic-curve construction over P-384 that no NIST
 publication specifies
-([COMPLIANCE.md, SC-13](../COMPLIANCE.md#nist-sp-800-53)), so no row of Table 2
-or Table 4 names it.
+([COMPLIANCE.md](../COMPLIANCE.md#where-an-unqualified-claim-fails)), so no row
+of Table 2 or Table 4 names it.
 
 **Replacement.** No source in this project's documentation or its reference
 material describes a quantum-safe private

@@ -1051,10 +1051,9 @@ interface LegalAgreement {
   /** Identifier of the legal agreement (e.g. "MOU-2025-0042"). */
   reference: string;
   /**
-   * The purpose or authority for this disclosure, recorded in cleartext so the
-   * exchange record serves alone as a HIPAA 164.528 / FERPA 99.32 disclosure
-   * log entry. Never a protected, linkage-field or payload value. Omitted, not
-   * empty, when the agreement states none.
+   * The purpose or authority for this disclosure, recorded in cleartext in
+   * the exchange record. Never a protected, linkage-field or payload value.
+   * Omitted, not empty, when the agreement states none.
    */
   purpose?: string;
   /**

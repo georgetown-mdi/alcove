@@ -2,7 +2,7 @@
 // Cryptographic-call guard: `npm run check:crypto-claims`.
 // Holds two docs/COMPLIANCE.md claims against first-party drift: the parties'
 // protocol code makes its cryptographic operations through `crypto.subtle`
-// (the SC-13 row), and Alcove encrypts nothing on disk (the SC-28 row).
+// (under SC-13), and Alcove encrypts nothing on disk (the SC-28 row).
 //
 // Reads every JavaScript-family file under the egress check's shipped-source
 // roots and files, and fails (exit 1) on any of:
