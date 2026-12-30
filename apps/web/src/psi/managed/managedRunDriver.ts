@@ -46,6 +46,7 @@ import {
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/exchange/failureRecords";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
+import { columnValues } from "@alcove/standardization/date";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
@@ -95,6 +96,7 @@ import {
   persistManagedRunPayloadReceiveFill,
 } from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
+import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSentColumnsEditable } from "./managedRecordTerms";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
@@ -134,7 +136,6 @@ import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChe
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
-import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";
 import type { PairTableFactors } from "../resultSizeProjection";
@@ -143,6 +144,10 @@ import type {
   ManagedExchangeRunResult,
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
+import type {
+  ManagedTermsChangeAsk,
+  ManagedTermsRunInput,
+} from "./managedTermsProposal";
 import type { RunAbortMarker, RunConnection } from "../transport/runConnection";
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
@@ -306,7 +311,7 @@ export interface ManagedRunDriverConfig {
    * scheduled run, with nobody to ask -- the run refuses the change and keeps
    * it for the next visit to apply or decline
    * ({@link ./managedTermsProposal.ts}). */
-  decideTermsChange?: (change: TermsChange) => Promise<boolean>;
+  decideTermsChange?: ManagedTermsChangeAsk;
   /** Asks the operator whether to trust an SFTP server key the exchange has
    * no pin for, on an exchange that runs over SFTP. An attended run supplies
    * it. Omitted -- a scheduled run -- a record with no pin is refused before
@@ -420,6 +425,10 @@ export function runManagedExchangeInBrowser(
   };
   signal.addEventListener("abort", cutRunOnCancel);
 
+  // The input file as a terms change reads it, held for the question an
+  // attended run asks.
+  let termsInput: ManagedTermsRunInput | undefined;
+
   // The registrar this run registers at, decided before it connects.
   let runRegistrar: RelayRegistrar | undefined;
 
@@ -436,6 +445,13 @@ export function runManagedExchangeInBrowser(
           current.exchangeFile,
           source,
         );
+        if (decideTermsChange !== undefined)
+          termsInput = {
+            record: current,
+            header: managedInputHeaderOf(acquired.columns, (column) =>
+              columnValues(acquired.rows, column),
+            ),
+          };
         const prepared = prepareManagedRerunExchange(
           current.exchangeFile,
           acquired.rows,
@@ -729,6 +745,8 @@ export function runManagedExchangeInBrowser(
                 () => {
                   termsTakenOnRef.current = true;
                 },
+                undefined,
+                () => termsInput,
               ),
               beforePayloadSend: async () => {
                 mayHaveSentAt = new Date().toISOString();

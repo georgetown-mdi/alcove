@@ -285,9 +285,9 @@ export const TERMS_UPDATE_NOT_APPLIED_TEXT = {
     `your partner's. ${NOTHING_CHANGED} Send it to your partner to apply ` +
     "instead.",
   "not-applicable":
-    "This terms update changes terms this exchange cannot take on here, " +
-    `such as the columns used to match. ${NOTHING_CHANGED} Ask your ` +
-    "partner about the change, or set up a new exchange on the new terms.",
+    "This exchange cannot be saved with the terms in this update. " +
+    `${NOTHING_CHANGED} Ask your partner about the change, or set up a new ` +
+    "exchange on the new terms.",
   "not-runnable":
     "A run on the terms in this update would stop before it sent anything. " +
     `${NOTHING_CHANGED} Ask your partner about the change.`,
@@ -295,6 +295,14 @@ export const TERMS_UPDATE_NOT_APPLIED_TEXT = {
     "This exchange changed after the update was checked. " +
     `${NOTHING_CHANGED} Check the update again to see the change as it ` +
     "now stands.",
+  columns:
+    "Your input file does not cover the terms in this update. " +
+    `${NOTHING_CHANGED} Choose a column for each field above, then accept ` +
+    "again.",
+  "input-changed":
+    "Your input file could not be read again, or its columns or date format " +
+    `changed while you reviewed this update. ${NOTHING_CHANGED} Check the ` +
+    "terms and your columns, then accept again.",
 } as const satisfies Record<ManagedTermsUpdateApplyRefusal, string>;
 
 /** Why a terms update a newer Alcove made was not applied, and the remedy. */

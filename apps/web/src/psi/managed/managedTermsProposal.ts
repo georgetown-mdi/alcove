@@ -7,17 +7,26 @@
 import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 
 import {
+  applyManagedTermsDecision,
+  managedTermsShortfall,
+} from "./managedTermsDecision";
+import {
   clearManagedExchangeTermsProposal,
   getManagedLocalState,
   recordManagedExchangeTermsProposal,
 } from "./managedLocalState";
 import {
   getManagedExchange,
-  persistManagedExchangeTermsChange,
   persistManagedRunTermsChange,
 } from "./managedExchangeStore";
 
+import type {
+  ManagedTermsDecision,
+  ManagedTermsShortfall,
+} from "./managedTermsDecision";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { ManagedInputHeader } from "./managedTermsColumns";
+import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { ManagedTermsProposal } from "./managedLocalStateShape";
@@ -121,10 +130,13 @@ async function keepManagedTermsProposal(
 
 /**
  * Apply the partner terms of the proposal stored for the exchange
- * (the `apply` scope of `applyManagedExchangeTermsChange`), then drop it. `shownProposedAt` is the `proposedAt` of the
- * proposal the operator reviewed; the stored one is read again and applied
- * only where it is that proposal. Takes no lock: a run in flight runs the terms
- * it read when it took its lock, and the next run holds the applied ones.
+ * (the `apply` scope of `applyManagedExchangeTermsChange`), then drop it.
+ * `shownProposedAt` is the `proposedAt` of the proposal the operator reviewed;
+ * the stored one is read again and applied only where it is that proposal, and
+ * only as `decision` shows it, over the input file read through `source` where
+ * it was decided over one ({@link applyManagedTermsDecision}). Takes no lock: a
+ * run in flight runs the terms it read when it took its lock, and the next run
+ * holds the applied ones.
  *
  * The proposal is kept beside the secret the record held when it was read, so
  * the write compares the stored secret with that one: a run's rotation or a
@@ -135,20 +147,34 @@ async function keepManagedTermsProposal(
  *   one, is stored; nothing is written.
  * @throws {ManagedExchangeSecretChangedError} where the stored secret changed
  *   since the proposal was read; nothing is written.
+ * @throws {ManagedTermsDecisionRefusedError} where a key has no column, or the
+ *   input file changed; nothing is written.
+ * @throws {ManagedExchangeTermsNotShownError} where the stored exchange
+ *   changed since the decision; nothing is written.
  * @throws {UsageError} where the stored terms cannot take the partner's.
  * @throws {ZodError} if the resulting record is invalid; nothing is written.
  */
 export async function applyManagedTermsProposal(
   id: string,
   shownProposedAt: string,
+  decision: ManagedTermsDecision,
+  source?: ManagedInputSource,
 ): Promise<ManagedExchangeRecord> {
   const secretRead = (await getManagedExchange(id))?.sharedSecret;
   const stored = (await getManagedLocalState(id))?.termsProposal;
   if (secretRead === undefined || stored?.proposedAt !== shownProposedAt)
     throw new ManagedTermsProposalNotStoredError();
-  const applied = await persistManagedExchangeTermsChange(
+  const applied = await applyManagedTermsDecision(
     id,
-    { scope: "apply", partnerTerms: stored.partnerTerms },
+    {
+      ...decision,
+      write: {
+        scope: "apply",
+        partnerTerms: stored.partnerTerms,
+        columns: decision.write.columns,
+      },
+    },
+    source,
     secretRead,
   );
   await clearManagedExchangeTermsProposal(id);
@@ -173,6 +199,13 @@ export const TERMS_CHANGE_UNATTENDED_REASON =
   "ask you about them, so it stopped before any linkage key or payload was " +
   "sent; open this exchange to apply or decline theirs";
 
+/** Why a run did not take on its partner's terms: this exchange could not run
+ * under them as it stands ({@link ManagedTermsShortfall}). */
+export const TERMS_CHANGE_NOT_SUPPLIED_REASON =
+  "this exchange cannot run under your partner's linkage terms as it stands, " +
+  "so the run stopped before any linkage key or payload was sent; open this " +
+  "exchange to see what theirs need";
+
 /** What an unattended refusal adds when the change could not be kept for the
  * next visit. */
 export const TERMS_CHANGE_NOT_KEPT_REASON =
@@ -195,6 +228,19 @@ export function managedTermsChangeWrite(
     : { scope: "apply", partnerTerms: change.partnerTerms };
 }
 
+/** Asks the operator of an attended run about a partner's changed terms:
+ * whether to take them on, or, with a `shortfall`, only why the run stops. */
+export type ManagedTermsChangeAsk = (
+  change: TermsChange,
+  shortfall: ManagedTermsShortfall | undefined,
+) => Promise<boolean>;
+
+/** The record a run in progress reads, and its input file's header. */
+export interface ManagedTermsRunInput {
+  record: ManagedExchangeRecord;
+  header: ManagedInputHeader;
+}
+
 /**
  * The `onTermsChange` a managed run hands the library. Attended, it asks
  * `decideTermsChange`: a yes records the partner's terms into the stored
@@ -208,6 +254,12 @@ export function managedTermsChangeWrite(
  * bookkeeping records it as a terms change. `onTakenOn` is told once the
  * stored exchange holds the partner's terms.
  *
+ * Attended, a change this run stops for is weighed over `inputOf`, the run's
+ * own input. Where the exchange cannot run under it, `decideTermsChange` is
+ * told the reason, and the change is kept and refused whatever the answer: the
+ * exchange's page is where a column is chosen for it. Where it can, the
+ * take-on writes this party's columns and cleaning over the same header.
+ *
  * The take-on compares the stored terms with `expected`
  * ({@link ManagedRunRecordExpectation}): a terms write the operator made
  * during the run is kept, the take-on then writes nothing and the run goes
@@ -215,13 +267,26 @@ export function managedTermsChangeWrite(
  */
 export function managedTermsChangeHandler(
   expected: ManagedRunRecordExpectation,
-  decideTermsChange: ((change: TermsChange) => Promise<boolean>) | undefined,
+  decideTermsChange: ManagedTermsChangeAsk | undefined,
   onTakenOn: () => void = () => undefined,
   now: () => Date = () => new Date(),
+  inputOf: () => ManagedTermsRunInput | undefined = () => undefined,
 ): (change: TermsChange) => Promise<void> {
   const { id } = expected;
   return async (change) => {
-    if (decideTermsChange === undefined) {
+    const input = decideTermsChange === undefined ? undefined : inputOf();
+    let write = managedTermsChangeWrite(change);
+    let shortfall: ManagedTermsShortfall | undefined;
+    if (write.scope !== "run" && input !== undefined) {
+      shortfall = managedTermsShortfall(input.record, write, input.header);
+      write = { ...write, columns: { header: input.header, picks: [] } };
+    }
+    const accepted = await decideTermsChange?.(change, shortfall);
+    if (accepted === undefined || shortfall !== undefined) {
+      const reason =
+        shortfall === undefined
+          ? TERMS_CHANGE_UNATTENDED_REASON
+          : TERMS_CHANGE_NOT_SUPPLIED_REASON;
       const keepFailure = await keepManagedTermsProposal(
         id,
         change,
@@ -232,23 +297,20 @@ export function managedTermsChangeHandler(
       );
       throw new TermsChangeRefusedError(
         keepFailure === undefined
-          ? TERMS_CHANGE_UNATTENDED_REASON
-          : `${TERMS_CHANGE_UNATTENDED_REASON}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
+          ? reason
+          : `${reason}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
               (keepFailure instanceof Error
                 ? keepFailure.message
                 : String(keepFailure)),
         change.delta,
       );
     }
-    if (!(await decideTermsChange(change)))
+    if (!accepted)
       throw new TermsChangeRefusedError(
         TERMS_CHANGE_DECLINED_REASON,
         change.delta,
       );
-    const written = await persistManagedRunTermsChange(
-      expected,
-      managedTermsChangeWrite(change),
-    );
+    const written = await persistManagedRunTermsChange(expected, write);
     if (written === undefined) return;
     expected.linkageTerms = written.exchangeFile.linkageTerms;
     onTakenOn();

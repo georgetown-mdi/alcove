@@ -45,6 +45,7 @@ import type { AttendedFolderWrite } from "./attendedFolderWriteModel";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
+import type { ManagedTermsShortfall } from "@psi/managed/managedTermsDecision";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
@@ -74,6 +75,9 @@ export interface LiveManagedRunFailure {
  * question; the surface's abort answers no. */
 export interface ManagedTermsChangeQuestion {
   change: TermsChange;
+  /** Why the exchange cannot run under the partner's terms, absent where it
+   * can. */
+  shortfall: ManagedTermsShortfall | undefined;
   /** Why accepting turns off the matched-key column, absent where it does
    * not. */
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;

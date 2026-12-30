@@ -34,7 +34,6 @@ import {
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { managedRunHold } from "@psi/managed/managedRunHold";
-import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedRecordTerms";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
 
@@ -645,24 +644,25 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {load.localState?.termsProposal !== undefined && (
               <TermsProposalPanel
+                key={load.localState.termsProposal.proposedAt}
+                record={load.record}
                 proposal={load.localState.termsProposal}
-                matchingKeyTurnedOff={matchingKeyTurnedOffByWrite(load.record, {
-                  scope: "apply",
-                  partnerTerms: load.localState.termsProposal.partnerTerms,
-                })}
                 busy={termsProposal.kind === "busy"}
                 failure={
                   termsProposal.kind === "failed"
                     ? termsProposal.failure
                     : undefined
                 }
-                onApply={() => void settleTermsProposal(true)}
-                onDecline={() => void settleTermsProposal(false)}
+                onApply={(decision, source) =>
+                  settleTermsProposal({ decision, source })
+                }
+                onDecline={() => void settleTermsProposal("decline")}
               />
             )}
             {termsChangeQuestion !== undefined && (
               <TermsChangeQuestion
                 change={termsChangeQuestion.change}
+                shortfall={termsChangeQuestion.shortfall}
                 matchingKeyTurnedOff={termsChangeQuestion.matchingKeyTurnedOff}
                 onAnswer={termsChangeQuestion.answer}
               />

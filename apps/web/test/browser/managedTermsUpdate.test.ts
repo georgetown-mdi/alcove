@@ -64,6 +64,10 @@ import {
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_NO_CHANGE_TEXT,
 } from "@recurring/managedTermsUpdateModel";
+import {
+  CHOOSE_TERMS_INPUT_FILE_LABEL,
+  NEW_TERMS_FRAMING,
+} from "@recurring/managedTermsReviewModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
@@ -75,6 +79,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { expectNoAxeViolations } from "./axeScan";
 import { holdRunLockElsewhere } from "./runLockReadings";
 import { listenForStatus } from "./spokenStatus";
 
@@ -341,36 +346,36 @@ describe("changing a saved exchange's terms", () => {
   });
 });
 
+/** A folder in browser storage holding `input` as its input file, or no
+ * input file. */
+async function folder(
+  name: string,
+  input: string | undefined,
+): Promise<FileSystemDirectoryHandle> {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry(name, { recursive: true }).catch(() => undefined);
+  const directory = await root.getDirectoryHandle(name, { create: true });
+  if (input !== undefined) await writeInput(directory, input);
+  return directory;
+}
+
+async function writeInput(
+  directory: FileSystemDirectoryHandle,
+  input: string,
+): Promise<void> {
+  const file = await directory.getFileHandle(MANAGED_INPUT_FILE_NAME, {
+    create: true,
+  });
+  const writable = await file.createWritable();
+  await writable.write(input);
+  await writable.close();
+}
+
 describe("sending a column new in the input file", () => {
   beforeEach(clearManagedExchanges);
   afterEach(clearManagedExchanges);
 
   const HEADER = [...LINKAGE_COLUMNS, "notes", "county"].join(",");
-
-  /** A folder in browser storage holding `input` as its input file, or no
-   * input file. */
-  async function folder(
-    name: string,
-    input: string | undefined,
-  ): Promise<FileSystemDirectoryHandle> {
-    const root = await navigator.storage.getDirectory();
-    await root.removeEntry(name, { recursive: true }).catch(() => undefined);
-    const directory = await root.getDirectoryHandle(name, { create: true });
-    if (input !== undefined) await writeInput(directory, input);
-    return directory;
-  }
-
-  async function writeInput(
-    directory: FileSystemDirectoryHandle,
-    input: string,
-  ): Promise<void> {
-    const file = await directory.getFileHandle(MANAGED_INPUT_FILE_NAME, {
-      create: true,
-    });
-    const writable = await file.createWritable();
-    await writable.write(input);
-    await writable.close();
-  }
 
   async function chooseInputFile(file: File): Promise<void> {
     await expect
@@ -830,6 +835,7 @@ describe("applying a partner's terms update", () => {
   /** Agency B, which accepted Agency A's terms while A sent only `notes`. */
   async function storedAgencyB(
     metadata: Metadata = inferMetadata(LINKAGE_COLUMNS, []),
+    workingDirectoryHandle?: FileSystemDirectoryHandle,
   ): Promise<RunnableManagedExchangeRecord> {
     const { linkageTerms } = await decodeTermsUpdate(
       CLI_TERMS_UPDATE,
@@ -854,9 +860,123 @@ describe("applying a partner's terms update", () => {
         }),
         side: "acceptor",
         sharedSecret: CLI_TERMS_UPDATE_SECRET,
+        ...(workingDirectoryHandle !== undefined && { workingDirectoryHandle }),
       }),
     );
   }
+
+  /** Agency A's update adding a phone number to what is matched on. */
+  async function updateAddingPhone(): Promise<string> {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    return encodeTermsUpdate(
+      termsUpdateFor(
+        {
+          ...linkageTerms,
+          linkageFields: [
+            ...linkageTerms.linkageFields,
+            { name: "phone", type: "phone_number" },
+          ],
+          linkageKeys: [
+            ...linkageTerms.linkageKeys,
+            { name: "phone alone", elements: [{ field: "phone" }] },
+          ],
+        },
+        undefined,
+      ),
+      CLI_TERMS_UPDATE_SECRET,
+    );
+  }
+
+  async function checkUpdate(update: string): Promise<void> {
+    await userEvent.fill(page.getByLabelText(TERMS_UPDATE_INPUT_LABEL), update);
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+  }
+
+  const acceptButton = () =>
+    page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL });
+  const phoneColumn = () =>
+    page.getByRole("combobox", { name: "Phone number" });
+
+  test("with no folder, asks for the input file, then for the new field's column, and saves on Accept", async () => {
+    const record = await storedAgencyB();
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+
+    const choose = page.getByRole("button", {
+      name: CHOOSE_TERMS_INPUT_FILE_LABEL,
+    });
+    await expect.element(choose).toBeVisible();
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+    const inputs = document.querySelectorAll(
+      'input[type="file"][accept*=".csv"]',
+    );
+    await userEvent.upload(
+      page.elementLocator(inputs[inputs.length - 1]),
+      new File(
+        [`${[...LINKAGE_COLUMNS, "notes", "daytime"].join(",")}\n`],
+        "clients.csv",
+      ),
+    );
+
+    await expect.element(phoneColumn()).toHaveValue("");
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: NEW_TERMS_FRAMING.heading }))
+      .toBeVisible();
+    await expectNoAxeViolations(document.body);
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+
+    await userEvent.selectOptions(phoneColumn(), "daytime");
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(saved.metadata).toContainEqual({
+      name: "daytime",
+      type: "phone_number",
+      role: "linkage",
+      isPayload: false,
+    });
+    expect(saved.linkageTerms.linkageFields.map(({ name }) => name)).toContain(
+      "phone",
+    );
+  });
+
+  test("reads the folder's file, and saves nothing where that file changed before Accept", async () => {
+    expectConsole("error", /the terms change was not applied|input-changed/);
+    const header = [...LINKAGE_COLUMNS, "notes", "daytime"].join(",");
+    const directory = await folder("terms-update-columns", `${header}\n`);
+    const record = await storedAgencyB(undefined, directory);
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+
+    await userEvent.selectOptions(phoneColumn(), "daytime");
+    await expect.element(acceptButton()).toBeVisible();
+    await expect
+      .element(
+        page.getByRole("button", { name: CHOOSE_TERMS_INPUT_FILE_LABEL }),
+      )
+      .not.toBeInTheDocument();
+    await writeInput(directory, `${LINKAGE_COLUMNS.join(",")},notes,evening\n`);
+    await userEvent.click(acceptButton());
+
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NOT_APPLIED_TEXT["input-changed"]))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+    await expect.element(phoneColumn()).toHaveValue("");
+  });
 
   test("shows the change an update from the command line makes and saves it on Accept", async () => {
     const record = await storedAgencyB();
@@ -877,7 +997,7 @@ describe("applying a partner's terms update", () => {
         ),
       )
       .toBeInTheDocument();
-    await expect.element(page.getByText("county")).toBeInTheDocument();
+    await expect.element(page.getByText("county").first()).toBeVisible();
     await userEvent.click(
       page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }),
     );
@@ -919,9 +1039,9 @@ describe("applying a partner's terms update", () => {
 
     await expect
       .element(
-        page.getByText(
-          "several of your partner's records can match one of yours",
-        ),
+        page
+          .getByText("several of your partner's records can match one of yours")
+          .first(),
       )
       .toBeVisible();
     await expect
@@ -1138,7 +1258,7 @@ describe("applying a partner's terms update", () => {
         ),
       )
       .toBeInTheDocument();
-    await expect.element(page.getByText("county")).toBeInTheDocument();
+    await expect.element(page.getByText("county").first()).toBeVisible();
     await userEvent.click(
       page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }),
     );

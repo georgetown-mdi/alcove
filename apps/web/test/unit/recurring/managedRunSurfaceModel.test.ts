@@ -399,6 +399,7 @@ describe("what the driver reports along the way", () => {
   test("a terms change is asked until its answer, and a run start leaves it to its answer", () => {
     const question = {
       change: {} as TermsChange,
+      shortfall: undefined,
       matchingKeyTurnedOff: undefined,
       answer: () => undefined,
     };
@@ -886,6 +887,7 @@ const ROUTING: {
       type: "terms-change-asked",
       question: {
         change: {} as TermsChange,
+        shortfall: undefined,
         matchingKeyTurnedOff: undefined,
         answer: () => undefined,
       },

@@ -17,6 +17,7 @@ import {
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   ManagedExchangeSecretChangedError,
+  ManagedExchangeTermsNotShownError,
   ManagedReinviteTermsChangedError,
   clearManagedExchangeRelayRegistrationPending,
   clearManagedExchangeRotationInFlight,
@@ -92,6 +93,7 @@ import {
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
+import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
 import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
@@ -1132,6 +1134,29 @@ describe("the secret refusals are made inside the transaction, in their order", 
       ),
     ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
     expect(storedRecord(record.id)).toEqual(before);
+  });
+
+  test("a terms change that would store another document than the one shown refuses, and the one shown is stored", async () => {
+    const record = await createRunnable();
+    const before = storedRecord(record.id);
+    const write = { scope: "apply", partnerTerms: linkageTerms } as const;
+    const shown = applyManagedExchangeTermsChange(record, write).exchangeFile;
+
+    await expect(
+      persistManagedExchangeTermsChange(record.id, write, record.sharedSecret, {
+        ...shown,
+        metadata: inferMetadata(["first_name"], []),
+      }),
+    ).rejects.toBeInstanceOf(ManagedExchangeTermsNotShownError);
+    expect(storedRecord(record.id)).toEqual(before);
+
+    const stored = await persistManagedExchangeTermsChange(
+      record.id,
+      write,
+      record.sharedSecret,
+      shown,
+    );
+    expect(storedRecord(record.id)).toEqual(stored);
   });
 
   test("a run's outcome over a secret that moved is not stamped", async () => {

@@ -257,6 +257,30 @@ function cleaningRow({
   };
 }
 
+/**
+ * What a review of an exchange's new terms states beside the terms themselves:
+ * the column each field is matched on (`matchedColumns`, by field name), the
+ * cleaning, and the partner's side of the duplicate matches. The names the
+ * partner wrote are escaped.
+ */
+export function ownSideOfTermsRows(
+  exchangeFile: ExchangeSpec,
+  matchedColumns: ReadonlyMap<string, string>,
+): Array<ConfigRow> {
+  const labels = fieldLabels(exchangeFile.linkageTerms.linkageFields);
+  return [
+    {
+      label: "Your columns matched on",
+      values: [...matchedColumns].map(
+        ([field, column]) =>
+          displayText`${sanitizeForDisplay(labels.get(field) ?? field)}, from column ${sanitizeForDisplay(column)}`,
+      ),
+    },
+    cleaningRow(exchangeFile),
+    ...duplicateMatchesRows(exchangeFile).slice(1),
+  ];
+}
+
 /** Whether several of one party's records can match one of the other's: this
  * party's side, and the partner's where the document holds what their
  * invitation declared. */

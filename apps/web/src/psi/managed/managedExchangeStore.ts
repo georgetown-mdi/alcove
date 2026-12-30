@@ -49,6 +49,7 @@ import {
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
+  sameManagedTermsDocument,
 } from "./managedRecordTerms";
 import {
   applyManagedExchangePreviousSecretDropped,
@@ -1246,6 +1247,20 @@ export class ManagedExchangeSecretChangedError extends Error {
   }
 }
 
+/**
+ * Raised when a terms change would store something other than what the
+ * operator reviewed: the stored exchange changed in between. The write aborts
+ * and nothing is stored.
+ */
+export class ManagedExchangeTermsNotShownError extends Error {
+  constructor(id: string) {
+    super(
+      `managed exchange ${id} changed since this terms change was shown, so nothing was written`,
+    );
+    this.name = "ManagedExchangeTermsNotShownError";
+  }
+}
+
 /** Refuse a secret-replacing write over a record whose secret is not the one
  * the operation began from. */
 function refuseChangedSecret(
@@ -1541,11 +1556,16 @@ export async function clearManagedExchangeRelayRegistrationPending(
  *
  * With `expectedSharedSecret`, the secret the change was checked under, the
  * write refuses where the record read inside the transaction holds another: a
- * run's rotation or a re-invite landed since the change was read.
+ * run's rotation or a re-invite landed since the change was read. With
+ * `shown`, the document the operator reviewed the change as, it refuses where
+ * the change to the record read there makes another one
+ * ({@link sameManagedTermsDocument}).
  *
  * @throws {Error} if no record with `id` exists.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
  *   `expectedSharedSecret`; nothing is written.
+ * @throws {ManagedExchangeTermsNotShownError} if the result is not `shown`;
+ *   nothing is written.
  * @throws {UsageError} for an `apply` or `update` the record's own identity
  *   cannot take.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
@@ -1554,11 +1574,18 @@ export async function persistManagedExchangeTermsChange(
   id: string,
   write: ManagedTermsChangeWrite,
   expectedSharedSecret?: string,
+  shown?: ExchangeSpec,
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) => {
     if (expectedSharedSecret !== undefined)
       refuseChangedSecret(existing, expectedSharedSecret);
-    return applyManagedExchangeTermsChange(existing, write);
+    const changed = applyManagedExchangeTermsChange(existing, write);
+    if (
+      shown !== undefined &&
+      !sameManagedTermsDocument(changed.exchangeFile, shown)
+    )
+      throw new ManagedExchangeTermsNotShownError(id);
+    return changed;
   });
 }
 

@@ -1,4 +1,8 @@
-import { ManagedExchangeSecretChangedError } from "@psi/managed/managedExchangeStore";
+import {
+  ManagedExchangeSecretChangedError,
+  ManagedExchangeTermsNotShownError,
+} from "@psi/managed/managedExchangeStore";
+import { ManagedTermsDecisionRefusedError } from "@psi/managed/managedTermsDecision";
 import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedTermsProposal";
 import { TERMS_DIFFER } from "@alcove/failure-causes/termsDifference";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
@@ -14,6 +18,10 @@ export const ACCEPT_TERMS_CHANGE_LABEL = "Accept";
 
 /** The label of the control that declines them. */
 export const DECLINE_TERMS_CHANGE_LABEL = "Decline";
+
+/** The label of the control that ends a run which cannot take the partner's
+ * terms on. */
+export const STOP_RUN_LABEL = "Stop this run";
 
 /** The label of the control that applies a kept proposal. */
 export const APPLY_TERMS_PROPOSAL_LABEL = "Apply to this exchange";
@@ -49,7 +57,7 @@ export function termsChangeQuestionText(
 }
 
 const TERMS_PROPOSAL_TEXT =
-  "A scheduled run stopped because your partner's terms differ, as shown " +
+  "A run stopped because your partner's terms differ, as shown " +
   "below. Apply them and run again, or Decline and send your partner a terms " +
   "update with yours. Runs stop until one of you applies the other's.";
 
@@ -65,11 +73,25 @@ export function termsProposalText(
 
 /**
  * What the panel says when applying or declining a kept proposal did not
- * complete: the change shown is not the stored one, a run or a fresh
- * invitation replaced the shared secret while it was applied, or the write
- * failed.
+ * complete: the input file or the exchange changed since the change was shown,
+ * the change shown is not the stored one, a run or a fresh invitation replaced
+ * the shared secret while it was applied, or the write failed.
  */
 export function termsProposalFailureText(error: unknown): string {
+  if (error instanceof ManagedTermsDecisionRefusedError)
+    return error.refusal === "input-changed"
+      ? "Your input file could not be read again, or its columns or date " +
+          "format changed while you reviewed these terms, so the exchange " +
+          "was not changed. Check the terms and your columns, then apply " +
+          "them again."
+      : "Your input file does not cover these terms, so the exchange was " +
+          "not changed. Choose a column for each field above, then apply " +
+          "them again.";
+  if (error instanceof ManagedExchangeTermsNotShownError)
+    return (
+      "This exchange changed after these terms were shown, so nothing was " +
+      "saved. Reload the page to see the change as it now stands."
+    );
   if (error instanceof ManagedExchangeSecretChangedError)
     return (
       "This exchange ran, or a fresh invitation was made, while their terms " +

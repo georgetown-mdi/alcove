@@ -1948,7 +1948,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     `input.csv` in the exchange's folder. Where there is no folder, or its file
     cannot be read, choose **Check your file for new columns** and pick the
     file.
-  - **Sending only.** Matching on a new column takes a new exchange.
+  - **Sending only.** This page does not start matching on a new column. Your
+    exchange matches on another column only where your partner's changed terms
+    ask for one, and you choose it as you accept them (below).
 - **Send a terms update.** **Make a terms update** makes the update `alcove
   update` prints for a configuration holding these terms: your linkage terms and
   the names of the columns you send, authenticated under the shared secret, with
@@ -1969,10 +1971,28 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   browser cannot read, is refused with a message saying so, and nothing is
   changed. An update is refused, naming what is wrong, when it is incomplete,
   made for a different exchange or under a replaced secret, altered, made from
-  your own terms, changes terms this exchange cannot take on here (such as the
-  columns used to match), or fails a check `alcove terms apply` makes. An update that
-  passes shows its change as a run shows it. **Accept** saves your partner's
-  terms, and the next run uses them; **Decline** leaves the exchange as it is.
+  your own terms, states terms the exchange cannot be saved with, or fails a
+  check `alcove terms apply` makes. An update that passes shows its change as a
+  run shows it, then the new terms in full, with the column each field is
+  matched on. **Accept** saves your partner's terms, and the next run uses them;
+  **Decline** leaves the exchange as it is.
+  - **A change to what is matched on** needs your input file, so the page can
+    check that your columns cover the new terms. It reads the first rows of
+    `input.csv` in the exchange's folder, or, where there is no folder or its
+    file cannot be read, of a file you pick with **Choose your input file**.
+    The file is read in your browser and not saved. An exchange that names no
+    columns of its own needs the file for any update, to show what it sends.
+  - **A field you have no column for** gets a list of your file's columns to
+    choose from. None is chosen for you. Choosing one matches on it and does
+    not send it to your partner. **Accept** is offered once every linkage key
+    has the columns it needs. Where your file has no column for a field, add it
+    to the file, or decline and ask your partner for terms without it.
+  - **Your cleaning steps** follow the change: the steps of a field your partner
+    dropped go, and, where the exchange states its cleaning, a new field gets
+    the built-in steps, with the date format your file uses.
+  - **Nothing is saved** where your file's columns or date formats, or the
+    exchange itself, changed between the review and **Accept**. The page says
+    which, and you check again.
   Where the new terms leave your result file no linkage key to name
   (count-only, single-pass, or no result for you), **Accept** also turns off
   `include_matching_key`, and the check says so.
@@ -1999,14 +2019,22 @@ change](CLI.md#when-your-partners-terms-change)).
   `deduplicate`, saves the terms and stops the run, and the next run uses them.
   **Decline** stops the run and leaves the exchange as it was. Your partner's
   run waits for your answer only within its own inactivity bound, so answer
-  promptly.
+  promptly. The question shows what differs, not the new terms in full. Where
+  the new terms match on something the exchange has no column for, or no run
+  could start under them, there is nothing to accept: the question says why, its
+  one button is **Stop this run**, and the page keeps your partner's terms as a
+  scheduled run does.
 - **A scheduled run** stops before any linkage key or payload moves, keeps your
   partner's terms beside the exchange in this browser, and notifies you if
-  notifications are on. The exchange's page then offers **Apply**, which saves
-  the terms and changes nothing else, and **Decline**, which drops them. After
-  Decline, scheduled runs stop the same way until one of you applies the other's
-  terms. Both stay offered while a run is in progress; that run keeps
-  the terms it started with, and the exchange holds the applied terms after it.
+  notifications are on.
+
+The exchange's page shows kept terms as it shows [a terms
+update](#changing-the-terms-of-a-saved-exchange): the change, the new terms in
+full, and, where they change what is matched on, your input file and the columns
+to choose. **Apply** saves them and **Decline** drops them. After Decline,
+scheduled runs stop the same way until one of you applies the other's terms.
+Both stay offered while a run is in progress; that run keeps the terms it
+started with, and the exchange holds the applied terms after it.
 
 **Accept** and **Apply** turn off `include_matching_key` where the new terms
 leave no key to name. Your partner's run ends with a partner refusal when you

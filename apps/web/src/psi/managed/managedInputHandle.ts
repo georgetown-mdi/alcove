@@ -29,7 +29,12 @@
  * the results write applies the same unattended rule -- query, never prompt.
  */
 
-import { MAX_CSV_FILE_BYTES, loadCSVColumnSample } from "@alcove/csv/file";
+import {
+  MAX_CSV_FILE_BYTES,
+  loadCSVColumnSample,
+  loadCSVFirstRows,
+} from "@alcove/csv/file";
+import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
@@ -39,10 +44,13 @@ import {
   ManagedInputFileTooLargeError,
   assessManagedInputColumns,
 } from "./managedInputGuard";
+import { managedInputHeaderOf } from "./managedTermsColumns";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import type { CSVParseRows } from "../workers/csvParseController";
+
+import type { ManagedInputHeader } from "./managedTermsColumns";
 
 /** The one name a run reads its input by, inside the exchange's working folder.
  * It is the name the command-line export's emitted command reads
@@ -363,6 +371,29 @@ export async function readManagedInputColumns(
     csvDelimiter,
   );
   return columns;
+}
+
+/**
+ * What a terms change reads of the input `source` names: the header, and the
+ * date layout each column's values were read under in the first
+ * {@link INFER_DATE_SCAN_CAP} rows. The rows are dropped once the layouts are
+ * inferred. The file is read by `csvDelimiter`, as a run reads it.
+ *
+ * @throws {Error} where the file cannot be opened or read that far.
+ */
+export async function readManagedInputHeader(
+  source: ManagedInputSource,
+  csvDelimiter?: string,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<ManagedInputHeader> {
+  const { columns, rows } = await loadCSVFirstRows(
+    await openManagedInput(source, permission),
+    INFER_DATE_SCAN_CAP,
+    csvDelimiter,
+  );
+  return managedInputHeaderOf(columns, (_column, index) =>
+    rows.map((row) => row[index] ?? ""),
+  );
 }
 
 /**
