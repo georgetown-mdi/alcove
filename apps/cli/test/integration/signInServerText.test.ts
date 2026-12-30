@@ -362,6 +362,18 @@ test.each([
   ["reason 11", [disconnect(11, "")]],
   ["a reason the protocol does not define", [disconnect(99, "")]],
   ["a request to change the password", [message(60, text(""), text(""))]],
+  [
+    "a description under reason 2 that overruns its packet",
+    [message(1, u32(2), u32(1_000), u32(0))],
+  ],
+  [
+    "a description under reason 11 that overruns its packet",
+    [message(1, u32(11), u32(1_000), u32(0))],
+  ],
+  [
+    "a request to change the password that overruns its packet",
+    [message(60, u32(1_000), u32(0))],
+  ],
   ["no message at all", []],
 ])(
   "a failed sign-in says nothing of a message where the server sent no text, with %s",

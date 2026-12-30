@@ -38,10 +38,13 @@ const disconnectReason = (code: number, description: string): string =>
     : (DISCONNECT_REASONS.get(code) ??
       "it gave a reason this side does not know");
 
-/** Whether a disconnect's `description` holds text that its fixed phrase does
- * not show. */
-export const disconnectHidesText = (description: string): boolean =>
-  description !== "" && description !== TOO_MANY_FAILURES;
+/** Whether a disconnect's `description` holds text for the server's
+ * administrator to look up. It is undefined where its length overruns the
+ * packet. */
+export const disconnectHidesText = (description: unknown): boolean =>
+  typeof description === "string" &&
+  description !== "" &&
+  description !== TOO_MANY_FAILURES;
 
 /** Worded for a sign-in with a key too, which sends the server no password. */
 const TEXT_NOT_SHOWN =

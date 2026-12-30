@@ -95,7 +95,7 @@ function recordingAnswers(verifier: HostVerifier): {
 
 /** ssh2's handlers of a server's messages, of which one is read. */
 interface MessageHandlers {
-  DISCONNECT?(protocol: unknown, reason: number, description: string): void;
+  DISCONNECT?(protocol: unknown, reason: number, description: unknown): void;
 }
 
 /** The ssh2 `Client` members a dial is watched through. */
@@ -175,7 +175,8 @@ export function watchDialEnding(
     };
   };
   const onChangePassword = (prompt: unknown): void => {
-    textNotShown ||= signInUnfinished() && prompt !== "";
+    textNotShown ||=
+      signInUnfinished() && typeof prompt === "string" && prompt !== "";
   };
   const onHandshake = (): void => {
     keyExchanged = true;
