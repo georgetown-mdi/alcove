@@ -1,7 +1,7 @@
 // Independent generator for packages/testkit/vectors/webrtc-interop-vectors.json.
 //
 // The vectors pin the parts of a CLI<->web WebRTC exchange that BOTH apps
-// construct independently from a shared core: the invitation encoding, the
+// construct independently from a shared library: the invitation encoding, the
 // HKDF-derived rendezvous peer ids, and the per-side pairing of rendezvous role
 // to key-exchange handshake role and request-encryption flag. Nothing else
 // verifies that a CLI peer and a browser peer agree on those, so each app's own

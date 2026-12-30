@@ -757,8 +757,9 @@ test("the mirror orientation runs the same procedure from the other handshake ro
 
 test("an accepted deduplicating invitation runs many-to-one end to end", async () => {
   // The invite-and-accept path rather than two hand-authored configs: the
-  // acceptor's terms are the ones core derives from the invitation, so what runs
-  // here is the pair an accepted deduplicating invitation actually produces.
+  // acceptor's terms are the ones the library derives from the invitation, so
+  // what runs here is the pair an accepted deduplicating invitation actually
+  // produces.
   const inviterTerms = parseLinkageTerms({
     ...termsBase,
     identity: "A",

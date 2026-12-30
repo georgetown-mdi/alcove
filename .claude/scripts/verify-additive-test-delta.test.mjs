@@ -32,7 +32,7 @@ describe("test-path classification", () => {
       "apps/web/test/unit/console/panel.test.tsx",
       "apps/cli/test/exitCapture.ts",
       "apps/cli/test/unit/commands/run.test.ts",
-      "packages/core/test/psi/engine.test.ts",
+      "packages/exchange/test/psi/engine.test.ts",
       "packages/peerjs-broker/test/broker.test.mjs",
     ]) {
       expect(testPathRefusal(path)).toBeNull();
@@ -42,7 +42,7 @@ describe("test-path classification", () => {
   it("refuses a path outside those directories", () => {
     for (const path of [
       "apps/web/src/routes/index.tsx",
-      "packages/core/src/psi/engine.ts",
+      "packages/exchange/src/psi/engine.ts",
       "packages/testkit/src/fixtures.ts",
       "apps/web/testHelpers.ts",
       "apps/web/e2e/import.test.ts",
@@ -72,7 +72,7 @@ describe("test-path classification", () => {
     for (const path of [
       "apps/web/test/vitest.config.ts",
       "apps/web/test/.eslintrc.cjs",
-      "packages/core/test/tsconfig.json",
+      "packages/exchange/test/tsconfig.json",
       "apps/cli/test/package.json",
     ]) {
       expect(testPathRefusal(path)).toMatch(/dotfile or a tool configuration/);
@@ -81,7 +81,7 @@ describe("test-path classification", () => {
 
   it("refuses a fixture it cannot read as test code", () => {
     for (const path of [
-      "packages/core/test/fixtures/psi-intersection-vectors.json",
+      "packages/exchange/test/fixtures/psi-intersection-vectors.json",
       "apps/cli/test/sftpServer/host.key",
       "apps/web/test/browser/page.html",
       "apps/cli/test/fixtures/input.csv",
@@ -192,7 +192,7 @@ describe("against a real git repository", () => {
       'it("imports", () => {\n  expect(1).toBe(1);\n});\n\nit("imports beside an invalid record", () => {\n  expect(2).toBe(2);\n});\n',
     );
     write(
-      "packages/core/test/psi/engine.test.ts",
+      "packages/exchange/test/psi/engine.test.ts",
       'it("intersects", () => {\n  expect(3).toBe(3);\n});\n',
     );
     const head = commit("Add tests");
@@ -200,7 +200,7 @@ describe("against a real git repository", () => {
     const verdicts = collectVerdicts({ attested, head, git });
     expect(byPath(verdicts)).toEqual({
       "apps/web/test/browser/import.test.ts": "additive-test",
-      "packages/core/test/psi/engine.test.ts": "additive-test",
+      "packages/exchange/test/psi/engine.test.ts": "additive-test",
     });
     expect(verdicts.map((v) => v.inserted)).toEqual([4, 3]);
     expect(summarize(verdicts)).toMatchObject({ holds: true, exitCode: 0 });
@@ -213,14 +213,14 @@ describe("against a real git repository", () => {
       'it("a", () => {\n  expect(a).toBe(1);\n});\n',
     );
     write(
-      "packages/core/test/psi/engine.test.ts",
+      "packages/exchange/test/psi/engine.test.ts",
       'it("b", () => {\n  expect(b).toBe(2);\n});\n',
     );
     const attested = commit("Base");
 
     write("apps/cli/test/unit/run.test.ts", 'it("a", () => {\n});\n');
     write(
-      "packages/core/test/psi/engine.test.ts",
+      "packages/exchange/test/psi/engine.test.ts",
       'it("b", () => {\n  expect(b).toBeDefined();\n});\n',
     );
     const head = commit("Loosen them");
@@ -228,7 +228,7 @@ describe("against a real git repository", () => {
     const verdicts = collectVerdicts({ attested, head, git });
     expect(byPath(verdicts)).toEqual({
       "apps/cli/test/unit/run.test.ts": "refused",
-      "packages/core/test/psi/engine.test.ts": "refused",
+      "packages/exchange/test/psi/engine.test.ts": "refused",
     });
     for (const path of Object.keys(byPath(verdicts))) {
       expect(reasonFor(verdicts, path)).toMatch(/deletes a line/);
@@ -297,7 +297,7 @@ describe("against a real git repository", () => {
   it("refuses an inserted mock and an inserted lint suppression", () => {
     const { git, write, commit } = makeFixture();
     write("apps/web/test/unit/guard.test.ts", "const a = 1;\n");
-    write("packages/core/test/psi/engine.test.ts", "const b = 2;\n");
+    write("packages/exchange/test/psi/engine.test.ts", "const b = 2;\n");
     const attested = commit("Base");
 
     write(
@@ -305,7 +305,7 @@ describe("against a real git repository", () => {
       'const a = 1;\nvi.mock("../../src/guard");\n',
     );
     write(
-      "packages/core/test/psi/engine.test.ts",
+      "packages/exchange/test/psi/engine.test.ts",
       "const b = 2;\n// eslint-disable-next-line no-restricted-syntax\nconst c = 3;\n",
     );
     const head = commit("Add a mock and a suppression");
@@ -313,23 +313,23 @@ describe("against a real git repository", () => {
     const verdicts = collectVerdicts({ attested, head, git });
     expect(byPath(verdicts)).toEqual({
       "apps/web/test/unit/guard.test.ts": "refused",
-      "packages/core/test/psi/engine.test.ts": "refused",
+      "packages/exchange/test/psi/engine.test.ts": "refused",
     });
     expect(reasonFor(verdicts, "apps/web/test/unit/guard.test.ts")).toMatch(
       /test double/,
     );
     expect(
-      reasonFor(verdicts, "packages/core/test/psi/engine.test.ts"),
+      reasonFor(verdicts, "packages/exchange/test/psi/engine.test.ts"),
     ).toMatch(/lint or type-check/);
   });
 
   it("refuses a binary path under a test directory", () => {
     const { git, write, commit } = makeFixture();
-    write("packages/core/test/fixtures/blob.ts", "const a = 1;\n");
+    write("packages/exchange/test/fixtures/blob.ts", "const a = 1;\n");
     const attested = commit("Base");
 
     write(
-      "packages/core/test/fixtures/blob.ts",
+      "packages/exchange/test/fixtures/blob.ts",
       Buffer.from([99, 0, 100]).toString("binary"),
     );
     const head = commit("Make it binary");
@@ -337,47 +337,47 @@ describe("against a real git repository", () => {
     expect(
       reasonFor(
         collectVerdicts({ attested, head, git }),
-        "packages/core/test/fixtures/blob.ts",
+        "packages/exchange/test/fixtures/blob.ts",
       ),
     ).toMatch(/binary file/);
   });
 
   it("refuses a source path changed beside an additive test insertion", () => {
     const { git, write, commit } = makeFixture();
-    write("packages/core/src/psi/engine.ts", "export const a = 1;\n");
-    write("packages/core/test/psi/engine.test.ts", "const b = 2;\n");
+    write("packages/exchange/src/psi/engine.ts", "export const a = 1;\n");
+    write("packages/exchange/test/psi/engine.test.ts", "const b = 2;\n");
     const attested = commit("Base");
 
     write(
-      "packages/core/src/psi/engine.ts",
+      "packages/exchange/src/psi/engine.ts",
       "export const a = 1;\nexport const added = 2;\n",
     );
     write(
-      "packages/core/test/psi/engine.test.ts",
+      "packages/exchange/test/psi/engine.test.ts",
       "const b = 2;\nconst c = 3;\n",
     );
     const head = commit("Add to both");
 
     const verdicts = collectVerdicts({ attested, head, git });
     expect(byPath(verdicts)).toEqual({
-      "packages/core/src/psi/engine.ts": "refused",
-      "packages/core/test/psi/engine.test.ts": "additive-test",
+      "packages/exchange/src/psi/engine.ts": "refused",
+      "packages/exchange/test/psi/engine.test.ts": "additive-test",
     });
     expect(summarize(verdicts)).toMatchObject({ holds: false, exitCode: 1 });
   });
 
   it("refuses an added test vector, which is not read as test code", () => {
     const { git, write, commit } = makeFixture();
-    write("packages/core/test/psi/engine.test.ts", "const b = 2;\n");
+    write("packages/exchange/test/psi/engine.test.ts", "const b = 2;\n");
     const attested = commit("Base");
 
-    write("packages/core/test/fixtures/added.json", '{ "a": 1 }\n');
+    write("packages/exchange/test/fixtures/added.json", '{ "a": 1 }\n');
     const head = commit("Add a vector");
 
     expect(
       reasonFor(
         collectVerdicts({ attested, head, git }),
-        "packages/core/test/fixtures/added.json",
+        "packages/exchange/test/fixtures/added.json",
       ),
     ).toMatch(/TypeScript or JavaScript/);
   });
@@ -498,10 +498,13 @@ describe("the script as an agent runs it", () => {
     { timeout: SPAWN_TIMEOUT_MS },
     () => {
       const fixture = makeFixture();
-      fixture.write("packages/core/src/psi/engine.ts", "export const a = 1;\n");
+      fixture.write(
+        "packages/exchange/src/psi/engine.ts",
+        "export const a = 1;\n",
+      );
       const attested = fixture.commit("Base");
       fixture.write(
-        "packages/core/src/psi/engine.ts",
+        "packages/exchange/src/psi/engine.ts",
         "export const a = 1;\nexport const b = 2;\n",
       );
       const head = fixture.commit("Change the source");
@@ -509,7 +512,7 @@ describe("the script as an agent runs it", () => {
       const result = runScript([attested, head], fixture.dir);
       expect(result.status).toBe(1);
       expect(result.stdout).toMatch(
-        /\[REFUSED\s*\] packages\/core\/src\/psi\/engine\.ts/,
+        /\[REFUSED\s*\] packages\/exchange\/src\/psi\/engine\.ts/,
       );
       expect(result.stdout).toMatch(/only directories/);
       expect(result.stdout).toMatch(/additive-test-delta property: VIOLATED/);

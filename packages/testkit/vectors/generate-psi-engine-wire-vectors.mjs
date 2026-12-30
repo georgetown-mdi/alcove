@@ -49,8 +49,8 @@ const SERVER_INPUTS = [
 const CLIENT_INPUTS = ["Carol", "Elizabeth", "Henry"];
 
 // Key strings holding a lone surrogate, as a key built from a custom
-// standardization can. Core replaces each with U+FFFD before the engine sees
-// it (replaceLoneSurrogates), so the elements are those of the replaced
+// standardization can. The library replaces each with U+FFFD before the engine
+// sees it (replaceLoneSurrogates), so the elements are those of the replaced
 // strings; the vector stores the raw inputs and the bytes of the replaced ones.
 const LONE_SURROGATE_SERVER_INPUTS = [
   "a\ud800b",
@@ -150,7 +150,7 @@ function generate(serverInputs, clientInputs) {
 const first = generate(SERVER_INPUTS, CLIENT_INPUTS);
 const second = generate(SERVER_INPUTS, CLIENT_INPUTS);
 // The elements are those of the replaced strings, which String.prototype
-// .toWellFormed makes here independently of core's replacement.
+// .toWellFormed makes here independently of the library's replacement.
 const wellFormed = (inputs) => inputs.map((input) => input.toWellFormed());
 const loneSurrogateOutputs = generate(
   wellFormed(LONE_SURROGATE_SERVER_INPUTS),

@@ -100,9 +100,9 @@ const logCapture = vi.hoisted(() => ({
   warnings: [] as Array<string>,
 }));
 
-// The records a test attaches to a run failure, standing in for the one core
-// attaches past this party's payload send: that attachment is internal to
-// runExchange, which is mocked here.
+// The records a test attaches to a run failure, standing in for the one the
+// library attaches past this party's payload send: that attachment is internal
+// to runExchange, which is mocked here.
 const attachedRecords = vi.hoisted(() => new WeakMap<object, unknown>());
 
 vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
@@ -920,7 +920,7 @@ describe("runExchangeLifecycle", () => {
     expect(s.onResult).not.toHaveBeenCalled();
   });
 
-  test("a run failure past the payload send reports the record core attached", async () => {
+  test("a run failure past the payload send reports the record the library attached", async () => {
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     const failure = new ConnectionError("peer closed the channel", "closed");
@@ -944,7 +944,7 @@ describe("runExchangeLifecycle", () => {
     expect(s.onResult).not.toHaveBeenCalled();
   });
 
-  test("an initiator whose partner could not save the next secret reports that it kept none, keeping the record core attached", async () => {
+  test("an initiator whose partner could not save the next secret reports that it kept none, keeping the record the library attached", async () => {
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     const abort = new PeerAbortError(
@@ -1074,7 +1074,7 @@ describe("runExchangeLifecycle", () => {
     // StandardizationTermsError, were it to show up from the run half (none does
     // today), must stay the generic 'exchange', never the actionable 'config'
     // meant for a pre-connection data problem -- a structural guarantee, so a
-    // future core change that threw one mid-run cannot silently mislabel it.
+    // future library change that threw one mid-run cannot silently mislabel it.
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     mockedRunExchange.mockRejectedValue(
@@ -1665,9 +1665,9 @@ describe("runExchangeLifecycle", () => {
 
   // --- The resolved run shape, named at the pre-round callback ---------------
 
-  /** Drive core's pre-round callback with one resolved shape, then end the run
-   * the way `outcome` says. The shape is what `runExchange` hands a front end
-   * after the terms exchange and before the first round. */
+  /** Drive the library's pre-round callback with one resolved shape, then end
+   * the run the way `outcome` says. The shape is what `runExchange` hands a
+   * front end after the terms exchange and before the first round. */
   function runExchangeConfirming(
     runShape: ResolvedRunShape,
     outcome: "resolve" | "reject" = "resolve",
@@ -1707,9 +1707,9 @@ describe("runExchangeLifecycle", () => {
   test("raises the run's resolved-shape notices ahead of its own terminal", async () => {
     // The operator has to be able to read what the terms resolved to while the
     // run is still going, so these arrive at the callback that produced them
-    // rather than with the result. Core composes both strings; this seat only
-    // routes them to the notice slot its transport warnings already take, and
-    // the resolved pair to the status slot ahead of them.
+    // rather than with the result. The library composes both strings; this seat
+    // only routes them to the notice slot its transport warnings already take,
+    // and the resolved pair to the status slot ahead of them.
     const { mc } = makeFakeMc();
     mockedOpen.mockResolvedValue(mc);
     const { acquire } = makeResources();
@@ -1889,7 +1889,7 @@ describe("a run with a signing identity", () => {
   test.each([
     ["is told, with the not-checked qualifier", "ml-dsa-87-not-checked"],
     ["is told", "verified"],
-    ["is not told where core reports none", undefined],
+    ["is not told where the library reports none", undefined],
   ] as const)("a first contact %s", async (_case, selfSignature) => {
     const presented = "f".repeat(43);
     mockedRunExchange.mockImplementation(async (_mc, _role, _p, options) => {
@@ -1921,7 +1921,7 @@ describe("a run with a signing identity", () => {
 
   test.each([
     ["is told", true],
-    ["is not told where core reports nothing", false],
+    ["is not told where the library reports nothing", false],
   ])(
     "a partner's unchecked ML-DSA-87 signatures %s",
     async (_case, notChecked) => {

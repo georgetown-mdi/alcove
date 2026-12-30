@@ -48,14 +48,14 @@ A recipe states its figure's SVG and the doc section that embeds it, its altitud
 A component-level diagram of Alcove: the minimum set of components, the open-source libraries they build on, and how they connect. Use for requests like "diagram the components", "show how the pieces connect", or "update the architecture diagram".
 
 - File: docs/img/architecture.svg, referenced from the System architecture section at the end of docs/README.md.
-- Altitude: the workspaces, their major components, the boundaries (interfaces core defines and apps implement), and the external/trust boundary. Name a library on a node only when it is correctness- or security-critical (docs/spec/DEPENDENCY_PINS.md is the roster; @openmined/psi.js, re2js, ssh2-sftp-client, PeerJS rank; yargs does not).
+- Altitude: the workspaces, their major components, the boundaries (interfaces the library defines and apps implement), and the external/trust boundary. Name a library on a node only when it is correctness- or security-critical (docs/spec/DEPENDENCY_PINS.md is the roster; @openmined/psi.js, re2js, ssh2-sftp-client, PeerJS rank; yargs does not).
 - Classes of error: deployment groupings (what actually ships together); decorator/wrapper layer order (who wraps whom -- read the constructor, not the prose); library attributions on crypto and parsing nodes.
-- Why hand layout: the apps are a hub with core on one side and the external world on the other, and one cross-cluster edge wrecks an auto-layout's ranking.
-- Layout: three lanes, CORE LIBRARY | APPLICATIONS - THIS MACHINE | EXTERNAL. Apps in the middle; call edges go left into core, channel edges go right to the outside. The counterparty is one tall dashed column labeled "same stack, mirrored", never a duplicated stack.
+- Why hand layout: the apps are a hub with the library on one side and the external world on the other, and one cross-cluster edge wrecks an auto-layout's ranking.
+- Layout: three lanes, LIBRARY | APPLICATIONS - THIS MACHINE | EXTERNAL. Apps in the middle; call edges go left into the library, channel edges go right to the outside. The counterparty is one tall dashed column labeled "same stack, mirrored", never a duplicated stack.
 - Visual grammar:
-  - stroke color = lane (blue core, teal apps, amber external); edges stay a quiet neutral
+  - stroke color = lane (blue the library, teal apps, amber external); edges stay a quiet neutral
   - solid arrow = call / data flow; both apps merge into a single trunk landing on the runExchange node, the entry point
-  - dotted arrow = app implements a core interface
+  - dotted arrow = app implements a library interface
   - dotted line, no arrowhead = connection setup (signaling, NAT traversal), never the data path
   - double-headed = two-party channel; dashed border = external / across the trust boundary
-- Section eyebrows inside core (DATA PIPELINE / SECURE CHANNEL / DISCLOSURE) carry grouping; nodes carry a title plus a mono sub-label holding the identifier or library name.
+- Section eyebrows inside the library (DATA PIPELINE / SECURE CHANNEL / DISCLOSURE) carry grouping; nodes carry a title plus a mono sub-label holding the identifier or library name.

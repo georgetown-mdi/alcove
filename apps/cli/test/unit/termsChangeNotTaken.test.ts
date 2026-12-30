@@ -38,7 +38,7 @@ for (const [wrap, wrapped] of WRAPS) {
     expect(termsChangeNotTakenOf(wrapped(new Error("other")))).toBeUndefined();
   });
 
-  test(`core's terms change refusal is read ${wrap}`, () => {
+  test(`the library's terms change refusal is read ${wrap}`, () => {
     expect(
       termsChangeNotTakenOf(
         wrapped(new TermsChangeRefusedError("the terms changed", DELTA)),

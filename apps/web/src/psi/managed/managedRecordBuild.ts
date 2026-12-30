@@ -145,7 +145,7 @@ export interface ManagedExchangeFileComposition {
  *
  * @throws {ZodError} if the assembled spec fails validation (an out-of-range port,
  *   a malformed locator, a smuggled unknown key on the locator, an allowed
- *   relay not of core's entry form).
+ *   relay not of the library's entry form).
  */
 export function composeManagedExchangeFile(
   composition: ManagedExchangeFileComposition,

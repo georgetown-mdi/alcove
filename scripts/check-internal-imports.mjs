@@ -2,11 +2,11 @@
 // Internal import check.
 //
 // Another workspace imports a library package's modules directly
-// (`@alcove/core/<module>`), so a module it may import can also export names
+// (`@alcove/<package>/<module>`), so a module it may import can also export names
 // only its own package or a test should use. `@internal` in the name's JSDoc
 // marks one, and this check refuses shipped source of any other workspace that
-// imports it. It also refuses shipped source that imports a library's
-// `src/testing/`, the library's own included. A module under `src/internal/` needs no
+// imports it. It also refuses shipped source that imports a package's
+// `src/testing/`, its own included. A module under `src/internal/` needs no
 // check here: the package's `exports` map refuses it.
 //
 // It reads syntax alone, with the TypeScript parser. A name is followed through

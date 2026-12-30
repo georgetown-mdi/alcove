@@ -82,8 +82,8 @@ const BAD_SERVERS: ConnectionEndpoint = {
   relay: { turn: ["turn:relay.example.org:0"] },
 };
 
-/** Core's refusal to make an invitation holding `connectionEndpoint` and,
- * where `badStep`, a transform step that cannot run, or one with a setting
+/** The library's refusal to make an invitation holding `connectionEndpoint`
+ * and, where `badStep`, a transform step that cannot run, or one with a setting
  * Alcove ignores. */
 async function mintRefusal(
   connectionEndpoint: ConnectionEndpoint,

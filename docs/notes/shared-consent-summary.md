@@ -5,7 +5,7 @@ title: "One consent summary for two acceptance surfaces"
 # One consent summary for two acceptance surfaces
 
 _Status: shipped. This note records why the invitation consent summary is a
-shared display model in `@alcove/core` rather than one per surface, what each
+shared display model in `@alcove/consent` rather than one per surface, what each
 classified line claims on that basis, and what the arrangement does and does not
 guarantee. The escaping contract it rests on
 is specified normatively in
@@ -71,7 +71,7 @@ It is held to representation alone, and to its own copy:
 - The classification's pinned sentences are the two acceptance surfaces'
   wording, for a reader weighing a partner's proposal. This seat words the same
   disclosures for a party reading its own file, and its suite pins those
-  sentences against the facts core marks as this seat's own
+  sentences against the facts the library marks as this seat's own
   (`SELF_AUTHORED_EXCHANGE_FACTS`).
 - Its recorded gaps are wider, and they are the display's scope rather than a
   backlog: the per-element and per-constraint matching detail, the rule-set and
@@ -90,7 +90,7 @@ read a cooperative undertaking as a cryptographic guarantee, which is the error
 worth spending screen space to prevent.
 
 So each fact has a basis, `enforced` or `trust-contingent`, and the caveat
-sentence that explains it. Both live in core beside the summary
+sentence that explains it. Both live in the library beside the summary
 (`consentFacts.ts`), keyed by a fact identifier; a surface looks the pair up
 rather than stating one of its own.
 
@@ -322,7 +322,7 @@ sentence is inside.
 
 The last of those is the one a surface would be tempted to drop, and dropping it
 would state a guarantee no check makes. So it is not left to either surface's
-discretion: the sentence is one string in core, and the consent-coverage
+discretion: the sentence is one string in the library, and the consent-coverage
 classification holds it as the copy BOTH surfaces must render for a
 deduplicating document. The representation check alone could not catch its loss --
 a surface that renders only "duplicate matches: yes" still moves when the term
@@ -374,7 +374,7 @@ the account is three facts, not one sentence with a qualifier:
 - `duplicateGroupingWithheld` is the `enforced` entry that replaces it where
   the run does close it, and states what the wire withholds and from whom.
 
-Which of the two renders is not a judgment either surface makes. Core resolves
+Which of the two renders is not a judgment either surface makes. The library resolves
 the combination once (`withholdsAcceptorAssociationTable`,
 `packages/consent/src/invitationSummary.ts`), asking the run's own predicate for the verdict
 rather than reading the rule a second time, and each surface selects the fact

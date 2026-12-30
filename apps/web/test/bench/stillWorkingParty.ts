@@ -18,9 +18,9 @@ import type { PsiEngine } from "@alcove/psi/psiEngine";
 // The page side both parties of browserStillWorking.ts share, bundled into each
 // of its pages: the web app's data-channel connection with its own timeouts,
 // wrapped in @alcove/session's EncryptedMessageConnection, and one PSI round of
-// `@alcove/psi`'s participant through core's still-working layer over it, with
-// the time of every frame this party sends and reads under the layer and of
-// every engine operation.
+// `@alcove/psi`'s participant through the library's still-working layer over
+// it, with the time of every frame this party sends and reads under the layer
+// and of every engine operation.
 
 /** One frame this party sent or read, at its wall-clock time. */
 export interface FrameTime {
@@ -140,8 +140,8 @@ export function timedEngine(inner: PsiEngine, log: PartyLog): PsiEngine {
 }
 
 /**
- * Runs one PSI round over `conn` through core's still-working layer, as a
- * WebRTC exchange's PSI phase runs it: the layer starts before the round and
+ * Runs one PSI round over `conn` through the library's still-working layer, as
+ * a WebRTC exchange's PSI phase runs it: the layer starts before the round and
  * its phase ends after it. Never rejects: a failure comes back with the cause
  * the failure-cause catalog gives it, where it has one.
  */

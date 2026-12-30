@@ -388,7 +388,7 @@ export function isErrorEventPartnerCertificate(
   );
 }
 
-// Keyed by the type, so a side core adds fails to compile here.
+// Keyed by the type, so a side the library adds fails to compile here.
 const OLDER_VERSION_SIDES: Readonly<Record<OlderVersionSide, true>> = {
   "this-party": true,
   partner: true,

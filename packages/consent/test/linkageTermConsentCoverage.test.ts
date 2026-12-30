@@ -126,9 +126,10 @@ describe("the linkage-term consent classification", () => {
       [...declared].filter((position) => !classified.has(position)).sort(),
     ).toEqual([]);
 
-    // And the other direction, so an entry for a field core dropped cannot sit
-    // here claiming coverage of something that no longer exists -- and so the
-    // derivation cannot quietly stop short without the table noticing.
+    // And the other direction, so an entry for a field the library dropped
+    // cannot sit here claiming coverage of something that no longer exists --
+    // and so the derivation cannot quietly stop short without the table
+    // noticing.
     expect(
       [...classified].filter((position) => !declared.has(position)).sort(),
     ).toEqual([]);

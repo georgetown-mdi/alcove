@@ -453,7 +453,7 @@ function isColumnList(value: unknown): value is Array<string> {
   );
 }
 
-/** An allowed-relays list as the mint holds it: each entry in core's
+/** An allowed-relays list as the mint holds it: each entry in the library's
  * normalized `connection.allowed_relays` form, none repeated. */
 function isAllowedRelayList(value: unknown): value is Array<string> {
   return (
@@ -476,13 +476,13 @@ function ownDeepLink(encoded: string): string | undefined {
 /**
  * The stored fields, or undefined where any is missing, malformed, longer than
  * this app writes, or not one the writer sets. Each string is bounded by what
- * the app can write: the encoded invitation by core's decoder, the deep link
- * by being the one this page builds, the name by a terms party identity, the
- * file name by 255 code points, the column names by the header line the CSV
- * read accepts, each allowed relay by core's entry rule, and the signing
- * fingerprint by core's fingerprint form. The SFTP fields are read here and
- * checked against the invitation in {@link pendingInvitationOf}. An own relay
- * whose url the Connection settings refuse is {@link RELAY_URL_REFUSED}.
+ * the app can write: the encoded invitation by the library's decoder, the deep
+ * link by being the one this page builds, the name by a terms party identity,
+ * the file name by 255 code points, the column names by the header line the CSV
+ * read accepts, each allowed relay by the library's entry rule, and the signing
+ * fingerprint by the library's fingerprint form. The SFTP fields are read here
+ * and checked against the invitation in {@link pendingInvitationOf}. An own
+ * relay whose url the Connection settings refuse is {@link RELAY_URL_REFUSED}.
  */
 function storedRecordOf(
   value: unknown,

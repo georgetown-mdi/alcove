@@ -375,7 +375,7 @@ OpenSSH 9.8 and later sends that line to an address it has penalized for failed 
 The failed sign-in is driven against a real `sshd` in `apps/cli/test/integration/sshdRefusedAddress.test.ts`, which runs on the native backend's baseline leg and skips on an `sshd` without `PerSourcePenalties` (before 9.8).
 
 The console repurposes it as *probe-to-fill*, the browser analogue of first-use for an SFTP connection authored in-app.
-The console's Node server cannot probe SSH in-process -- core has no SSH implementation and the `ssh2` stack is a dependency of `apps/cli` only, which the web app must not import.
+The console's Node server cannot probe SSH in-process -- the library has no SSH implementation and the `ssh2` stack is a dependency of `apps/cli` only, which the web app must not import.
 So it spawns this command (the image already spawns the CLI for every SFTP op) and re-validates every field at the trust boundary: the fingerprint against the same regex, the `key_type` against a length (<= 64) and charset bound (server-controlled bytes, encoded as a JSON string).
 It discards the child's stderr entirely (it can hold server-controlled bytes) and drives a watchdog (SIGTERM at ~15 s, SIGKILL after a grace) so the endpoint's latency is bounded above the child's 10 s `readyTimeout`.
 The reconciled outcome is a typed result -- `ok` / `unreachable` (exit 69) / `timeout` (watchdog kill) / `error` -- reported over `POST /api/jobs/sftp/probe` (the SSRF-bounded, single-flight, stateless endpoint specified in [SERVER_JOB_CONNECTIONS.md](SERVER_JOB_CONNECTIONS.md#probing-the-server-host-key)).

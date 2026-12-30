@@ -72,7 +72,7 @@ That megabyte is the ceiling's arithmetic rather than a delivered size.
 All three surfaces take their declaration from `decodeInvitation`, which refuses an encoded invitation above `MAX_ENCODED_INVITATION_LENGTH` (**64 KiB**) before it parses, so a declaration that arrives at any of them reaches roughly 346 such names - about 93 KB of painted text and a thousand-odd terminal rows, measured through the CLI prompt.
 The cap is sized to the schema ceiling because the schema admits it; what it forecloses in practice is that 93 KB.
 Each surface therefore paints at most `MAX_DECLARED_NAMES_SHOWN` (**10**) names per list and closes a bounded list on the sentence stating how many it did not paint, all three reading that constant and that sentence from one module (`packages/consent/src/declaredNameBound.ts`), applied in `apps/web/src/exchange/AcceptorColumnsStep.tsx`, `apps/web/src/components/InvitationTerms.tsx`, and `apps/cli/src/invitationDisplay.ts`.
-The module sits in `@alcove/core` rather than in either app because `apps/` consumes `packages/` and never the reverse, so a bound two app workspaces share has no home inside one of them.
+The module sits in `@alcove/consent` rather than in either app because `apps/` consumes `packages/` and never the reverse, so a bound two app workspaces share has no home inside one of them.
 
 The cap is on what is painted only.
 The remedies the conflict notice offers, the refusal itself, the direction labels with the declared total each of them states and their `(none)` cases, the count-only cross-check the CLI prompt runs over both declared directions, and the always-visible direction counts the consent screen states beside its lists are all derived from the whole declared set.
@@ -231,7 +231,7 @@ Two properties are what the spec fixes rather than the mechanics.
 It is at the **parse boundary**, so every name a consumer derives from the header is the sanitized one: metadata inference, the linkage terms derived from it, the disclosed payload column list those produce, and the invitation the partner receives.
 A name a document declares rather than derives -- an explicit `metadata` block, a linkage field, a standardization output -- is outside the boundary, since no read of the CSV produces it; refusing the first two belongs to the [name-class rule](#linkage-terms-name-class-character-rule) below.
 PapaParse keys each row object by the header string the transform returns, so no re-keying pass follows and no column's values are lost.
-And it is in **core**, the one boundary the browser read, the console server's profiling pass, and the CLI's own read all cross, so both parties describe a column the same way whichever seat read the file.
+And it is in **the library**, the one boundary the browser read, the console server's profiling pass, and the CLI's own read all cross, so both parties describe a column the same way whichever seat read the file.
 
 It removes rather than refuses.
 The header is the operator's own, an operator who cannot edit a vendor export would lose the exchange over a character that carries no meaning in a name, and the removal has already made the name safe to show and to send.
@@ -324,7 +324,7 @@ Display escaping is unchanged and still runs at every render site, `sanitizeForD
 ## Web linkage-terms import bounds
 
 The web editor's expert tier lets an operator paste a JSON or YAML linkage-terms document to load the editor (`importLinkageTerms` in `apps/web/src/psi/linkageTermsIO.ts`).
-That document is untrusted free text - an operator could paste a credential into it by mistake, and a partner-supplied terms file could be hostile - so it has the same parsed-input bounds as the core wire paths, plus two import-specific ones.
+That document is untrusted free text - an operator could paste a credential into it by mistake, and a partner-supplied terms file could be hostile - so it has the same parsed-input bounds as the library wire paths, plus two import-specific ones.
 The raw parse routes through the shared secret-redacting chokepoint (`parseSensitiveJson` / `parseSensitiveYaml` in `packages/document-schema/src/sensitiveFile.ts`), never a raw parser, so a parse error reports a path-only label (plus the line, column and kind of a YAML syntax error) and never echoes the document's bytes (the leak channels are enumerated in that module's header). The column counts characters from the start of the line, so a syntax error after a credential on the same line shows how long the credential is, never its content.
 The JSON path runs through `parseBoundedJson`, so the structural ceilings above (`MAX_JSON_OBJECT_KEYS` / `MAX_JSON_ARRAY_ELEMENTS` / `MAX_JSON_NESTING_DEPTH`) apply.
 The parsed value is validated only by `safeParseLinkageTerms` - the same schema, with the same `camelizeKeys` depth/node bounds, that the Generate gate runs - so an import cannot smuggle a value past the schema into a minted invitation.

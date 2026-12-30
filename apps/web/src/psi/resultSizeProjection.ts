@@ -25,7 +25,7 @@ export const RESULT_BYTES_PER_PAIR = 41;
 
 /**
  * This party's and the partner's record counts as declared at the terms exchange,
- * so both project the same figure (`projectPairTable` in `@alcove/core`). Only a
+ * so both project the same figure (`projectPairTable` in `@alcove/exchange`). Only a
  * `many-to-many` run has them: under any other cardinality one record count bounds
  * the table and there is no product to project.
  */

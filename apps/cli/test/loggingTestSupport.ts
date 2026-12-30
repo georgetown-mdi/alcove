@@ -13,9 +13,9 @@ import {
 } from "@alcove/untrusted-text/logger";
 
 /**
- * Register beforeEach/afterEach hooks that snapshot core's diagnostic sink
- * and every logger's level, then restore them after each test. The snapshot
- * covers the whole loglevel registry, not just the root level, because
+ * Register beforeEach/afterEach hooks that snapshot the library's diagnostic
+ * sink and every logger's level, then restore them after each test. The
+ * snapshot covers the whole loglevel registry, not just the root level, because
  * `configureLogging` sets each already-existing logger directly
  * (`setLogLevel`), so restoring only the root would leave a `silent` case's
  * level on named loggers for the rest of the file.
@@ -29,8 +29,8 @@ export function snapshotDiagnosticSinkAndLevel(): void {
   beforeEach(() => {
     originalSink = getDiagnosticSink();
     originalLevel = logLibrary.getLevel();
-    // Reflect.ownKeys, matching core's sweep: a symbol-named logger is invisible
-    // to string enumeration, so its level would never be restored.
+    // Reflect.ownKeys, matching the library's sweep: a symbol-named logger is
+    // invisible to string enumeration, so its level would never be restored.
     const registry = logLibrary.getLoggers() as Record<
       string | symbol,
       logLibrary.Logger

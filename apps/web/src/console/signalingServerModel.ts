@@ -141,7 +141,7 @@ export const EMPTY_OWN_RELAY_DRAFT: OwnRelayDraft = {
 };
 
 /** What the relay fields come to: the relay to set, none where every field
- * is empty, or the problems of each field, in core's own words. */
+ * is empty, or the problems of each field, in the library's own words. */
 export type OwnRelayDraftResult =
   | { ok: true; ownRelay: JobOwnRelay | undefined }
   | {

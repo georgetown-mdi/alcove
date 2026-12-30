@@ -48,7 +48,7 @@ async function banHits(filePath, source) {
 const TEST_FILES = [
   resolve(repoRoot, "apps/web/test/unit/toMatchObjectBanFixture.test.ts"),
   resolve(repoRoot, "apps/cli/test/unit/toMatchObjectBanFixture.test.ts"),
-  resolve(repoRoot, "packages/core/test/toMatchObjectBanFixture.test.ts"),
+  resolve(repoRoot, "packages/exchange/test/toMatchObjectBanFixture.test.ts"),
 ];
 
 // Loading the typescript-eslint parser for the first time can exceed vitest's

@@ -29,7 +29,7 @@ import {
   type PsiWorkerHandle,
   type PsiWorkerResponse,
 } from "../src/psiWorkerEngine.ts";
-import type { Config } from "../src/psiConfig.ts";
+import type { Config } from "../src/internal/psiConfig.ts";
 import { sortAssociationTable } from "../src/testing/associationTableOrder.ts";
 
 import { UNBOUNDED_PSI_ELEMENTS } from "../src/testing/psiElementBounds.ts";

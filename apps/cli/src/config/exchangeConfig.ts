@@ -269,7 +269,7 @@ export function reportConnectionFlags(
       ...options,
       // This call runs before the channel is narrowed to sftp/filedrop below, so
       // connection.options is typed SharedOptions | FileSyncOptions; read
-      // connectionPerPoll through a FileSyncOptions cast (as the core webrtc
+      // connectionPerPoll through a FileSyncOptions cast (as the library's webrtc
       // refines do), which yields undefined on a SharedOptions block that cannot
       // hold it.
       connectionPerPoll:
@@ -415,8 +415,8 @@ function readExchangeConfig(
     // to the config union is refused here until runProtocol learns to run it
     // (CONTRIBUTING.md, Transport branching). The `never` binding is what makes
     // that a check rather than a hope: it compiles only while the list above
-    // covers every channel the union contains, so adding one to core without
-    // adding it here fails the build rather than reaching an operator.
+    // covers every channel the union contains, so adding one to the library
+    // without adding it here fails the build rather than reaching an operator.
     const unsupported: never = connection;
     throw new UsageError(
       `the ${(unsupported as { channel: string }).channel} channel is not ` +

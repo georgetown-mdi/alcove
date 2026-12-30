@@ -49,12 +49,13 @@
 # elsewhere.
 #
 # The mirroring trick: external deps are shared from the primary by absolute
-# symlink, but a workspace package's own RELATIVE symlink (e.g. @alcove/core ->
-# ../../packages/core) is copied verbatim, so it resolves to the worktree's own
-# packages/core -- the worktree runs and tests its own core while sharing every
-# external dep. npm does not hoist everything (apps/web keeps its own @mantine), so
-# each workspace's own node_modules is mirrored too. Cache directories are never
-# linked, so two trees do not write one file. Idempotent: safe to re-run.
+# symlink, but a workspace package's own RELATIVE symlink (e.g. @alcove/exchange
+# -> ../../packages/exchange) is copied verbatim, so it resolves to the
+# worktree's own packages/exchange -- the worktree runs and tests its own
+# packages while sharing every external dep. npm does not hoist everything
+# (apps/web keeps its own @mantine), so each workspace's own node_modules is
+# mirrored too. Cache directories are never linked, so two trees do not write
+# one file. Idempotent: safe to re-run.
 #
 # A new tree takes what it can from the shared copy in the primary checkout
 # (scripts/worktree-seed.mjs): the eslint and tsc caches. Prettier's cache and
@@ -243,7 +244,7 @@ fi
 
 node "$SEED" "$WORKTREE" ||
   echo "worktree-init: no cache was copied, so the first lint and typecheck here run cold." >&2
-echo "worktree-init: done. @alcove/core and @alcove/cli-contract resolve to $WORKTREE/packages."
+echo "worktree-init: done. The @alcove packages resolve to $WORKTREE/packages."
 # Last, so a caller that keeps only the tail of this output still sees it.
 if [ "$check_status" -eq 1 ]; then
   echo "worktree-init: WARNING: the install in $PRIMARY does not match this tree's package-lock.json, so this run paid for a full 'npm ci', as every new worktree will until it is fixed. Report this to your caller, who fixes it by running 'npm ci' in $PRIMARY once no agent is running, unless this branch changes package-lock.json or predates a change to it." >&2

@@ -163,7 +163,7 @@ function fileHandlingMatchesRecord(
 
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
- * core's comparison of the record's own terms, `checked`, against the
+ * the library's comparison of the record's own terms, `checked`, against the
  * inviter's finds no difference it refuses on, `payload.send` stated from its
  * `metadata` as its runs state it, which send no column without one,
  * and the partner's `deduplicate` held to the one the record expects.

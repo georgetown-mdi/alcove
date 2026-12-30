@@ -1493,7 +1493,7 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "ghcr.io/georgetown-mdi/alcove-chart@${CHART_DIGEST}"
 
-  # The hosted app's build and its suites, core's among them, the same gate a
+  # The hosted app's build and its suites, the library's among them, the same gate a
   # push to staging deploys through (pages_deploy.yaml). No image is built
   # until it passes. Built from the tag, the site names the
   # tag's version (apps/web/hosted/buildIdentity.ts). This is the release's one

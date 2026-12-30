@@ -120,7 +120,7 @@ export const NODE_CRYPTO_USES = [
     file: "apps/cli/src/exchangeDisclosure.ts",
     members: ["createHash"],
     reason:
-      "a digest of the disclosure display, which names local state; the inventory's note on digests outside core",
+      "a digest of the disclosure display, which names local state; the inventory's note on digests outside the library",
   },
   {
     file: "apps/cli/src/keyFilePreflight.ts",
@@ -141,7 +141,7 @@ export const NODE_CRYPTO_USES = [
     file: "apps/cli/src/unfinishedRunNote.ts",
     members: ["createHash"],
     reason:
-      "names the note file of a run after its exchange, which is local state; the inventory's note on digests outside core",
+      "names the note file of a run after its exchange, which is local state; the inventory's note on digests outside the library",
   },
   {
     file: "apps/console/src/jobs/heldInvitations.ts",

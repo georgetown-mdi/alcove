@@ -58,16 +58,16 @@ const { DIVERGENCES } = vi.hoisted(() => ({
   DIVERGENCES: new WeakMap<object, DivergentPartnerCertificate>(),
 }));
 
-// Core attaches the two fingerprints to the error it raises; a test error
-// takes them from this map instead.
+// The library attaches the two fingerprints to the error it raises; a test
+// error takes them from this map instead.
 vi.mock("@alcove/exchange/signingChecks", async (importOriginal) => {
-  const core = await importOriginal<{
+  const actual = await importOriginal<{
     divergentPartnerCertificate: (
       error: unknown,
     ) => DivergentPartnerCertificate | undefined;
   }>();
   return {
-    ...core,
+    ...actual,
     divergentPartnerCertificate: (error: unknown) => {
       let link: unknown = error;
       while (link instanceof Error) {
@@ -75,7 +75,7 @@ vi.mock("@alcove/exchange/signingChecks", async (importOriginal) => {
         if (held !== undefined) return held;
         link = link.cause;
       }
-      return core.divergentPartnerCertificate(error);
+      return actual.divergentPartnerCertificate(error);
     },
   };
 });
@@ -109,15 +109,15 @@ function signingRecord(
   });
 }
 
-/** This browser's terms-time refusal of the partner's certificate, as core
- * raises it. */
+/** This browser's terms-time refusal of the partner's certificate, as the
+ * library raises it. */
 function ownRefusal(kind: PartnerCertificateRefusalKind): Error {
   return new ReceiptVerificationError(
     PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
   );
 }
 
-/** A divergent refusal as core raises it, with both fingerprints. */
+/** A divergent refusal as the library raises it, with both fingerprints. */
 function divergentRefusal(presented = PRESENTED): Error {
   const divergence = { pinned: PARTNER, presented };
   const error = new ReceiptVerificationError(

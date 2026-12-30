@@ -498,8 +498,8 @@ async function partnerRefusedTermsError(): Promise<unknown> {
 }
 
 // Each refusal a responder's run can end in at the terms exchange with no side
-// able to have stored the next secret: `reports` is what core's terms exchange
-// reports of whether the initiator may hold one.
+// able to have stored the next secret: `reports` is what the library's terms
+// exchange reports of whether the initiator may hold one.
 const refusalsStoringNothing: Array<{
   name: string;
   reports: Array<boolean>;

@@ -14,7 +14,7 @@ const forced = vi.hoisted(() => ({
 // displayInvitation summarizes the token it is handed, so a summary that
 // contradicts that token's own terms can only reach the renderer by answering
 // for the summarizer. Every other export passes through, so the fixtures and
-// the asserted copy stay core's own.
+// the asserted copy stay the library's own.
 vi.mock("@alcove/consent/invitationSummary", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@alcove/consent/invitationSummary")>();
@@ -107,7 +107,7 @@ function render(token: InvitationToken): string {
 }
 
 describe("displayInvitation: the deduplicate variant's one input", () => {
-  test("the sole-receiver deduplicating variant follows core's resolved flag against the terms rendered beside it", async () => {
+  test("the sole-receiver deduplicating variant follows the library's resolved flag against the terms rendered beside it", async () => {
     // The prompt states the exchange's own non-receipt only where the run
     // holds it, and the whole of what it reads that from is
     // acceptorTableWithheld. Both documents here are rendered under the
@@ -115,17 +115,17 @@ describe("displayInvitation: the deduplicate variant's one input", () => {
     // re-deriving the verdict from the strategy and the payload request --
     // faithful to the protocol rule until that rule grows a condition --
     // prints the other sentence and fails.
-    const core = await vi.importActual<
+    const actual = await vi.importActual<
       typeof import("@alcove/consent/invitationSummary")
     >("@alcove/consent/invitationSummary");
 
     // Non-vacuity: each fixture contradicts the flag it is rendered under, so
     // neither case can pass by the two agreeing.
     expect(
-      core.summarizeInvitation(tokenFor(CASCADE_TERMS)).acceptorTableWithheld,
+      actual.summarizeInvitation(tokenFor(CASCADE_TERMS)).acceptorTableWithheld,
     ).toBe(false);
     expect(
-      core.summarizeInvitation(tokenFor(WITHHOLDING_TERMS))
+      actual.summarizeInvitation(tokenFor(WITHHOLDING_TERMS))
         .acceptorTableWithheld,
     ).toBe(true);
 
@@ -150,7 +150,7 @@ describe("displayInvitation: the deduplicate variant's one input", () => {
 });
 
 describe("displayInvitation: the own-membership variant's one input", () => {
-  test("the honest-helper membership sentence follows core's resolved flag against the terms rendered beside it", async () => {
+  test("the honest-helper membership sentence follows the library's resolved flag against the terms rendered beside it", async () => {
     // What a non-receiving partner learns of its own records is stated as a
     // disclosure only where the run returns that party its half of the table,
     // and the whole of what the prompt reads that from is
@@ -158,18 +158,18 @@ describe("displayInvitation: the own-membership variant's one input", () => {
     // OPPOSITE flag to the one their own terms derive, so a prompt
     // re-deriving the verdict from the strategy and the payload declaration
     // prints the other sentence and fails.
-    const core = await vi.importActual<
+    const actual = await vi.importActual<
       typeof import("@alcove/consent/invitationSummary")
     >("@alcove/consent/invitationSummary");
 
     // Non-vacuity: each fixture contradicts the flag it is rendered under, so
     // neither case can pass by the two agreeing.
     expect(
-      core.summarizeInvitation(tokenFor(HELPER_CASCADE_TERMS))
+      actual.summarizeInvitation(tokenFor(HELPER_CASCADE_TERMS))
         .inviterTableWithheld,
     ).toBe(false);
     expect(
-      core.summarizeInvitation(tokenFor(HELPER_WITHHOLDING_TERMS))
+      actual.summarizeInvitation(tokenFor(HELPER_WITHHOLDING_TERMS))
         .inviterTableWithheld,
     ).toBe(true);
 

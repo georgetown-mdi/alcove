@@ -200,7 +200,7 @@ describe("recording a partner's changed terms in the stored exchange", () => {
 });
 
 describe("the kept proposal", () => {
-  test("round-trips the local sibling store's validation and gives back core's delta", () => {
+  test("round-trips the local sibling store's validation and gives back the library's delta", () => {
     const change = changeFor(acceptorRecord());
     expect(change.delta.partnerDeduplicateOn).toBe(true);
     const proposal = managedTermsProposalFor(

@@ -18,7 +18,7 @@ import {
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,
-} from "../src/partnerIndices.ts";
+} from "../src/internal/partnerIndices.ts";
 
 const PARTICIPANT = "starter";
 

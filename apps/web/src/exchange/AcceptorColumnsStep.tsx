@@ -269,8 +269,8 @@ export function AcceptorColumnsStep({
   // The acceptor's partner IS the inviting party, so the fact is the
   // invitation's own `expectsOutput` -- the mirrored acceptor-side field would
   // name this party's own receipt instead. The consent screen's outbound block
-  // resolves the same fact for the same viewer, with the same sentence core
-  // provides.
+  // resolves the same fact for the same viewer, with the same sentence the
+  // library provides.
   const partnerReceivesResult = linkageTerms.output.expectsOutput;
   const declarationConflict = acceptorPayloadDeclarationConflict(
     linkageTerms,

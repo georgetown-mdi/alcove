@@ -47,8 +47,8 @@
  *
  * Pure and platform-free: this module composes the token and computes the record's
  * rotation write-back; the store write, the download, and the location live in
- * the host. Secret generation and token encoding are core's, injected so the
- * composition stays testable without real crypto.
+ * the host. Secret generation and token encoding are the library's, injected so
+ * the composition stays testable without real crypto.
  */
 
 import {
@@ -123,7 +123,7 @@ export function canReinviteFromRecord(record: ManagedExchangeRecord): boolean {
 }
 
 /** The refusal of a re-invite whose stored terms every exchange refuses, with
- * core's `reasons` ({@link everyRunRefusals}). */
+ * the library's `reasons` ({@link everyRunRefusals}). */
 export class ManagedReinviteTermsRefusedError extends Error {
   readonly reasons: ReadonlyArray<string>;
   constructor(reasons: ReadonlyArray<string>) {
@@ -321,8 +321,9 @@ function reinviteSignalingEndpoint(
 }
 
 /** What a re-invite injects: fresh-secret generation and token encoding are
- * core's, and the setup lifetime is bounded here exactly as {@link generateInvitation}
- * bounds it, so none of these can mint an unbounded or effectively-permanent token. */
+ * the library's, and the setup lifetime is bounded here exactly as {@link
+ * generateInvitation} bounds it, so none of these can mint an unbounded or
+ * effectively-permanent token. */
 interface ManagedReinviteSeams {
   /** Mint a fresh setup secret (@alcove/connection-settings's `generateSharedSecret`). */
   generateSecret: () => string;

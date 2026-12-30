@@ -1860,7 +1860,8 @@ export class JobManager {
    * or refuses. `filesKept` names the files that were there.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
-   * @throws {JobIntentUncomposableError} when core refuses the configuration
+   * @throws {JobIntentUncomposableError} when the library refuses the
+   * configuration
    *   written, or the authored SFTP server has no `sftp://` URL form, which is
    *   checked before `alcove accept` runs.
    */
@@ -4457,8 +4458,8 @@ const ACCEPT_SFTP_DIRECTORY_REFUSAL =
 /**
  * The connection's argv for `alcove accept` ({@link acceptConnectionArgv}).
  * An authored SFTP directory with no `sftp://` URL form is refused as
- * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and core's refusal of the host or
- * port as the {@link JobIntentUncomposableError} naming that block.
+ * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and the library's refusal of the host
+ * or port as the {@link JobIntentUncomposableError} naming that block.
  */
 function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
   if (connection.channel === "sftp") {

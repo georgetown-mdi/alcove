@@ -32,7 +32,7 @@ import type { AdvancedInviteDraft, DraftKey } from "./advancedInviteTypes";
  * The linkage-terms mapping: turn a draft into the {@link LinkageTerms} it
  * represents, and assemble the inviter's own {@link ExchangeDataSpec} from those
  * terms. Pure -- no validation. {@link validateAdvancedInvite} runs the built terms
- * through the core schema, which stays the single validation source.
+ * through the library schema, which stays the single validation source.
  */
 
 /** Whether `constraints` is an empty object (`{}`) -- a present key declaring nothing.
@@ -233,7 +233,7 @@ function payloadWithHeldSettings(
  * field's own constraints, and the payload descriptions and receive list.
  *
  * Pure: it does not validate. {@link validateAdvancedInvite} runs the result
- * through the core schema, which stays the single validation source.
+ * through the library schema, which stays the single validation source.
  */
 export function buildAdvancedTerms(
   authored: AdvancedInviteDraft,
@@ -406,7 +406,8 @@ export interface InviterDataEdits {
  *
  * Every setting but the terms is per-party and
  * local; the terms are pinned to the invitation. Each is included only when
- * present, so the quick path (no authored cleaning) leaves core to infer them.
+ * present, so the quick path (no authored cleaning) leaves the library to infer
+ * them.
  */
 export function inviterExchangeDataSpec(
   linkageTerms: LinkageTerms,
@@ -434,12 +435,12 @@ export function inviterExchangeDataSpec(
 }
 
 /**
- * The terms core grades a draft's authoring surface against: the AUTHORED fields
- * (not the one-field-per-type default) restated onto default terms, with the keys
- * the caller asks about. An authored same-typed second field (e.g. first_name_2) is
- * therefore judged on its own binding rather than the type's first match, which is
- * what the Generate gate grades on too. The identity is a constant because it never
- * affects the field or key set.
+ * The terms the library grades a draft's authoring surface against: the
+ * AUTHORED fields (not the one-field-per-type default) restated onto default
+ * terms, with the keys the caller asks about. An authored same-typed second
+ * field (e.g. first_name_2) is therefore judged on its own binding rather than
+ * the type's first match, which is what the Generate gate grades on too. The
+ * identity is a constant because it never affects the field or key set.
  */
 function authoringProbeTerms(
   metadata: Metadata,

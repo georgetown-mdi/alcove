@@ -68,11 +68,11 @@ const WORK_FILE: JobInputSource = {
   name: "clients.csv",
 };
 
-// The single-pass ceiling refusal as core raises it for a browser party: enough
-// declared linkage keys and records that their product crosses the per-party
-// value-slot budget, BROWSER_PSI_SET_MAX_ELEMENTS. The fixture is sized past it
-// rather than derived from it -- a raised ceiling stops the refusal firing and
-// fails below rather than passing quietly.
+// The single-pass ceiling refusal as the library raises it for a browser party:
+// enough declared linkage keys and records that their product crosses the
+// per-party value-slot budget, BROWSER_PSI_SET_MAX_ELEMENTS. The fixture is
+// sized past it rather than derived from it -- a raised ceiling stops the
+// refusal firing and fails below rather than passing quietly.
 const CEILING_KEY_COUNT = 30;
 const CEILING_ROW_COUNT = 279_621;
 
@@ -125,7 +125,9 @@ const ceilingRefusal = (): unknown => {
   );
 };
 
-/** Core's refusal of a partner payload with no row for a matched record. */
+/**
+ * The library's refusal of a partner payload with no row for a matched record.
+ */
 const unusablePartnerDataRefusal = (): unknown => {
   try {
     buildOutputTable([[0], [4]], [{ id: "1" }], [], {
@@ -1033,12 +1035,12 @@ describe("failureFor", () => {
   });
 
   test("the prepare-time ceiling refusal reaches the operator with its remedies", () => {
-    // core types the single-pass ceiling pre-flight as an OperatorConfigError, so
-    // this alert shows the refusal's own text rather than generic exchange copy.
-    // Checked against the real text core raises, not a copy that could drift.
-    // The other half of the path -- a prepare-phase OperatorConfigError reaching
-    // this builder as `config` at all -- is pinned in exchangeLifecycle.test.ts
-    // against the same base type.
+    // library types the single-pass ceiling pre-flight as an
+    // OperatorConfigError, so this alert shows the refusal's own text rather
+    // than generic exchange copy. Checked against the real text the library
+    // raises, not a copy that could drift. The other half of the path -- a
+    // prepare-phase OperatorConfigError reaching this builder as `config` at
+    // all -- is pinned in exchangeLifecycle.test.ts against the same base type.
     const refusal = ceilingRefusal();
     expect(refusal).toBeInstanceOf(OperatorConfigError);
     const failure = failureFor("config", refusal, { inputSource: WORK_FILE });

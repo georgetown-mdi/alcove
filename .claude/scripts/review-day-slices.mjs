@@ -103,9 +103,8 @@ const BOUNDARIES = [
     paths: [
       "packages/psi/src/",
       "packages/session/src/",
-      "packages/core/src/exchange/",
-      "packages/exchange/src/exchange.ts",
-      "packages/core/src/consent/",
+      "packages/exchange/src/",
+      "packages/consent/src/",
       "packages/large-collections/src/shardedMap.ts",
       "apps/cli/src/protocol.ts",
       "apps/cli/src/invitationDecode.ts",
@@ -296,11 +295,10 @@ const BOUNDARIES = [
   {
     id: "L2-input",
     paths: [
-      "packages/core/src/records/",
       "packages/records/src/",
       "packages/signing/src/",
       "packages/standardization/src/",
-      "packages/core/src/config/",
+      "packages/exchange-file/src/",
       "packages/document-schema/src/",
       "packages/linkage-terms/src/",
       "packages/csv/src/",
@@ -452,13 +450,8 @@ function pathMatches(pattern, path) {
 const matchesAny = (patterns, path) =>
   patterns.some((pattern) => pathMatches(pattern, path));
 
-// Core's internal/ and testing/ repeat its subject folders, whose boundaries
-// their files are on.
-const CORE_REPEATED_FOLDERS = /^(packages\/core\/src\/)(?:internal|testing)\//;
-
-/** The trust boundary `file` lies on, or null. */
-export function boundaryOf(file) {
-  const path = file.replace(CORE_REPEATED_FOLDERS, "$1");
+/** The trust boundary `path` lies on, or null. */
+export function boundaryOf(path) {
   return (
     BOUNDARIES.find(
       (boundary) =>

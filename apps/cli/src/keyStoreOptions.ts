@@ -47,7 +47,7 @@ export interface KeyStoreFlag {
 /**
  * The flags naming the fields of the `key_store` block
  * (docs/EXCHANGE_REFERENCE.md, key_store). The block they build is validated
- * by core's one schema, `KeyStoreConfigSchema`.
+ * by the library's one schema, `KeyStoreConfigSchema`.
  */
 export const KEY_STORE_FLAGS: readonly KeyStoreFlag[] = [
   {
@@ -171,8 +171,8 @@ function setAt(
 }
 
 /**
- * The `key_store` block {@link KEY_STORE_FLAGS} name, validated by core's
- * schema, or `undefined` where none of them is given.
+ * The `key_store` block {@link KEY_STORE_FLAGS} name, validated by the
+ * library's schema, or `undefined` where none of them is given.
  *
  * @throws {UsageError} naming the flag of each field the schema refuses.
  */

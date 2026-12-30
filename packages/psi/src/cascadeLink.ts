@@ -12,7 +12,7 @@ import {
   type RoundGroupingBounds,
   type RoundGroupingField,
   type RoundOwnership,
-} from "./roundGrouping.ts";
+} from "./internal/roundGrouping.ts";
 import {
   groupDistinctByKey,
   groupOf,
@@ -21,7 +21,7 @@ import {
   sortedDistinctInt32,
   type Int32Groups,
 } from "./internal/int32Groups.ts";
-import { roundCandidatePairSweep } from "./roundResolution.ts";
+import { roundCandidatePairSweep } from "./internal/roundResolution.ts";
 import {
   connectionEndReader,
   type MessageConnection,
@@ -43,7 +43,7 @@ import {
   type PartnerIndexGrouping,
   type PartnerIndexOwnerRuns,
   type PartnerIndexRules,
-} from "./partnerIndices.ts";
+} from "./internal/partnerIndices.ts";
 import { candidateSetIsImplementedForStrategy } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   InternalConsistencyError,

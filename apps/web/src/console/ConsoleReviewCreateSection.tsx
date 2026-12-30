@@ -400,8 +400,9 @@ export function ConsoleReviewCreateSection({
   const retainRequiredReason = separateFolders
     ? SPLIT_PAIR_RETAIN_LOCKED_REASON
     : undefined;
-  // A combination core refuses is a form problem here, before the invitation is
-  // sealed, rather than a job that fails at composition or at rendezvous.
+  // A combination the library refuses is a form problem here, before the
+  // invitation is sealed, rather than a job that fails at composition or at
+  // rendezvous.
   const refusedFileHandling =
     fileSyncRun && connectionSettingsEditable
       ? exchangeFilesProblems(

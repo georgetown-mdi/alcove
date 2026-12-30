@@ -1431,7 +1431,7 @@ describe("alcove accept", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("an accepted alcove.yaml core refuses stays, and the slot is free", async () => {
+  test("an accepted alcove.yaml the library refuses stays, and the slot is free", async () => {
     const { manager, dataRoot } = await managerFor({
       STUB_ACCEPT_CONFIG: "connection:\n  channel: webrtc\n",
       STUB_FD3_EVENTS: JSON.stringify([]),

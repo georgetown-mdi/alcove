@@ -18,7 +18,8 @@ import type { PreparedExchange } from "@alcove/exchange/exchange";
 /**
  * Build the re-run's prepared exchange, with this party's identity from the
  * persisted terms. Metadata and standardization come from the document when
- * authored, otherwise core infers them from the columns as the quick path does.
+ * authored, otherwise the library infers them from the columns as the quick
+ * path does.
  */
 export function prepareManagedRerunExchange(
   exchangeFile: ExchangeSpec,

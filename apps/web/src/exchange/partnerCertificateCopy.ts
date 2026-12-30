@@ -171,8 +171,8 @@ function oneOffDivergentRefusalCopy(
 
 /**
  * This browser's copy for its own terms-time refusal of the partner's
- * certificate, identified by the literal core raised, or `undefined` for any
- * other failure. `divergence` is the divergent refusal's two fingerprints
+ * certificate, identified by the literal the library raised, or `undefined` for
+ * any other failure. `divergence` is the divergent refusal's two fingerprints
  * (@alcove/exchange's `divergentPartnerCertificate` of the error).
  */
 export function ownCertificateRefusalCopy(

@@ -386,9 +386,10 @@ describe("acceptor columns step: a disagreeing non-empty declaration", () => {
   });
 
   test("bounds the declared-name list, and counts the rest, when the declaration is flooded", async () => {
-    // The declaration at core's own ceiling, every name long enough to spend the
-    // whole escaped display allowance: the shape that decides whether the operator
-    // can still reach the grid and the launch control below this notice.
+    // The declaration at the library's own ceiling, every name long enough to
+    // spend the whole escaped display allowance: the shape that decides whether
+    // the operator can still reach the grid and the launch control below this
+    // notice.
     const flooded = Array.from(
       { length: MAX_PAYLOAD_ENTRIES },
       (_, index) => `${index}-${NON_ASCII.repeat(MAX_NAME_LENGTH)}`,

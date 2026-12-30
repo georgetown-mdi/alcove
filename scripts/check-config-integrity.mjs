@@ -41,7 +41,12 @@ const SHARED_PACKAGE_STRICTNESS = {
 };
 
 /** The vitest projects a library package splits its suites into beside `unit`. */
-const EXTRA_LIBRARY_PROJECTS = { "packages/core": ["corpus", "stress"] };
+const EXTRA_LIBRARY_PROJECTS = {
+  "packages/exchange": ["corpus", "stress"],
+  "packages/psi": ["corpus", "stress"],
+  "packages/records": ["stress"],
+  "packages/standardization": ["stress"],
+};
 
 /**
  * The tsconfigs this check holds, each with the compiler options that must

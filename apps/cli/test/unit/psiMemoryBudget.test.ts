@@ -375,7 +375,7 @@ describe("the partner's round", () => {
   });
 
   it("passes the per-set maximum on a host with exactly the memory a round of it and this party's input need", () => {
-    // The core figure is held to the per-set maximum, so a host sized for it
+    // The library figure is held to the per-set maximum, so a host sized for it
     // admits every partner.
     const need =
       psiRoundMemoryNeedBytes(MAX_PSI_DECODE_ELEMENTS) +

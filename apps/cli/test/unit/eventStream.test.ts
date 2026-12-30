@@ -203,7 +203,7 @@ function validateEvent(event: unknown): event is StreamEvent {
 }
 
 // The repo's hostile-value strings: an ANSI/control ESC sequence and a
-// right-to-left override (RLO), mirroring packages/core's sanitize tests.
+// right-to-left override (RLO), mirroring packages/untrusted-text's sanitize tests.
 const ESC_INJECTION = "\x1b[31mEVIL\x1b[0m";
 const RLO_INJECTION = "user\u202eEVIL";
 
@@ -591,10 +591,11 @@ test("classifies a PREPARE-phase OperatorConfigError as config", () => {
 test("classifies a mid-RUN OperatorConfigError as config, agreeing with its exit code", () => {
   // The class contract is that a member's message is composed solely of this
   // party's own content, whatever phase raises it, so the type alone states the
-  // rule. What the category has to agree with is the exit code: core's local
-  // certificate/terms refusal is raised from the run phase and exits 64, the
-  // do-not-retry code, so reporting it under the retryable `exchange` bucket
-  // would have the two signals disagree on a fault every retry reproduces.
+  // rule. What the category has to agree with is the exit code: the library's
+  // local certificate/terms refusal is raised from the run phase and exits 64,
+  // the do-not-retry code, so reporting it under the retryable `exchange`
+  // bucket would have the two signals disagree on a fault every retry
+  // reproduces.
   let refusal: unknown;
   try {
     assertLocalCertificateAuthorizesAgreedIdentity(
@@ -859,7 +860,7 @@ test("classifies every other failure as exchange", () => {
 
 test("classifies a run-phase InternalConsistencyError as exchange", () => {
   // The class the single-pass send-time reply-cap safety check raises (pinned
-  // as what a triggered safety check throws in core's link.test.ts). The
+  // as what a triggered safety check throws in the library's link.test.ts). The
   // four categories have no internal-fault member, so it lands in the default
   // bucket beside the retryable transport faults; the exit code (70, pinned in
   // cli.test.ts) is where a supervisor sees the difference -- the mirror of a

@@ -59,7 +59,7 @@ const REFUSED = [
   [SRC, "@psi/exchange", UNDECLARED],
   [SRC, "../../../web/src/utils/seo", OTHER_APP],
   [SRC, "../../../cli/src/protocol", OTHER_APP],
-  [SRC, "../../../../packages/core/src/file", BY_PATH],
+  [SRC, "../../../../packages/exchange/src/file", BY_PATH],
   [SRC, "../../../../node_modules/zod", BY_PATH],
   [CONFIG_FILE, "../web/vite.config", OTHER_APP],
   [UNIT_TEST, "@utils/seo", UNDECLARED],
@@ -164,9 +164,9 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
 });
 
 const LIBRARY_ACCEPTED = [
-  ["packages/core/src", "@alcove/untrusted-text/boundedJson"],
-  ["packages/core/src", "./file"],
-  ["packages/core/test", "@alcove/exchange-file/invitation"],
+  ["packages/exchange/src", "@alcove/untrusted-text/boundedJson"],
+  ["packages/exchange/src", "./file"],
+  ["packages/exchange/test", "@alcove/exchange-file/invitation"],
   ["packages/untrusted-text/test", "zod"],
   ["packages/untrusted-text/test", "vitest"],
   ["packages/untrusted-text/src/testing", "vitest"],
@@ -188,7 +188,7 @@ const LIBRARY_REFUSED = [
     "vitest",
     /is not declared in packages\/untrusted-text\/package\.json/,
   ],
-  ["packages/untrusted-text/src", "../../core/src/file", BY_PATH],
+  ["packages/untrusted-text/src", "../../exchange/src/file", BY_PATH],
 ];
 
 describe("the library packages' import rule", { timeout: 60_000 }, () => {
@@ -208,18 +208,18 @@ describe("the library packages' import rule", { timeout: 60_000 }, () => {
       );
     });
 
-  const withoutCore = libraryPackageDirs().filter((dir) => {
+  const withoutExchange = libraryPackageDirs().filter((dir) => {
     const { name, dependencies } = packageManifest(dir);
-    return name !== "@alcove/core" && !dependencies?.["@alcove/core"];
+    return name !== "@alcove/exchange" && !dependencies?.["@alcove/exchange"];
   });
 
-  for (const dir of withoutCore)
-    it(`refuses core from ${dir}, which does not declare it`, async () => {
+  for (const dir of withoutExchange)
+    it(`refuses the exchange package from ${dir}, which does not declare it`, async () => {
       for (const tree of ["src", "test"])
         expect(
           await messagesFor(
             fixture(`${dir}/${tree}`),
-            FORMS.import("@alcove/exchange-file/invitation"),
+            FORMS.import("@alcove/exchange/exchange"),
           ),
         ).toHaveLength(1);
     });

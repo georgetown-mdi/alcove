@@ -556,9 +556,10 @@ describe("the split rendezvous a second mount provisions", () => {
   });
 
   test("an outbound leg NESTED in the inbound one is refused too", () => {
-    // Core's own distinctness refine is textual same-directory only, so nesting --
-    // which would have this party read its own writes as the partner's just the
-    // same -- is caught here, where the console's mounts are known.
+    // The library's own distinctness refine is textual same-directory only, so
+    // nesting -- which would have this party read its own writes as the
+    // partner's just the same -- is caught here, where the console's mounts are
+    // known.
     expect(
       resolveJobRendezvousProvisioning({
         JOB_RENDEZVOUS_DIR: "/mnt/share",
@@ -722,9 +723,9 @@ describe("the split rendezvous a second mount provisions", () => {
   });
 
   test("two mounts ending in the same segment are refused at boot, not at mint", () => {
-    // Core refuses a filedrop endpoint whose halves resolve alike, and the console
-    // mints single-segment locators; without this the operator would meet core's
-    // refusal at the mint with nothing to act on.
+    // The library refuses a filedrop endpoint whose halves resolve alike, and
+    // the console mints single-segment locators; without this the operator
+    // would meet the library's refusal at the mint with nothing to act on.
     const problem = resolveJobRendezvousProvisioning({
       JOB_RENDEZVOUS_DIR: "/mnt/in/alcove",
       JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/out/alcove",

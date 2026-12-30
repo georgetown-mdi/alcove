@@ -190,7 +190,7 @@ export function statesItsOwnNextStep(
  * A failure the operator remedies by changing a configuration, an input, or
  * how the operation is invoked, rather than by retrying a transport. This is
  * the public API contract for the 64-vs-69 exit-code split: callers outside
- * `packages/core`, the CLI included, check `instanceof UsageError` to
+ * the library, the CLI included, check `instanceof UsageError` to
  * distinguish such a problem from a transport failure and exit with 64
  * (EX_USAGE) rather than 69 (EX_UNAVAILABLE).
  *
@@ -568,10 +568,10 @@ export class TransportOperationStalledError extends UsageError {
 /**
  * A failed check on this implementation's own state: two derivations of one
  * quantity disagreeing, an exhaustiveness branch reached, or a precondition its
- * own callers guarantee broken. Core and CLI guards throw it rather than a plain
- * `Error` (`scripts/check-internal-fault-throws.mjs`). The CLI exits 70, not 64 or
- * the retried 69, and supplies the next step beneath an unmarked instance
- * (docs/spec/CLI_EVENTS.md, The internal-fault code).
+ * own callers guarantee broken. The library and CLI guards throw it rather than
+ * a plain `Error` (`scripts/check-internal-fault-throws.mjs`). The CLI exits
+ * 70, not 64 or the retried 69, and supplies the next step beneath an unmarked
+ * instance (docs/spec/CLI_EVENTS.md, The internal-fault code).
  */
 export class InternalConsistencyError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -852,7 +852,7 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
 /**
  * Tags a failure the PSI library raised while it handled a frame, the one
  * failure the PSI frame boundary reports as the partner's frame failing to
- * decode (`decodePsiBinaryFrame`, `@alcove/psi/psiBinaryFrame`). Every other
+ * decode (`decodePsiBinaryFrame`, `packages/psi/src/internal/psiBinaryFrame.ts`). Every other
  * failure crosses that boundary unchanged, so a fault on this party's machine,
  * a step stopped on connection loss, or a refusal the engine names keeps its
  * own message.

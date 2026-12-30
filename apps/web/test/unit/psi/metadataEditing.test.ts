@@ -241,7 +241,7 @@ describe("payloadSendForMetadata authors the shared send declaration", () => {
 
   test("the authored send can never over-declare what metadata transmits", () => {
     // Derived from the disclosed set, so it is a subset of (equal to) what
-    // preparePayload sends -- core's over-declaration reject accepts it.
+    // preparePayload sends -- the library's over-declaration reject accepts it.
     const metadata = inferMetadata(
       ["ssn", "first_name", "notes", "member_id"],
       [],

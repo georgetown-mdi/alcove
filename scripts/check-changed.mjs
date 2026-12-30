@@ -8,14 +8,13 @@
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
 // through another module is left to CI, as is another workspace's test that
-// imports a changed file of core or of a package taken out of it, or a changed
-// index file of cli-contract, and a workspace's `corpus` project, except the files of it the diff changes.
-// It prints what it selected and what it skipped, each with its reason, runs
-// past a failure, and exits 1 if anything failed, 2 on a usage error or a
-// missing base. `--plan` prints the selection and runs nothing. CI runs every
-// check and suite on the pull request whatever this selects; the rules, the
-// measurements and what selection misses: docs/notes/repo-check-scripts.md,
-// Local check selection.
+// imports a changed library file or a changed index file of cli-contract, and a workspace's `corpus` project,
+// except the files of it the diff changes. It prints what it selected and what
+// it skipped, each with its reason, runs past a failure, and exits 1 if
+// anything failed, 2 on a usage error or a missing base. `--plan` prints the
+// selection and runs nothing. CI runs every check and suite on the pull request
+// whatever this selects; the rules, the measurements and what selection misses:
+// docs/notes/repo-check-scripts.md, Local check selection.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -148,12 +147,11 @@ export const REPLACED_CHECKS = {
 };
 
 /**
- * Core and the packages taken out of it: every library but those of the web app
- * and the console server. Most app tests import a module of one, and CI runs
- * them, so a changed file of one selects no test of another workspace for
- * importing it.
+ * The library: every library package but those of the web app and the console
+ * server. Most app tests import a module of one, and CI runs them, so a changed
+ * file of one selects no test of another workspace for importing it.
  */
-const CORE_PACKAGES = libraryPackageDirs().filter(
+const LIBRARY_PACKAGES = libraryPackageDirs().filter(
   (dir) => !WEB_RULE_PACKAGES.includes(dir),
 );
 
@@ -262,7 +260,8 @@ export const isShippedSource = (path) =>
   hasExtension(path, MODULE_EXTENSIONS) &&
   !isTestPath(path);
 
-// By text: the closures of many checks' inputs each reach all of core's source.
+// By text: the closures of many checks' inputs each reach all of the library's
+// source.
 const specifiersOf = new Map();
 const loadedSpecifiers = (text) => {
   if (!specifiersOf.has(text))
@@ -279,7 +278,7 @@ const fromDirectoryOf = (from, specifier) =>
 /**
  * A function placing a workspace package's specifier at the source file its
  * `exports` map names, relative to the root `read` and `files` answer for, or at
- * nothing for any other specifier. A specifier of {@link CORE_PACKAGES} or the
+ * nothing for any other specifier. A specifier of {@link LIBRARY_PACKAGES} or the
  * {@link INDEXED_PACKAGE} is such an other: most of their modules reach much of
  * the package, so a check that reads one says so in its `inputs`.
  */
@@ -289,7 +288,7 @@ export function packageSources(files, read) {
       .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
       .filter(
         (path) =>
-          ![...CORE_PACKAGES, INDEXED_PACKAGE].includes(posix.dirname(path)),
+          ![...LIBRARY_PACKAGES, INDEXED_PACKAGE].includes(posix.dirname(path)),
       )
       .map((path) => {
         const { name, exports: map = {} } = JSON.parse(read(path));
@@ -938,7 +937,7 @@ export function planChecks(change, facts) {
   );
   const leftToCi = (path, owner) =>
     !under(path, owner) &&
-    (CORE_PACKAGES.some((dir) => under(path, dir)) ||
+    (LIBRARY_PACKAGES.some((dir) => under(path, dir)) ||
       facts.indexFiles.includes(path));
   const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
   const unitTests = new Map(projects.map(({ key }) => [key, 0]));

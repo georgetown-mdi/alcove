@@ -132,9 +132,10 @@ describe("signing certificates in the browser", () => {
   test.each(certVectors)(
     "$name: the browser build accepts the foreign-signed certificate and identity file",
     async (vector) => {
-      // Core -> browser for the certificate self-signature: the checked-in
-      // signature was made outside this build, and the browser's verifier -- and
-      // therefore its reconstruction of the signed bytes -- accepts it.
+      // The library -> browser for the certificate self-signature: the
+      // checked-in signature was made outside this build, and the browser's
+      // verifier -- and therefore its reconstruction of the signed bytes --
+      // accepts it.
       await expect(parseCertificate(vector.certificate)).resolves.toBeDefined();
       await expect(
         parseSigningIdentity(vector.identityFile),

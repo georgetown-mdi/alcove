@@ -740,7 +740,7 @@ test("a key path holding a NUL byte is not refused as an unreadable entry", asyn
   expect(String(outcome)).not.toContain("wrote nothing");
 });
 
-test("an object with an issues array that is not core's schema failure passes through", async () => {
+test("an object with an issues array that is not the library's schema failure passes through", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
   const encoded = await encodeInvitation(inviteToken());
@@ -800,7 +800,7 @@ test.each(UNREADABLE_FILE_CONTENTS)(
   },
 );
 
-test("a malformed secret is refused with the fix-or-move-aside remedy alone, not core's request for a new invitation", async () => {
+test("a malformed secret is refused with the fix-or-move-aside remedy alone, not the library's request for a new invitation", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
   const refusal = await refusalOver(keyPath);

@@ -70,7 +70,7 @@ function draftSummary(draft: ExchangeFilesDraft): string {
  * transcript, or a synced folder whose behaviour needs the lockless rendezvous.
  *
  * Two behaviors belong to {@link exchangeFilesModel}, not to this component:
- * retain mode's implications are resolved by core (so the card
+ * retain mode's implications are resolved by the library (so the card
  * states no rule of its own), and an inadmissible combination is reported as a
  * form problem, before the run, rather than as a failed job. The card renders
  * the retain-mode bilateral notice the moment retain is switched on, so the

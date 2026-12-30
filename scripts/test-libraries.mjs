@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Runs the unit tests of every library package but core, whose suites are legs
-// of their own. The packages come from lib/libraryPackages.mjs, so a new one is
-// tested before anyone lists it.
+// Runs the unit tests of every library package but packages/exchange, whose
+// tests drive whole exchanges and are a leg of their own. The packages come from lib/libraryPackages.mjs, so a
+// new one is tested before anyone lists it.
 
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
@@ -14,7 +14,7 @@ export const LIBRARY_TEST_ARGS = [
   "run",
   "test:unit",
   ...libraryPackageDirs()
-    .filter((dir) => dir !== "packages/core")
+    .filter((dir) => dir !== "packages/exchange")
     .flatMap((dir) => ["-w", dir]),
 ];
 

@@ -1,9 +1,10 @@
 /**
- * The platform wiring for fast re-invite from a stored record: it plugs core's secret
- * generation and token encoding, this page's location, and the record store into the
- * pure {@link composeManagedReinvite}, then persists the fresh secret onto the record.
- * Split from the pure composer so the .tsx stays thin and the composition/token shape
- * is testable in Node without real crypto or a database.
+ * The platform wiring for fast re-invite from a stored record: it plugs the
+ * library's secret generation and token encoding, this page's location, and the
+ * record store into the pure {@link composeManagedReinvite}, then persists the
+ * fresh secret onto the record. Split from the pure composer so the .tsx stays
+ * thin and the composition/token shape is testable in Node without real crypto
+ * or a database.
  *
  * The record write reuses {@link persistManagedExchangeReinvite}: it replaces the
  * desynced secret with the fresh setup secret (the field-scoped rotation write over

@@ -62,7 +62,7 @@ section each row links.
 
 | Pin | Where | Recorded as | Route | How it moves |
 | --- | --- | --- | --- | --- |
-| `@openmined/psi.js` | `lib/openmined-psi.js-<version>.tgz`, a `file:` dependency of `packages/psi`, `apps/cli` and `apps/web`, and a development dependency of `packages/core` | Version in the file name, the sha256 sidecar, and the lockfile `integrity` | automatic | The `npm` block at `/` ignores every version update of it. `psi_revendor.yaml` reads this repository's `engine-v<version>` GitHub Releases daily and, when the highest version is newer than the vendored one, verifies the tarball's attestation and opens the re-vendor pull request into `staging` as a draft, by [PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md), which stays the manual route. It pushes and opens it with the `ALCOVE_REVENDOR_TOKEN` secret, whose renewal is in [RELEASES.md](../RELEASES.md#4-review-and-audit-dependencies). On that pull request `psi_engine_rebuild.yaml` rebuilds the tarball's source commit and compares the result with it file by file. [The vendored @openmined/psi.js addon](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) states what a rebuild must keep. |
+| `@openmined/psi.js` | `lib/openmined-psi.js-<version>.tgz`, a `file:` dependency of `packages/psi`, `apps/cli` and `apps/web`, and a development dependency of `packages/exchange` and `packages/webrtc` | Version in the file name, the sha256 sidecar, and the lockfile `integrity` | automatic | The `npm` block at `/` ignores every version update of it. `psi_revendor.yaml` reads this repository's `engine-v<version>` GitHub Releases daily and, when the highest version is newer than the vendored one, verifies the tarball's attestation and opens the re-vendor pull request into `staging` as a draft, by [PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md), which stays the manual route. It pushes and opens it with the `ALCOVE_REVENDOR_TOKEN` secret, whose renewal is in [RELEASES.md](../RELEASES.md#4-review-and-audit-dependencies). On that pull request `psi_engine_rebuild.yaml` rebuilds the tarball's source commit and compares the result with it file by file. [The vendored @openmined/psi.js addon](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) states what a rebuild must keep. |
 | The PSI engine's npm tree | `engine/package.json` and `engine/package-lock.json`, outside the workspaces | Ranges in the manifest, versions and `integrity` in the lockfile | automatic | The `npm` block at `/engine`, weekly: the two runtime dependencies one pull request each, the development tree's minor and patch bumps grouped. `psi_engine.yaml` builds and tests each bump. |
 | Bazel | `engine/.bazelversion` | The exact version `8.2.1` | none | No Dependabot ecosystem reads it. bazelisk runs the release it names in `psi_engine_build.yaml`. |
 | bazelisk | The `bazelisk-version` input of the setup-bazel steps in `psi_engine_build.yaml` | `1.28.1` | none | No Dependabot block reads an action input, so it moves by hand, compared with the latest bazelisk release when setup-bazel moves. `psi_engine_rebuild.yaml` passes none, so its bazelisk is the one the pinned setup-bazel selects. The development container carries the same release, in the row below. |
@@ -442,7 +442,7 @@ lockfiles, is what attributes the behavior to the block's presence.
 the nested lockfile entries, and re-resolve with `npm install --package-lock-only`.
 Deleting the nested entries alone and re-resolving can resolve past the bumped
 version: on #2466, a group bump that nested the new `vite`, `rolldown` and
-`rollup` copies under `apps/web`, `apps/cli` and `packages/core`, that route moved
+`rollup` copies under `apps/web`, `apps/cli` and `packages/core` (the library, then one package), that route moved
 `rollup` to 4.65.1, past the version the bump set. Hoisting the bumped copies to
 the root first and then re-resolving left the result unchanged, which held the
 bumped versions. Deleting alone did clear the `playwright` split above; what
@@ -514,7 +514,7 @@ The tree holds one `brace-expansion` copy, 5.0.12, hoisted at the root for
 the committed lockfile: `npm ls brace-expansion --all`
 names that copy alone, `npm ls brace-expansion --omit=dev` prints `(empty)`,
 npm's no-match answer, and `npm audit --package-lock-only` and
-`npm audit --omit=dev --package-lock-only -w packages/core -w apps/cli -w apps/web`
+`npm audit --omit=dev --package-lock-only -w apps/cli -w apps/web`
 each answer `found 0 vulnerabilities`. An advisory against it is a
 development-tree finding, triaged as [CONTRIBUTING.md](../../CONTRIBUTING.md#dependency-policy)
 states, and an override answering one carries the costs recorded in

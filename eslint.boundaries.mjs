@@ -149,7 +149,7 @@ export const libraryModulesBesides = (modules, listName) => ({
 });
 
 // Ban emitting through loglevel's bare root logger (the `logLibrary` default
-// import). Two things hold only for a NAMED logger built through core's
+// import). Two things hold only for a NAMED logger built through the library's
 // getLogger / getLoggerForVerbosity. Its prefixed method is where private-key
 // material is stripped out of string arguments and the `[timestamp] [LEVEL]
 // [context]` prefix is added (packages/untrusted-text/src/logger.ts). And in source
@@ -163,7 +163,7 @@ export const libraryModulesBesides = (modules, listName) => ({
 // the prose the eager-install ordering rests on -- "nothing emits through the
 // bare root logger".
 //
-// Keying on the `logLibrary` identifier is exact in core/src and cli/src, where
+// Keying on the `logLibrary` identifier is exact in the library and cli/src, where
 // the loglevel default is uniformly imported under that name and is never a
 // named-logger variable. apps/web binds its named loggers to `log`, and closes
 // the alias route -- the loglevel default imported under any other name -- with
@@ -173,7 +173,7 @@ export const noBareRootLoglevelEmit = {
   selector:
     "CallExpression[callee.object.name='logLibrary'][callee.property.name=/^(trace|debug|info|warn|error)$/]",
   message:
-    "Do not emit through the bare root logger (logLibrary.<level>()): a root emit skips the context prefix and the private-key redaction core's prefixed logger applies, and the CLI integration console sentinel and withCapturedLogs capture see named loggers only, so it escapes both leak-detection checks. Use getLogger / getLoggerForVerbosity; logLibrary is for setLevel / levels / getLogger only.",
+    "Do not emit through the bare root logger (logLibrary.<level>()): a root emit skips the context prefix and the private-key redaction the library's prefixed logger applies, and the CLI integration console sentinel and withCapturedLogs capture see named loggers only, so it escapes both leak-detection checks. Use getLogger / getLoggerForVerbosity; logLibrary is for setLevel / levels / getLogger only.",
 };
 
 /**

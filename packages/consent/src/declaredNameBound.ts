@@ -1,5 +1,5 @@
 // The count bound every acceptance surface paints a partner-declared name list
-// under, and the sentence a bounded list closes on. Lives in packages/core,
+// under, and the sentence a bounded list closes on. Lives in a package,
 // not either app, because apps/ consumes packages/ and never the reverse, and
 // the CLI accept prompt and both web surfaces share this constant.
 

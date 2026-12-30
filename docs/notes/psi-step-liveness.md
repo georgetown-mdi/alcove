@@ -18,7 +18,7 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
 
 - **PSI already runs off the thread that owns the connection.**
   The browser runs it in Web Workers (`apps/web/src/psi/workers/psiCryptoController.ts`, `psiWorkerPool.ts`), the CLI in a worker thread (`apps/cli/src/psiWorkerHost.ts`, `packages/psi/src/psiWorkerEngine.ts`).
-  No thread move is needed, and the sender lives in core alone.
+  No thread move is needed, and the sender lives in the library alone.
 - **Sends must not overlap.**
   `EncryptedMessageConnection` supports one `send()` at a time, since two would race its per-direction sequence counter, which is the AES-GCM nonce.
   A timer-driven send needs a queue in front of it.

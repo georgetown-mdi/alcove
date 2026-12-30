@@ -1376,8 +1376,8 @@ test("a host the resolver admits but the authority parse refuses exits 64", asyn
 test("a first round over the per-set maximum is refused before anything is dialed", async () => {
   // A dataset of 301 values held once each, checked against a bound of 300
   // values' frame, stands in for one past the real bound: the check's
-  // arithmetic at that bound is core's to pin, and what the dispatch decides is
-  // that the refusal comes before the rendezvous and exits 64.
+  // arithmetic at that bound is the library's to pin, and what the dispatch
+  // decides is that the refusal comes before the rendezvous and exits 64.
   const names = Array.from(
     { length: 301 },
     (_unused, i) =>

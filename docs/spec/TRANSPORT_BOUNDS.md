@@ -340,7 +340,7 @@ The bound acts on every datagram the data channel delivers, before the applicati
 
 No existing control reaches this transport.
 The web path applies `@alcove/session`'s `EncryptedMessageConnection` over the data channel (`apps/web/src/psi/authenticateExchange.ts`), but that wrapper's ~512 MiB `MAX_FRAME_SIZE_BYTES` check reads a frame only after the transport has reassembled it, so it does not bound reassembly.
-The only inbound limiters that do apply are core's count/structure bounds on the *parsed* payload-exchange message (the web wire is BinaryPack, not JSON, but those bounds act on the deserialized structure either way) and the `QueuedMessageConnection` bounds below, which count a frame only once it is delivered -- none a bound on a frame while it is reassembled.
+The only inbound limiters that do apply are the library's count/structure bounds on the *parsed* payload-exchange message (the web wire is BinaryPack, not JSON, but those bounds act on the deserialized structure either way) and the `QueuedMessageConnection` bounds below, which count a frame only once it is delivered -- none a bound on a frame while it is reassembled.
 The large raw PSI set frame -- one party's full encrypted set as raw elliptic-curve points, **49 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#psi-set-framing)) -- is sent as a single binary `Uint8Array` that, left unbounded, PeerJS reassembles with no byte cap.
 
 The control is one reassembler on every inbound path.
@@ -522,7 +522,7 @@ A conforming sender sends index 0 first on an ordered channel, but a hostile one
 
 **Delivered-frame safety check.**
 Finally, at the stable `data` event (`checkDeliveredFrameBound`): a fully delivered binary frame (a typed-array view or an `ArrayBuffer`, by the same brand check) over the byte cap is refused there too, regardless of how -- or whether -- PeerJS chunked it, so the bound holds at the public layer even if the assumption about a PeerJS internal below ever breaks.
-A parsed object/array is not byte-measured here (the reassembly bounds above govern it before delivery, and core's count/structure bounds after); only binary frames are, which is exactly the raw set frame this is sized for.
+A parsed object/array is not byte-measured here (the reassembly bounds above govern it before delivery, and the library's count/structure bounds after); only binary frames are, which is exactly the raw set frame this is sized for.
 
 The bounds above are *per frame*.
 **The inbound queue.**
@@ -543,10 +543,10 @@ It is nine frames at the wire cap:
   A setup holds the partner's values, which this party's receive ceiling bounds: the protocol's maximum for the command-line application, four frames, and `BROWSER_PSI_SET_MAX_ELEMENTS` for a browser party, 411,041,792 bytes, which takes two (`BROWSER_PSI_SET_WEBRTC_FRAMES`).
 - **The index table, one frame.**
 
-`messageConnection.test.ts` holds both set counts to the part size the sender uses (`psiSetPartPayloadBytes`), under both envelope versions.
+`packages/psi/test/messageConnection.test.ts` holds both set counts to the part size the sender uses (`psiSetPartPayloadBytes`), under both envelope versions.
 Each frame is at most `MAX_WEBRTC_FRAME_BYTES`, so the bound is **`DEFAULT_QUEUE_BYTE_CAPACITY` = 9 x 268,435,456 = 2,415,919,104 bytes**, and for a browser party **`BROWSER_QUEUE_BYTE_CAPACITY` = 7 x 268,435,456 = 1,879,048,192 bytes**.
-Both are computed from those constants (`countOnlyRunAheadBytes`), and `messageConnection.test.ts` holds them to the derivation.
-The other runs the set maximum bounds are shorter: a single PSI set is four frames, and a round's association table, its two index lists and their grouping, comes to at most 402,653,232 bytes, which `messageConnection.test.ts` derives from the part bounds and holds below both byte bounds.
+Both are computed from those constants (`countOnlyRunAheadBytes`), and `packages/connection/test/messageConnection.test.ts` holds them to the derivation.
+The other runs the set maximum bounds are shorter: a single PSI set is four frames, and a round's association table, its two index lists and their grouping, comes to at most 402,653,232 bytes, which `packages/psi/test/messageConnection.test.ts` derives from the part bounds and holds below both byte bounds.
 
 **Still-working frames.**
 Through the PSI phase the partner sends a still-working frame at least every 30 s ([WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and a party running its own operation does not receive them.
@@ -575,7 +575,7 @@ From the restore on, the queue holds no more than the bound it was built with, a
 Measured through whole exchanges in parts at a lowered frame bound, in both handshake orders, signed and unsigned, a conforming sender had queued at most one frame by the restore: the one part of its empty payload, 28 bytes before encryption, which it sends right after the reply when it is the handshake initiator and is sent no association table ([PROTOCOL.md, Linkage strategies: cascade and single-pass](PROTOCOL.md#linkage-strategies-cascade-and-single-pass), "Withholding the sender's table from a blind helper").
 In every other case the sender awaits a message from the receiver, so nothing is queued.
 For a browser party the value-slot ceiling of 8,388,608 holds the reply cap to 696,254,722 bytes, which takes five frames and the frame in hand, within the browser bound of six.
-`packages/exchange/test/singlePassParts.test.ts` runs a reply in parts queued behind a receiver that reads nothing until the whole reply is sent, past the count-only bound at a lowered frame bound, to completion, fails the connection when a partner sends past the raised bound, with that overflow reported at the restore when the reply leaves frames past the built bound, and fails it at the restore when a partner keeps frames queued past the built bound through the reply.
+`packages/psi/test/singlePassParts.test.ts` runs a reply in parts queued behind a receiver that reads nothing until the whole reply is sent, past the count-only bound at a lowered frame bound, to completion, fails the connection when a partner sends past the raised bound, with that overflow reported at the restore when the reply leaves frames past the built bound, and fails it at the restore when a partner keeps frames queued past the built bound through the reply.
 It also runs a conforming exchange in parts on a queue at the count-only bound to completion in both handshake orders, with the sender's table sent and withheld.
 Two streams no agreed term bounds are read as they arrive.
 The joiner reads the starter's mapped-element list before it resolves the last round, since the starter sends the list once it has resolved the round itself.
@@ -587,9 +587,9 @@ Neither bound tells a reader that fell behind a partner following the protocol f
 A stream above reaches the byte bound while its consumer is slower than the channel, and still-working frames, one every 30 s, queued behind a data frame the consumer has not read reach the count bound after about eight and a half hours.
 So past the key exchange the failure is no refusal: the command-line application exits 69, and each application offers to run the exchange again; during the key exchange, where no partner following the handshake sends enough to reach either bound, an overflow that one of the key exchange's own sends or receives meets is reported by `authenticateConnection` (`packages/session/src/auth.ts`) as a `protocol` failure of the partner's handshake, which the command-line application exits 76 for and a browser reports as a trust failure (`apps/web/src/psi/authenticateExchange.ts`).
 Two overflows during the key exchange end otherwise: one that reaches the bound after the responder's last receive of the key exchange, while it checks the initiator's final message, surfaces at the first receive after the key exchange as the `transport` failure past it, which only a partner holding the shared secret reaches, and one queued behind a key-exchange message that fails authentication ends as that authentication failure, which the command-line application exits 77 for.
-The default bound holds on every `QueuedMessageConnection` the command-line application opens, the WebSocket relay path included, and on file-sync, whose read-ahead keeps the queue to `MAX_FRAME_SIZE_BYTES`, under it; `messageConnection.test.ts` holds the two in that order.
+The default bound holds on every `QueuedMessageConnection` the command-line application opens, the WebSocket relay path included, and on file-sync, whose read-ahead keeps the queue to `MAX_FRAME_SIZE_BYTES`, under it; `packages/connection/test/messageConnection.test.ts` holds the two in that order.
 The browser's data channel and WebSocket relay path take the browser bound.
-`messageConnection.test.ts` also pins the bound with a small injected limit: frames under the count bound whose bytes pass it fail the connection, frames within both are received, a frame over it arriving at an empty queue is received, and a message delivered without its length fails the connection.
+`packages/connection/test/messageConnection.test.ts` also pins the bound with a small injected limit: frames under the count bound whose bytes pass it fail the connection, frames within both are received, a frame over it arriving at an empty queue is received, and a message delivered without its length fails the connection.
 The suites of both transports hold a structured, a string and a binary frame to the length each was received at (`apps/cli/test/unit/connection/webrtcMessageConnection.test.ts`, `apps/web/test/unit/psi/peerMessageConnection.test.ts`).
 `apps/cli/test/integration/webrtc/inboundQueueCapacity.test.ts` runs the crossing over real data channels at a lowered receive bound, with sets taking three parts there, and holds it within the bound derived at that receive bound and over one frame less.
 `apps/cli/test/integration/webrtc/inboundQueueStreams.test.ts` runs a cascade with a payload over real data channels against a queue smaller than its mapped-element list and its payload rows, and the exchange completes whole.

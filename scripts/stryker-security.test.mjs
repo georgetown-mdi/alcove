@@ -68,13 +68,13 @@ describe("scoreOf", () => {
   });
 });
 
-const CORE_SOURCES = {
+const LIBRARY_SOURCES = {
   strykerConfig: "packages/session/stryker.config.mjs",
   vitestConfig: "packages/session/vitest.stryker.config.ts",
 };
 
 describe("evaluateFloors", () => {
-  const FILE = "packages/core/src/example.ts";
+  const FILE = "packages/exchange/src/example.ts";
 
   it("passes a file exactly at its floor", () => {
     const report = {
@@ -87,7 +87,7 @@ describe("evaluateFloors", () => {
     const { rows, failures } = evaluateFloors(
       report,
       { [FILE]: 50 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(failures).toEqual([]);
     expect(rows).toEqual([
@@ -117,7 +117,7 @@ describe("evaluateFloors", () => {
     const { rows, failures } = evaluateFloors(
       report,
       { [FILE]: 50 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(rows).toEqual([
       {
@@ -140,7 +140,7 @@ describe("evaluateFloors", () => {
     const { rows, failures } = evaluateFloors(
       report,
       { [FILE]: 50 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(rows).toEqual([]);
     expect(failures).toEqual([
@@ -153,7 +153,7 @@ describe("evaluateFloors", () => {
     const { rows, failures } = evaluateFloors(
       report,
       { [FILE]: 50 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(rows).toEqual([]);
     expect(failures).toEqual([
@@ -168,7 +168,7 @@ describe("evaluateFloors", () => {
     const { rows, failures } = evaluateFloors(
       report,
       { [FILE]: 50 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(rows).toEqual([]);
     expect(failures).toEqual([
@@ -187,7 +187,7 @@ describe("evaluateFloors", () => {
     const above = evaluateFloors(
       { files: { [FILE]: { mutants: scoring(55, 100) } } },
       { [FILE]: 40 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(above.rows[0].raisedFloorSuggestion).toBe(55);
 
@@ -195,7 +195,7 @@ describe("evaluateFloors", () => {
     const atFloor = evaluateFloors(
       { files: { [FILE]: { mutants: scoring(409, 1000) } } },
       { [FILE]: 40 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(atFloor.rows[0].score).toBeCloseTo(40.9);
     expect(atFloor.rows[0].raisedFloorSuggestion).toBeUndefined();
@@ -220,7 +220,7 @@ describe("evaluateFloors", () => {
     const { rows, failures } = evaluateFloors(
       report,
       { [FILE]: 50 },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(rows[0].verdict).toBe("ok");
     expect(failures).toEqual([
@@ -237,7 +237,7 @@ describe("evaluateFloors", () => {
     const report = {
       files: { [FILE]: { mutants: [50, 42, 42].map(survivorAt) } },
     };
-    const { failures } = evaluateFloors(report, { [FILE]: 0 }, CORE_SOURCES);
+    const { failures } = evaluateFloors(report, { [FILE]: 0 }, LIBRARY_SOURCES);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain(
       "3 surviving mutants ran zero tests (lines 42, 50).",
@@ -257,7 +257,7 @@ describe("evaluateFloors", () => {
       },
     };
     expect(
-      evaluateFloors(report, { [FILE]: 0 }, CORE_SOURCES).failures,
+      evaluateFloors(report, { [FILE]: 0 }, LIBRARY_SOURCES).failures,
     ).toEqual([]);
   });
 
@@ -277,7 +277,7 @@ describe("evaluateFloors", () => {
   });
 
   it("evaluates every configured file independently", () => {
-    const other = "packages/core/src/other.ts";
+    const other = "packages/exchange/src/other.ts";
     const report = {
       files: {
         [FILE]: { mutants: mutants(["Killed", "Survived"]) },
@@ -290,7 +290,7 @@ describe("evaluateFloors", () => {
         [FILE]: 90,
         [other]: 90,
       },
-      CORE_SOURCES,
+      LIBRARY_SOURCES,
     );
     expect(failures).toEqual([
       `${FILE}: mutation score 50.00% is below its committed floor of 90% (1 of 2 mutants killed).`,
@@ -514,7 +514,7 @@ describe("the Stryker vitest configuration's test-name plugin", () => {
   const strykerVitestConfig = join(
     repoRoot,
     "packages",
-    "core",
+    "session",
     "vitest.stryker.config.ts",
   );
 
@@ -556,7 +556,7 @@ describe("the Stryker vitest configuration's test-name plugin", () => {
   function selectedTests(configFile, pattern) {
     const dir = mkdtempSync(join(tmpdir(), "stryker-name-pattern-"));
     try {
-      const testDir = join(dir, "packages", "core", "test");
+      const testDir = join(dir, "packages", "exchange", "test");
       mkdirSync(testDir, { recursive: true });
       writeFileSync(
         join(testDir, "fixture.test.js"),

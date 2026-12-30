@@ -379,8 +379,8 @@ const PARTNER_CERTIFICATE_REFUSALS = {
 /**
  * The five terms-time pin refusals by what the partner's certificate did, so a
  * display layer composing its own remedy copy for one of them identifies it
- * from the literal core raised rather than from a fragment of it: each raised
- * message is its literal whole, but for `divergent`, `unverified` and
+ * from the literal the library raised rather than from a fragment of it: each
+ * raised message is its literal whole, but for `divergent`, `unverified` and
  * `unauthorizedIdentity`, whose raised messages start with it
  * ({@link divergentPartnerCertificateMessage}, and the step each check
  * failure adds for its path). The remedies

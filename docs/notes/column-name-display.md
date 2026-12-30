@@ -49,7 +49,7 @@ Two headers longer than `MAX_NAME_LENGTH` code points that share their first `MA
 
 The names are the operator's own, so the cost is the clarity of their own header, not a misdirected disclosure:
 a name long enough to be cut is past the ceiling on the UTF-16 count too,
-so marking either twin to send closes the launch gate (`acceptorOverlongDisclosedColumns`, over the predicate core's prepare-time `assertDisclosedNamesCarriable` reads)
+so marking either twin to send closes the launch gate (`acceptorOverlongDisclosedColumns`, over the predicate the library's prepare-time `assertDisclosedNamesCarriable` reads)
 rather than sending the column the operator did not mean.
 The module decides only how a name displays, never what is sent.
 

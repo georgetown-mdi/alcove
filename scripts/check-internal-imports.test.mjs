@@ -17,7 +17,7 @@ const SCRIPT = resolve(
 );
 
 const LIBRARY = {
-  "packages/core/package.json": '{ "name": "@alcove/core" }',
+  "packages/exchange/package.json": '{ "name": "@alcove/exchange" }',
   "packages/session/package.json": '{ "name": "@alcove/session" }',
   "packages/session/src/kex.ts": `
 /** Runs the handshake. */
@@ -38,7 +38,7 @@ export function overloaded(a: unknown): void {}
 const listed = 1;
 export { listed };
 `,
-  "packages/core/src/plain.ts": "export const plain = 1;\n",
+  "packages/exchange/src/plain.ts": "export const plain = 1;\n",
   "packages/session/src/again.ts": `
 import { LABEL } from "./kex.ts";
 export { LABEL };
@@ -46,7 +46,7 @@ export { computeKexKeys as keys, runKex } from "./kex.ts";
 export * as schedule from "./kex.ts";
 `,
   "packages/session/src/star.ts": 'export * from "./again.ts";\n',
-  "packages/core/src/testing/samples.ts": "export const sample = 1;\n",
+  "packages/exchange/src/testing/samples.ts": "export const sample = 1;\n",
 };
 
 const roots = [];
@@ -78,8 +78,8 @@ describe("shipped source importing a library's names", () => {
     'import { runKex } from "@alcove/session/kex";',
     'import type { runKex } from "@alcove/session/kex";',
     'export { runKex } from "@alcove/session/again";',
-    'import * as plain from "@alcove/core/plain";',
-    'export * from "@alcove/core/plain";',
+    'import * as plain from "@alcove/exchange/plain";',
+    'export * from "@alcove/exchange/plain";',
     'import "@alcove/session/kex";',
     'const { runKex } = await import("@alcove/session/kex");',
     'const run = (await import("@alcove/session/kex")).runKex;',
@@ -128,7 +128,7 @@ describe("shipped source importing a library's names", () => {
 });
 
 describe("a library's test material", () => {
-  const SAMPLE = 'import { sample } from "@alcove/core/testing/samples";\n';
+  const SAMPLE = 'import { sample } from "@alcove/exchange/testing/samples";\n';
 
   it("is refused in every workspace that ships, the library included", () => {
     for (const [path, text] of [
@@ -136,14 +136,14 @@ describe("a library's test material", () => {
       ["packages/relay/src/a.ts", SAMPLE],
       [
         "packages/relay/src/a.ts",
-        "const s = import(`@alcove/core/testing/samples`);\n",
+        "const s = import(`@alcove/exchange/testing/samples`);\n",
       ],
       [
-        "packages/core/src/a.ts",
+        "packages/exchange/src/a.ts",
         'import { sample } from "./testing/samples.ts";\n',
       ],
       [
-        "packages/core/src/psi/a.ts",
+        "packages/exchange/src/psi/a.ts",
         'export * from "../testing/samples.ts";\n',
       ],
     ]) {
@@ -158,8 +158,9 @@ describe("a library's test material", () => {
       check({
         "apps/web/test/a.test.ts": SAMPLE,
         "packages/testkit/src/a.ts": SAMPLE,
-        "packages/core/test/a.test.ts": SAMPLE,
-        "packages/core/src/testing/more.ts": 'export * from "./samples.ts";\n',
+        "packages/exchange/test/a.test.ts": SAMPLE,
+        "packages/exchange/src/testing/more.ts":
+          'export * from "./samples.ts";\n',
       }),
     ).toMatchObject({ ok: true });
   });
@@ -182,7 +183,7 @@ describe("this repository", () => {
         "apps/console/src",
         "apps/web/src",
         "packages/cli-contract/src",
-        "packages/core/src",
+        "packages/exchange/src",
         "packages/websocket-relay/src",
       ]),
     );

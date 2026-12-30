@@ -548,9 +548,9 @@ function rekeyGuidance(boundTo: string): string {
 
 /**
  * The one exit left where the bound name is one no terms document may state
- * (`reasonTermsCannotStateIdentity` in `@alcove/core`): naming it in the terms
- * is closed to its holder, so a new identity is the only way out. Core's own
- * answer decides which names those are, read rather than restated so this
+ * (`reasonTermsCannotStateIdentity` in `@alcove/linkage-terms`): naming it in the terms
+ * is closed to its holder, so a new identity is the only way out. The library's
+ * own answer decides which names those are, read rather than restated so this
  * boundary and the run's cannot disagree.
  */
 const DIVERGENCE_REKEY_UNDER_ADMITTED_NAME = "under a name the terms admit";
@@ -612,7 +612,7 @@ export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
  * The comparison is exact, over the terms identity as the run will state it
  * rather than a trimmed form of it, because that is the value the partner
  * authorizes the certificate against and the value the run's own refusal
- * compares (held to core's own predicate by
+ * compares (held to the library's own predicate by
  * `apps/console/test/serverAndPage/consoleReceipts.unit.test.ts`).
  *
  * Both names are escaped here, the single escape site since neither value
@@ -620,8 +620,8 @@ export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
  * the bound one comes out of a file the operator's own command line may have
  * written, so it is display-escaped like any other value read from the mount. A
  * bound name no terms document may state is never named at all, for the reason
- * core's own answer gives, and neither is one 'Your name or agency' cannot be set to
- * ({@link reasonNameFieldCannotStateIdentity}).
+ * the library's own answer gives, and neither is one 'Your name or agency'
+ * cannot be set to ({@link reasonNameFieldCannotStateIdentity}).
  *
  * The remedy is the local name edit and a re-key together, except where the
  * field cannot reach the bound name at all: a name no terms document may state,
@@ -690,10 +690,11 @@ export function fingerprintRequestProblem(
 
 /**
  * The problem certificate mode reports while this exchange names no party. A
- * block, matching core's own refusal (`assertCertificateModeNamesLocalParty`)
- * before any connection opens and the console's job schema at create time: a
- * receipt is trusted by the name in the agreed terms, so an unnamed party
- * leaves the partner nothing to check it against.
+ * block, matching the library's own refusal
+ * (`assertCertificateModeNamesLocalParty`) before any connection opens and the
+ * console's job schema at create time: a receipt is trusted by the name in the
+ * agreed terms, so an unnamed party leaves the partner nothing to check it
+ * against.
  *
  * Distinct from {@link IDENTITY_LABEL_REQUIRED_REASON}, which withholds the
  * fingerprint REQUEST for want of a name; this one holds the RUN, and is
@@ -749,8 +750,8 @@ export const MAX_AGE_PROBLEM =
  * forget to supply it and silently gate on less.
  *
  * Every entry mirrors a refusal the run itself would make, at the same
- * boundary that already enforces it (core, the console's job schema, or the
- * config schema); see each constant's own doc. A judgement the operator may
+ * boundary that already enforces it (the library, the console's job schema, or
+ * the config schema); see each constant's own doc. A judgement the operator may
  * legitimately choose, rather than a refusal, belongs in
  * {@link receiptsAdvisories} instead.
  */

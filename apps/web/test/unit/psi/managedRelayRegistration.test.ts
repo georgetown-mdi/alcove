@@ -252,7 +252,7 @@ describe("which runs register", () => {
   });
 });
 /** A run's seams whose data exchange stores `nextSecret` through the rotation
- * write, as core's terms exchange does. */
+ * write, as the library's terms exchange does. */
 function rotatingSeams(nextSecret: string = generateSharedSecret()) {
   return {
     acquireInput: () => Promise.resolve("rows"),

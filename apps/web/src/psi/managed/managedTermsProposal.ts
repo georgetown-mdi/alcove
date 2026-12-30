@@ -26,8 +26,8 @@ import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
  * A run whose operator took on partner terms that it could not
- * continue under: the stored exchange holds them, and core refused this run,
- * which was prepared under the terms they replace. Nothing about the
+ * continue under: the stored exchange holds them, and the library refused this
+ * run, which was prepared under the terms they replace. Nothing about the
  * exchange failed; the next run holds the new terms.
  */
 export class ManagedTermsChangeTakenOnError extends Error {
@@ -55,7 +55,8 @@ export class ManagedTermsProposalNotStoredError extends Error {
 }
 
 /** The proposal a run refusing `change` at `at` keeps: the partner's terms and
- * how they differ, each part of the delta present where core states it. */
+ * how they differ, each part of the delta present where the library states it.
+ */
 export function managedTermsProposalFor(
   change: Pick<TermsChange, "delta" | "partnerTerms">,
   at: Date,
@@ -91,8 +92,8 @@ export function managedTermsProposalFor(
   };
 }
 
-/** A kept proposal's delta in core's shape, for the display every front end
- * shares. */
+/** A kept proposal's delta in the library's shape, for the display every front
+ * end shares. */
 export function managedTermsProposalDelta(
   proposal: ManagedTermsProposal,
 ): TermsDelta {
@@ -195,13 +196,13 @@ export function managedTermsChangeWrite(
 }
 
 /**
- * The `onTermsChange` a managed run hands core. Attended, it asks
+ * The `onTermsChange` a managed run hands the library. Attended, it asks
  * `decideTermsChange`: a yes records the partner's terms into the stored
  * exchange before the run continues under them -- as the command line's
  * attended run writes its configuration, or, where the change is one the run
- * cannot continue under, as the `apply` scope writes it, after which core refuses and
- * the next run holds the new terms. A no refuses and writes nothing.
- * Unattended, it keeps the change for the next visit and refuses, the
+ * cannot continue under, as the `apply` scope writes it, after which the
+ * library refuses and the next run holds the new terms. A no refuses and writes
+ * nothing. Unattended, it keeps the change for the next visit and refuses, the
  * refusal stating a keep that failed rather than being replaced by it. Each
  * refusal is a `TermsChangeRefusedError` holding the delta, so the run's
  * bookkeeping records it as a terms change. `onTakenOn` is told once the

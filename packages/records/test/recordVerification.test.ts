@@ -505,7 +505,7 @@ describe("verifyExchangeRecord checks the recorded result size", () => {
 // altered. The shapes below are hand-built rather than verified out of a
 // record, since the guard is exported and takes a plain report: an empty
 // commitment map, a map with no association table, a figure at fault under
-// a verdict that did not fail are all shapes no core-built report reaches,
+// a verdict that did not fail are all shapes no library-built report reaches,
 // and an accusation may not rest on a sweep that passes because there was
 // nothing to sweep.
 describe("resuppliedFilesAreFromAnotherRun", () => {

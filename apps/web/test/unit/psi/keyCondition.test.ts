@@ -210,7 +210,7 @@ function behindAKeyThatIsOff(draft: AdvancedInviteDraft): AdvancedInviteDraft {
   };
 }
 
-describe("Generate is held where core refuses, in the web app's words", () => {
+describe("Generate is held where the library refuses, in the web app's words", () => {
   test("for a field outside the agreed linkage fields", () => {
     const { draft, seed } = draftWithNamesAndSsn4([
       "first_name",

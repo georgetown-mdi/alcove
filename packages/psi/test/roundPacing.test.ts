@@ -16,7 +16,7 @@ import { PSIParticipant } from "../src/participant.ts";
 import {
   resolveRoundCandidatePairs,
   roundCandidatePairSweep,
-} from "../src/roundResolution.ts";
+} from "../src/internal/roundResolution.ts";
 import {
   EVENT_LOOP_HOLD_MS,
   EventLoopPacer,

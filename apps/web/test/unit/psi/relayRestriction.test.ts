@@ -33,7 +33,7 @@ const readOwn = (): OwnRelayRead => ({
 });
 
 describe("parseExchangeAllowedRelayLines", () => {
-  test("normalizes each entry as core's allowed_relays does, once each", () => {
+  test("normalizes each entry as the library's allowed_relays does, once each", () => {
     expect(
       parseExchangeAllowedRelayLines(
         " Relay.Example.ORG. \n\nrelay.example.org\n[2001:DB8::1]:3478\n",
@@ -60,7 +60,7 @@ describe("parseExchangeAllowedRelayLines", () => {
     );
   });
 
-  test("bounds neither how many entries nor how long one is, as core does not", () => {
+  test("bounds neither how many entries nor how long one is, as the library does not", () => {
     const hosts = Array.from(
       { length: 20 },
       (_unused, index) => `relay-${String(index)}.example.org`,

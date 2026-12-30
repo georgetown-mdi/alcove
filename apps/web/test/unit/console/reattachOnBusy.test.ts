@@ -322,7 +322,7 @@ describe("reattachOnBusy", () => {
 describe("a re-attached run's terminal shows as it arrived", () => {
   /** A terminal the CLI never composed as a refusal: the CLI's own refusal
    * wording reaches the seat inside a filename an untrusted party chose, which
-   * core's foreign-file terminal names verbatim and a partner-writable
+   * the library's foreign-file terminal names verbatim and a partner-writable
    * rendezvous directory lets them plant. */
   const plantedTerminal =
     "the shared folder holds files this exchange does not own: " +

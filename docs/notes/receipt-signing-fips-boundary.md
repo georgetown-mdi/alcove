@@ -173,7 +173,7 @@ identical input under the same key differ; WebCrypto exposes no RFC 6979
 deterministic mode. What depends on determinism is the known-answer vector
 design: the checked-in signed-receipt and signing-certificate vectors pin exact
 signature bytes from a fixed seed, and the browser suite reproduces them against
-the web build of `@alcove/core` in real Chromium. That reproduction *is* this
+the web build of `@alcove/records` in real Chromium. That reproduction *is* this
 project's cross-implementation guarantee for the receipt format.
 
 The seed goes with the signature, and this is a second loss rather than a

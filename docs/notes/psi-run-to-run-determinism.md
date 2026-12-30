@@ -22,7 +22,7 @@ It points at the spec for the rules themselves rather than restating them.
 
 Every driven figure below comes from real exchanges between two in-process parties:
 `prepareForExchange` and `runExchange` (`packages/exchange/src/exchange.ts`) over `createMessagePipe` (`packages/connection/src/messageConnection.ts`),
-the path the suites under `packages/core/test/` drive.
+the path the suites under `packages/exchange/test/` drive.
 Where a section says a claim was read from code or is pinned by a suite, it was not driven here.
 Both parties expect output and, except where section 5 adds a row, hold equal declared counts,
 so the initiator becomes the receiver, the tie broken on no names ([Role resolution and work minimization](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)),
@@ -43,8 +43,8 @@ The measurement scripts are not kept;
 **Mechanism.**
 Where a round's candidate pairs admit more than one largest pairing, the sweep keeps the first in (sender rank, receiver rank) order,
 so the role, and each party's row order, decide which largest pairing the table holds.
-Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/psi/src/roundResolution.ts`,
-fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/psi/src/singlePassReplay.ts`) under single-pass.
+Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/psi/src/internal/roundResolution.ts`,
+fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/psi/src/internal/singlePassReplay.ts`) under single-pass.
 Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak).
 
 **Driven input.**
@@ -91,7 +91,7 @@ It costs nothing in disclosure or traffic, and leaves the row-order dependence i
 and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
 Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/linkage-terms/src/fuzzyComparisons.ts`);
-the drop in `SingleHolderRoundSet` (`packages/psi/src/roundSet.ts`) and `RoundValueParticipation` (`packages/psi/src/singlePassReplay.ts`).
+the drop in `SingleHolderRoundSet` (`packages/psi/src/roundSet.ts`) and `RoundValueParticipation` (`packages/psi/src/internal/singlePassReplay.ts`).
 Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
 

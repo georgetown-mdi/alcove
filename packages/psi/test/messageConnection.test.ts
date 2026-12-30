@@ -13,7 +13,7 @@ import {
 
 import { matchedListPartByteBound } from "../src/matchedListParts.ts";
 import { psiSetByteBound, psiSetPartPayloadBytes } from "../src/psiSetParts.ts";
-import { roundGroupingBound } from "../src/roundTableParts.ts";
+import { roundGroupingBound } from "../src/internal/roundTableParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   wordListEntryBytes,

@@ -12,8 +12,8 @@
  *
  * A document the shared exchange-file schema rejects, an unread key included
  * (docs/spec/EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
- * honor"), is refused, naming any setting to fix as the file spells it (core's
- * `exchangeDocumentRefusal.ts`).
+ * honor"), is refused, naming any setting to fix as the file spells it (the
+ * library's `exchangeDocumentRefusal.ts`).
  *
  * A shared secret or its expiry in the `authentication` block is taken out
  * before the schema reads the document, as `alcove exchange` takes it out, so

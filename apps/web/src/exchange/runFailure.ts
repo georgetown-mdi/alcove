@@ -339,9 +339,9 @@ type RetryDisposition = "offered" | "withheld";
 /**
  * Offered on the retryable `exchange` category only, and withheld there on an
  * internal fault (docs/spec/CLI_EVENTS.md, "The internal-fault code"), whether
- * the console relayed it or core raised it in this tab on the browser channel:
- * a fault in Alcove itself, which a retry re-runs the whole exchange to reach
- * again. Withheld too where the alert's own action or step replaces it
+ * the console relayed it or the library raised it in this tab on the browser
+ * channel: a fault in Alcove itself, which a retry re-runs the whole exchange
+ * to reach again. Withheld too where the alert's own action or step replaces it
  * (`changeSftpConnection`, `stepOutsideApp`): running unchanged meets the
  * same refusal.
  */
@@ -1626,7 +1626,7 @@ function securityContent(
   // here. Still the security category, so the alert offers no retry -- the
   // same partner certificate is refused however many times it runs.
   //
-  // One of core's five terms-time pin refusals takes the console's own
+  // One of the library's five terms-time pin refusals takes the console's own
   // remedy copy instead of the refusal's, whose next step is a
   // configuration-file edit ({@link consolePartnerCertificateRefusal}); every
   // other self-explaining refusal states a step that holds here and is shown
@@ -1677,7 +1677,7 @@ function securityContent(
       changeSftpConnection: true,
     };
   // A tagged credential/expiry error's message is composed only from local
-  // values and holds its own recovery guidance (core's recovery-hint
+  // values and holds its own recovery guidance (the library's recovery-hint
   // contract, preserved across authenticateExchange's re-wrap), so it is
   // safe and more accurate to show than partner-blame copy: an expired
   // invitation is not a failed partner check. Still the security category,

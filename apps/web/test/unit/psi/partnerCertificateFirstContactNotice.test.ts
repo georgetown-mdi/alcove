@@ -18,7 +18,7 @@ import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChe
 import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 
 // The notice a web run raises where its terms exchange adopts the partner's
-// certificate at first contact, fed what core's resolution reports for a
+// certificate at first contact, fed what the library's resolution reports for a
 // P-256-only and a dual certificate, on a browser that verifies ML-DSA-87 and
 // on one that cannot (docs/spec/SIGNED_RECEIPT.md, "Limits").
 

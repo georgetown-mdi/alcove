@@ -20,7 +20,7 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 /**
  * The browser companion to apps/web/test/unit/psi/webrtcInterop.test.ts: it runs
  * the same checked-in CLI-to-web interop vectors through the browser build
- * of @alcove/core and the app's accept path in real Chromium, since the
+ * of the library and the app's accept path in real Chromium, since the
  * rendezvous peer id and invitation checksum are computed on crypto.subtle,
  * a platform-specific implementation this file is the one to check. Which id
  * each flow registers and dials stays the unit suite's subject.

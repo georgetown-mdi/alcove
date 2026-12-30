@@ -36,7 +36,7 @@ Keep this line only when this PR amends a pull request merged in the last 7 days
 
 <!-- CI runs typecheck, lint, format, and the test suites and is the authority on pass/fail. Here, record what you exercised locally and the coverage this change adds, and point a reviewer at the evidence. -->
 
-Ran: <suites or files exercised locally, e.g. `npx vitest run packages/core/test/foo.test.ts`>
+Ran: <suites or files exercised locally, e.g. `npx vitest run packages/errors/test/foo.test.ts`>
 New tests cover: <the specific behaviors verified, or n/a -- reason>
 
 ## Background
@@ -55,7 +55,7 @@ New tests cover: <the specific behaviors verified, or n/a -- reason>
 Pre-merge obligations whose substance CI cannot verify. Resolve every line: check it when done OR when not applicable -- a checked box means "resolved", and the trailing clause says which. Checking n/a items too keeps the PR-list progress badge accurate (it counts only checked boxes); never leave a box unchecked to mean n/a. Every n/a MUST state a reason tied to this diff; a bare "n/a" does not count. Do not delete lines here. CI (the PR Checklist workflow) fails an unchecked box, a missing required line, a checked box with no `--` resolution clause, or an n/a without a reason; whether the reason holds up stays a review call.
   done:  - [x] CHANGELOG.md [Unreleased] updated -- added under Added
   n/a:   - [x] CHANGELOG.md [Unreleased] updated -- n/a: bug fix, not a major feature
-Pre-release, the default is n/a: a CHANGELOG entry is needed only for a major feature (a headline capability a reader browsing the repo needs to know exists) or a breaking change to something already listed. For everything else mark it n/a with the skipped class the diff falls into: a bug fix, UI polish, an individual flag or config field, an operational or error-handling refinement, a changed default, an internal refactor, a test/CI/tooling change, a @alcove/core API reshape, or a doc-only edit. When in doubt, leave it out. See CONTRIBUTING.md, Changelog.
+Pre-release, the default is n/a: a CHANGELOG entry is needed only for a major feature (a headline capability a reader browsing the repo needs to know exists) or a breaking change to something already listed. For everything else mark it n/a with the skipped class the diff falls into: a bug fix, UI polish, an individual flag or config field, an operational or error-handling refinement, a changed default, an internal refactor, a test/CI/tooling change, a library API reshape, or a doc-only edit. When in doubt, leave it out. See CONTRIBUTING.md, Changelog.
 -->
 
 - [ ] Docs: enumerated `docs/` and `docs/spec/` and updated affected pages or added new ones at the appropriate level of detail for the document tier (`/docs` high level + design; `/docs/spec` low level + details) -- <which pages, or n/a: no documented behavior changed>

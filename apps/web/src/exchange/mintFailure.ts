@@ -56,9 +56,10 @@ function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
  * {@link TransformRefusal}, so a refusal added there cannot reach either
  * surface as the generic "something went wrong".
  *
- * The words are this app's own and interpolate only what core narrowed for it -- a
- * step label that is a build literal, and two counts -- so an imported terms
- * document, which a partner may have authored, cannot echo a byte of itself here.
+ * The words are this app's own and interpolate only what the library narrowed
+ * for it -- a step label that is a build literal, and two counts -- so an
+ * imported terms document, which a partner may have authored, cannot echo a
+ * byte of itself here.
  */
 function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
   switch (refusal.reason) {

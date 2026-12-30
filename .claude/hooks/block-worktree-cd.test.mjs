@@ -55,7 +55,7 @@ describe("block-worktree-cd hook", () => {
       `cd ${SIBLING}`,
       `cd ${SIBLING} && npm test`,
       `cd ${SIBLING}; git log`,
-      `cd ${SIBLING}/packages/core && npm run build`,
+      `cd ${SIBLING}/packages/exchange && npm run build`,
       `cd '${SIBLING}' && npm test`,
       `cd "${SIBLING}/apps/cli"`,
       `cd ${SIBLING}/ && npm test`,
@@ -99,7 +99,10 @@ describe("block-worktree-cd hook", () => {
   });
 
   it("allows a cd into the tree the call is already made from", () => {
-    expectAllowed([`cd ${OWN} && npm test`, `cd ${OWN}/packages/core`], OWN);
+    expectAllowed(
+      [`cd ${OWN} && npm test`, `cd ${OWN}/packages/exchange`],
+      OWN,
+    );
   });
 
   it("allows a cd that leaves every worktree, or reaches none", () => {
@@ -109,7 +112,7 @@ describe("block-worktree-cd hook", () => {
       `cd ${ROOT}`,
       "cd",
       "cd -",
-      "cd packages/core && npm run build",
+      "cd packages/exchange && npm run build",
     ]);
   });
 
@@ -138,7 +141,7 @@ describe("block-worktree-cd hook", () => {
   it("allows a two-argument cd whose destination leaves every worktree", () => {
     expectAllowed(
       [
-        "cd .claude/worktrees/agent-own packages/core && npm test",
+        "cd .claude/worktrees/agent-own packages/exchange && npm test",
         `cd ${ROOT}/agent-own /tmp/rebase-tree`,
       ],
       OWN,
@@ -147,7 +150,7 @@ describe("block-worktree-cd hook", () => {
 
   it("allows a two-argument cd that stays in the tree of the call", () => {
     expectAllowed(
-      ["cd apps/cli packages/core && npm run build"],
+      ["cd apps/cli packages/exchange && npm run build"],
       `${OWN}/apps/cli`,
     );
     expectAllowed(["cd agent-own agent-own"], OWN);

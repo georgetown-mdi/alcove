@@ -24,12 +24,12 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
  * The CLI half of the CLI<->web WebRTC interop conformance check.
  *
  * A CLI peer and a browser peer drive the same rendezvous and authenticated key
- * exchange from a shared core, independently, so what each app constructs for
- * itself is where the two can diverge while both apps' own suites stay green:
- * the invitation it consumes, the connection it seeds from that invitation's
- * locator, the peer id it registers under and the one it addresses, and the
- * handshake role it takes. This file drives only the CLI's own constructions,
- * against the shared known-answer vectors in
+ * exchange from a shared library, independently, so what each app constructs
+ * for itself is where the two can diverge while both apps' own suites stay
+ * green: the invitation it consumes, the connection it seeds from that
+ * invitation's locator, the peer id it registers under and the one it
+ * addresses, and the handshake role it takes. This file drives only the CLI's
+ * own constructions, against the shared known-answer vectors in
  * packages/testkit/vectors/webrtc-interop-vectors.json. Both mint directions
  * are covered: the vectors' invitation is minted in the shape the WEB app emits,
  * for a CLI acceptor consuming it, and `signaling.cliMintedEndpoints` fixes the
@@ -43,7 +43,7 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
  * handshake wire, is asserted against the same vectors in webrtcDispatch.test.ts,
  * which already drives a real handshake through `runProtocol`. The web app's
  * constructions are driven in apps/web/test/unit/psi/webrtcInterop.test.ts, and the
- * constructions core alone owns are pinned in
+ * constructions the library alone owns are pinned in
  * packages/webrtc/test/webrtcInterop.test.ts.
  */
 

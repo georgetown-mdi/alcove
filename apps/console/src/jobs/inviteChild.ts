@@ -84,7 +84,7 @@ export function inviteArgv(args: InviteChildArgs): Array<string> {
 
 /**
  * The token a successful child printed, or undefined unless stdout is one
- * encoded invitation within core's length bound and a line break.
+ * encoded invitation within the library's length bound and a line break.
  *
  * @internal exported for testing
  */

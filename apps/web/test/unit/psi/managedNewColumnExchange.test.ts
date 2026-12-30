@@ -31,8 +31,9 @@ import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 // A column added to one agency's input file and chosen under "Columns you
-// send", run between the two saved exchanges over core's own exchange: its
-// values reach the partner only once the partner takes the changed terms on.
+// send", run between the two saved exchanges over the library's own exchange:
+// its values reach the partner only once the partner takes the changed terms
+// on.
 
 /** The partner's stored exchange, which its take-on writes. */
 const stored = vi.hoisted(() => ({

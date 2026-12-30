@@ -547,8 +547,8 @@ describe("the CLI's two advisories are raised at authoring time", () => {
   });
 
   // The pairing the advisory is really about: the operator switches the mode on
-  // and leaves the interval alone, so the run polls at core's seconds-scale
-  // default and dials afresh every few seconds.
+  // and leaves the interval alone, so the run polls at the library's
+  // seconds-scale default and dials afresh every few seconds.
   test("the session mode with an unset interval reads the shared default", () => {
     expect(DEFAULT_SFTP_POLLING_FREQUENCY_MS).toBeLessThan(
       CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS,
@@ -642,7 +642,7 @@ describe("the collapsed summary counts only what the flow holds", () => {
   });
 });
 
-describe("the placeholder shows core's own default in the chosen unit", () => {
+describe("the placeholder shows the library's own default in the chosen unit", () => {
   test.each([
     ["ms", "5000"],
     ["s", "5"],

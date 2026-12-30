@@ -543,7 +543,7 @@ test("a quick exchange names the first id column as the record identifier, above
     "  record identifier: case_id, the first id column in your file",
   );
   expect(at).toBeGreaterThan(-1);
-  // The console confirm renders the same core statement
+  // The console confirm renders the same library statement
   // (directExchangeModel.test.ts).
   expect(lines[at]).toBe(
     `  record identifier: ${inferredRecordIdentifierStatement(
@@ -1084,8 +1084,8 @@ const swappedKeyTerms: LinkageTerms = {
 
 test("a key splitting one value states what the run matches on", () => {
   // The other surface reading this fact is the acceptance display, and both
-  // read core's shared classification, so an operator meets the widening in
-  // the same words whether it accepted an invitation or wrote its own terms.
+  // read the library's shared classification, so an operator meets the widening
+  // in the same words whether it accepted an invitation or wrote its own terms.
   const lines = rendered(splittingKeyTerms).join("\n");
   expect(lines).toContain("several values per record (enforced):");
   expect(lines).toContain(CONSENT_FACTS.fanOutCandidates.note);
@@ -1479,10 +1479,10 @@ function everyRendering(): string {
     .join("\n");
 }
 
-test("every note core marks as this seat's own is a line this display prints", () => {
-  // The set is core's judgment, read from it rather than restated here, and it
-  // is the same list the acceptance sweep excludes by -- so a fact added to it
-  // and rendered by nobody fails here instead of passing both suites.
+test("every note the library marks as this seat's own is a line this display prints", () => {
+  // The set is the library's judgment, read from it rather than restated here,
+  // and it is the same list the acceptance sweep excludes by -- so a fact added
+  // to it and rendered by nobody fails here instead of passing both suites.
   const facts: ReadonlyArray<ConsentFact> = SELF_AUTHORED_EXCHANGE_FACTS.map(
     (id) => CONSENT_FACTS[id],
   );
@@ -1513,13 +1513,13 @@ test("no line names an inviting or accepting party", () => {
 // --- The terms this display is bound to state ---------------------------------
 
 test("the display represents every consent-relevant linkage term, bar the recorded gaps", () => {
-  // Which terms a reader's decision turns on is judged once, in core's shared
-  // classification, so this display and the two acceptance surfaces cannot
-  // drift on the answer. A term is represented here when two sets of terms
-  // differing at that term alone print differently; one this display omits
-  // prints identically and has to be recorded as a gap in that same
-  // classification, which is what keeps a term added to core from landing
-  // here silently.
+  // Which terms a reader's decision turns on is judged once, in the library's
+  // shared classification, so this display and the two acceptance surfaces
+  // cannot drift on the answer. A term is represented here when two sets of
+  // terms differing at that term alone print differently; one this display
+  // omits prints identically and has to be recorded as a gap in that same
+  // classification, which is what keeps a term added to the library from
+  // landing here silently.
   //
   // One metadata document, reused across every rendering, so only the terms
   // move: it is what the run resolved from the operator's own input file

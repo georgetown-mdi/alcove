@@ -26,10 +26,10 @@ import {
   HeldPermutation,
   PermutedCountReplay,
 } from "./internal/countOnlyPermutation.ts";
-import { chunkRangesOfSize, psiChunkRanges } from "./psiChunks.ts";
+import { chunkRangesOfSize, psiChunkRanges } from "./internal/psiChunks.ts";
 
-import type { PsiChunkRange } from "./psiChunks.ts";
-import type { Config } from "./psiConfig.ts";
+import type { PsiChunkRange } from "./internal/psiChunks.ts";
+import type { Config } from "./internal/psiConfig.ts";
 
 export type { PackedEngine };
 

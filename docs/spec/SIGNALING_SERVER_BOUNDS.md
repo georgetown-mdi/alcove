@@ -15,7 +15,7 @@ On the project's broker, a bound here is part of the wire it keeps for each supp
 
 The decode-layer bound in [Application-layer parsed-input bounds](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) lives in `@alcove/untrusted-text` and covers the AEAD application channel and the file-sync transport - a self-limited adversary (the authenticated counterparty, or a hostile server admin).
 The PeerJS signaling broker (`packages/peerjs-broker`) is a separate surface with a broader adversary: it runs in production as a public service to broker the WebRTC rendezvous, and its only authentication gate is the well-known default key `peerjs` (the id and token are free strings), so its inbound parse is reachable by ANY unauthenticated internet client.
-Its `socket.on("message")` handler in `packages/peerjs-broker/src/contrib/services/webSocketServer/index.ts` decodes each frame as JSON, the same uncatchable-V8-abort class as the core bound - a single wide-enough object or long-enough array drives `JSON.parse` into a process-terminating internal engine limit that no `try`/`catch` can intercept.
+Its `socket.on("message")` handler in `packages/peerjs-broker/src/contrib/services/webSocketServer/index.ts` decodes each frame as JSON, the same uncatchable-V8-abort class as the library bound - a single wide-enough object or long-enough array drives `JSON.parse` into a process-terminating internal engine limit that no `try`/`catch` can intercept.
 Because the broker process is shared by every peer, that abort is an availability loss for all of them, not one self-controlled session; and even short of the crash ceiling, a single oversized frame is independently a memory pin.
 
 The bound has two halves.
@@ -27,7 +27,7 @@ Like the file-sync [frame-size cap](TRANSPORT_BOUNDS.md#inbound-frame-size-bound
 It would only need revisiting if the signaling protocol began carrying a legitimately large payload through this socket - it does not, and a redesign that routed bulk data through the broker rather than the data channel would be the change to re-evaluate against.
 As security behavior on an internet-facing surface, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
-The structural half is core's chokepoint: the handler decodes each frame through `parseBoundedJson`, so the per-object key, per-array element and nesting-depth ceilings of [Application-layer parsed-input bounds](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) bound a signaling frame as they bound a core wire message.
+The structural half is the library's chokepoint: the handler decodes each frame through `parseBoundedJson`, so the per-object key, per-array element and nesting-depth ceilings of [Application-layer parsed-input bounds](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) bound a signaling frame as they bound a library wire message.
 Only those ceilings do.
 The handler passes an already-decoded string (`data.toString()`), which takes the chokepoint's string arm, so its byte-arm properties do not apply here: there is no UTF-8-fatal decode, and the structural scan runs on the decoded string rather than ahead of any decode.
 A frame whose bytes are not valid UTF-8 is decoded with replacement characters and is then accepted or refused on its structure and syntax, not on its encoding.
@@ -38,7 +38,7 @@ Under the 256 KiB byte cap the two halves overlap only in part:
 - `MAX_JSON_ARRAY_ELEMENTS` = 2^24 is out of reach: the smallest body exceeding it is about 32 MiB (16777218 elements of `1,`, that is 2^24 + 2 - the scan counts an array's elements by its separating commas, so 2^24 + 1 elements do not reach it).
 - `MAX_JSON_NESTING_DEPTH` = 4096 is exceeded in 8194 bytes (4097 nested `[` and their closers), so the depth ceiling is what the structural half adds over the byte cap today.
 
-The structural half is where the bound belongs regardless of that arithmetic: it holds whatever the byte cap is later set to, and it puts the broker inside the same ESLint ban on a raw `JSON.parse` that `packages/core/src` and `apps/web/src` sit inside (`eslint.config.mjs`, and for the web app `apps/web/eslint.config.js`), so a parse added to this server later is bounded by default rather than by being noticed.
+The structural half is where the bound belongs regardless of that arithmetic: it holds whatever the byte cap is later set to, and it puts the broker inside the same ESLint ban on a raw `JSON.parse` that the library and `apps/web/src` sit inside (`eslint.config.mjs`, and for the web app `apps/web/eslint.config.js`), so a parse added to this server later is bounded by default rather than by being noticed.
 A structural refusal throws `JsonStructureBoundError`, whose message holds no input bytes, and the handler routes it to the `client-frame` diagnostic with every other parse failure.
 The relay's reconnect queue reconstitutes a held payload through the same chokepoint (`packages/peerjs-broker/src/contrib/models/messageQueue.ts`), so the delivery leg is bounded as well as the receive leg.
 

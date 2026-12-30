@@ -15,8 +15,9 @@
 // other layouts follow the same rule with their own columns
 // (docs/spec/LINKAGE_MESSAGES.md, "The part body"). The parts are written here with
 // Buffer rather than by the module under test, and
-// packages/exchange/test/matchedListPartVectors.test.ts replays the file
-// against matchedListParts and the receivers. A list is cut where the next
+// matchedListPartVectors.test.ts in packages/psi/test and, for the payload rows,
+// in packages/exchange/test replays the file against matchedListParts and the
+// receivers. A list is cut where the next
 // entry would take the part's body past partPayloadBytes.
 
 const HEADER_BYTES = 16;
@@ -473,7 +474,8 @@ const vectors = {
     "name and value a uint32 byte length then its UTF-8 bytes and a null " +
     "value the length 4294967295 alone; `payloadRefusals` are payload parts " +
     "a receiver refuses before it reads a value. Replayed by " +
-    "packages/exchange/test/matchedListPartVectors.test.ts; regenerate with " +
+    "matchedListPartVectors.test.ts in packages/psi/test and in " +
+    "packages/exchange/test; regenerate with " +
     "generate-matched-list-part-vectors.mjs in this directory.",
   headerBytes: HEADER_BYTES,
   lists,

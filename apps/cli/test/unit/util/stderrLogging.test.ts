@@ -10,10 +10,11 @@ import {
 import { configureStderrLogging } from "../../../src/util/logging";
 import { captureStdio } from "../../loggingTestSupport";
 
-// configureStderrLogging installs core's process-wide diagnostic sink, which core
-// resolves at each log call (not when a logger is built). These tests snapshot and
-// restore that sink -- and the level -- around each case, and give every test a
-// uniquely named logger so state from one test never bleeds into another.
+// configureStderrLogging installs the library's process-wide diagnostic sink,
+// which the library resolves at each log call (not when a logger is built).
+// These tests snapshot and restore that sink -- and the level -- around each
+// case, and give every test a uniquely named logger so state from one test
+// never bleeds into another.
 
 let originalSink: DiagnosticSink | undefined;
 let originalLevel: number;

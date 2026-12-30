@@ -177,11 +177,11 @@ async function encodeToken(
     ...(inviterSigningFingerprint !== undefined
       ? { inviterSigningFingerprint }
       : {}),
-    // Core's mint requires the retain declaration beside an endpoint whose shape
-    // puts every connection built from it in retain mode, and refuses one beside
-    // a webrtc endpoint. Read which is which from core's own predicate rather
-    // than restating it per endpoint below, so these tokens are minted the way a
-    // real inviter mints them.
+    // The library's mint requires the retain declaration beside an endpoint
+    // whose shape puts every connection built from it in retain mode, and
+    // refuses one beside a webrtc endpoint. Read which is which from the
+    // library's own predicate rather than restating it per endpoint below, so
+    // these tokens are minted the way a real inviter mints them.
     ...(endpointRequiresRetainedFiles(endpoint)
       ? { inviterRetainsFiles: true }
       : {}),
@@ -2709,7 +2709,8 @@ describe("console acceptor file-handling gate", () => {
     await openExchangeFiles();
 
     // Retain mode requires the lockless rendezvous; turning that off is a
-    // combination core refuses, reported in the card's words before the run.
+    // combination the library refuses, reported in the card's words before the
+    // run.
     await page.getByLabelText("Keep every exchange file").click();
     await userEvent.selectOptions(
       page.getByLabelText("Lockless rendezvous"),

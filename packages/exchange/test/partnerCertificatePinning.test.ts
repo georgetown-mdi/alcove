@@ -46,7 +46,7 @@ import { prepared } from "./preparedExchange.ts";
 import { firstNameTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 /** The step a first contact's check-failure message adds to the registered
- * literal, written out whole so a byte moving in core fails here. */
+ * literal, written out whole so a byte moving in the library fails here. */
 const FIRST_CONTACT_STEP = {
   unverified:
     "Their signing key is damaged. Ask your partner to make a new one " +
@@ -917,8 +917,8 @@ describe("every terms-time pin refusal states its own next step and condition", 
       // another certificate's failure -- a partner who presented none told to
       // re-share a fingerprint -- and fails here rather than reaching an
       // operator. The message is compared whole: a display layer identifies
-      // the refusal by the literal core raised, so a byte of it moving out of
-      // step with the published register is the same defect as the wrong
+      // the refusal by the literal the library raised, so a byte of it moving
+      // out of step with the published register is the same defect as the wrong
       // branch raising it.
       const [conn] = createMessagePipe();
       const raised = await resolvePartnerCertificateOrAbort(

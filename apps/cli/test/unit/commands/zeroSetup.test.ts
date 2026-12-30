@@ -1221,8 +1221,9 @@ test("handler without --save writes no receive list, and an unattended run says 
 
 /** Drive a zero-setup run on `stdin`, without --save unless `save`, whose
  * terms exchange offers the partner's declared send set to the question the
- * handler passed, ending the run on a decline as core does. Reports whether it
- * asked, the prompt output, and the files the run left beside its input. */
+ * handler passed, ending the run on a decline as the library does. Reports
+ * whether it asked, the prompt output, and the files the run left beside its
+ * input. */
 async function oneOffRunConfirming(
   stdin: Readable,
   save = false,

@@ -1,12 +1,12 @@
 name: Nightly Mutation Tests
 
-# Scheduled nightly mutation-testing run over four security-bearing files --
+# Scheduled nightly mutation-testing run over five security-bearing files --
 # auth.ts and encryptedMessageConnection.ts under packages/session/src,
-# packages/file-sync/src/abortMarker.ts and
-# packages/connection/src/chunkedAead.ts. Stryker mutates each of them and
-# re-runs per mutant the unit tests of packages/core and of the packages that
-# hold them that reach it, so what this leg reports is whether a test
-# DISTINGUISHES the mutated behavior, not whether a line was executed. It fails
+# packages/file-sync/src/abortMarker.ts, and chunkedAead.ts and envelopeSize.ts
+# under packages/connection/src. Stryker mutates each of them and re-runs per
+# mutant the unit tests that reach it, of the packages that hold them and of
+# packages/webrtc, packages/psi and packages/exchange, so what this leg reports is
+# whether a test DISTINGUISHES the mutated behavior, not whether a line was executed. It fails
 # when any one file scores below the floor committed beside it in
 # packages/session/stryker.config.mjs, or has a surviving mutant that no test ran
 # against; scripts/stryker-security.mjs is the runner, and `npm run
@@ -53,10 +53,10 @@ permissions:
 
 jobs:
   mutation:
-    name: Core security-file mutation score
+    name: Library security-file mutation score
     runs-on: ubuntu-26.04
     # Upper bound on a hung run. On a busy 10-core machine on 2026-12-23, with 4
-    # test runners, the dry run, one serial pass of the core unit test files that
+    # test runners, the dry run, one serial pass of the unit test files that
     # import a mutated file, took five and a half minutes and the mutants after
     # it eight and a half. The 17 static mutants (reached outside any test) each
     # run every one of those tests until one fails, so a survivor among them is
@@ -88,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: core-security-mutation-report
+          name: library-security-mutation-report
           path: ${{ runner.temp }}/alcove-stryker/reports/
 
   mutation-cli:
@@ -107,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # As in the core job.
+          # As in the mutation job.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       - uses: ./.github/actions/tested-sha
         with:
@@ -133,7 +133,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # As in the core job.
+          # As in the mutation job.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       - uses: ./.github/actions/tested-sha
         with:

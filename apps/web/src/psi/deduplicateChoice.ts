@@ -6,11 +6,11 @@
  *
  * The label and description name no party role, so the one wording reads at a
  * seat holding an invitation and at one holding neither party's. What the
- * value discloses is stated by core's own consent copy beside the control at
- * each seat, not here: the two seats know different amounts about the pair --
- * the accept seat reads the partner's declared value from the invitation, the
- * direct seat cannot -- and a shared sentence would have to overstate one of
- * them.
+ * value discloses is stated by the library's own consent copy beside the
+ * control at each seat, not here: the two seats know different amounts about
+ * the pair -- the accept seat reads the partner's declared value from the
+ * invitation, the direct seat cannot -- and a shared sentence would have to
+ * overstate one of them.
  */
 
 /** The label the control is offered under: what setting it turns on, from the

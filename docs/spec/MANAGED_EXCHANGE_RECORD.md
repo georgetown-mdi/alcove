@@ -75,7 +75,7 @@ again. It is **not** a saved copy of the exchange's inputs or outputs:
 The record is a single object, persisted in the browser's IndexedDB under the
 app's origin -- JSON-serializable but for the optional working-folder handle, a
 platform object IndexedDB stores by structured clone and the export artifact
-omits (see [Export artifact](MANAGED_EXCHANGE_CUSTODY.md#export-artifact)). Its core is this party's own
+omits (see [Export artifact](MANAGED_EXCHANGE_CUSTODY.md#export-artifact)). Its library is this party's own
 **exchange-file document** -- the same shared config schema the web app mints
 and the CLI consumes -- plus the secret and the small set of local-only fields
 that document does not hold. This is the CLI-parity shape: what
@@ -493,7 +493,7 @@ in the mint layer: the record composer assembles the connection from a
 credential-free locator input and persists the schema's parse result. The
 downloadable-file mint path's credential-free input union covers only the
 file-sync channels (a webrtc exchange is coordinated live, not from a
-downloadable file), so core holds the composer's webrtc arm as three distinct
+downloadable file), so the library holds the composer's webrtc arm as three distinct
 pieces. They are a credential-free `WebRTCExchangeLocator` type
 (`host`/`port`/`path` and a url-only `relay`); a `webrtc` arm in `connectionFromLocator`, the
 locator-to-connection expansion in `packages/exchange-file/src/exchangeFile.ts`;
@@ -986,7 +986,7 @@ configuration-only one alike, without a re-invite.
 - **One write.** The edit goes through the same field-scoped local-fields write
   as `label` and `tokenMaxAgeDays`, and the edited document is re-validated
   through the shared schema: a delimiter the schema refuses, an allowed relay
-  off core's entry form, an own-columns
+  off the library's entry form, an own-columns
   choice on a count-only exchange, or a matched-key choice on terms that leave
   this party no key to name, fails the write and nothing is stored.
 - **Only what changed.** A save writes a setting only where the operator changed
@@ -995,12 +995,12 @@ configuration-only one alike, without a re-invite.
   own-columns choice, the matched-key choice, every column allowed to be blank,
   the retention note, or the allowed relays drops the field; a changed delimiter is written as the value
   chosen, and changed allowed relays as the entries typed, each normalized as
-  core normalizes an entry. A change is told against the settings the form was
+  the library normalizes an entry. A change is told against the settings the form was
   typed over, so a setting another window saved since then stays, and where both
   changed one setting the last save wins. The label, the token age, each field
   of the schedule, and each of the Connection settings are saved the same way;
   a schedule another window turned off stays off unless this save turns one on.
-- **Allowed relays.** Core's entry rule is their only bound. An empty list
+- **Allowed relays.** The library's entry rule is their only bound. An empty list
   keeps no TURN url, so the record's runs use no relay;
   the editor shows it as a line stating so, a save leaves it while the field
   stays empty, and entered relays replace it. While the
@@ -1202,7 +1202,7 @@ and there is no second value to keep consistent with it:
   both parties' random values, not from the key-exchange session key
   (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)). It is written into
   `sharedSecret` by the [persist-before-success step](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering); the derivation itself
-  is core's.
+  is the library's.
 
 The rule has one exception, the `rotationHistory` verifiers. Each is derived
 from a secret the record no longer holds, so it cannot be derived again and no

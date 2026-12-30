@@ -306,10 +306,10 @@ function exchangeTarget(
       "packages/psi/src/roundSet.ts",
       "packages/psi/src/singlePassIndexTable.ts",
       "packages/psi/src/singlePassLink.ts",
-      "packages/psi/src/singlePassReplay.ts",
+      "packages/psi/src/internal/singlePassReplay.ts",
       "packages/psi/src/singlePassReplyCodec.ts",
       "packages/psi/src/participant.ts",
-      "packages/psi/src/roundTableParts.ts",
+      "packages/psi/src/internal/roundTableParts.ts",
     ],
     pullRequestCases,
     async prepare(seed) {

@@ -15,7 +15,7 @@ import {
   MatchedValues,
   replaySinglePassCascade,
   roundValueFirstRows,
-} from "../../src/singlePassReplay.ts";
+} from "../../src/internal/singlePassReplay.ts";
 import { MAX_SINGLE_PASS_SET_ELEMENTS } from "@alcove/connection/frameSize";
 
 export const PROBE_CASES = [

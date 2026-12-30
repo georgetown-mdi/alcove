@@ -170,8 +170,9 @@ test("writeOutput: a comma, a double quote, a newline, and an empty value read b
 });
 
 test("writeOutput: each field is quoted once, not escaped a second time", async () => {
-  // The bytes on disk, not just the reader's verdict: escaping is core's, and the
-  // writer only joins. A second pass in either branch would write `"""Doe, Jane"""`
+  // The bytes on disk, not just the reader's verdict: escaping is the
+  // library's, and the writer only joins. A second pass in either branch would
+  // write `"""Doe, Jane"""`
   // -- which still parses, yielding a value with its quotes intact, so the reader
   // assertion above cannot see it on its own.
   const { headers, rows } = resultTable();

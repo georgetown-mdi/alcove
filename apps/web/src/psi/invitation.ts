@@ -515,7 +515,8 @@ export interface InviterSettingsInput {
  * secret is generated.
  *
  * @throws as {@link checkInviterSettings} throws.
- * @throws {UnusableInvitationError} (from core) when the invitation would hold a
+ * @throws {UnusableInvitationError} (from the library) when the invitation
+ * would hold a
  *   setting no exchange can use or a character no endpoint may hold.
  */
 export async function generateInvitation(
@@ -640,7 +641,8 @@ export async function generateInvitation(
  * @throws {InvitationFileError} when the file is unreadable, unlinkable, has an
  *                               unnamed column, or sends a column whose name is
  *                               too long.
- * @throws {UsageError} (from core) when authored `payload.send` does not match
+ * @throws {UsageError} (from the library) when authored `payload.send` does not
+ * match
  *                      the metadata's disclosed set, or a transform expands one
  *                      value into several match candidates.
  * @throws {StandardizationTermsError} (from @alcove/standardization) when the

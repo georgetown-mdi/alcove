@@ -109,7 +109,7 @@ function managedRecord(
 }
 
 /** The exported configuration read back the way the CLI reads it: the sensitive
- * YAML chokepoint, then core's exchange-file parser. */
+ * YAML chokepoint, then the library's exchange-file parser. */
 function parseExportedConfig(record: RunnableManagedExchangeRecord) {
   return parseExchangeSpec(
     parseSensitiveYaml(
@@ -129,7 +129,7 @@ describe("the two files the CLI opens", () => {
     expect(CRON_EXPORT_KEY_FILE_NAME).toBe("alcove.key");
   });
 
-  test("the exported configuration parses through core's exchange-spec parser", () => {
+  test("the exported configuration parses through the library's exchange-spec parser", () => {
     const parsed = parseExportedConfig(
       managedRecord({ expires: "2026-04-06T14:00:00.000Z" }),
     );

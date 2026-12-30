@@ -654,7 +654,7 @@ describe("the allowed relays", () => {
     ).toEqual({});
   });
 
-  test("only core's entry rule bounds them: no count or length cap", () => {
+  test("only the library's entry rule bounds them: no count or length cap", () => {
     const many = Array.from(
       { length: 12 },
       (_unused, index) => `relay-${index}.example.org`,

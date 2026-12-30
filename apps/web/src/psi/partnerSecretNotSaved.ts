@@ -15,7 +15,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 /**
  * The partner could not save the next shared secret. Its message is this
  * application's own; the abort it replaces is its `cause`, and the partner's
- * text is never read, only matched against core's fixed reason.
+ * text is never read, only matched against the library's fixed reason.
  */
 export class PartnerSecretNotSavedError extends Error {
   /** Whether this side saved the next secret where a later run reads it. A

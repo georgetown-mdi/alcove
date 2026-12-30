@@ -176,9 +176,10 @@ describe("reconstructCommittedData round-trips through the real build path", () 
   test("a comma, a double quote, a newline, and an empty cell survive the file", async () => {
     // The commitments bind the canonical encoding of the LOGICAL values, so a
     // dropped quote (splitting a field) or a doubled one (leaving quotes in the
-    // value) reproduces different bytes and reports a mismatch here. Core's own
-    // consumers -- anything holding a result file that is not the CLI -- rest on
-    // this, so it is pinned here rather than only in the CLI's writer suite.
+    // value) reproduces different bytes and reports a mismatch here. The
+    // library's own consumers -- anything holding a result file that is not the
+    // CLI -- rest on this, so it is pinned here rather than only in the CLI's
+    // writer suite.
     const specialRows: CSVRow[] = [
       { pid: COMMA_VALUE, dose: NEWLINE_VALUE },
       { pid: "P1", dose: "20mg" },

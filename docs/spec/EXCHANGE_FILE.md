@@ -243,7 +243,7 @@ that promises, and what it does not, is bounded:
 ## Versioning and compatibility policy
 
 The hosted web application is continuously deployed; a CLI in the field is
-pinned to whatever `@alcove/core` version its release shipped with. A newer web
+pinned to whatever version of the library its release shipped with. A newer web
 app can therefore mint a file whose schema is newer than an older CLI's. The
 file states a format version so that an older CLI reads every file it can, and
 refuses by name every file it cannot.
@@ -450,10 +450,11 @@ release shipped, or a page production served
 
 - **Backward.** A change to either file's schema or to a reader of it keeps
   every file a served build wrote readable, with the meaning it had there.
-  `packages/session/test/shippedStoredFormats.test.ts` reads both files as
-  each shipped image's CLI wrote them, from the release's directory under
-  `packages/testkit/shipped/`, and compares what it reads
-  with the expected value beside each file. Each release adds its own, and the
+  The `shippedStoredFormats.test.ts` of `packages/exchange-file` reads the
+  `alcove.yaml` and that of `packages/session` the key file as each shipped
+  image's CLI wrote them, from the release's directory under
+  `packages/testkit/shipped/`, and compares what it reads with the expected
+  value beside each file. Each release adds its own, and the
   test fails for a release `CHANGELOG.md` names with no directory. It reads
   the files a production page wrote the same way, from a directory named for
   the page's commit: the exchange file the inviter's page downloads, and the

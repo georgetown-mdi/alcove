@@ -46,9 +46,10 @@ const JOB_RENDEZVOUS_NAME_ENV = "JOB_RENDEZVOUS_NAME";
  * Names the SHARED FOLDER the OUTBOUND mount of a split rendezvous stands for, the
  * companion to {@link JOB_RENDEZVOUS_NAME_ENV} and governed by the same rules.
  *
- * Both legs need distinct names to mint an invitation: core refuses a filedrop
- * endpoint whose two halves resolve alike, so two mounts whose last segments
- * coincide (e.g. `/mnt/in/alcove` and `/mnt/out/alcove`) need this variable set.
+ * Both legs need distinct names to mint an invitation: the library refuses a
+ * filedrop endpoint whose two halves resolve alike, so two mounts whose last
+ * segments coincide (e.g. `/mnt/in/alcove` and `/mnt/out/alcove`) need this
+ * variable set.
  *
  * Server-side configuration; reaches the partner in the invitation's locator and
  * accept kit.
@@ -203,7 +204,8 @@ function resolveJobRendezvousOutboundFolderName(
  *
  * Separate from the folder name because only the name is safe to PRINT: the
  * accept kit and confirm line say nothing where there is none, while the token
- * always needs a locator (core's endpoint schema requires a filedrop directory).
+ * always needs a locator (the library's endpoint schema requires a filedrop
+ * directory).
  */
 function resolveJobRendezvousLocator(
   rendezvousDir: string | undefined,
@@ -350,7 +352,8 @@ function describeUnresolvedLegs(
  *   own writes as the partner's; @alcove/connection-settings's `pathsResolveToSameDir` catches only
  *   textual equality on the composed config, so nesting is checked here.
  * - A leg the console cannot name, or two legs whose names coincide, cannot be
- *   minted into an invitation: core refuses a filedrop endpoint whose halves
+ *   minted into an invitation: the library refuses a filedrop endpoint whose
+ *   halves
  *   resolve alike.
  */
 function splitPairProblem(

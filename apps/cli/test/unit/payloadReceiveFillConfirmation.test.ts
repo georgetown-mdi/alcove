@@ -56,7 +56,7 @@ import { captureStdio } from "../loggingTestSupport";
 
 // Agency B runs from a configuration listing no payload columns it receives,
 // against Agency A, whose metadata sends `notes` and `county`: B's first run
-// with the handlers `alcove exchange` passes core.
+// with the handlers `alcove exchange` passes the library.
 
 const promptConfirmMock = vi.mocked(promptConfirm);
 const psiLibrary = await PSI();

@@ -64,12 +64,12 @@ const MANIFESTS = {
   "apps/cli/package.json": {
     name: "alcove",
     dependencies: {
-      "@alcove/core": "file:../../packages/core",
+      "@alcove/exchange": "file:../../packages/exchange",
       ssh2: "^1.0.0",
     },
   },
-  "packages/core/package.json": {
-    name: "@alcove/core",
+  "packages/exchange/package.json": {
+    name: "@alcove/exchange",
     dependencies: { zod: "^4.0.0" },
   },
 };
@@ -94,15 +94,15 @@ function fixture() {
   }
 
   const installRoot = scratch();
-  writeFile(join(installRoot, "packages/core/package.json"), "{}");
+  writeFile(join(installRoot, "packages/exchange/package.json"), "{}");
   writeFile(join(installRoot, "apps/cli/package.json"), "{}");
   writeFile(join(installRoot, "node_modules/ssh2/package.json"), "{}");
   writeFile(join(installRoot, "node_modules/ssh2/lib/index.js"), "ssh2");
   writeFile(join(installRoot, "node_modules/zod/package.json"), "{}");
   mkdirSync(join(installRoot, "node_modules/@alcove"), { recursive: true });
   symlinkSync(
-    "../../packages/core",
-    join(installRoot, "node_modules/@alcove/core"),
+    "../../packages/exchange",
+    join(installRoot, "node_modules/@alcove/exchange"),
   );
   symlinkSync("../apps/cli", join(installRoot, "node_modules/alcove"));
   mkdirSync(join(installRoot, "node_modules/.bin"), { recursive: true });
@@ -132,7 +132,7 @@ describe("stageInstallInputs", () => {
     for (const path of [
       ...INSTALL_INPUTS.filter((path) => path !== "lib"),
       "lib/engine.tgz",
-      "packages/core/src/index.ts",
+      "packages/exchange/src/index.ts",
       "packages/testkit/package.json",
     ]) {
       writeFile(join(checkout, path), path);
@@ -290,11 +290,14 @@ describe("stageInstalledRuntime", () => {
   it("refuses a second version of an external package installed under a workspace the bundle inlines", () => {
     const paths = fixture();
     writeFile(
-      join(paths.installRoot, "packages/core/node_modules/zod/package.json"),
+      join(
+        paths.installRoot,
+        "packages/exchange/node_modules/zod/package.json",
+      ),
       "{}",
     );
     expect(() => stageInstalledRuntime(paths)).toThrow(
-      "the production install holds packages/core/node_modules/zod, a version of zod the CLI's bundle would not load",
+      "the production install holds packages/exchange/node_modules/zod, a version of zod the CLI's bundle would not load",
     );
   });
 

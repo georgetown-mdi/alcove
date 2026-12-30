@@ -958,8 +958,8 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
 
   test("a linkage shortfall delivered past the data-exchange boundary takes the transport copy", () => {
     // The twin guard: the shortfall state's copy makes the same disclosure claim,
-    // and core raises the refusal inside the pre-connection prepare, so the phase
-    // rather than the error's type is what licenses the copy.
+    // and the library raises the refusal inside the pre-connection prepare, so
+    // the phase rather than the error's type is what licenses the copy.
     const failure = classifyAgainstOneRecord(
       new LinkageTermsUnsatisfiableError("refused at the run boundary"),
       record(),
@@ -1096,7 +1096,7 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     "sides set the same name: ask your partner to change peer_id in their " +
     "alcove.yaml so the two names differ, then run again.";
 
-  test("while it waited, asks the partner to change theirs, with the file core names", async () => {
+  test("while it waited, asks the partner to change theirs, with the file the library names", async () => {
     const { reportedCause, ...failure } = shown(await sftpSharedNameError());
     expect(failure).toEqual({
       kind: "shared-name",

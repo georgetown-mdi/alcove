@@ -13,7 +13,9 @@
   "scripts": {
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
-    "coverage": "vitest run --project unit --coverage"
+    "test:corpus": "vitest run --project corpus",
+    "test:stress": "vitest run --project stress --silent=false",
+    "coverage": "vitest run --project unit --project corpus --coverage"
   },
   "dependencies": {
     "@alcove/connection": "file:../../packages/connection",
@@ -38,6 +40,7 @@
   "devDependencies": {
     "@alcove/testkit": "file:../../packages/testkit",
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz",
-    "loglevel": "^1.9.2"
+    "loglevel": "^1.9.2",
+    "tsx": "^4.23.16"
   }
 }

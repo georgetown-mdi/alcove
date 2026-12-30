@@ -17,7 +17,7 @@ import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { RendezvousRole } from "../src/rendezvous.ts";
 
 /**
- * The core half of the CLI<->web WebRTC interop conformance check: a CLI
+ * The library half of the CLI<->web WebRTC interop conformance check: a CLI
  * peer and a browser peer implement the same rendezvous and authenticated
  * key exchange from this package, independently. This file pins that
  * single implementation against the known-answer vectors in
@@ -71,9 +71,10 @@ describe("rendezvous peer ids", () => {
     },
   );
 
-  test("the vector covers every rendezvous role core defines", () => {
-    // A role added to core without a vector leaves one side of a rendezvous
-    // unpinned, which is exactly the divergence this file exists to catch.
+  test("the vector covers every rendezvous role the library defines", () => {
+    // A role added to the library without a vector leaves one side of a
+    // rendezvous unpinned, which is exactly the divergence this file exists to
+    // catch.
     expect(Object.keys(vectors.rendezvous.peerIds).sort()).toEqual(
       [...RENDEZVOUS_ROLES].sort(),
     );

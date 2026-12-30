@@ -148,9 +148,9 @@ const LOCAL_DOCUMENT_EDIT_FIELDS = [
  * settings, the connection settings, and the receipt setting update in place;
  * a `null` drops the corresponding optional field. The result is
  * re-validated through the schema, so an over-long label, a refused
- * delimiter, an allowed relay not of core's entry form, or an own-columns or
- * matched-key choice on terms that cannot act on it is rejected here exactly
- * as at create or import. The input record is not mutated.
+ * delimiter, an allowed relay not of the library's entry form, or an
+ * own-columns or matched-key choice on terms that cannot act on it is rejected
+ * here exactly as at create or import. The input record is not mutated.
  *
  * An edit to `tokenMaxAgeDays` re-derives `expires` conservatively through
  * {@link deriveEditedExpiry}: a shorter policy recomputes the bound from the

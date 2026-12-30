@@ -160,7 +160,7 @@ async function runRates(argv) {
   for (const D of Ds) {
     // Per-message element-count bounds the participant enforces on every inbound
     // PSI frame (the required 4th constructor argument; see PsiElementBounds /
-    // psiElementBounds in packages/core). Each flat set holds D distinct values,
+    // psiElementBounds in packages/psi). Each flat set holds D distinct values,
     // so D is the exact, permissive bound for all three message kinds here.
     const bounds = { setup: D, request: D, response: D };
     const server = new PSIParticipant(

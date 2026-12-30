@@ -129,7 +129,7 @@ function readSpec(configPath: string): ExchangeSpec {
   return parseExchangeSpec(YAML.parse(fs.readFileSync(configPath, "utf8")));
 }
 
-/** The change core hands Agency B's run for Agency A's stated terms. */
+/** The change the library hands Agency B's run for Agency A's stated terms. */
 function changeFor(
   partnerTerms: LinkageTerms,
   continuable = true,
@@ -809,7 +809,7 @@ describe("the event stream's error event", () => {
     });
   });
 
-  test("states a change core refused before anything was written, escaped", () => {
+  test("states a change the library refused before anything was written, escaped", () => {
     const refusal = new TermsChangeRefusedError("linkage terms differ", {
       received: { added: ["a\u202eb"], removed: [] },
       sent: undefined,

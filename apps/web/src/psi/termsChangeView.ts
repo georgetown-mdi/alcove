@@ -18,12 +18,12 @@ function sentenceCased(label: string): string {
 }
 
 /**
- * How the web app shows how a partner's terms differ from this party's: core's
- * sections (`termsDeltaSections`), in the command line's order and under its
- * labels. `delta` holds partner-chosen names and diagnostics; `escaped` says
- * whether they arrived already escaped -- a console run's, which the CLI and
- * the relay escaped -- or raw from this browser's own run, which are redacted
- * and escaped here as the command line does.
+ * How the web app shows how a partner's terms differ from this party's: the
+ * library's sections (`termsDeltaSections`), in the command line's order and
+ * under its labels. `delta` holds partner-chosen names and diagnostics;
+ * `escaped` says whether they arrived already escaped -- a console run's, which
+ * the CLI and the relay escaped -- or raw from this browser's own run, which
+ * are redacted and escaped here as the command line does.
  */
 export function termsChangeView(
   delta: TermsDelta,

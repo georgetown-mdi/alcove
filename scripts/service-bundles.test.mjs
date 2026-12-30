@@ -27,9 +27,8 @@ const BROKER = "packages/peerjs-broker";
 const WEBSOCKET_RELAY = "packages/websocket-relay";
 const SFTP_RELAY = "packages/sftp-relay";
 
-const coreModule = (name) => `@alcove/core/${name}`;
 /** A module both lists leave out, since zod is behind it. */
-const REACHES_ZOD = coreModule("config/exchangeSpec");
+const REACHES_ZOD = "@alcove/exchange-file/exchangeSpec";
 
 // ws asks for these two optional addons inside a try/catch and goes on without
 // them. An ES module has no `require`, so neither is ever loaded.
@@ -125,7 +124,7 @@ describe("a service's file", { timeout: 60_000 }, () => {
     },
   );
 
-  it("is refused when it reaches a core module that holds a package", async () => {
+  it("is refused when it reaches a library module that holds a package", async () => {
     await expect(
       buildAsService(BROKER, `export * from "${REACHES_ZOD}";`),
     ).rejects.toThrow(/^\[plugin refuse-other-packages\] .* holds .*\bzod\b/);
@@ -161,7 +160,7 @@ describe(
     }
 
     it.each([
-      [BROKER, "@alcove/core", "BROKER_LIBRARY_MODULES"],
+      [BROKER, "@alcove/exchange", "BROKER_LIBRARY_MODULES"],
       [BROKER, "@alcove/errors/errors", "BROKER_LIBRARY_MODULES"],
       [BROKER, REACHES_ZOD, "BROKER_LIBRARY_MODULES"],
       [
@@ -174,7 +173,7 @@ describe(
         "@alcove/relay-protocol/websocketRelayProof",
         "BROKER_LIBRARY_MODULES",
       ],
-      [WEBSOCKET_RELAY, "@alcove/core", "RELAY_LIBRARY_MODULES"],
+      [WEBSOCKET_RELAY, "@alcove/exchange", "RELAY_LIBRARY_MODULES"],
       [WEBSOCKET_RELAY, REACHES_ZOD, "RELAY_LIBRARY_MODULES"],
       [
         WEBSOCKET_RELAY,

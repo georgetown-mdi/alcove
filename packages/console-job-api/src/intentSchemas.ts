@@ -90,7 +90,7 @@ export const IDENTITY_CONTROL_CHAR_MESSAGE =
 /**
  * The bidirectional embedding, override and isolate characters (U+202A-U+202E,
  * U+2066-U+2069) an `identity` label may not contain; the implicit marks LRM,
- * RLM and ALM stay admitted. Equal to core's `BIDI_CONTROL_PATTERN`
+ * RLM and ALM stay admitted. Equal to the library's `BIDI_CONTROL_PATTERN`
  * (test/identityLabelParity.test.ts). Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
@@ -116,9 +116,10 @@ export const MAX_PEER_ID_LENGTH = 64;
 
 /**
  * A console-authored `peer_id`: one label of ASCII letters, digits, spaces, `-`
- * and `_`, starting and ending with a letter or digit. Stricter than core,
- * since the value becomes a file name component in a server-owned directory.
- * Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange intent".
+ * and `_`, starting and ending with a letter or digit. Stricter than the
+ * library, since the value becomes a file name component in a server-owned
+ * directory. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The exchange
+ * intent".
  */
 export const PEER_ID_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9 _-]*[A-Za-z0-9])?$/;
 
@@ -465,21 +466,21 @@ export interface JobExchangeIntentBase {
   inputFile?: JobInputFileReference;
   metadata?: Metadata;
   standardization?: Standardization;
-  /** Which of this party's own columns its result file includes (core's
+  /** Which of this party's own columns its result file includes (the library's
    * `include_own_columns`). Local: nothing of it reaches the partner. */
   includeOwnColumns?: OwnColumnSelection;
   /** Whether this party's result file ends with the `matched_on_key` column
-   * (core's `include_matching_key`). Local: nothing of it reaches the partner.
-   * The composed config's parse refuses `true` beside terms that do not admit
-   * it. */
+   * (the library's `include_matching_key`). Local: nothing of it reaches the
+   * partner. The composed config's parse refuses `true` beside terms that do
+   * not admit it. */
   includeMatchingKey?: boolean;
   /** The columns of this party's input that may be blank in every row though
-   * the keys match on them (core's `allowed_blank_columns`). Local: nothing
-   * of it reaches the partner. */
+   * the keys match on them (the library's `allowed_blank_columns`). Local:
+   * nothing of it reaches the partner. */
   allowedBlankColumns?: Array<string>;
   /** The delimiter this party's own input is read and result written with
-   * (core's `csv_delimiter`), graded by {@link jobCsvDelimiterSchema}. Absent
-   * means commas. */
+   * (the library's `csv_delimiter`), graded by {@link jobCsvDelimiterSchema}.
+   * Absent means commas. */
   csvDelimiter?: string;
   /** Which side of the partnership the run is; on webrtc, its `role`. */
   side: JobExchangeSide;
@@ -783,9 +784,9 @@ export const MAX_STANDARDIZATION_TRANSFORMATIONS = 4096;
 /** Upper bound on the number of `steps` in one `standardization` transformation. */
 export const MAX_STANDARDIZATION_STEPS = 256;
 
-/** Upper bound in code units on a `csvDelimiter`, applied before core resolves
- * it: room for `detect`, the longest word it accepts, and the whitespace the
- * resolution trims. */
+/** Upper bound in code units on a `csvDelimiter`, applied before the library
+ * resolves it: room for `detect`, the longest word it accepts, and the
+ * whitespace the resolution trims. */
 export const MAX_CSV_DELIMITER_LENGTH = 32;
 
 // A standardization step's `params` is left uncapped; the body byte cap
@@ -1241,8 +1242,8 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
     opensNoAllowedRelaysOverConfiguration,
     OPENED_CONFIGURATION_ALLOWED_RELAYS_ISSUE,
   )
-  // Matches core's pre-exchange `assertCertificateModeNamesLocalParty`, so the
-  // job is refused before this party's payload crosses.
+  // Matches the library's pre-exchange `assertCertificateModeNamesLocalParty`,
+  // so the job is refused before this party's payload crosses.
   .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
 
 /** The fields an exchange-intent arm drops as a mint's body
@@ -1266,7 +1267,7 @@ const invitationRequestFields = {
 /**
  * Zod schema for a {@link JobInvitationRequest}: each channel's arm with no
  * secret source and no inline input, an inviter's, and a lifetime within
- * core's bound.
+ * the library's bound.
  */
 export const jobInvitationRequestSchema: z.ZodType<JobInvitationRequest> = z
   .discriminatedUnion("channel", [

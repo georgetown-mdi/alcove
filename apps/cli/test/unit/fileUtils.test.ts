@@ -1923,8 +1923,9 @@ function runWindowsAclCheck(replies: AclReplies): {
 // The same, against a freshly imported copy of the module. The CLI memoizes
 // `whoami` for the process once it succeeds, so on a host that has already run
 // it -- a real Windows run of the writers above -- a stub that throws would
-// never be consulted. The fresh copy has yet to run it. Core is imported first
-// so the spy lands on the same copy of the logger the fresh module will load.
+// never be consulted. The fresh copy has yet to run it. The library is imported
+// first so the spy lands on the same copy of the logger the fresh module will
+// load.
 async function runWindowsAclCheckFresh(
   replies: AclReplies,
   keyFilePath: string = path.join(dir, "secret"),

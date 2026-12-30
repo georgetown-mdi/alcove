@@ -171,7 +171,7 @@ function invitationEveryRunRefusals(linkageTerms: LinkageTerms): Array<string> {
 }
 
 /** Why no exchange under an invitation could succeed, given the CLI's or
- * core's `reasons`. */
+ * the library's `reasons`. */
 export function everyExchangeRefusedText(
   reasons: ReadonlyArray<string>,
 ): string {
@@ -269,8 +269,8 @@ const CHECK_IDENTITY = "you";
 /**
  * Whether the accepting party may declare a `deduplicate` of its own against
  * this invitation: only a party that receives the result may, and the
- * count-only shape refuses it outright. Both are core's own rules, so the
- * control is offered exactly where the accept would take the value.
+ * count-only shape refuses it outright. Both are the library's own rules, so
+ * the control is offered exactly where the accept would take the value.
  */
 export function acceptorMaySetDeduplicate(linkageTerms: LinkageTerms): boolean {
   return (

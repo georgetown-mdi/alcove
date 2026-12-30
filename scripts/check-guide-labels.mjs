@@ -3,13 +3,14 @@
 //
 // WHAT IS HELD. Every bold span in a Markdown file under site/guides/ names a
 // label the reader finds on screen, so each one must match a string in the
-// TypeScript sources of the web app, the console server, the CLI, or core
-// (LABEL_SOURCE_DIRS). Every string literal and JSX text there counts: shown
-// copy, aria labels, CLI help and prompts, and core's messages the apps show.
-// A label matches when it is a run of whole words in one string, or when it
-// fills a template literal, a `+` concatenation or a JSX element's children
-// whole, each interpolated value standing for any text. Case and runs of
-// whitespace are ignored, since the app may set a label in capitals by style.
+// TypeScript sources of the web app, the console server, the CLI, or the
+// library (LABEL_SOURCE_DIRS). Every string literal and JSX text there counts:
+// shown copy, aria labels, CLI help and prompts, and the library's messages the
+// apps show. A label matches when it is a run of whole words in one string, or
+// when it fills a template literal, a `+` concatenation or a JSX element's
+// children whole, each interpolated value standing for any text. Case and runs
+// of whitespace are ignored, since the app may set a label in capitals by
+// style.
 //
 // WHAT IS NOT A LABEL: a bold span ending in `.`, `:` or `,` (a lead-in), one
 // holding inline code (a file or a value), and the entries of NOT_LABELS, each

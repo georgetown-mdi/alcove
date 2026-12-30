@@ -653,18 +653,18 @@ describe("cap raises", () => {
  */
 function reviewedBranch() {
   const fixture = makeFixture("post-review-fix-");
-  fixture.write("packages/core/src/a.ts", "export const a = 1;\n");
+  fixture.write("packages/exchange/src/a.ts", "export const a = 1;\n");
   fixture.commit("Base");
   fixture.git(["branch", "-m", "staging"]);
   fixture.git(["switch", "-q", "-c", "branch"]);
-  fixture.write("packages/core/src/a.ts", "export const a = 2;\n");
+  fixture.write("packages/exchange/src/a.ts", "export const a = 2;\n");
   const reviewed = fixture.commit("Change a");
   return { fixture, reviewed };
 }
 
 /** Commit a product fix on top of the fixture's branch. */
 function productFix(fixture, value = 3) {
-  fixture.write("packages/core/src/a.ts", `export const a = ${value};\n`);
+  fixture.write("packages/exchange/src/a.ts", `export const a = ${value};\n`);
   return fixture.commit(`Fix a to ${value}`);
 }
 
@@ -698,13 +698,13 @@ const fixCheck = (fixture, lines, head, body = prBody(head)) =>
 describe("post-review fixes", () => {
   it("treats apps/ and packages/ as product code, their test/ trees excepted", () => {
     for (const path of [
-      "packages/core/src/a.ts",
+      "packages/exchange/src/a.ts",
       "apps/web/src/App.tsx",
       "apps/cli/package.json",
     ])
       expect(isProductPath(path), path).toBe(true);
     for (const path of [
-      "packages/core/test/a.test.ts",
+      "packages/exchange/test/a.test.ts",
       "apps/web/test/e2e/flow.ts",
       "docs/notes/a.md",
       "docs/spec/PROTOCOL.md",
@@ -750,13 +750,17 @@ describe("post-review fixes", () => {
       ),
     );
     expect(result.commits).toEqual([
-      { sha: fix, subject: "Fix a to 3", paths: ["packages/core/src/a.ts"] },
+      {
+        sha: fix,
+        subject: "Fix a to 3",
+        paths: ["packages/exchange/src/a.ts"],
+      },
     ]);
   });
 
   it("passes when no product commit follows the last review", () => {
     const { fixture, reviewed } = reviewedBranch();
-    fixture.write("packages/core/test/a.test.ts", "it('a', () => {});\n");
+    fixture.write("packages/exchange/test/a.test.ts", "it('a', () => {});\n");
     fixture.write("docs/notes/a.md", "# A\n");
     fixture.write(".claude/scripts/a.mjs", "export {};\n");
     const head = fixture.commit("Test, docs and tooling");
@@ -799,7 +803,7 @@ describe("post-review fixes", () => {
   it("follows each verifier route's re-attestation with no declaration, and no other route", () => {
     const { fixture, reviewed } = reviewedBranch();
     fixture.write(
-      "packages/core/src/a.ts",
+      "packages/exchange/src/a.ts",
       "// The value a reads.\nexport const a = 2;\n",
     );
     const commented = fixture.commit("Comment a");

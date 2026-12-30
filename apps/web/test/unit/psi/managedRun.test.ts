@@ -133,8 +133,8 @@ function record(
 }
 
 /** A data exchange that stores `nextSecret` through the run's rotation write,
- * as core's terms exchange does before any payload round, then yields what
- * `exchange` does. */
+ * as the library's terms exchange does before any payload round, then yields
+ * what `exchange` does. */
 function rotatingExchange<T>(
   exchange: () => Promise<T>,
   nextSecret: string = generateSharedSecret(),
@@ -994,9 +994,9 @@ describe("benignRerunOutcome", () => {
 
   test("an input rejection past the data-exchange boundary is not a benign outcome", () => {
     // The input guard's own column grading raises the same non-disclosure outcome
-    // core's refusal does, so it follows the same boundary guard rather than
-    // reaching the surface's "nothing left this device" copy on the strength of
-    // the error's type. The guard runs before any connection.
+    // the library's refusal does, so it follows the same boundary guard rather
+    // than reaching the surface's "nothing left this device" copy on the
+    // strength of the error's type. The guard runs before any connection.
     expect(
       benignRerunOutcome(
         new ManagedInputError({
@@ -1018,8 +1018,8 @@ describe("benignRerunOutcome", () => {
   test("a linkage shortfall past the data-exchange boundary is not a benign outcome", () => {
     // The same guard, for the same reason: the shortfall state's copy tells the
     // operator the run stopped before connecting and nothing left this device, and
-    // core raises it from the pre-connection prepare -- past the boundary that
-    // claim cannot be made, whatever raised it.
+    // the library raises it from the pre-connection prepare -- past the
+    // boundary that claim cannot be made, whatever raised it.
     expect(
       benignRerunOutcome(
         new LinkageTermsUnsatisfiableError("refused at the run boundary"),
@@ -1315,9 +1315,10 @@ describe("a run refused for terms this file cannot satisfy", () => {
 
   test("the input guard's own column rejection reaches the same state, live and recorded", () => {
     // The guard grades ahead of the prepare, on the same rule, so its rejection and
-    // core's refusal are one state rather than two the surface must reconcile. The
-    // kind the critical section stamps for it comes from the same classifier, so a
-    // revisit cannot read a state the live launch never showed.
+    // the library's refusal are one state rather than two the surface must
+    // reconcile. The kind the critical section stamps for it comes from the
+    // same classifier, so a revisit cannot read a state the live launch never
+    // showed.
     const columns = new ManagedInputError({
       reason: "columns",
       unsatisfied: [],
@@ -1347,10 +1348,11 @@ describe("a run refused for terms this file cannot satisfy", () => {
 
   test("a linkage refusal after the data exchange began records transport, not terms-shortfall", () => {
     // The "terms-shortfall" tier's copy tells the operator nothing left this device,
-    // which only the phase boundary can prove. Core raises this refusal inside the
-    // pre-connection prepare today; this pins that the tier depends on the boundary
-    // rather than on where the refusal happens to be raised, so a later call site
-    // past the boundary falls through to the neither-way transport bucket.
+    // which only the phase boundary can prove. The library raises this refusal
+    // inside the pre-connection prepare today; this pins that the tier depends
+    // on the boundary rather than on where the refusal happens to be raised, so
+    // a later call site past the boundary falls through to the neither-way
+    // transport bucket.
     expect(rerunFailureLastRun(refusal(), AT, false, true)).toEqual({
       at: new Date(AT).toISOString(),
       outcome: "failed",

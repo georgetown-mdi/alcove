@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "vitest";
 
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psiChunks.ts";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/internal/psiChunks.ts";
 
 import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 

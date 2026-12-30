@@ -285,9 +285,9 @@ describe("loadCSVFileOffMainThread: worker dispatch", () => {
     // The worker runs @alcove/csv's loadCSVFile verbatim, so its guards -- including the
     // non-string-header guard -- reject inside the worker exactly as inline. A real
     // File cannot produce a non-string header, so the guard's own firing is pinned in
-    // core's browser suite; here the guard's exact rejection is brought back over the
-    // worker boundary and must show as an ordinary Error, not crash a downstream
-    // consumer.
+    // the library's browser suite; here the guard's exact rejection is brought
+    // back over the worker boundary and must show as an ordinary Error, not
+    // crash a downstream consumer.
     const fake = new FakeCSVParseWorker([
       {
         ok: false,

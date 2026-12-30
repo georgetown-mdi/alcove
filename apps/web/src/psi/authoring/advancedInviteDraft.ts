@@ -1129,7 +1129,7 @@ function withLoadedKeys(draft: AdvancedInviteDraft): AdvancedInviteDraft {
 // Pure immutable edits over the draft's linkage keys, the tested boundary the
 // expert-mode UI drives. Field references are chosen by the caller from the
 // declared field list (the metadata-derived offerable set), so a key authored
-// through these is referentially valid by construction; the core schema's
+// through these is referentially valid by construction; the library schema's
 // referential-integrity refines remain the single validation source.
 
 /**
@@ -1435,7 +1435,7 @@ function standardizationForImportedTerms(
     // free `linkage` column stays undeclared (fail-closed); the operator
     // establishes the binding by roling the column `linkage` and binding it in the
     // workbench. The default base's first-column-per-type binding comes from the
-    // same core rule, so it too binds only `role: linkage` columns.
+    // same library rule, so it too binds only `role: linkage` columns.
     const freeColumn = metadata.find(
       (column) =>
         column.type === field.type &&

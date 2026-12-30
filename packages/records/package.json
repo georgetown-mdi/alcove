@@ -13,6 +13,7 @@
   "scripts": {
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
+    "test:stress": "vitest run --project stress --silent=false",
     "coverage": "vitest run --project unit --coverage"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@alcove/standardization": "file:../../packages/standardization",
-    "@alcove/testkit": "file:../../packages/testkit"
+    "@alcove/testkit": "file:../../packages/testkit",
+    "tsx": "^4.23.16"
   }
 }

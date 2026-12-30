@@ -1010,7 +1010,8 @@ test("send: a transport rejection shows its own cause, not the liveness fallback
   const { conn, send } = makeQueued({ inactivityTimeoutMs: 10_000 });
   // The guard holds the loop open so a lower, faster per-operation deadline (or a
   // socket error) rejects the hand-off first with its transport-specific cause,
-  // well before the coarse core fallback would; that specific cause must win.
+  // well before the coarse library fallback would; that specific cause must
+  // win.
   send.mockRejectedValue(new Error("SFTP file write of /x stalled"));
   const err = await expectRejectionKind(conn.send("x"), "transport");
   expect(err.message).toContain("SFTP file write of /x stalled");

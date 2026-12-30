@@ -487,7 +487,7 @@ interface InvitationFieldSummary {
    * Held apart from {@link constraints} so a partner cannot
    * place separator text inside it to impersonate the surrounding label.
    * Accepted on a transcription checksum and never vetted (the check is
-   * advisory, core's `withinAllowedCharacters`); the renderer labels it
+   * advisory, the library's `withinAllowedCharacters`); the renderer labels it
    * unverified.
    */
   allowedCharacters?: Displayable;
@@ -681,7 +681,7 @@ function describeConstraints(field: LinkageField): Array<string> {
  * impersonate the label. A crafted class can read
  * differently to a human than the set it admits (a leading `^` negates;
  * `\p{L}`, `[:alpha:]` and `]|\w|[` are opaque), so the renderer labels it
- * partner-supplied and unverified. The check is advisory (core's
+ * partner-supplied and unverified. The check is advisory (the library's
  * `withinAllowedCharacters`).
  */
 function allowedCharactersClass(field: LinkageField): Displayable | undefined {
@@ -724,7 +724,7 @@ function orderedParamEntries(step: TransformStep): Array<[string, unknown]> {
  * runs on the unmodified value; a reformatted field (a date) or a substring
  * after a rewriting step would misstate it and falls back to the glossary.
  * Params are partner-controlled `unknown`; only a positive integer `start`
- * yields a literal (core's `substring` is 1-indexed SQL SUBSTR).
+ * yields a literal (the library's `substring` is 1-indexed SQL SUBSTR).
  */
 function substringEffect(
   step: TransformStep,
@@ -859,7 +859,7 @@ function declaresFanOut(element: LinkageKeyElement): boolean {
  * Transform functions whose output the acceptor's own identifier need not
  * compose, so a later `substring` is not a truncation of the identifier and
  * gets no "partial" (see {@link elementBreadthMarker}). Membership is a policy
- * decision about the consent marker, over core's schema-validated names.
+ * decision about the consent marker, over the library's schema-validated names.
  */
 const LITERAL_CORRESPONDENCE_BREAKING_FUNCTIONS: ReadonlySet<string> = new Set([
   "phonetic",
@@ -918,8 +918,8 @@ function elementBreadthMarker(
     grading.collapsesParsedDateToConstant()
   )
     return displayText`any date`;
-  // Tier 3b: "fallback", gated on core's position-aware predicate so it fires
-  // only where the substitution runs.
+  // Tier 3b: "fallback", gated on the library's position-aware predicate so it
+  // fires only where the substitution runs.
   if (
     steps.some((step, index) =>
       coalesceSubstitutesConstant(step, steps.slice(0, index)),

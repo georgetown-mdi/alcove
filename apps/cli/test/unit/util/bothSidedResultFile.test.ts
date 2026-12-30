@@ -4,9 +4,10 @@ import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 
-// The record writer reports its two writes through core's logger; capture it so
-// those lines stay out of the suite output. Nothing else in core is replaced --
-// the result table and the record this test reads are built by the real ones.
+// The record writer reports its two writes through the library's logger;
+// capture it so those lines stay out of the suite output. Nothing else in the
+// library is replaced -- the result table and the record this test reads are
+// built by the real ones.
 const logCapture = vi.hoisted(() => ({ infos: [] as string[] }));
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {

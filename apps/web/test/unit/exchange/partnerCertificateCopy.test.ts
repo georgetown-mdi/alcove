@@ -284,8 +284,9 @@ describe("this browser's own refusal of the partner's certificate", () => {
   });
 
   test("every control the certificate copy names is labelled so in its source", () => {
-    // The copy in core, the console and this browser quotes these labels, so a
-    // renamed control fails here rather than leaving copy naming nothing.
+    // The copy in the library, the console and this browser quotes these
+    // labels, so a renamed control fails here rather than leaving copy naming
+    // nothing.
     const source = (relative: string) =>
       readFileSync(new URL(relative, import.meta.url), "utf8");
     const card = source("../../../src/web/SignedReceiptCard.tsx");

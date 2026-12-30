@@ -355,9 +355,9 @@ describe("prepareForExchange: count-only (psi-c) is admitted in shape", () => {
 
 // An algorithm value outside the implemented pair: the shape a member later added
 // to AlgorithmSchema takes at these boundaries before a run path exists for it,
-// and the shape a hand-crafted document reaching core past every schema takes
-// today. Cast through the type, as the signing-mode sibling below does, because
-// the enum admits no such member.
+// and the shape a hand-crafted document reaching the library past every schema
+// takes today. Cast through the type, as the signing-mode sibling below does,
+// because the enum admits no such member.
 const unimplementedAlgorithm = "psi-x" as Algorithm;
 
 describe("assertAlgorithmImplemented", () => {
@@ -398,10 +398,11 @@ describe("prepareForExchange: an unimplemented algorithm is refused", () => {
     );
 
   test("an algorithm with no run path is refused before connecting", () => {
-    // The prepare boundary drives the guard, so a terms document that reached core
-    // past every schema -- a hand-crafted token, a hand-authored config -- is
-    // refused before any credential, terms, or data are sent, rather than run under
-    // whichever path the dispatch happens to fall through to.
+    // The prepare boundary drives the guard, so a terms document that reached
+    // the library past every schema -- a hand-crafted token, a hand-authored
+    // config -- is refused before any credential, terms, or data are sent,
+    // rather than run under whichever path the dispatch happens to fall through
+    // to.
     expect(() => prepareWithAlgorithm(unimplementedAlgorithm)).toThrow(
       UsageError,
     );

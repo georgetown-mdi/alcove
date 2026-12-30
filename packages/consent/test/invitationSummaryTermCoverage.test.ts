@@ -16,12 +16,12 @@ function renderSummary(linkageTerms: LinkageTerms): string {
 
 describe("the consent summary's coverage of the linkage terms", () => {
   test("represents every consent-relevant term, bar the recorded gaps", () => {
-    // Which terms an acceptor's consent turns on is judged once, in core's shared
-    // classification, so this summary and the CLI accept prompt cannot drift on
-    // the answer. A term is represented here when two sets of terms differing at
-    // that term alone summarize differently; one the summary omits produces an
-    // identical summary and has to be recorded as a gap in that same
-    // classification.
+    // Which terms an acceptor's consent turns on is judged once, in the
+    // library's shared classification, so this summary and the CLI accept
+    // prompt cannot drift on the answer. A term is represented here when two
+    // sets of terms differing at that term alone summarize differently; one the
+    // summary omits produces an identical summary and has to be recorded as a
+    // gap in that same classification.
     const probes = consentRepresentationProbes();
     expect(probes.length).toBeGreaterThan(0);
     expect(

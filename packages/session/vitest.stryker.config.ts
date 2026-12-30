@@ -2,15 +2,13 @@ import { join } from "node:path";
 
 import { configDefaults, defineConfig } from "vitest/config";
 
-import { unitTestTimeoutMs } from "../core/vitest.config.ts";
-
 // Vitest configuration for the mutation-testing leg ONLY
 // (scripts/stryker-security.mjs); no other run loads it. Two constraints force
 // a second config rather than a reuse of vitest.config.ts:
 //
 //   1. Stryker copies the repository into a sandbox and points vitest's `root`
-//      at the sandbox ROOT, not at packages/core, so every glob here is written
-//      repository-root-relative rather than package-relative.
+//      at the sandbox ROOT, not at packages/session, so every glob here is
+//      written repository-root-relative rather than package-relative.
 //   2. vitest.config.ts declares its suites through a `projects` array, which
 //      Stryker's vitest runner does not handle; the tiers are flattened here
 //      into one include/exclude pair.
@@ -62,7 +60,7 @@ const widenStrykerTestNamePattern = {
  * Resolves `@alcove/<package>/<module>` to that package's source under the
  * vitest root. Stryker links the repository's `node_modules` into its sandbox,
  * and the links there lead back to the repository's own `packages/`, so without
- * this a mutant in a package other than core is never the code a test loads.
+ * this no mutant is the code a test loads through a package name.
  */
 const resolvePackagesInSandbox = {
   name: "alcove-stryker-sandbox-packages",
@@ -88,18 +86,17 @@ const resolvePackagesInSandbox = {
 export default defineConfig({
   plugins: [widenStrykerTestNamePattern, resolvePackagesInSandbox],
   test: {
-    // The packages that hold a mutated file, and core, whose tests drive them
-    // through a whole exchange.
+    // The packages that hold a mutated file, and those whose tests drive one
+    // through a match or a whole exchange.
     include: [
-      "packages/{core,session,file-sync,connection}/test/**/*.{test,spec}.?(c|m)[jt]s?(x)",
+      "packages/{session,file-sync,connection,webrtc,psi,exchange}/test/**/*.{test,spec}.?(c|m)[jt]s?(x)",
     ],
     exclude: [
       ...configDefaults.exclude,
-      "packages/core/test/stress/**",
-      "packages/core/test/corpus/**",
+      "packages/{psi,exchange}/test/{stress,corpus}/**",
     ],
-    // Flattening `projects` drops the unit project's timeout, which would
+    // Flattening `projects` drops the unit projects' timeout, which would
     // leave this run at vitest's 5 s default.
-    testTimeout: unitTestTimeoutMs,
+    testTimeout: 15_000,
   },
 });

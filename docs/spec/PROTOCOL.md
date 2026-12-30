@@ -26,7 +26,7 @@ The terminology of "server" and "client" derives from OpenMined's PSI implementa
 
 The engine has one masking suite, the [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380) suite `P384_XMD:SHA-384_SSWU_RO_`, and protocol version 2 names it ([Protocol-version reconcile at the terms exchange](TERMS_EXCHANGE.md#protocol-version-reconcile-at-the-terms-exchange)). An element is masked as follows, where n is the P-384 group order:
 
-1. The element's bytes m are the UTF-8 encoding of the input string, in both the WebAssembly and the N-API bindings. Core replaces each unpaired surrogate in each element candidate with U+FFFD as the candidate is collected, before the fuzzy expansion and before keys are assembled, so both bindings encode the same bytes.
+1. The element's bytes m are the UTF-8 encoding of the input string, in both the WebAssembly and the N-API bindings. The library replaces each unpaired surrogate in each element candidate with U+FFFD as the candidate is collected, before the fuzzy expansion and before keys are assembled, so both bindings encode the same bytes.
 2. H = hash_to_curve(m) under the suite `P384_XMD:SHA-384_SSWU_RO_` with the domain separation tag `ALCOVE-PSI-V02-with-P384_XMD:SHA-384_SSWU_RO_`: two field elements from `expand_message_xmd` over SHA-384, the simplified SWU map on each, and their sum. The map takes a fixed number of steps for every input.
 3. The hashed point H is multiplied by the party's scalar k, and the product is written as a 49-byte SEC 1 compressed point: 0x02 for an even y or 0x03 for an odd one, then x as 48 big-endian bytes. This is the 49-byte element `PSI_ELEMENT_BYTES` names.
 
@@ -38,7 +38,7 @@ Re-masking a partner's element decodes the compressed point and multiplies it by
 
 ### PSI set framing
 
-A PSI set on the wire is its elements packed: N 49-byte compressed points concatenated, 49 x N bytes, with no field, header or separator of its own. The engine defines no wire format; this section does, and `packages/core` implements it.
+A PSI set on the wire is its elements packed: N 49-byte compressed points concatenated, 49 x N bytes, with no field, header or separator of its own. The engine defines no wire format; this section does, and `packages/psi` implements it.
 
 | Set | Sent by | Order |
 | --- | --- | --- |

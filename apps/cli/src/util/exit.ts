@@ -72,9 +72,9 @@ export const INTERNAL_FAULT_NEXT_STEP =
   "message and the version from 'alcove --version'. Retrying will not help.";
 
 /**
- * {@link INTERNAL_FAULT_NEXT_STEP} when core classifies `err` as an
+ * {@link INTERNAL_FAULT_NEXT_STEP} when the library classifies `err` as an
  * `internal-fault` ({@link classifyFailure}) and nothing in its cause chain
- * states its own next step (core's `statesItsOwnNextStep`); otherwise
+ * states its own next step (the library's `statesItsOwnNextStep`); otherwise
  * `undefined`. Such a fault's message already states its step, so adding
  * this one would give the operator two.
  */
@@ -132,7 +132,7 @@ export const VERSION_MISMATCH_NEXT_STEP: Readonly<
 };
 
 /**
- * {@link PARTNER_REFUSED_NEXT_STEP} when core's class for `err`
+ * {@link PARTNER_REFUSED_NEXT_STEP} when the library's class for `err`
  * ({@link classifyFailure}) is `partner-refused` or `receipt-not-verified`
  * and nothing in its cause chain states its own next step, or in its place
  * {@link UNUSABLE_PARTNER_DATA_NEXT_STEP} once the exchange had completed
@@ -367,7 +367,7 @@ const EXIT_CODE = annotationKey<number>("exit code");
 
 /**
  * `err`, annotated with the exit code {@link exitCodeForError} reports for it
- * when core's class for it has no code of its own.
+ * when the library's class for it has no code of its own.
  */
 export function withExitCode<E extends object>(err: E, exitCode: number): E {
   return annotate(err, EXIT_CODE, exitCode);
@@ -401,7 +401,7 @@ export function withPersistenceLossExitCode(err: unknown): unknown {
 }
 
 /**
- * The exit code each core {@link FailureClass} reports, or `undefined` for a
+ * The exit code each library {@link FailureClass} reports, or `undefined` for a
  * class with no code of its own, which {@link exitCodeForError} resolves from
  * {@link annotatedExitCode} or EX_UNAVAILABLE (69).
  */
@@ -428,10 +428,10 @@ function exitCodeForFailureClass(
 /**
  * The process exit code a caught command error reports:
  * {@link INPUT_NOT_FOUND_EXIT_CODE} (66) for an {@link InputNotFoundError}
- * and {@link STALE_KEY_FILE_EXIT_CODE} (65) for core's
+ * and {@link STALE_KEY_FILE_EXIT_CODE} (65) for the library's
  * `LocalCopyBehindError`, each bare or behind `transport`-kind wraps
- * ({@link firstLinkBehindTransportWraps}); else the code of core's class for
- * it ({@link classifyFailure}): EX_USAGE (64) for `usage-error`,
+ * ({@link firstLinkBehindTransportWraps}); else the code of the library's class
+ * for it ({@link classifyFailure}): EX_USAGE (64) for `usage-error`,
  * {@link INTERNAL_FAULT_EXIT_CODE} (70) for
  * `internal-fault`, {@link PARTNER_REFUSED_EXIT_CODE} (76) for
  * `partner-refused` and `receipt-not-verified`, and

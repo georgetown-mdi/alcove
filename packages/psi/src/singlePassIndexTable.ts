@@ -3,7 +3,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import type { KeyCandidates } from "@alcove/linkage-terms/fanOutFunctions";
-import { partnerProtocolError } from "./partnerIndices.ts";
+import { partnerProtocolError } from "./internal/partnerIndices.ts";
 import {
   InternalConsistencyError,
   RoundSetLimitError,

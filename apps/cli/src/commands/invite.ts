@@ -321,8 +321,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
 
 /**
  * Read `--sftp-relay` off parsed args: `undefined` when absent, a
- * {@link UsageError} naming the flag when repeated or refused by core's SFTP
- * relay url rule.
+ * {@link UsageError} naming the flag when repeated or refused by the library's
+ * SFTP relay url rule.
  *
  * @internal exported for testing
  */
@@ -2046,7 +2046,7 @@ function specWithPlaceholderConnection(
  * that run will use.
  *
  * Each figure is read from the constant the channel's own transport falls back
- * to: the file-sync pair from core's rendezvous budget, webrtc from the
+ * to: the file-sync pair from the library's rendezvous budget, webrtc from the
  * rendezvous budget `webRtcDialFrom` leaves unset. These values differ by
  * transport, so quoting one transport's number on another channel would
  * misreport the wait. A channel with no default named here gets the reference

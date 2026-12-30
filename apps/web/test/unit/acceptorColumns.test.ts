@@ -1382,7 +1382,7 @@ describe("acceptor launch gates", () => {
   });
 
   // The step's own gates, which the model cannot derive: an SFTP accept with no
-  // connection authored, a file-handling combination core refuses, and a
+  // connection authored, a file-handling combination the library refuses, and a
   // connection-tuning value the run would refuse.
   const satisfiableColumns = ["first_name", "last_name"];
   const satisfiable = editorFor(satisfiableColumns, nameTerms);
@@ -1830,24 +1830,24 @@ describe("a marked column whose name is too long to include", () => {
     ).toBeUndefined();
   });
 
-  test("the gate refuses exactly what core's prepare-time refusal does", () => {
-    // Driven through core's own function rather than a second model of it: the
-    // screen and the run must not disagree about which names are valid. The
-    // acceptor's own output is the invitation's mirrored onto it, which is what
-    // the derivation reads.
+  test("the gate refuses exactly what the library's prepare-time refusal does", () => {
+    // Driven through the library's own function rather than a second model of
+    // it: the screen and the run must not disagree about which names are valid.
+    // The acceptor's own output is the invitation's mirrored onto it, which is
+    // what the derivation reads.
     const accepted = deriveAcceptedLinkageTerms(nameTerms, "Sam Alvarez");
     for (const name of [atCeiling, pastCeiling, astralPastCeiling]) {
       const { editorState } = stepFor(name);
-      let coreRefused = false;
+      let libraryRefused = false;
       try {
         assertDisclosedNamesCarriable(editorState.metadata, accepted.output);
       } catch {
-        coreRefused = true;
+        libraryRefused = true;
       }
       expect(
         acceptorOverlongDisclosedColumns(nameTerms, editorState.metadata)
           .length > 0,
-      ).toBe(coreRefused);
+      ).toBe(libraryRefused);
     }
   });
 });
@@ -1862,7 +1862,7 @@ describe("the invitation's declared payload set against the marks", () => {
 
   /** Every invitation shape this describe drives, named once. The equivalence
    * test below reads this table rather than a copy of it, so a shape added here
-   * is checked against core's own enforcement without a second edit. */
+   * is checked against the library's own enforcement without a second edit. */
   const shapes = {
     acceptsNothingAndTakesTheResult: { payload: { receive: [] } },
     acceptsNothingAndTakesNoResult: {
@@ -1909,7 +1909,7 @@ describe("the invitation's declared payload set against the marks", () => {
    * driven through the real functions rather than a second model of them: the
    * invitation mirrored onto this party by {@link deriveAcceptedLinkageTerms},
    * checked by {@link assertPayloadSendDisclosed}. */
-  function coreFindsDifference(
+  function libraryFindsDifference(
     terms: LinkageTerms,
     metadata: Metadata,
   ): boolean {
@@ -1923,8 +1923,8 @@ describe("the invitation's declared payload set against the marks", () => {
   }
 
   test("names the disclosed columns without holding the launch when the invitation accepts none and the inviting party receives the result", () => {
-    // Core offers an empty declaration's difference as a terms change, as it
-    // does any other, so the notice informs and the launch stays open.
+    // The library offers an empty declaration's difference as a terms change,
+    // as it does any other, so the notice informs and the launch stays open.
     const terms = invitation("acceptsNothingAndTakesTheResult");
     const { editorState } = editorFor(columns, terms, { metadata: notesSent });
     expect(acceptorDisclosedColumns(editorState.metadata)).toEqual(["notes"]);
@@ -2366,7 +2366,7 @@ describe("the invitation's declared payload set against the marks", () => {
       "first_name",
       "notes",
     ]);
-    expect(coreFindsDifference(terms, widenedMetadata)).toBe(false);
+    expect(libraryFindsDifference(terms, widenedMetadata)).toBe(false);
 
     const keys = satisfiableKeysAroundOffer(columns, terms, state);
     expect(keys.after).toBe(keys.before);
@@ -2627,10 +2627,10 @@ describe("the invitation's declared payload set against the marks", () => {
     expect(conflict?.sentButNotDeclared).toEqual([ownHeader]);
   });
 
-  test("every shape this describe drives is an invitation core would accept", () => {
-    // The equivalence below is only worth what its shapes are: a shape core's own
-    // schema would refuse at decode can never reach this step, so agreeing with
-    // core on it would prove nothing.
+  test("every shape this describe drives is an invitation the library would accept", () => {
+    // The equivalence below is only worth what its shapes are: a shape the
+    // library's own schema would refuse at decode can never reach this step, so
+    // agreeing with the library on it would prove nothing.
     for (const shape of Object.keys(shapes) as Array<keyof typeof shapes>)
       expect(safeParseLinkageTerms(invitation(shape)).success, shape).toBe(
         true,
@@ -2650,11 +2650,11 @@ describe("the invitation's declared payload set against the marks", () => {
     ).toBe(false);
   });
 
-  test("fires exactly when core's comparison finds a difference, and never holds the launch", () => {
-    // Every shape this describe drives, in every mark state, through core's real
-    // mirror and real comparison. Core offers every difference, an empty
-    // declaration included, as a terms change, so the launch gate reads the
-    // same with the declaration removed.
+  test("fires exactly when the library's comparison finds a difference, and never holds the launch", () => {
+    // Every shape this describe drives, in every mark state, through the
+    // library's real mirror and real comparison. The library offers every
+    // difference, an empty declaration included, as a terms change, so the
+    // launch gate reads the same with the declaration removed.
     for (const shape of Object.keys(shapes) as Array<keyof typeof shapes>)
       for (const marks of Object.keys(markStates) as Array<
         keyof typeof markStates
@@ -2668,7 +2668,7 @@ describe("the invitation's declared payload set against the marks", () => {
           editorState.metadata,
         );
         expect(conflict !== undefined, `${shape} / ${marks}`).toBe(
-          coreFindsDifference(terms, editorState.metadata),
+          libraryFindsDifference(terms, editorState.metadata),
         );
         const undeclared: LinkageTerms = { ...terms };
         delete undeclared.payload;

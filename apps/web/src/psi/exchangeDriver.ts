@@ -113,9 +113,9 @@ export interface ExchangeDriverEvents<
   onPartnerReached?: () => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
-   * figure no longer applies. Reported by the in-browser driver from core and
-   * by the console driver from the CLI's `partnerProgress` event. Optional on
-   * both sides and never terminal. */
+   * figure no longer applies. Reported by the in-browser driver from the
+   * library and by the console driver from the CLI's `partnerProgress` event.
+   * Optional on both sides and never terminal. */
   onPartnerProgress?: (percent: number | undefined) => void;
   /** Whether this party is waiting on a partner that sends no progress, as
    * over SFTP. Reported by the in-browser driver alone. Optional on both sides

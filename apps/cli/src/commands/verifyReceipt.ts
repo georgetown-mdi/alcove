@@ -692,9 +692,9 @@ const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
 };
 
 // What an unanchored certificate says, one clause per finding the verdict
-// states. Which of them a run supports is core's decision: a check that did
-// not run, or one that ran and matched this very certificate, is not narrated
-// here as a check this certificate failed.
+// states. Which of them a run supports is the library's decision: a check that
+// did not run, or one that ran and matched this very certificate, is not
+// narrated here as a check this certificate failed.
 const UNANCHORED_CLAUSE_WORD: Record<UnanchoredCertificateClause, string> = {
   "no-pinned-value-matches": "no fingerprint you supplied matches it",
   "not-your-own-certificate": "it is not your own certificate",

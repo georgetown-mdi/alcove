@@ -6,7 +6,7 @@
 // transport reads `connection.provider_options`.
 //
 // Scans CLI_FILES, every file under apps/cli/src/connection/webrtc/ (the CLI's
-// transport), checked against the directory listing; CORE_FILES, the framing,
+// transport), checked against the directory listing; LIBRARY_FILES, the framing,
 // bounded reassembly, relay client and relay race the CLI's transport uses, which
 // live in @alcove/webrtc and @alcove/relay, each checked to exist; and
 // WEB_FILES, rendezvous.ts, managedRendezvous.ts and peerMessageConnection.ts
@@ -36,7 +36,7 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The CLI's WebRTC transport; its framing, bounded reassembly, relay client and relay fallback race live in `@alcove/webrtc` and `@alcove/relay`, under `CORE_FILES`. */
+/** The CLI's WebRTC transport; its framing, bounded reassembly, relay client and relay fallback race live in `@alcove/webrtc` and `@alcove/relay`, under `LIBRARY_FILES`. */
 export const CLI_WEBRTC_DIR = "apps/cli/src/connection/webrtc";
 
 /** `CLI_WEBRTC_DIR`'s files, repository-relative, held to the real listing. */
@@ -53,7 +53,7 @@ export const CLI_FILES = [
 ];
 
 /** The framing, bounded reassembly, relay client and relay fallback race in `@alcove/webrtc` and `@alcove/relay` that the CLI's transport uses, repository-relative; each must exist. */
-export const CORE_FILES = [
+export const LIBRARY_FILES = [
   "packages/webrtc/src/framedTransport.ts",
   "packages/webrtc/src/peerjsWire.ts",
   "packages/relay/src/relayFallback.ts",
@@ -112,7 +112,7 @@ export const MANAGED_RECORD_FILES = sourceModules(MANAGED_DIR).filter(
 export const webrtcProviderOptionsInputs = (repoRoot = root) => ({
   inputs: [
     ...filesIn([CLI_WEBRTC_DIR]),
-    ...CORE_FILES,
+    ...LIBRARY_FILES,
     ...WEB_FILES,
     ...MANAGED_RECORD_FILES,
     ...tsconfigChain(repoRoot, WEB_TSCONFIG),
@@ -205,7 +205,7 @@ function resolvedCompilerOptions(tsconfigFile) {
  * `paths` map or an extension guess. A specifier the resolver cannot place is
  * dropped; one it places via a package resolution
  * (`resolvedModule.isExternalLibraryImport`, e.g. `peerjs` or the workspace
- * package `@alcove/core`) is dropped too -- neither is local to the web app's
+ * package `@alcove/exchange`) is dropped too -- neither is local to the web app's
  * own source, whatever file the resolver happens to land the package's own
  * types or dist output on.
  */
@@ -297,7 +297,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const scanned = [];
   for (const file of [
     ...CLI_FILES,
-    ...CORE_FILES,
+    ...LIBRARY_FILES,
     ...WEB_FILES,
     ...MANAGED_RECORD_FILES,
   ]) {

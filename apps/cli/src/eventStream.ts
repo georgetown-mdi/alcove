@@ -128,7 +128,7 @@ export function classifyTerminalError(
     : "exchange";
 }
 
-/** Build the one-shot stage-list event from core's stage definitions. */
+/** Build the one-shot stage-list event from the library's stage definitions. */
 export function buildStagesEvent(
   stages: ExchangeStageDefinition[],
 ): StagesEvent {
@@ -412,9 +412,9 @@ function copyClusterSummary(
 
 /**
  * Whether a failure states its own next step anywhere in its cause chain
- * (core's `statesItsOwnNextStep`). The chain is walked for the reason the
- * stderr path walks it (`apps/cli/src/protocol.ts`): a wrap of such a failure
- * still states the next step it promises.
+ * (the library's `statesItsOwnNextStep`). The chain is walked for the reason
+ * the stderr path walks it (`apps/cli/src/protocol.ts`): a wrap of such a
+ * failure still states the next step it promises.
  *
  * @internal exported for testing
  */

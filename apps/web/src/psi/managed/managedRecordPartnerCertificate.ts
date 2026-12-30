@@ -21,7 +21,8 @@ import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks
  * Nothing else changes; the input record is not mutated.
  *
  * @throws {Error} if the document does not sign in `certificate` mode, or
- *   already pins another fingerprint: core adopts only where none is on file,
+ *   already pins another fingerprint: the library adopts only where none is on
+ *   file,
  *   and this write replaces no pin.
  * @throws {ZodError} if `fingerprint` is malformed.
  */

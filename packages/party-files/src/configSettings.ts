@@ -115,9 +115,9 @@ function listAt(
 
 /**
  * The lists of mappings the configuration reads to a different number of
- * entries than the file wrote, with each read entry's written index as core
- * reads it: a `turn` entry joining several urls with commas reads to one
- * entry each, and a repeated payload column reads to the first.
+ * entries than the file wrote, with each read entry's written index as the
+ * library reads it: a `turn` entry joining several urls with commas reads to
+ * one entry each, and a repeated payload column reads to the first.
  */
 const REREAD_LISTS: ReadonlyArray<{
   keys: readonly string[];

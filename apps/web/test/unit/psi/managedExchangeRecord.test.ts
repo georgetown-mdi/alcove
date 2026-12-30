@@ -1348,7 +1348,7 @@ describe("applyManagedExchangeLocalEdits", () => {
     expect(managedAllowedRelays(edited.exchangeFile)).toEqual([]);
   });
 
-  test("an allowed relay off core's entry form is refused", () => {
+  test("an allowed relay off the library's entry form is refused", () => {
     const record = buildManagedExchangeRecord(newExchange());
     expect(() =>
       applyManagedExchangeLocalEdits(record, {

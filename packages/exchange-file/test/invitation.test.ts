@@ -1760,8 +1760,9 @@ test("composes a rejected endpoint key raw, for its sink to escape once", async 
 
 test("the CLI route renders a rejected endpoint key escaped exactly once", async () => {
   // Asserted at the rendered boundary through the real renderer, over the
-  // composition the CLI's decode wrapper makes -- core cannot import the CLI, so
-  // apps/cli/test/unit/decodeErrorEscaping.test.ts drives the real wrapper.
+  // composition the CLI's decode wrapper makes -- the library cannot import the
+  // CLI, so apps/cli/test/unit/decodeErrorEscaping.test.ts drives the real
+  // wrapper.
   const err = await decodeInvitation(await rejectedEndpointKeyToken()).catch(
     (e: unknown) => e,
   );
@@ -1865,11 +1866,12 @@ test("the locator rejection's guidance survives the display boundary whole", asy
   // decode wrapper makes, so a copy edit that outgrows the link budget fails here
   // rather than silently landing cut in front of an operator.
   //
-  // The prefix below is core's restatement of that wrapper -- core cannot import
-  // the CLI -- so it holds the guidance against THIS budget and not against a
-  // later edit to what the CLI composes ahead of it. That half is driven from the
-  // side that can call it: apps/cli/test/unit/invitationDecodeBudget.test.ts runs
-  // the real decodeAndValidateInvitation over the same rejection.
+  // The prefix below is the library's restatement of that wrapper -- the
+  // library cannot import the CLI -- so it holds the guidance against THIS
+  // budget and not against a later edit to what the CLI composes ahead of it.
+  // That half is driven from the side that can call it:
+  // apps/cli/test/unit/invitationDecodeBudget.test.ts runs the real
+  // decodeAndValidateInvitation over the same rejection.
   //
   // The rejected key is the hostile one, so the sentence is measured on the
   // shape the route really has: raw into the error, one escape at the renderer.

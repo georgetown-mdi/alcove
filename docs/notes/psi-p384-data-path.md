@@ -238,7 +238,7 @@ The P-384 map, which the curve spike measured and which passed the RFC vectors o
 Unlike today's try-and-increment map, this one takes a fixed number of steps for every input.
 
 Known-answer coverage is independent of the engine and runs on both backends.
-Today `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes the P-256 map with Node's `crypto` and BigInt arithmetic and checks the engine against it on the WebAssembly module and the native addon.
+At the time of writing a known-answer test, since replaced by `packages/psi/test/psiP384MaskingKnownAnswer.test.ts`, recomputes the P-256 map with Node's `crypto` and BigInt arithmetic and checks the engine against it on the WebAssembly module and the native addon.
 For P-384:
 
 - The test implements the RFC 9380 map in TypeScript and first checks it against the RFC 9380 Appendix J.2.1 vectors, so the reference is proven before the engine is compared with it.
@@ -272,7 +272,7 @@ A setup, a request and a response are each N points of 49 bytes, concatenated, a
 - The element count is the set's byte length over 49; a length that is not a multiple of 49 is refused.
   The length already travels in Alcove's part header and reply lengths.
 - The reveal flag is dropped: both of Alcove's modes set it, and the agreed terms fix the mode.
-- The framing is specified in [PROTOCOL.md](../spec/PROTOCOL.md) and implemented in `packages/core`; the engine defines no wire format.
+- The framing is specified in [PROTOCOL.md](../spec/PROTOCOL.md) and implemented in `packages/psi`; the engine defines no wire format.
   The protobuf scanner Alcove wrote to bound the engine's format from outside (`packages/connection/src/psiElementScan.ts`) becomes a length check.
 - Constants that follow, each derived as today: the element and the encoded element are 49 bytes, the set framing 0, and the single-pass set ceiling is the count a 32-bit length allows at 49 bytes, 87,652,393.
 

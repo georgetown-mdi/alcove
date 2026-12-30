@@ -137,9 +137,9 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
     current: RunnableManagedExchangeRecord,
   ) => Promise<THandshake>;
   /** Run the data exchange. Receives the handshake's output value, the
-   * durable rotation write, which it hands core's terms exchange as the
+   * durable rotation write, which it hands the library's terms exchange as the
    * store of the next secret with the secrets the key exchange used, the
-   * report core's terms exchange makes of whether the partner may hold a
+   * report the library's terms exchange makes of whether the partner may hold a
    * next secret this side has not stored
    * (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal of
    * the previous secret (`TermsRotation.partnerStored`). */
@@ -488,8 +488,8 @@ const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlyArray<string> = Object.values(
 /**
  * Whether `error` is this run's own refusal of the certificate the partner
  * presented, raised at the terms exchange: the same certificate refuses the
- * same way at every run. Identified by the literal core raised, as the one-off
- * exchange's copy identifies it.
+ * same way at every run. Identified by the literal the library raised, as the
+ * one-off exchange's copy identifies it.
  */
 export function isRefusedPartnerCertificate(error: unknown): boolean {
   return ownPartnerCertificateRefusal(error) !== undefined;

@@ -13,8 +13,9 @@ import {
 import type { RunningRelay } from "./harness.ts";
 
 // The relay's proof check failing with an error that is not a refusal, on a
-// well-formed key: core's proof key derivation throws for every key here. The
-// harness builds its proofs through core's main entry, which this leaves alone.
+// well-formed key: the library's proof key derivation throws for every key
+// here. The harness builds its proofs through the library's main entry, which
+// this leaves alone.
 
 vi.mock(
   "@alcove/relay-protocol/websocketRelayProof",

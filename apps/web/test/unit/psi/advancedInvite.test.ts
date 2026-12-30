@@ -786,7 +786,7 @@ describe("validateAdvancedInvite", () => {
     expect(result.errors.keys).toContain(
       "These terms cannot be run against your file",
     );
-    // The shortfall wording is core's shared fragment, counts only.
+    // The shortfall wording is the library's shared fragment, counts only.
     expect(result.errors.keys).toContain(
       "cannot be produced from this input's columns",
     );
@@ -1235,7 +1235,7 @@ describe("payload authoring", () => {
     expect(built.payload?.receive).toBeUndefined();
   });
 
-  test("payload.send never over-declares: it is a subset of the disclosed set, and core's reject agrees", () => {
+  test("payload.send never over-declares: it is a subset of the disclosed set, and the library's reject agrees", () => {
     // Disclose one linkage column explicitly; the rest stay not-sent.
     const { draft } = seedAdvancedInvite("Org", PAYLOAD_COLUMNS);
     const metadata = setColumnDisclosure(
@@ -1249,8 +1249,9 @@ describe("payload authoring", () => {
       expect(disclosed.has(column.name)).toBe(true);
     // A not-disclosed linkage column is never placed into send.
     expect(built.payload?.send?.some((c) => c.name === "ssn")).toBe(false);
-    // The exact core reject this guard keeps the operator clear of accepts the
-    // editor's send against the same metadata, in the direction the editor built.
+    // The exact library reject this guard keeps the operator clear of accepts
+    // the editor's send against the same metadata, in the direction the editor
+    // built.
     expect(() =>
       assertPayloadSendDisclosed(built.payload, metadata, built.output),
     ).not.toThrow();
@@ -2945,12 +2946,13 @@ describe("matchable columns the default keys omit are pickable as linkage fields
   });
 });
 
-// Linkage key elements reference a field by its bare NAME STRING, and core resolves
-// that reference by last-wins name lookup, so two linkage fields sharing one name
-// would silently rebind a key to whichever field's column happens to win -- a
-// cross-party mismatch with no error. safeParseLinkageTerms' name-uniqueness refine
-// blocks the collision at Generate, but only once the draft already has the
-// duplicate; these lock the editor mutators that must never produce one.
+// Linkage key elements reference a field by its bare NAME STRING, and the
+// library resolves that reference by last-wins name lookup, so two linkage
+// fields sharing one name would silently rebind a key to whichever field's
+// column happens to win -- a cross-party mismatch with no error.
+// safeParseLinkageTerms' name-uniqueness refine blocks the collision at
+// Generate, but only once the draft already has the duplicate; these lock the
+// editor mutators that must never produce one.
 describe("no two linkage fields ever share a name (reconcileImportedFields dedup guard)", () => {
   // ssn_col2 and extra_col are free role: linkage columns of types the default keys
   // do not bind by default, letting a retype or an added field pick up a second

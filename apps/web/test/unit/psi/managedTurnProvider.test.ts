@@ -165,7 +165,7 @@ async function savedWithToken(): Promise<ManagedExchangeRecord> {
 }
 
 describe("the request the browser sends the provider", () => {
-  test("is core's request, with the lifetime set, and keeps only turns: urls on the provider's host, port 443 first", async () => {
+  test("is the library's request, with the lifetime set, and keeps only turns: urls on the provider's host, port 443 first", async () => {
     const api = stubbedApi();
 
     const minted = await mintOwnRelayProviderTurn(PROVIDER, TOKEN, undefined, {

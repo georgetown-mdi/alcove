@@ -304,9 +304,10 @@ export const NEWER_TERMS_UPDATE_TEXT =
 
 /**
  * What the apply control says when a terms update was not applied: the
- * reason it was refused, or a write that failed. A `not-runnable` refusal adds core's message naming the rule
- * the terms break, the one `alcove terms apply` prints for the same update. An
- * update a newer Alcove made says so and gives the update remedy.
+ * reason it was refused, or a write that failed. A `not-runnable` refusal adds
+ * the library's message naming the rule the terms break, the one `alcove terms
+ * apply` prints for the same update. An update a newer Alcove made says so and
+ * gives the update remedy.
  */
 export function termsUpdateNotAppliedText(error: unknown): string {
   if (error instanceof ManagedTermsUpdateNotAppliedError) {

@@ -6,10 +6,10 @@ import {
   InternalConsistencyError,
   ShardStalledError,
 } from "@alcove/errors/errors";
-import { chunkRanges } from "./psiChunks.ts";
+import { chunkRanges } from "./internal/psiChunks.ts";
 import { knownEngineMode } from "./psiEngine.ts";
 
-import type { PsiChunkRange } from "./psiChunks.ts";
+import type { PsiChunkRange } from "./internal/psiChunks.ts";
 import type {
   PermutedShardPrimary,
   PsiEngine,

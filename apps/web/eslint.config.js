@@ -17,7 +17,7 @@ const sensitiveYamlParseBan = {
   selector:
     "CallExpression[callee.object.name='YAML'][callee.property.name=/^(parse|parseDocument|parseAllDocuments)$/]",
   message:
-    "Parse config/credential or imported documents through @alcove/core's sensitive-file chokepoint (parseSensitiveYaml / parseSensitiveJson), not a raw YAML parser (it leaks source into errors).",
+    "Parse config/credential or imported documents through the sensitive-file chokepoint in @alcove/document-schema/sensitiveFile (parseSensitiveYaml / parseSensitiveJson), not a raw YAML parser (it leaks source into errors).",
 };
 
 // The raw-YAML-parser import ban (shared by the src block and the linkage-compare
@@ -26,25 +26,25 @@ const rawYamlParserImportBan = {
   name: "yaml",
   importNames: ["parse", "parseDocument", "parseAllDocuments"],
   message:
-    "Do not import yaml's raw parsers in the web app; route parsing through @alcove/core's parseSensitiveYaml / parseSensitiveJson (the shared sensitive-file chokepoint). yaml's `stringify` is allowed.",
+    "Do not import yaml's raw parsers in the web app; route parsing through parseSensitiveYaml / parseSensitiveJson in @alcove/document-schema/sensitiveFile (the shared sensitive-file chokepoint). yaml's `stringify` is allowed.",
 };
 
 // The root-logger import ban, over `src/`. loglevel's default export IS the root
-// logger, so holding emission to core's named loggers means the browser bundle
-// never binds it: every diagnostic line goes through `@alcove/core`'s getLogger,
-// which adds the `[timestamp] [LEVEL] [context]` prefix and strips private-key
-// material out of string arguments. The named exports stay available -- the
-// client entry takes `setDefaultLevel`, and two config modules take the
-// `LogLevel` type -- so this bans the binding that can emit and nothing else. The
-// emit selector from eslint.boundaries.mjs bans the call shape as well, which is
-// what covers a root logger reached without an import of its own.
-// `vite.config.ts` sits outside every glob and keeps loglevel's own root logger
-// for its build-time warnings; it never ships to the browser.
+// logger, so holding emission to the library's named loggers means the browser
+// bundle never binds it: every diagnostic line goes through getLogger of
+// `@alcove/untrusted-text/logger`, which adds the `[timestamp] [LEVEL] [context]` prefix and strips
+// private-key material out of string arguments. The named exports stay
+// available -- the client entry takes `setDefaultLevel`, and two config modules
+// take the `LogLevel` type -- so this bans the binding that can emit and
+// nothing else. The emit selector from eslint.boundaries.mjs bans the call
+// shape as well, which is what covers a root logger reached without an import
+// of its own. `vite.config.ts` sits outside every glob and keeps loglevel's own
+// root logger for its build-time warnings; it never ships to the browser.
 const rootLoglevelImportBan = {
   name: "loglevel",
   importNames: ["default"],
   message:
-    "Do not import loglevel's default export in the web app: it is the root logger, whose emits skip the context prefix and the private-key redaction @alcove/core's getLogger installs. Emit through getLogger; import the named `setDefaultLevel` / `levels` for level configuration.",
+    "Do not import loglevel's default export in the web app: it is the root logger, whose emits skip the context prefix and the private-key redaction getLogger of @alcove/untrusted-text/logger installs. Emit through getLogger; import the named `setDefaultLevel` / `levels` for level configuration.",
 };
 
 // Hold the draft-side key compare at the one chokepoint that prunes
@@ -309,7 +309,8 @@ const sharedSyntaxBans = [
   seatWarningSinkBan,
   noBareRootLoglevelEmit,
   // A string length bound counts UTF-16 code units in this app's schemas as it
-  // does in core's (eslint.boundaries.mjs states what the selectors reach).
+  // does in the library's (eslint.boundaries.mjs states what the selectors
+  // reach).
   ...noBareStringLengthBound,
 ];
 
@@ -391,9 +392,9 @@ export default [
     // The sensitive-file parsing ban for the web app -- a raw YAML parser echoes a span of source into its
     // error, and an imported config document an operator pastes could hold a
     // secret by mistake -- so raw `yaml` parsers are banned here: route YAML/JSON
-    // parsing through the shared chokepoint now promoted to packages/core
-    // (`@alcove/core`'s parseSensitiveYaml / parseSensitiveJson), which reports
-    // path-only. `stringify` carries no such channel and is allowed.
+    // parsing through the shared chokepoint (parseSensitiveYaml /
+    // parseSensitiveJson in `@alcove/document-schema/sensitiveFile`), which
+    // reports path-only. `stringify` carries no such channel and is allowed.
     files: ["src/**/*.{ts,tsx}"],
     // Fail CI on a stray or rule-silencing disable so the tripwire cannot be
     // quietly turned off on a sensitive parse (a bare `eslint .` only warns).
@@ -426,11 +427,10 @@ export default [
     // the console server as well, where a request body is the untrusted input
     // the ban exists for. The test tree is outside the ban, parsing fixtures it
     // wrote itself. Raw `JSON.parse` is banned in
-    // the no-restricted-properties form packages/core/src and apps/cli/src
-    // already use, which also catches an alias, a computed access, and a
+    // the no-restricted-properties form the library and apps/cli/src use, which also catches an alias, a computed access, and a
     // destructure. A request body, a relayed CLI line, and a persisted record
     // are input this app did not produce, so each is parsed through
-    // `@alcove/core`'s parseBoundedJson; its bound and the rationale for it are
+    // `@alcove/untrusted-text`'s parseBoundedJson; its bound and the rationale for it are
     // in packages/untrusted-text/src/boundedJson.ts and
     // docs/spec/PARSED_INPUT_BOUNDS.md. A parse of a value this process
     // serialized itself opts out with an eslint-disable-next-line carrying a
@@ -564,8 +564,8 @@ export default [
   },
   {
     // The linkage-compare chokepoint takes the direction ban like the rest of
-    // src/psi, without the ban on calling core's predicates -- it is the module
-    // that calls them.
+    // src/psi, without the ban on calling the library's predicates -- it is the
+    // module that calls them.
     files: ["src/psi/linkageComparison.ts"],
     rules: {
       "no-restricted-syntax": [

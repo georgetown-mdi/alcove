@@ -457,7 +457,7 @@ describe("finding the manifests to read", () => {
   const expand = (glob) =>
     ({
       "apps/*/package.json": ["apps/cli/package.json", "apps/web/package.json"],
-      "packages/*/package.json": ["packages/core/package.json"],
+      "packages/*/package.json": ["packages/exchange/package.json"],
     })[glob] ?? [];
 
   it("puts the root manifest first and sorts what the globs reach", () => {
@@ -467,7 +467,7 @@ describe("finding the manifests to read", () => {
       "package.json",
       "apps/cli/package.json",
       "apps/web/package.json",
-      "packages/core/package.json",
+      "packages/exchange/package.json",
     ]);
   });
 
@@ -605,7 +605,7 @@ describe("a checklist package's one spec across the manifests", () => {
         ["peerjs-js-binarypack"],
         [
           declaration("apps/web/package.json", "^2.1.0"),
-          declaration("packages/core/package.json", "2.1.0"),
+          declaration("packages/exchange/package.json", "2.1.0"),
         ],
       ),
     ).toHaveLength(1);
@@ -618,7 +618,7 @@ describe("a checklist package's one spec across the manifests", () => {
         [
           declaration("apps/cli/package.json", "^2.1.0"),
           declaration("apps/web/package.json", "^2.1.0"),
-          declaration("packages/core/package.json", "^2.1.0"),
+          declaration("packages/exchange/package.json", "^2.1.0"),
           declaration("packages/testkit/package.json", "^2.1.0"),
         ],
       ),

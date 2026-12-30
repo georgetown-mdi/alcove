@@ -20,7 +20,7 @@ export default {
   testRunner: "vitest",
   vitest: {
     configFile: "apps/cli/vitest.stryker.config.mts",
-    // As in the core configuration: only the test files whose imports reach
+    // As in the library configuration: only the test files whose imports reach
     // a mutated file run, narrowed per mutant by perTest.
     related: true,
   },

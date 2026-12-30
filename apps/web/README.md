@@ -17,7 +17,7 @@ Most users do not need this: the hosted web app at [https://psi.alcoveproject.or
    npm run dev
    ```
 
-   This builds `packages/core` and starts the coordination server two browsers connect through, beside the web app. Run from `apps/web` alone, the web app starts without it and no exchange can connect.
+   This starts the coordination server two browsers connect through, beside the web app. Run from `apps/web` alone, the web app starts without it and no exchange can connect.
 
 5. Visit [http://localhost:3000](http://localhost:3000).
 

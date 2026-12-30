@@ -215,7 +215,7 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
 }
 
 /**
- * The `onTermsChange` an `alcove exchange` run passes to core. Shows the
+ * The `onTermsChange` an `alcove exchange` run passes to the library. Shows the
  * change, then:
  *
  * - `interactive` and the change can continue this run: refuses without
@@ -333,19 +333,19 @@ export function termsChangeHandler(params: {
 }
 
 /**
- * The `onPayloadReceiveFill` an attended run passes to core, or `undefined`
- * for an unattended one, which takes the partner's declared columns without
- * asking. A quick exchange given `--consent-to-terms` passes `interactive:
- * false`. Shows the columns against the empty receive set the configuration
- * lists, the way {@link displayTermsChange} shows a change, and asks whether
- * to take them. A yes accepts, and a run with a `configPath` records them
- * there as `payload.receive` through its fill -- a zero-setup `--save` run
- * (`configSavedAfterExchange`) in the configuration it saves when the exchange
- * completes; a zero-setup run without `--save` has none and records nothing. An
- * online setup (`configWrittenAfterChecks`) has no configuration yet, so its
- * copy says the run writes one once the checks pass, and a decline leaves none.
- * A no declines with an {@link OperatorConfigError} (exit 64, event category
- * `config`) and records no receive columns.
+ * The `onPayloadReceiveFill` an attended run passes to the library, or
+ * `undefined` for an unattended one, which takes the partner's declared columns
+ * without asking. A quick exchange given `--consent-to-terms` passes
+ * `interactive: false`. Shows the columns against the empty receive set the
+ * configuration lists, the way {@link displayTermsChange} shows a change, and
+ * asks whether to take them. A yes accepts, and a run with a `configPath`
+ * records them there as `payload.receive` through its fill -- a zero-setup
+ * `--save` run (`configSavedAfterExchange`) in the configuration it saves when
+ * the exchange completes; a zero-setup run without `--save` has none and
+ * records nothing. An online setup (`configWrittenAfterChecks`) has no
+ * configuration yet, so its copy says the run writes one once the checks pass,
+ * and a decline leaves none. A no declines with an {@link OperatorConfigError}
+ * (exit 64, event category `config`) and records no receive columns.
  */
 export function payloadReceiveFillConfirmation(params: {
   configPath: string | undefined;

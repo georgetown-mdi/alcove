@@ -60,8 +60,9 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
 
-/** The label the run screen shows for a stage core describes, so the protocol
- * names core and the CLI event stream use stay out of the browser's copy. */
+/** The label the run screen shows for a stage the library describes, so the
+ * protocol names the library and the CLI event stream use stay out of the
+ * browser's copy. */
 function displayStage(stage: StageDefinition): StageDefinition {
   if (stage.id === CONFIRMING_PROTOCOL_STAGE_ID)
     return { ...stage, label: CHECKING_SETTINGS_LABEL };

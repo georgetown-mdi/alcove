@@ -251,9 +251,9 @@ test("the lifecycle forwards the real protocol-stage progression", (ctx) => {
 
   // The stages runExchange emits flow through runExchangeLifecycle unchanged: the
   // confirming-protocol step (the peer-connect transition ExchangeView keys
-  // `peerConnected` on) followed by one stage per linkage key. A core rename of
-  // these ids would break ExchangeView's stage model, which the stubbed UI tests
-  // cannot catch.
+  // `peerConnected` on) followed by one stage per linkage key. A library rename
+  // of these ids would break ExchangeView's stage model, which the stubbed UI
+  // tests cannot catch.
   const expectedStages = [CONFIRMING_PROTOCOL_STAGE_ID, "stage 1 / 1"];
   expect(responder.stages).toEqual(expectedStages);
   expect(initiator.stages).toEqual(expectedStages);

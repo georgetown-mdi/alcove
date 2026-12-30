@@ -55,8 +55,8 @@ function committedData(vector: RecordVector) {
 const vectors = (JSON.parse(vectorsRaw) as { vectors: Array<RecordVector> })
   .vectors;
 
-// Local base64url decode so the browser suite does not depend on a core export
-// beyond the record API under test.
+// Local base64url decode so the browser suite does not depend on a library
+// export beyond the record API under test.
 function b64uToBytes(s: string): Uint8Array<ArrayBuffer> {
   const padded =
     s.replace(/-/g, "+").replace(/_/g, "/") +

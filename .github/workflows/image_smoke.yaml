@@ -1110,7 +1110,7 @@ jobs:
       - name: Measure the image's production node_modules scope
         run: |
           set -euo pipefail
-          npm ci --omit=dev --omit=optional -w packages/core -w apps/cli
+          npm ci --omit=dev --omit=optional -w apps/cli
           node scripts/list-node-modules-packages.mjs node_modules \
             | LC_ALL=C sort >"$RUNNER_TEMP/resolved.txt"
           docker run --rm --user 0 \

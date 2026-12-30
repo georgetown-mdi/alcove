@@ -61,7 +61,7 @@ const loading = (specifier) =>
 console.log(
   JSON.stringify({
     libraries: libraryPackageDirs(),
-    coreRules: await rules("packages/core/src/probe.ts"),
+    libraryRules: await rules("packages/exchange/src/probe.ts"),
     madeUpRules: await rules("${MADE_UP}/src/probe.ts"),
     internalFault: GUARDED_TREES,
     scanned: SCANNED_ROOTS,
@@ -72,7 +72,7 @@ console.log(
     tested: LIBRARY_TEST_ARGS,
     typecheck: TYPECHECK_PROJECTS,
     cryptoLoad: loading("node:crypto"),
-    libraryLoad: loading("@alcove/core"),
+    libraryLoad: loading("@alcove/exchange"),
     serviceLoad: loading("@alcove/peerjs-broker"),
   }),
 );
@@ -103,14 +103,14 @@ beforeAll(() => {
     "tsconfig.all-libraries.json",
     "tsconfig.library.json",
     "tsconfig.base.json",
-    "packages/core/package.json",
+    "packages/exchange/package.json",
   ]) {
     cpSync(join(ROOT, path), join(tree, path), { recursive: true });
   }
   for (const path of ["node_modules", "apps/web/node_modules"]) {
     symlinkSync(join(ROOT, path), join(tree, path), "junction");
   }
-  write("packages/core/src/probe.ts", "export {};\n");
+  write("packages/exchange/src/probe.ts", "export {};\n");
   write(`${MADE_UP}/package.json`, JSON.stringify({ name: MADE_UP_NAME }));
   write(`${MADE_UP}/src/probe.ts`, "export {};\n");
   for (const name of NON_LIBRARY_PACKAGES) {
@@ -133,15 +133,15 @@ afterAll(() => {
 
 describe("a package nobody has listed", () => {
   it("is a library", () => {
-    expect(probe.libraries).toEqual(["packages/core", MADE_UP]);
+    expect(probe.libraries).toEqual(["packages/exchange", MADE_UP]);
   });
 
-  it("gets the lint rules core's sources get", () => {
+  it("gets the lint rules the library's sources get", () => {
     // The declared-imports rule names the package it reads the manifest of.
     const imports = "declared-imports/declared-import";
-    const [level, options] = probe.coreRules[imports];
+    const [level, options] = probe.libraryRules[imports];
     expect(probe.madeUpRules).toEqual({
-      ...probe.coreRules,
+      ...probe.libraryRules,
       [imports]: [level, { ...options, workspace: MADE_UP }],
     });
     expect(probe.madeUpRules).toHaveProperty("no-restricted-syntax");
@@ -189,7 +189,7 @@ describe("a package nobody has listed", () => {
   it("is in the libraries' one typecheck program, which holds no other package", () => {
     const { files } = resolveTsconfig(ALL_LIBRARIES_TSCONFIG, { cwd: tree });
     expect(files.map((file) => relative(tree, file)).sort()).toEqual([
-      "packages/core/src/probe.ts",
+      "packages/exchange/src/probe.ts",
       `${MADE_UP}/src/probe.ts`,
     ]);
   }, 60_000);
@@ -246,9 +246,9 @@ describe("the workflow path filters", () => {
   });
 });
 
-// `npm run test:libraries` runs every library's unit tests but core's, and a
-// suite leg names core and each corpus. A release calls both workflows whole
-// (release-test-legs.test.mjs).
+// `npm run test:libraries` runs the unit tests of every library package but
+// packages/exchange, and a suite leg names that package and the corpora. A release calls both
+// workflows whole (release-test-legs.test.mjs).
 describe("CI's test runs", () => {
   const suiteCommands = [
     "web_build_and_test.yaml",

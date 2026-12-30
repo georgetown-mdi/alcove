@@ -2,7 +2,8 @@
  * The lapsed-`expires` check a managed re-run applies before any connection,
  * so a lapse is its own benign expiry state with re-invite copy, never the
  * desync/attack framing (docs/MANAGED_EXCHANGE.md, "Expiry is its own state").
- * The instant comparison is core's, shared with the invitation acceptors.
+ * The instant comparison is the library's, shared with the invitation
+ * acceptors.
  */
 
 import { hasExpiryInstantPassed } from "@alcove/exchange-file/invitation";

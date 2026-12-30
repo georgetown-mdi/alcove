@@ -1,7 +1,7 @@
 // Seeded fuzzing of the readers of a PSI partner's messages, run by Node
 // directly (docs/TESTING.md, Fuzzing the PSI readers):
 //
-//   npm run fuzz:psi -w packages/core -- [--seed N]... [--target NAME]...
+//   npm run fuzz:psi -w packages/psi -- [--seed N]... [--target NAME]...
 //     [--cases N | --seconds N] [--from CASE] [--jobs N] [--detail]
 //
 // Each target and seed runs in a child process, so a crash, a hang or a heap
@@ -168,7 +168,7 @@ function runChild(target: FuzzTarget, seed: number): Promise<Outcome> {
   const finding = (what: string, first: number, cases: number): Outcome => {
     console.log(
       `FINDING  ${name}: ${what}\n` +
-        `  rerun: npm run fuzz:psi -w packages/core -- --target ${target.name} ` +
+        `  rerun: npm run fuzz:psi -w packages/psi -- --target ${target.name} ` +
         `--seed ${seed} --from ${first} --cases ${cases} --detail`,
     );
     return "finding";

@@ -3141,7 +3141,7 @@ describe("a console run that failed on a catalog cause", () => {
     const shown = failure.reportedCause?.split("\n") ?? [];
     expect(shown).toContain("Map maximum size exceeded");
     const partnerLine = shown.find((line) => line.includes("INJECTED line"));
-    // Control-replaced by core before the CLI placed its breaks.
+    // Control-replaced by the library before the CLI placed its breaks.
     expect(partnerLine).toBe(
       "caused by: partner value: email<0a>INJECTED line",
     );

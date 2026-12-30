@@ -52,7 +52,7 @@ function matches(expected: ExpectedLine, line: string): boolean {
  * one test adds to the same declaration.
  *
  * It reaches `console.error` / `console.warn` called directly and every logger
- * from `@alcove/core`'s `getLogger`, through the diagnostic sink those loggers
+ * from `@alcove/untrusted-text`'s `getLogger`, through the diagnostic sink those loggers
  * resolve per call.
  */
 export function expectConsole(

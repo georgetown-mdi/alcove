@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { psiChunkRanges } from "../../src/psiChunks.ts";
+import { psiChunkRanges } from "../../src/internal/psiChunks.ts";
 import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
   chunkIdentityValues,

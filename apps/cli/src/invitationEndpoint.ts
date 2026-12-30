@@ -71,9 +71,9 @@ export interface SeededConnection {
  * offline accept path, and the offline invite path). When the invitation
  * has a credential-free `connectionEndpoint`, seed the locator from it and
  * mark the credential field with a `REPLACE_WITH_...` placeholder for the user
- * to fill in (the endpoint type declares no credential field, and core's strict
- * endpoint schema rejects a document holding one). When it does not, write a
- * clearly-marked `sftp` placeholder the user replaces wholesale.
+ * to fill in (the endpoint type declares no credential field, and the library's
+ * strict endpoint schema rejects a document holding one). When it does not,
+ * write a clearly-marked `sftp` placeholder the user replaces wholesale.
  *
  * The endpoint's `path` is written verbatim for the user to review (for
  * `filedrop`, possibly a folder name the acceptor replaces with their own path).

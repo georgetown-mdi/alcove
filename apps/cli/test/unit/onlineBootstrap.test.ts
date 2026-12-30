@@ -1053,8 +1053,9 @@ describe("parseCommonBootstrapArgs", () => {
 
   test("human-readable timeouts parse to whole seconds", () => {
     // The flags accept the shared duration syntax; the parsed value stays in the
-    // seconds the connection overrides (and core, after applyConnectionOverrides
-    // scales to ms) expect, so only the input form changed.
+    // seconds the connection overrides (and the library, after
+    // applyConnectionOverrides scales to ms) expect, so only the input form
+    // changed.
     const parsed = parseCommonBootstrapArgs({
       _: [],
       $0: "alcove",
@@ -1221,8 +1222,9 @@ describe("parseCommonBootstrapArgs", () => {
   });
 
   test("an out-of-range server-port is a flag-named usage error", () => {
-    // The flag refuses what core's server.port schema refuses, 0 included, so
-    // none of these reaches the connection config as a later validation error.
+    // The flag refuses what the library's server.port schema refuses, 0
+    // included, so none of these reaches the connection config as a later
+    // validation error.
     for (const bad of [-5, 0, 2.5, 65536]) {
       const parse = () =>
         parseCommonBootstrapArgs({
@@ -5251,9 +5253,9 @@ describe("loadInputRows", () => {
   test("a row-level parse fault refuses before any exchange work", async () => {
     // The unattended shape: one unterminated quote in an upstream export collapses
     // the file to a handful of rows, which every stage downstream would accept. The
-    // core loader refuses it, and the refusal is a usage error here too, so the
-    // invite / accept / exchange / zero-setup paths that share this loader all exit
-    // 64 rather than exchanging a truncated dataset.
+    // library loader refuses it, and the refusal is a usage error here too, so
+    // the invite / accept / exchange / zero-setup paths that share this loader
+    // all exit 64 rather than exchanging a truncated dataset.
     const dir = fs.mkdtempSync(
       path.join(os.tmpdir(), "alcove-loadrows-fault-"),
     );
@@ -5627,7 +5629,7 @@ function dobInputFormat(dataSpec: ReturnType<typeof buildDataSpec>): unknown {
 }
 
 /** Reproduce init's inference: read only the header + a bounded DOB sample via
- * the shared core helper, then author the data spec from the header with the
+ * the shared library helper, then author the data spec from the header with the
  * pre-inferred format -- exactly what `buildTemplateData` does. */
 async function inferInitDataSpec(
   input: string,

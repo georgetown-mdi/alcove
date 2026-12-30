@@ -25,7 +25,7 @@ import {
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/connection/failureClass";
-import { candidatePositionCount } from "../src/roundGrouping.ts";
+import { candidatePositionCount } from "../src/internal/roundGrouping.ts";
 import { singlePassReplyByteCap } from "../src/singlePassSizing.ts";
 import { receivePsiSet, sendPsiSet } from "../src/psiSetParts.ts";
 import { setupOrderUncheckedJoiner } from "../src/testing/setupOrderUncheckedJoiner.ts";

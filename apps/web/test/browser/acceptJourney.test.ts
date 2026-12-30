@@ -260,8 +260,8 @@ test("a separator the rule refuses holds the accept and states the rule", async 
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
 
-  // The refusal is the one core states, and the accept is held rather than
-  // failing later as a file that cannot back the terms.
+  // The refusal is the one the library states, and the accept is held rather
+  // than failing later as a file that cannot back the terms.
   const refusal = expect.stringContaining(csvDelimiterRefusal('"'));
   await expect
     .element(page.getByLabelText("Field separator character"))

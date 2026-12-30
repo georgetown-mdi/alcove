@@ -85,7 +85,7 @@ configuration it times and fails the run on a mismatch.
 
 The existing wire and interop suites are untouched and pass:
 `psiEngineWireVectors`, `psiEngineWireVectorsNative`, `psiParticipantNativeParity`
-and the rest of the `packages/core` unit suite (151 files, 5,367 tests).
+and the rest of the unit suite of `packages/core`, then the whole library, (151 files, 5,367 tests).
 
 ## The prototype
 

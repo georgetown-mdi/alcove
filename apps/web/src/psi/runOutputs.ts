@@ -127,8 +127,8 @@ export function buildRunOutputs(
                 ),
                 matchedRecordCount: table.rowCount,
                 // How the closure grouped those pairs, carried through from
-                // the run rather than recomputed from the table: core hands
-                // one to a party that ran the closure over a many-to-many
+                // the run rather than recomputed from the table: the library
+                // hands one to a party that ran the closure over a many-to-many
                 // table -- both parties under the cascade, the receiver alone
                 // under single-pass -- and none otherwise.
                 entityClusters: result.entityClusters,

@@ -23,8 +23,8 @@ import {
 } from "@alcove/linkage-terms/testing/minimalTerms";
 
 // The run's resolved cardinality and its projected pair table are named for the
-// operator at the post-terms, pre-round boundary. Core composes both strings
-// and raises neither: the advisory is a front end's discretion
+// operator at the post-terms, pre-round boundary. The library composes both
+// strings and raises neither: the advisory is a front end's discretion
 // (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided expansion has no ceiling of its own),
 // so what the run path owes a front end is the resolved shape, and what this
 // module owes is one composition every seat renders.
@@ -368,8 +368,8 @@ const outputFor = (expectsOutput: boolean) => ({
 
 /**
  * One party's view of the run: every `onStage` id and the resolved shape the
- * pre-round boundary handed it, in arrival order, plus whatever core raised
- * through `onWarning`.
+ * pre-round boundary handed it, in arrival order, plus whatever the library
+ * raised through `onWarning`.
  */
 interface SeamCapture {
   events: Array<string>;
@@ -575,8 +575,8 @@ test("a single-pass blind helper is named as reading nothing back", async () => 
 test("an over-bound projection warns and the run completes", async () => {
   // 3,163 x 3,163 = 10,004,569 projected pairs, past the 10,000,000 bound. The
   // exchange runs to a result regardless: nothing in the run path refuses on the
-  // projection, and core raises no advisory of its own -- the composition below
-  // is the front end's to render.
+  // projection, and the library raises no advisory of its own -- the
+  // composition below is the front end's to render.
   const rows = 3163;
   const [resultA, captureA, resultB] = await runBoth(
     preparedFor("A", paddedRows("Henry", "Anna", rows), true),

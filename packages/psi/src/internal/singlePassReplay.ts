@@ -1,6 +1,6 @@
 import { resolveRoundCandidatePairs } from "./roundResolution.ts";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
-import type { ClosureBlock } from "./entityClosure.ts";
+import type { ClosureBlock } from "../entityClosure.ts";
 import {
   MAX_MAP_SHARD_ENTRIES,
   ShardedMap,
@@ -8,8 +8,8 @@ import {
 import {
   type MultiplicitySides,
   roundAcceptance,
-} from "./internal/linkageCardinality.ts";
-import type { KeyCells } from "./singlePassIndexTable.ts";
+} from "./linkageCardinality.ts";
+import type { KeyCells } from "../singlePassIndexTable.ts";
 
 // --- the record-level resolution ---------------------------------------------
 

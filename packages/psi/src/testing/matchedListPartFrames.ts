@@ -17,7 +17,7 @@ import {
   receiveRoundIndexList,
   sendRoundGrouping,
   sendRoundIndexList,
-} from "../roundTableParts.ts";
+} from "../internal/roundTableParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   MAPPED_ELEMENT_LAYOUT,

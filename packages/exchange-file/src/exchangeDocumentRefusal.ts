@@ -12,8 +12,8 @@
  *
  * Only NAMES leave here. A setting's value can be a credential, an address, or a
  * path, so no document value ever enters a refusal, and no Zod issue message
- * but core's relay url refusal ({@link relayUrlRefusalSentences}) and its
- * refusal of a newer `format_version`, which names the two versions only: a
+ * but the library's relay url refusal ({@link relayUrlRefusalSentences}) and
+ * its refusal of a newer `format_version`, which names the two versions only: a
  * built-in Zod code composes the offending value into its own message.
  *
  * The two readers word their own sentences around this list. What an operator
@@ -152,7 +152,7 @@ export function refusedDocumentFields(
 /**
  * Each relay url refusal a schema refusal holds, as `In <field>, <why>.`, the
  * field as the FILE spells it: the first {@link MAX_REFUSED_FIELDS_NAMED}.
- * Core words it by the url's position and its fix and never by its text
+ * The library words it by the url's position and its fix and never by its text
  * ({@link isRelayUrlRefusalIssue}), so a refusal can show the issue message.
  */
 export function relayUrlRefusalSentences(error: ZodError): Array<string> {

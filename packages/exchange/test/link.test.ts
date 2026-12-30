@@ -2,15 +2,11 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { linkViaPSI } from "@alcove/psi/cascadeLink";
 import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
 
 import { singlePassRequestByteCap } from "@alcove/psi/singlePassSizing";
 
-import {
-  createMessagePipe,
-  fromEventConnection,
-} from "@alcove/connection/messageConnection";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
@@ -23,7 +19,6 @@ import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   decisionOnlyAbortFrame,
 } from "@alcove/connection/partnerAbortFrame";
-import { sortAssociationTable } from "@alcove/psi/testing/associationTableOrder";
 
 import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
 
@@ -31,46 +26,6 @@ import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 import { makeParticipant } from "@alcove/psi/testing/psiRuns";
 
 const psiLibrary = await PSI();
-
-const [serverConn, clientConn] = createMessagePipe();
-
-const server = makeParticipant(psiLibrary, "starter");
-
-const client = makeParticipant(psiLibrary, "joiner");
-
-const serverData = [
-  ["Alice", "Bob", "Carol", "David", "Elizabeth", "Frank", "Greta"],
-  ["1", "2", "1", "1", "1", "1", "1"],
-];
-
-const clientData = [
-  ["Carol", "Elizabeth", "Henry"],
-  ["3", "3", "2"],
-];
-
-let [serverResult, clientResult] = await (async () => {
-  return await Promise.all([
-    linkViaPSI(
-      { cardinality: "one-to-one" },
-      server,
-      serverConn,
-      serverData,
-      fanOutFreeBounds(serverData.length, clientData[0].length),
-      -1,
-    ),
-    linkViaPSI(
-      { cardinality: "one-to-one" },
-      client,
-      clientConn,
-      clientData,
-      fanOutFreeBounds(clientData.length, serverData[0].length),
-      -1,
-    ),
-  ]);
-})();
-
-serverResult = sortAssociationTable(serverResult);
-clientResult = sortAssociationTable(clientResult, true);
 
 const abortFrameJsonBytes = (reason: string): number =>
   Buffer.byteLength(JSON.stringify(decisionOnlyAbortFrame([reason])));

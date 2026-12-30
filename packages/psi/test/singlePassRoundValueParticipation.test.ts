@@ -4,12 +4,12 @@ import {
   replaySinglePassCascade,
   RoundValueParticipation,
   roundValueFirstRows,
-} from "../src/singlePassReplay.ts";
+} from "../src/internal/singlePassReplay.ts";
 import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The single-pass replay asks the sender's side of each round one question --
 // does the row the sweep has reached take part with this value
-// (replaySinglePassCascade, packages/psi/src/singlePassReplay.ts) -- and a sender that
+// (replaySinglePassCascade, packages/psi/src/internal/singlePassReplay.ts) -- and a sender that
 // KEEPS its duplicates always answers yes, so the replay builds no form for
 // it. That runtime claim is checked here by driving the REAL sweep: each
 // corpus round replays as the second of two rounds, with the sender's cells

@@ -10,9 +10,9 @@ import {
 } from "@alcove/signing/testing/signingIdentityDocuments";
 import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 
-// The certificate-only load over the set of documents the core module imported
-// above holds. apps/console/test/interop/signingKeyRead.test.ts drives the same
-// set through `alcove signing fingerprint --json`.
+// The certificate-only load over the set of documents the library module
+// imported above holds. apps/console/test/interop/signingKeyRead.test.ts drives
+// the same set through `alcove signing fingerprint --json`.
 
 let dir: string;
 

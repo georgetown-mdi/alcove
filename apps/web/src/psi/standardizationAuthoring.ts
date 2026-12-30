@@ -130,7 +130,7 @@ export function applyInputOverrides(
 export interface StandardizationFunctionGroup {
   /** Plain-language heading for the group (e.g. "Letter case"). */
   label: string;
-  /** Core function names in this group, in display order. */
+  /** Library function names in this group, in display order. */
   functionNames: Array<string>;
 }
 
@@ -297,7 +297,7 @@ export function refusedCleaningFanOut(
       };
   }
   throw new Error(
-    "core refused a cleaning fan-out, but no cleaning step is a fan-out",
+    "the library refused a cleaning fan-out, but no cleaning step is a fan-out",
   );
 }
 
@@ -376,8 +376,10 @@ export function stepLabel(step: {
  * - `"no-emptying-rule"` -- no step before it can leave a realized value empty,
  *   so its substituting branch is never reached.
  * - `"no-text-default"` -- an emptying rule does precede it, but the step
- *   declares no `default` at all, which core runs as a pass-through. A default
- *   declared as anything other than text does not reach here: core refuses it
+ *   declares no `default` at all, which the library runs as a pass-through. A
+ *   default
+ *   declared as anything other than text does not reach here: the library
+ *   refuses it
  *   where the document is decoded.
  */
 type InertCoalesceCause = "no-emptying-rule" | "no-text-default";

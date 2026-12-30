@@ -3,8 +3,9 @@
 Each directory is a served build: `v<version>/` a shipped release, and `page-<commit>/` a page production served.
 A release directory holds `alcove.yaml` and key files as that release's CLI wrote them,
 and a page directory holds the ones that page wrote.
-`shippedStoredFormats.test.ts` reads every one at the current build
-([EXCHANGE_FILE.md](../../../../../../docs/spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)).
+`shippedStoredFormats.test.ts` in `packages/exchange-file/test/` (the `alcove.yaml` files)
+and in `packages/session/test/` (the key files) reads every one at the current build
+([EXCHANGE_FILE.md](../../../docs/spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)).
 Beside each file, `<name>.expected` is what every build must read from it,
 so a reader change that still parses the file but reads a field differently fails too.
 A failure there is a change to how one of the two files is read, not a fixture to edit.
@@ -15,9 +16,9 @@ The test also reads the release headings of `CHANGELOG.md`,
 and fails for each release from `0.9.0-beta.1` on that has no directory here.
 To add a release:
 
-1. Build the CLI from the release branch's head, which is the code the release tags ([RELEASES.md](../../../../../../docs/RELEASES.md#5-add-the-releases-stored-files)).
+1. Build the CLI from the release branch's head, which is the code the release tags ([RELEASES.md](../../../docs/RELEASES.md#5-add-the-releases-stored-files)).
 2. Run it as the section below does for `v0.9.0-beta.1`, and copy the files it writes into `v<version>/`, replacing secrets and the scratch folder as that section states.
-3. Run `npx vitest run --root packages/core test/config/shippedStoredFormats.test.ts` outside CI, which writes the missing expected files and compares the rest, and check that each field the release wrote appears in the new ones with the value it wrote.
+3. Run `npx vitest run --root packages/exchange-file test/shippedStoredFormats.test.ts` outside CI, and the same with `packages/session`; each writes the missing expected files of the kind it reads and compares the rest. Then check that each field the release wrote appears in the new ones with the value it wrote.
    Never add `-u`, which rewrites the earlier releases' expected files to match the current build. In CI a missing expected file fails the test.
 4. Add a section for the release below.
 
@@ -55,7 +56,7 @@ The key files differ from `v0.9.0-beta.1`'s in one way: a key file that came fro
 The last two come from `serializeKeyFile` with the fields a rotation write composes, as `v0.9.0-beta.1`'s did, and keep the verifier a rotation carries forward.
 Each verifier and shared secret was replaced as in `v0.9.0-beta.1`, and the run's scratch folder by `/srv/alcove/exchange`.
 
-Three more files hold the entries only that release wrote, which every later build reads past ([Removed settings](../../../../../../docs/spec/EXCHANGE_FILE.md#removed-settings)).
+Three more files hold the entries only that release wrote, which every later build reads past ([Removed settings](../../../docs/spec/EXCHANGE_FILE.md#removed-settings)).
 They were written by the release's own code, exported from the tag and run in Node, for two parties named Agency A and Agency B:
 
 - `upgraded.signing-key.json`: Agency B's P-256-only key after `alcove signing fingerprint --upgrade`, holding `succession`.
@@ -108,4 +109,4 @@ The build production served from the push to `main` of 2026-12-27.
 Each side passed an obviously fake verifier that expires at `2026-12-10T13:00:00.000Z`, an hour after the deposit's instant, and each key file holds it in `rotationHistory`.
 Between `page-b88e017e1`'s commit and this one, production also served `cdf6531e2`, `31e03189c`, `b7f64e1bd`, `3aa874632`, and `ee235166c`.
 Each of them, given this directory's inputs and date, wrote the same six files byte for byte, so this directory covers them too.
-All but `ee235166c` read `@alcove/core` and `@alcove/cli-contract` as built output, so those two packages were built in each tree before its writers ran.
+All but `ee235166c` read `@alcove/core` (the library, then one package) and `@alcove/cli-contract` as built output, so those two packages were built in each tree before its writers ran.

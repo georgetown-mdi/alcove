@@ -19,8 +19,8 @@ import {
 // configureLogging is the shared logging setup for all six command handlers:
 // it picks the file-or-stderr sink, applies the level, and builds the named
 // logger, returning it with a single closer. These tests snapshot and restore
-// core's process-wide diagnostic sink and level around each case, and give
-// each logger a unique name so state does not bleed across tests.
+// the library's process-wide diagnostic sink and level around each case, and
+// give each logger a unique name so state does not bleed across tests.
 
 let tmpDir: string;
 

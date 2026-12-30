@@ -219,10 +219,10 @@ describe("read from the working folder at run start", () => {
 
   test("the header transform reaches the run's own read", async () => {
     // The managed run re-reads the operator's file at each run start, through a
-    // real File the platform hands back. The names it acquires are the ones core's
-    // parse boundary stripped, so a run keys on -- and sends -- the same names the
-    // seat that authored the standing terms saw. Written as escapes, never as raw
-    // bytes, so the source is readable.
+    // real File the platform hands back. The names it acquires are the ones the
+    // library's parse boundary stripped, so a run keys on -- and sends -- the
+    // same names the seat that authored the standing terms saw. Written as
+    // escapes, never as raw bytes, so the source is readable.
     const RLO = "\u202e";
     const PDI = "\u2069";
     const folder = await trackedFolder(

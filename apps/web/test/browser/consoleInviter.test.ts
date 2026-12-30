@@ -1471,7 +1471,7 @@ describe("console inviter file-handling gate", () => {
     await turnRetainModeOn();
 
     // Retain mode requires timestamped filenames; stating them off is a
-    // combination core refuses, caught before the terms are sealed.
+    // combination the library refuses, caught before the terms are sealed.
     await userEvent.selectOptions(
       page.getByLabelText("Timestamped filenames"),
       "off",
@@ -2001,7 +2001,7 @@ describe("console inviter over WebRTC", () => {
     });
   });
 
-  test("sets a WebSocket relay beside the server, refuses one core refuses on its own field, and names it in the invitation", async () => {
+  test("sets a WebSocket relay beside the server, refuses one the library refuses on its own field, and names it in the invitation", async () => {
     const ownRelay = {
       turn: ["turns:relay.example.org:443?transport=tcp"],
       websocket: "wss://wsrelay.example.org/relay",

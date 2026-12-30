@@ -216,7 +216,7 @@ export function refuseInvitationNotTakenInPlace(
 }
 
 /**
- * Each difference core's terms comparison finds between `ownTerms` and
+ * Each difference the library's terms comparison finds between `ownTerms` and
  * `partnerTerms`, the partner's `deduplicate` held to `partnerDeduplicate`
  * where one is given. Empty where it takes the two.
  *
@@ -253,10 +253,10 @@ const shownBoolean = (value: boolean) =>
 
 /**
  * Each `linkage_terms.output` setting of `ownTerms` to change where a run
- * under them refuses `partnerTerms` over the output, as core's comparison
- * finds it: its value and the one `requiredOutput`, the output this party's
- * terms derived from the partner's state, has, with `deduplicate` where the
- * required output cannot hold it. Empty where the run would take the two.
+ * under them refuses `partnerTerms` over the output, as the library's
+ * comparison finds it: its value and the one `requiredOutput`, the output this
+ * party's terms derived from the partner's state, has, with `deduplicate` where
+ * the required output cannot hold it. Empty where the run would take the two.
  */
 export function outputDifferencesTheRunRefuses(
   ownTerms: LinkageTerms,
@@ -295,8 +295,8 @@ export function outputDifferencesTheRunRefuses(
 
 /**
  * The `expected_partner_deduplicate` of `kept` to change where a run from it
- * refuses the `deduplicate` `partnerTerms` state, as core's comparison finds
- * it. Empty where the run would take it.
+ * refuses the `deduplicate` `partnerTerms` state, as the library's comparison
+ * finds it. Empty where the run would take it.
  */
 export function partnerDeduplicateDifferenceTheRunRefuses(
   kept: ExchangeSpec,

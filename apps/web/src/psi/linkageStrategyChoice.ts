@@ -16,7 +16,8 @@ import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 export const LINKAGE_STRATEGY_LABEL = "Linkage strategy";
 
 /** What each strategy does, as the option's own description. Keyed by the schema
- * enum so a strategy added to core leaves this incomplete at the type level. */
+ * enum so a strategy added to the library leaves this incomplete at the type
+ * level. */
 export const LINKAGE_STRATEGY_OPTION_COPY: Record<
   LinkageStrategy,
   { label: string; description: string }

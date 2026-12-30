@@ -63,8 +63,8 @@ async function directionHits(filePath, source) {
 
 // The three directories, the package and the console's source below the products, plus the chokepoint
 // module that takes the ban from a block of its own (it is spared the ban on
-// calling core's comparison predicates, so it cannot share the block that
-// carries that one).
+// calling the library's comparison predicates, so it cannot share the block
+// that carries that one).
 const PSI = resolve(repoRoot, "apps/web/src/psi/exchangeLifecycle.ts");
 const COMPONENTS = resolve(repoRoot, "apps/web/src/components/ColumnName.tsx");
 const CONSOLE_JOB_API = resolve(
@@ -212,7 +212,7 @@ const NESTED_PAST_SRC_SPECIFIERS = [
 ];
 
 // What the layers below must keep accepting: each other, the shared helpers, and
-// core itself.
+// the library itself.
 const ACCEPTED = [
   ["src/psi", PSI, "@alcove/csv/file"],
   ["src/psi", PSI, "@alcove/exchange/exchange"],

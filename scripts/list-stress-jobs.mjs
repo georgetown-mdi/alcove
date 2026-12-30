@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-// Lists the jobs of the core stress workflow (.github/workflows/
+// Lists the jobs of the stress workflow (.github/workflows/
 // nightly_core_stress.yaml) for one tier, from the files vitest lists for the
-// `stress` project.
+// `stress` project of each package that has one: the listings of
 //
-//   npx vitest list --project stress --filesOnly --json \
-//     | node ../../scripts/list-stress-jobs.mjs <all|nightly|weekly>
+//   npx vitest list --project stress --filesOnly --json
 //
-// Run from packages/core: the listed paths are made relative to the working
-// directory. It prints the jobs as one line of JSON, and exits 1 when a file
+// joined into one array on standard input.
+//
+//   node scripts/list-stress-jobs.mjs <all|nightly|weekly>
+//
+// Run from the repository root: the listed paths are made relative to the
+// working directory. It prints the jobs as one line of JSON, and exits 1 when a file
 // named below is not in the listing (a rename cannot drop a file from its
 // tier) or the tier is unknown.
 
@@ -35,28 +38,35 @@ import { WALLS_OPERATIONS } from "../packages/psi/test/stress/psiRoundWalls.oper
 // hours to match.
 // streamedMatchLargeNative, both at 2^24: 147 min to build, 71 to match,
 // limits 225 and 110. The two streamed matches need 13 GiB free.
-const WALLS_FILE = "test/stress/psiRoundWalls.stress.test.ts";
+const WALLS_FILE = "packages/psi/test/stress/psiRoundWalls.stress.test.ts";
 const WALLS_SIZES = "4194304";
 export const WEEKLY_MINUTES = {
   [WALLS_FILE]: 310,
-  "test/stress/streamedMatchLarge.stress.test.ts": 360,
-  "test/stress/streamedMatchLargeNative.stress.test.ts": 355,
+  "packages/psi/test/stress/streamedMatchLarge.stress.test.ts": 360,
+  "packages/psi/test/stress/streamedMatchLargeNative.stress.test.ts": 355,
 };
 // Each took 0.5 to 2.5 minutes as a job of its own.
 export const GROUPED = [
-  "test/stress/createSetupMessageLarge.stress.test.ts",
-  "test/stress/findAllScanBudget.stress.test.ts",
-  "test/stress/identifyIntersectionLarge.stress.test.ts",
-  "test/stress/psiSetFraming.stress.test.ts",
-  "test/stress/roundDedupPastMapLimit.stress.test.ts",
-  "test/stress/standardizedFieldRowCount.stress.test.ts",
+  "packages/psi/test/stress/createSetupMessageLarge.stress.test.ts",
+  "packages/standardization/test/stress/findAllScanBudget.stress.test.ts",
+  "packages/psi/test/stress/identifyIntersectionLarge.stress.test.ts",
+  "packages/psi/test/stress/psiSetFraming.stress.test.ts",
+  "packages/psi/test/stress/roundDedupPastMapLimit.stress.test.ts",
+  "packages/standardization/test/stress/standardizedFieldRowCount.stress.test.ts",
 ];
 // The longest nightly job measured 8 min 47 s (recordPastStringCap);
 // the longest nightly per-test limit is 41 min (inputPreparation).
 export const NIGHTLY_MINUTES = 60;
 
+/** The package a listed file is in, and the file's path within it. */
+function placeOf(file) {
+  const [, workspace, within] = /^(packages\/[^/]+)\/(.+)$/.exec(file) ?? [];
+  if (workspace === undefined) throw new Error(`${file} is in no package`);
+  return { workspace, within };
+}
+
 /**
- * The jobs of one tier. `listing` is the parsed `vitest list --json` output,
+ * The jobs of one tier, each running `files`, paths within `workspace`. `listing` is the parsed `vitest list --json` output,
  * `directory` the directory its file paths are made relative to, and `tier`
  * one of `all`, `nightly` and `weekly`.
  */
@@ -67,11 +77,18 @@ export function listStressJobs(listing, directory, tier) {
   );
   if (missing.length > 0)
     throw new Error(`the stress project lists no ${missing.join(", ")}`);
-  const single = (file, minutes) => ({
-    name: file,
-    files: file,
-    minutes,
-  });
+  const single = (file, minutes) => {
+    const { workspace, within } = placeOf(file);
+    return { name: file, workspace, files: within, minutes };
+  };
+  const grouped = Object.entries(
+    Object.groupBy(GROUPED, (file) => placeOf(file).workspace),
+  ).map(([workspace, members]) => ({
+    name: `short files, ${workspace}`,
+    workspace,
+    files: members.map((file) => placeOf(file).within).join(" "),
+    minutes: NIGHTLY_MINUTES,
+  }));
   const weekly = files
     .filter((file) => file in WEEKLY_MINUTES)
     .flatMap((file) => {
@@ -85,7 +102,7 @@ export function listStressJobs(listing, directory, tier) {
       }));
     });
   const nightly = [
-    { name: "short files", files: GROUPED.join(" "), minutes: NIGHTLY_MINUTES },
+    ...grouped,
     ...files
       .filter((file) => !(file in WEEKLY_MINUTES) && !GROUPED.includes(file))
       .map((file) => single(file, NIGHTLY_MINUTES)),

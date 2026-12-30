@@ -199,12 +199,12 @@ afterEach(() => {
   promptFreeTextMock.mockReset();
 });
 
-// The same token holding a SPLIT inbound/outbound endpoint. Core requires the
-// retain declaration beside that shape at the mint (a split directory puts every
-// connection built from it in retain mode), so a case that goes through
-// encodeInvitation has it exactly as a real inviter's mint does. A case that
-// renders a token without minting it uses sampleToken directly, since an
-// undeclared split endpoint stays a decodable shape.
+// The same token holding a SPLIT inbound/outbound endpoint. The library
+// requires the retain declaration beside that shape at the mint (a split
+// directory puts every connection built from it in retain mode), so a case that
+// goes through encodeInvitation has it exactly as a real inviter's mint does. A
+// case that renders a token without minting it uses sampleToken directly, since
+// an undeclared split endpoint stays a decodable shape.
 function splitEndpointToken(
   expires: string,
   connectionEndpoint: ConnectionEndpoint,
@@ -6293,9 +6293,10 @@ describe("handler: the consent surface reaches wherever the prompt asks", () => 
 // --- handler: the prompt's copy has the redaction on its own -------------
 // Nothing between summarizeInvitation's composition and the operator's terminal
 // redacts key material on this routing: the prompt's own stream runs no pass, and
-// with no --log-file the log sink -- where core's prefixer would have been a
-// second chance -- is never called. These drive hostile terms through the whole
-// prompting path and hold the transcript to what that composition boundary owes.
+// with no --log-file the log sink -- where the library's prefixer would have
+// been a second chance -- is never called. These drive hostile terms through
+// the whole prompting path and hold the transcript to what that composition
+// boundary owes.
 
 /**
  * Private-key armor in the two forms the redaction rule distinguishes: a whole
@@ -6409,9 +6410,9 @@ describe("handler: the prompt's copy has the redaction on its own", () => {
   test("handler: hostile terms leave the sink-level pass nothing to do", async () => {
     // The invariant the prompting path rests on: every partner-declared value
     // is redacted where it is composed, so the pass the log sink would have applied
-    // -- core's prefixer, over the whole composed line -- changes nothing on the
-    // operator's transcript. A field composed with a plain escape instead fails
-    // here rather than putting key material on a terminal.
+    // -- the library's prefixer, over the whole composed line -- changes
+    // nothing on the operator's transcript. A field composed with a plain
+    // escape instead fails here rather than putting key material on a terminal.
     const fixture = armoredFixture();
     promptConfirmMock.mockResolvedValue("no");
     try {

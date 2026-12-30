@@ -69,8 +69,8 @@ const WebSocketUrlSchema = webSocketRelayUrlSchema(
 );
 
 /**
- * The trimmed registrar build variable as the origin core's registrar rule
- * parses it to, or `""` when the value is unset or the rule refuses it.
+ * The trimmed registrar build variable as the origin the library's registrar
+ * rule parses it to, or `""` when the value is unset or the rule refuses it.
  */
 export function defaultRelayRegistrarOrigin(registrarUrl: string): string {
   if (registrarUrl === "") return "";

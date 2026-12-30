@@ -90,27 +90,30 @@ describe("listNodeModulesPackages", () => {
   it("skips a dotted entry inside a scope directory", () => {
     const nodeModules = tree({
       "@alcove/.cache": null,
-      "@alcove/core": { name: "@alcove/core", version: "0.1.0" },
+      "@alcove/exchange": { name: "@alcove/exchange", version: "0.1.0" },
     });
 
     expect(listNodeModulesPackages(nodeModules)).toEqual([
-      "@alcove/core@0.1.0",
+      "@alcove/exchange@0.1.0",
     ]);
   });
 
   it("reads a workspace link from its target without descending into it", () => {
     const nodeModules = tree({
-      "../packages/core": { name: "@alcove/core", version: "0.1.0" },
-      "../packages/core/node_modules/vitest": {
+      "../packages/exchange": { name: "@alcove/exchange", version: "0.1.0" },
+      "../packages/exchange/node_modules/vitest": {
         name: "vitest",
         version: "4.0.0",
       },
       "@alcove": null,
     });
-    symlinkSync("../../packages/core", join(nodeModules, "@alcove/core"));
+    symlinkSync(
+      "../../packages/exchange",
+      join(nodeModules, "@alcove/exchange"),
+    );
 
     expect(listNodeModulesPackages(nodeModules)).toEqual([
-      "@alcove/core@0.1.0",
+      "@alcove/exchange@0.1.0",
     ]);
   });
 

@@ -10,7 +10,7 @@
  * The file is untrusted structured input and is read exactly as the artifact's
  * embedded document is: the shared sensitive-YAML chokepoint (bounded parse,
  * errors naming the path and a syntax error's position), then the shared
- * `@alcove/core` exchange-file schema. What reaches storage is the schema's own
+ * `@alcove/exchange-file` schema. What reaches storage is the schema's own
  * parse result with two fields taken out of it, so no key the schema does not
  * name can ride into the record.
  *

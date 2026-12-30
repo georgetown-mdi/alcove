@@ -403,7 +403,7 @@ describe("PUT/GET/DELETE /api/jobs/webrtc (the coordination server)", () => {
     expect(await getWebrtc()).toMatchObject({ ownRelay });
   });
 
-  test("admits each turn url scheme and transport core's rule admits", async () => {
+  test("admits each turn url scheme and transport the library's rule admits", async () => {
     seedManager();
     const turn = [
       "turn:relay.test",

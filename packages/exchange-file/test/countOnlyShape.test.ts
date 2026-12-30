@@ -24,7 +24,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { encodeRawInvitation } from "../src/testing/rawInvitation.ts";
 
 // The count-only shape refusals (docs/spec/PSI_C.md, PSI-C) are enforced
-// at two points core owns -- every PARSE path (a partner's invitation is
+// at two points the library owns -- every PARSE path (a partner's invitation is
 // refused as read) and the ACCEPT path (terms built or mutated without a
 // parse are refused before the mirror is derived) -- each rule exercised at
 // both. The algorithm gate is separate: it admits `psi-c` whatever the

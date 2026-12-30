@@ -11,8 +11,8 @@ import {
   WORD_LIST_BODY_PREFIX_BYTES,
   sendMatchedList,
   sendMatchedListWithin,
-} from "./matchedListParts.ts";
-import { statedFrameBound } from "./psiSetParts.ts";
+} from "../matchedListParts.ts";
+import { statedFrameBound } from "../psiSetParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   OMITTED_GROUPING_LAYOUT,
@@ -21,10 +21,13 @@ import {
   receiveWordList,
   wordListEntryBytes,
   wordListSource,
-} from "./uint32ListParts.ts";
+} from "../uint32ListParts.ts";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { MatchedListBound, BinaryListSource } from "./matchedListParts.ts";
+import type {
+  MatchedListBound,
+  BinaryListSource,
+} from "../matchedListParts.ts";
 import type {
   RoundGroupingBounds,
   RoundGroupingField,

@@ -59,7 +59,7 @@ function expectsVaultStep(text: string, step: string): void {
 }
 
 describe("the new-invitation step", () => {
-  test("a Vault run's names the step for what it knows of the secret, and the key file's stays as core states it", () => {
+  test("a Vault run's names the step for what it knows of the secret, and the key file's stays as the library states it", () => {
     expect(newInvitationRemedy("vault", "holds-key")).toBe(HOLDS_KEY_STEP);
     expect(newInvitationRemedy("vault", "empty")).toBe(EMPTY_STEP);
     expect(newInvitationRemedy("vault", "unknown")).toBe(EITHER_STEP);
@@ -68,7 +68,7 @@ describe("the new-invitation step", () => {
     expect(newInvitationRemedy()).toBe(NEW_INVITATION_REMEDY);
   });
 
-  test("with no configuration on disk, a Vault run's names the setup commands with its flags, and the key file's stays as core states it", () => {
+  test("with no configuration on disk, a Vault run's names the setup commands with its flags, and the key file's stays as the library states it", () => {
     expect(newSetupRemedy("vault")).toBe(NO_CONFIGURATION_STEP);
     expect(newSetupRemedy("file")).toBe(NEW_INVITATION_REMEDY);
   });

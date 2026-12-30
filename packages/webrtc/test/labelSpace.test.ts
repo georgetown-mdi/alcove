@@ -60,7 +60,7 @@ const LABEL_FAMILIES: ReadonlyMap<string, readonly string[]> = new Map<
   ["alcove-rotation-history-v2:", ROTATION_HISTORY_DERIVATIONS],
 ]);
 
-// alcove- strings in core's source outside the label space: the key
+// alcove- strings in the library's source outside the label space: the key
 // exchange's protocol name (hashed into the transcript), document version
 // tags, the record-layer domains of docs/spec/EXCHANGE_RECORD.md, and the
 // exchange-id prefix the relay registrar keeps for its own checks. Listed

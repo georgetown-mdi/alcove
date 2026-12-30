@@ -241,7 +241,8 @@ Each item read in Alcove's source on the branch this note landed on.
   `packages/psi/src/psiEngine.ts` passes the engine's bytes through.
 - **Vectors and spec.** `packages/testkit/vectors/psi-engine-wire-vectors.json`
   names its curve as NIST P-256, and
-  `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes the P-256
+  the known-answer test beside it, since replaced by
+  `packages/psi/test/psiP384MaskingKnownAnswer.test.ts`, recomputes the P-256
   map. [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map) specifies the curve,
   the map and the 33-byte element, and the 33- and 35-byte figures recur in
   LINKAGE_MEMORY.md, TRANSPORT_BOUNDS.md, FILE_SYNC_MEMORY.md and

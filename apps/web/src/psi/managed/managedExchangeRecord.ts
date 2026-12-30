@@ -1067,7 +1067,7 @@ export function withSessionDerivedSigningOff(document: unknown): unknown {
  * half. Guards the read path against a hand-edited or corrupted store;
  * composition never produces the block (see `composeManagedExchangeFile`,
  * ./managedRecordBuild.ts).
- * A relay url list holding a url core refuses is kept as stored
+ * A relay url list holding a url the library refuses is kept as stored
  * ({@link StoredRecordExchangeSpecSchema}), and {@link managedRelayUrlHold}
  * holds the record's runs while it stands.
  */
@@ -1246,7 +1246,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
       .string()
       .check(maxCodeUnits(MAX_SFTP_RELAY_URL_LENGTH))
       .refine((url) => sftpRelayUrlRefusal(url, "sftpRelayUrl") === undefined, {
-        message: "sftpRelayUrl must be an SFTP relay url core accepts",
+        message: "sftpRelayUrl must be an SFTP relay url the library accepts",
       })
       .optional(),
     workingDirectoryHandle: z.custom<FileSystemDirectoryHandle>().optional(),
@@ -1599,7 +1599,7 @@ export type StoredRelayUrlPosition =
   { entry: number; url?: number } | { pastLimit: number };
 
 /**
- * A relay url a stored record holds that core refuses, which holds the
+ * A relay url a stored record holds that the library refuses, which holds the
  * record's runs ({@link managedRelayUrlHold}), by the setting it is in, since
  * that decides the fix: the exchange's own relay, edited in its Connection
  * settings; a list of the exchange file it was set up with; or a list of the
@@ -1643,7 +1643,7 @@ function storedRelayUrlPosition(
 
 /**
  * What holds `record`'s runs, scheduled and attended alike: the first relay
- * url it holds that core refuses, looked for in its own relay
+ * url it holds that the library refuses, looked for in its own relay
  * ({@link ownRelayUrlProblem}), then its exchange file's TURN and STUN lists,
  * then those of the relay its partner's invitation named. In the first two a
  * port no relay is dialed on is refused too ({@link relayUrlPortRefusal}); one

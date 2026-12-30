@@ -55,7 +55,7 @@ An over-count step raises no per-param issue, which is what keeps the issue coun
 The key-material scan of a param's VALUE is skipped for a string the calling schema already refuses for its length - `MAX_TRANSFORM_PARAM_LENGTH` on the two terms audiences, nothing on the operator-local standardization schema, which scans every value it admits - so an over-long value costs the length compare rather than a rendered copy of itself and a redaction pass over it, the bound holding the same per-step cost the count cap holds.
 The param NAME is scanned apart from the line it is displayed in, so that skip cannot take the name with it.
 The skip reads that bound as the refine applying it does, a string value of the record and no string nested in a list, so key material inside a list entry is scanned however long the entry is.
-The checks behind all of it are `packages/consent/test/invitationSummary.test.ts`, which drives a step per function in the type table so a displayed line and the compiled factory are measured against each other for each of them, and `packages/consent/test/transformParamDisplayRefusals.test.ts`, which drives each refusal on both schemas and pins what the summary would otherwise have stated.
+The checks behind all of it are `packages/consent/test/invitationSummary.test.ts`, which drives a step per function in the type table so a displayed line and the compiled factory are measured against each other for each of them, and the two `transformParamDisplayRefusals.test.ts` files: the one in `packages/linkage-terms/test/` drives each refusal on both schemas, and the one in `packages/consent/test/` pins what the summary would otherwise have stated.
 
 ## Unbounded transform-parameter rejection
 

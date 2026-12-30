@@ -14,7 +14,7 @@ import {
   chunkRangesOfSize,
   psiChunkCount,
   psiChunkRanges,
-} from "../src/psiChunks.ts";
+} from "../src/internal/psiChunks.ts";
 
 // The sizing policy the engine splits an operation on. The constants it
 // derives from answer to costs outside this tree (psiChunks.ts states each),

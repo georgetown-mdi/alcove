@@ -52,7 +52,7 @@ describe("the Vault flags", () => {
     expect([...named].sort()).toEqual(leafPaths(KeyStoreConfigSchema).sort());
   });
 
-  test("build the block core's schema validates, with the implied fields", () => {
+  test("build the block the library's schema validates, with the implied fields", () => {
     expect(
       keyStoreFromFlags(
         argv({

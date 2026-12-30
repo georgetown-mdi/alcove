@@ -33,7 +33,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
  * operator author reaches the recurring run -- the `alcove.yaml` a mint writes
  * into the working folder, which the scheduled `alcove exchange` runs on, or
  * the zero-setup mode's command line -- and the composed configuration stays
- * one format with one validator, core's.
+ * one format with one validator, the library's.
  *
  * The enumerations below are `Record`s keyed by the authoring surface's own
  * TYPES, so a field added to {@link JobExchangeOptions} or to either intent
@@ -492,7 +492,7 @@ describe("every authorable option graduates into the hand-off", () => {
 });
 
 describe("the composed config stays one format with one validator", () => {
-  test("the document parses through the same core entry point the CLI loads with", () => {
+  test("the document parses through the same library entry point the CLI loads with", () => {
     // `loadConfig` (apps/cli/src/commands/exchange.ts) parses the operator's
     // alcove.yaml through @alcove/exchange-file's parseExchangeSpec and nothing else, so a
     // document that survives this parse is one the CLI loads.
@@ -501,9 +501,9 @@ describe("the composed config stays one format with one validator", () => {
     ).not.toThrow();
   });
 
-  test("the document contains no key outside core's schema", () => {
-    // Re-serializing core's own parse of the document through the writer the
-    // CLI's saveConfig uses reproduces it byte for byte: nothing in the
+  test("the document contains no key outside the library's schema", () => {
+    // Re-serializing the library's own parse of the document through the writer
+    // the CLI's saveConfig uses reproduces it byte for byte: nothing in the
     // document is outside the schema (it would be dropped), nothing the schema
     // fills in is missing from it, and the guidance comments are the CLI's.
     const yaml = maximalExchangeYaml();

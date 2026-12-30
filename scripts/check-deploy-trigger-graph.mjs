@@ -574,7 +574,7 @@ export function toRepoPath(absolutePath, repoRoot) {
  * check exists for. `undeclared` are untracked graph entries under no
  * BUILD_PRODUCTS prefix. `productGaps` are declared build products whose source
  * tree the filter does not fully cover, which is how the filter losing (say)
- * `packages/core/src/**` is caught even though those sources never appear in
+ * `packages/exchange/src/**` is caught even though those sources never appear in
  * the graph themselves.
  */
 export function classifyGraph({

@@ -100,9 +100,9 @@ const SHARED_VALUE_CAVEAT =
  * each option is described by the statement that it changes nothing.
  *
  * The list holds the built-in keys the chosen floor selects for these
- * columns, each with a checkbox and the reorder pair, and a key core marks
- * less certain (`linkageKeyIsLessCertain`) states the mark in its label with
- * the button that explains it, and the button beside the list's help line
+ * columns, each with a checkbox and the reorder pair, and a key the library
+ * marks less certain (`linkageKeyIsLessCertain`) states the mark in its label
+ * with the button that explains it, and the button beside the list's help line
  * explains the short forms the built-in key names use, shown only while the
  * listed keys are built-in. Highest precision is
  * disabled, naming the columns it needs, while the columns supply none of its

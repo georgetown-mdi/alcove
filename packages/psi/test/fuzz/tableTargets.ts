@@ -23,11 +23,11 @@ import {
 import { mappedElementEntryBytes } from "../../src/cascadeLink.ts";
 import { receiveResolvedTable } from "../../src/singlePassLink.ts";
 import { receivePsiSet, receivePsiSetInPieces } from "../../src/psiSetParts.ts";
-import { readPartnerRoundGrouping } from "../../src/roundGrouping.ts";
+import { readPartnerRoundGrouping } from "../../src/internal/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
-} from "../../src/roundTableParts.ts";
+} from "../../src/internal/roundTableParts.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   receiveWordList,
@@ -40,7 +40,7 @@ import {
   assertPartnerPairTable,
   partnerProtocolError,
   resolveRunGroupedReturn,
-} from "../../src/partnerIndices.ts";
+} from "../../src/internal/partnerIndices.ts";
 import {
   EDGE_WORDS,
   listFrames,
@@ -60,7 +60,7 @@ import {
   settle,
 } from "./harness.ts";
 
-import type { RoundGroupingField } from "../../src/roundGrouping.ts";
+import type { RoundGroupingField } from "../../src/internal/roundGrouping.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { Ending, FuzzTarget, Random } from "./harness.ts";
 import type { ListRules, ReferenceList, WordEntry } from "./partFrames.ts";
@@ -79,7 +79,7 @@ const psiSetInParts: FuzzTarget = {
   name: "psi-set-in-parts",
   sources: [
     "packages/psi/src/psiSetParts.ts",
-    "packages/psi/src/psiBinaryFrame.ts",
+    "packages/psi/src/internal/psiBinaryFrame.ts",
   ],
   pullRequestCases: 40_000,
   async run(random) {
@@ -318,8 +318,8 @@ const matchedListInParts: FuzzTarget = {
   sources: [
     "packages/psi/src/matchedListParts.ts",
     "packages/psi/src/uint32ListParts.ts",
-    "packages/psi/src/roundTableParts.ts",
-    "packages/psi/src/psiBinaryFrame.ts",
+    "packages/psi/src/internal/roundTableParts.ts",
+    "packages/psi/src/internal/psiBinaryFrame.ts",
     "packages/psi/src/cascadeLink.ts",
     "packages/psi/src/singlePassLink.ts",
   ],
@@ -450,7 +450,7 @@ function mutatedWords(random: Random, words: ArrayLike<number>): Uint32Array {
 
 const roundGrouping: FuzzTarget = {
   name: "round-grouping",
-  sources: ["packages/psi/src/roundGrouping.ts"],
+  sources: ["packages/psi/src/internal/roundGrouping.ts"],
   pullRequestCases: 100_000,
   async run(random) {
     const positionCount = random.below(9);
@@ -553,7 +553,7 @@ const nonDecreasing = (values: ReadonlyArray<number>): boolean =>
 
 const partnerIndexTables: FuzzTarget = {
   name: "partner-index-tables",
-  sources: ["packages/psi/src/partnerIndices.ts"],
+  sources: ["packages/psi/src/internal/partnerIndices.ts"],
   pullRequestCases: 150_000,
   async run(random) {
     const length = random.below(8);
@@ -677,7 +677,7 @@ const partnerIndexTables: FuzzTarget = {
 
 const returnedRuns: FuzzTarget = {
   name: "returned-runs",
-  sources: ["packages/psi/src/partnerIndices.ts"],
+  sources: ["packages/psi/src/internal/partnerIndices.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     // This party's records, in entry order, each with a round and the ranks it

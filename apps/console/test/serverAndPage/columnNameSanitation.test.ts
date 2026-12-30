@@ -21,13 +21,14 @@ import {
 } from "../../../web/test/utils/unnamedColumnProfiles";
 
 /**
- * Every web intake seat reads its CSV through core's parse boundary, which
- * removes the nine bidi control characters from each column name and reports the
- * positions it changed. This drives one case per seat -- the browser file entry
- * the inviter and acceptor share, the invitation mint's own re-parse, the
- * console's server-side profile behind the direct-exchange and picker seats, and
- * the managed run's input acquire -- so a seat that grows a parse of its own
- * fails here rather than putting a reordering name into the terms.
+ * Every web intake seat reads its CSV through the library's parse boundary,
+ * which removes the nine bidi control characters from each column name and
+ * reports the positions it changed. This drives one case per seat -- the
+ * browser file entry the inviter and acceptor share, the invitation mint's own
+ * re-parse, the console's server-side profile behind the direct-exchange and
+ * picker seats, and the managed run's input acquire -- so a seat that grows a
+ * parse of its own fails here rather than putting a reordering name into the
+ * terms.
  *
  * Written as escapes, never as raw bytes, so the source of a test about
  * invisible characters is itself readable.
@@ -174,7 +175,7 @@ describe("the managed run's input acquire", () => {
   test("reads the stripped names the standing terms were authored on", async () => {
     // The `file` source is the re-selection path (a browser without the File
     // System Access API). A readable stands in for the platform File here, which
-    // core parses identically; the handle path's real read is driven in
+    // the library parses identically; the handle path's real read is driven in
     // test/browser/managedInputHandle.test.ts.
     const acquired = await acquireManagedInput({
       kind: "file",

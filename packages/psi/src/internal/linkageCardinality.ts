@@ -1,4 +1,4 @@
-import type { RoundAcceptance } from "../roundResolution.ts";
+import type { RoundAcceptance } from "./roundResolution.ts";
 import type { ClosureBlock } from "../entityClosure.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { manyToManyIsImplementedForStrategy } from "@alcove/linkage-terms/linkageTermsPolicy";

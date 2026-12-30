@@ -175,8 +175,8 @@ const TERMS_VALUE_DELIMITER_COST = renderedDisplayCost(TERMS_VALUE_DELIMITER);
  * a delimited run rather than the run's rendering: a cut never falls between
  * the two characters of a doubled delimiter, and a cut inside a run closes it
  * (truncation marker, then delimiter) rather than leaving it open. Unlike
- * core's {@link clipToRenderedCost}, which cuts the rendered form and can
- * leave a run open mid-cut, misreading everything composed after it at the
+ * the library's {@link clipToRenderedCost}, which cuts the rendered form and
+ * can leave a run open mid-cut, misreading everything composed after it at the
  * wrong run parity. A partial control-character marker is trimmed off the
  * kept prefix ({@link trimPartialControlCharacterMarker}) before the closing
  * marker and delimiter are appended.
@@ -537,8 +537,8 @@ function payloadSendStep(
  * aborting mid-exchange later. The payload is compared as
  * {@link payloadWithoutColumnDescriptions} gives it, so a re-invite that only
  * rewords a column description keeps the config; column order still counts
- * here though core cross-checks names only, which only refuses a reuse the
- * operator can still make onto a fresh config.
+ * here though the library cross-checks names only, which only refuses a reuse
+ * the operator can still make onto a fresh config.
  *
  * Two payload lists are left out where only one side states them and @alcove/exchange's
  * {@link compareTerms} takes the pair, since a completed run fills the
@@ -617,8 +617,8 @@ export function diffLinkageTerms(
 
   // Sort linkage fields by name (order not significant) before comparing;
   // compare linkage keys in place (order is significant). The comparator is
-  // core's own -- raw name, UTF-16 code unit order, not localeCompare -- so
-  // both sides reach the compare in the order validateCompatibility uses.
+  // the library's own -- raw name, UTF-16 code unit order, not localeCompare --
+  // so both sides reach the compare in the order validateCompatibility uses.
   const byName = (a: { name: string }, b: { name: string }): number =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   const existingFields = [...existing.linkageFields].sort(byName);

@@ -179,7 +179,7 @@ describe("the token alcove invite prints", () => {
     ["a padded token", "abc=\n"],
     ["a space", "abc def\n"],
     [
-      "a token past core's bound",
+      "a token past the library's bound",
       `${"A".repeat(MAX_ENCODED_INVITATION_LENGTH + 1)}\n`,
     ],
   ])("is no token where stdout holds %s", (_, stdout) => {

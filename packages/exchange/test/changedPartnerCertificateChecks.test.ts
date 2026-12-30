@@ -67,7 +67,7 @@ const sessionKey = new Uint8Array(32).fill(7) as Uint8Array<ArrayBuffer>;
 const TRUST_STEP = "alcove config set signing.partner_fingerprint=";
 
 /** The step each check failure's message ends with where a pin is on file,
- * written out whole so a byte moving in core fails here. */
+ * written out whole so a byte moving in the library fails here. */
 const PINNED_STEP = {
   unverified:
     "Their signing key is damaged. The pin on file is unchanged. Ask " +

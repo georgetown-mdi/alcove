@@ -11,7 +11,7 @@ import { createECDH } from "node:crypto";
 import loadWasm from "@openmined/psi.js";
 import loadNative from "@openmined/psi.js/psi_native_node.js";
 
-import { decodePsiBinaryFrame } from "../../src/psiBinaryFrame.ts";
+import { decodePsiBinaryFrame } from "../../src/internal/psiBinaryFrame.ts";
 import { InProcessPsiEngine } from "../../src/psiEngine.ts";
 import { PSIParticipant } from "../../src/participant.ts";
 import { ShardedPsiEngine } from "../../src/shardedPsiEngine.ts";
@@ -269,7 +269,7 @@ const engineRequest: FuzzTarget = {
   sources: [
     "packages/psi/src/psiEngine.ts",
     "packages/psi/src/shardedPsiEngine.ts",
-    "packages/psi/src/psiBinaryFrame.ts",
+    "packages/psi/src/internal/psiBinaryFrame.ts",
     "packages/connection/src/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
@@ -352,7 +352,7 @@ const engineMatch: FuzzTarget = {
   name: "engine-match",
   sources: [
     "packages/psi/src/psiEngine.ts",
-    "packages/psi/src/psiBinaryFrame.ts",
+    "packages/psi/src/internal/psiBinaryFrame.ts",
     "packages/connection/src/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,

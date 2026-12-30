@@ -1,7 +1,7 @@
 // The consent-surface representation check's shared half: which
 // `LinkageTerms` fields an acceptor's consent turns on, and the per-field
 // variants that decide whether a surface represents each one at all. It
-// lives in core because that judgment is
+// lives in the library because that judgment is
 // identical for the web consent summary, the CLI consent prompt, and the
 // CLI's two-config disclosure display, and a copy of it per surface would
 // drift. Full rationale: docs/notes/shared-consent-summary.md.
@@ -11,7 +11,7 @@
 // declaration with the compiler API
 // (test/linkageTermConsentCoverage.test.ts), and the two are asserted to
 // agree in both directions. A hand-kept list cannot notice a field added
-// to core; a derivation cannot judge whether a field bears on consent.
+// to the library; a derivation cannot judge whether a field bears on consent.
 // Each half covers what the other cannot.
 
 import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -404,9 +404,9 @@ const COUNT_ONLY_MISSING_DATE_STATEMENT = missingFieldConditionStatement(
  * shapes below.
  *
  * Taken from {@link describeDeduplicatePair} rather than written out, so the
- * pin is the sentence core resolves rather than a copy of it that a reworded
- * sentence would leave behind. Both read the probe base's output shape, where
- * the inviting party receives the result.
+ * pin is the sentence the library resolves rather than a copy of it that a
+ * reworded sentence would leave behind. Both read the probe base's output
+ * shape, where the inviting party receives the result.
  */
 const ACCEPTOR_ONLY_PAIR_SENTENCE = describeDeduplicatePair({
   inviterDeduplicate: false,
@@ -458,8 +458,8 @@ const SELF_AUTHORED_AGREEMENT_GAP =
  * Every field path the `LinkageTerms` declaration reaches, classified as
  * one an acceptor's consent turns on or one it does not. Keyed by the
  * paths derived from that declaration, with array and tuple indices
- * collapsed to `[]`, so a field added to core has no entry here and fails
- * the derivation check until someone judges it.
+ * collapsed to `[]`, so a field added to the library has no entry here and
+ * fails the derivation check until someone judges it.
  *
  * `linkageKeys[].elements[].transform[].params` terminates as a whole
  * rather than expanding: it is a `Record<string, unknown>`, whose index

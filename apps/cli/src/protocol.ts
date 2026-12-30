@@ -500,9 +500,9 @@ function createStageTimer(
   };
 }
 
-// The single-pass stages core does not enumerate, since which of them a party
-// passes through follows the role the handshake resolves. Listed in the order
-// either role passes them, so the `stages` event names every id a `stage`
+// The single-pass stages the library does not enumerate, since which of them a
+// party passes through follows the role the handshake resolves. Listed in the
+// order either role passes them, so the `stages` event names every id a `stage`
 // event can hold.
 const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
   {
@@ -520,8 +520,8 @@ const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
 ];
 
 /**
- * The callback a signing run gives core for a first-contact pin: record it
- * into `configPath` and state it, with the qualifier where the pinned
+ * The callback a signing run gives the library for a first-contact pin: record
+ * it into `configPath` and state it, with the qualifier where the pinned
  * certificate's ML-DSA-87 self-signature was not checked, on stderr and on
  * the event stream. A failed write throws, which stops the run.
  * @internal exported for testing
@@ -735,8 +735,8 @@ async function runExchangeStage(params: {
       // phase's live progress. Counts and durations only -- no value from
       // either party's data reaches the display.
       onPsiProgress: (progress) => psiProgress.report(progress),
-      // The partner's figure, an integer core checked, on the live line and
-      // fd 3 alike; a run without a terminal logs no line for it.
+      // The partner's figure, an integer the library checked, on the live line
+      // and fd 3 alike; a run without a terminal logs no line for it.
       onPartnerProgress: (percent) => {
         psiProgress.partnerProgress(percent);
         emit((e) => e.partnerProgress(percent));
@@ -887,9 +887,10 @@ async function runExchangeStage(params: {
         // many rows the result holds -- is decided only now. Both
         // notices also take the machine-interface warning event, the only
         // sink a supervisor that discards stderr (or a console watching
-        // the run) reads at all. Composed by core so the CLI and browser
+        // the run) reads at all. Composed by the library so the CLI and browser
         // cannot drift; both strings are first-party prose over integers
-        // core formats itself, so neither includes partner-authored text.
+        // the library formats itself, so neither includes partner-authored
+        // text.
         const { cardinalityNotice, pairTableAdvisory } =
           describeResolvedRunShape(runShape);
         for (const [source, notice] of [
@@ -2285,7 +2286,7 @@ export interface RunProtocolOptions {
   /**
    * Records the `payload.receive` a run fills from the partner's declared
    * send set, where the terms leave it unset (`onPayloadReceiveFilled` in
-   * `@alcove/core`): the caller writes it into the configuration the run
+   * `@alcove/exchange`): the caller writes it into the configuration the run
    * governs. Called at the terms exchange, before any key or payload moves; a
    * throw stops the run. Omit it on a run with no configuration to record
    * into, which then accepts whatever the partner sends.
@@ -2300,7 +2301,7 @@ export interface RunProtocolOptions {
   /**
    * Asks whether to take the payload columns the partner's terms declare it
    * sends, on a run holding no list of the columns it receives
-   * (`onPayloadReceiveFill` in `@alcove/core`): accepting takes them, and
+   * (`onPayloadReceiveFill` in `@alcove/exchange`): accepting takes them, and
    * `recordPayloadReceiveFill` then records them; a decline ends the run on
    * its refusal. Called before any key or payload moves. Omit it on an
    * unattended run, which takes them without asking.
@@ -2310,7 +2311,7 @@ export interface RunProtocolOptions {
   ) => Promise<PayloadReceiveFillAnswer>;
   /**
    * Settles partner terms that differ from this party's at the terms
-   * exchange (`onTermsChange` in `@alcove/core`): resolving takes them on and
+   * exchange (`onTermsChange` in `@alcove/exchange`): resolving takes them on and
    * continues the run, a throw refuses. Called before any key or payload
    * moves. Omit it on a run with no configuration to record into, which then
    * refuses every difference.
@@ -3067,7 +3068,7 @@ export async function runProtocol(
 
     // The disclosure a terminated run already made outlives the failure that
     // stopped it: a run past its own payload send has handed this party's payload
-    // to the transport, so core hands the self-attested record of that
+    // to the transport, so the library hands the self-attested record of that
     // disclosure back on the error rather than discarding it
     // (docs/spec/PROTOCOL.md, Self-attested record). It is written here on the
     // same terms a completed run's is -- same destination, same owner-only pair
@@ -3082,9 +3083,9 @@ export async function runProtocol(
       // tell a supervisor not to re-run. This run failed and keeps its own
       // exit code, which a persistence-loss stamp would overwrite with the
       // opposite advice. Both losses take that same disposition: a record
-      // that could not be written, and one core could not build for a
-      // disclosure it made -- which core warns about on the operator log, a
-      // channel an unattended run discards, so the stream states it too.
+      // that could not be written, and one the library could not build for a
+      // disclosure it made -- which the library warns about on the operator
+      // log, a channel an unattended run discards, so the stream states it too.
       // The completed path reports the same pair through
       // writeExchangeOutputs's missingArtifacts.
       if (disclosedRecord !== undefined) {
@@ -3353,7 +3354,7 @@ export async function runProtocol(
     // The error is rethrown holding whatever exit code its own thrower
     // gave it, and nothing is stamped here: only writeExchangeOutputs's
     // result-file write is the local write loss 73 names, while the rest of the
-    // output stage -- core's refusal of a partner payload that does not
+    // output stage -- the library's refusal of a partner payload that does not
     // fit the association table -- is not. Those keep no code, and the
     // boundaries map their class to 76. The `output` category on the
     // terminal event stays the finer-grained discriminator for a

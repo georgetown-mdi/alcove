@@ -1,4 +1,4 @@
-import { PSI_CHUNK_MAX_ELEMENTS } from "./psiChunks.ts";
+import { PSI_CHUNK_MAX_ELEMENTS } from "./internal/psiChunks.ts";
 
 /**
  * The longest gap measured between two progress reports of a PSI operation,

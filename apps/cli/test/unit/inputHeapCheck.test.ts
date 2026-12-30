@@ -92,7 +92,7 @@ describe("counting records", () => {
     ["CRLF", "\r\n"],
     ["bare CR", "\r"],
   ])(
-    "never counts fewer records than the core CSV read parses, with %s line endings",
+    "never counts fewer records than the library CSV read parses, with %s line endings",
     async (_name, ending) => {
       const records = 5;
       for (const finalEnding of [true, false]) {

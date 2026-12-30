@@ -52,8 +52,8 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
-// Core attaches the two fingerprints to the refusal it raises at the terms
-// exchange; the stubbed run's refusal is marked here instead.
+// The library attaches the two fingerprints to the refusal it raises at the
+// terms exchange; the stubbed run's refusal is marked here instead.
 vi.mock("@alcove/exchange/signingChecks", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -72,7 +72,8 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { ReceiptVerificationError } = await import("@alcove/errors/errors");
   const {
-    divergentPartnerCertificateMessage: coreDivergentPartnerCertificateMessage,
+    divergentPartnerCertificateMessage:
+      libraryDivergentPartnerCertificateMessage,
   } = await import("@alcove/exchange/signingChecks");
   const store = await import("@psi/managed/managedExchangeStore");
   return {
@@ -93,7 +94,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
           0,
         );
       const error = new ReceiptVerificationError(
-        coreDivergentPartnerCertificateMessage({
+        libraryDivergentPartnerCertificateMessage({
           pinned: `${"P".repeat(42)}A`,
           presented: `${"Q".repeat(42)}A`,
         }),

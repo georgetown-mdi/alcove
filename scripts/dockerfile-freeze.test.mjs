@@ -328,7 +328,7 @@ const EXPECTED_NPMRC_COPY = "COPY .npmrc package.json package-lock.json ./";
 const STAGED_RUNTIME_FOLDER = "/runtime";
 const STAGING_RUN = `--mount=type=cache,target=/root/.npm node scripts/stage-runtime.mjs /build ${STAGED_RUNTIME_FOLDER}`;
 const EXPECTED_PRODUCTION_INSTALL =
-  "npm ci --omit=dev --omit=optional -w packages/core -w apps/cli";
+  "npm ci --omit=dev --omit=optional -w apps/cli";
 const SMOKE_SCOPE_STEP =
   "- name: Measure the image's production node_modules scope";
 

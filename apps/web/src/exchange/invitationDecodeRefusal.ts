@@ -57,16 +57,17 @@ export type InvitationDecodeRefusal =
 /** The body of the `newer` refusal: what happened, then the browser's remedy.
  * A browser updates by reloading, and where the hosted build is itself older
  * than the partner's tool only the partner can say which version to use, so
- * core's update sentence (`INVITATION_NEWER_REMEDY`), which the command line
- * states, is not the remedy here. */
+ * the library's update sentence (`INVITATION_NEWER_REMEDY`), which the command
+ * line states, is not the remedy here. */
 export const NEWER_INVITATION_BODY =
   "This invitation was made by a newer version of Alcove than this one. " +
   "Reload this page to get the newest version, then open the invitation " +
   "again. If it still fails, ask your partner which version of Alcove made " +
   "the invitation.";
 
-/** The decoder's description of a newer-version refusal without core's update
- * sentence, which the acceptor screen replaces with {@link NEWER_INVITATION_BODY}. */
+/** The decoder's description of a newer-version refusal without the library's
+ * update sentence, which the acceptor screen replaces with {@link
+ * NEWER_INVITATION_BODY}. */
 function newerInvitationDetail(error: unknown): Displayable {
   const described = rawDecodeErrorDescription(error);
   const remedy = ` ${INVITATION_NEWER_REMEDY}`;

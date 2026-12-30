@@ -858,7 +858,7 @@ test.each([
   },
 );
 
-/** The partner's abort over this party not signing, as core's abort read
+/** The partner's abort over this party not signing, as the library's abort read
  * raises it. */
 function partnerSignsAbort(): PeerAbortError {
   const cause = SAMPLES["partner-refused-certificate"][0];

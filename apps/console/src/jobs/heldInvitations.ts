@@ -22,7 +22,7 @@ import type {
  * review line stated of it, over an `alcove.yaml` kept in the working folder
  * what accepting would change (`keptConfiguration`), why every exchange would
  * then be refused (`refusedRuns`), and `invitationId`, the
- * digest of the encoded invitation core's reader finds in the text
+ * digest of the encoded invitation the library's reader finds in the text
  * ({@link acceptedInvitationIdOf}), which the same invitation states whatever
  * text surrounds it. */
 export interface HeldInvitation {
@@ -49,7 +49,8 @@ export class HeldInvitations {
    *
    * The text is read trimmed, as the CLI reads an `@`-file.
    *
-   * @throws {Error} when core's reader finds no invitation in the text, which
+   * @throws {Error} when the library's reader finds no invitation in the text,
+   * which
    *   the CLI's review of it already read.
    */
   hold(invitation: ReviewedInvitationText): string {

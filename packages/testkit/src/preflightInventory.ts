@@ -83,7 +83,7 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
     console: {
       kind: "authored",
       how:
-        "every pre-launch seat grades core's own verdict through one module " +
+        "every pre-launch seat grades the library's own verdict through one module " +
         "and refuses the launch with the key that cannot be built",
     },
   },
@@ -107,7 +107,7 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
     console: {
       kind: "authored",
       how:
-        "the standardization preview badges each flagged value against core's " +
+        "the standardization preview badges each flagged value against the library's " +
         "own constraint check, on the sample the operator is looking at",
     },
   },
@@ -144,7 +144,7 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
       kind: "authored",
       how:
         "the connection tuning card shows the advisory beside the interval " +
-        "field, against core's own threshold constant",
+        "field, against the library's own threshold constant",
     },
   },
   connectionPerPollShortInterval: {
@@ -156,7 +156,7 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
       kind: "authored",
       how:
         "the connection tuning card shows the advisory beside the toggle, " +
-        "against core's own threshold constant",
+        "against the library's own threshold constant",
     },
   },
   unsupportedChannelFlags: {
@@ -241,14 +241,14 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
   },
   jobAdmission: {
     concern:
-      "core's run-boundary gate refuses the exchange for a reason no earlier " +
+      "the library's run-boundary gate refuses the exchange for a reason no earlier " +
       "check restated",
     weight: "refuses",
     console: {
       kind: "pending",
       because:
         "the console has no advance surface for that gate's verdict, and " +
-        "none is built by design: it would have to run core's " +
+        "none is built by design: it would have to run the library's " +
         "boundary against a composed run before there is a run to compose",
     },
   },

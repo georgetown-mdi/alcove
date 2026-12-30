@@ -103,7 +103,7 @@ function keyVerdictBadge(verdict: KeyVerdict): {
  * declare. Keyed by @alcove/linkage-terms's union rather than listed as an array, so an
  * expansion added to `GenerateFuzzyComparisons` without a label here fails to
  * compile -- the totality `expandsOnReceiverOnly` and `fuzzyCandidateCeiling`
- * hold in core, at the one surface that offers the choice. An unoffered
+ * hold in the library, at the one surface that offers the choice. An unoffered
  * expansion would be authorable by import and unreachable in the editor. */
 const FUZZY_LABELS: Record<FuzzyComparison, string> = {
   transpositions: "Two-digit transpositions",
@@ -150,7 +150,7 @@ function elementIdentifier(element: LinkageKeyElement): string {
  * the state and the live-region announcements. Field references are chosen from
  * {@link declaredFields} (never free-typed) and swap targets from the key's own
  * element identifiers (never free text), so a dangling reference cannot be
- * authored here -- the core schema stays the single validation source.
+ * authored here -- the library schema stays the single validation source.
  */
 export function ExpertKeyEditor({
   draft,

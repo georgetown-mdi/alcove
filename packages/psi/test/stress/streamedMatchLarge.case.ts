@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psiChunks.ts";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/internal/psiChunks.ts";
 import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 
 import { stressMemory } from "@alcove/testkit/stressMemory";

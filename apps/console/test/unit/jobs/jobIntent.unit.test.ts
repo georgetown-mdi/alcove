@@ -426,7 +426,7 @@ describe("the pattern cap reaches only the params a step compiles", () => {
       expect(stepPatternsWithinCap(oneStep(step))).toBe(true);
   });
 
-  test("core reads a plain-string param as a literal, never as a pattern", () => {
+  test("the library reads a plain-string param as a literal, never as a pattern", () => {
     const steps = [{ function: "null_if", params: { value: overCap } }];
     // As a pattern it would match a run of a's; as a literal only itself.
     const runOfAs = "a".repeat(overCap.length);
@@ -494,10 +494,11 @@ describe("composeConfigDocument forwards the operator's data-prep edits", () => 
 
 describe("jobExchangeIntentSchema admits the party's own field delimiter", () => {
   // The console offers the delimiter control at its file steps, so the choice has
-  // to reach the CLI through this boundary. Core owns the accepted set; what is
-  // pinned here is that this surface reaches for it, that an intent omitting the
-  // field still parses (an older client keeps running at the comma default), and
-  // that a refused value is named by field rather than reaching the subprocess.
+  // to reach the CLI through this boundary. The library owns the accepted set;
+  // what is pinned here is that this surface reaches for it, that an intent
+  // omitting the field still parses (an older client keeps running at the comma
+  // default), and that a refused value is named by field rather than reaching
+  // the subprocess.
   test("accepts a named delimiter, on both arms", () => {
     for (const delimiter of ["\t", "|", ";", "detect"]) {
       expect(
@@ -540,8 +541,8 @@ describe("jobExchangeIntentSchema admits the party's own field delimiter", () =>
       const issue = parsed.success ? undefined : parsed.error.issues[0];
       expect(issue?.path).toEqual(["csvDelimiter"]);
       expect(issue?.message).toContain("csvDelimiter");
-      // The refused value is described by shape, never echoed: core states the
-      // rule, and this boundary adds only the field name.
+      // The refused value is described by shape, never echoed: the library
+      // states the rule, and this boundary adds only the field name.
       expect(issue?.message).not.toContain(`"${refused}"`);
     }
   });
@@ -594,7 +595,7 @@ describe("the composers state the party's own field delimiter", () => {
     expect(doc.csv_delimiter).toBe("detect");
   });
 
-  test("core resolves the written spelling on the way into the document", () => {
+  test("the library resolves the written spelling on the way into the document", () => {
     const doc = parseYaml(
       composeConfigDocument(
         validIntent({ csvDelimiter: "tab" }),
@@ -678,7 +679,7 @@ describe("a webrtc run's allowed relays", () => {
     ["the exchange schema", jobExchangeIntentSchema],
     ["the create route's schema", jobCreateIntentSchema],
   ] as const)(
-    "are admitted by %s and normalized by core's entry rule",
+    "are admitted by %s and normalized by the library's entry rule",
     (_, schema) => {
       const parsed = schema.safeParse(
         validWebrtcAcceptanceIntent({
@@ -1056,8 +1057,8 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
   test("rejects an unknown key inside options", () => {
     const intent = {
       ...validIntent(),
-      // A path-valued file-sync option core holds but this boundary never
-      // exposes: the server owns every directory.
+      // A path-valued file-sync option the library holds but this boundary
+      // never exposes: the server owns every directory.
       options: { outboundPath: "/srv/out", pollIntervalMs: 1000 },
     };
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
@@ -1073,10 +1074,10 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 
-  test("rejects linkage terms that fail core's schema", () => {
-    // `identity` is optional in core's terms, but an empty label is not a name a
-    // party can send -- the schema holds a present one to non-empty, and the
-    // console's intent inherits that rather than restating it.
+  test("rejects linkage terms that fail the library's schema", () => {
+    // `identity` is optional in the library's terms, but an empty label is not
+    // a name a party can send -- the schema holds a present one to non-empty,
+    // and the console's intent inherits that rather than restating it.
     const intent = {
       ...validIntent(),
       linkageTerms: { ...validLinkageTerms(), identity: "" },
@@ -1164,10 +1165,10 @@ describe("the sftp intent arm", () => {
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 
-  // No channel floors the poll interval above core's own positive-integer rule:
-  // the console warns about a sub-second interval (the CLI's anti-flood advisory,
-  // raised at authoring time) and runs it, exactly as the command line does for
-  // the operator who authored the connection.
+  // No channel floors the poll interval above the library's own
+  // positive-integer rule: the console warns about a sub-second interval (the
+  // CLI's anti-flood advisory, raised at authoring time) and runs it, exactly
+  // as the command line does for the operator who authored the connection.
   test("a sub-second pollIntervalMs is accepted on both channels", () => {
     expect(
       jobExchangeIntentSchema.safeParse(
@@ -1190,7 +1191,7 @@ describe("the sftp intent arm", () => {
         expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 
-  test("pollIntervalMs is admitted at core's timer ceiling and refused above it", () => {
+  test("pollIntervalMs is admitted at the library's timer ceiling and refused above it", () => {
     for (const make of [validSftpIntent, validIntent]) {
       expect(
         jobExchangeIntentSchema.safeParse(
@@ -1265,7 +1266,7 @@ describe("the sftp intent arm", () => {
 });
 
 // Each tuning setting authored on the console must survive to the config the CLI
-// loads, under the snake_case name core's schema reads.
+// loads, under the snake_case name the library's schema reads.
 describe("the connection-tuning settings reach the composed config", () => {
   test("every setting round-trips into a filedrop config", () => {
     const yaml = composeConfigDocument(
@@ -1300,8 +1301,8 @@ describe("the connection-tuning settings reach the composed config", () => {
 
 // peer_id is the one free-text option: it becomes a filename prefix in a
 // server-owned directory, so its shape is bounded here, while every rule ABOUT it
-// (the timestamp dependency, the reserved value) stays core's and is enforced by
-// running core's own schema over the block.
+// (the timestamp dependency, the reserved value) stays the library's and is
+// enforced by running the library's own schema over the block.
 describe("the options peer_id and its cross-field rules", () => {
   const withPeerId = (peerId: string) =>
     validIntent({ options: { peerId, timestampInFilename: true } });
@@ -1331,7 +1332,7 @@ describe("the options peer_id and its cross-field rules", () => {
     );
   });
 
-  test("rejects the reserved peer_id in core's own words", () => {
+  test("rejects the reserved peer_id in the library's own words", () => {
     const parsed = jobExchangeIntentSchema.safeParse(withPeerId("temp"));
     expect(parsed.success).toBe(false);
     if (parsed.success) return;
@@ -1485,8 +1486,8 @@ describe("zeroSetupOptionsArgv", () => {
   });
 });
 
-/** Retain mode with the two settings core requires alongside it -- the option
- * block a split-directory exchange runs under. */
+/** Retain mode with the two settings the library requires alongside it -- the
+ * option block a split-directory exchange runs under. */
 function retainModeOptions() {
   return {
     retainFiles: true,
@@ -1570,7 +1571,7 @@ describe("composeSftpConfigDocument", () => {
     expect(doc.connection.options?.retain_files).toBe(false);
   });
 
-  test("the document parses back through core's exchange-spec schema", () => {
+  test("the document parses back through the library's exchange-spec schema", () => {
     const yaml = composeSftpConfigDocument(
       validSftpIntent(),
       testSftpServerEntry(),
@@ -1683,11 +1684,12 @@ describe("jobZeroSetupIntentSchema accepts the allowed fields", () => {
 
 describe("the zero-setup arms admit the party's own field delimiter", () => {
   // The Direct exchange step offers the delimiter control its invitation
-  // siblings offer, so the choice reaches the CLI through this boundary. Core
-  // owns the accepted set; what is pinned here is that this arm reaches for the
-  // same grade the exchange arm applies, that the value arrives resolved, that
-  // an intent omitting it still parses (the run then reads commas), and that a
-  // refused one is named by field rather than reaching the subprocess.
+  // siblings offer, so the choice reaches the CLI through this boundary. The
+  // library owns the accepted set; what is pinned here is that this arm reaches
+  // for the same grade the exchange arm applies, that the value arrives
+  // resolved, that an intent omitting it still parses (the run then reads
+  // commas), and that a refused one is named by field rather than reaching the
+  // subprocess.
   test("accepts a named delimiter, on both arms", () => {
     for (const csvDelimiter of ["\t", "|", ";", "detect"])
       for (const intent of [
@@ -2037,7 +2039,7 @@ describe("jobZeroSetupIntentSchema is injection-closed and strict", () => {
   });
 });
 
-describe("the zero-setup arms bound the poll interval at core's timer ceiling", () => {
+describe("the zero-setup arms bound the poll interval at the library's timer ceiling", () => {
   test("a poll interval at the ceiling is admitted and one past it is refused", () => {
     for (const make of [validZeroSetupIntent, validZeroSetupSftpIntent]) {
       expect(
@@ -2346,16 +2348,16 @@ describe("composeConfigDocument on a split-provisioned console", () => {
     expect(connection.path).toBeUndefined();
   });
 
-  test("core refuses the pair without retain mode, so the console never composes one", () => {
-    // The rule is core's, applied by mintExchangeFile's own schema on the composed
-    // connection; the console states it in its own words at every gate ahead of
-    // this so an operator never meets the throw.
+  test("the library refuses the pair without retain mode, so the console never composes one", () => {
+    // The rule is the library's, applied by mintExchangeFile's own schema on
+    // the composed connection; the console states it in its own words at every
+    // gate ahead of this so an operator never meets the throw.
     expect(() =>
       composeConfigDocument(validIntent(), "/mnt/in", "/mnt/out"),
     ).toThrow();
   });
 
-  test("core refuses two legs that resolve to one directory", () => {
+  test("the library refuses two legs that resolve to one directory", () => {
     expect(() =>
       composeConfigDocument(
         validIntent({
@@ -2386,7 +2388,8 @@ describe("zeroSetupFiledropArgv builds the file:// locator", () => {
   test("a split console forwards the outbound leg on --outbound-path", () => {
     // The positional is the inbound leg (the CLI maps it to inbound_path); the
     // flag takes the plain absolute directory, not a file:// URL, because the CLI
-    // copies it straight into outbound_path where core requires an absolute path.
+    // copies it straight into outbound_path where the library requires an
+    // absolute path.
     expect(zeroSetupFiledropArgv("/mnt/in", "/mnt/out")).toEqual([
       "file:///mnt/in",
       "--outbound-path=/mnt/out",

@@ -1,6 +1,6 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { partnerProtocolError } from "./partnerIndices.ts";
-import { indexInSorted, sortedDistinctInt32 } from "./internal/int32Groups.ts";
+import { indexInSorted, sortedDistinctInt32 } from "./int32Groups.ts";
 
 /**
  * One round's `(record, value)` incidence for this party: position `k` of the

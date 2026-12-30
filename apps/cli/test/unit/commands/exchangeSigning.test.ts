@@ -356,9 +356,9 @@ test("refuses when the loaded identity diverges from the run's terms identity", 
     "Party A, Agency A, a@agency-a.gov",
     configPath(),
   );
-  // An OperatorConfigError, as its certificate-mode siblings in core are: the
-  // CLI classifies it as a configuration error (exit 64) and the message is
-  // composed only of this operator's own content.
+  // An OperatorConfigError, as its certificate-mode siblings in the library
+  // are: the CLI classifies it as a configuration error (exit 64) and the
+  // message is composed only of this operator's own content.
   await expect(rejection).rejects.toThrow(OperatorConfigError);
   const message = await rejection.catch(
     (err: unknown) => (err as Error).message,

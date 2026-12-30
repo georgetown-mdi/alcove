@@ -4,9 +4,9 @@
  * out of the same building blocks the one-shot flows compose -- the
  * rendezvous, the peer message connection, the authenticated handshake,
  * @alcove/exchange's `runExchange`, and the run-outputs builder -- with the durable
- * rotation persist handed to core's terms exchange as its store, before any
- * payload round (the persist-before-success ordering {@link runManagedRerun}
- * inherits from {@link runManagedExchange}).
+ * rotation persist handed to the library's terms exchange as its store, before
+ * any payload round (the persist-before-success ordering {@link
+ * runManagedRerun} inherits from {@link runManagedExchange}).
  *
  * It reuses the one-shot flows' primitives rather than their hooks: the one-shot
  * `runExchangeLifecycle` bundles the handshake and the data exchange into one
@@ -18,9 +18,9 @@
  *
  * The PSI/handshake role is the side's, mirroring the one-shot flows: the inviter
  * is the responder (it listens), the acceptor the initiator (it dials). The
- * next secret the persist-before-success write advances is the one core's
- * terms exchange derives; the current stored secret is what authenticates
- * and derives the rendezvous id, fresh this run.
+ * next secret the persist-before-success write advances is the one the
+ * library's terms exchange derives; the current stored secret is what
+ * authenticates and derives the rendezvous id, fresh this run.
  */
 
 import {
@@ -185,7 +185,7 @@ interface ManagedRerunCarried {
     maxAgeDays: number | null;
   };
   /** What the terms exchange derives the next secret from, until the data
-   * exchange takes it into the rotation it hands core
+   * exchange takes it into the rotation it hands the library
    * ({@link takeNextSecretInputs}). */
   nextSecretInputs?: NextSecretInputs;
   /** The next secret, once the terms exchange has stored it: a run that
@@ -283,7 +283,7 @@ export interface ManagedRunDriverConfig {
   /** The two record counts this run declared at the terms exchange, reported once
    * the terms are agreed on and before the first round, and only where the agreed
    * cardinality makes the pair table their product (`projectPairTable` in
-   * `@alcove/core`). An unattended run keeps them beside what it leaves, so the
+   * `@alcove/exchange`). An unattended run keeps them beside what it leaves, so the
    * next visit can project how large a result a further run on these terms would
    * produce ({@link ../resultSizeProjection.ts}). Optional: an attended run has the
    * operator present when its own result arrives and omits it. */
@@ -682,9 +682,9 @@ export function runManagedExchangeInBrowser(
               // resolved pair goes to the status slot, on every run; the
               // deduplicating cardinality and the pair-table projection are
               // notices and take this wiring's notice slot, where the shape
-              // raises them. Core composes each and raises none -- a front end's
-              // discretion (docs/spec/DEDUPLICATING_MATCHES.md, "The both-sided expansion has
-              // no ceiling of its own").
+              // raises them. The library composes each and raises none -- a
+              // front end's discretion (docs/spec/DEDUPLICATING_MATCHES.md,
+              // "The both-sided expansion has no ceiling of its own").
               onProtocolConfirmed: (_partnerTerms, _resolvedRole, runShape) => {
                 const { localDeduplicate, partnerDeduplicate, cardinality } =
                   runShape;
@@ -794,7 +794,7 @@ export function runManagedExchangeInBrowser(
           );
           if (exchangeCompleted && isPartnerProtocolRefusal(error))
             throw new ManagedPartnerDataUnusableError({ cause: error });
-          // Core refuses a change it cannot continue under even once the
+          // The library refuses a change it cannot continue under even once the
           // stored exchange took it on; that run's account is the new terms.
           throw termsTakenOnRef.current &&
             error instanceof TermsChangeRefusedError
@@ -1110,12 +1110,13 @@ async function noteUnfiledDisclosure(
  * ({@link noteUnfiledDisclosure}).
  *
  * A result with no audit appends nothing and raises
- * {@link DISCLOSURE_RECORD_UNBUILT_WARNING} instead: the exchange disclosed, core
- * could not build the record for it, and the accounting stays short an entry with
- * core's own warning going to the operator log, which an unattended run discards.
- * The notice is raised here rather than from the completion surface, which a run
- * whose outputs also fail to build never reaches. The shortfall is noted for that
- * run too, holding no record, since the accounting is short an entry either way.
+ * {@link DISCLOSURE_RECORD_UNBUILT_WARNING} instead: the exchange disclosed,
+ * the library could not build the record for it, and the accounting stays short
+ * an entry with the library's own warning going to the operator log, which an
+ * unattended run discards. The notice is raised here rather than from the
+ * completion surface, which a run whose outputs also fail to build never
+ * reaches. The shortfall is noted for that run too, holding no record, since
+ * the accounting is short an entry either way.
  */
 async function appendDisclosure(
   id: string,
@@ -1147,22 +1148,24 @@ async function appendDisclosure(
 
 /**
  * File the disclosure a run that FAILED had already made. The record-owed region
- * opens at this party's payload send, so core hands the run's self-attested record
- * back on the failure rather than discarding it, and the entry lands in the
- * accounting on the same terms a completed run's does -- an operator cancelling a
- * run, or a transport drop cutting one, does not undo the payload frames the
- * transport already holds (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
- * The entry states which it is through the record's own `outcome`.
+ * opens at this party's payload send, so the library hands the run's
+ * self-attested record back on the failure rather than discarding it, and the
+ * entry lands in the accounting on the same terms a completed run's does -- an
+ * operator cancelling a run, or a transport drop cutting one, does not undo the
+ * payload frames the transport already holds (docs/spec/EXCHANGE_RECORD.md,
+ * When a record is owed). The entry states which it is through the record's own
+ * `outcome`.
  *
  * A failure that carries no record files nothing, which covers all three ways one
  * arrives: the run stopped before the region opened, so nothing was disclosed;
- * core could not build the record for a disclosure that did occur; or the exchange
- * completed and a local step past it threw, whose record the completed path has
- * already filed. Core tells the middle case from the other two, and that case
- * raises {@link STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING}: the accounting is
- * short an entry for a disclosure that happened, and core's own warning at the
- * failed build goes to the operator log, which an unattended run discards. The
- * other two raise nothing, since neither leaves the accounting missing anything.
+ * the library could not build the record for a disclosure that did occur; or
+ * the exchange completed and a local step past it threw, whose record the
+ * completed path has already filed. The library tells the middle case from the
+ * other two, and that case raises {@link
+ * STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING}: the accounting is short an entry
+ * for a disclosure that happened, and the library's own warning at the failed
+ * build goes to the operator log, which an unattended run discards. The other
+ * two raise nothing, since neither leaves the accounting missing anything.
  *
  * Best-effort, as the completed path's append is: the run is failing, so a failed
  * append can neither undo the disclosure nor make the outcome worse, and the run
@@ -1175,11 +1178,11 @@ async function appendDisclosure(
  * accounting is short an entry with no record to retain.
  *
  * Both questions are asked of the failure's `cause` chain and both are guarded, so
- * a throwing accessor -- an error whose own chain raises while core walks it --
- * cannot replace the run's failure. That throw takes the log alone and no notice:
- * what it leaves unknown is whether a record was owed at all, which either notice
- * would assert; the entry the run left before it sent stands, since it asserts
- * neither.
+ * a throwing accessor -- an error whose own chain raises while the library
+ * walks it -- cannot replace the run's failure. That throw takes the log alone
+ * and no notice: what it leaves unknown is whether a record was owed at all,
+ * which either notice would assert; the entry the run left before it sent
+ * stands, since it asserts neither.
  */
 async function fileTerminatedDisclosure(
   id: string,

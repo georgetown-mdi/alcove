@@ -35,8 +35,8 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
-/** The CSV a party links on, parsed through the same core reader both runtimes
- * use, so a divergence here cannot be mistaken for a protocol one. */
+/** The CSV a party links on, parsed through the same library reader both
+ * runtimes use, so a divergence here cannot be mistaken for a protocol one. */
 async function readCsv(
   inputCsvPath: string,
 ): Promise<{ rawRows: Array<CSVRow>; columns: Array<string> }> {

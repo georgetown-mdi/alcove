@@ -60,10 +60,10 @@ export interface LinkagePreflightMessaging {
    * has seen the terms yet. */
   blockRemedy: string;
   /** Where these terms stand between the two parties: selects the standing
-   * core's shortfall fragment states, and whether the keyless refusal's remedy
-   * is treated as an agreement or as this operator's own declaration. Accept
-   * and exchange hold terms a partner is held to as well; the mint holds none
-   * until the invitation it is about to generate is sent. */
+   * the library's shortfall fragment states, and whether the keyless refusal's
+   * remedy is treated as an agreement or as this operator's own declaration.
+   * Accept and exchange hold terms a partner is held to as well; the mint holds
+   * none until the invitation it is about to generate is sent. */
   termsStanding: LinkageTermsStanding;
   /** The keyless refusal's remedy lead, for a seat the standing's own lead does
    * not fit. The online mint derives its terms from the input's columns, so

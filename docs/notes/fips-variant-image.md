@@ -398,7 +398,7 @@ exchange and the application AEAD a quick exchange lacks, runs in both images.
 
 The probe's product legs are what a "dispatches into the validated module"
 claim may name, and no more: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256
-and P-256 ECDH, each at the parameter shape `packages/core/src` passes. Naming a
+and P-256 ECDH, each at the parameter shape `packages/session/src` passes. Naming a
 primitive in such a claim means adding its leg first. The rotation's value draw
 and AES-KW wrap are legs too, and gate the verdict as the five do, but the
 claim does not name them; what they measure is in

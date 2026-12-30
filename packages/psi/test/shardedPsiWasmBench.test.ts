@@ -11,7 +11,7 @@ import {
   sortedSetup,
 } from "./shardedPsiWasmBench.ts";
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
-import { chunkRanges } from "../src/psiChunks.ts";
+import { chunkRanges } from "../src/internal/psiChunks.ts";
 import { psiTestKey } from "../src/testing/fixedKeyPsiLibrary.ts";
 import {
   maskedSet,

@@ -137,7 +137,7 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
   jobAdmission: {
     kind: "none",
     because:
-      "core's run boundary raises it; the CLI restates no advance form of it",
+      "the library's run boundary raises it; the CLI restates no advance form of it",
   },
 };
 

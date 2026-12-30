@@ -38,13 +38,13 @@ test("the callback runs immediately before each line the sink writes", () => {
   ]);
 });
 
-test("a run with no sink installed keeps core's own routing", () => {
+test("a run with no sink installed keeps the library's own routing", () => {
   setDiagnosticSink(undefined);
   const before = vi.fn();
 
   const remove = runBeforeEachLogLine(before);
-  // Nothing installed, so a log line still reaches core's per-level console
-  // routing rather than a wrapper that would swallow it.
+  // Nothing installed, so a log line still reaches the library's per-level
+  // console routing rather than a wrapper that would swallow it.
   expect(getDiagnosticSink()).toBeUndefined();
   remove();
 

@@ -45,7 +45,7 @@ const keyBytes = (hex: string): Uint8Array =>
  * Runs one identifier-revealing round of Alcove's in-process engine over
  * `psi` under the file's keys and asserts every set it makes is the file's
  * bytes, and its association table the file's pairs. The inputs pass through
- * the lone-surrogate replacement core applies before the engine.
+ * the lone-surrogate replacement the library applies before the engine.
  */
 export async function expectWireVectorSet(
   psi: PackedEngine,

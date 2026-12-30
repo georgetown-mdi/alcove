@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Mutation-testing legs: `npm run test:mutation` (the `core` leg, the default)
-// and `npm run test:mutation:cli` (the `cli` leg), run nightly by
+// Mutation-testing legs: `npm run test:mutation` (the `library` leg, the
+// default) and `npm run test:mutation:cli` (the `cli` leg), run nightly by
 // .github/workflows/nightly_mutation.yaml. The first argument names the leg, and
 // LEGS maps it to its Stryker configuration.
 //
@@ -48,7 +48,10 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * reports, so one leg's reports never overwrite another's.
  */
 export const LEGS = {
-  core: { configPath: "packages/session/stryker.config.mjs", workSubdir: "" },
+  library: {
+    configPath: "packages/session/stryker.config.mjs",
+    workSubdir: "",
+  },
   cli: { configPath: "apps/cli/stryker.config.mjs", workSubdir: "cli" },
 };
 
@@ -296,7 +299,7 @@ export function mergeShardReports(reportsByName) {
 }
 
 function parseArguments(argv) {
-  const [legName = "core", option, value, ...rest] = argv;
+  const [legName = "library", option, value, ...rest] = argv;
   if (option === undefined) return { legName };
   if (option === "--merge" && value !== undefined && rest.length === 0)
     return { legName, mergeDir: value };

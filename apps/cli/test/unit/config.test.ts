@@ -561,7 +561,7 @@ describe("serverPrivateKeyPassphrase", () => {
 });
 
 test("a passphrase override with no private key is rejected with a UsageError", () => {
-  // Mirrors the core schema's "privateKeyPassphrase is only valid with
+  // Mirrors the library schema's "privateKeyPassphrase is only valid with
   // privateKey" refine at the CLI override layer, with a flag-named message so
   // the operator sees which flag to pair it with.
   expect(() =>
@@ -616,8 +616,8 @@ describe("serverKeyboardInteractive", () => {
 });
 
 test("a keyboard-interactive override with no password is rejected with a UsageError", () => {
-  // Mirrors the core schema's "keyboard_interactive requires password" refine at
-  // the CLI override layer, with a flag-named message.
+  // Mirrors the library schema's "keyboard_interactive requires password"
+  // refine at the CLI override layer, with a flag-named message.
   expect(() =>
     applyConnectionOverrides(baseSFTP, {
       server: { keyboardInteractive: true },
@@ -1299,8 +1299,8 @@ describe("saveConfig", () => {
     // provider_options is opaque: a literal camelCase key (ssh2's readyTimeout)
     // and a snake_case key must both survive the writer + reader unchanged. The
     // writer must not snakeize readyTimeout, and the reader must not camelize
-    // keepalive_interval, because core's shared walker treats the providerOptions
-    // subtree as opaque in both directions.
+    // keepalive_interval, because the library's shared walker treats the
+    // providerOptions subtree as opaque in both directions.
     const spec: ExchangeSpec = {
       connection: {
         channel: "sftp",
@@ -3355,7 +3355,8 @@ test("a partner-chosen value cannot forge a conflict line's own structure", () =
 // literal and a single delimiter closes the run, so each run collapses to one
 // placeholder. Two renderings differing only in run bytes get the same
 // skeleton -- proof no value was shown to the operator as structure. Mirrors
-// core's own reader (`packages/exchange/test/compatibilityMessageReader.ts`).
+// the library's own reader
+// (`packages/exchange/test/compatibilityMessageReader.ts`).
 function clauseSkeleton(line: string): string {
   let skeleton = "";
   let index = 0;
@@ -3771,10 +3772,10 @@ describe("diffLinkageTerms", () => {
     const incoming = cloneTerms(getDefaultLinkageTerms("Org"));
     // The reconcile walk's own depth guard, exercised directly: a real
     // invitation's deep params is normally rejected earlier at the decode
-    // chokepoint (see core's invitation.test.ts), so this builds the 3000-deep
-    // value straight into the reconcile input to pin the reconcile's own safety
-    // check as an independent recursion that must reject a deep value itself.
-    // Built iteratively so the test itself does not recurse.
+    // chokepoint (see the library's invitation.test.ts), so this builds the
+    // 3000-deep value straight into the reconcile input to pin the reconcile's
+    // own safety check as an independent recursion that must reject a deep
+    // value itself. Built iteratively so the test itself does not recurse.
     let deep: Record<string, unknown> = { leaf: "x" };
     for (let i = 0; i < 3000; i++) deep = { a: deep };
     incoming.linkageKeys[0].elements[0].transform = [
@@ -3831,22 +3832,23 @@ describe("diffLinkageTerms", () => {
     // One logical name in the two Unicode normalization forms -- NFC "e-acute"
     // (U+00E9) against the NFD decomposition "e" + U+0301 -- run through each
     // agreement-defining field that holds authored text. Canonically equivalent
-    // and different bytes, which is the whole of the case: core compares each of these
-    // values byte-exact, so a twin pair aborts the exchange mid-run, and folding
-    // the two forms together here would report the reuse clean and let the run
-    // reach that abort with the partner keeping the invitation's spelling.
+    // and different bytes, which is the whole of the case: the library compares
+    // each of these values byte-exact, so a twin pair aborts the exchange
+    // mid-run, and folding the two forms together here would report the reuse
+    // clean and let the run reach that abort with the partner keeping the
+    // invitation's spelling.
     const composed = "acc\u00e9s";
     const decomposed = "acce\u0301s";
     expect(composed).not.toBe(decomposed);
 
     const vectors: ReadonlyArray<{
       field: string;
-      coreError: string;
+      libraryError: string;
       withName: (terms: LinkageTerms, value: string) => void;
     }> = [
       {
         field: "linkage_fields",
-        coreError: "linkage fields do not match",
+        libraryError: "linkage fields do not match",
         withName: (terms, value) => {
           terms.linkageFields = [
             ...terms.linkageFields,
@@ -3856,14 +3858,14 @@ describe("diffLinkageTerms", () => {
       },
       {
         field: "linkage_keys",
-        coreError: "linkage keys do not match",
+        libraryError: "linkage keys do not match",
         withName: (terms, value) => {
           terms.linkageKeys[0].name = value;
         },
       },
       {
         field: "legal_agreement",
-        coreError: "legal agreement reference mismatch",
+        libraryError: "legal agreement reference mismatch",
         withName: (terms, value) => {
           terms.legalAgreement = {
             reference: value,
@@ -3874,7 +3876,7 @@ describe("diffLinkageTerms", () => {
       },
       {
         field: "payload",
-        coreError: "payload mismatch",
+        libraryError: "payload mismatch",
         withName: (terms, value) => {
           terms.payload = {
             send: [{ name: value }],
@@ -3917,11 +3919,12 @@ describe("diffLinkageTerms", () => {
         twins.conflicts.map((c) => c.field),
         vector.field,
       ).toEqual([vector.field]);
-      // The same pair through core's own comparison, so the parity this compare
-      // exists for is asserted against core rather than restated here.
+      // The same pair through the library's own comparison, so the parity this
+      // compare exists for is asserted against the library rather than restated
+      // here.
       expect(
         validateCompatibility(existing, incoming).errors.some((e) =>
-          e.includes(vector.coreError),
+          e.includes(vector.libraryError),
         ),
         vector.field,
       ).toBe(true);
@@ -4003,11 +4006,11 @@ describe("diffLinkageTerms", () => {
     expect(plainRendered).toContain("beta_set");
   });
 
-  test("each legal-agreement field is a conflict core refuses too", () => {
+  test("each legal-agreement field is a conflict the library refuses too", () => {
     // The agreement is compared here as a whole object and cross-checked field by
-    // field in core, which is what makes the two equally strict on it. The vectors
-    // are keyed by the agreement's own fields, so a field added to it fails to
-    // compile here until that parity is established for it.
+    // field in the library, which is what makes the two equally strict on it.
+    // The vectors are keyed by the agreement's own fields, so a field added to
+    // it fails to compile here until that parity is established for it.
     const agreement = {
       reference: "MOU-2025-0042",
       purpose: "Audit and evaluation of the State tutoring program",
@@ -4015,19 +4018,19 @@ describe("diffLinkageTerms", () => {
     };
     const vectors: Record<
       keyof NonNullable<LinkageTerms["legalAgreement"]>,
-      { value: string; coreError: string }
+      { value: string; libraryError: string }
     > = {
       reference: {
         value: "MOU-2025-0043",
-        coreError: "legal agreement reference mismatch",
+        libraryError: "legal agreement reference mismatch",
       },
       purpose: {
         value: "Verification of program enrollment",
-        coreError: "legal agreement purpose mismatch",
+        libraryError: "legal agreement purpose mismatch",
       },
       expirationDate: {
         value: "2031-02-02",
-        coreError: "legal agreement expiration date mismatch",
+        libraryError: "legal agreement expiration date mismatch",
       },
     };
 
@@ -4042,20 +4045,20 @@ describe("diffLinkageTerms", () => {
       ).toEqual(["legal_agreement"]);
       expect(
         validateCompatibility(existing, incoming).errors.some((e) =>
-          e.includes(vector.coreError),
+          e.includes(vector.libraryError),
         ),
         field,
       ).toBe(true);
     }
   });
 
-  test("linkage fields are sorted under core's own comparator", () => {
+  test("linkage fields are sorted under the library's own comparator", () => {
     // Two fields whose normalization form changes their sort order: NFC "\u00c5"
     // (U+00C5) sorts after "B", but its NFD form "A\u030a" begins with "A" and
     // sorts before "B". The pre-sort exists so a field set's array order is not
-    // significant, and it sorts on the raw name -- the key core sorts by -- so the
-    // two sides reach the byte-exact compare ordered as validateCompatibility
-    // orders them.
+    // significant, and it sorts on the raw name -- the key the library sorts by
+    // -- so the two sides reach the byte-exact compare ordered as
+    // validateCompatibility orders them.
     const base = getDefaultLinkageTerms("Org");
     const field = base.linkageFields[0];
     const named = (...names: string[]): LinkageTerms => {
@@ -4078,9 +4081,9 @@ describe("diffLinkageTerms", () => {
     expect(reordered.conflicts).toEqual([]);
     expect(reordered.warnings).toEqual([]);
 
-    // The same names in different normalization forms are a conflict, and core
-    // reaches that verdict on the same pair -- the run would otherwise abort on it
-    // after the reconcile had reported the config as matching.
+    // The same names in different normalization forms are a conflict, and the
+    // library reaches that verdict on the same pair -- the run would otherwise
+    // abort on it after the reconcile had reported the config as matching.
     const existing = named("B", "\u00c5");
     const incoming = named("B", "A\u030a");
     const twins = diffLinkageTerms(existing, incoming);
@@ -4586,8 +4589,8 @@ describe("readConfigLinkageSource", () => {
 
   // The delimiter the exchange this config governs reads and writes by, lifted so
   // a command grading an input against this config reads the file the same way.
-  // The spellings and the accepted set are core's own, shared with the schema the
-  // run path parses the same key through.
+  // The spellings and the accepted set are the library's own, shared with the
+  // schema the run path parses the same key through.
   test("reads the config's csv_delimiter, tab and detect spellings and all", () => {
     const configPath = path.join(dir, "alcove.yaml");
     const terms = getDefaultLinkageTerms("Agency A");
@@ -5462,10 +5465,10 @@ test("no token of the reconcile refusal's copy is bare-shaped", () => {
   // module composes. A bare value has no space, so it is exactly one token
   // wherever a template drops it; if no token of the first-party copy around it
   // can be spelled that way, then no bare value displays as structure this module
-  // wrote, whatever the party that chose it intended. Core's own check reads the
-  // templates in its `validateCompatibility` module, which says nothing about
-  // the clauses composed here: the legal agreement's expiration date on a
-  // conflict line stands in copy no check there reads.
+  // wrote, whatever the party that chose it intended. The library's own check
+  // reads the templates in its `validateCompatibility` module, which says
+  // nothing about the clauses composed here: the legal agreement's expiration
+  // date on a conflict line stands in copy no check there reads.
   //
   // Driven rather than restated: each message below is composed for real over
   // values with no delimiter of their own, so removing its delimited runs
@@ -5874,7 +5877,7 @@ describe("configuration placeholders", () => {
     expect(configPlaceholderFields({ host: "h" }, ["connection"])).toEqual([]);
   });
 
-  test("core's SSH username placeholder, which the partner accept sheet prints, is caught", () => {
+  test("the library's SSH username placeholder, which the partner accept sheet prints, is caught", () => {
     expect(
       configPlaceholderFields(
         { server: { username: PLACEHOLDER_SSH_USERNAME } },

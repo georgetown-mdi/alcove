@@ -13,6 +13,7 @@
   "scripts": {
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
+    "test:stress": "vitest run --project stress --silent=false",
     "coverage": "vitest run --project unit --coverage"
   },
   "dependencies": {

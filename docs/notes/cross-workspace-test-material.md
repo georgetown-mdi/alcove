@@ -16,6 +16,10 @@ second decision was measured against, what each piece of test-only material
 inside `packages/core/src` is, and the alternatives weighed and not adopted. See
 [docs/notes/README.md](README.md)._
 
+"Core" and `packages/core` here are the library while it was one package. It is
+now divided among the packages under `packages/`, each with its own `testing/`
+folder where it needs one, and the constraints below hold for each of them.
+
 This is design rationale. Nothing here binds an implementation; the operational
 rule a contributor follows is the one in
 [TESTING.md](../TESTING.md#shared-test-material), and this note does not restate

@@ -302,7 +302,7 @@ describe("refusals", () => {
     expect(await party.receivedCount(1)).toEqual([{ text: PAIRED_FRAME }]);
   });
 
-  it("bounds a proof by the lifetime core gives one", () => {
+  it("bounds a proof by the lifetime the library gives one", () => {
     expect(RELAY_PROOF_MAX_LIFETIME_SECONDS).toBe(
       WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
     );

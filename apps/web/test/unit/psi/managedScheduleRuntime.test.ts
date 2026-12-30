@@ -1568,8 +1568,9 @@ describe("the notices an unattended run can raise", () => {
     // unnoticed: nobody is watching, and the terms it resolves from are a
     // standing record, not something authored this morning. The pre-round
     // notices must leave a line behind rather than being swallowed by the drop
-    // policy above, which does not name them. Asserted with the strings core
-    // actually composes, since the sink's whole decision is which notice it was handed.
+    // policy above, which does not name them. Asserted with the strings the
+    // library actually composes, since the sink's whole decision is which
+    // notice it was handed.
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     const { cardinalityNotice, pairTableAdvisory } = describeResolvedRunShape({
       cardinality: "many-to-many",

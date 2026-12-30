@@ -876,7 +876,7 @@ test(
 );
 
 // The assumption behind the SFTP adapter's rule on dialing twice
-// (FileTransportClient.connect in packages/core): a connect() over a session
+// (FileTransportClient.connect in packages/file-sync): a connect() over a session
 // that is still live does not replace it. The pinned client refuses the call
 // before reaching the server, and the session it already holds stays in place
 // and keeps answering.

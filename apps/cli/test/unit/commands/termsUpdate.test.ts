@@ -310,7 +310,7 @@ describe("alcove terms update", () => {
     ]);
   });
 
-  test("prints the update core's shared composition encodes for the configuration", async () => {
+  test("prints the update the library's shared composition encodes for the configuration", async () => {
     editAgencyA();
     const spec = readSpec(partnership.a.config);
     const printed = await runUpdate();

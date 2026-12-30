@@ -1,9 +1,5 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import {
-  Int32Builder,
-  indexInSorted,
-  sortedDistinct,
-} from "./internal/int32Groups.ts";
+import { Int32Builder, indexInSorted, sortedDistinct } from "./int32Groups.ts";
 import {
   PACED_STRETCH_RECORDS,
   runUnpaced,

@@ -7,7 +7,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { PSI_ENGINE_SUITE } from "../src/psiEngine.ts";
-import { chunkRanges } from "../src/psiChunks.ts";
+import { chunkRanges } from "../src/internal/psiChunks.ts";
 import { psiTestKey } from "../src/testing/fixedKeyPsiLibrary.ts";
 import {
   maskedSet,
@@ -16,7 +16,7 @@ import {
   referenceSetup,
 } from "../src/testing/packedPsiReference.ts";
 
-import type { PsiChunkRange } from "../src/psiChunks.ts";
+import type { PsiChunkRange } from "../src/internal/psiChunks.ts";
 
 // Evaluation prototype for parallelizing the single-threaded WebAssembly PSI
 // engine by splitting the value set across worker_threads workers, each holding
@@ -36,7 +36,7 @@ import type { PsiChunkRange } from "../src/psiChunks.ts";
 //
 // The ranges the split runs on and the merge rules each reassembly below
 // follows live beside the shipped engine that chunks one operation for the
-// same reasons: packages/psi/src/psiChunks.ts, whose header states them.
+// same reasons: packages/psi/src/internal/psiChunks.ts, whose header states them.
 // A masked or re-masked set holds its points in input order, so the shards'
 // parts concatenate, and a setup is sorted once over the joined points. The
 // association-table merge, which the shipped engine does not use, is below

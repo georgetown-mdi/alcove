@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
-import type { Config } from "./psiConfig.ts";
+import type { Config } from "./internal/psiConfig.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
@@ -16,7 +16,7 @@ import {
   assertPartnerIndexCount,
   assertPartnerIndices,
   assertPartnerIndexTable,
-} from "./partnerIndices.ts";
+} from "./internal/partnerIndices.ts";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -41,7 +41,7 @@ import {
 import {
   decodePsiBinaryFrame,
   receivePsiBinaryFrame,
-} from "./psiBinaryFrame.ts";
+} from "./internal/psiBinaryFrame.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
@@ -61,14 +61,14 @@ import {
   abortOnResponseLengthRefusal,
   asResponseLengthRefusal,
 } from "./internal/responseLengthRefusal.ts";
-import type { RoundGroupingField } from "./roundGrouping.ts";
+import type { RoundGroupingField } from "./internal/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
   sendRoundGrouping,
   sendRoundIndexList,
   type RoundGroupingSizeBounds,
-} from "./roundTableParts.ts";
+} from "./internal/roundTableParts.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 

@@ -187,7 +187,7 @@ Candidates, and what spike S8 found of each in the browser on 2026-10-29 ([web-w
 The maintainer chose `@microsoft/dev-tunnels-ssh` on 2026-10-29, conditional on the dependency check and sizing [below](#the-chosen-client-dependency-check-and-sizing).
 It is a new security-relevant dependency under [CONTRIBUTING.md](../../CONTRIBUTING.md#dependency-policy), shipped to every browser that loads the app.
 
-The CLI adapter's transport [memory](../spec/TRANSPORT_BOUNDS.md) and [liveness](../spec/TRANSPORT_LIVENESS.md) bounds live in `apps/cli`, not core, so a browser client needs its own counterpart of each.
+The CLI adapter's transport [memory](../spec/TRANSPORT_BOUNDS.md) and [liveness](../spec/TRANSPORT_LIVENESS.md) bounds live in `apps/cli`, not the library, so a browser client needs its own counterpart of each.
 
 ### Host-key verification
 
@@ -321,7 +321,7 @@ Everything in the table is built except session recovery, which is a stated limi
 | | `Buffer` global, and a session drop as a stated limit in `SFTP_SESSION_RECOVERY.md` | 20-40 | |
 | | **Total, a session drop ending the run** | **730-930** | |
 | | Session recovery: re-dial, re-issue, the deferred-cleanup record, the transition lock, the idle release | 1,000-1,500 more | the CLI's: `sftpSessionState.ts`, `sftpDeferredCleanup.ts`, `sftpIdleBoundary.ts`, `sftpAdapterLedger.ts` (738 lines) and about 1,400 lines of the adapter's session lifecycle |
-| Host-key pin in the browser | Pin storage with the exchange, first-use confirmation, mismatch refusal, rotation pins, reconciliation | 350-550, coarse | `@alcove/file-sync`'s `sshHostKey.ts` and core's `hostKeyReconciliation.ts` are reused |
+| Host-key pin in the browser | Pin storage with the exchange, first-use confirmation, mismatch refusal, rotation pins, reconciliation | 350-550, coarse | `@alcove/file-sync`'s `sshHostKey.ts` and the library's `hostKeyReconciliation.ts` are reused |
 | Browser key pair for scheduled runs | Key generation and storage, `authorized_keys` display, deletion with the exchange | 250-400, coarse | the non-extractable key part above |
 
 Proposed splits:
@@ -329,7 +329,7 @@ Proposed splits:
 - **File transport client, with recovery: 1,730-2,430, past the ~1,200 line.**
   Split it into the client with its bounds, a dropped session ending the run as a stated limit in [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md) (730-930), and the session recovery as an item of its own, sized again before it is built.
   If that item still projects past the line, re-dial and re-issue split from the deferred-cleanup record and the idle release.
-- **Moving the bound errors to core** instead of copying them counts each moved line twice and adds the CLI's import edits, about 450-650 changed lines.
+- **Moving the bound errors to the library** instead of copying them counts each moved line twice and adds the CLI's import edits, about 450-650 changed lines.
   That would be its own refactor ahead of the client, with the CLI's behavior unchanged.
 - **SSH client: 820-1,110, under the line.**
   If it runs over, the SFTP v3 client is the part to split off: it is protocol code that unit tests can cover without a browser.

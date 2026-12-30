@@ -20,7 +20,7 @@ describe("isolatedColumnName", () => {
     expect(isolatedColumnName(name)).toBe(`${FSI}${name}${PDI}`);
   });
 
-  test("a name at core's own ceiling renders whole", () => {
+  test("a name at the library's own ceiling renders whole", () => {
     // The cut sits where a name stops being one an exchange would transmit -- the
     // partner's parse of the payload frame refuses a longer name, as does
     // ColumnMetadata.name wherever metadata is parsed rather than inferred -- so it

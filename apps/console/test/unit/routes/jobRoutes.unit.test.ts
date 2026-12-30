@@ -1756,7 +1756,7 @@ describe("POST /api/jobs and the authored sftp connection", () => {
     expect(await response.text()).toBe("");
   });
 
-  test("settings core refuses at compose are a 400 naming the rule, with nothing left behind", async () => {
+  test("settings the library refuses at compose are a 400 naming the rule, with nothing left behind", async () => {
     const { manager, root } = await enableMintingApi();
     authorSftpOn(manager, {
       inboundPath: "/exchange/in",

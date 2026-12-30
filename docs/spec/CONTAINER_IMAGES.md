@@ -29,7 +29,7 @@ Alpine mirror while the image is built. The Dockerfile's builder stage installs 
 locked tree, verifying each registry package against the lockfile's integrity
 hash, and fails the build if a manifest and the lockfile disagree -- then, after
 building, runs `scripts/stage-runtime.mjs`, which installs
-`npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` into an empty
+`npm ci --omit=dev --omit=optional -w apps/cli` into an empty
 folder holding only the files the builder copies in before its first install
 and stages that `node_modules` beside the builds the runtime runs. The runtime
 stage copies the staged folder to `/app` unchanged. Every runtime
@@ -37,7 +37,7 @@ dependency and transitive in the image is therefore the exact version in the com
 lockfile: a rebuild without a lockfile change cannot re-resolve a caret range,
 and the image ships the same tree CI tested. The release SBOM covers a wider
 scope than this install -- the release workflow's `sbom` job runs
-`npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay`
+`npm sbom --sbom-format cyclonedx --omit=dev -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay`
 over a production install of the same lockfile, made in a copy of the checkout
 whose `devDependencies` are deleted
 ([RELEASES.md](../RELEASES.md#software-bill-of-materials-sbom)) -- because the console server build this image copies
@@ -89,7 +89,7 @@ build that needs another class extends the test's reviewed list in the same diff
 **What the CLI bundle holds.** `apps/cli/dist/index.js` and the PSI worker
 beside it each inline the code of the workspace packages they
 use, so the image has no separate copy of one. Every third-party
-package stays external and is loaded from `node_modules`, except one core's
+package stays external and is loaded from `node_modules`, except one the library's
 build inlines into its `dist/`, which both files carry
 ([Inlined dependencies](THIRD_PARTY_CODE.md#inlined-dependencies-and-their-remediation-path)).
 `scripts/lib/cliBundle.mjs` reads both sets from the `dependencies` of the CLI's
@@ -103,7 +103,8 @@ external because its native addon is found relative to the installed package.
 command answer a measurement. Driving the builder's installs against the
 committed lockfile over only the files the builder copies in -- outside the
 image, on npm 11.19.0 and Node 26.8.1 (linux/arm64), so the figures stand for
-the resolution rather than for a built image's own tree:
+the resolution rather than for a built image's own tree. The library was then the
+one package `packages/core`:
 
 | Install                                                                     | Top-level packages | `du -sh` |
 | --------------------------------------------------------------------------- | ------------------ | -------- |
@@ -128,7 +129,7 @@ the committed one, the emptied-tree install holds no `vite` with or without
 the omission below.
 
 What that omission costs is ssh2's two optional edges, the only ones inside the
-`packages/core` plus `apps/cli` scope: `cpu-features`, its native CPU-detection
+`apps/cli` scope: `cpu-features`, its native CPU-detection
 addon (with `buildcheck` and `nan` beneath it), and `nan`, which ssh2 also
 declares optional directly. The omitted install holds none of the three
 (`npm explain nan` names both edges). ssh2 runs without them -- driven on the
@@ -576,7 +577,7 @@ policy records:
 | SHA-256 | `SHA2-256` | A7444, A7445, A7451, A7495, A7496, A7497, A7498 | `Message Length: 0-65536 Increment 8`; `Large Message Sizes - 1, 2, 4, 8` | FIPS 180-4 |
 | P-256 ECDH | `KAS-ECC-SSC Sp800-56Ar3` | A7445, A7451, A7495, A7496, A7497, A7498 | `Domain Parameter Generation Methods - P-224, P-256, P-384, P-521`; `Scheme - ephemeralUnified`; `KAS Role - initiator, responder` | SP 800-56A Rev. 3 |
 
-Three of those properties bound a value `packages/core/src` chooses, and all
+Three of those properties bound a value `packages/session/src` chooses, and all
 three are satisfied: the HKDF row's shared-secret window is 224-2048 bits
 against a 256-bit shared secret, its tested derived-key length 2048 bits against
 the key-agreement derivation's 2048-bit output and the application derivations'
@@ -836,7 +837,7 @@ Run on both images, as the writable-set measurement above is.
 Every package the built image carries under `/app/node_modules` is one the
 production install resolves. The measured side is a walk of that directory in
 the image; the expected side is the tree
-`npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` resolves from
+`npm ci --omit=dev --omit=optional -w apps/cli` resolves from
 the committed lockfile on the runner, in the checkout the job already has.
 `scripts/list-node-modules-packages.mjs` reads both, emitting one
 `name@version` per package, and the step fails on any the image holds and the

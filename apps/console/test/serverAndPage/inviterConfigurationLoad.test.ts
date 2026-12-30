@@ -743,7 +743,7 @@ describe("a shared-folder configuration", () => {
 
   test("still fills the file-handling step", () => {
     // Retain mode as the file states it; the two toggles it implies stay unset,
-    // so the card leaves their keys off and core applies its own.
+    // so the card leaves their keys off and the library applies its own.
     expect(state.exchangeFiles).toEqual({
       ...EXCHANGE_FILES_DEFAULT,
       retainFiles: true,
@@ -2009,7 +2009,7 @@ describe("a configuration that does not say which column holds a common ID", () 
   });
 });
 
-// core reads a column's transmission from `is_payload` beside its role
+// the library reads a column's transmission from `is_payload` beside its role
 // (`isDisclosedToPartner`), not from the role alone, so a configuration can
 // state a pair the columns step's single choice cannot hold. What the merge
 // keeps is what the document sends; the pair it could not hold whole is named

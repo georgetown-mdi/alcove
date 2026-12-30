@@ -25,7 +25,10 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
  * inviter's own `prepareForExchange`, never the token.
  */
 
-/** The per-element fuzzy-comparison expansion (core does not export the bare union). */
+/**
+ * The per-element fuzzy-comparison expansion (the library does not export the
+ * bare union).
+ */
 export type FuzzyComparison = NonNullable<
   LinkageKeyElement["generateFuzzyComparisons"]
 >;
@@ -75,7 +78,7 @@ export function directionForOutput(output: Output): OutputDirection {
 /** The optional legal-agreement block before validation. Free text is
  * NFC-normalized and trimmed by {@link buildAdvancedTerms}, which omits a blank
  * purpose or expiry; the expiry check is in {@link validateAdvancedInvite}, not
- * the core schema. */
+ * the library schema. */
 export interface DraftLegalAgreement {
   reference: string;
   purpose: string;

@@ -2626,7 +2626,7 @@ test("validateInvite: --identity over a reused config is reported, not applied",
 // A mint given no flag reads its input by the config's csv_delimiter, so the
 // check made at mint time reads the CSV the way the exchange that config
 // governs will; a flag reads this run instead and reports what that config
-// still holds. The accepted set and the round trip are core's own.
+// still holds. The accepted set and the round trip are the library's own.
 
 /** A config holding `csvDelimiter` (or none) beside a pipe-delimited input: the
  *  shape a party whose source system exports pipes runs. */
@@ -3053,8 +3053,8 @@ test("validateInvite: a config declaring no linkage key never reaches the mint g
   // The third blocking shape the mint gate grades. A configuration cannot hold
   // it: the terms schema floors linkageKeys at one entry, so the config parse
   // refuses the document before the gate sees it. The gate still grades the shape
-  // (it consumes core's whole verdict), which is what keeps a terms document
-  // reaching it by some other route from minting vacuously.
+  // (it consumes the library's whole verdict), which is what keeps a terms
+  // document reaching it by some other route from minting vacuously.
   const { dir, configPath, keyPath } = withConfig({
     ...twoKeyTerms(),
     linkageKeys: [],

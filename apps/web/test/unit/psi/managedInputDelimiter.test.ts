@@ -84,7 +84,7 @@ describe("the delimiter a managed run re-reads its input by", () => {
     expect(parseCalls).toEqual([{ delimiter: CSV_DELIMITER_DETECT }]);
   });
 
-  test("a document storing no delimiter names none, which core's read takes as a comma", async () => {
+  test("a document storing no delimiter names none, which the library's read takes as a comma", async () => {
     await acquireValidatedManagedInput(storedDocument(), reselected);
     expect(parseCalls).toEqual([{}]);
   });

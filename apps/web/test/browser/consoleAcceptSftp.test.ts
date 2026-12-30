@@ -86,11 +86,11 @@ async function encodeToken(endpoint: ConnectionEndpoint): Promise<string> {
     sharedSecret: generateSharedSecret(),
     expires: new Date(Date.now() + 3600 * 1000).toISOString(),
     connectionEndpoint: endpoint,
-    // Core's mint requires the retain declaration beside an endpoint whose shape
-    // puts every connection built from it in retain mode, and refuses one beside
-    // a webrtc endpoint. Read which is which from core's own predicate rather
-    // than restating it per endpoint below, so these tokens are minted the way a
-    // real inviter mints them.
+    // The library's mint requires the retain declaration beside an endpoint
+    // whose shape puts every connection built from it in retain mode, and
+    // refuses one beside a webrtc endpoint. Read which is which from the
+    // library's own predicate rather than restating it per endpoint below, so
+    // these tokens are minted the way a real inviter mints them.
     ...(endpointRequiresRetainedFiles(endpoint)
       ? { inviterRetainsFiles: true }
       : {}),

@@ -13,11 +13,12 @@ import {
 import type { RotationWriteBack } from "@psi/managed/managedRunRotate";
 
 // The pure ordering and decision half of the run+rotate critical section, tested
-// in Node without a database or a real Web Lock: the rotation write core's terms
-// exchange awaits (with the persist and lock boundaries faked), the `expires` restamp from the
-// max-age policy, and the `lastRun` bookkeeping. The strict-durability transaction,
-// the single-writer lock, and the no-steal property are the platform half, tested
-// against real Chromium in test/browser/managedExchangeRun.test.ts.
+// in Node without a database or a real Web Lock: the rotation write the
+// library's terms exchange awaits (with the persist and lock boundaries faked),
+// the `expires` restamp from the max-age policy, and the `lastRun` bookkeeping.
+// The strict-durability transaction, the single-writer lock, and the no-steal
+// property are the platform half, tested against real Chromium in
+// test/browser/managedExchangeRun.test.ts.
 
 // A fixed rotation instant and a day in ms, so the expected restamp is a plain
 // arithmetic check rather than a re-derivation of the function under test.

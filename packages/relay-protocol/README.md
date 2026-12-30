@@ -4,7 +4,7 @@ What the WebSocket relay, its registrar and their clients all speak: the two pro
 
 `src/testing/` holds the proofs every checker must refuse.
 
-The package ships TypeScript source with no build step of its own, imported one module at a time (`@alcove/relay-protocol/websocketRelayProof`). It never imports `@alcove/core`.
+The package ships TypeScript source with no build step of its own, imported one module at a time (`@alcove/relay-protocol/websocketRelayProof`).
 
 ## Tests
 

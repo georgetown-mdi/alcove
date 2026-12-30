@@ -14,7 +14,7 @@ import { stubPlatform } from "../../utils/stubPlatform";
 // validateAuthoredSftpServer is the gate between an operator's in-console
 // authoring request and the connection block the console later composes into
 // CLI configs. These pin its strictness: only the allowlisted fields, an @path
-// credential that resolves, only literal canonical fingerprints, core's
+// credential that resolves, only literal canonical fingerprints, the library's
 // cross-field refines.
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
@@ -405,7 +405,7 @@ describe("validateAuthoredSftpServer (request-sourced authoring path)", () => {
     ).not.toThrow();
   });
 
-  test("core's directory-mode rules decide the pair, and reject each bad shape", () => {
+  test("the library's directory-mode rules decide the pair, and reject each bad shape", () => {
     const dir = scratchDir("sftp-server");
     const secretPath = writeSecretFile(dir);
     const credential = {
@@ -437,7 +437,7 @@ describe("validateAuthoredSftpServer (request-sourced authoring path)", () => {
       ).toThrow(JobApiConfigError);
   });
 
-  test("core's cross-field refine (keyboard_interactive needs password) holds", () => {
+  test("the library's cross-field refine (keyboard_interactive needs password) holds", () => {
     const dir = scratchDir("sftp-server");
     const keyPath = writeSecretFile(dir);
     expect(() =>

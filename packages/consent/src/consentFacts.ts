@@ -605,7 +605,7 @@ export const ACCEPTOR_DEDUPLICATE_CONTROL_FACTS = [
  * The facts only a party reading linkage terms it wrote itself can reach. No
  * invitation or acceptance record is behind either configuration, so an
  * acceptance surface must not render them. Every id ends in `SelfAuthored`, which
- * a core test pins so a new one cannot be left out of this list.
+ * a library test pins so a new one cannot be left out of this list.
  * @internal
  */
 export const SELF_AUTHORED_EXCHANGE_FACTS = [

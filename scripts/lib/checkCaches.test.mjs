@@ -432,7 +432,7 @@ export default [
 ];
 `;
   const project = TYPECHECK_PROJECTS.find(({ dirs }) =>
-    dirs.includes("packages/core"),
+    dirs.includes("packages/exchange"),
   );
   let primary;
   let tree;
@@ -440,8 +440,8 @@ export default [
     primary = repository({
       "eslint.config.mjs": COUNTING,
       "src/a.js": "export const a = 1;\n",
-      [project.name]: `{ "compilerOptions": { "noEmit": true }, "include": ["packages/core/use.ts"] }\n`,
-      "packages/core/use.ts": "export const b: number = 1;\n",
+      [project.name]: `{ "compilerOptions": { "noEmit": true }, "include": ["packages/exchange/use.ts"] }\n`,
+      "packages/exchange/use.ts": "export const b: number = 1;\n",
     });
     git(primary, ["init", "-q"]);
     git(primary, ["add", "-A", "--", ".gitignore", "eslint.config.mjs"]);
@@ -466,14 +466,14 @@ export default [
 
   const lintRest = (root) =>
     run(root, eslintCommand(cachePaths(root).eslint("rest"), lintPart("rest")));
-  const typecheckCore = (root) =>
+  const typecheckLibrary = (root) =>
     run(root, typecheckCommand(cachePaths(root).tsc(project.name), project));
   const linted = (root) =>
     readFileSync(join(root, "linted.log"), "utf8").trim().split("\n");
 
   it("are reused there rather than rebuilt", () => {
     expect(lintRest(primary)).toMatchObject({ status: 0 });
-    expect(typecheckCore(primary)).toMatchObject({ status: 0 });
+    expect(typecheckLibrary(primary)).toMatchObject({ status: 0 });
     publishCache(primary, cachePaths(primary).eslint("rest"));
     publishCache(primary, cachePaths(primary).tsc(project.name));
 
@@ -486,7 +486,7 @@ export default [
     write(tree, { "linted.log": "" });
     expect(lintRest(tree)).toMatchObject({ status: 0 });
     // tsc rewrites a build info only where what it read differs from it.
-    expect(typecheckCore(tree)).toMatchObject({ status: 0 });
+    expect(typecheckLibrary(tree)).toMatchObject({ status: 0 });
     expect(linted(tree)).toEqual([""]);
     expect(readFileSync(info, "utf8")).toBe(copied);
   }, 120_000);

@@ -743,12 +743,13 @@ describe("the consent summary's chained-grouping register", () => {
   });
 
   test("holds exactly where the run pairs a candidate set both parties widen", () => {
-    // Driven over the whole combination table against core's own predicates,
-    // so the register cannot drift from the run: the accept boundary takes the
-    // both-sided pair -- these terms' own `deduplicate` beside the value the
-    // other party sets -- and the terms declare a candidate set. The output
-    // axis is what separates a pair the other party can complete from one it
-    // cannot, so it is driven beside the strategy and the algorithm.
+    // Driven over the whole combination table against the library's own
+    // predicates, so the register cannot drift from the run: the accept
+    // boundary takes the both-sided pair -- these terms' own `deduplicate`
+    // beside the value the other party sets -- and the terms declare a
+    // candidate set. The output axis is what separates a pair the other party
+    // can complete from one it cannot, so it is driven beside the strategy and
+    // the algorithm.
     const keyShapes: Array<[string, LinkageTerms["linkageKeys"]]> = [
       ["one value per record", plainKeys],
       ...candidateSetKeys,

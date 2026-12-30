@@ -65,8 +65,9 @@ const INITIAL_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 // Bound each party's transport wait well under the per-test timeout so a genuine
 // stall fails fast with a clean peer-timeout rather than racing the framework's
-// kill (core's default peer timeout is one hour). Both sides complete in a couple
-// of seconds on the local filedrop transport, so this is pure safety margin.
+// kill (the library's default peer timeout is one hour). Both sides complete in
+// a couple of seconds on the local filedrop transport, so this is pure safety
+// margin.
 const PEER_TIMEOUT_SECONDS = 30;
 
 // The columns the default linkage-term inference recognizes; ssn + last_name +

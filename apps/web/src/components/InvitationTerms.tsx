@@ -401,7 +401,7 @@ function MatchKeyDisclosure({
         </Text>
       )}
       {/* What a match through this key discloses, so it stays visible with the
-          key rather than inside the collapsed detail. Core's fixed copy. */}
+          key rather than inside the collapsed detail. The library's fixed copy. */}
       {summary.condition !== undefined && (
         <Text size="xs" c="dimmed">
           {summary.condition}
@@ -466,7 +466,7 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
                 {/* Lead with the plain matching consequence: the literal slice
                     phrase when faithful, else the glossary description, else --
                     for a function the pipeline does not recognize -- the shared note saying
-                    so. Fixed/sanitized copy, read from core so the two consent
+                    so. Fixed/sanitized copy, read from the library so the two consent
                     surfaces cannot state an unexplained rule differently. */}
                 <Text size="xs" c="dimmed">
                   {transform.effect !== undefined
@@ -512,7 +512,7 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
  * as that headline, never one collapse-level down, so a reader can never see a
  * headline as in force while what qualifies it is hidden. Copy is read from
  * `CONSENT_FACTS`, `PROPOSED_NOT_APPLIED_NOTES`, and the deduplicate disclosure
- * statements in `@alcove/core`, which the CLI accept prompt renders too, so the
+ * statements in `@alcove/consent`, which the CLI accept prompt renders too, so the
  * two surfaces cannot state one fact two ways.
  *
  * Result sharing is stated viewer-relative, and both non-receipts are enforced: a
@@ -666,8 +666,9 @@ export function InvitationTerms({
   // A count of the columns the inviter will SEND the acceptor for matched records --
   // inbound partner data the acceptor receives. A count, not names: bounded at
   // decode (MAX_PAYLOAD_ENTRIES) and already sanitized, so no partner free text
-  // enters the core. Lands in the acceptor's "what you receive" group. Absent under
-  // "proposing": the inviter's own send is shown as chips there instead.
+  // enters the core. Lands in the acceptor's "what you receive" group.
+  // Absent under "proposing": the inviter's own send is shown as chips there
+  // instead.
   const sendCount = summary.payload?.send.length ?? 0;
   // Direction-first, and a DECLARATION (definite): summary.payload.send is the
   // inviter's agreed send set, which each terms exchange compares against the set
@@ -699,8 +700,8 @@ export function InvitationTerms({
   // Whether the exchange withholds the PARTNER's half of the association table,
   // on the same viewer-relative swap as the receipt fields above: the partner is
   // the accepting party under "proposing" and the inviting party otherwise, and
-  // core resolves a verdict for each half. It selects which own-membership
-  // sentence the block below states.
+  // the library resolves a verdict for each half. It selects which
+  // own-membership sentence the block below states.
   const partnerTableWithheld =
     perspective === "proposing"
       ? summary.acceptorTableWithheld
@@ -915,7 +916,7 @@ export function InvitationTerms({
               states the algorithm as the reason rather than the entitlement the
               block below reads -- under psi-c the partner may well receive the
               count, and a sentence reasoning from receipt would be answering a
-              different question. Read from `@alcove/core` like every other block
+              different question. Read from `@alcove/consent` like every other block
               in this slot; fixed first-party copy, naming no column. */}
           {countOnly && (
             <Term label={outboundSendSlotLabel}>
@@ -928,7 +929,7 @@ export function InvitationTerms({
               slot ahead of every other block in it (see the precedence above).
               Rendered at normal weight, not dimmed: it sits beside the egress
               request, which must never read more prominently than what actually
-              leaves. Read from `@alcove/core`, one copy for every surface. */}
+              leaves. Read from `@alcove/consent`, one copy for every surface. */}
           {outboundNoPayloadRenders && (
             <Term label={outboundSendSlotLabel}>
               <Text size="sm">{OUTBOUND_SEND_NO_PAYLOAD_SENTENCE}</Text>
@@ -1023,7 +1024,7 @@ export function InvitationTerms({
                   wherever the run returns it that half of the table
                   (docs/notes/one-sided-disclosure.md). Not disclosed
                   under `psi-c`, whose non-receiving party is the sender and learns no
-                  membership. WHICH of the two sentences renders follows core's
+                  membership. WHICH of the two sentences renders follows the library's
                   resolution of the run (partnerTableWithheld), never a reading of the
                   strategy and the payload declaration made here. */}
               {summary.algorithm !== "psi-c" && (
@@ -1283,7 +1284,7 @@ export function InvitationTerms({
           the field, a FIXED system label, then the raw sanitized class in its OWN
           bounded Text under the tier's partner-defined heading -- never
           joined into one sentence, since a crafted value could impersonate system
-          chrome. Advisory (core's `withinAllowedCharacters` warns, does not
+          chrome. Advisory (the library's `withinAllowedCharacters` warns, does not
           enforce), so the copy states an expectation, not a guarantee. */}
       {constrainedFields.length > 0 && (
         <TermsTier
@@ -1301,7 +1302,7 @@ export function InvitationTerms({
                   {field.label}
                 </Text>
                 {/* The fixed system label as static JSX, then the raw class in
-                      its own bounded Text between core-derived chrome, so partner
+                      its own bounded Text between library-derived chrome, so partner
                       text cannot display as the label. field.allowedCharacters is
                       present here (the filter above selects on it), sanitized once
                       in summarizeInvitation. */}
@@ -1517,7 +1518,7 @@ export function InvitationTerms({
               {/* The pair, on a seat where this party sets its own side: both
                 declared values and what the combination discloses, over the
                 invitation's value and the one the operator has selected. The
-                sentence is core's, the same fact the run states after the terms
+                sentence is the library's, the same fact the run states after the terms
                 exchange (describeResolvedMatching), read here before any key or
                 payload moves. */}
               {ownDeduplicate !== undefined && (
@@ -1543,7 +1544,7 @@ export function InvitationTerms({
                     pairing no both-sided cardinality: the accept refuses that
                     pair (deriveAcceptedLinkageTerms), so the consequence is stated
                     with the control rather than met at the accept action. Read
-                    from core's verdict on the invitation alone, and rendered
+                    from the library's verdict on the invitation alone, and rendered
                     whatever this party's value stands at, so it is on screen
                     before the value that completes the combination is set. */}
                   {summary.acceptorDeduplicateRefused && (
@@ -1554,7 +1555,7 @@ export function InvitationTerms({
                 </>
               )}
               {/* The combination this pair resolves to, refused at the seat
-                rather than mid-run. Core's own message: it names the strategy
+                rather than mid-run. The library's own message: it names the strategy
                 to change and the one-sided pair to fall back to, so it does not
                 read as a setting that cannot be had. Gated on the refusal
                 alone, not on the control: a pair the caller refuses is stated
@@ -1597,7 +1598,7 @@ export function InvitationTerms({
                   {/* The sole-receiver statement states the withholding this
                     client makes; what the exchange itself does with the grouping
                     is the fact beside it, read from the shared table. WHICH of the
-                    two renders follows core's resolution of the run
+                    two renders follows the library's resolution of the run
                     (acceptorTableWithheld), never a reading of the strategy and the
                     payload request made here. Only that shape needs either: where
                     the inviting party shares the result, the accepting party is
@@ -1636,7 +1637,7 @@ export function InvitationTerms({
                 entitled to no result: the pair statement above states what
                 the result holds, and this states what the exchange still
                 sends the partner's process. WHICH of the two renders follows
-                core's resolution of the run (inviterTableWithheld), never a
+                the library's resolution of the run (inviterTableWithheld), never a
                 reading of the strategy and the payload declaration made
                 here. */}
               {ownDeduplicate?.value === true &&

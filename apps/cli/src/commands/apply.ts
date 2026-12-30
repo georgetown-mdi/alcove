@@ -326,7 +326,7 @@ interface UpdateChanges {
 }
 
 /**
- * The update's changes to the configuration: the terms as core compares
+ * The update's changes to the configuration: the terms as the library compares
  * them against the partner's, the partner-bound terms the write changes, and
  * the partner's `deduplicate` this party records. A payload column's
  * description changes none of them.

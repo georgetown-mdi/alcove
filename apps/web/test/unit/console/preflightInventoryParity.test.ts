@@ -204,7 +204,7 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
     ).toBe(true);
   });
 
-  test("no refusal is worded in the configuration keys core states them in", () => {
+  test("no refusal is worded in the configuration keys the library states them in", () => {
     // The console's whole claim on these rows is that it says them in its own
     // controls; a message naming a config key or a CLI flag would be the CLI's
     // refusal wearing the console's clothes.

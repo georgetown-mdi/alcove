@@ -1,4 +1,4 @@
-import { resolveWebAppSignalingServer as resolveInCore } from "@alcove/webrtc/webAppSignaling";
+import { resolveWebAppSignalingServer as resolveInLibrary } from "@alcove/webrtc/webAppSignaling";
 import type { ResolveWebAppSignalingServerOptions } from "@alcove/webrtc/webAppSignaling";
 
 /** What a refusal tells the operator to give instead of the web app's address. */
@@ -19,5 +19,5 @@ export function resolveWebAppSignalingServer(
   address: URL,
   options: Omit<ResolveWebAppSignalingServerOptions, "remedy"> = {},
 ): Promise<URL> {
-  return resolveInCore(address, { ...options, remedy: INSTEAD });
+  return resolveInLibrary(address, { ...options, remedy: INSTEAD });
 }

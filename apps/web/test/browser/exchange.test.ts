@@ -371,10 +371,10 @@ function budgetRefusal(): Error {
   );
 }
 
-// A well-formed refusal held as a plain property on a cause link. Core reads a
-// refusal only from the annotation its own check writes, so this reaches the
-// screen as a generic failure; were the property read, it would render as the
-// too-many-steps refusal.
+// A well-formed refusal held as a plain property on a cause link. The library
+// reads a refusal only from the annotation its own check writes, so this
+// reaches the screen as a generic failure; were the property read, it would
+// render as the too-many-steps refusal.
 function propertyRefusalChain(): Error {
   return new Error("mint failed", {
     cause: {
@@ -2633,8 +2633,8 @@ describe("inviter screen", () => {
   // The three mint failures that look like a refusal and are not: the check's
   // budget refusal, which judges the machine rather than the document; a config
   // error the check never marked; and a refusal held as a plain property, which
-  // core does not read. Each has to take the fixed message, since none tells the
-  // author a term to change, and none may echo the text it holds.
+  // the library does not read. Each has to take the fixed message, since none
+  // tells the author a term to change, and none may echo the text it holds.
   const untaggedFailures = (): Array<[string, Error]> => [
     ["the compile budget refusal", budgetRefusal()],
     [

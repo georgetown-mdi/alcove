@@ -30,7 +30,7 @@ async function hits(filePath, source) {
   return result.messages.filter((message) => message.ruleId === RULE);
 }
 
-const FIXTURE = "packages/core/src/extensionFixture.ts";
+const FIXTURE = "packages/exchange/src/extensionFixture.ts";
 
 const REFUSED = {
   "a static import": 'import { a } from "./a";\nexport { a };',
@@ -52,8 +52,8 @@ const REFUSED = {
 };
 
 const TREES = [
-  "packages/core/src",
-  "packages/core/test",
+  "packages/exchange/src",
+  "packages/exchange/test",
   "packages/cli-contract/src",
   "packages/cli-contract/test",
 ];
