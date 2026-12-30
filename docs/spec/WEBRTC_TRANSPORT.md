@@ -1051,7 +1051,9 @@ sentinel, the partner's close answers nothing.
 
 **A stated limit: a partner that stopped its own run.** A partner that fails or
 is cancelled after sending its last message and before reading this side's closes
-with the same sentinel as one that finished, so the close reports nothing.
+with the same sentinel as one that finished, so the close reports nothing. Nor
+does the CLI's over a data channel where the partner's program ended after its
+connection had acknowledged the bytes and before it read them.
 
 ### What each side's wait costs, measured
 
