@@ -638,6 +638,119 @@ describe("the file's own public key", () => {
   );
 });
 
+describe("clearing", () => {
+  /** Every buffer a read gets from the platform or passes to it, and copies of
+   * the private numbers it imports. */
+  function watchBuffers() {
+    const seen: Array<Uint8Array> = [];
+    const numbers: Array<Uint8Array> = [];
+    const note = (value: unknown) => {
+      if (value instanceof ArrayBuffer) seen.push(new Uint8Array(value));
+      else if (value instanceof Uint8Array) seen.push(value);
+    };
+    const watch = <T extends object>(target: T, method: keyof T & string) => {
+      const original = target[method] as (...args: Array<unknown>) => unknown;
+      vi.spyOn(target as Record<string, never>, method).mockImplementation(
+        function (this: unknown, ...args: Array<unknown>) {
+          args.forEach(note);
+          if (args[0] === "pkcs8")
+            numbers.push(...privateNumbers(args[1] as Uint8Array));
+          const result = original.apply(this, args);
+          note(result);
+          if (result instanceof Promise)
+            return result.then((value: unknown) => {
+              note(value);
+              return value;
+            });
+          return result;
+        } as never,
+      );
+    };
+    watch(crypto.subtle, "decrypt");
+    watch(crypto.subtle, "deriveBits");
+    watch(crypto.subtle, "importKey");
+    watch(Blob.prototype, "arrayBuffer");
+    watch(TextEncoder.prototype, "encode");
+    watch(Buffer, "from");
+    return { seen, numbers };
+  }
+
+  /** The private numbers of a key in the PKCS#8 form given to WebCrypto. */
+  function privateNumbers(pkcs8Key: Uint8Array): Array<Uint8Array> {
+    const sequence = new DerReader(pkcs8Key).sequence();
+    sequence.unsignedInteger();
+    const isRsa = sequence
+      .sequence()
+      .objectIdentifier()
+      .endsWith("113549.1.1.1");
+    const key = new DerReader(sequence.octetString());
+    if (!isRsa) {
+      if (key.nextIs(DER.octetString)) return [key.octetString().slice()];
+      const sec1 = key.sequence();
+      sec1.unsignedInteger();
+      return [sec1.octetString().slice()];
+    }
+    const numbers = key.sequence();
+    const all = Array.from({ length: 9 }, () =>
+      numbers.unsignedInteger().slice(),
+    );
+    return all.slice(3);
+  }
+
+  const hexOf = (bytes: Uint8Array) =>
+    globalThis.Buffer.from(bytes).toString("hex");
+
+  toolTest.for([
+    ["RSA, OpenSSH", { kind: "rsa" }],
+    ["RSA, PEM", { kind: "rsa", openssl: ["rsa", "-traditional", "-aes256"] }],
+    ["P-384, OpenSSH", { kind: "ecdsa-p384" }],
+    ["Ed25519, PKCS#8", { kind: "ed25519", openssl: pkcs8 }],
+  ] as Array<[string, SshKeyFileSpec]>)(
+    "%s: no buffer holds a private number or the passphrase after the read",
+    async ([, spec]) => {
+      const { text } = makeSshKeyFile({ ...spec, encrypted: true });
+      const { seen, numbers } = watchBuffers();
+      await read(text, KEY_FILE_PASSPHRASE);
+      const left = seen.map(hexOf);
+      vi.restoreAllMocks();
+      expect(numbers.length).toBeGreaterThan(0);
+      expect(seen.length).toBeGreaterThan(4);
+      for (const secret of [
+        ...numbers,
+        new TextEncoder().encode(KEY_FILE_PASSPHRASE),
+      ]) {
+        const piece = hexOf(secret.subarray(0, 16));
+        expect(left.filter((buffer) => buffer.includes(piece))).toEqual([]);
+      }
+    },
+  );
+
+  toolTest(
+    "a refused read clears the passphrase and the file too",
+    async () => {
+      const { text } = makeSshKeyFile({
+        kind: "ecdsa-p256",
+        encrypted: true,
+        openssl: pkcs8,
+      });
+      // Node's Blob encodes its text through the encoder watched here.
+      const blob = new Blob([text]);
+      const { seen } = watchBuffers();
+      await refusalOf(
+        readSshKeyFile(blob, { passphrase: "a wrong passphrase" }),
+      );
+      const left = seen.map(hexOf);
+      vi.restoreAllMocks();
+      for (const secret of ["a wrong passphrase", text.slice(0, 40)])
+        expect(
+          left.filter((buffer) =>
+            buffer.includes(hexOf(new TextEncoder().encode(secret))),
+          ),
+        ).toEqual([]);
+    },
+  );
+});
+
 describe("damaged files", () => {
   const damagedFiles: Array<[string, SshKeyFileSpec, number]> = [
     ...KINDS.map((kind): [string, SshKeyFileSpec, number] => [

@@ -171,14 +171,18 @@ function ecdsaKey(
 }
 
 function toBigInt(number: Uint8Array): bigint {
-  return BigInt(`0x0${Buffer.from(number).toString("hex")}`);
+  // A view, since a copy would stay uncleared.
+  const view = Buffer.from(
+    number.buffer as ArrayBuffer,
+    number.byteOffset,
+    number.length,
+  );
+  return BigInt(`0x0${view.toString("hex")}`);
 }
 
-function toBytes(number: bigint): Bytes {
+function toBytes(number: bigint): Uint8Array {
   const hex = number.toString(16);
-  return new Uint8Array(
-    Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex"),
-  );
+  return Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex");
 }
 
 /**

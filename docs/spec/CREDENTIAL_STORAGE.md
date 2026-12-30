@@ -1270,7 +1270,9 @@ signs in with. No page offers it yet.
 
 **Held by**: `apps/web/test/unit/psi/browserSsh/sshKeyFile.test.ts` (each kind
 and format, each refusal, each bound at its value and one past it, a few hundred
-seeded damages a kind, and signatures checked by `node:crypto`);
+seeded damages a kind, signatures checked by `node:crypto`, and no buffer the
+read exchanges with the platform holding a private number, the passphrase or the
+file afterwards);
 `bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
 package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
 (a sign-in to OpenSSH's sshd with each kind, no signature before the host key is
