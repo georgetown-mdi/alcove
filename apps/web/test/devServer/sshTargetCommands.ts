@@ -26,6 +26,7 @@ import {
   startCliSftpParty,
   stopCliSftpParty,
 } from "./sftpCliParty.ts";
+import { makeSshKeyFile, sshKeyFileToolsAvailable } from "./sshKeyFiles.ts";
 import { relayTlsCert } from "./relayTls.ts";
 
 import type { AddressInfo, Server as NetServer, Socket } from "node:net";
@@ -40,6 +41,7 @@ import type {
   NativeSshdHostKeyType,
   NativeSshdServer,
 } from "@alcove/testkit/nativeSshd";
+import type { SshKeyFile, SshKeyFileSpec } from "./sshKeyFiles.ts";
 import type { SftpRelay } from "@alcove/sftp-relay";
 
 /**
@@ -343,6 +345,9 @@ export const sshTargetCommands = {
     id: number,
     line: string,
   ): Promise<void> => running(id).sshd.authorizeKey(line),
+  sshKeyFileToolsAvailable: (): boolean => sshKeyFileToolsAvailable(),
+  makeSshKeyFile: (_context: unknown, spec: SshKeyFileSpec): SshKeyFile =>
+    makeSshKeyFile(spec),
   stopSshTarget: (_context: unknown, id: number): Promise<void> =>
     stopTarget(id),
   waitForSharedDirectoryHello: (

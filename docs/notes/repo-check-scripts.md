@@ -104,7 +104,7 @@ So each is held by a list a change has to edit, with a reason per entry:
 
 - `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 table names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE_CONTROLS.md already keeps the PSI out of the claim.
 - `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the notes on random values and digests outside the library in [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory)'s inventory.
-- `ENCRYPTING_MODULES`, the modules holding an `encrypt` or `wrapKey` reference, with their count. Each encrypts for the partner or in memory. A count, not only a file, so a second encryption inside a transit module is a visible edit too.
+- `ENCRYPTING_MODULES`, the modules holding an `encrypt` or `wrapKey` reference, with their count. Each encrypts for the partner or in memory, the SSH key file reader's one empty block included. A count, not only a file, so a second encryption inside a transit module is a visible edit too.
 
 An entry nothing uses fails the check, so a list keeps no exemption its code no longer needs.
 

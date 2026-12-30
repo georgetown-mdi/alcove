@@ -276,6 +276,81 @@ export class BrowserSshVerifyOnlyError extends Error {
   }
 }
 
+/** Why a private key file was not read. */
+export type BrowserSshKeyFileRefusal =
+  | "too-large"
+  | "not-a-key-file"
+  | "public-key-file"
+  | "putty-file"
+  | "unsupported-kind"
+  | "unsupported-cipher"
+  | "too-many-rounds"
+  | "passphrase-needed"
+  | "passphrase-wrong"
+  | "damaged";
+
+const REWRITE_KEY_FILE_STEP =
+  "Run ssh-keygen -p -f with the file's name to write it again in a form this " +
+  "browser can read, then choose it again.";
+
+const KEY_FILE_REFUSAL_WORDS: Readonly<
+  Record<BrowserSshKeyFileRefusal, (algorithm: string) => string>
+> = {
+  "too-large": () =>
+    "This file is too large to be an SSH private key file. Choose the private " +
+    "key file you sign in to the server with.",
+  "not-a-key-file": () =>
+    "This is not an SSH private key file. Choose the private key file you sign " +
+    "in to the server with.",
+  "public-key-file": () =>
+    "This is a public key file. Choose the private key file, which usually has " +
+    "the same name without .pub.",
+  "putty-file": () =>
+    "This is a PuTTY key file, which this browser cannot read. Open it in " +
+    "PuTTYgen, choose Export OpenSSH key from the Conversions menu, and choose " +
+    "the file that saves.",
+  "unsupported-kind": (algorithm) =>
+    `This file's key is of the kind ${algorithm}, which this browser cannot ` +
+    "sign in with. Choose the file of a key of another kind, such as RSA.",
+  "unsupported-cipher": (algorithm) =>
+    `This key file is protected with ${algorithm}, which this browser cannot ` +
+    `use. ${REWRITE_KEY_FILE_STEP}`,
+  "too-many-rounds": () =>
+    "Opening this key file with its passphrase would take this browser too " +
+    `long. ${REWRITE_KEY_FILE_STEP}`,
+  "passphrase-needed": () =>
+    "This key file needs its passphrase. Enter the passphrase and try again.",
+  "passphrase-wrong": () =>
+    "The passphrase does not open this key file. Check it and enter it again.",
+  damaged: () =>
+    "This key file is damaged or incomplete. Choose another copy of it.",
+};
+
+/**
+ * A private key file was refused before anything was sent. The message has
+ * nothing of the file but the name of the `algorithm` it states, where that is
+ * the reason, and nothing of the passphrase.
+ */
+export class BrowserSshKeyFileError extends Error {
+  override readonly name = "BrowserSshKeyFileError";
+  constructor(
+    refusal: "unsupported-kind" | "unsupported-cipher",
+    algorithm: string,
+  );
+  constructor(
+    refusal: Exclude<
+      BrowserSshKeyFileRefusal,
+      "unsupported-kind" | "unsupported-cipher"
+    >,
+  );
+  constructor(
+    readonly refusal: BrowserSshKeyFileRefusal,
+    readonly algorithm = "",
+  ) {
+    super(KEY_FILE_REFUSAL_WORDS[refusal](algorithm));
+  }
+}
+
 const NEGOTIATION_FAILURE =
   /^Failed (\w+) negotiation: Server \((.*)\) Client \((.*)\)$/s;
 

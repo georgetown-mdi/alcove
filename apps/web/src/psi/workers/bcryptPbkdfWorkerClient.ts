@@ -1,0 +1,47 @@
+import type { BcryptPbkdfRequest } from "../transport/browserSsh/bcryptPbkdf";
+
+/**
+ * Derive a key file's cipher key in a worker of its own, so the page stays
+ * responsive. The passphrase's buffer is transferred to the worker, which
+ * leaves the caller's empty. An abort ends the worker at once and rejects with
+ * the signal's reason.
+ */
+export function bcryptPbkdfInWorker(
+  request: BcryptPbkdfRequest,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const worker = new Worker(
+      new URL("./bcryptPbkdf.worker.ts", import.meta.url),
+      { type: "module" },
+    );
+    const settle = (finish: () => void) => {
+      worker.terminate();
+      signal?.removeEventListener("abort", onAbort);
+      finish();
+    };
+    const onAbort = () => settle(() => reject(signal?.reason as Error));
+    signal?.addEventListener("abort", onAbort);
+    const fail = () =>
+      settle(() =>
+        reject(
+          new Error(
+            "This page could not run a part it needs to open the key file. " +
+              "Reload the page and choose the file again.",
+          ),
+        ),
+      );
+    worker.onmessage = (
+      event: MessageEvent<Uint8Array<ArrayBuffer> | null>,
+    ) => {
+      const { data } = event;
+      if (data === null) fail();
+      else settle(() => resolve(data));
+    };
+    // The events' own text is left out: it names only the script.
+    worker.onerror = fail;
+    worker.onmessageerror = fail;
+    worker.postMessage(request, [request.passphrase.buffer]);
+  });
+}

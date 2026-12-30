@@ -1214,6 +1214,69 @@ from the connection, the URL, cookies, and both storages);
 `apps/web/test/unit/exchange/pendingInvitation.test.ts` (every write of the
 entry kept for a reload identical whatever the password).
 
+## Browser SSH key files
+
+`readSshKeyFile` (`apps/web/src/psi/transport/browserSsh/sshKeyFile.ts`) reads
+a person's own SSH private key file and gives a key the browser SSH client
+signs in with. No page offers it yet.
+
+- **What it reads.** Ed25519, RSA, and ECDSA over P-256, P-384 and P-521, in
+  OpenSSH's format (`openssh-key-v1`), PKCS#8, and the older PEM forms, PKCS#1
+  for RSA and SEC1 for ECDSA. RSA signs as `rsa-sha2-512` only.
+- **Protected files.** An OpenSSH file under `bcrypt` with AES-CTR, AES-CBC or
+  AES-GCM; a PKCS#8 file under PBES2 with PBKDF2 (HMAC with SHA-1, SHA-256,
+  SHA-384 or SHA-512) and AES-CBC; and an older PEM file under AES-CBC, whose
+  key is derived with MD5. Each AES takes a 128, 192 or 256-bit key.
+- **Bounds, checked before the work they bound.** The file is at most 64 KiB,
+  checked before it is read. A derivation runs at most 1,024 bcrypt rounds,
+  about 10 seconds, or 10,000,000 PBKDF2 iterations, about 2 seconds (Chromium
+  on a development machine, the bcrypt time scaled from 100 rounds). All three
+  are arbitrary working values.
+- **Refusals.** Each is a `BrowserSshKeyFileError` whose `refusal` names the
+  cause and whose message states the next step: a file too large, not a key
+  file, a public key file, a PuTTY file, a kind of key or a cipher the browser
+  cannot use (3DES, ChaCha20-Poly1305 and scrypt among them), too many rounds, a
+  passphrase missing or wrong, or a damaged file. The file is read whole before
+  a session takes its key, so a refused file sends nothing. The message has
+  nothing of the file but the name of the algorithm it states, and nothing of
+  the passphrase.
+- **The public key is compared.** The public half is derived from the private
+  one and compared with every public key the file states; an RSA key's numbers
+  are checked against one another. A file that disagrees with itself is
+  damaged, as is one with an element left over. Stated limit: a file that
+  states no public key, as an ECDSA file may, has nothing to compare. AES-CBC
+  and AES-CTR do not detect a change, so damage to such a file can give another
+  key, which the server refuses.
+- **The key it gives.** The session's `CryptoKey` is not extractable, and
+  WebCrypto refuses to export it. It lives in the page's memory only.
+- **bcrypt runs in a worker**
+  (`apps/web/src/psi/workers/bcryptPbkdf.worker.ts`), so the page stays
+  responsive, and an abort ends the worker.
+- **When it signs.** Once for a sign-in, after the server's host key was
+  accepted, on each connection a run opens, as the generated client key does
+  ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+- **Written nowhere.** The file, its text, the passphrase and the derived bytes
+  go to no storage, log, error or URL.
+- **What cannot be cleared from memory.** The byte buffers a read makes for the
+  file, the passphrase and the numbers are overwritten with zeros when it ends,
+  accepted, refused or aborted. These are left to the browser's garbage
+  collector, which overwrites nothing on demand: the file's text and the
+  passphrase, which are strings; an RSA key's numbers, which the check holds as
+  `BigInt`s and hexadecimal strings; the worker's memory, which goes with the
+  worker; and, for Ed25519 and ECDSA, the private number in the JSON Web Key
+  the public half is read from. That export takes a second import of the key
+  that is extractable, dropped once the public half is read.
+- **Measured in.** Chromium. Firefox and Safari are not measured.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/sshKeyFile.test.ts` (each kind
+and format, each refusal, each bound at its value and one past it, a few hundred
+seeded damages a kind, and signatures checked by `node:crypto`);
+`bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
+package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
+(a sign-in to OpenSSH's sshd with each kind, no signature before the host key is
+accepted on the first connection and on a retry, an abort ending the worker, and
+nothing written, logged or sent on success or on any refusal).
+
 ## Vault key store
 
 With a [`key_store`](../EXCHANGE_REFERENCE.md#key-store) block, the CLI keeps the shared secret in a Vault KV version 2 secret instead of the key file, in each command that [the reference lists](../EXCHANGE_REFERENCE.md#key-store). Stated limits, which apply to all of them:

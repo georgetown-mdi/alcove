@@ -89,7 +89,8 @@ class Ed25519Verifier implements Verifier {
 
 /**
  * `ssh-ed25519` for host-key verification on WebCrypto's Ed25519, which the
- * SSH library does not provide. Verify-only: the client never signs with it.
+ * SSH library does not provide. Verify-only: `KeyFileSigningAlgorithm`
+ * wraps it to sign with a key file's key.
  */
 export class Ed25519PublicKeyAlgorithm extends PublicKeyAlgorithm {
   constructor() {
