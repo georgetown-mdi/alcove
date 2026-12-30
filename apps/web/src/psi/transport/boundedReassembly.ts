@@ -93,9 +93,11 @@ export function assertChunkReassemblySupported(conn: DataConnection): void {
  * @param fail     Latches a terminal failure (the connection's `controls.fail`).
  * @param options  `bounds`, the reassembler to read through, a fresh
  *                 {@link BoundedInboundFrames} unless a test passes one with
- *                 lowered limits; and `onPending`, called for each chunk kept
+ *                 lowered limits; `onPending`, called for each chunk kept
  *                 toward a frame that is not yet whole (the connection's
- *                 `controls.inboundProgress`).
+ *                 `controls.inboundProgress`); and `onCloseSentinel`, called on
+ *                 reading the peer's close sentinel, before the close it asks
+ *                 for.
  * @returns `requireBinaryFrames`, forwarded to the reassembler (see
  *   `MessageConnection.requireBinaryFrames`).
  * @throws If the PeerJS internal is not as expected (a broken upgrade
@@ -104,11 +106,16 @@ export function assertChunkReassemblySupported(conn: DataConnection): void {
 export function boundChunkReassembly(
   conn: DataConnection,
   fail: (error: ConnectionError) => void,
-  options?: { bounds?: BoundedInboundFrames; onPending?: () => void },
+  options?: {
+    bounds?: BoundedInboundFrames;
+    onPending?: () => void;
+    onCloseSentinel?: () => void;
+  },
 ): { requireBinaryFrames: () => void } {
   assertChunkReassemblySupported(conn);
   // Read out of `options` so that no closure below holds `options.bounds`.
   const onPending = options?.onPending;
+  const onCloseSentinel = options?.onCloseSentinel;
   let bounds: BoundedInboundFrames | undefined =
     options?.bounds ?? new BoundedInboundFrames();
 
@@ -124,6 +131,7 @@ export function boundChunkReassembly(
       return;
     }
     if (outcome.kind === "close") {
+      onCloseSentinel?.();
       conn.close();
       return;
     }

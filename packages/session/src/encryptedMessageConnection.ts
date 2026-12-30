@@ -847,6 +847,10 @@ export class EncryptedMessageConnection implements Required<
     this.inner.markLastSentUnread?.();
   }
 
+  markAllSentRead(): void {
+    this.inner.markAllSentRead?.();
+  }
+
   // A failure this layer detected ends the inner connection with a local
   // close, so that failure is the one reported. This side's own close reports
   // the inner connection's end, kind "closed" unless the inner connection had

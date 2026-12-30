@@ -958,8 +958,9 @@ by the live leg.
 
 A partner that closes FIRST leaves no wait to take at all: PeerJS ends the
 connection on reading the sentinel, so this side's own close finds it already
-ended and starts no drain. That is silence rather than an exit -- the operator
-is told nothing, which is what the peer's close means here too.
+ended and starts no drain. The operator is told nothing, which is what the
+peer's close means here too. A connection that ended any other way is reported
+([A connection that ends before the close](#a-connection-that-ends-before-the-close)).
 
 A completed `close` arriving with no `closing` before it is still read as the
 peer's, because a link state read after a close has completed no longer says
@@ -993,7 +994,7 @@ The wording follows the exit, because the exits do not mean the same thing:
 | ---- | ------------------------- |
 | The peer closed the channel | Nothing -- that close is the delivery signal |
 | The ceiling ran out | The partner never confirmed taking the final message within the wait, so their exchange may have ended without it |
-| Nothing live is left to deliver over -- the peer connection failed, this side tore it down, or the channel was already out of `open` | The connection closed before the partner could confirm, so they may or may not have received it |
+| Nothing live is left to deliver over -- the peer connection failed, this side tore it down, the channel was already out of `open`, or the connection [ended before the close](#a-connection-that-ends-before-the-close) with the last message unconfirmed | The connection closed before the partner could confirm, so they may or may not have received it |
 | The run was cancelled while the wait stood | The same wording as a connection that closed: the cancel cuts the wait rather than letting it run out, and what the partner got is as unknowable either way. A cancelled run's notice is withheld anyway (below), so this is what the exit means rather than what an operator reads |
 
 The notice is best-effort in two ways. It reaches the operator only when the
@@ -1024,6 +1025,35 @@ buffered. Waiting narrows that window to the delivery itself rather than
 leaving it open for the length of the transfer, and a teardown that lands inside
 it while this page keeps running is reported as the loss it is rather than as a
 delivery.
+
+### A connection that ends before the close
+
+A run writes its results between its last message and its close, and the
+connection can end in that window. The close then has nothing to wait on, and
+reports the last message as unconfirmed, as a link lost during the wait is
+reported, unless one of these holds:
+
+- **The partner's close sentinel was read.** A partner that completed the
+  exchange closes only after reading everything this side sent.
+- **The partner's answer showed it.** In the payload swap and the signed-receipt
+  swap the handshake initiator sends first, and the responder sends its own
+  message only after reading the initiator's. So an initiator that has the answer
+  has nothing unconfirmed, however the connection ends. The responder sends the
+  last message of every exchange and gets no answer to it.
+- **The CLI only: the partner had acknowledged every byte** when the connection
+  ended, the condition step 1 of its close waits for. Queues that cannot be
+  read at that point show no acknowledgement. This is the data channel's own
+  acknowledgement, which a WebSocket relay connection does not have.
+
+A channel that closes with no sentinel read confirms nothing here, although the
+web app's wait takes such a close as the receipt: ahead of this side's own
+sentinel, the partner's close answers nothing.
+
+**A stated limit: a partner that stopped its own run.** A partner that fails or
+is cancelled after sending its last message and before reading this side's closes
+with the same sentinel as one that finished, so the close reports nothing. Nor
+does the CLI's over a data channel where the partner's program ended after its
+connection had acknowledged the bytes and before it read them.
 
 ### What each side's wait costs, measured
 

@@ -74,7 +74,10 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  *                 `inboundFrames` builds the reassembler with lowered limits;
  *                 test-only, none is an operator-facing setting. `onCloseOutcome` reports
  *                 {@link PeerCloseOutcome} once per connection, left unwritten
- *                 to the operator here; a non-flushing close reports nothing.
+ *                 to the operator here; a non-flushing close reports nothing,
+ *                 and neither does the close of a connection that ended before
+ *                 it, unless the partner is not known to have read the last
+ *                 message.
  *                 `signal` cuts the close-drain wait short, since @alcove/connection's
  *                 `MessageConnection.close()` takes no arguments of its own.
  *                 `onPathFailed` takes a failed open as a path failure
@@ -121,9 +124,13 @@ export async function openPeerMessageConnection(
       // the read drops it on its first refusal its partials go too.
       const bounds = options?.inboundFrames?.() ?? new BoundedInboundFrames();
       const maxFrameBytes = bounds.limits.maxFrameBytes;
+      let peerCloseRead = false;
       const inbound = boundChunkReassembly(conn, controls.fail, {
         bounds,
         onPending: controls.inboundProgress,
+        onCloseSentinel: () => {
+          peerCloseRead = true;
+        },
       });
       // Replace PeerJS's recursive BinaryPack encode before the first send: its
       // own packer overflows the stack a few thousand matched records in, on
@@ -202,6 +209,10 @@ export async function openPeerMessageConnection(
           } else {
             conn.close();
           }
+        },
+        closeAfterEnd: () => {
+          if (!peerCloseRead && controls.sentMayBeUnread())
+            options?.onCloseOutcome?.("channel-not-open");
         },
       };
     },

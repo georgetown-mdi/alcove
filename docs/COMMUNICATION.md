@@ -89,6 +89,8 @@ Each channel passes messages through a common transport contract. A completed se
 
 On a [WebSocket relay](#websocket-relay) that evidence is the partner's close as the relay passes it on, and the relay can send one itself. There a close that reports the final frame delivered is the relay's word, not the partner's: a partner that did not get the frame fails at its own inactivity bound ([WEBSOCKET_RELAY.md](spec/WEBSOCKET_RELAY.md#close)).
 
+The connection can also end before the close begins. The close then reports the final frame as unconfirmed unless the partner is known to have read it or, over WebRTC on the command line, its connection acknowledged every byte ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#a-connection-that-ends-before-the-close)).
+
 A clean WebRTC close must not be replaced by an abrupt teardown that bypasses it, and a file-based close must not skip the drain.
 
 Any new channel added to the project must provide one of these two: a durable send with a draining close, or a clean close that delivers. A transport that does neither silently drops the final frame of an exchange. The same rule is recorded for implementors in the `Connection` and `TransportHooks` interface documentation in the core library.

@@ -318,9 +318,10 @@ export interface WebRtcPeerSession {
    * Whether the peer has ACKNOWLEDGED every byte handed to the channel. What a
    * clean close waits on before it tears anything down; see
    * {@link SctpDrainInternals} for why the channel's own `bufferedAmount` is not
-   * that condition.
+   * that condition. `undefined` where that cannot be read, which ends a close's
+   * wait and proves no delivery.
    */
-  outboundAcknowledged: () => boolean;
+  outboundAcknowledged: () => boolean | undefined;
   /**
    * Whether every byte handed to the channel has at least been TRANSMITTED,
    * acknowledged or not. The weaker condition, and the only one available for
@@ -406,29 +407,29 @@ export function assertSctpDrainSupported(peer: RTCPeerConnection): void {
 }
 
 /**
- * Has the peer acknowledged everything handed to the channel?
+ * Has the peer acknowledged everything handed to the channel? `undefined`
+ * where the queues cannot be read.
  *
  * `assertSctpDrainSupported` guarantees the queues are readable at channel
- * open, not for the rest of the session, so `queues === undefined` here is
- * reachable -- chiefly once the association behind them has been torn down.
- * At that point there is no further acknowledgement this side could wait on
- * anyway, so `true` is the answer by design: the close's own liveness checks
- * (`channel.readyState`, `session.isConnected()` in `drainOutbound`) are what
- * decide when a torn-down peer stops being worth waiting for, not this
- * fallback.
+ * open, not for the rest of the session, so `undefined` is reachable -- chiefly
+ * once the association behind them has been torn down. A flushing close stops
+ * waiting there, since no further acknowledgement can be read; a close that
+ * found the connection ended does not take it as delivery.
  *
  * @internal exported for testing
  */
-export function sctpOutboundAcknowledged(peer: RTCPeerConnection): boolean {
+export function sctpOutboundAcknowledged(
+  peer: RTCPeerConnection,
+): boolean | undefined {
   const queues = sctpQueues(peer);
-  if (queues === undefined) return true;
+  if (queues === undefined) return undefined;
   return queues.outbound === 0 && queues.sent === 0;
 }
 
 /**
- * Has everything handed to the channel at least been put on the wire? Same
- * `queues === undefined` fallback as {@link sctpOutboundAcknowledged}, for
- * the same reason.
+ * Has everything handed to the channel at least been put on the wire? `true`
+ * where the queues cannot be read: only a close's wait reads this, and it has
+ * nothing left to wait on there.
  *
  * @internal exported for testing
  */

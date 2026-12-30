@@ -25,6 +25,7 @@ import { webRtcDialFrom } from "../../../src/run/prepare";
 
 import { failureRemedy } from "../../../src/failureRemedy";
 import { renderFailureForOperator } from "../../../src/util/exit";
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { WebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
 import type { RTCDataChannel } from "werift";
 
@@ -93,7 +94,8 @@ interface Harness {
   closed: () => number;
   /** Fire the peer-connection-lost hook the session installed. */
   disconnect: () => void;
-  setAcknowledged: (value: boolean) => void;
+  /** `undefined` stands for queues that cannot be read. */
+  setAcknowledged: (value: boolean | undefined) => void;
   setTransmitted: (value: boolean) => void;
   setConnected: (value: boolean) => void;
 }
@@ -101,7 +103,7 @@ interface Harness {
 function harness(): Harness {
   const channel = new FakeChannel();
   let closeCount = 0;
-  let acknowledged = true;
+  let acknowledged: boolean | undefined = true;
   let transmitted = true;
   let connected = true;
   let onLost: (() => void) | undefined;
@@ -817,6 +819,94 @@ test("a close on an already-closed channel skips the flush entirely", async () =
   expect(channel.sent).toHaveLength(0);
   expect(closed()).toBe(1);
 });
+
+test.each<[string, (h: Harness) => void]>([
+  ["the partner vanished", (h) => h.disconnect()],
+  ["the channel closed with no sentinel", (h) => h.channel.onclose?.()],
+  [
+    "the channel failed",
+    (h) => h.channel.onerror?.({ error: new Error("reset") }),
+  ],
+  [
+    "the channel left open with no event yet",
+    (h) => (h.channel.readyState = "closed"),
+  ],
+])(
+  "a connection that ended before its close, the last message unacknowledged, rejects once: %s",
+  async (_label, end) => {
+    const h = harness();
+    const connection = webRtcMessageConnection(h.session);
+    await connection.send({ last: true });
+    h.setAcknowledged(false);
+    end(h);
+    // What the teardown does to the queues is no acknowledgement.
+    if (h.closed() > 0) h.setAcknowledged(true);
+    const failure = await connection.close().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(FinalFrameUnconfirmedError);
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "final-message-unconfirmed",
+      ending: "link-lost",
+    });
+    await expect(connection.close()).resolves.toBeUndefined();
+  },
+);
+
+test("an acknowledgement that cannot be read confirms nothing for a connection that ended before its close", async () => {
+  const h = harness();
+  const connection = webRtcMessageConnection(h.session);
+  await connection.send({ last: true });
+  h.setAcknowledged(undefined);
+  h.disconnect();
+  await expect(connection.close()).rejects.toThrow(
+    FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
+  );
+});
+
+test("a flushing close ends its wait at once where the acknowledgement cannot be read", async () => {
+  const { channel, session, setAcknowledged } = harness();
+  const connection = webRtcMessageConnection(session);
+  await connection.send({ last: true });
+  setAcknowledged(undefined);
+  await expect(connection.close()).resolves.toBeUndefined();
+  expect(decodeSent(channel).at(-1)).toEqual({ __closeSentinel: true });
+});
+
+test.each<[string, (h: Harness, connection: MessageConnection) => void]>([
+  [
+    "the partner acknowledged every message",
+    (h) => {
+      h.setAcknowledged(true);
+      h.disconnect();
+    },
+  ],
+  [
+    "the partner closed cleanly",
+    (h) => {
+      h.channel.deliver(packCloseSentinel());
+      h.disconnect();
+    },
+  ],
+  [
+    "the partner's answer showed it had read every message",
+    (h, connection) => {
+      connection.markAllSentRead?.();
+      h.disconnect();
+    },
+  ],
+])(
+  "a connection that ended before its close resolves where %s",
+  async (_label, end) => {
+    const h = harness();
+    const connection = webRtcMessageConnection(h.session);
+    await connection.send({ last: true });
+    h.setAcknowledged(false);
+    end(h, connection);
+    await expect(connection.close()).resolves.toBeUndefined();
+  },
+);
 
 test("the peer's in-band close is answered by closing the channel", async () => {
   // A browser peer reads delivery off its channel closing, so a CLI peer that

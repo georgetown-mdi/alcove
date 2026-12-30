@@ -238,6 +238,41 @@ describe("the transport through the real relay", () => {
     await initiator.connection.close();
     expect(outcomes).toEqual(["acceptor:peer-closed"]);
   });
+
+  test("a partner that read the final frame and closed first leaves nothing to report", async () => {
+    const outcomes: Array<string> = [];
+    const { initiator, responder } = await wrappedPair(outcomes);
+
+    await responder.connection.send("final");
+    await expect(initiator.connection.receive()).resolves.toBe("final");
+    await initiator.connection.close();
+    await responder.connection.terminated?.();
+    await responder.connection.close();
+    expect(outcomes.filter((of) => of.startsWith("acceptor"))).toEqual([]);
+  });
+
+  test("a partner dropped before this side closes leaves the final frame reported unconfirmed", async () => {
+    const outcomes: Array<string> = [];
+    const sockets: Array<WebSocket> = [];
+    const [, acceptor] = await Promise.all([
+      openParty("inviter", {
+        createSocket: () => {
+          const socket = new WebSocket(relay.url);
+          sockets.push(socket);
+          return socket;
+        },
+      }),
+      openParty("acceptor", {
+        onCloseOutcome: (outcome) => outcomes.push(outcome),
+      }),
+    ]);
+
+    await acceptor.send("final");
+    for (const socket of sockets) socket.close(4000);
+    await acceptor.terminated?.();
+    await acceptor.close();
+    expect(outcomes).toEqual(["peer-gone"]);
+  });
 });
 
 describe("refusals from the real relay", () => {

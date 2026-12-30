@@ -70,15 +70,15 @@ test("non-array queues with a length are read by that length", () => {
 // open; past that point the fallback below is what a torn-down association's
 // caller relies on, so it is pinned directly here rather than left as prose.
 
-test("a missing sctp association is treated as fully acknowledged and transmitted", () => {
+test("a missing sctp association reads as transmitted, its acknowledgement unknown", () => {
   const peer = fakePeer(undefined);
-  expect(sctpOutboundAcknowledged(peer)).toBe(true);
+  expect(sctpOutboundAcknowledged(peer)).toBeUndefined();
   expect(sctpOutboundTransmitted(peer)).toBe(true);
 });
 
-test("a missing inner sctp association is treated as fully acknowledged and transmitted", () => {
+test("a missing inner sctp association reads as transmitted, its acknowledgement unknown", () => {
   const peer = fakePeer({ sctp: undefined });
-  expect(sctpOutboundAcknowledged(peer)).toBe(true);
+  expect(sctpOutboundAcknowledged(peer)).toBeUndefined();
   expect(sctpOutboundTransmitted(peer)).toBe(true);
 });
 
@@ -87,10 +87,10 @@ test.each([
   ["an object with no length", {}],
   ["an object with a non-numeric length", { length: "0" }],
 ])(
-  "a queue field that is %s is treated as fully acknowledged and transmitted",
+  "a queue field that is %s reads as transmitted, its acknowledgement unknown",
   (_label, outboundQueue) => {
     const peer = fakePeer({ sctp: { outboundQueue, sentQueue: [] } });
-    expect(sctpOutboundAcknowledged(peer)).toBe(true);
+    expect(sctpOutboundAcknowledged(peer)).toBeUndefined();
     expect(sctpOutboundTransmitted(peer)).toBe(true);
   },
 );
