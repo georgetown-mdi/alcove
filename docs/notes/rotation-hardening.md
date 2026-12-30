@@ -71,7 +71,7 @@ NIST SP 800-57 Part 1 Rev. 5 names that a key update and forbids it:
 A reading under which the derivation is re-keying by key agreement exists, but when this was decided the project claimed no approved key-agreement scheme, so an assessor reading the text literally was likely to refuse it.
 The design makes the next secret's value independent of the current one's instead, so rotation is not key update, and makes the change in the handshake Part 1 already changes, so the handshake changes once.
 Whether it is also section 8.2.3.1's re-keying turns on that section's second sentence, the key-establishment method, which the design did not meet when this was decided ([question 3](#open-questions)).
-The key establishment was then built to an approved scheme ([The build, 2026-10-31](key-establishment-fips-boundary.md#the-build-2026-10-31)); the page's SC-12 text names it and still claims no conformance to section 8.2.3.1 ([COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established)).
+The key establishment was then built to an approved scheme ([The build, 2026-10-31](key-establishment-fips-boundary.md#the-build-2026-10-31)); the page's SC-12 text names it and still claims no conformance to section 8.2.3.1 ([COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-12-how-keys-are-established)).
 
 ### The construction
 
@@ -142,13 +142,13 @@ Why AES-KW rather than the existing AES-GCM AEAD under a derived key:
 
 - **It is the method SP 800-57 names.** Section 8.1.5.2.2.2, on automated key transport: "Approved key-wrapping methods that provide both confidentiality and integrity protection are provided in SP 800-38F."
   AES-GCM is SP 800-38D's authenticated-encryption mode, which that section does not name.
-- **The FIPS variant's module approves it.** Certificate 5438's security policy, the document [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#what-certificate-5438-attests) names as the authority for that certificate's rows, lists `AES-KW` under SP 800-38F in section 2.5, in the row on page 10 of Table 6: Approved Algorithms, while its AES-GCM with a caller-supplied IV, the only form `crypto.subtle` offers, is a non-approved service ([COMPLIANCE.md](../COMPLIANCE.md#fips-140)).
+- **The FIPS variant's module approves it.** Certificate 5438's security policy, the document [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#what-certificate-5438-attests) names as the authority for that certificate's rows, lists `AES-KW` under SP 800-38F in section 2.5, in the row on page 10 of Table 6: Approved Algorithms, while its AES-GCM with a caller-supplied IV, the only form `crypto.subtle` offers, is a non-approved service ([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140)).
 - **It takes no IV.** KW is deterministic, so a single-use key needs no nonce rule.
 
 The derivation's input has the form SP 800-56C Rev. 2 admits.
 Its section 2 "permits the use of a 'hybrid' shared secret", "a concatenation consisting of a 'standard' shared secret Z that was generated during the execution of a key-establishment scheme (as currently specified in [SP 800-56A] or [SP 800-56B]) followed by an auxiliary shared secret T that has been generated using some other method", and says its key-derivation methods "will process a hybrid Z in the same way they process a standard Z".
 `ka || N_I || N_R` is that order, with `ka` as `Z` and `N_I || N_R` as `T`.
-`ka` is the key-agreement derivation's output, never the shared secret itself, so the rotation uses the shared secret only through the scheme's key-derivation method, as SP 800-56A section 5.8 requires ([COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established), SC-12); [question 3](#open-questions) records what the row said of it before the key-agreement derivation was built.
+`ka` is the key-agreement derivation's output, never the shared secret itself, so the rotation uses the shared secret only through the scheme's key-derivation method, as SP 800-56A section 5.8 requires ([COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-12-how-keys-are-established), SC-12); [question 3](#open-questions) records what the row said of it before the key-agreement derivation was built.
 The quotation was read from the publication's PDF by a text extraction that drops the formula's symbols; the words quoted came through whole.
 [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#what-the-primary-sources-actually-say) quotes the same definition from the publication; no second check of the last clause quoted is recorded.
 
@@ -510,7 +510,7 @@ Library stage 1 amended this note, library stage 2 built the independent next se
 - **The relays**: [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md) and [WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md#a-one-sided-allocation).
 - **What each application stores**: [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs).
 - **Why the AEAD layer still binds no associated data**: [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound).
-- **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
+- **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-12-how-keys-are-established) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
 - **What the operator does**: [CLI.md](../CLI.md#out-of-sync-tokens) and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery).
 
 The browser heal's own choices, the timing of its live note among them, were its builder's.
@@ -543,7 +543,7 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
    The row states rotation as value independence, not key update, with each value under AES-KW, the initiator's in key-exchange message 3 and the responder's in terms message 2, which holds only with `N_R`'s own wrap kept ([question 8](#open-questions)).
    When this was decided, the row stated these gaps: the wrapping keys and the next secret rested on the key establishment it disclaimed, so section 8.1.5.2.3 was not met; the SP 800-56C hybrid form was used without its scheme; and the random values' source was unmeasured.
    How the project could use an approved key-agreement scheme was [researched](key-establishment-fips-boundary.md#an-approved-key-agreement-scheme-researched-2026-10-29) and [built](key-establishment-fips-boundary.md#the-build-2026-10-31) outside this design.
-   The page's SC-12 text names that scheme and states the random values' source as unmeasured, while the probe's AES-KW leg shows the module performing the AES-KW calls ([COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established), SC-12; [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
+   The page's SC-12 text names that scheme and states the random values' source as unmeasured, while the probe's AES-KW leg shows the module performing the AES-KW calls ([COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-12-how-keys-are-established), SC-12; [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
    It makes no claim of conformance to section 8.2.3.1.
    - (a) State it beside the rotation sentence: the wrapping keys come from the same session key, and the next secret from the same key-agreement output, whose scheme the row then disclaimed.
    - (b) Say nothing about SP 800-57 section 8.2.3 in the row, leaving the build to meet a requirement no reader is shown.
@@ -570,7 +570,7 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
    - (a) Responder first: the responder stores, keeping `X`, before it sends terms message 2, and the initiator stores on reading it. A run the initiator refuses at terms message 2 still rotates the responder, a lost terms message 2 leaves the responder ahead, and on `webrtc` the inviter registers under two ids per attempt.
    - (b) Initiator first, as [What it does to the one-sided rotation](#what-it-does-to-the-one-sided-rotation) sets out: no refused run rotates either side, so a missing or malformed responder value ends the run with no next secret stored on either side; a lost `proceed` leaves the initiator ahead, the shape a lost message 3 leaves today; on `webrtc` the acceptor offers to two ids; and the initiator's drop of `X` is a step outside `exchangeTerms`.
 8. **Whether `N_R` keeps its own AES-KW wrap inside terms message 2.**
-   Decided: kept, on the ruling of question 3: the row's sentence that each value travels under AES-KW holds only with the wrap, since the AEAD's AES-GCM with a caller-supplied IV is a non-approved service on certificate 5438 ([COMPLIANCE.md](../COMPLIANCE.md#fips-140)).
+   Decided: kept, on the ruling of question 3: the row's sentence that each value travels under AES-KW holds only with the wrap, since the AEAD's AES-GCM with a caller-supplied IV is a non-approved service on certificate 5438 ([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140)).
    Against a network attacker the wrap adds nothing the AEAD layer does not give ([The construction](#the-construction)); it costs one key derivation and one wrap per run, and 54 characters in the frame.
 
 Two choices in the design rest on no ruling and are proposed with it: the next secret's derivation over the handshake's whole key-agreement output `ka`, rather than `dh` alone, came from a review panel's side recommendation and is unratified; and the responder's abort on a failure of message 3 ([The construction](#the-construction)) is an agent's choice.

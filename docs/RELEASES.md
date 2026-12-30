@@ -144,7 +144,7 @@ The two tags differ in what serves the cryptography underneath `crypto.subtle`. 
 - **`X.Y.Z`** -- the default artifact, built on `node:26-alpine`. It embeds no validated cryptographic module and the project claims none for it. It is smaller, its SFTP support is unrestricted, and it is the image the Windows file-drop setup scripts pull. Use it unless a FIPS obligation applies.
 - **`X.Y.Z-fips`** -- built on Amazon Linux 2023 and containing the CMVP-validated OpenSSL FIPS provider AWS publishes for that distribution, so Alcove's `crypto.subtle` calls dispatch into that module. It is roughly 1.8x the size, and by default it cannot reach an SFTP server that offers only `curve25519` key exchange, only the `chacha20-poly1305@openssh.com` cipher, or only an Ed25519 host key.
 
-What the FIPS variant does and does not support a claim of is stated in [COMPLIANCE.md](COMPLIANCE.md#fips-140). Two image facts bound it:
+What the FIPS variant does and does not support a claim of is stated in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140). Two image facts bound it:
 
 - The image does not put the host in FIPS mode and cannot. Supplying a host in FIPS mode is the operator's responsibility.
 - The PSI masking itself runs in BoringSSL, inside a vendored WebAssembly module or the native addon the CLI loads where a prebuild ships for the platform, neither of which an OpenSSL provider reaches.
@@ -910,7 +910,7 @@ Notes on the command:
 - `--signer-workflow` is what makes the check specific: `--repo` alone is satisfied by any attestation this repository produced, from any workflow in it. Its value is the release workflow's own path; `npm run check:release-signing` holds the path published here to that workflow on every pull request.
 - The attested subject is the multi-platform manifest list, which is what the release publishes and what the digest above resolves to. A per-architecture digest read out of that index is not itself an attested subject.
 
-What the attestation is and is not evidence of, for an agency assessment, is in [COMPLIANCE.md#release-integrity](COMPLIANCE.md#release-integrity).
+What the attestation is and is not evidence of, for an agency assessment, is in [COMPLIANCE_CONTROLS.md#release-integrity](COMPLIANCE_CONTROLS.md#release-integrity).
 
 ### SFTP relay image
 

@@ -33,7 +33,7 @@ A security team that wants to harden Alcove should start from the container imag
 | Files Alcove can reach | The folders you mount | Every file your Windows account can reach |
 | Network | [Can be cut off or limited](DEPLOYMENT.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows; [firewall rules](#limit-what-alcove-can-reach-with-the-firewall) can limit it to an SFTP server |
 | Alcove's program files | The running program cannot change them | Your account can change them, unless Alcove is installed [for every user](#for-every-user) |
-| FIPS | The `-fips` image embeds a [validated module](COMPLIANCE.md#fips-140) | No validated module |
+| FIPS | The `-fips` image embeds a [validated module](COMPLIANCE_CRYPTOGRAPHY.md#fips-140) | No validated module |
 | The matching engine's compiled code | [Compared with a rebuild from source](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) | Not compared; its build provenance is checked |
 
 **Run the console only on a computer that you alone use.**

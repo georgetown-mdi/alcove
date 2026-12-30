@@ -1,5 +1,5 @@
-// Holds docs/COMPLIANCE.md's AU-12 row: a whole exchange, run at the most
-// verbose log level, writes no record value to any logger. It covers the
+// Holds docs/COMPLIANCE_CONTROLS.md's AU-12 row: a whole exchange, run at the
+// most verbose log level, writes no record value to any logger. It covers the
 // paths this run drives -- terms, PSI matching, payload exchange and receipt
 // signing over an in-memory pipe -- and no other: an error path, a transport's
 // own logging, and the applications' loggers are outside it.

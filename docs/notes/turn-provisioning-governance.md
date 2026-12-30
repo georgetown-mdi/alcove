@@ -251,7 +251,7 @@ the data sharing agreement, as the SFTP server does.
 - A TURN relay forwards ciphertext and stores nothing beyond transmission, which
   is the transmission side of that line. That reading is an inference: no source
   found names TURN or a media relay, and the determination is the deploying
-  agency's, as [COMPLIANCE.md](../COMPLIANCE.md#hipaa-considerations) already
+  agency's, as [COMPLIANCE_PRIVACY_LAWS.md](../COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations) already
   states.
 
 **What the vendors say of themselves.** Read 2026-09-21; each vendor's

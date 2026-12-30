@@ -71,7 +71,7 @@ The following are out of scope:
 
 - Denial-of-service attacks against shared infrastructure (SFTP servers, STUN/TURN relays, peer coordination servers)
 - Attacks that require an adversary to have already compromised the host running Alcove. A second, unprivileged account on that host reading a file Alcove wrote owner-only is covered by the at-rest permissions item above.
-- The absence of at-rest encryption. Alcove encrypts nothing on disk by design: it applies owner-only permissions and leaves at-rest confidentiality to the deploying agency's storage or full-disk encryption (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md#nist-sp-800-53), control SC-28).
+- The absence of at-rest encryption. Alcove encrypts nothing on disk by design: it applies owner-only permissions and leaves at-rest confidentiality to the deploying agency's storage or full-disk encryption (see [docs/COMPLIANCE_CONTROLS.md](docs/COMPLIANCE_CONTROLS.md#nist-sp-800-53), control SC-28).
 - Social engineering
 
 ## Cryptographic Dependencies

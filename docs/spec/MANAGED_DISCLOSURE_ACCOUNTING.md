@@ -16,7 +16,7 @@ its own origin-local store keyed by the record `id`: the
 [self-attested exchange records](EXCHANGE_RECORD.md) this exchange's runs have
 produced, accumulated in run order. It is what an operator populates a HIPAA
 accounting of disclosures or a FERPA disclosure record from (see
-[COMPLIANCE.md](../COMPLIANCE.md#hipaa-considerations)).
+[COMPLIANCE_PRIVACY_LAWS.md](../COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations)).
 
 **An entry is a run's exchange record, verbatim.** Not a summary of one, and not
 a second format beside it. Every fact the accounting states is a field of that

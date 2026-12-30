@@ -222,7 +222,7 @@ describe("a row naming a Node.js runtime package", () => {
     );
     expect(() =>
       assertNoNodeRuntimePackage(rowsNaming("nodejs"), "a.tsv"),
-    ).toThrow(/docs\/COMPLIANCE\.md's Section 889 paragraph/);
+    ).toThrow(/docs\/COMPLIANCE_CONTROLS\.md's Section 889 paragraph/);
   });
 
   it("fails on every name a distribution ships the runtime under", () => {
@@ -442,7 +442,7 @@ describe("--check against the committed default list", () => {
       "names the Node.js runtime as an OS package: nodejs 22.22.0-r1",
     );
     expect(result.stderr).toContain(
-      "docs/COMPLIANCE.md's Section 889 paragraph",
+      "docs/COMPLIANCE_CONTROLS.md's Section 889 paragraph",
     );
   });
 

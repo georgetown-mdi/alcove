@@ -464,7 +464,7 @@ The signature plan is part of the open decision below.
 
 The masking is an elliptic-curve construction over P-384 that no NIST
 publication specifies
-([COMPLIANCE.md](../COMPLIANCE.md#where-an-unqualified-claim-fails)), so no row
+([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#where-an-unqualified-claim-fails)), so no row
 of Table 2 or Table 4 names it.
 
 **Replacement.** No source in this project's documentation or its reference
@@ -491,7 +491,7 @@ hashed value's curve point, found by the RFC 9380 hash to the curve for the suit
 `P384_XMD:SHA-384_SSWU_RO_`, multiplied by the party's scalar, and a known
 answer from an independent implementation of that map measures the shipped
 engine against it on both backends
-([COMPLIANCE.md](../COMPLIANCE.md#cryptographic-algorithm-inventory), note 1).
+([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory), note 1).
 So solving the discrete log on P-384 recovers a party's scalar from the
 elements a transcript contains, and removing the scalars leaves the hashed
 values, which a dictionary search over candidate identifiers matches: the
@@ -733,7 +733,7 @@ What waits is each runtime that failed at ML-KEM-768 and ML-DSA-65 on
   - **The prebuilt image does not ship it.** By the maintainer's ruling of
     2026-12-13 the prebuilt image stays on certificate 5438 and moves to
     Amazon's successor provider once that is validated
-    ([COMPLIANCE.md](../COMPLIANCE.md#the-post-quantum-and-fips-plan)). A
+    ([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#the-post-quantum-and-fips-plan)). A
     build on a module that performs ML-DSA-87 signs with both keys wherever
     the two ML-DSA-87 probes pass, with no change to the build. It offers
     suite 4 only once suite 4 is marked approved
@@ -936,7 +936,7 @@ with the row's wording in its open questions.
 ## An approved key-agreement scheme, researched 2026-10-29
 
 When this section was researched, the SC-12 row
-([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53)) claimed no SP 800-56A
+([COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#nist-sp-800-53)) claimed no SP 800-56A
 Rev. 3 scheme and listed the gaps that follow; [The
 build](#the-build-2026-10-31) records what was built. This section weighs
 each scheme in that publication that could fit Alcove's two-party exchange
@@ -1246,5 +1246,5 @@ the rejected option's value turned out to be reachable.
   protocol-version tag.
 - [fips-provider-surface.md](fips-provider-surface.md) -- what a FIPS provider
   holds and reaches in the shipped image, and what the certificates approve.
-- [COMPLIANCE.md](../COMPLIANCE.md#fips-140) -- the FIPS claims an agency
+- [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) -- the FIPS claims an agency
   reviewer reads.

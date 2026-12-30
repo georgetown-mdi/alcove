@@ -511,7 +511,7 @@ is accordingly no page citation for it and none is fabricated.
 or any other value whose disclosure or modification compromises the module. The
 Caveat's third sentence reaches this project's composition directly -- the key
 schedule mixes a pre-shared secret the module did not generate -- and
-[COMPLIANCE.md](../COMPLIANCE.md#fips-140) is where what follows from that is
+[COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) is where what follows from that is
 stated.
 
 The installation clause points at a procedure this image does not follow to the
@@ -1129,7 +1129,7 @@ re-measurement builds with `--no-cache` or it measures the cache.
   A row naming either -- planted in a committed list, or measured off an image
   whose package set moved -- fails the generator and the scripts test beside it,
   naming the Section 889 paragraph in
-  [COMPLIANCE.md](../COMPLIANCE.md#section-889) that states this limit.
+  [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#section-889) that states this limit.
 - The license field is the string the package manager declares, not an audit of
   the package's contents. Nothing here verifies that a package's files match
   what its own metadata states.

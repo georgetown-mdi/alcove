@@ -276,7 +276,7 @@ The browser's SSH client offers fewer algorithms than the command line app. It o
 - **Cipher:** `aes256-gcm@openssh.com` or `aes256-ctr`.
 - **Message authentication:** HMAC-SHA-512 or HMAC-SHA-256, in either the plain or the `-etm@openssh.com` form.
 
-A server that offers none of these key exchanges, or none of these ciphers, ends the run before sign-in. The lists and how each was verified are in [COMPLIANCE.md](COMPLIANCE.md#cryptographic-algorithm-inventory).
+A server that offers none of these key exchanges, or none of these ciphers, ends the run before sign-in. The lists and how each was verified are in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory).
 
 The browser signs in one of two ways, so the account must accept the one each run uses:
 
@@ -537,7 +537,7 @@ The published image runs in either of two roles depending on its first argument;
 
 The image is the recommended default. For a Windows computer with no container engine, see [NATIVE_INSTALL.md](NATIVE_INSTALL.md) (a preview).
 
-It publishes two variants, differing only in what serves the cryptography. The unsuffixed tags (`X.Y.Z`, `X.Y`, `latest`) are the default and the one every command in this document names. The `-fips` tags (`X.Y.Z-fips`, `X.Y-fips`, `latest-fips`) include a CMVP-validated OpenSSL FIPS provider instead, at roughly 1.8x the size and with the SFTP restrictions in [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md); take one only under a FIPS obligation. Which artifact has which posture is in [RELEASES.md](RELEASES.md#which-image-has-which-posture), and what may be claimed of the variant is in [COMPLIANCE.md](COMPLIANCE.md#fips-140). Everything below holds for both.
+It publishes two variants, differing only in what serves the cryptography. The unsuffixed tags (`X.Y.Z`, `X.Y`, `latest`) are the default and the one every command in this document names. The `-fips` tags (`X.Y.Z-fips`, `X.Y-fips`, `latest-fips`) include a CMVP-validated OpenSSL FIPS provider instead, at roughly 1.8x the size and with the SFTP restrictions in [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md); take one only under a FIPS obligation. Which artifact has which posture is in [RELEASES.md](RELEASES.md#which-image-has-which-posture), and what may be claimed of the variant is in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140). Everything below holds for both.
 
 ### The user the image runs as
 
@@ -693,7 +693,7 @@ A second line says whether the host is in FIPS mode. On UBI 10 the first line sa
 
 **On Red Hat's base images.** The module in UBI 9 is the one CMVP certificate 5573 names, a FIPS 140-3 certificate Red Hat holds. UBI 10's reports the same name and version. The certificate's tested environments are all Red Hat Enterprise Linux 9, and name no container and no ARM processor. Red Hat does not support or certify the image you build, and says its certificates do not generally apply to other vendors' products. The certificate's dates, environments, and conditions, each with its source, are in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md#what-certificate-5573-attests).
 
-What Alcove claims for its own `-fips` image, and where that claim stops, is in [COMPLIANCE.md](COMPLIANCE.md#fips-140).
+What Alcove claims for its own `-fips` image, and where that claim stops, is in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140).
 
 #### Amazon Linux 2023: put the certified module in first
 

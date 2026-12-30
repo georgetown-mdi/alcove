@@ -167,7 +167,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-06-30",
     description:
-      "No library package loads a cryptographic library but the PSI engine, or any node:crypto, node:crypto elsewhere in shipped source is used only as its reasoned list states, and only the listed transit modules encrypt: what COMPLIANCE.md's crypto.subtle and nothing-encrypted-on-disk statements rest on.",
+      "No library package loads a cryptographic library but the PSI engine, or any node:crypto, node:crypto elsewhere in shipped source is used only as its reasoned list states, and only the listed transit modules encrypt: what COMPLIANCE_CONTROLS.md's crypto.subtle and nothing-encrypted-on-disk statements rest on.",
   },
   {
     script: "check:workflow-agent-models",

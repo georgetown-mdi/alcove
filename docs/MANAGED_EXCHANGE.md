@@ -2028,7 +2028,7 @@ Each recurring exchange keeps its own accounting of what it disclosed: one entry
 per run that sent this party's payload, each entry that run's self-attested
 exchange record. It is the source an operator draws a HIPAA accounting of
 disclosures or a FERPA disclosure record from
-([COMPLIANCE.md](COMPLIANCE.md#hipaa-considerations)), and it is on the
+([COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations)), and it is on the
 exchange's page, below its run history.
 
 - **It is the records, not a summary.** An entry shows what that run's record
@@ -2376,5 +2376,5 @@ device](#moving-the-exchange-to-another-device)).
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#recurring-exchange-authentication) - the shared-secret rotation, `token_max_age_days`, and re-invite recovery the managed lifecycle reuses
 - [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md) - the self-attested per-run record of what this party disclosed, produced by every successful run
 - [MANAGED_DISCLOSURE_ACCOUNTING.md](spec/MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures) - the accounting of disclosures' stored shape, its append rule, its retention, and the note a run leaves where its record was not filed
-- [COMPLIANCE.md](COMPLIANCE.md#hipaa-considerations) - how those per-run records serve an accounting of disclosures
+- [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations) - how those per-run records serve an accounting of disclosures
 - [DEPLOYMENT.md](DEPLOYMENT.md) - the hosted web app deployment posture and the reverse-proxy responsibilities

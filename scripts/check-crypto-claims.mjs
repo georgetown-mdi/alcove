@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Cryptographic-call guard: `npm run check:crypto-claims`.
-// Holds two docs/COMPLIANCE.md claims against first-party drift: the parties'
-// protocol code makes its cryptographic operations through `crypto.subtle`
-// (under SC-13), and Alcove encrypts nothing on disk (the SC-28 row).
+// Holds two docs/COMPLIANCE_CONTROLS.md claims against first-party drift: the
+// parties' protocol code makes its cryptographic operations through
+// `crypto.subtle` (under SC-13), and Alcove encrypts nothing on disk (the SC-28
+// row).
 //
 // Reads every JavaScript-family file under the egress check's shipped-source
 // roots and files, and fails (exit 1) on any of:
@@ -58,7 +59,7 @@ export const LIBRARY_MODULES = [
   {
     module: "@openmined/psi.js",
     reason:
-      "the PSI engine, whose masking runs in BoringSSL outside crypto.subtle; COMPLIANCE.md states that and keeps the PSI out of the claim",
+      "the PSI engine, whose masking runs in BoringSSL outside crypto.subtle; COMPLIANCE_CONTROLS.md states that and keeps the PSI out of the claim",
   },
   { module: "canonicalize", reason: "JSON canonicalization (RFC 8785)" },
   { module: "env-schema", reason: "reading settings from the environment" },
@@ -109,7 +110,7 @@ export const NODE_CRYPTO_USES = [
     file: "apps/cli/src/connection/webrtc/brokerClient.ts",
     members: ["randomBytes"],
     reason:
-      "the broker registration token COMPLIANCE.md's inventory names in its note on random values",
+      "the broker registration token COMPLIANCE_CRYPTOGRAPHY.md's inventory names in its note on random values",
   },
   {
     file: "apps/cli/src/doctor/probe.ts",
@@ -408,7 +409,7 @@ export function violationsOf(
         continue;
       }
       violations.push(
-        `${path}:${line}: ${libraryRoot} loads \`${specifier}\`, which is not on LIBRARY_MODULES -- COMPLIANCE.md states every cryptographic operation of the protocol is a crypto.subtle call`,
+        `${path}:${line}: ${libraryRoot} loads \`${specifier}\`, which is not on LIBRARY_MODULES -- COMPLIANCE_CONTROLS.md states every cryptographic operation of the protocol is a crypto.subtle call`,
       );
     }
 
@@ -426,7 +427,7 @@ export function violationsOf(
         !allowed.has(member)
       ) {
         violations.push(
-          `${path}:${line}: node:crypto \`${member}\` is not on NODE_CRYPTO_USES for this file -- COMPLIANCE.md states the protocol's cryptography is crypto.subtle and that Alcove encrypts nothing on disk`,
+          `${path}:${line}: node:crypto \`${member}\` is not on NODE_CRYPTO_USES for this file -- COMPLIANCE_CONTROLS.md states the protocol's cryptography is crypto.subtle and that Alcove encrypts nothing on disk`,
         );
         continue;
       }
@@ -440,7 +441,7 @@ export function violationsOf(
         ({ name, line }) => `\`${name}\` at line ${line}`,
       );
       violations.push(
-        `${path}: ${reading.encrypting.length} encrypting reference(s) where ENCRYPTING_MODULES lists ${expected}${where.length > 0 ? ` (${where.join(", ")})` : ""} -- COMPLIANCE.md states Alcove encrypts nothing on disk`,
+        `${path}: ${reading.encrypting.length} encrypting reference(s) where ENCRYPTING_MODULES lists ${expected}${where.length > 0 ? ` (${where.join(", ")})` : ""} -- COMPLIANCE_CONTROLS.md states Alcove encrypts nothing on disk`,
       );
     }
   }
@@ -511,7 +512,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     for (const v of violations) console.error("  " + v);
     console.error(
-      "\nCOMPLIANCE.md tells agency reviewers that the protocol's cryptography is made of crypto.subtle calls and that Alcove encrypts nothing on disk. If the change makes either false, the document has to change with it. If it does not -- a load that is no cryptographic library, a node:crypto use that names or identifies rather than protects, an encryption for transit -- add the entry with its reason to the list in scripts/check-crypto-claims.mjs the message names.",
+      "\nCOMPLIANCE_CONTROLS.md tells agency reviewers that the protocol's cryptography is made of crypto.subtle calls and that Alcove encrypts nothing on disk. If the change makes either false, the document has to change with it. If it does not -- a load that is no cryptographic library, a node:crypto use that names or identifies rather than protects, an encryption for transit -- add the entry with its reason to the list in scripts/check-crypto-claims.mjs the message names.",
     );
     process.exit(1);
   }

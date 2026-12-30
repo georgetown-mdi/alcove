@@ -472,4 +472,4 @@ The [agreed-terms file](#agreed-terms-file) beside the record holds both parties
 - [PROTOCOL.md](PROTOCOL.md#self-attested-record) - where the record sits in the exchange protocol, and the non-repudiation receipt produced alongside it
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) - the exchange-agreement format that supplies the record's governance fields and the `retention_disposition` pointer
 - [CANONICAL_ENCODING.md](CANONICAL_ENCODING.md) - the RFC 8785 byte encoding the commitments and the agreed-terms hash are computed over
-- [COMPLIANCE.md](../COMPLIANCE.md) - how the record supports a HIPAA accounting of disclosures and a FERPA disclosure record
+- [COMPLIANCE_PRIVACY_LAWS.md](../COMPLIANCE_PRIVACY_LAWS.md) - how the record supports a HIPAA accounting of disclosures and a FERPA disclosure record
