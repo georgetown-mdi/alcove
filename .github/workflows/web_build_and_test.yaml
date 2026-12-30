@@ -280,16 +280,22 @@ jobs:
           # The library's unit suites run on this gate because the deployed
           # site bundles it. packages/exchange, whose tests drive whole
           # exchanges, is a leg of its own beside every other library package
-          # (scripts/test-libraries.mjs).
+          # (scripts/test-libraries.mjs). On a pull request the three library
+          # legs run the packages it reaches, and a leg it reaches nothing of
+          # passes without a test (docs/TESTING.md, What a pull request runs of
+          # the library).
           - suite: exchange package
-            command: npm run test:unit -w packages/exchange
+            command: npm run test:libraries -- exchange
+            library-suite: "true"
           - suite: library packages
             command: npm run test:libraries
+            library-suite: "true"
           # The library's slow, exhaustive sweeps, which the unit projects of
           # packages/psi and packages/exchange leave out: a leg of their own, so
           # neither waits on the other.
           - suite: library corpus
-            command: npm run test:corpus -w packages/psi -w packages/exchange
+            command: npm run test:libraries -- corpus
+            library-suite: "true"
           # Web unit tests run in the node environment -- no dev server, browser,
           # or Docker (the integration and browser projects are the ones that
           # stand up a server). Some read the hosted build's output and fail in
@@ -362,6 +368,11 @@ jobs:
             playwright: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The library legs diff a pull request against its merge base, which
+          # takes full history. The numbers are text because 0 is false in an
+          # expression.
+          fetch-depth: ${{ matrix.library-suite == 'true' && github.event_name == 'pull_request' && '0' || '1' }}
       # Pins Node and installs from the lockfile. The install is what every leg
       # would otherwise repeat; the action restores it from a content-keyed
       # cache, so it is paid once per lockfile across the whole repository rather
@@ -544,6 +555,9 @@ jobs:
         run: ${{ matrix.command }}
         env:
           ALCOVE_VITEST_JSON_DIR: ${{ runner.temp }}/vitest-json
+          # What a pull request changes, which narrows the library legs. Empty
+          # for a deploy or a release, whose library legs run every package.
+          LIBRARY_TEST_RANGE: ${{ github.event_name == 'pull_request' && format('{0}...{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '' }}
       - name: Keep the ${{ matrix.suite }} suite's test durations
         if: ${{ !cancelled() }}
         # Timings inform; an upload outage must not fail the gate.

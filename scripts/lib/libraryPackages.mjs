@@ -15,6 +15,13 @@ const repositoryRoot = resolve(
   "..",
 );
 
+/**
+ * How the name of a test file that reads outside its package ends. It runs
+ * whatever changed. The lint rule in eslint.outside-paths.mjs refuses an
+ * outside path in a test named otherwise.
+ */
+export const OUTSIDE_TEST_SUFFIX = ".repository.test.ts";
+
 /** The directories under packages/ that are not libraries: the services, the CLI's machine interface, and the shared test material. */
 export const NON_LIBRARY_PACKAGES = [
   "cli-contract",

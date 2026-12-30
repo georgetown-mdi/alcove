@@ -175,7 +175,7 @@ test("a column named for an identifier behind a # adds nothing to the linkage te
 
 describe("the recognized names", () => {
   // Every other type's names are composed from lists of words, which the
-  // inference-table check in defaultStandardizationDoc.test.ts pins name by
+  // inference-table check in defaultStandardizationDoc.repository.test.ts pins name by
   // name against the spec.
   const TYPES_LISTED_NAME_BY_NAME: ReadonlySet<string> = new Set([
     "common_id",

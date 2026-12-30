@@ -27,7 +27,7 @@ import {
   packageManifest,
 } from "./lib/libraryPackages.mjs";
 import { WORKFLOW_DIR, pathScope, workflowDocument } from "./lib/workflows.mjs";
-import { LIBRARY_TEST_ARGS } from "./test-libraries.mjs";
+import { PARTS } from "./test-libraries.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MADE_UP = "packages/made-up-library";
@@ -46,7 +46,7 @@ import { TYPECHECK_PROJECTS } from "./scripts/lib/checkCaches.mjs";
 import { libraryPackageDirs } from "./scripts/lib/libraryPackages.mjs";
 import { SCANNED_ROOTS } from "./scripts/lib/shippedSources.mjs";
 import { AUDIT_ARGS } from "./scripts/npm-audit-retry.mjs";
-import { LIBRARY_TEST_ARGS } from "./scripts/test-libraries.mjs";
+import { PARTS } from "./scripts/test-libraries.mjs";
 
 const eslint = new ESLint({ cwd: import.meta.dirname });
 const rules = async (file) => (await eslint.calculateConfigForFile(file)).rules;
@@ -69,7 +69,7 @@ console.log(
     tsconfigs: GUARDED_TSCONFIGS,
     vitestConfigs: GUARDED_VITEST_CONFIGS,
     audit: AUDIT_ARGS,
-    tested: LIBRARY_TEST_ARGS,
+    tested: PARTS.packages.dirs,
     typecheck: TYPECHECK_PROJECTS,
     cryptoLoad: loading("node:crypto"),
     libraryLoad: loading("@alcove/exchange"),
@@ -93,6 +93,7 @@ beforeAll(() => {
     "eslint.config.mjs",
     "eslint.boundaries.mjs",
     "eslint.declared-imports.mjs",
+    "eslint.outside-paths.mjs",
     "eslint.relative-imports.mjs",
     "apps/web/eslint.config.js",
     "apps/web/package.json",
@@ -246,8 +247,7 @@ describe("the workflow path filters", () => {
   });
 });
 
-// `npm run test:libraries` runs the unit tests of every library package but
-// packages/exchange, and a suite leg names that package and the corpora. A release calls both
+// Each part of `npm run test:libraries` is a suite leg. A release calls both
 // workflows whole (release-test-legs.test.mjs).
 describe("CI's test runs", () => {
   const suiteCommands = [
@@ -259,22 +259,25 @@ describe("CI's test runs", () => {
       `${WORKFLOW_DIR}/${name}`,
     ).jobs.suite.strategy.matrix.include.map((leg) => leg.command),
   );
-  const hasSuiteLeg = (script, dir) =>
-    suiteCommands.some(
-      (command) =>
-        command.startsWith(`npm run ${script} `) &&
-        `${command} `.includes(` -w ${dir} `),
-    );
+  const LEGS = {
+    packages: "npm run test:libraries",
+    exchange: "npm run test:libraries -- exchange",
+    corpus: "npm run test:libraries -- corpus",
+  };
+
+  it("have a leg for each part of the library's tests", () => {
+    expect(Object.keys(PARTS).sort()).toEqual(Object.keys(LEGS).sort());
+    expect(suiteCommands).toEqual(expect.arrayContaining(Object.values(LEGS)));
+  });
 
   it.each(libraryPackageDirs())("run the tests of %s", (dir) => {
-    if (LIBRARY_TEST_ARGS.includes(dir)) {
-      expect(suiteCommands).toContain("npm run test:libraries");
-    } else {
-      expect(hasSuiteLeg("test:unit", dir), "a suite leg").toBe(true);
-    }
-    if (packageManifest(dir).scripts?.["test:corpus"]) {
-      expect(hasSuiteLeg("test:corpus", dir), "a corpus leg").toBe(true);
-    }
+    const scripts = Object.values(PARTS)
+      .filter(({ dirs }) => dirs.includes(dir))
+      .map(({ script }) => script);
+    const corpus = packageManifest(dir).scripts?.["test:corpus"];
+    expect(scripts).toEqual(
+      corpus ? ["test:unit", "test:corpus"] : ["test:unit"],
+    );
   });
 
   // The root `npm test` and `npm run coverage` pass --if-present, which skips

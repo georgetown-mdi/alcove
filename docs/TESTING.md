@@ -891,11 +891,19 @@ What it does not reach:
 - **A policy that denies the secret.** The denied read and write are the fake's answers.
 - **The write to a deleted secret.** The doctor's tests check what `sys/capabilities-self` states on a deleted secret, not which capability the KV version 2 engine checks when a run writes it.
 
+## What a pull request runs of the library
+
+On a pull request, the three library legs of `.github/workflows/web_build_and_test.yaml` run the tests of the packages it changes and of every package that depends on one of them, directly or through another, as the manifests state it. A package that names one of these under `devDependencies` runs too, and nothing that depends on it does. A renamed file counts for its old and its new package. A leg none of whose packages is reached passes, and says so in one line. The choice is `scripts/lib/affectedLibraries.mjs`.
+
+Every package runs when the pull request changes `packages/testkit`, a file at the root or under `scripts/` that is not markdown, or anything else in the workflow's path scope that no package owns, such as an application or a vendored tarball; and whenever the change cannot be read. Every package runs too on a push to `staging` or `main`, on a release and in a local `npm run test:libraries`.
+
+A test that reads a file outside its package, such as a document or a root script, is named `*.repository.test.ts` and sits directly in the package's `test/`. It runs whenever the legs do, whatever changed. Lint refuses such a path in any other library test, unless it is into a package the manifest declares; it cannot see a path assembled as the test runs (`eslint.outside-paths.mjs`).
+
 ## Library corpus project
 
-The library's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. `packages/psi` and `packages/exchange` each declare one, and its files are in the package's `test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:corpus -w packages/psi -w packages/exchange` does. As with the stress files, the sweeps sit apart from the modules they exercise.
+The library's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. `packages/psi` and `packages/exchange` each declare one, and its files are in the package's `test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:libraries -- corpus` does. As with the stress files, the sweeps sit apart from the modules they exercise.
 
-CI runs the project on every pull request that changes a library package, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, which a release calls whole before it builds an image. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
+CI runs a package's project on every pull request that [reaches the package](#what-a-pull-request-runs-of-the-library), as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, which a release calls whole before it builds an image. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
 
 Put a file in a package's `test/corpus/` when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
 
@@ -1112,7 +1120,9 @@ alongside its `test/unit/**`, `test/integration/**`, `test/browser/**` globs,
 but a file already under one of those directories matches by directory
 regardless of the suffix, and roughly a sixth of the files under
 `apps/web/test/unit/` carry it while the rest do not. Name a file for its
-module or scenario, not for its project.
+module or scenario, not for its project. The one suffix that changes what runs is
+`*.repository.test.ts`, on a library test that reads outside its package
+([What a pull request runs of the library](#what-a-pull-request-runs-of-the-library)).
 
 ### Grouping
 

@@ -3,8 +3,8 @@
 Each directory is a served build: `v<version>/` a shipped release, and `page-<commit>/` a page production served.
 A release directory holds `alcove.yaml` and key files as that release's CLI wrote them,
 and a page directory holds the ones that page wrote.
-`shippedStoredFormats.test.ts` in `packages/exchange-file/test/` (the `alcove.yaml` files)
-and in `packages/session/test/` (the key files) reads every one at the current build
+`shippedStoredFormats.repository.test.ts` in `packages/exchange-file/test/` (the `alcove.yaml` files)
+and `shippedStoredFormats.test.ts` in `packages/session/test/` (the key files) read every one at the current build
 ([EXCHANGE_FILE.md](../../../docs/spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)).
 Beside each file, `<name>.expected` is what every build must read from it,
 so a reader change that still parses the file but reads a field differently fails too.
@@ -18,7 +18,7 @@ To add a release:
 
 1. Build the CLI from the release branch's head, which is the code the release tags ([RELEASES.md](../../../docs/RELEASES.md#5-add-the-releases-stored-files)).
 2. Run it as the section below does for `v0.9.0-beta.1`, and copy the files it writes into `v<version>/`, replacing secrets and the scratch folder as that section states.
-3. Run `npx vitest run --root packages/exchange-file test/shippedStoredFormats.test.ts` outside CI, and the same with `packages/session`; each writes the missing expected files of the kind it reads and compares the rest. Then check that each field the release wrote appears in the new ones with the value it wrote.
+3. Run `npx vitest run --root packages/exchange-file test/shippedStoredFormats.repository.test.ts` outside CI, and `npx vitest run --root packages/session test/shippedStoredFormats.test.ts`; each writes the missing expected files of the kind it reads and compares the rest. Then check that each field the release wrote appears in the new ones with the value it wrote.
    Never add `-u`, which rewrites the earlier releases' expected files to match the current build. In CI a missing expected file fails the test.
 4. Add a section for the release below.
 

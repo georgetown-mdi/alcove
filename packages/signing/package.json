@@ -24,6 +24,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@alcove/failure-causes": "file:../../packages/failure-causes"
+    "@alcove/failure-causes": "file:../../packages/failure-causes",
+    "@alcove/testkit": "file:../../packages/testkit"
   }
 }

@@ -15,6 +15,7 @@ import {
   MissingBaseError,
   changedPaths,
   matchPaths,
+  scopePathspecs,
 } from "./lib/changedPaths.mjs";
 import {
   PATH_SCOPE_ACTION,
@@ -62,16 +63,6 @@ const SHARD_ARGUMENT = / -- --shard=\d+\/\d+$/;
 /** Absolute path of the repository this file sits in. */
 export function repositoryRoot() {
   return resolve(fileURLToPath(new URL("..", import.meta.url)));
-}
-
-/**
- * The path-scope action's pathspecs for its `paths` input: each glob as a
- * `:(glob)` pathspec and each `!` line as an excluding one.
- */
-export function scopePathspecs(globs) {
-  return globs.map((glob) =>
-    glob.startsWith("!") ? `:(exclude,glob)${glob.slice(1)}` : `:(glob)${glob}`,
-  );
 }
 
 const mentionsMatrix = (condition) =>

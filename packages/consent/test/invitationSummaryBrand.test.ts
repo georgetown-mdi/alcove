@@ -177,7 +177,7 @@ describe("the display-struct brand", () => {
       // An optional field added to a summary struct joins `declared.optional`
       // with no edit here, and fails below until a fixture populates it.
       const declared = declaredPositions({
-        sourcePathFromRoot: "packages/consent/src/invitationSummary.ts",
+        source: new URL("../src/invitationSummary.ts", import.meta.url),
         rootInterface: "InvitationSummary",
         stringIntersectionEndsPath: true,
       });

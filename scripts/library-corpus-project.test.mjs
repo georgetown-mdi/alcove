@@ -16,7 +16,7 @@ import { WORKFLOW_DIR, pathScope, workflowDocument } from "./lib/workflows.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB_WORKFLOW = `${WORKFLOW_DIR}/web_build_and_test.yaml`;
 const RELEASE_WORKFLOW = `${WORKFLOW_DIR}/release.yaml`;
-const COMMAND = "npm run test:corpus -w packages/psi -w packages/exchange";
+const COMMAND = "npm run test:libraries -- corpus";
 
 const PACKAGES = ["packages/psi", "packages/exchange"];
 

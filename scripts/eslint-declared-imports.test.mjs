@@ -225,6 +225,18 @@ describe("the library packages' import rule", { timeout: 60_000 }, () => {
     });
 });
 
+describe("the CLI machine interface's import rule", { timeout: 60_000 }, () => {
+  it("refuses a package its manifest does not declare", async () => {
+    for (const from of ["src", "test"])
+      expect(
+        await messagesFor(
+          `packages/cli-contract/${from}/declaredImportsFixture.ts`,
+          FORMS.import("@alcove/relay/relayCredential"),
+        ),
+      ).toHaveLength(1);
+  });
+});
+
 /** Each service's directory, and a source file under each module list it takes. */
 const SERVICE_SOURCES = [
   ["packages/peerjs-broker", "src/declaredImportsFixture.ts"],

@@ -117,3 +117,13 @@ export function matchPaths(root, paths, pathspecs) {
 
 /** A glob as a git pathspec, matched the way the path-scope action matches it. */
 export const globPathspec = (glob) => `:(glob)${glob}`;
+
+/**
+ * The path-scope action's pathspecs for its `paths` input: each glob as a
+ * `:(glob)` pathspec and each `!` line as an excluding one.
+ */
+export function scopePathspecs(globs) {
+  return globs.map((glob) =>
+    glob.startsWith("!") ? `:(exclude,glob)${glob.slice(1)}` : `:(glob)${glob}`,
+  );
+}

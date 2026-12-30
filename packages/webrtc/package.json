@@ -30,6 +30,7 @@
     "@alcove/exchange-file": "file:../../packages/exchange-file",
     "@alcove/psi": "file:../../packages/psi",
     "@alcove/session": "file:../../packages/session",
+    "@alcove/testkit": "file:../../packages/testkit",
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz"
   }
 }
