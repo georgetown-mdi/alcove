@@ -80,6 +80,18 @@ export interface ManagedTermsProposal {
   };
 }
 
+/**
+ * The operator answered a terms proposal that is no longer the one stored for
+ * the exchange: another tab or a scheduled run applied, declined, or replaced
+ * it. Nothing is written.
+ */
+export class ManagedTermsProposalNotStoredError extends Error {
+  constructor() {
+    super("the terms shown are no longer the ones stored for this exchange");
+    this.name = "ManagedTermsProposalNotStoredError";
+  }
+}
+
 /** The local sibling state for a record: the optional backup marker, the optional
  * import marker, and the optional terms proposal, each present independently. An
  * entry with none is meaningless and never written (a cleared state deletes the

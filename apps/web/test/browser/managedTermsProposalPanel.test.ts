@@ -2,7 +2,7 @@
 
 import { afterEach, expect, test } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -13,18 +13,28 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
+  applyManagedTermsProposal,
+  managedTermsProposalFor,
+} from "@psi/managed/managedTermsProposal";
+import {
   clearManagedExchanges,
   createManagedExchange,
+  getManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import {
   getManagedLocalState,
   recordManagedExchangeTermsProposal,
 } from "@psi/managed/managedLocalState";
+import { APPLY_TERMS_PROPOSAL_LABEL } from "@recurring/managedTermsChangeModel";
+import { CHOOSE_TERMS_INPUT_FILE_LABEL } from "@recurring/managedTermsReviewModel";
 import { TermsProposalPanel } from "@recurring/ManagedTermsChange";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { managedTermsProposalFor } from "@psi/managed/managedTermsProposal";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount } from "./renderApp";
+
+import type { ComponentProps } from "react";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const app = createAppMount();
 
@@ -33,53 +43,142 @@ afterEach(async () => {
   await clearManagedExchanges();
 });
 
-const metadata = inferMetadata(["first_name", "last_name", "dob", "ssn"], []);
+const COLUMNS = ["first_name", "last_name", "dob", "ssn"];
 const inviterTerms = {
-  ...getDefaultLinkageTerms("Agency A", metadata),
+  ...getDefaultLinkageTerms("Agency A", inferMetadata(COLUMNS, [])),
   payload: { send: [{ name: "notes" }] },
 };
+
+/** Shows the panel for `partnerTerms` kept beside a stored exchange that
+ * declares `columns`. */
+async function renderKept(
+  partnerTerms: LinkageTerms,
+  onApply: ComponentProps<typeof TermsProposalPanel>["onApply"] = () =>
+    Promise.resolve(),
+  columns: Array<string> = COLUMNS,
+) {
+  const linkageTerms = deriveAcceptedLinkageTerms(inviterTerms, "Agency B");
+  const record = runnableManagedExchangeOrRefuse(
+    await createManagedExchange({
+      label: "Riverbend quarterly",
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "webrtc", host: "signaling.example.org" },
+        linkageTerms,
+        metadata: inferMetadata(columns, []),
+      }),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+    }),
+  );
+  await recordManagedExchangeTermsProposal(
+    record.id,
+    managedTermsProposalFor(
+      {
+        delta: validateCompatibility(linkageTerms, partnerTerms).delta,
+        partnerTerms,
+      },
+      new Date(),
+    ),
+  );
+  const proposal = (await getManagedLocalState(record.id))!.termsProposal!;
+  app.render(
+    createElement(TermsProposalPanel, {
+      record,
+      proposal,
+      busy: false,
+      failure: undefined,
+      onApply,
+      onDecline: () => undefined,
+    }),
+  );
+  return { record, proposal };
+}
+
+/** The partner's terms with a phone number added, and a key on it alone. */
+const ADDING_PHONE: LinkageTerms = {
+  ...inviterTerms,
+  linkageFields: [
+    ...inviterTerms.linkageFields,
+    { name: "phone", type: "phone_number" },
+  ],
+  linkageKeys: [
+    ...inviterTerms.linkageKeys,
+    { name: "phone alone", elements: [{ field: "phone" }] },
+  ],
+};
+
+const applyButton = () =>
+  page.getByRole("button", { name: APPLY_TERMS_PROPOSAL_LABEL });
+
+async function chooseFile(...columns: Array<string>): Promise<void> {
+  await expect
+    .element(page.getByRole("button", { name: CHOOSE_TERMS_INPUT_FILE_LABEL }))
+    .toBeVisible();
+  await expect.element(applyButton()).not.toBeInTheDocument();
+  await userEvent.upload(
+    page.elementLocator(
+      document.querySelector('input[type="file"]') as HTMLElement,
+    ),
+    new File([`${columns.join(",")}\n`], "clients.csv"),
+  );
+}
+
+test("kept terms that add a field ask for the file, and apply as shown where it has the column", async () => {
+  const applied: Array<Promise<unknown>> = [];
+  const kept = await renderKept(
+    ADDING_PHONE,
+    (decision, source) => {
+      const { record, proposal } = kept;
+      const apply = applyManagedTermsProposal(
+        record.id,
+        proposal.proposedAt,
+        decision,
+        source,
+      );
+      applied.push(apply);
+      return apply.then(() => undefined);
+    },
+    [...COLUMNS, "phone"],
+  );
+  await chooseFile(...COLUMNS, "phone");
+  await userEvent.click(applyButton());
+  await expect.poll(() => applied.length).toBe(1);
+  await applied[0];
+
+  const stored = (await getManagedExchange(kept.record.id))!.exchangeFile;
+  expect(stored.metadata).toEqual(kept.record.exchangeFile.metadata);
+  expect(stored.linkageTerms.linkageFields).toContainEqual({
+    name: "phone",
+    type: "phone_number",
+  });
+  expect(
+    (await getManagedLocalState(kept.record.id))?.termsProposal,
+  ).toBeUndefined();
+});
+
+test("kept terms that add a field the file has no column for name it and are not offered", async () => {
+  const { record } = await renderKept(ADDING_PHONE);
+  await chooseFile(...COLUMNS);
+  await expect
+    .element(
+      page.getByText(/no column this exchange can use for: Phone number/),
+    )
+    .toBeVisible();
+  await expect.element(applyButton()).not.toBeInTheDocument();
+  expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+    record.exchangeFile,
+  );
+});
 
 test.each([true, false])(
   "a proposal kept in the store shows whether the partner's deduplicate is on (%s)",
   async (deduplicate) => {
-    const linkageTerms = deriveAcceptedLinkageTerms(inviterTerms, "Agency B");
     const partnerTerms = {
       ...inviterTerms,
       deduplicate,
       payload: { send: [{ name: "notes" }, { name: "county" }] },
     };
-    const { id } = await createManagedExchange({
-      label: "Riverbend quarterly",
-      exchangeFile: composeManagedExchangeFile({
-        connection: { channel: "webrtc", host: "signaling.example.org" },
-        linkageTerms,
-        metadata,
-      }),
-      side: "acceptor",
-      sharedSecret: generateSharedSecret(),
-    });
-    await recordManagedExchangeTermsProposal(
-      id,
-      managedTermsProposalFor(
-        {
-          delta: validateCompatibility(linkageTerms, partnerTerms).delta,
-          partnerTerms,
-        },
-        new Date(),
-      ),
-    );
-    const proposal = (await getManagedLocalState(id))?.termsProposal;
-
-    app.render(
-      createElement(TermsProposalPanel, {
-        proposal: proposal!,
-        matchingKeyTurnedOff: undefined,
-        busy: false,
-        failure: undefined,
-        onApply: () => {},
-        onDecline: () => {},
-      }),
-    );
+    await renderKept(partnerTerms);
 
     await expect.element(page.getByText("county")).toBeVisible();
     const line = page.getByText(

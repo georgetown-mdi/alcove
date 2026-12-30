@@ -41,6 +41,7 @@ import {
 } from "@psi/managed/managedLocalState";
 import { awaitManagedExchangeLockTurn } from "@psi/managed/managedExchangeLock";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
 import { lookForManagedInput } from "@psi/managed/managedInputHandle";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedRerun } from "@psi/managed/managedRun";
@@ -238,7 +239,11 @@ describe("a terms write a run's rotation overtakes between its read and its writ
     landing.afterLocalStateRead = rotation.land;
 
     await expect(
-      applyManagedTermsProposal(record.id, proposal.proposedAt),
+      applyManagedTermsProposal(
+        record.id,
+        proposal.proposedAt,
+        decideManagedTermsChange(record, { scope: "apply", partnerTerms }),
+      ),
     ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
 
     expect(rotation.after.state?.record?.sharedSecret).not.toBe(

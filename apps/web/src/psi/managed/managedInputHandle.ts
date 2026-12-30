@@ -30,6 +30,7 @@
  */
 
 import { MAX_CSV_FILE_BYTES, loadCSVColumnSample } from "@alcove/csv/file";
+import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
@@ -39,10 +40,13 @@ import {
   ManagedInputFileTooLargeError,
   assessManagedInputColumns,
 } from "./managedInputGuard";
+import { managedDateColumn, managedInputHeaderOf } from "./managedTermsColumns";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import type { CSVParseRows } from "../workers/csvParseController";
+
+import type { ManagedInputHeader } from "./managedTermsColumns";
 
 /** The one name a run reads its input by, inside the exchange's working folder.
  * It is the name the command-line export's emitted command reads
@@ -363,6 +367,29 @@ export async function readManagedInputColumns(
     csvDelimiter,
   );
   return columns;
+}
+
+/**
+ * What a terms change to `exchangeFile` reads of the input `source` names, by
+ * the delimiter a run reads it by: the header, and the date layout of its date
+ * of birth column over at most the first {@link INFER_DATE_SCAN_CAP} dates, as
+ * a run infers one. The dates are dropped once it is inferred.
+ *
+ * @throws {Error} where the file cannot be opened or read that far.
+ */
+export async function readManagedInputHeader(
+  source: ManagedInputSource,
+  exchangeFile: ExchangeSpec,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<ManagedInputHeader> {
+  const { columns, sample } = await loadCSVColumnSample(
+    await openManagedInput(source, permission),
+    (header) => managedDateColumn(exchangeFile, header),
+    INFER_DATE_SCAN_CAP,
+    undefined,
+    exchangeFile.csvDelimiter,
+  );
+  return managedInputHeaderOf(exchangeFile, columns, () => sample);
 }
 
 /**

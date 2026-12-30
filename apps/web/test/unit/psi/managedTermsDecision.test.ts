@@ -1,0 +1,641 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/linkage-terms/metadata";
+import { UsageError } from "@alcove/errors/errors";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
+  decideManagedTermsChange,
+  weighManagedTermsChange,
+} from "@psi/managed/managedTermsDecision";
+import {
+  managedInputHeaderOf,
+  sameManagedInputHeader,
+} from "@psi/managed/managedTermsColumns";
+import {
+  termsNoColumnNotes,
+  termsNotAcceptableText,
+  termsStopRunText,
+} from "@recurring/managedTermsReviewModel";
+import { assessManagedInputColumns } from "@psi/managed/managedInputGuard";
+import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
+import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
+
+import type {
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+
+const LINKAGE_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
+const OWN_METADATA: Metadata = [
+  ...inferMetadata(LINKAGE_COLUMNS, []),
+  { name: "notes", type: "other", role: "payload", isPayload: true },
+];
+const FILE_COLUMNS = [...LINKAGE_COLUMNS, "notes", "daytime"];
+const PHONE_METADATA = [...OWN_METADATA, ...inferMetadata(["phone"], [])];
+
+const partnerBefore: LinkageTerms = getDefaultLinkageTerms(
+  "Agency A",
+  inferMetadata(LINKAGE_COLUMNS, []),
+);
+const ownTerms = deriveAcceptedLinkageTerms(partnerBefore, "Agency B");
+
+type OwnSide = Pick<ExchangeSpec, "metadata" | "standardization">;
+
+function recordHolding(
+  own: OwnSide = { metadata: OWN_METADATA },
+): ManagedExchangeRecord {
+  return buildManagedExchangeRecord({
+    label: "Riverbend quarterly",
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: ownTerms,
+      ...own,
+    }),
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
+  });
+}
+
+const statedCleaning = (metadata: Metadata = OWN_METADATA): OwnSide => ({
+  metadata,
+  standardization: getDefaultStandardization(metadata, ownTerms, {
+    dateInputFormat: "MM/DD/YYYY",
+  }),
+});
+
+const applying = (partnerTerms: LinkageTerms) =>
+  ({ scope: "apply", partnerTerms }) as const;
+
+/** `terms` with `fields` added, and a key on each alone. */
+function adding(
+  fields: ReadonlyArray<LinkageField>,
+  terms: LinkageTerms = partnerBefore,
+): LinkageTerms {
+  return {
+    ...terms,
+    linkageFields: [...terms.linkageFields, ...fields],
+    linkageKeys: [
+      ...terms.linkageKeys,
+      ...fields.map(({ name }) => ({
+        name: `by ${name}`,
+        elements: [{ field: name }],
+      })),
+    ],
+  };
+}
+
+/** The partner's terms without `field` and every key that reads it. */
+function dropping(field: string, terms = partnerBefore): LinkageTerms {
+  return {
+    ...terms,
+    linkageFields: terms.linkageFields.filter(({ name }) => name !== field),
+    linkageKeys: terms.linkageKeys.filter(
+      ({ elements, condition }) =>
+        condition?.missingField !== field &&
+        !elements.some((element) => element.field === field),
+    ),
+  };
+}
+
+const fieldOfType = (type: LinkageField["type"]): string =>
+  partnerBefore.linkageFields.find((field) => field.type === type)!.name;
+
+const PHONE: LinkageField = { name: "phone", type: "phone_number" };
+const VALUES: Record<string, string> = {
+  first_name: "Ada",
+  last_name: "Lovelace",
+  dob: "12/31/1965",
+  born: "12/31/1965",
+  ssn: "123456781",
+  phone: "202-555-0143",
+  zip: "10001",
+};
+const rowOver = (columns: ReadonlyArray<string>) =>
+  Object.fromEntries(columns.map((name) => [name, VALUES[name] ?? "x"]));
+
+/** The decision on `partnerTerms` over a file with `columns`. */
+function decided(
+  record: ManagedExchangeRecord,
+  partnerTerms: LinkageTerms,
+  columns: ReadonlyArray<string> = FILE_COLUMNS,
+): ManagedTermsDecision {
+  return decideManagedTermsChange(
+    record,
+    applying(partnerTerms),
+    managedInputHeaderOf(record.exchangeFile, columns, (name) => [
+      VALUES[name] ?? "",
+    ]),
+  );
+}
+
+const prepare = (exchangeFile: ExchangeSpec, columns: ReadonlyArray<string>) =>
+  prepareManagedRerunExchange(exchangeFile, [rowOver(columns)], [...columns]);
+
+describe("a change that adds a field", () => {
+  test("cannot be accepted until the input file is read", () => {
+    const decision = decideManagedTermsChange(
+      recordHolding(),
+      applying(adding([PHONE])),
+    );
+    expect(decision.inputNeeded).toBe(true);
+    expect(decision.acceptable).toBe(false);
+  });
+
+  test.each([
+    ["the file has no column for it", FILE_COLUMNS],
+    [
+      "the file has one this exchange does not match on",
+      [...FILE_COLUMNS, "phone"],
+    ],
+  ])("is not acceptable where %s, as a run would refuse", (_, columns) => {
+    const decision = decided(recordHolding(), adding([PHONE]), columns);
+    expect(decision.missing).toEqual([{ field: PHONE }]);
+    expect(decision.acceptable).toBe(false);
+    expect(() => prepare(decision.exchangeFile, columns)).toThrow(UsageError);
+    expect(termsNotAcceptableText({ decision })).toBe(
+      "Your input file has no column this exchange can use for: Phone " +
+        "number. Nothing was changed. To use these terms, set up a new " +
+        "exchange with your partner, where you choose the column for each. " +
+        "To keep this exchange, ask your partner for terms without them.",
+    );
+  });
+
+  test.each([
+    ["declares", { metadata: PHONE_METADATA }],
+    ["infers", {}],
+  ])(
+    "is acceptable where the exchange %s a column for it, and changes no column",
+    (_, own) => {
+      const record = recordHolding(own);
+      const columns = [...FILE_COLUMNS, "phone"];
+      const decision = decided(record, adding([PHONE]), columns);
+      expect(decision.missing).toEqual([]);
+      expect(decision.acceptable).toBe(true);
+      expect(decision.exchangeFile.metadata).toEqual(
+        record.exchangeFile.metadata,
+      );
+      expect(decision.exchangeFile.linkageTerms.payload).toEqual(
+        record.exchangeFile.linkageTerms.payload,
+      );
+      const sent = (document: ExchangeSpec) =>
+        disclosedColumnNames(prepare(document, columns).metadata);
+      expect(sent(decision.exchangeFile)).toEqual(sent(record.exchangeFile));
+    },
+  );
+
+  test("is not matched on a column because the partner named the field after it", () => {
+    const named: LinkageField = { name: "notes", type: "phone_number" };
+    const decision = decided(recordHolding(), adding([named]));
+    expect(decision.missing).toEqual([{ field: named }]);
+    expect(decision.acceptable).toBe(false);
+  });
+
+  test("names a column the exchange reads that the file no longer holds", () => {
+    const decision = decided(
+      recordHolding(statedCleaning(PHONE_METADATA)),
+      adding([PHONE]),
+      ["first_name", "last_name", "ssn", "phone"],
+    );
+    expect(decision.missing).toEqual([
+      {
+        field: expect.objectContaining({ type: "date_of_birth" }),
+        column: "dob",
+      },
+    ]);
+    const text = termsNotAcceptableText({ decision });
+    expect(text).toContain(
+      "Date of birth (this exchange reads it from dob). Nothing was changed. Add each column",
+    );
+    expect(text).not.toContain("new exchange");
+  });
+
+  test("escapes the partner's name for a common ID", () => {
+    const id: LinkageField = { name: 'ID\u200b "x"', type: "common_id" };
+    expect(
+      termsNotAcceptableText({
+        decision: decided(recordHolding(), adding([id])),
+      }),
+    ).toContain('Common ID "ID\\u200b \\"x\\""');
+  });
+});
+
+describe("one column for a Social Security number and its last four digits", () => {
+  const LAST_FOUR: LinkageField = { name: "last four", type: "ssn4" };
+
+  test.each([
+    ["stated", statedCleaning()],
+    ["not stated", { metadata: OWN_METADATA }],
+    ["not stated and columns inferred", {}],
+  ])("supplies both, with cleaning %s", (_, own) => {
+    const decision = decided(recordHolding(own), adding([LAST_FOUR]));
+    expect(decision.acceptable).toBe(true);
+    expect(() => prepare(decision.exchangeFile, FILE_COLUMNS)).not.toThrow();
+  });
+});
+
+describe("this party's own cleaning", () => {
+  const entryOf = ({ standardization }: ExchangeSpec, field: string) =>
+    standardization?.find(({ output }) => output === field);
+
+  test("gains the built-in cleaning of a new field and keeps every other entry", () => {
+    const record = recordHolding(statedCleaning(PHONE_METADATA));
+    const { acceptable, exchangeFile } = decided(record, adding([PHONE]), [
+      ...FILE_COLUMNS,
+      "phone",
+    ]);
+    expect(acceptable).toBe(true);
+    const before = record.exchangeFile.standardization!;
+    expect(exchangeFile.standardization?.slice(0, before.length)).toEqual(
+      before,
+    );
+    expect(exchangeFile.standardization?.slice(before.length)).toEqual(
+      getDefaultStandardization(
+        PHONE_METADATA,
+        exchangeFile.linkageTerms,
+      ).filter(({ output }) => output === "phone"),
+    );
+    expect(entryOf(exchangeFile, "phone")?.steps).not.toHaveLength(0);
+  });
+
+  test("keeps an entry of its own steps and limits as it is", () => {
+    const lastName = fieldOfType("last_name");
+    const own = {
+      output: lastName,
+      input: "last_name",
+      steps: [{ function: "to_upper_case" as const }],
+      maxPeoplePerValue: 7,
+    };
+    const { metadata, standardization } = statedCleaning();
+    const { exchangeFile } = decided(
+      recordHolding({
+        metadata,
+        standardization: standardization!.map((entry) =>
+          entry.output === lastName ? own : entry,
+        ),
+      }),
+      dropping(fieldOfType("ssn")),
+    );
+    expect(entryOf(exchangeFile, lastName)).toEqual(own);
+  });
+
+  test("loses the entry of a field the partner dropped, and a run under the result prepares", () => {
+    const ssn = fieldOfType("ssn");
+    const record = recordHolding(statedCleaning());
+    const { acceptable, exchangeFile } = decided(record, dropping(ssn));
+    expect(acceptable).toBe(true);
+    expect(exchangeFile.standardization).toEqual(
+      record.exchangeFile.standardization?.filter(
+        ({ output }) => output !== ssn,
+      ),
+    );
+    expect(() => prepare(exchangeFile, FILE_COLUMNS)).not.toThrow();
+  });
+
+  test("replaces the entry of a field that kept its name and changed its type", () => {
+    const ssn = fieldOfType("ssn");
+    const retyped = adding(
+      [{ name: ssn, type: "phone_number" }],
+      dropping(ssn),
+    );
+    const { acceptable, exchangeFile } = decided(
+      recordHolding(statedCleaning(PHONE_METADATA)),
+      retyped,
+      [...FILE_COLUMNS, "phone"],
+    );
+    expect(acceptable).toBe(true);
+    expect(
+      exchangeFile.standardization?.filter(({ output }) => output === ssn),
+    ).toEqual([expect.objectContaining({ output: ssn, input: "phone" })]);
+  });
+
+  test("reads a new date in the layout the file's own dates have", () => {
+    const born: LinkageField = { name: "born", type: "date_of_birth" };
+    const dob = fieldOfType("date_of_birth");
+    const { metadata, standardization } = statedCleaning();
+    const record = recordHolding({
+      metadata,
+      standardization: standardization!.filter(({ output }) => output !== dob),
+    });
+    const entryOver = (...dates: Array<string>) =>
+      JSON.stringify(
+        entryOf(
+          decideManagedTermsChange(
+            record,
+            applying(adding([born], dropping(dob))),
+            managedInputHeaderOf(
+              record.exchangeFile,
+              FILE_COLUMNS,
+              () => dates,
+            ),
+          ).exchangeFile,
+          "born",
+        ),
+      );
+    expect(entryOver("31/12/1965", "01/02/1970")).toContain(
+      '"inputFormat":"DD/MM/YYYY"',
+    );
+    expect(entryOver("1965-12-31")).toContain('"inputFormat":"YYYY-MM-DD"');
+  });
+
+  test("is not stated where the exchange stated none", () => {
+    const { exchangeFile } = decided(
+      recordHolding({ metadata: PHONE_METADATA }),
+      adding([PHONE]),
+      [...FILE_COLUMNS, "phone"],
+    );
+    expect(exchangeFile).not.toHaveProperty("standardization");
+  });
+});
+
+describe("a change that leaves what is matched on alone", () => {
+  test.each([
+    ["declared", statedCleaning()],
+    ["inferred", {}],
+  ])("needs no input file, with columns %s", (_, own) => {
+    const record = recordHolding(own);
+    const decision = decideManagedTermsChange(
+      record,
+      applying({ ...partnerBefore, payload: { send: [{ name: "county" }] } }),
+    );
+    expect(decision.inputNeeded).toBe(false);
+    expect(decision.acceptable).toBe(true);
+    expect(decision.exchangeFile.metadata).toEqual(
+      record.exchangeFile.metadata,
+    );
+    expect(decision.exchangeFile.standardization).toEqual(
+      record.exchangeFile.standardization,
+    );
+  });
+});
+
+describe("a date of birth that only a key's condition reads", () => {
+  const dob = fieldOfType("date_of_birth");
+  const withoutDate = dropping(dob);
+  const conditional: LinkageTerms = {
+    ...withoutDate,
+    linkageFields: [
+      ...withoutDate.linkageFields,
+      { name: dob, type: "date_of_birth" },
+    ],
+    linkageKeys: [
+      ...withoutDate.linkageKeys,
+      {
+        name: "last name, no date",
+        elements: [{ field: fieldOfType("last_name") }],
+        condition: { missingField: dob },
+      },
+    ],
+  };
+  const COLUMNS = ["first_name", "last_name", "ssn"];
+  const WITHOUT_DATE = { metadata: inferMetadata(COLUMNS, []) };
+
+  test.each([
+    ["declared", WITHOUT_DATE],
+    ["inferred", {}],
+  ])("does not block, and is stated in one line, with columns %s", (_, own) => {
+    const decision = decided(recordHolding(own), conditional, COLUMNS);
+    expect(decision.acceptable).toBe(true);
+    expect(decision.missing).toEqual([]);
+    expect(decision.withoutColumn.map(({ name }) => name)).toEqual([dob]);
+    expect(termsNotAcceptableText({ decision })).toBeUndefined();
+    expect(termsNoColumnNotes(decision)).toEqual([
+      "Your input file has no column for date of birth, so every record of " +
+        "yours counts as having none, and a linkage key only for records " +
+        "without one can match any of them.",
+    ]);
+    expect(() => prepare(decision.exchangeFile, COLUMNS)).not.toThrow();
+  });
+
+  test("does not hide a field that needs a column, and is not stated where it has one", () => {
+    const both = decided(
+      recordHolding(WITHOUT_DATE),
+      adding([PHONE], conditional),
+      COLUMNS,
+    );
+    expect(both.missing).toEqual([{ field: PHONE }]);
+    expect(both.withoutColumn).toHaveLength(1);
+    expect(both.acceptable).toBe(false);
+    expect(decided(recordHolding(), conditional).withoutColumn).toEqual([]);
+  });
+});
+
+describe("terms no file can supply", () => {
+  test("a key whose own rule drops every record is not acceptable", () => {
+    const decision = decided(recordHolding(), {
+      ...partnerBefore,
+      linkageKeys: [
+        ...partnerBefore.linkageKeys,
+        {
+          name: "birthday",
+          elements: [
+            {
+              field: fieldOfType("date_of_birth"),
+              transform: [
+                { function: "parse_date", params: { inputFormat: "MM/DD" } },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(decision.acceptable).toBe(false);
+    expect(decision.missing).toEqual([]);
+    expect(termsNotAcceptableText({ decision })).toMatch(/drops every record/);
+  });
+
+  test("terms no run accepts name the rule they break", () => {
+    const [first, ...rest] = partnerBefore.linkageKeys;
+    const weighed = weighManagedTermsChange(
+      recordHolding(),
+      applying({
+        ...partnerBefore,
+        linkageKeys: [
+          {
+            ...first,
+            elements: [
+              {
+                ...first.elements[0],
+                transform: [{ function: "pad_left", params: {} }],
+              },
+              ...first.elements.slice(1),
+            ],
+          },
+          ...rest,
+        ],
+      }),
+    );
+    expect(weighed.error).toBeInstanceOf(UsageError);
+    expect(termsNotAcceptableText(weighed)).toMatch(
+      /The rule the terms break: .*pad_left/,
+    );
+  });
+});
+
+describe("what a run in progress says", () => {
+  test("is why it stops, and nothing where the file covers the change", () => {
+    const stopped = termsStopRunText({
+      decision: decided(recordHolding(), adding([PHONE])),
+    });
+    expect(stopped).toMatch(/^Your partner's terms differ.*This run stops/);
+    expect(stopped).toMatch(
+      /no column this exchange can use for: Phone number/,
+    );
+    expect(
+      termsStopRunText({
+        decision: decided(recordHolding(), dropping(fieldOfType("ssn"))),
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("over every combination of these files, exchanges and changes", () => {
+  const FILES = [
+    [...LINKAGE_COLUMNS, "phone", "born", "zip", "member", "notes"],
+    [...LINKAGE_COLUMNS, "phone"],
+    LINKAGE_COLUMNS,
+    ["first_name", "last_name", "ssn", "phone", "zip"],
+    ["last_name", "dob", "member"],
+    ["notes"],
+  ];
+  const DECLARED = [
+    undefined,
+    [...LINKAGE_COLUMNS, "phone", "zip"],
+    LINKAGE_COLUMNS,
+    ["first_name", "last_name", "ssn", "member"],
+  ];
+  const allFields = ownTerms.linkageFields.map(({ name }) => name);
+  const CLEANED = [undefined, allFields, allFields.slice(1), []];
+  const ADDED: Array<Array<LinkageField>> = [
+    [],
+    [PHONE],
+    [{ name: "last four", type: "ssn4" }],
+    [{ name: "second birth date", type: "date_of_birth" }, PHONE],
+    [{ name: "notes", type: "zip_code" }],
+    [{ name: "member number", type: "common_id" }],
+  ];
+  const DROPPED = [undefined, ...allFields];
+  const cases = DECLARED.flatMap((declared) =>
+    CLEANED.map((cleaned) => ({ declared, cleaned })),
+  );
+
+  test.each(cases)(
+    "what is acceptable is what a run takes: columns $declared, cleaning $cleaned",
+    ({ declared, cleaned }) => {
+      const metadata = declared && inferMetadata(declared, []);
+      const record = recordHolding({
+        ...(metadata !== undefined && { metadata }),
+        ...(cleaned !== undefined && {
+          standardization: getDefaultStandardization(
+            metadata ?? inferMetadata(FILES[0], []),
+            ownTerms,
+          ).filter(({ output }) => cleaned.includes(output)),
+        }),
+      });
+      const seen = { taken: 0, refused: 0 };
+      for (const columns of FILES)
+        for (const added of ADDED)
+          for (const dropped of DROPPED) {
+            if (added.length === 0 && dropped === undefined) continue;
+            const { acceptable, exchangeFile, missing } = decided(
+              record,
+              adding(
+                added,
+                dropped === undefined ? partnerBefore : dropping(dropped),
+              ),
+              columns,
+            );
+            const name = JSON.stringify({ columns, added, dropped });
+            const run = () => prepare(exchangeFile, columns);
+            expect(
+              assessManagedInputColumns(exchangeFile, columns) === undefined,
+              name,
+            ).toBe(acceptable);
+            expect(missing.length === 0, name).toBe(acceptable);
+            if (acceptable) expect(run, name).not.toThrow();
+            else expect(run, name).toThrow(UsageError);
+            expect(exchangeFile.metadata).toEqual(record.exchangeFile.metadata);
+            seen[acceptable ? "taken" : "refused"] += 1;
+          }
+      expect(seen.taken).toBeGreaterThan(0);
+      expect(seen.refused).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe("what a terms change reads of the input file", () => {
+  const file = (text: string) =>
+    ({ kind: "file", file: new File([text], "input.csv") }) as const;
+  const { exchangeFile } = recordHolding();
+
+  test("is the columns and the date layout, and no value", async () => {
+    expect(
+      await readManagedInputHeader(
+        file("name,dob\nAda,31/12/1965\nGrace,22/01/1970\n"),
+        exchangeFile,
+      ),
+    ).toEqual({ columns: ["name", "dob"], dateInputFormat: "DD/MM/YYYY" });
+  });
+
+  test("splits the header by the separator a run reads the file by", async () => {
+    expect(
+      await readManagedInputHeader(file("name;dob\nAda;1965-12-31\n"), {
+        ...exchangeFile,
+        csvDelimiter: ";",
+      }),
+    ).toEqual({ columns: ["name", "dob"], dateInputFormat: "YYYY-MM-DD" });
+  });
+
+  test("differs where a column or the date layout does, and not where only rows do", async () => {
+    const read = (text: string) =>
+      readManagedInputHeader(file(text), exchangeFile);
+    const shown = await read("name,dob\nAda,12/31/1965\n");
+    expect(
+      sameManagedInputHeader(shown, await read("name,dob\nBo,11/30/1966\n")),
+    ).toBe(true);
+    for (const other of [
+      "name,birth\nAda,12/31/1965\n",
+      "name,dob\nAda,31/12/1965\n",
+      "name,dob,extra\nAda,12/31/1965,\n",
+    ])
+      expect(sameManagedInputHeader(shown, await read(other))).toBe(false);
+  });
+
+  test("keeps the layout the exchange's cleaning states where the dates fit it as well", () => {
+    const stated = recordHolding({
+      metadata: OWN_METADATA,
+      standardization: getDefaultStandardization(OWN_METADATA, ownTerms, {
+        dateInputFormat: "DD/MM/YYYY",
+      }),
+    }).exchangeFile;
+    const layout = (document: ExchangeSpec, ...dates: Array<string>) =>
+      managedInputHeaderOf(document, LINKAGE_COLUMNS, () => dates)
+        .dateInputFormat;
+    expect(layout(stated, "03/12/1965")).toBe("DD/MM/YYYY");
+    expect(layout(exchangeFile, "03/12/1965")).toBe("MM/DD/YYYY");
+    expect(layout(stated, "12/31/1965")).toBe("MM/DD/YYYY");
+    expect(layout(stated)).toBe("DD/MM/YYYY");
+  });
+
+  test("takes a column with no name, which an exchange that declares its columns runs over", () => {
+    const columns = [...FILE_COLUMNS, ""];
+    expect(
+      decided(recordHolding(), dropping(fieldOfType("ssn")), columns)
+        .acceptable,
+    ).toBe(true);
+  });
+});

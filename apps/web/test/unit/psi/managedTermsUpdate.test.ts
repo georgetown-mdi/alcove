@@ -15,9 +15,13 @@ import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
+import { assessManagedInputColumns } from "@psi/managed/managedInputGuard";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
 import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
+import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 
 import {
   ManagedTermsUpdateNotAppliedError,
@@ -78,6 +82,7 @@ import type {
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedTermsChangeWrite } from "@psi/managed/managedRecordTerms";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 
@@ -113,6 +118,7 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
         id: string,
         write: ManagedTermsChangeWrite,
         expectedSharedSecret?: string,
+        shown?: ExchangeSpec,
       ) => {
         const stored = read(id);
         if (stored === undefined) throw new Error(`no exchange ${id}`);
@@ -124,6 +130,13 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
             new actual.ManagedExchangeSecretChangedError(id),
           );
         const next = recordTerms.applyManagedExchangeTermsChange(stored, write);
+        if (
+          shown !== undefined &&
+          !recordTerms.sameManagedTermsDocument(next.exchangeFile, shown)
+        )
+          return Promise.reject(
+            new actual.ManagedExchangeTermsNotShownError(id),
+          );
         storedBytes.set(id, JSON.stringify(next));
         return Promise.resolve(next);
       },
@@ -615,6 +628,15 @@ describe("applying a partner's terms update", () => {
         partnerDeduplicate: undefined,
         otherTerms: [],
       },
+      decision: {
+        write: { scope: "apply", partnerTerms: OWN_TERMS },
+        exchangeFile: inviterRecord(OWN_TERMS).exchangeFile,
+        before: inviterRecord(OWN_TERMS).exchangeFile,
+        inputNeeded: false,
+        missing: [],
+        withoutColumn: [],
+        acceptable: true,
+      },
     };
   }
 
@@ -812,18 +834,6 @@ describe("applying a partner's terms update", () => {
         output: { expectsOutput: false, shareWithPartner: false },
       }),
       cause: /count-only/,
-    },
-    {
-      rule: "standardization not matching the terms",
-      own: () => ({ standardization: FIRST_NAME_STANDARDIZATION }),
-      partnerTerms: () => ({
-        ...OWN_TERMS,
-        linkageFields: OWN_TERMS.linkageFields.filter(
-          ({ name }) => name !== "first_name",
-        ),
-        linkageKeys: OWN_TERMS.linkageKeys.slice(0, 1),
-      }),
-      cause: /standardization output "first_name" does not match/,
     },
   ])(
     "refuses at Check an update a run would refuse ($rule), naming the rule, and writes nothing",
@@ -1160,6 +1170,167 @@ describe("applying a partner's terms update", () => {
     expect(clearManagedExchangeTermsProposal).not.toHaveBeenCalledWith(
       record.id,
     );
+  });
+
+  /** The partner's terms with a phone number added, and a key on it. */
+  const termsAddingPhone = (): LinkageTerms => ({
+    ...OWN_TERMS,
+    linkageFields: [
+      ...OWN_TERMS.linkageFields,
+      { name: "phone_number", type: "phone_number" },
+    ],
+    linkageKeys: [
+      ...OWN_TERMS.linkageKeys,
+      { name: "phone", elements: [{ field: "phone_number" }] },
+    ],
+  });
+
+  const inputFile = (...columns: Array<string>): ManagedInputSource => ({
+    kind: "file",
+    file: new File([`${columns.join(",")}\n`], "input.csv"),
+  });
+
+  async function decidedOver(
+    record: RunnableManagedExchangeRecord,
+    reading: ManagedTermsUpdateReading,
+    source: ManagedInputSource,
+  ) {
+    return decideManagedTermsChange(
+      record,
+      reading.decision.write,
+      await readManagedInputHeader(source, record.exchangeFile),
+    );
+  }
+
+  const WITH_PHONE = [...CLI_TERMS_UPDATE_LINKAGE_COLUMNS, "phone_number"];
+
+  /** Agency B's exchange, whose own columns hold a phone number and which
+   * states its cleaning. */
+  async function recordWithPhone(): Promise<RunnableManagedExchangeRecord> {
+    const { exchangeFile } = await agencyBRecord();
+    const metadata = inferMetadata(WITH_PHONE, []);
+    return agencyBRecord(CLI_TERMS_UPDATE_SECRET, {
+      exchangeFile: {
+        ...exchangeFile,
+        metadata,
+        standardization: getDefaultStandardization(
+          metadata,
+          exchangeFile.linkageTerms,
+        ),
+      },
+    });
+  }
+
+  test.each([
+    ["has no column for it", CLI_TERMS_UPDATE_LINKAGE_COLUMNS],
+    ["has one the exchange does not match on", WITH_PHONE],
+  ])(
+    "refuses an update that adds a field where the file %s, and the exchange still runs on its old terms",
+    async (_, columns) => {
+      const record = await agencyBRecord();
+      const before = storedBytes.get(record.id);
+      const reading = await readManagedTermsUpdate(
+        record,
+        await updateStating(termsAddingPhone()),
+      );
+      const source = inputFile(...columns);
+      for (const decision of [
+        reading.decision,
+        await decidedOver(record, reading, source),
+      ])
+        expect(
+          await refusalOf(
+            applyManagedTermsUpdate(record.id, reading, decision, source),
+          ),
+        ).toBe("columns");
+      expect(storedBytes.get(record.id)).toBe(before);
+      expect(clearManagedExchangeTermsProposal).not.toHaveBeenCalled();
+      expect(
+        assessManagedInputColumns(
+          storedRecord(record.id).exchangeFile,
+          columns,
+        ),
+      ).toBeUndefined();
+    },
+  );
+
+  test("applies an update that adds a field the exchange has a column for, cleaned, and the next run's file check passes", async () => {
+    const record = await recordWithPhone();
+    const reading = await readManagedTermsUpdate(
+      record,
+      await updateStating(termsAddingPhone()),
+    );
+    const source = inputFile(...WITH_PHONE);
+    const decision = await decidedOver(record, reading, source);
+    const applied = await applyManagedTermsUpdate(
+      record.id,
+      reading,
+      decision,
+      source,
+    );
+    expect(storedRecord(record.id)).toEqual(applied);
+    expect(applied.exchangeFile.metadata).toEqual(record.exchangeFile.metadata);
+    expect(applied.exchangeFile.standardization).toContainEqual(
+      expect.objectContaining({
+        output: "phone_number",
+        input: "phone_number",
+        steps: expect.any(Array),
+      }),
+    );
+    expect(
+      assessManagedInputColumns(applied.exchangeFile, WITH_PHONE),
+    ).toBeUndefined();
+  });
+
+  test("refuses where the input file changed or cannot be read at Accept, and writes nothing", async () => {
+    const record = await recordWithPhone();
+    const before = storedBytes.get(record.id);
+    const reading = await readManagedTermsUpdate(
+      record,
+      await updateStating(termsAddingPhone()),
+    );
+    const decision = await decidedOver(
+      record,
+      reading,
+      inputFile(...WITH_PHONE),
+    );
+    expect(decision.acceptable).toBe(true);
+    const unreadable = new File(["x"], "input.csv");
+    vi.spyOn(unreadable, "slice").mockImplementation(() => {
+      throw new Error("disk gone");
+    });
+    for (const source of [
+      inputFile(...CLI_TERMS_UPDATE_LINKAGE_COLUMNS),
+      inputFile(...WITH_PHONE, "extra"),
+      { kind: "file", file: unreadable } as const,
+      undefined,
+    ])
+      expect(
+        await refusalOf(
+          applyManagedTermsUpdate(record.id, reading, decision, source),
+        ),
+      ).toBe("input-changed");
+    expect(storedBytes.get(record.id)).toBe(before);
+  });
+
+  test("refuses as changed where this party's own columns changed after the review", async () => {
+    const record = await agencyBRecord();
+    const reading = await readManagedTermsUpdate(record, CLI_TERMS_UPDATE);
+    storedBytes.set(
+      record.id,
+      JSON.stringify({
+        ...record,
+        exchangeFile: {
+          ...record.exchangeFile,
+          standardization: FIRST_NAME_STANDARDIZATION,
+        },
+      }),
+    );
+    const before = storedBytes.get(record.id);
+    expect(await refusalOf(applyManagedTermsUpdate(record.id, reading))).toBe(
+      "changed",
+    );
+    expect(storedBytes.get(record.id)).toBe(before);
   });
 
   test("refuses where the stored exchange changed after the update was read", async () => {

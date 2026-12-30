@@ -102,6 +102,15 @@ export const NEW_COLUMNS_FILE_UNREADABLE_TEXT =
   "Could not read that file's columns. Choose a CSV file under " +
   `${MAX_CSV_FILE_BYTES / 1024 ** 2} MB.`;
 
+/** What an input file whose header leaves the column at `position`, counted
+ * from 1, unnamed says. The read names any later unnamed column itself. */
+export function unnamedInputColumnText(position: number): string {
+  return (
+    `Could not use your input file: column ${position} has no name. In the ` +
+    "file's first line, name it or remove it, then choose the file again."
+  );
+}
+
 /** What the column choice says when a save did not complete. */
 export const SENT_COLUMNS_FAILURE_TEXT =
   "The columns could not be saved, and the exchange was not changed. " +
@@ -285,9 +294,9 @@ export const TERMS_UPDATE_NOT_APPLIED_TEXT = {
     `your partner's. ${NOTHING_CHANGED} Send it to your partner to apply ` +
     "instead.",
   "not-applicable":
-    "This terms update changes terms this exchange cannot take on here, " +
-    `such as the columns used to match. ${NOTHING_CHANGED} Ask your ` +
-    "partner about the change, or set up a new exchange on the new terms.",
+    "This exchange cannot be saved with the terms in this update. " +
+    `${NOTHING_CHANGED} Ask your partner about the change, or set up a new ` +
+    "exchange on the new terms.",
   "not-runnable":
     "A run on the terms in this update would stop before it sent anything. " +
     `${NOTHING_CHANGED} Ask your partner about the change.`,
@@ -295,6 +304,14 @@ export const TERMS_UPDATE_NOT_APPLIED_TEXT = {
     "This exchange changed after the update was checked. " +
     `${NOTHING_CHANGED} Check the update again to see the change as it ` +
     "now stands.",
+  columns:
+    "Your input file does not cover the terms in this update. " +
+    `${NOTHING_CHANGED} Check the update again to see which column is ` +
+    "missing.",
+  "input-changed":
+    "Your input file could not be read again, or its columns or date format " +
+    `changed while you reviewed this update. ${NOTHING_CHANGED} Check the ` +
+    "file, then accept again.",
 } as const satisfies Record<ManagedTermsUpdateApplyRefusal, string>;
 
 /** Why a terms update a newer Alcove made was not applied, and the remedy. */

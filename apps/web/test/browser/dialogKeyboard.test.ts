@@ -8,13 +8,17 @@ import { page, userEvent } from "vitest/browser";
 import "@mantine/core/styles.css";
 
 import {
+  ACCEPT_TERMS_CHANGE_LABEL,
+  STOP_RUN_LABEL,
+  termsChangeQuestionText,
+} from "@recurring/managedTermsChangeModel";
+import {
   AnotherExchangeFoot,
   FailureRecoveryButton,
 } from "@exchange/RunSurface";
 import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { TermsChangeQuestion } from "@recurring/ManagedTermsChange";
-import { termsChangeQuestionText } from "@recurring/managedTermsChangeModel";
 
 import { activate, control } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -88,6 +92,7 @@ test("the question about a partner's changed terms opens on the change, before A
         adoptedTerms: acceptorTerms,
         continuable: true,
       },
+      weighed: undefined,
       matchingKeyTurnedOff: undefined,
       onAnswer: () => undefined,
     }),
@@ -102,6 +107,36 @@ test("the question about a partner's changed terms opens on the change, before A
   expect(read?.endsWith("county")).toBe(true);
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
+});
+
+test("a partner's change the exchange cannot take offers only to stop the run", async () => {
+  const onAnswer = vi.fn();
+  app.render(
+    createElement(TermsChangeQuestion, {
+      change: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: ["linkageFields"],
+        },
+        partnerTerms: acceptorTerms,
+        adoptedTerms: acceptorTerms,
+        continuable: false,
+      },
+      weighed: { error: new Error("the rule they break") },
+      matchingKeyTurnedOff: undefined,
+      onAnswer,
+    }),
+  );
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog).toBeVisible();
+  await expect.element(dialog.getByText(/This run stops/)).toBeVisible();
+  await expect
+    .element(dialog.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }))
+    .not.toBeInTheDocument();
+  await dialog.getByRole("button", { name: STOP_RUN_LABEL }).click();
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith(false);
 });
 
 const FOLDER = {

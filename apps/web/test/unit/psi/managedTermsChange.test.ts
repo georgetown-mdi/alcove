@@ -4,11 +4,13 @@ import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   MANAGED_LOCAL_STATE_VERSION,
+  ManagedTermsProposalNotStoredError,
   parseManagedLocalState,
   storableManagedLocalState,
 } from "@psi/managed/managedLocalStateShape";
@@ -20,9 +22,9 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import {
   ManagedTermsChangeTakenOnError,
-  ManagedTermsProposalNotStoredError,
   TERMS_CHANGE_DECLINED_REASON,
   TERMS_CHANGE_NOT_KEPT_REASON,
+  TERMS_CHANGE_NOT_SUPPLIED_REASON,
   TERMS_CHANGE_UNATTENDED_REASON,
   applyManagedTermsProposal,
   declineManagedTermsProposal,
@@ -48,6 +50,8 @@ import {
   termsChangeQuestionText,
   termsProposalText,
 } from "@recurring/managedTermsChangeModel";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { managedInputHeaderOf } from "@psi/managed/managedTermsColumns";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
@@ -283,6 +287,10 @@ describe("applying the stored proposal", () => {
     changeFor(acceptorRecord()),
     new Date("2026-09-29T02:00:00.000Z"),
   );
+  const decision = decideManagedTermsChange(acceptorRecord(), {
+    scope: "apply",
+    partnerTerms: stored.partnerTerms,
+  });
   beforeEach(() => {
     persist.mockClear();
     clear.mockClear();
@@ -291,13 +299,15 @@ describe("applying the stored proposal", () => {
 
   test("applies the partner terms the store holds, compared against the secret it read", async () => {
     read.mockResolvedValue({ termsProposal: stored });
-    await applyManagedTermsProposal("id", stored.proposedAt);
+    await applyManagedTermsProposal("id", stored.proposedAt, decision);
     expect(persist).toHaveBeenCalledWith(
       "id",
       { scope: "apply", partnerTerms: stored.partnerTerms },
       "secret-read",
+      decision.exchangeFile,
+      stored.proposedAt,
     );
-    expect(clear).toHaveBeenCalledWith("id");
+    expect(clear).not.toHaveBeenCalled();
   });
 
   test("refuses and keeps the proposal when the secret changed before the write", async () => {
@@ -305,8 +315,20 @@ describe("applying the stored proposal", () => {
     const changed = new ManagedExchangeSecretChangedError("id");
     persist.mockRejectedValueOnce(changed);
     await expect(
-      applyManagedTermsProposal("id", stored.proposedAt),
+      applyManagedTermsProposal("id", stored.proposedAt, decision),
     ).rejects.toBe(changed);
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  test("refuses, and keeps the proposal, where a key has no column", async () => {
+    read.mockResolvedValue({ termsProposal: stored });
+    await expect(
+      applyManagedTermsProposal("id", stored.proposedAt, {
+        ...decision,
+        acceptable: false,
+      }),
+    ).rejects.toMatchObject({ refusal: "columns" });
+    expect(persist).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
   });
 
@@ -314,21 +336,21 @@ describe("applying the stored proposal", () => {
     vi.mocked(getManagedExchange).mockResolvedValueOnce(undefined);
     read.mockResolvedValue({ termsProposal: stored });
     await expect(
-      applyManagedTermsProposal("id", stored.proposedAt),
+      applyManagedTermsProposal("id", stored.proposedAt, decision),
     ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
     expect(persist).not.toHaveBeenCalled();
   });
 
   test("declining drops the proposal and writes nothing to the stored exchange", async () => {
-    await declineManagedTermsProposal("id");
-    expect(clear).toHaveBeenCalledWith("id");
+    await declineManagedTermsProposal("id", stored.proposedAt);
+    expect(clear).toHaveBeenCalledWith("id", stored.proposedAt);
     expect(persist).not.toHaveBeenCalled();
   });
 
   test("refuses and writes nothing when no proposal is stored", async () => {
     read.mockResolvedValue({});
     await expect(
-      applyManagedTermsProposal("id", stored.proposedAt),
+      applyManagedTermsProposal("id", stored.proposedAt, decision),
     ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
     expect(persist).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
@@ -339,7 +361,7 @@ describe("applying the stored proposal", () => {
       termsProposal: { ...stored, proposedAt: "2026-09-30T02:00:00.000Z" },
     });
     await expect(
-      applyManagedTermsProposal("id", stored.proposedAt),
+      applyManagedTermsProposal("id", stored.proposedAt, decision),
     ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
     expect(persist).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
@@ -441,6 +463,11 @@ describe("the run's answer to a partner terms change", () => {
     clear.mockClear();
   });
 
+  const headerOver = (
+    { exchangeFile }: ManagedExchangeRecord,
+    columns: ReadonlyArray<string>,
+  ) => managedInputHeaderOf(exchangeFile, columns, () => []);
+
   /** What the run compares the stored terms with: the terms it read when it
    * took the lock. */
   function expectation() {
@@ -465,22 +492,45 @@ describe("the run's answer to a partner terms change", () => {
       partnerTerms,
     });
     expect(takenOn).toHaveBeenCalledOnce();
-    expect(clear).toHaveBeenCalledWith("id");
+    expect(clear).toHaveBeenCalledWith("id", undefined);
     expect(keep).not.toHaveBeenCalled();
     // The run's later terms writes compare against what this one stored.
     expect(expected.linkageTerms).toEqual(change.adoptedTerms);
   });
 
   test("attended, accepting a change the run cannot continue under applies it", async () => {
-    const change = changeFor(acceptorRecord(), false);
+    const record = acceptorRecord();
+    const change = changeFor(record, false);
     const expected = expectation();
-    await managedTermsChangeHandler(expected, () => Promise.resolve(true))(
-      change,
-    );
+    const header = headerOver(record, LINKAGE_COLUMNS);
+    await managedTermsChangeHandler(
+      expected,
+      () => Promise.resolve(true),
+      undefined,
+      undefined,
+      () => ({ record, header }),
+    )(change);
     expect(persist).toHaveBeenCalledWith(expected, {
       scope: "apply",
       partnerTerms,
+      header,
     });
+    expect(keep).not.toHaveBeenCalled();
+  });
+
+  test("attended, a change the run stops for is kept and refused where its input is not at hand", async () => {
+    const ask = vi.fn(() => Promise.resolve(true));
+    await expect(
+      managedTermsChangeHandler(
+        expectation(),
+        ask,
+      )(changeFor(acceptorRecord(), false)),
+    ).rejects.toThrow(TERMS_CHANGE_NOT_SUPPLIED_REASON);
+    expect(ask).toHaveBeenCalledWith(expect.anything(), {
+      error: expect.any(Error),
+    });
+    expect(keep).toHaveBeenCalledOnce();
+    expect(persist).not.toHaveBeenCalled();
   });
 
   test("attended, accepting over terms the operator wrote during the run writes nothing and lets the run go on", async () => {
@@ -511,6 +561,89 @@ describe("the run's answer to a partner terms change", () => {
     await expect(refusal).rejects.toThrow(TERMS_CHANGE_DECLINED_REASON);
     expect(persist).not.toHaveBeenCalled();
     expect(keep).not.toHaveBeenCalled();
+  });
+
+  /** A change adding a phone number to what is matched on, over a stored
+   * exchange that states its cleaning. */
+  function phoneChange() {
+    const record = acceptorRecord();
+    record.exchangeFile.standardization = getDefaultStandardization(
+      OWN_METADATA,
+      record.exchangeFile.linkageTerms,
+    );
+    const withPhone: LinkageTerms = {
+      ...partnerTerms,
+      linkageFields: [
+        ...partnerTerms.linkageFields,
+        { name: "phone", type: "phone_number" },
+      ],
+      linkageKeys: [
+        ...partnerTerms.linkageKeys,
+        { name: "phone", elements: [{ field: "phone" }] },
+      ],
+    };
+    const change: TermsChange = {
+      ...changeFor(record, false),
+      partnerTerms: withPhone,
+    };
+    return { record, change };
+  }
+
+  test("attended, a change the input file has no column for is told, kept and refused, whatever the answer", async () => {
+    const { record, change } = phoneChange();
+    const at = new Date("2026-09-29T02:00:00.000Z");
+    const header = headerOver(record, LINKAGE_COLUMNS);
+    for (const answer of [true, false]) {
+      keep.mockClear();
+      const ask = vi.fn(() => Promise.resolve(answer));
+      const refusal = managedTermsChangeHandler(
+        expectation(),
+        ask,
+        undefined,
+        () => at,
+        () => ({ record, header }),
+      )(change);
+      await expect(refusal).rejects.toBeInstanceOf(TermsChangeRefusedError);
+      await expect(refusal).rejects.toThrow(TERMS_CHANGE_NOT_SUPPLIED_REASON);
+      expect(ask).toHaveBeenCalledWith(change, {
+        decision: expect.objectContaining({
+          acceptable: false,
+          missing: [{ field: { name: "phone", type: "phone_number" } }],
+        }),
+      });
+      expect(keep).toHaveBeenCalledWith(
+        "id",
+        managedTermsProposalFor(change, at),
+      );
+    }
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  test("attended, accepting a change the input file covers writes the new field's cleaning with it", async () => {
+    const { record, change } = phoneChange();
+    record.exchangeFile.metadata = [
+      ...OWN_METADATA,
+      ...inferMetadata(["phone"], []),
+    ];
+    const header = headerOver(record, [...LINKAGE_COLUMNS, "zip", "phone"]);
+    const ask = vi.fn(() => Promise.resolve(true));
+    await managedTermsChangeHandler(
+      expectation(),
+      ask,
+      undefined,
+      undefined,
+      () => ({ record, header }),
+    )(change);
+    expect(ask).toHaveBeenCalledWith(change, {
+      decision: expect.objectContaining({ acceptable: true, missing: [] }),
+    });
+    const [, write] = persist.mock.calls[0];
+    expect(
+      applyManagedExchangeTermsChange(
+        record,
+        write,
+      ).exchangeFile.standardization?.map(({ output }) => output),
+    ).toContain("phone");
   });
 
   test("unattended, the change is kept for the next visit and the run refused", async () => {

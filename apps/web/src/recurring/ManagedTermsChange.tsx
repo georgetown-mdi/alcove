@@ -1,41 +1,65 @@
+import { useMemo } from "react";
+
 import { Alert, Button, Group, Text } from "@mantine/core";
 
 import { BusyButton } from "@components/BusyButton";
 import { QuestionDialog } from "@components/QuestionDialog";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { managedTermsProposalDelta } from "@psi/managed/managedTermsProposal";
+import { matchingKeyTurnedOffBy } from "@psi/managed/managedRecordTerms";
 
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
   APPLY_TERMS_PROPOSAL_LABEL,
   DECLINE_TERMS_CHANGE_LABEL,
+  STOP_RUN_LABEL,
   TERMS_CHANGE_QUESTION_TITLE,
   termsChangeQuestionText,
   termsProposalText,
 } from "./managedTermsChangeModel";
+import {
+  termsNoColumnNotes,
+  termsStopRunText,
+} from "./managedTermsReviewModel";
+import { ManagedTermsReviewBody } from "./ManagedTermsReview";
+import { useManagedTermsReview } from "./useManagedTermsReview";
 
+import type {
+  ManagedTermsApplyWrite,
+  ManagedTermsDecision,
+  ManagedTermsWeighed,
+} from "@psi/managed/managedTermsDecision";
+import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedTermsProposal } from "@psi/managed/managedLocalStateShape";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 /**
  * The question an attended run asks at the terms exchange when the partner's
  * terms differ: the differences, and Accept or Decline. Closing the dialog any
- * other way declines, so the run never waits on a question nobody sees. The
- * partner's names arrive raw from this browser's own run and are escaped
- * where they are shown.
+ * other way declines, so the run never waits on a question nobody sees. Where
+ * `weighed` may not be accepted it asks nothing: it says why the run stops. The
+ * partner's names arrive raw from this browser's own run and are escaped where
+ * they are shown.
  */
 export function TermsChangeQuestion({
   change,
+  weighed,
   matchingKeyTurnedOff,
   onAnswer,
 }: {
   change: TermsChange;
+  /** What accepting does, where the run stops for the change. */
+  weighed: ManagedTermsWeighed | undefined;
   /** Why accepting turns off the matched-key column, absent where it does
    * not. */
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;
   onAnswer: (accept: boolean) => void;
 }) {
+  const stopped = weighed === undefined ? undefined : termsStopRunText(weighed);
+  const notes =
+    weighed?.decision === undefined ? [] : termsNoColumnNotes(weighed.decision);
   return (
     <QuestionDialog
       opened
@@ -45,18 +69,26 @@ export function TermsChangeQuestion({
       says={
         <>
           <Text size="sm" mb="sm">
-            {termsChangeQuestionText(change.continuable, matchingKeyTurnedOff)}
+            {stopped ??
+              termsChangeQuestionText(change.continuable, matchingKeyTurnedOff)}
           </Text>
+          {notes.map((note) => (
+            <Text key={note} size="sm" mb="sm">
+              {note}
+            </Text>
+          ))}
           <TermsChangeDelta delta={change.delta} escaped={false} />
         </>
       }
     >
       <Group mt="md">
-        <Button onClick={() => onAnswer(true)}>
-          {ACCEPT_TERMS_CHANGE_LABEL}
-        </Button>
+        {stopped === undefined && (
+          <Button onClick={() => onAnswer(true)}>
+            {ACCEPT_TERMS_CHANGE_LABEL}
+          </Button>
+        )}
         <Button variant="default" onClick={() => onAnswer(false)}>
-          {DECLINE_TERMS_CHANGE_LABEL}
+          {stopped === undefined ? DECLINE_TERMS_CHANGE_LABEL : STOP_RUN_LABEL}
         </Button>
       </Group>
     </QuestionDialog>
@@ -64,41 +96,65 @@ export function TermsChangeQuestion({
 }
 
 /**
- * The partner's terms a scheduled run refused and kept, with Apply and
- * Decline, offered whether or not a run is in flight.
+ * The partner's terms a run refused and kept, reviewed over the input file,
+ * with Apply and Decline, offered whether or not a run is in flight.
  */
 export function TermsProposalPanel({
+  record,
   proposal,
-  matchingKeyTurnedOff,
   busy,
   failure,
   onApply,
   onDecline,
 }: {
+  record: RunnableManagedExchangeRecord;
   proposal: ManagedTermsProposal;
-  /** Why applying the proposal turns off the matched-key column, absent
-   * where it does not. */
-  matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;
   busy: boolean;
   /** What went wrong with the last Apply or Decline, when one did not
    * complete. */
   failure: string | undefined;
-  onApply: () => void;
+  /** Applies the proposal as `decision` shows it, over the input file `source`
+   * names. */
+  onApply: (
+    decision: ManagedTermsDecision,
+    source: ManagedInputSource | undefined,
+  ) => Promise<void>;
   onDecline: () => void;
 }) {
+  const { partnerTerms } = proposal;
+  const write = useMemo(
+    (): ManagedTermsApplyWrite => ({ scope: "apply", partnerTerms }),
+    [partnerTerms],
+  );
+  const review = useManagedTermsReview(record, write);
+  const { decision, source } = review;
   return (
     <Alert color="warn" title={TERMS_CHANGE_QUESTION_TITLE} mb="md">
       <Text size="sm" mb="sm">
-        {termsProposalText(matchingKeyTurnedOff)}
+        {termsProposalText(
+          decision === undefined
+            ? undefined
+            : matchingKeyTurnedOffBy(
+                record.exchangeFile,
+                decision.exchangeFile,
+              ),
+        )}
       </Text>
-      <TermsChangeDelta
+      <ManagedTermsReviewBody
         delta={managedTermsProposalDelta(proposal)}
-        escaped={false}
+        review={review}
       />
       <Group mt="md">
-        <BusyButton busy={busy} onClick={onApply}>
-          {APPLY_TERMS_PROPOSAL_LABEL}
-        </BusyButton>
+        {decision?.acceptable === true && (
+          <BusyButton
+            busy={busy}
+            onClick={() =>
+              void onApply(decision, source).then(() => review.reread())
+            }
+          >
+            {APPLY_TERMS_PROPOSAL_LABEL}
+          </BusyButton>
+        )}
         <BusyButton variant="default" disabled={busy} onClick={onDecline}>
           {DECLINE_TERMS_CHANGE_LABEL}
         </BusyButton>
