@@ -327,6 +327,10 @@ export default {
           ),
           page("Console", "docs/CONSOLE.md"),
           page("Deployment", "docs/DEPLOYMENT.md"),
+          page(
+            "Network and firewall requirements",
+            "docs/NETWORK_REQUIREMENTS.md",
+          ),
           page("Windows without a container", "docs/NATIVE_INSTALL.md"),
           page("FIPS SFTP profile", "docs/FIPS_SFTP_PROFILE.md"),
         ],

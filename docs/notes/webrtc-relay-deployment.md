@@ -543,7 +543,7 @@ Not measured, and so owed before the front is called deployed:
   register the exchange's key. On local containers, with the repository's front
   and a registrar behind it, both completed over TURN over TLS, each with the
   other party on an open network (2026-12-25,
-  [DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)).
+  [NETWORK_REQUIREMENTS.md](../NETWORK_REQUIREMENTS.md#behind-an-http-proxy-or-with-only-tcp-443-out)).
 
 ### The STUN listener on the private address
 

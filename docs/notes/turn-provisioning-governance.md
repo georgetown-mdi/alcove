@@ -213,7 +213,7 @@ What the sources say about each difference:
   SOCKS proxying or fall back to TCP proxying [V6], the proxy mode RFC 8828
   describes [F10]. Measured 2026-12-25 on local container networks whose only
   way out was an explicit proxy
-  ([DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)):
+  ([NETWORK_REQUIREMENTS.md](../NETWORK_REQUIREMENTS.md#behind-an-http-proxy-or-with-only-tcp-443-out)):
   headless Chromium given the proxy, with that policy not set, reached the relay
   over TURN over TLS through it. The CLI's TURN client did not go through the
   proxy, with `HTTPS_PROXY` in use; that exchange completed over the

@@ -64,7 +64,7 @@ The pieces a WebSocket path would build on, with where each is stated:
 - **What the relay measurements established.**
   TURN over TLS on 443 carried a UDP-blocked CLI party on a real path, and through a TLS-inspecting proxy once that proxy's CA was trusted on the CLI host; the interception point read the STUN and TURN envelope in the clear and passed it ([webrtc-relay-deployment.md](webrtc-relay-deployment.md#question-1-does-turn-over-tls-on-443-carry-a-restrictive-network)).
   A browser with UDP refused and TCP admitted only to 443 of the relay and the app completed a relayed exchange with a CLI party ([webrtc-relay-deployment.md](webrtc-relay-deployment.md#what-remains-unmeasured), the registrar-path row).
-  Through an explicit proxy (2026-12-25, local containers), Chromium with no `WebRtcIPHandling` policy set reached the relay over TURN over TLS, and the CLI's TURN client did not go through the proxy ([DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)); a browser under `disable_non_proxied_udp` is unmeasured ([turn-provisioning-governance.md](turn-provisioning-governance.md#what-remains-unanswered)).
+  Through an explicit proxy (2026-12-25, local containers), Chromium with no `WebRtcIPHandling` policy set reached the relay over TURN over TLS, and the CLI's TURN client did not go through the proxy ([NETWORK_REQUIREMENTS.md](../NETWORK_REQUIREMENTS.md#behind-an-http-proxy-or-with-only-tcp-443-out)); a browser under `disable_non_proxied_udp` is unmeasured ([turn-provisioning-governance.md](turn-provisioning-governance.md#what-remains-unanswered)).
 - **The project already names the case.**
   [DESIGN.md](../DESIGN.md#websocket-relay) describes a WebSocket relay for networks that fail WebRTC with TURN on 443 available, and that relay is built; the spec reserves the wrap's request bit for exactly a terminated leg ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#which-channels-request-it)).
 
@@ -327,7 +327,7 @@ Each is an experiment with a PASS a reviewer can read off the result, run before
   PASS: the registrar-path row repeated with TCP admitted only to 443 of the relay host's names -- a browser with UDP refused completes a relayed exchange with a CLI party.
   **Result (2026-12-25): PASS on local containers; not run against the project's relay host.**
   With the repository's front and a registrar behind it, a browser with UDP refused and TCP admitted only to 443 completed a relayed exchange over TURN over TLS with a CLI party on an open network.
-  An exchange completed too with the CLI as the restricted party ([DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)).
+  An exchange completed too with the CLI as the restricted party ([NETWORK_REQUIREMENTS.md](../NETWORK_REQUIREMENTS.md#behind-an-http-proxy-or-with-only-tcp-443-out)).
   Not settled: the project's host and its public certificates, and both parties restricted at once.
   A failure of TURN through the front is answered by the deployment record's fallback, a second public address, and not by this path.
 - **S3. Relay forwarding under load.**

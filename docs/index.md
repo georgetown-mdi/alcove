@@ -31,7 +31,8 @@ How many records each one handles, and roughly how long an exchange takes: [How 
 ## User guides
 
 - [Documentation index](README.md), with a reading guide for each role: analysts, invited partners, program officers, security reviewers, compliance officers, and IT staff.
-- [Deployment](DEPLOYMENT.md), for IT staff hosting Alcove or its supporting services, with the [network requirements](DEPLOYMENT.md#network-requirements) of each role: the hosts, ports, and protocols a deployment opens.
+- [Deployment](DEPLOYMENT.md), for IT staff hosting Alcove or its supporting services.
+- [Network and firewall requirements](NETWORK_REQUIREMENTS.md), for a network team: the hosts, ports, and protocols each role opens.
 - [Shared responsibility](SHARED_RESPONSIBILITY.md), where an agency security review starts.
 - [Security design](SECURITY_DESIGN.md), [compliance](COMPLIANCE.md), and [privacy](../PRIVACY.md).
 

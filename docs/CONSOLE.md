@@ -347,7 +347,7 @@ Choose **over WebRTC, run here** on the review step to have the console's `alcov
 - **WebSocket relay:** one `wss://` url, such as `wss://relay.example.org/relay` ([`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay)), with or without TURN urls. The run dials it as it starts and moves onto it only when no other connection opens ([A WebSocket relay of your own](CLI.md#a-websocket-relay-of-your-own)). It needs the exchange's key enrolled too; a registrar needs a TURN url beside it, so a WebSocket relay set alone is enrolled by its owner.
 - Only invitations you create use this relay. An opened `alcove.yaml` has its own ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
 
-The container needs outbound access to the coordination server, to a STUN server (the command line's default unless set), to each relay and registrar set, and to your partner's computer; the full list is in [Network requirements](DEPLOYMENT.md#network-requirements).
+The container needs outbound access to the coordination server, to a STUN server (the command line's default unless set), to each relay and registrar set, and to your partner's computer; the full list is in [Network requirements](NETWORK_REQUIREMENTS.md).
 
 The address and relay are held in memory, without credentials, until you clear them or restart. **Create invitation** rereads them; if they changed since the page showed them, no invitation is created. A run uses the server and relay its invitation's `alcove.yaml` names. Contract: [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md#the-coordination-server).
 
@@ -671,7 +671,8 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 ## See also
 
 - [CLI.md](CLI.md) - the command-line tool the console drives, and the reference for a run that has graduated to a schedule
-- [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, the account it runs as, network requirements, and restricting the container's outbound network access
+- [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, the account it runs as, and restricting the container's outbound network access
+- [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - the network links each role opens
 - [NATIVE_INSTALL.md](NATIVE_INSTALL.md) - installing Alcove on Windows without a container
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - the field-level meaning of every setting the console composes into a configuration
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract and the gate and startup rules behind the console

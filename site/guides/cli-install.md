@@ -76,6 +76,8 @@ cosign verify \
 
 Run the one for the registry you pulled from. The other registry's command verifies the same image only when you give it your image's digest in place of the tag (`docker.io/gumdi/alcove@sha256:...` or `ghcr.io/georgetown-mdi/alcove@sha256:...`), because the signature covers the digest, not the tag. What each argument pins, and how to verify by digest: [Verifying a Release](../../docs/VERIFYING_A_RELEASE.md#container-image).
 
+If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](../../docs/NETWORK_REQUIREMENTS.md).
+
 More detail: [Which account the image runs as, and what each engine needs](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).
 
 ## The command form

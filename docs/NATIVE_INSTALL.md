@@ -23,6 +23,8 @@ If the release you want has none, use the container image, or the [web app](WEB_
 - **SFTP to a server on another computer completed**, with a small test file and a test SFTP server on the same local network. It took 1 minute when [checking for files](CLI.md#changing-your-own-settings) every 200 milliseconds, and 16 minutes with the default of every 5 seconds. Check more often only if you control the server. A distant server takes longer, because each linkage key needs many round trips.
 - **Not tested yet:** Windows on ARM.
 
+If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](NETWORK_REQUIREMENTS.md).
+
 ## What you give up
 
 The project does not audit this install, because it does not have the resources to do more.
@@ -317,5 +319,6 @@ If you will not run an exchange whose `alcove.yaml` names a file there again, de
 
 - [CLI.md](CLI.md) - every command, scheduling, recovery, and exit codes
 - [CONSOLE.md](CONSOLE.md) - the console's screens and settings
-- [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, and the network links each kind of exchange opens
+- [DEPLOYMENT.md](DEPLOYMENT.md) - the container image
+- [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - the network links each kind of exchange opens
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary) - who can reach the console, and what it trusts

@@ -262,6 +262,7 @@ const BOUNDARIES = [
       "docs/RELEASES.md",
       "docs/VERIFYING_A_RELEASE.md",
       "docs/DEPLOYMENT.md",
+      "docs/NETWORK_REQUIREMENTS.md",
     ].map(spec),
     assets:
       "The deployed bundle and its service-worker cache, the CSP and security headers, release signing keys, workflow tokens and secrets, the published images.",
