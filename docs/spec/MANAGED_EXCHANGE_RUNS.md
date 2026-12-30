@@ -851,9 +851,11 @@ Removing a managed exchange erases its parked results in the same one-step
 removal (see [Removing a managed
 exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)).
 
-A run whose page was left and whose exchange is removed before the run settles
-can still store its note, under an id no page shows; it holds an instant, flags
-and folder causes, and no row, count or name.
+What a run stores when it settles is not checked against a removal in the
+meantime. A run whose exchange is removed before that can still store its note,
+its entry in the accounting of disclosures and, for a scheduled run, its parked
+results, under an id that no page shows and no later run reads, so the stated
+retention does not release them.
 
 ## See also
 
