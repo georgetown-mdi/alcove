@@ -2803,17 +2803,17 @@ describe("columnValues", () => {
   });
 
   test("is lazy: pulls a row only as the consumer advances", () => {
-    let yielded = 0;
-    function* rows(): Generator<Record<string, string>> {
-      for (let i = 0; i < 100; i++) {
-        yielded++;
-        yield { dob: "01/15/1990" };
-      }
-    }
-    const gen = columnValues(rows(), "dob");
+    let read = 0;
+    const row = {
+      get dob() {
+        read++;
+        return "01/15/1990";
+      },
+    };
+    const gen = columnValues(Array(100).fill(row), "dob");
     gen.next();
     gen.next();
-    expect(yielded).toBe(2);
+    expect(read).toBe(2);
   });
 });
 

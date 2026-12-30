@@ -1123,7 +1123,7 @@ describe("reconstructCommittedData round-trips a live PSI exchange", () => {
       )?.name;
       const { data } = reconstructCommittedData({
         record: audit.record,
-        inputRows: dataPrep.rawRows,
+        inputRows: [...dataPrep.rawRows],
         result: output,
         ourIdColumn,
       });

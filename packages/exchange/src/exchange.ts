@@ -58,7 +58,7 @@ import {
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
-import type { CSVRow } from "@alcove/csv/file";
+import type { CSVRows } from "@alcove/csv/packedRows";
 import {
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
   PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON,
@@ -298,10 +298,9 @@ export interface PreparedExchange {
   /**
    * The original parsed CSV rows, retained for payload extraction after
    * linkage. Held in memory from ingestion through the end of
-   * {@link runExchange}, roughly doubling peak memory versus holding only
-   * the standardized dataset.
+   * {@link runExchange}.
    */
-  rawRows: Array<CSVRow>;
+  rawRows: CSVRows;
   rowCount: number;
 }
 
@@ -704,7 +703,7 @@ export function undeclaredColumnsForOwnResult(
 export function prepareForExchange(
   exchangeDataSpec: ExchangeDataSpec,
   identity: string | undefined,
-  rawRows: Array<CSVRow>,
+  rawRows: CSVRows,
   columnNames: Array<string>,
   sanitizedColumnPositions: ReadonlyArray<number> = [],
   inferenceMode: MetadataInferenceMode = "declaredOnly",

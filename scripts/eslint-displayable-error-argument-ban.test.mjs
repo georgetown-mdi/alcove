@@ -295,11 +295,13 @@ describe("the Displayable-as-error-text ban", () => {
 // The sources the producer list accounts for: every package's and the CLI's. A
 // producer is exported from one of them -- a `Displayable` is the library's
 // brand, and the CLI composes with it -- and the extensions are the ones the
-// ban's own globs cover.
+// ban's own globs cover. A folder with no `src` is no package: a tree switched
+// from an older branch can keep one that holds only `node_modules`.
 const GOVERNED_SOURCE_TREES = [
   ...readdirSync(resolve(repoRoot, "packages"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) => `packages/${entry.name}/src`),
+    .map((entry) => `packages/${entry.name}/src`)
+    .filter((tree) => existsSync(resolve(repoRoot, tree))),
   "apps/cli/src",
 ];
 const GOVERNED_SOURCE_EXTENSION = /\.(?:mts|ts|tsx)$/;

@@ -21,8 +21,9 @@ export default defineConfig({
           exclude: [...configDefaults.exclude, "test/stress/**"],
           environment: "node",
           // `--expose-gc` for test/refusedPatternRetention.test.ts and the
-          // retention case in test/sharedValueScreens.test.ts, which skip
-          // themselves without a collector.
+          // retention cases in test/sharedValueScreens.test.ts and
+          // test/standardization.test.ts, which skip themselves without a
+          // collector.
           execArgv: ["--expose-gc"],
           // Above vitest's 5 s default, so a heap measurement still finishes
           // when other suites share the machine.

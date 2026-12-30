@@ -5,7 +5,7 @@
  * (docs/EXCHANGE_REFERENCE.md, Columns that may be blank).
  */
 
-import type { CSVRow } from "@alcove/csv/file";
+import { columnCells, type CSVRows } from "@alcove/csv/packedRows";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageField,
@@ -127,10 +127,10 @@ export function lastFourOnlyScan(): LastFourOnlyScan {
  * Social Security number in `rows` ({@link lastFourOnlyScan}). */
 export function fieldHoldsLastFourOnly(
   field: StandardizedField,
-  rows: ReadonlyArray<CSVRow>,
+  rows: CSVRows,
 ): boolean {
   const scan = lastFourOnlyScan();
-  for (const row of rows) scan.add(field.rawCell(row));
+  for (const cell of columnCells(rows, field.inputColumn)) scan.add(cell);
   return scan.result();
 }
 
@@ -151,14 +151,14 @@ const TRIED_CELLS_MAX = 10_000;
  */
 export function fieldHasValue(
   field: StandardizedField,
-  rows: ReadonlyArray<CSVRow>,
+  rows: CSVRows,
 ): boolean {
   if (rows.length === 0) return true;
   const tried = new Set<string | undefined>();
-  return rows.some((row) => {
-    const cell = field.rawCell(row);
-    if (tried.has(cell)) return false;
+  for (const cell of columnCells(rows, field.inputColumn)) {
+    if (tried.has(cell)) continue;
     if (tried.size < TRIED_CELLS_MAX) tried.add(cell);
-    return field.evaluateRow(row).some((value) => value !== "");
-  });
+    if (field.evaluateCell(cell).some((value) => value !== "")) return true;
+  }
+  return false;
 }

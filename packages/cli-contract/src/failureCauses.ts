@@ -106,7 +106,7 @@ export const IMAGE_HEAP_LIMIT_MIB = 19_075;
  * Main-thread heap an input record takes over a whole run, in bytes
  * (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap").
  */
-export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 935;
+export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 309;
 
 /**
  * The `--max-old-space-size` value, in MiB, to tell an operator whose heap

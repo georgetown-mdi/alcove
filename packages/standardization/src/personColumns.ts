@@ -4,7 +4,7 @@ import { columnValues, inferDateFormat } from "./date.ts";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { CSVRow } from "@alcove/csv/file";
+import type { CSVRows } from "@alcove/csv/packedRows";
 import type { PersonColumn } from "./standardization.ts";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
@@ -28,7 +28,7 @@ export function personColumns(
   standardization: Standardization | undefined,
   metadata: ReadonlyArray<ColumnMetadata>,
   terms: LinkageTerms,
-  rawRows: ReadonlyArray<CSVRow>,
+  rawRows: CSVRows,
 ): PersonColumn[] {
   return PERSON_COLUMN_TYPES.flatMap(
     (type) => ownColumn(type, standardization, metadata, terms, rawRows) ?? [],
@@ -46,7 +46,7 @@ export function lastNameColumn(
   standardization: Standardization | undefined,
   metadata: ReadonlyArray<ColumnMetadata>,
   terms: Pick<LinkageTerms, "linkageFields">,
-  rawRows: ReadonlyArray<CSVRow>,
+  rawRows: CSVRows,
 ): PersonColumn | undefined {
   return ownColumn("last_name", standardization, metadata, terms, rawRows);
 }
@@ -56,7 +56,7 @@ function ownColumn(
   standardization: Standardization | undefined,
   metadata: ReadonlyArray<ColumnMetadata>,
   terms: Pick<LinkageTerms, "linkageFields">,
-  rawRows: ReadonlyArray<CSVRow>,
+  rawRows: CSVRows,
 ): PersonColumn | undefined {
   const column = metadata.find(
     (candidate) => candidate.type === type && candidate.role === "linkage",

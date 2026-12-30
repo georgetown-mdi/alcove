@@ -31,7 +31,7 @@ const GIB = 1024 * MIB;
 const ROWS = Number(process.env.ALCOVE_STRESS_PREPARATION_ROWS ?? 2 ** 24);
 const HEAP_MIB = Math.min(19_075, Math.floor(totalmem() / MIB) - 2_048);
 // Rounded up from the measured peak at 2^24 records, scaled to the run.
-const NEED_GIB = Math.ceil((12 * ROWS) / 2 ** 24);
+const NEED_GIB = Math.ceil((8 * ROWS) / 2 ** 24);
 const PROBE_TIMEOUT_MS = 40 * 60_000;
 const MAX_VALUES = Math.min(ROWS, MAX_PSI_DECODE_ELEMENTS);
 

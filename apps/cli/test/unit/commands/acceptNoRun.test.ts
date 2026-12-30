@@ -287,12 +287,12 @@ describe("validateAccept: an input the heap can never hold", () => {
   });
   const shortOfMemory = { kind: "memory-shortfall", check: "own-input" };
 
-  // Under what one record takes through an exchange, and over what it takes to
-  // read.
+  // Under what one record takes in an exchange. An accept that runs none weighs
+  // nothing.
   beforeEach(() => {
     vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
       ...v8.getHeapStatistics(),
-      heap_size_limit: 100,
+      heap_size_limit: 1,
     });
   });
   afterEach(() => {

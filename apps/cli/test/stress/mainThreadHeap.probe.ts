@@ -1,10 +1,11 @@
 // The CLI's input read and preparation at the most records the main thread's
 // heap check passes without a warning, run in its own process under whatever
 // heap it was started with: `mainThreadHeap.stress.test.ts` spawns it at Node's
-// default heap and reads the one JSON line it prints. It writes the four-column input, runs the
-// check and the CLI's read, the preparation, the constraint pass, and the
-// first-round check one value under the record count, which walks every record
-// and builds the index of first-round values.
+// default heap and reads the one JSON line it prints. It writes the
+// four-column input, runs the check and the CLI's read, the preparation, the
+// constraint pass, and the first-round check one value under the values the
+// round sends, which walks every record and builds the index of first-round
+// values.
 //
 // Usage: node --import tsx mainThreadHeap.probe.ts <csv> [<rows>]
 
@@ -13,11 +14,16 @@ import { getHeapStatistics } from "node:v8";
 import { RoundSetLimitError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
+import { linkageRounds } from "@alcove/linkage-terms/linkageKeyCondition";
+import { RoundSetCounter } from "@alcove/psi/roundSet";
+import { roundKeyIterable } from "@alcove/standardization/standardization";
 import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
 
 import { MAIN_THREAD_HEAP_BYTES_PER_RECORD } from "../../src/inputHeapCheck";
 import { loadInputRows } from "../../src/inputRows";
 import { writeInput } from "./completionRun";
+
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 export interface MainThreadHeapProbeResult {
   readonly rows: number;
@@ -36,6 +42,18 @@ const sampler = setInterval(() => {
 }, 100);
 sampler.unref();
 
+// The standardization drops some of the input's SSNs as placeholders, so the
+// values the round sends are fewer than the records.
+function firstRoundValues(prepared: PreparedExchange): number {
+  const { linkageTerms, dataset, rowCount } = prepared;
+  const [round] = linkageRounds(linkageTerms.linkageKeys);
+  const counter = new RoundSetCounter(linkageTerms.deduplicate);
+  let row = 0;
+  for (const candidates of roundKeyIterable(round, dataset, rowCount, false))
+    counter.add(row++, candidates);
+  return counter.size;
+}
+
 async function main(): Promise<void> {
   const csv = process.argv[2];
   if (csv === undefined)
@@ -46,8 +64,10 @@ async function main(): Promise<void> {
       Math.floor(heapLimitBytes / MAIN_THREAD_HEAP_BYTES_PER_RECORD),
   );
   await writeInput(csv, rows, 0);
-  const { rawRows, columns, sanitizedColumnPositions } =
-    await loadInputRows(csv);
+  const { rawRows, columns, sanitizedColumnPositions } = await loadInputRows(
+    csv,
+    { runsExchange: true },
+  );
   const prepared = prepareForExchange(
     {},
     undefined,
@@ -61,7 +81,7 @@ async function main(): Promise<void> {
     prepared.rowCount,
   );
   const firstRoundOneUnder = await assertFirstRoundWithinSetMaximum(prepared, {
-    maxValues: rows - 1,
+    maxValues: firstRoundValues(prepared) - 1,
   }).then(
     () => "fits" as const,
     (error: unknown) => {

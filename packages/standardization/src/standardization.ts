@@ -77,7 +77,9 @@ import {
   type DroppedSharedValues,
   type PersonComponent,
 } from "./internal/sharedValueScreen.ts";
+import { PackedStrings } from "@alcove/large-collections/packedStrings";
 import type { CSVRow } from "@alcove/csv/file";
+import { rowCell, type CSVRows } from "@alcove/csv/packedRows";
 import { isCalendarDateValid } from "@alcove/linkage-terms/calendarDate";
 import { replaceLoneSurrogates } from "@alcove/untrusted-text/wellFormedString";
 import {
@@ -1951,6 +1953,68 @@ interface RealizedFieldValues {
   readonly fanOutFromUnlistedFunction: boolean;
 }
 
+// What a row's cleaning gave: not yet read, no value, one value, or several.
+// The provenance flag is set beside any of the last three.
+const UNREAD = 0;
+const NO_VALUE = 1;
+const ONE_VALUE = 2;
+const SEVERAL_VALUES = 3;
+const FROM_UNLISTED_FUNCTION = 4;
+
+// Each row's realization once it is computed, held as bytes: one string a row,
+// and none for a row with no value. Several values are one string, their lengths
+// and then the values end to end: "3,2:abcde" is "abc" and "de".
+class RealizationCache {
+  private readonly rowCount: number;
+  private states: Uint8Array | undefined;
+  private readonly packed = new PackedStrings();
+
+  constructor(rowCount: number) {
+    this.rowCount = rowCount;
+  }
+
+  get(index: number): RealizedFieldValues | undefined {
+    const state = this.states?.[index] ?? UNREAD;
+    if (state === UNREAD) return undefined;
+    const fanOutFromUnlistedFunction = (state & FROM_UNLISTED_FUNCTION) !== 0;
+    const kind = state & ~FROM_UNLISTED_FUNCTION;
+    if (kind === NO_VALUE) return { values: [], fanOutFromUnlistedFunction };
+    const packed = this.packed.get(index)!;
+    return {
+      values: kind === ONE_VALUE ? [packed] : separateValues(packed),
+      fanOutFromUnlistedFunction,
+    };
+  }
+
+  set(index: number, realized: RealizedFieldValues): void {
+    this.states ??= new Uint8Array(this.rowCount);
+    const { values, fanOutFromUnlistedFunction } = realized;
+    let kind = NO_VALUE;
+    if (values.length === 1) {
+      kind = ONE_VALUE;
+      this.packed.set(index, values[0]);
+    } else if (values.length > 1) {
+      kind = SEVERAL_VALUES;
+      const lengths = values.map((value) => value.length).join(",");
+      this.packed.set(index, `${lengths}:${values.join("")}`);
+    }
+    this.states[index] =
+      kind | (fanOutFromUnlistedFunction ? FROM_UNLISTED_FUNCTION : 0);
+  }
+}
+
+function separateValues(packed: string): string[] {
+  const colon = packed.indexOf(":");
+  const values: string[] = [];
+  let at = colon + 1;
+  for (const length of packed.slice(0, colon).split(",")) {
+    const end = at + Number(length);
+    values.push(packed.slice(at, end));
+    at = end;
+  }
+  return values;
+}
+
 // The no-value realization. Built fresh per call rather than shared, because
 // `values` is handed to callers as a mutable array.
 function noRealizedValues(): RealizedFieldValues {
@@ -1982,6 +2046,9 @@ interface LastNameRule {
 export class StandardizedField {
   readonly name: string;
 
+  /** The input column this field cleans, the only one it reads. */
+  readonly inputColumn: string;
+
   /**
    * Which producers this field's pipeline can realize several values for one row
    * with, read from its compiled steps.
@@ -1992,12 +2059,9 @@ export class StandardizedField {
    */
   readonly multiplicitySources: MultiplicitySources;
 
-  private readonly inputColumn: string;
   private readonly compiledSteps: CompiledStep[];
-  private readonly rawRows: ReadonlyArray<CSVRow>;
-  // An array rather than a Map: a V8 Map holds at most 2^24 entries, and an
-  // input may hold more rows than that.
-  private readonly cache: Array<RealizedFieldValues | undefined> = [];
+  private readonly rawRows: CSVRows;
+  private readonly cache: RealizationCache;
   private sharedValueScreen: SharedValueScreen | undefined;
   private sharedValuesDropped: DroppedSharedValues | undefined;
   private followedScreens: ReadonlyArray<StandardizedField> = [];
@@ -2007,13 +2071,14 @@ export class StandardizedField {
     name: string,
     inputColumn: string,
     steps: StandardizationStep[],
-    rawRows: ReadonlyArray<CSVRow>,
+    rawRows: CSVRows,
   ) {
     this.name = name;
     this.inputColumn = inputColumn;
     this.compiledSteps = compileSteps(steps);
     this.multiplicitySources = pipelineMultiplicitySources(this.compiledSteps);
     this.rawRows = rawRows;
+    this.cache = new RealizationCache(rawRows.length);
   }
 
   /**
@@ -2030,7 +2095,12 @@ export class StandardizedField {
    * so the two drivers cannot diverge.
    */
   evaluateRow(row: CSVRow): string[] {
-    return this.realizeRow(row).values;
+    return this.evaluateCell(this.rawCell(row));
+  }
+
+  /** {@link evaluateRow} over the row's cell in {@link inputColumn}. */
+  evaluateCell(cell: string | undefined): string[] {
+    return this.realizeCell(cell).values;
   }
 
   /** The cell of `row` that {@link evaluateRow} cleans, and all it reads. */
@@ -2167,8 +2237,7 @@ export class StandardizedField {
     return this.realize(index).fanOutFromUnlistedFunction;
   }
 
-  private realizeRow(row: CSVRow): RealizedFieldValues {
-    const raw = this.rawCell(row);
+  private realizeCell(raw: string | undefined): RealizedFieldValues {
     if (raw === undefined) return noRealizedValues();
     const provenance: FanOutProvenance = { fromUnlistedFunction: false };
     const result = runCompiledPipeline(raw, this.compiledSteps, provenance);
@@ -2179,12 +2248,13 @@ export class StandardizedField {
   }
 
   private realize(index: number): RealizedFieldValues {
-    const cached = this.cache[index];
+    const cached = this.cache.get(index);
     if (cached !== undefined) return cached;
 
-    const row = this.rawRows[index];
-    const realized = row ? this.realizeRow(row) : noRealizedValues();
-    this.cache[index] = realized;
+    const realized = this.realizeCell(
+      rowCell(this.rawRows, index, this.inputColumn),
+    );
+    this.cache.set(index, realized);
     return realized;
   }
 }
@@ -2724,7 +2794,7 @@ export interface PersonColumn {
  */
 export function buildStandardizedDataset(
   standardization: Standardization | undefined,
-  rawRows: ReadonlyArray<CSVRow>,
+  rawRows: CSVRows,
   metadata: ColumnMetadata[],
   terms: LinkageTerms,
   personColumns?: ReadonlyArray<PersonColumn>,

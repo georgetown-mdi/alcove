@@ -176,7 +176,7 @@ describe("a conforming sender's payload", () => {
     const audit = result.audit!;
     const { data } = reconstructCommittedData({
       record: audit.record,
-      inputRows: receiverPrepared.rawRows,
+      inputRows: [...receiverPrepared.rawRows],
       result: { headers: table.headers, rows: table.rows },
       ourIdColumn: undefined,
     });

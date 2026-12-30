@@ -26,7 +26,7 @@ import type {
   ExchangeDataSpec,
   PreparedExchange,
 } from "@alcove/exchange/exchange";
-import type { CSVRow } from "@alcove/csv/file";
+import type { CSVRows } from "@alcove/csv/packedRows";
 
 import { preparedWhereBlankAllowedIn } from "./blankColumns";
 import type { BlankColumnsAllowedIn } from "./failureRemedy";
@@ -105,7 +105,7 @@ export function parseLinkageStrategyFlag(
 
 /** The input rows {@link buildDataSpec} infers a spec from. */
 interface BuildDataSpecRows {
-  rawRows: Array<CSVRow>;
+  rawRows: CSVRows;
   columns: string[];
   /** The 1-based positions this read removed control characters from
    * ({@link loadInputRows}'s own field), so the empty-name refusal below names
@@ -249,7 +249,7 @@ export function metadataListingColumns(
 export function prepareForOnlineExchange(
   dataSpec: ResolvedDataSpec,
   identity: string,
-  rows: { rawRows: Array<CSVRow>; columns: string[] },
+  rows: { rawRows: CSVRows; columns: string[] },
   blankColumnsAllowedIn: BlankColumnsAllowedIn,
 ): PreparedExchange {
   return preparedWhereBlankAllowedIn(blankColumnsAllowedIn, () =>

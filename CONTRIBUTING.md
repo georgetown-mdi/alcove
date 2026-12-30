@@ -22,7 +22,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | ---------------- | ------------------------------------------------------------------------------------------ |
 | `packages/crypto-primitives/` | Hashing, HMAC, key derivation and byte helpers over WebCrypto (`@alcove/crypto-primitives`), importing nothing. This and the twenty-one below are the library, divided by subject; each ships TypeScript source with no build step of its own |
 | `packages/errors/` | Alcove's error classes and what a failure is annotated with (`@alcove/errors`), importing nothing |
-| `packages/large-collections/` | Maps past the engine's entry limit, and work that yields to the event loop (`@alcove/large-collections`), importing nothing |
+| `packages/large-collections/` | Maps past the engine's entry limit, strings held outside the JavaScript heap, and work that yields to the event loop (`@alcove/large-collections`), importing nothing |
 | `packages/untrusted-text/` | Showing, logging and parsing text another party or an operator wrote (`@alcove/untrusted-text`): display escaping and redaction, the logger, and the bounded JSON parse |
 | `packages/relay-protocol/` | What the WebSocket relay, its registrar and their clients all speak (`@alcove/relay-protocol`): the proofs, the rendezvous roles and the close codes |
 | `packages/document-schema/` | Reading, checking and re-encoding the documents Alcove writes (`@alcove/document-schema`): bounded Zod schemas, format versions, canonical JSON, and YAML that may hold a secret |

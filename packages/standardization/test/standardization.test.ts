@@ -29,6 +29,7 @@ import {
   UnknownStandardizationFunctionError,
   UsageError,
 } from "@alcove/errors/errors";
+import { PackedCSVRows } from "@alcove/csv/packedRows";
 import * as linearRegex from "@alcove/linkage-terms/linearRegex";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
@@ -1676,14 +1677,72 @@ describe("StandardizedField", () => {
     expect(field.get(0)).toEqual(["SMITH", "JONES"]);
   });
 
-  test("caches result: returns the same array reference on repeated access", () => {
+  test("cleans each row once, whatever its number of values", () => {
+    const held = new PackedCSVRows();
+    held.append(
+      [
+        { LAST_NAME: "smith" },
+        { LAST_NAME: "a-b" },
+        {},
+        { LAST_NAME: "12:3-,-\ud800-4,5" },
+      ],
+      ["LAST_NAME"],
+    );
+    const reads = vi.spyOn(held, "cell");
     const field = new StandardizedField(
       "last_name",
       "LAST_NAME",
-      [{ function: "to_upper_case" }],
-      rows,
+      [
+        { function: "to_upper_case" },
+        { function: "split_on", params: { delimiter: "-" } },
+      ],
+      held,
     );
-    expect(field.get(0)).toBe(field.get(0));
+    for (let pass = 0; pass < 2; pass++)
+      expect([0, 1, 2, 3].map((index) => field.get(index))).toStrictEqual([
+        ["SMITH"],
+        ["A", "B"],
+        [],
+        ["12:3", ",", "\ud800", "4,5"],
+      ]);
+    expect(reads.mock.calls.map(([index]) => index)).toStrictEqual([
+      0, 1, 2, 3,
+    ]);
+  });
+
+  test("keeps no string of a cleaned value on the heap", (ctx) => {
+    const collect = (globalThis as { gc?: () => void }).gc;
+    ctx.skip(collect === undefined, "run without --expose-gc");
+    const count = 200_000;
+    const held = new PackedCSVRows();
+    held.append(
+      Array.from({ length: count }, (_, i) => ({ c: `name${i}-other${i}` })),
+      ["c"],
+    );
+    const single = new StandardizedField("single", "c", [], held);
+    const several = new StandardizedField(
+      "several",
+      "c",
+      [{ function: "split_on", params: { delimiter: "-" } }],
+      held,
+    );
+    collect?.();
+    const before = process.memoryUsage().heapUsed;
+    for (let i = 0; i < count; i++) {
+      single.get(i);
+      several.get(i);
+    }
+    collect?.();
+    const kept = process.memoryUsage().heapUsed - before;
+    // A string and the array that names it take over 40 bytes.
+    expect(kept / count).toBeLessThan(10);
+    expect(single.get(count - 1)).toEqual([
+      `name${count - 1}-other${count - 1}`,
+    ]);
+    expect(several.get(count - 1)).toEqual([
+      `name${count - 1}`,
+      `other${count - 1}`,
+    ]);
   });
 
   test("missing input column returns empty array (excluded from linkage)", () => {

@@ -5208,7 +5208,7 @@ describe("loadInputRows", () => {
       );
       expect(fromStdin).toEqual(fromFile);
       expect(fromStdin.columns).toEqual(["first_name", "last_name", "dob"]);
-      expect(fromStdin.rawRows).toEqual([
+      expect([...fromStdin.rawRows]).toEqual([
         { first_name: "Alice", last_name: "Smith", dob: "1990-01-02" },
       ]);
     } finally {

@@ -20,7 +20,6 @@ import {
   EXTRA_CLI_ARGS,
   GB,
   LOG_DIR,
-  MAIN_THREAD_BYTES_PER_RECORD,
   RUN_TIMEOUT_MS,
   cliPartyNeedBytes,
   hostDescription,
@@ -47,7 +46,7 @@ import type { PartyRun } from "./completionRun";
 // last key's row covers it. Two modes, chosen by environment variable:
 //
 // - Both parties on this host over a local directory (the default). For small
-//   sizes: at 2^24 the pair needs about 64 GB.
+//   sizes: at 2^24 the pair needs about 26 GB.
 // - One party on this host, against a partner on another
 //   (ALCOVE_STRESS_COMPLETION_PARTY=starter or joiner, with
 //   ALCOVE_STRESS_COMPLETION_URL naming the shared directory as a file:// or
@@ -73,26 +72,6 @@ const URL_OF_DROP = process.env.ALCOVE_STRESS_COMPLETION_URL;
 const SHARED = Math.floor(ROWS / 2);
 
 type PartyName = "starter" | "joiner";
-
-// The starter's round as measured on the P-256 suite, 983 bytes an element and
-// an 80 MB intercept, plus the 214.8 MB baseline. The joiner's is the CLI's own
-// budget (docs/spec/FILE_SYNC_MEMORY.md, The budget).
-const STARTER_BYTES_PER_ELEMENT = 983;
-const STARTER_FIXED_BYTES = 294_800_000;
-// The starter's measured peak a record: docs/spec/FILE_SYNC_MEMORY.md, Measured runs at 2^24.
-const STARTER_MEASURED_PEAK_BYTES_PER_RECORD = 29_913_112_576 / 2 ** 24;
-// 5% is an arbitrary working margin, raised or lowered on request.
-const STARTER_PEAK_MARGIN = 1.05;
-
-function partyNeedBytes(party: PartyName): number {
-  if (party === "joiner") return cliPartyNeedBytes(ROWS);
-  const modelled =
-    STARTER_FIXED_BYTES +
-    (STARTER_BYTES_PER_ELEMENT + MAIN_THREAD_BYTES_PER_RECORD) * ROWS;
-  const measured =
-    STARTER_MEASURED_PEAK_BYTES_PER_RECORD * STARTER_PEAK_MARGIN * ROWS;
-  return Math.max(modelled, measured);
-}
 
 const ROLE_LINE = /\[alcove\] role: (sender|receiver)\b/;
 // The starter sends; the joiner, the party arriving second, receives.
@@ -180,7 +159,7 @@ test(
       !existsSync(CLI),
       "the completion run drives the built CLI; run npm run build -w apps/cli",
     );
-    const need = partyNeedBytes("starter") + partyNeedBytes("joiner");
+    const need = 2 * cliPartyNeedBytes(ROWS);
     const memory = hostMemory();
     ctx.skip(
       memory.bytes < need,
@@ -255,7 +234,7 @@ test(
       !existsSync(CLI),
       "the completion run drives the built CLI; run npm run build -w apps/cli",
     );
-    const need = partyNeedBytes(PARTY);
+    const need = cliPartyNeedBytes(ROWS);
     const memory = hostMemory();
     ctx.skip(
       memory.bytes < need,

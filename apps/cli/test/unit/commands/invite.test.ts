@@ -509,11 +509,10 @@ test("validateInvite: online aborts on a pre-existing key file and leaves it unt
 
 test("validateInvite: an input whose exchange the heap can never hold is refused online, where the exchange follows, and not offline", async () => {
   const { input, options } = onlineFixture();
-  // Under what one record takes through an exchange, and over what it takes to
-  // read.
+  // Under what one record takes in an exchange. An offline invite weighs nothing.
   const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
     ...v8.getHeapStatistics(),
-    heap_size_limit: 100,
+    heap_size_limit: 1,
   });
   try {
     const refusal: unknown = await validateInvite({

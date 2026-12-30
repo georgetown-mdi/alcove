@@ -13,6 +13,7 @@ import {
   type MockInstance,
 } from "vitest";
 
+import { suggestedHeapMiB } from "@alcove/cli-contract";
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { loadCSVFile } from "@alcove/csv/file";
@@ -174,7 +175,7 @@ describe("the check of this party's own records", () => {
       1,
     ],
     [
-      "a command that only reads",
+      "a command that only reads, its rows on the heap",
       "gives no warning",
       false,
       LEAST_READ_HEAP_BYTES_PER_RECORD,
@@ -201,7 +202,7 @@ describe("the check of this party's own records", () => {
     try {
       checkInputRecords(40_000_000, {
         runsExchange,
-        readings: readingsOf({ mainThreadHeapLimitBytes: 1e9 }),
+        readings: readingsOf({ mainThreadHeapLimitBytes: 1e8 }),
       });
     } catch (error) {
       return error;
@@ -210,7 +211,7 @@ describe("the check of this party's own records", () => {
   };
   const remedy =
     "Set NODE_OPTIONS=--max-old-space-size=" +
-    `${Math.ceil((40_000_000 * MAIN_THREAD_HEAP_BYTES_PER_RECORD) / 2 ** 20)} ` +
+    `${suggestedHeapMiB(mainThreadHeapNeedBytes(40_000_000))} ` +
     "in the environment and run the command again.";
 
   it("states the least need, the limit and the setting, with its cause on an exchange", () => {
@@ -220,11 +221,11 @@ describe("the check of this party's own records", () => {
       check: "own-input",
       records: 40_000_000,
       needBytes: 40_000_000 * LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
-      heapLimitBytes: 1e9,
+      heapLimitBytes: 1e8,
     });
     expect(renderFailureForOperator(stopped)).toBe(
-      "The 40,000,000 CSV records this command reads need at least 5.76 GB " +
-        "of heap, more than this process's limit of 1.00 GB, so it stopped." +
+      "The 40,000,000 CSV records this command reads need at least 0.32 GB " +
+        "of heap, more than this process's limit of 0.10 GB, so it stopped." +
         `\n${remedy}`,
     );
   });
@@ -234,7 +235,7 @@ describe("the check of this party's own records", () => {
     expect(failureCauseOf(stopped)).toBeUndefined();
     expect((stopped as Error).message).toBe(
       "The 40,000,000 CSV records this command reads need at least 2.56 GB " +
-        "of heap, more than this process's limit of 1.00 GB, so it stopped. " +
+        "of heap, more than this process's limit of 0.10 GB, so it stopped. " +
         remedy,
     );
   });
@@ -243,13 +244,13 @@ describe("the check of this party's own records", () => {
     checkInputRecords(5_000_000, {
       runsExchange: true,
       readings: readingsOf({
-        mainThreadHeapLimitBytes: 4_395_630_592,
+        mainThreadHeapLimitBytes: 1.5e9,
         containerLimitBytes: 4e9,
       }),
     });
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(
-        /^This run may run out of memory .* of memory, and this container's limit is 4\.00 GB; .* of heap, and this process's limit is 4\.40 GB\. If it does, .*, or split the input into smaller files\.$/,
+        /^This run may run out of memory .* of memory, and this container's limit is 4\.00 GB; .* of heap, and this process's limit is 1\.50 GB\. If it does, .*, or split the input into smaller files\.$/,
       ),
     );
   });
@@ -295,30 +296,19 @@ describe("the check of this party's own records", () => {
     );
   });
 
-  // The most main-thread heap a full collection left in use in each party's
-  // whole run: docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap".
+  // The least heap_size_limit each whole run completed under, to within the
+  // steps tried: docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap".
   it.each([
-    ["starter", 2_000_000, 1_809_353_048],
-    ["joiner", 2_000_000, 1_816_748_184],
-    ["starter", 4_000_000, 3_440_563_144],
-    ["joiner", 4_000_000, 3_365_387_080],
+    [1_000_000, 299_892_736],
+    [2_000_000, 457_179_136],
   ])(
-    "covers the heap the %s of a whole run over %i records keeps",
-    (_party, records, liveBytes) => {
+    "covers the heap limit a whole run over %i records completes under",
+    (records, limitBytes) => {
       expect(mainThreadHeapNeedBytes(records)).toBeGreaterThanOrEqual(
-        liveBytes,
+        limitBytes,
       );
     },
   );
-
-  it("admits fewer records at the measured default heap than the largest input measured to be read and counted there", () => {
-    // docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap": 6,500,000 records
-    // were read and counted at a heap_size_limit of 4,395,630,592 bytes;
-    // 6,750,000 were not.
-    expect(
-      Math.floor(4_395_630_592 / MAIN_THREAD_HEAP_BYTES_PER_RECORD),
-    ).toBeLessThanOrEqual(6_500_000);
-  });
 
   it("admits every input of the per-set maximum under the images' heap limit", () => {
     expect(mainThreadHeapNeedBytes(2 ** 24)).toBeLessThanOrEqual(
@@ -434,13 +424,6 @@ describe("the CLI's input read", () => {
       } finally {
         limit.mockRestore();
       }
-      heapLimit.bytes = 4 * LEAST_READ_HEAP_BYTES_PER_RECORD;
-      try {
-        const read = await loadInputRows(file, { csvDelimiter });
-        expect(read.rawRows).toHaveLength(4);
-      } finally {
-        heapLimit.bytes = undefined;
-      }
       expect(warn).not.toHaveBeenCalled();
     },
   );
@@ -469,12 +452,11 @@ describe("the CLI's input read", () => {
 
   it("raises the read's own error for an input over the heap that it cannot parse", async () => {
     const file = writeCsv("id,note\n1,a\n2,b,c\n");
-    const fault: unknown = await loadInputRows(file).catch(
-      (error: unknown) => error,
-    );
+    const read = () => loadInputRows(file, { runsExchange: true });
+    const fault: unknown = await read().catch((error: unknown) => error);
     heapLimit.bytes = 1;
     try {
-      await expect(loadInputRows(file)).rejects.toEqual(fault);
+      await expect(read()).rejects.toEqual(fault);
     } finally {
       heapLimit.bytes = undefined;
     }
@@ -484,31 +466,34 @@ describe("the CLI's input read", () => {
     );
   });
 
-  it.each([
-    ["a command that runs an exchange", true, "CSV records this command reads"],
-    ["a command that only reads", false, "300,000 CSV records"],
-  ])(
-    "for %s, stops an input the heap can never hold before it holds the rows",
-    async (_name, runsExchange, sentence) => {
-      const file = writeCsv("id\n" + "1\n".repeat(300_000));
-      const leastBytes = runsExchange
-        ? LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD
-        : LEAST_READ_HEAP_BYTES_PER_RECORD;
-      heapLimit.bytes = 300_000 * leastBytes - 1;
-      const read = vi.spyOn(fs, "createReadStream");
-      try {
-        const stopped: unknown = await loadInputRows(file, {
-          runsExchange,
-        }).catch((error: unknown) => error);
-        expect((stopped as Error).message).toContain(sentence);
-        // The two counts alone opened the file.
-        expect(read).toHaveBeenCalledTimes(2);
-      } finally {
-        read.mockRestore();
-        heapLimit.bytes = undefined;
-      }
-    },
-  );
+  it("stops an exchange's input the heap can never hold before it holds the rows", async () => {
+    const file = writeCsv("id\n" + "1\n".repeat(300_000));
+    heapLimit.bytes = 300_000 * LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD - 1;
+    const read = vi.spyOn(fs, "createReadStream");
+    try {
+      await expect(loadInputRows(file, { runsExchange: true })).rejects.toThrow(
+        "300,000 CSV records this command reads",
+      );
+      // The two counts alone opened the file.
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      read.mockRestore();
+      heapLimit.bytes = undefined;
+    }
+  });
+
+  it("weighs no heap for a command that runs no exchange, whose rows are held outside it", async () => {
+    const file = writeCsv(rows(3));
+    heapLimit.bytes = 1;
+    const read = vi.spyOn(fs, "createReadStream");
+    try {
+      expect((await loadInputRows(file)).rawRows).toHaveLength(3);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+      heapLimit.bytes = undefined;
+    }
+  });
 
   it("reads with one warning an input the run's memory may not hold, and with none for a command that runs no exchange", async () => {
     const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
@@ -539,10 +524,10 @@ describe("the CLI's input read", () => {
       0,
     ],
     [
-      "a command that only reads",
+      "an exchange",
       "stops",
-      false,
-      LEAST_READ_HEAP_BYTES_PER_RECORD,
+      true,
+      LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
       UsageError,
       0,
     ],

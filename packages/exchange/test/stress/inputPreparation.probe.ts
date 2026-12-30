@@ -20,7 +20,8 @@ import { RoundSetLimitError } from "@alcove/errors/errors";
 import { prepareForExchange } from "../../src/exchange.ts";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/firstRoundCapacity.ts";
-import { loadCSVFile } from "@alcove/csv/file";
+import { PackedCSVRows } from "@alcove/csv/packedRows";
+import { streamCSVRows } from "@alcove/csv/file";
 import { RoundSetCounter } from "@alcove/psi/roundSet";
 import { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
@@ -116,14 +117,19 @@ async function main(): Promise<void> {
     );
   if (!existsSync(csv)) await writeInput(csv, rows);
 
-  const parsed = await timed("read", () => loadCSVFile(createReadStream(csv)));
+  const rawRows = new PackedCSVRows();
+  const { columns, sanitizedColumnPositions } = await timed("read", () =>
+    streamCSVRows(createReadStream(csv), (batch, names) =>
+      rawRows.append(batch, names),
+    ),
+  );
   const prepared = await timed("prepare", () =>
     prepareForExchange(
       {},
       undefined,
-      parsed.data,
-      parsed.meta.fields ?? [],
-      parsed.meta.sanitizedColumnPositions,
+      rawRows,
+      columns,
+      sanitizedColumnPositions,
     ),
   );
   await timed("constraints", () =>
