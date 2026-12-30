@@ -14,6 +14,7 @@ import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import type { Connection } from "ssh2";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
+import { SubsystemOpenTimeoutError } from "../../src/connection/sftpSubsystemOpen";
 import { buildErrorEvent } from "../../src/eventStream";
 import { renderFailureForOperator } from "../../src/util/exit";
 import { describeCliRun, startCli } from "../cliProcess";
@@ -31,6 +32,10 @@ vi.setConfig({ testTimeout: 60_000 });
 const PASSWORD = "example-test-password";
 /** The text the server writes, in each place it can write some. */
 const SERVER_TEXT = "text-of-the-server";
+/** What a failure says where the server's text was held back. */
+const NOTICE =
+  "The server also sent a message. It is not shown because it could contain " +
+  "a password. The server's administrator can look it up.";
 const HOST_KEY = ssh2.utils.generateKeyPairSync("ecdsa", { bits: 256 });
 
 const u32 = (value: number): Buffer => {
@@ -98,15 +103,20 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
 
-/** A server that answers each password with `answer`, and accepts it where
+/** A server that answers each password, or key, with `answer`, and accepts it where
  * `answer` is absent, then answers the first channel with `onChannel`. */
 async function serverAnswering(
-  answer: ((client: Connection) => void) | undefined,
+  answer: ((client: Connection, ctx: { accept(): void }) => void) | undefined,
   {
+    method = "password",
     prompt = false,
     onChannel,
-  }: { prompt?: boolean; onChannel?: (client: Connection) => void } = {},
-): Promise<{ host: string; port: number }> {
+  }: {
+    method?: "password" | "publickey";
+    prompt?: boolean;
+    onChannel?: (client: Connection) => void;
+  } = {},
+): Promise<{ host: string; port: number; connections(): number }> {
   const clients = new Set<Connection>();
   const server = new ssh2.Server({ hostKeys: [HOST_KEY.private] }, (client) => {
     clients.add(client);
@@ -119,10 +129,10 @@ async function serverAnswering(
           SERVER_TEXT,
           () => ctx.reject(),
         );
-      else if (prompt || ctx.method !== "password")
-        ctx.reject([prompt ? "keyboard-interactive" : "password"]);
+      else if (prompt || ctx.method !== method)
+        ctx.reject([prompt ? "keyboard-interactive" : method]);
       else if (answer === undefined) ctx.accept();
-      else answer(client);
+      else answer(client, ctx);
     });
     client.on("session", () => onChannel?.(client));
   });
@@ -136,12 +146,13 @@ async function serverAnswering(
   return {
     host: "127.0.0.1",
     port: (server.address() as AddressInfo).port,
+    connections: () => clients.size,
   };
 }
 
 /** One dial that fails, at the trace level, and all it reports. */
 async function failedDial(
-  server: { host: string; port: number },
+  { host, port }: { host: string; port: number },
   options: Record<string, unknown> = {},
 ): Promise<{ failure: unknown; lines: string[]; everything: string }> {
   const previousLevel = logLibrary.getLevel();
@@ -152,7 +163,8 @@ async function failedDial(
         const adapter = new SSH2SFTPClientAdapter({ verbosity: 3 });
         try {
           await adapter.connect({
-            ...server,
+            host,
+            port,
             username: "ana",
             password: PASSWORD,
             readyTimeout: 5_000,
@@ -198,89 +210,129 @@ const NAME_LISTS = [
 ];
 
 test.each<
-  [answer: string, sent: Buffer[], caused: string | undefined, trace: string]
+  [
+    answer: string,
+    sent: Buffer[],
+    caused: string | undefined,
+    trace: string,
+    noticed: boolean,
+  ]
 >([
   [
     "a disconnect in sshd's words for too many failures",
     [disconnect(2, "Too many authentication failures")],
     "the server disconnected: too many authentication failures",
     "Inbound: Received DISCONNECT (too many authentication failures)",
+    false,
   ],
   [
     "a disconnect that adds its own words to sshd's",
     [disconnect(2, `Too many authentication failures ${SERVER_TEXT}`)],
     "the server disconnected: protocol error",
     "Inbound: Received DISCONNECT (protocol error)",
+    true,
   ],
   [
     "a disconnect with a reason the protocol defines",
     [disconnect(14, `one line\n${SERVER_TEXT}")`)],
     "the server disconnected: no more sign-in methods available",
     "Inbound: Received DISCONNECT (no more sign-in methods available)",
+    true,
   ],
   [
     "a disconnect with a reason the protocol does not define",
     [disconnect(1_952_807_028, SERVER_TEXT)],
     "the server disconnected: it gave a reason this side does not know",
     "Inbound: Received DISCONNECT (it gave a reason this side does not know)",
+    true,
   ],
   [
     "a debug message",
     [message(4, Buffer.from([1]), text(SERVER_TEXT), text(""))],
     undefined,
     "a line of the SSH stack is not shown while a sign-in is under way",
+    false,
   ],
   [
     "a banner",
     [message(53, text(SERVER_TEXT), text(""))],
     undefined,
     "Inbound: Received USERAUTH_BANNER",
+    false,
   ],
   [
     "a request to change the password",
     [message(60, text(SERVER_TEXT), text(""))],
     undefined,
     "Inbound: Received USERAUTH_PASSWD_CHANGEREQ",
+    true,
   ],
   [
     "a service name",
     [message(6, text(SERVER_TEXT))],
     undefined,
     "Inbound: Received SERVICE_ACCEPT (the rest is not shown while a sign-in is under way)",
+    false,
   ],
   [
     "a request name",
     [message(80, text(SERVER_TEXT), NO)],
     undefined,
     "Inbound: GLOBAL_REQUEST (the rest is not shown while a sign-in is under way)",
+    false,
   ],
   [
     "a channel type",
     [message(90, text(SERVER_TEXT), u32(0), u32(1_000), u32(1_000))],
     undefined,
     "Inbound: CHANNEL_OPEN (the rest is not shown while a sign-in is under way)",
+    false,
   ],
   [
     "a list of sign-in methods",
     [message(51, text(`password,${SERVER_TEXT},publickey`), NO)],
     "getConnection: All configured authentication methods failed",
     "Inbound: Received USERAUTH_FAILURE (publickey,password)",
+    false,
   ],
   [
     "the algorithms of a second key exchange",
     [message(20, Buffer.alloc(16), ...NAME_LISTS.map(text), NO, u32(0))],
     "a key exchange during the sign-in failed",
     "a line of the SSH stack is not shown while a sign-in is under way",
+    false,
   ],
   [
     "a message the protocol does not allow",
     [message(1, u32(2), text(SERVER_TEXT))],
     "the server's answer broke the SSH protocol",
     "a line of the SSH stack is not shown while a sign-in is under way",
+    false,
+  ],
+  [
+    "a disconnect the application asked for",
+    [disconnect(11, SERVER_TEXT)],
+    "getConnection: Unexpected end event",
+    "Inbound: Received DISCONNECT (disconnected by application)",
+    true,
+  ],
+  [
+    "a disconnect after its last refusal",
+    [message(51, text("publickey"), NO), disconnect(2, SERVER_TEXT)],
+    "getConnection: All configured authentication methods failed",
+    "Inbound: Received DISCONNECT (protocol error)",
+    true,
+  ],
+  [
+    "a disconnect after one without any",
+    [disconnect(2, ""), disconnect(2, SERVER_TEXT)],
+    "the server disconnected: protocol error",
+    "Inbound: Received DISCONNECT (protocol error)",
+    true,
   ],
 ])(
   "the server's text in %s is not shown while a sign-in is under way",
-  async (_, sent, caused, traced) => {
+  async (_, sent, caused, traced, noticed) => {
     const server = await serverAnswering((client) => {
       for (const payload of sent) sendRaw(client, payload);
       // Behind the messages, so the client reads them first.
@@ -298,13 +350,84 @@ test.each<
       username: "ana",
       credential: "password",
     });
-    if (caused !== undefined)
-      expect(renderFailureForOperator(failure)).toContain(
-        `\ncaused by: ${caused}`,
-      );
+    const shown = renderFailureForOperator(failure);
+    if (caused !== undefined) expect(shown).toContain(`\ncaused by: ${caused}`);
+    expect(shown.split(NOTICE)).toHaveLength(noticed ? 2 : 1);
     expect(lines.some((line) => line.endsWith(traced))).toBe(true);
   },
 );
+
+test.each([
+  ["reason 2", [disconnect(2, "")]],
+  ["reason 11", [disconnect(11, "")]],
+  ["a reason the protocol does not define", [disconnect(99, "")]],
+  ["a request to change the password", [message(60, text(""), text(""))]],
+  [
+    "a description under reason 2 that overruns its packet",
+    [message(1, u32(2), u32(1_000), u32(0))],
+  ],
+  [
+    "a description under reason 11 that overruns its packet",
+    [message(1, u32(11), u32(1_000), u32(0))],
+  ],
+  [
+    "a request to change the password that overruns its packet",
+    [message(60, u32(1_000), u32(0))],
+  ],
+  ["no message at all", []],
+])(
+  "a failed sign-in says nothing of a message where the server sent no text, with %s",
+  async (_, sent) => {
+    const server = await serverAnswering((client) => {
+      for (const payload of sent) sendRaw(client, payload);
+      setTimeout(() => client.end(), 50);
+    });
+    const { failure, everything } = await failedDial(server);
+    expect(failureCauseOf(failure)?.kind).toBe("sftp-sign-in-unfinished");
+    expect(everything).not.toContain("also sent a message");
+  },
+);
+
+test("the notice is the same whatever the server's text", async () => {
+  const shown = new Set<string>();
+  for (const description of ["x", PASSWORD, `${SERVER_TEXT}\n`.repeat(1_000)]) {
+    const server = await serverAnswering((client) =>
+      sendRaw(client, disconnect(2, description)),
+    );
+    shown.add(renderFailureForOperator((await failedDial(server)).failure));
+  }
+  expect([...shown]).toEqual([
+    expect.stringContaining(
+      `the server disconnected: protocol error. ${NOTICE}`,
+    ),
+  ]);
+});
+
+test("a sign-in with a key is told in the same words", async () => {
+  const server = await serverAnswering(
+    (client) => sendRaw(client, disconnect(2, SERVER_TEXT)),
+    { method: "publickey" },
+  );
+  const { failure, everything } = await failedDial(server, {
+    password: undefined,
+    privateKey: HOST_KEY.private,
+  });
+  expect(failureCauseOf(failure)).toMatchObject({ credential: "key" });
+  expect(renderFailureForOperator(failure)).toContain(NOTICE);
+  expect(everything).not.toContain(SERVER_TEXT);
+});
+
+test("a password change the server asks for and waits on is noticed when the connect timer ends the sign-in", async () => {
+  const server = await serverAnswering((client) =>
+    sendRaw(client, message(60, text(SERVER_TEXT), text(""))),
+  );
+  const { failure, everything } = await failedDial(server, {
+    readyTimeout: 1_000,
+  });
+  expect(failureCauseOf(failure)).toMatchObject({ timedOutMs: 1_000 });
+  expect(renderFailureForOperator(failure)).toContain(NOTICE);
+  expect(everything).not.toContain(SERVER_TEXT);
+});
 
 test.each([
   ["a disconnect", disconnect(2, SERVER_TEXT), "sftp-sign-in-unfinished"],
@@ -331,9 +454,31 @@ test.each([
     );
     expect(lines.at(-1)).not.toMatch(/Received USERAUTH_SUCCESS/);
     expect(everything).not.toContain(SERVER_TEXT);
+    expect(renderFailureForOperator(failure)).toContain(NOTICE);
     expect(failureCauseOf(failure)?.kind).toBe(kind);
   },
 );
+
+test("a sign-in that succeeds after a request to change the password is not made again where the server leaves the subsystem unanswered", async () => {
+  const server = await serverAnswering(
+    (client, ctx) => {
+      sendRaw(client, message(60, text(SERVER_TEXT), text("")));
+      ctx.accept();
+    },
+    { onChannel: () => {} },
+  );
+  const { failure, lines, everything } = await failedDial(server, {
+    readyTimeout: 500,
+    maxReconnectAttempts: 2,
+  });
+  expect(
+    lines.some((line) => line.endsWith("Received USERAUTH_PASSWD_CHANGEREQ")),
+  ).toBe(true);
+  expect(server.connections()).toBe(1);
+  expect(failure).toBeInstanceOf(SubsystemOpenTimeoutError);
+  expect(everything).not.toContain(NOTICE);
+  expect(everything).not.toContain(SERVER_TEXT);
+});
 
 test("the server's text in a keyboard-interactive prompt is not shown while a sign-in is under way", async () => {
   const server = await serverAnswering(undefined, { prompt: true });
@@ -341,6 +486,7 @@ test("the server's text in a keyboard-interactive prompt is not shown while a si
     tryKeyboard: true,
   });
   expect(everything).not.toContain(SERVER_TEXT);
+  expect(everything).not.toContain(NOTICE);
   expect(failureCauseOf(failure)?.kind).toBe("sftp-sign-in-refused");
   expect(
     lines.some((line) => line.endsWith("Received USERAUTH_INFO_REQUEST")),
@@ -351,8 +497,9 @@ test("the server's disconnect text is shown once the sign-in has succeeded", asy
   const server = await serverAnswering(undefined, {
     onChannel: (client) => sendRaw(client, disconnect(11, SERVER_TEXT)),
   });
-  const { failure, lines } = await failedDial(server);
+  const { failure, lines, everything } = await failedDial(server);
   expect(failureCauseOf(failure)).toBeUndefined();
+  expect(everything).not.toContain(NOTICE);
   expect(lines.join("\n")).toContain(
     `Inbound: Received DISCONNECT (11, "${SERVER_TEXT}")`,
   );
@@ -401,7 +548,9 @@ test("a run's error, event stream and log file hold a fixed reason in place of t
     const log = fs.readFileSync(path.join(work, "run.log"), "utf8");
     expect(log).toContain("Received DISCONNECT (too many connections)");
     for (const place of [finished.stderr, finished.fd3 ?? ""])
-      expect(place).toContain("the server disconnected: too many connections");
+      expect(place).toContain(
+        `the server disconnected: too many connections. ${NOTICE}`,
+      );
     for (const place of [finished.stdout, finished.stderr, finished.fd3, log]) {
       expect(place).not.toContain(SERVER_TEXT);
       expect(place).not.toContain(PASSWORD);

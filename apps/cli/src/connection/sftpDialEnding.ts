@@ -6,7 +6,11 @@
 
 import type { ConnectConfig } from "ssh2";
 
-import { signInErrorWithoutServerText } from "./sftpSignInText";
+import {
+  addTextNotShownNotice,
+  disconnectHidesText,
+  signInErrorWithoutServerText,
+} from "./sftpSignInText";
 
 /**
  * Why a dial ended, by this side's own evidence:
@@ -89,16 +93,24 @@ function recordingAnswers(verifier: HostVerifier): {
   };
 }
 
+/** ssh2's handlers of a server's messages, of which one is read. */
+interface MessageHandlers {
+  DISCONNECT?(protocol: unknown, reason: number, description: unknown): void;
+}
+
 /** The ssh2 `Client` members a dial is watched through. */
 interface DialEndingTarget {
   once?(
     event: "error" | "handshake" | "ready",
     listener: (detail?: unknown) => void,
   ): void;
+  on?(event: "change password", listener: (prompt?: unknown) => void): void;
   removeListener?(
-    event: "error" | "handshake" | "ready",
+    event: "change password" | "error" | "handshake" | "ready",
     listener: (detail?: unknown) => void,
   ): void;
+  /** ssh2's own, made anew for each dial. */
+  _protocol?: { _handlers?: MessageHandlers };
 }
 
 /** One watched dial, and the connection it opened. */
@@ -120,7 +132,9 @@ export interface DialEndingWatch {
   signInUnfinished(): boolean;
   /** The dial's `rejection` as it may be reported: an error without the
    * server's own text in its place, where ssh2 ended the dial during the sign-in
-   * on one that can hold some. */
+   * on one that can hold some, and with a notice where the sign-in did not
+   * succeed and the server sent text that is not shown. Ask once {@link ending}
+   * has settled: the server can send some until its connection is closed. */
   reportable(rejection: unknown): unknown;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
@@ -145,11 +159,28 @@ export function watchDialEnding(
   // stay open after that, and a sign-in that succeeds on it is not the dial's.
   let failed = false;
   let withoutServerText: Error | undefined;
+  let textNotShown = false;
   const signInUnfinished = (): boolean => keyExchanged && !signedIn;
   const hostKeyRefused = async (): Promise<boolean> =>
     (await checks?.refused()) ?? false;
+  // Read from ssh2's handler: it raises no event for a disconnect with reason
+  // 11, and words an `error` itself for one without a description.
+  const watchDisconnect = (): void => {
+    const handlers = client?._protocol?._handlers;
+    const handle = handlers?.DISCONNECT;
+    if (handlers === undefined || handle === undefined) return;
+    handlers.DISCONNECT = (protocol, reason, description) => {
+      textNotShown ||= signInUnfinished() && disconnectHidesText(description);
+      handle(protocol, reason, description);
+    };
+  };
+  const onChangePassword = (prompt: unknown): void => {
+    textNotShown ||=
+      signInUnfinished() && typeof prompt === "string" && prompt !== "";
+  };
   const onHandshake = (): void => {
     keyExchanged = true;
+    watchDisconnect();
   };
   const onReady = (): void => {
     signedIn = !failed;
@@ -171,6 +202,7 @@ export function watchDialEnding(
       ending = code === undefined ? "sign-in-refused" : "key-cannot-sign";
   };
   client?.once?.("handshake", onHandshake);
+  client?.on?.("change password", onChangePassword);
   client?.once?.("ready", onReady);
   client?.once?.("error", onError);
 
@@ -185,9 +217,14 @@ export function watchDialEnding(
     },
     hostKeyRefused,
     signInUnfinished,
-    reportable: (rejection) => withoutServerText ?? rejection,
+    reportable(rejection) {
+      const failure = withoutServerText ?? rejection;
+      if (textNotShown && signInUnfinished()) addTextNotShownNotice(failure);
+      return failure;
+    },
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
+      client?.removeListener?.("change password", onChangePassword);
       client?.removeListener?.("ready", onReady);
       client?.removeListener?.("error", onError);
     },

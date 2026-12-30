@@ -38,6 +38,26 @@ const disconnectReason = (code: number, description: string): string =>
     : (DISCONNECT_REASONS.get(code) ??
       "it gave a reason this side does not know");
 
+/** Whether a disconnect's `description` holds text for the server's
+ * administrator to look up. It is undefined where its length overruns the
+ * packet. */
+export const disconnectHidesText = (description: unknown): boolean =>
+  typeof description === "string" &&
+  description !== "" &&
+  description !== TOO_MANY_FAILURES;
+
+/** Worded for a sign-in with a key too, which sends the server no password. */
+const TEXT_NOT_SHOWN =
+  "The server also sent a message. It is not shown because it could contain " +
+  "a password. The server's administrator can look it up.";
+
+/** Adds to the message of `failure` that the server sent one that is not shown.
+ * The error stays the same object, since callers read its class and fields. */
+export function addTextNotShownNotice(failure: unknown): void {
+  if (failure instanceof Error)
+    failure.message = `${failure.message}. ${TEXT_NOT_SHOWN}`;
+}
+
 /** The ssh2 error levels whose message is ssh2's own or this host's. */
 const OWN_TEXT_LEVELS: ReadonlySet<unknown> = new Set([
   "agent",

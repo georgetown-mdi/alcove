@@ -5,6 +5,8 @@ import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import {
+  addTextNotShownNotice,
+  disconnectHidesText,
   signInErrorWithoutServerText,
   signInTraceLine,
 } from "../../../src/connection/sftpSignInText";
@@ -54,6 +56,28 @@ describe("signInErrorWithoutServerText", () => {
     raised("Host denied (verification failed)", { level: "handshake" }),
   ])("leaves this side's own error, $message", (error) => {
     expect(signInErrorWithoutServerText(error)).toBeUndefined();
+  });
+});
+
+test.each([
+  ["", false],
+  ["Too many authentication failures", false],
+  ["Too many authentication failures for ana", true],
+  ["PROTOCOL_ERROR", true],
+  ["any words", true],
+])("a disconnect described as %j hides text: %s", (description, hides) => {
+  expect(disconnectHidesText(description)).toBe(hides);
+});
+
+test("the notice follows the failure's own words", () => {
+  const failure = raised("read ECONNRESET", { code: "ECONNRESET" });
+  addTextNotShownNotice(failure);
+  expect(failure).toMatchObject({
+    message:
+      "read ECONNRESET. The server also sent a message. It is not shown " +
+      "because it could contain a password. The server's administrator can " +
+      "look it up.",
+    code: "ECONNRESET",
   });
 });
 
