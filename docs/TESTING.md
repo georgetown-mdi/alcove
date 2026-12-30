@@ -547,7 +547,10 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 - axe-core (`axeScan.ts`) runs its WCAG 2.1 Level A and AA rules wherever the
   rule scan runs. Its context is the mounted container, so the document-level
   facts it cannot see there -- each route's title and the page language -- are
-  read from source by `test/unit/wcagSourceChecks.test.ts`.
+  read from source by `test/unit/wcagSourceChecks.test.ts`. A test asserting no
+  violation uses `expectNoAxeViolations`, which first moves the pointer off the
+  scanned element and finishes the page's CSS transitions: the test page keeps
+  the pointer where an earlier test left it.
 - The keyboard-only journeys (`keyboardInviteJourney.test.ts`,
   `keyboardAcceptJourney.test.ts`, `keyboardVerifyJourney.test.ts`,
   `keyboardHostedSftpJourney.test.ts`) drive the invite and accept flows, each
