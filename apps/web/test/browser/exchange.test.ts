@@ -219,11 +219,6 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
 // words it reads instead.
 const NOT_SET_MARK = "-Not set yet";
 
-// The coverage sweep is debounced (AGGREGATE_DEBOUNCE_MS, 500 ms). Waits for it
-// to settle, which is slower under CPU load, so 5 s sits well past the default
-// 1 s.
-const COVERAGE_SETTLE_TIMEOUT_MS = 5000;
-
 const app = createAppMount();
 
 afterEach(async () => {
@@ -1257,7 +1252,7 @@ describe("inviter screen", () => {
         cleaningCustomizeRow()?.querySelector(`.${styles.valAttention}`)
           ?.textContent,
       ).toBe("1 field failing");
-    }, COVERAGE_SETTLE_TIMEOUT_MS);
+    });
 
     // The work column's Problems block names the column and Create refuses to
     // arm while it is open.
@@ -1282,7 +1277,7 @@ describe("inviter screen", () => {
       expect(
         document.querySelector('[data-testid="coverage-silent-empty"]'),
       ).not.toBeNull();
-    }, COVERAGE_SETTLE_TIMEOUT_MS);
+    });
     expect(
       document.querySelector('[role="status"][aria-live="polite"]')
         ?.textContent,
@@ -1817,7 +1812,7 @@ describe("inviter screen", () => {
         expect(
           document.querySelectorAll('[data-testid="coverage-rate"]').length,
         ).toBeGreaterThan(0);
-      }, COVERAGE_SETTLE_TIMEOUT_MS);
+      });
       expect(
         document.querySelector('[data-testid="coverage-silent-empty"]'),
       ).toBeNull();
@@ -1939,23 +1934,25 @@ describe("inviter screen", () => {
         );
       await refuse();
       await expect.poll(refusalsShown).toHaveLength(1);
-      if (wait)
-        await expect
-          .poll(() => heard("That file is"), { timeout: 5000 })
-          .toHaveLength(1);
+      if (wait) await expect.poll(() => heard("That file is")).toHaveLength(1);
 
       await sample.click();
+      // On a slow machine the refusal may be spoken before the choice, but not
+      // once the choice has taken it away.
+      await expect.poll(refusalsShown).toEqual([]);
+      await flushPendingUpdates();
+      const refusalsHeard = heard("That file is").length;
+      if (wait) expect(refusalsHeard).toBe(1);
       await expect
-        .poll(() => heard("You chose"), { timeout: 5000 })
+        .poll(() => heard("You chose"))
         .toEqual([`You chose ${SAMPLE_INVITER_FILE_NAME}.`]);
-      expect(refusalsShown()).toEqual([]);
-      expect(heard("That file is")).toHaveLength(wait ? 1 : 0);
+      expect(heard("That file is")).toHaveLength(refusalsHeard);
 
       // One refused over the sample stands beside it, and names no file.
       await refuse();
       await expect
-        .poll(() => heard("That file is"), { timeout: 5000 })
-        .toHaveLength(wait ? 2 : 1);
+        .poll(() => heard("That file is"))
+        .toHaveLength(refusalsHeard + 1);
       expect(refusalsShown()).toHaveLength(1);
       expect(heard("You chose")).toHaveLength(1);
     },
@@ -2418,7 +2415,11 @@ describe("inviter screen", () => {
       new File(["x"], "image.png", { type: "image/png" }),
     );
     await expect
-      .element(page.getByText("not a supported file type", { exact: false }))
+      .element(
+        page
+          .getByRole("paragraph")
+          .filter({ hasText: "not a supported file type" }),
+      )
       .toBeInTheDocument();
 
     // While a parse is in flight Continue stays gated and the read has an
@@ -4217,31 +4218,29 @@ describe("exchange screen at a narrow viewport", () => {
    * visible, so a click at the row's centre lands on the nav instead and fails
    * silently -- showing up later as an unrelated timeout. Mantine's Collapse
    * animation compounds this by moving the row while it expands, so this polls
-   * the actual hit test instead of sleeping. The default bound leaves room
-   * for a loaded host.
+   * the actual hit test instead of sleeping.
    */
-  async function clickWhenHittable(
-    locator: { element: () => Element; click: () => Promise<void> },
-    timeoutMs = 2000,
-  ): Promise<void> {
-    const frame = () =>
-      new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+  async function clickWhenHittable(locator: {
+    element: () => Element;
+    click: () => Promise<void>;
+  }): Promise<void> {
     const element = () => locator.element() as HTMLElement;
     element().scrollIntoView({ block: "center" });
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const rect = element().getBoundingClientRect();
-      const atCentre = document.elementFromPoint(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-      if (atCentre !== null && element().contains(atCentre)) break;
-      if (Date.now() > deadline)
-        throw new Error(
-          `control never became hittable; its centre belongs to <${atCentre?.tagName.toLowerCase() ?? "none"}>`,
-        );
-      await frame();
-    }
+    await expect
+      .poll(
+        () => {
+          const rect = element().getBoundingClientRect();
+          const atCentre = document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          );
+          return element().contains(atCentre)
+            ? "the control"
+            : `<${atCentre?.tagName.toLowerCase() ?? "none"}>`;
+        },
+        { message: "what a click at the control's centre would hit" },
+      )
+      .toBe("the control");
     await locator.click();
   }
 

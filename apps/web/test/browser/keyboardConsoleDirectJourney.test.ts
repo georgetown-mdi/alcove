@@ -229,12 +229,14 @@ test("console quick exchange: the file-handling card's conflict and notices, fro
   await activate(control("button", /^How files are handled/));
   await toggle(control("checkbox", "Keep every exchange file"));
   await expect
-    .element(page.getByText("Both sides must set this"))
+    .element(page.getByText("Both sides must set this", { exact: true }))
     .toBeInTheDocument();
   await typeInto(control("combobox", "Timestamped filenames"), "Off");
   await toggle(control("checkbox", "Write files without renaming them"));
   await expect
-    .element(page.getByText("Only safe on some shared folders"))
+    .element(
+      page.getByText("Only safe on some shared folders", { exact: true }),
+    )
     .toBeInTheDocument();
   await expect
     .element(page.getByLabelText("Timestamped filenames"))

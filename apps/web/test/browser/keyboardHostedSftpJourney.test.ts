@@ -52,9 +52,7 @@ const FINGERPRINT = `SHA256:${"B".repeat(43)}`;
 
 vi.mock("@psi/transport/sftpRunConnection", () => ({
   browserSftpHostKeyProbe: () => async () => {
-    await expect
-      .poll(() => document.activeElement?.tagName, { timeout: 5_000 })
-      .toBe("H1");
+    await expect.poll(() => document.activeElement?.tagName).toBe("H1");
     return {
       fingerprint: `SHA256:${"B".repeat(43)}`,
       keyType: "ssh-ed25519",
@@ -237,7 +235,7 @@ test("accept over SFTP: what holds Start is spoken as each field of the account 
     page.getByTestId("launch-blocked-reason").element().textContent;
   const pastTheDelay = () =>
     new Promise((resolve) => setTimeout(resolve, AFTER_OTHER_LINES_MS + 500));
-  await expect.poll(region, { timeout: 5000 }).not.toBe("");
+  await expect.poll(region).not.toBe("");
   const [verdict] = /^All \d+ linkage keys .*?columns\./.exec(region()) ?? [""];
   expect(verdict).not.toBe("");
   expect(region()).toBe(`${verdict} ${reason()}`);

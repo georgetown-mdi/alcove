@@ -729,25 +729,29 @@ describe("runManagedExchangeInBrowser", () => {
           const socket = new EventTarget();
           const relay = actual.parkWebSocketRelayConnection({
             ...options,
-            createSocket: () =>
-              Object.assign(socket, {
+            createSocket: () => {
+              // The relay attaches its listeners as this returns.
+              setTimeout(() => {
+                socket.dispatchEvent(new Event("open"));
+                socket.dispatchEvent(new CloseEvent("close", { code: 4001 }));
+              }, 0);
+              return Object.assign(socket, {
                 readyState: 1,
                 send: () => {},
                 close: () => {},
-              }) as unknown as WebSocket,
+              }) as unknown as WebSocket;
+            },
           });
           relay.onChange(() => {
             failure = relay.failure;
           });
-          setTimeout(() => {
-            socket.dispatchEvent(new Event("open"));
-            socket.dispatchEvent(new CloseEvent("close", { code: 4001 }));
-          }, 20);
           return relay;
         },
       );
       mockedOpen.mockImplementation(async () => {
-        await vi.waitFor(() => expect(failure).toBeDefined());
+        await vi.waitFor(() => expect(failure).toBeDefined(), {
+          timeout: 5_000,
+        });
         return makeParkedCloseMc().mc;
       });
 

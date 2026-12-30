@@ -242,7 +242,7 @@ test("invite: the blank column stops the page until it may be blank", async () =
     "Your partner's software may be able to tell that a column had no values.",
   );
   await expect
-    .poll(() => spoken.heard(), { timeout: 5000 })
+    .poll(() => spoken.heard())
     .toContainEqual(expect.stringContaining(`Problem: ${PROBLEM}`));
   // Said last, after every line that arrives with the step.
   await new Promise((resolve) => setTimeout(resolve, 500));
@@ -419,23 +419,21 @@ test("accept: the verdict states the blank column, spoken once and last", async 
     .toMatchTextContent("A column used for matching is blank");
   await expect.element(verdict).toMatchTextContent(PROBLEM);
   expect(verdict.element().textContent).not.toContain("keys can match");
-  await vi.waitFor(
-    () =>
-      expect(
-        spoken
-          .heard()
-          .filter((text) => /columns (will be )?sent|for matching/.test(text)),
-      ).toEqual([
-        expect.stringMatching(/columns (will be )?sent/),
-        expect.stringMatching(/^Problem: Column "\u2068ssn\u2069" produces no/),
-      ]),
-    { timeout: 3000 },
+  await vi.waitFor(() =>
+    expect(
+      spoken
+        .heard()
+        .filter((text) => /columns (will be )?sent|for matching/.test(text)),
+    ).toEqual([
+      expect.stringMatching(/columns (will be )?sent/),
+      expect.stringMatching(/^Problem: Column "\u2068ssn\u2069" produces no/),
+    ]),
   );
 
   await toggle(mayBeBlank);
   await expect.element(verdict).toMatchTextContent(/All \d+ keys can match/);
   await expect
-    .poll(() => spoken.heard().at(-1), { timeout: 5000 })
+    .poll(() => spoken.heard().at(-1))
     .toMatch(/^All \d+ linkage keys can be satisfied by your columns\.$/);
   spoken.stop();
 });
@@ -444,7 +442,7 @@ test("accept: a check that does not end speaks what the page says, not the old p
   await acceptToColumns();
   const region = () =>
     page.getByTestId("verdict-announcement").element().textContent;
-  await expect.poll(region, { timeout: 5000 }).toContain(`Problem: ${PROBLEM}`);
+  await expect.poll(region).toContain(`Problem: ${PROBLEM}`);
 
   sweep.held = "pending";
   onTestFinished(restoreConnectivity);
@@ -459,7 +457,7 @@ test("accept: a check that does not end speaks what the page says, not the old p
     page.getByRole("option", { name: "Used to match - sent to your partner" }),
   );
   await expect
-    .poll(region, { timeout: 5000 })
+    .poll(region)
     .toMatch(/^All \d+ linkage keys can be satisfied by your columns\. /);
   expect(region().endsWith(` ${OFFLINE_EXCHANGE_REASON}`)).toBe(true);
 });

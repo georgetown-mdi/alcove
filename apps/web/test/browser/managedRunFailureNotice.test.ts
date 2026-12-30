@@ -128,7 +128,7 @@ async function startRun(): Promise<void> {
 async function runUntilItFails(): Promise<void> {
   await startRun();
   await expect
-    .element(page.getByText("The run could not be completed"))
+    .element(page.getByText("The run could not be completed", { exact: true }))
     .toBeInTheDocument();
 }
 
@@ -268,7 +268,9 @@ describe("a notice raised while a run waits for the partner", () => {
 
     moveOn("fail");
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
     expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });
@@ -291,7 +293,9 @@ describe("a notice raised while a run waits for the partner", () => {
 
     moveOn("fail");
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
   });
 

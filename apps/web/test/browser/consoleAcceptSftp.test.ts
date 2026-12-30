@@ -442,12 +442,10 @@ describe("console SFTP accept: author-then-launch", () => {
       .element(page.getByText("sftp.partner.example:2022", { exact: false }))
       .toBeInTheDocument();
     await expect
-      .element(
-        page.getByText(
-          "Set up the SFTP connection above before you can start.",
-        ),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent(
+        "Set up the SFTP connection above before you can start.",
+      );
     await expect
       .element(page.getByRole("button", { name: "Start exchange" }))
       .toBeDisabled();

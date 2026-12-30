@@ -2113,8 +2113,8 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     );
     await expect.element(start()).toBeDisabled();
     await expect
-      .element(page.getByText(PARTNER_SIGNS_RECEIPT_OFF_PROBLEM))
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent(PARTNER_SIGNS_RECEIPT_OFF_PROBLEM);
   });
 
   test("where the shared folder holds the working folder, yes makes no key and only the button does", async () => {
@@ -2694,7 +2694,7 @@ describe("console acceptor file-handling gate", () => {
 
     await page.getByLabelText("Keep every exchange file").click();
     await expect
-      .element(page.getByText("Both sides must set this"))
+      .element(page.getByText("Both sides must set this", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect

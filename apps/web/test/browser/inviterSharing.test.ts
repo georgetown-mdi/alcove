@@ -172,7 +172,7 @@ describe("inviter sharing summary: one column name in both voices", () => {
     // instead: the spoken summary names the same set the chips do, and neither
     // form can reorder the copy around it. Debounced, so poll for it.
     await expect
-      .poll(() => liveRegionTexts(), { timeout: 3_000 })
+      .poll(() => liveRegionTexts())
       .toContain(
         `Columns sent to your partner: ${isolatedColumnName(bidiColumn)}.`,
       );

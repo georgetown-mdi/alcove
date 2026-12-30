@@ -1315,7 +1315,7 @@ describe("console inviter file-handling gate", () => {
 
     await page.getByLabelText("Keep every exchange file").click();
     await expect
-      .element(page.getByText("Both sides must set this"))
+      .element(page.getByText("Both sides must set this", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect
@@ -2431,7 +2431,7 @@ describe("console inviter mint and run", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     await expect
-      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .poll(() => status.heard().join("\n"))
       .toMatch(/^Exchange complete.*The exchange reported a warning\.$/m);
     status.stop();
     expect(warningsRegion.element().textContent).toBe("");
@@ -4254,7 +4254,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     const problems = () =>
       document.querySelector('section[aria-label="Problems"]');
     // The coverage sweep is debounced, so its problems arrive after the step.
-    await expect.poll(problems, { timeout: 5000 }).not.toBeNull();
+    await expect.poll(problems).not.toBeNull();
     await expect.element(run).toBeDisabled();
 
     api.setConfigShow(KEPT_FILE);

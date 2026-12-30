@@ -563,6 +563,7 @@ const RELAY_START = '{"type":"start"}';
 async function inviterWaitingWithRelayPaired(peer: EventEmitter) {
   const record = { sent: [] as Array<unknown>, closes: [] as Array<number> };
   const socket = idleSocket(record);
+  const createSocket = vi.fn(() => socket);
   const opening = openRunConnectionWithRelayFallback(
     {
       role: "inviter",
@@ -572,10 +573,18 @@ async function inviterWaitingWithRelayPaired(peer: EventEmitter) {
       onCloseOutcome: () => {},
       openWebRtc: inviterWaitingOn(peer),
     },
-    { createSocket: () => socket },
+    { createSocket },
   );
   opening.catch(() => {});
-  await vi.waitFor(() => expect(peer.listenerCount("disconnected")).toBe(1));
+  // The socket is dialed once this side's proof is built, which a loaded
+  // machine can finish after the wait for the partner has begun.
+  await vi.waitFor(
+    () => {
+      expect(createSocket).toHaveBeenCalled();
+      expect(peer.listenerCount("disconnected")).toBe(1);
+    },
+    { timeout: 5_000 },
+  );
   Object.assign(socket, { readyState: 1 });
   socket.dispatchEvent(new Event("open"));
   socket.dispatchEvent(

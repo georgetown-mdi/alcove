@@ -1405,7 +1405,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     await expect.element(start).toBeEnabled();
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
     await expect
-      .poll(() => region.element().textContent, { timeout: 3000 })
+      .poll(() => region.element().textContent)
       .toBe("All 2 linkage keys can be satisfied by your columns.");
   });
 
@@ -1439,7 +1439,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     const reason =
       "Set your columns to the missing field types above before you can start.";
     await expect
-      .poll(() => region.textContent, { timeout: 3000 })
+      .poll(() => region.textContent)
       .toBe(
         "This file cannot match yet. No agreed linkage key can be satisfied " +
           `by your columns yet. ${reason}`,
@@ -4062,14 +4062,12 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
     await expect
-      .element(
-        page.getByText(
-          "This exchange runs with the duplicate-matching setting you " +
-            "accepted, which is not the one now on the terms step. Accept " +
-            "again to apply the change, or set the control back.",
-        ),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent(
+        "This exchange runs with the duplicate-matching setting you " +
+          "accepted, which is not the one now on the terms step. Accept " +
+          "again to apply the change, or set the control back.",
+      );
     expect(lifecycleCalls).toHaveLength(0);
 
     // Restoring the accepted value runs: what the operator consented to is what

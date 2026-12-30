@@ -1251,7 +1251,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     const status = listenForStatus();
     await chooseIn(LIST_IMPORT, backupOf(listed));
     await expect
-      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .poll(() => status.heard().join("\n"))
       .toMatch(
         /^That exchange is already here\. "Riverbend quarterly" already runs/m,
       );
@@ -1272,10 +1272,10 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     const asked = () =>
       status.heard().filter((text) => text === `${LIVE_COPY_IMPORT_TITLE}.`);
     await chooseIn(LIST_IMPORT, backupOf(newer));
-    await expect.poll(() => asked(), { timeout: 5000 }).toHaveLength(1);
+    await expect.poll(() => asked()).toHaveLength(1);
     await page.getByRole("button", { name: "Keep saved copy" }).click();
     await chooseIn(LIST_IMPORT, backupOf(newer));
-    await expect.poll(() => asked(), { timeout: 5000 }).toHaveLength(2);
+    await expect.poll(() => asked()).toHaveLength(2);
     status.stop();
   });
 
@@ -1478,7 +1478,7 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     ]);
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const stored = await listManagedExchanges();
     const imported = stored.filter(
@@ -1770,7 +1770,7 @@ describe("saved list route: what is spoken of an import that stops with a notice
       return records;
     });
     await expect
-      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .poll(() => status.heard().join("\n"))
       .toContain(
         imported.label === ""
           ? "The exchange was imported."
@@ -1865,7 +1865,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     const fingerprint = await loadIdentityFile("County Health Dept");
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByText(fingerprint, { exact: false }))
@@ -1918,7 +1918,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     await userEvent.click(offered);
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.signingIdentity).toEqual({
@@ -2009,7 +2009,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     );
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.sftpRelayUrl).toBe(FILE_RELAY);
@@ -2035,7 +2035,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     );
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.sftpRelayUrl).toBe(SETTING_RELAY);

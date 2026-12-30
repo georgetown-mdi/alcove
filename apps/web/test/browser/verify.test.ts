@@ -290,12 +290,10 @@ async function loadRecordOverAgreedTerms(record: ExchangeRecord) {
   onTestFinished(() => listening.stop());
   const said = () => listening.heard();
   await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
-  await expect
-    .poll(said, { timeout: 5000 })
-    .toEqual(["You chose x.terms.json."]);
+  await expect.poll(said).toEqual(["You chose x.terms.json."]);
   await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
   await expect
-    .poll(said, { timeout: 5000 })
+    .poll(said)
     .toEqual([
       "You chose x.terms.json.",
       `You chose rec.json. ${CLEARED_AGREED_TERMS}`,
@@ -595,7 +593,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await expect.poll(readySaid, { timeout: 5000 }).toHaveLength(1);
+    await expect.poll(readySaid).toHaveLength(1);
     await clickSettled(page.getByRole("button", { name: "Verify" }));
     await expect.element(page.getByText("Incomplete")).toHaveFocus();
     await new Promise((resolve) =>
@@ -833,11 +831,11 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     const [refused] = refusalsShown();
     const heard = () =>
       listening.heard().filter((text) => text.includes("That file is"));
-    await expect.poll(heard, { timeout: 5000 }).toEqual([refused]);
+    await expect.poll(heard).toEqual([refused]);
 
     releaseRead();
     await expect
-      .poll(heard, { timeout: 5000 })
+      .poll(heard)
       .toEqual([refused, `${refused} You chose record.json before that.`]);
     expect(refusalsShown()).toEqual([refused]);
     await expect
@@ -1042,7 +1040,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await uploadAt(0, jsonFile("rec.json", "{ not json"));
 
     await expect
-      .element(page.getByText("This record could not be used"))
+      .element(page.getByText("This record could not be used", { exact: true }))
       .toBeInTheDocument();
     // The chosen file card stays: the input was not cleared.
     await expect
@@ -1079,12 +1077,10 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         ),
       );
     await uploadAt(0, jsonFile("first.json", "{ not json"));
-    await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
-      .toEqual([refused("first")]);
+    await expect.poll(() => listening.heard()).toEqual([refused("first")]);
     await uploadAt(0, jsonFile("second.json", "{ not json"));
     await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
+      .poll(() => listening.heard())
       .toEqual([refused("first"), refused("second")]);
     expect(document.activeElement).toBe(button);
     // The box holds the same words, so it is no live region of its own.
@@ -1124,10 +1120,14 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       await uploadTo(label, jsonFile(unreadableName, "{}"));
 
       const message = `Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`;
-      await expect.element(page.getByText(title)).toBeVisible();
-      await expect.element(page.getByText(message)).toBeVisible();
       await expect
-        .poll(() => listening.heard(), { timeout: 5000 })
+        .element(page.getByText(title, { exact: true }))
+        .toBeVisible();
+      await expect
+        .element(page.getByText(message, { exact: true }))
+        .toBeVisible();
+      await expect
+        .poll(() => listening.heard())
         .toEqual([`You chose ${unreadableName}. ${title}. ${message}`]);
       await expect
         .element(page.getByRole("button", { name: "Verify", exact: true }))
@@ -1303,7 +1303,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     onTestFinished(() => listening.stop());
     await uploadAt(0, jsonFile("rec2.json", serializeExchangeRecord(record)));
     await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
+      .poll(() => listening.heard())
       .toContain(
         "You chose rec2.json. Other files on this page were cleared: Agreed terms, Your input CSV, and Your result CSV. Choose them again if you need them.",
       );
@@ -1332,7 +1332,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
     await expect.poll(recordRegion).toBe("");
-    await expect.poll(() => said().length, { timeout: 5000 }).toBe(3);
+    await expect.poll(() => said().length).toBe(3);
     await pastTheDialogWait();
     expect(said().slice(2)).toEqual(["You chose x.terms.json."]);
     expect(recordRegion()).toBe("");
@@ -1348,9 +1348,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     expect(said().slice(2)).toEqual([]);
 
     releaseRead();
-    await expect
-      .poll(() => said().slice(2), { timeout: 5000 })
-      .toEqual(["You chose rec.json."]);
+    await expect.poll(() => said().slice(2)).toEqual(["You chose rec.json."]);
   });
 
   test("a slow second record that clears files says which once it is read", async () => {
@@ -1360,9 +1358,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     onTestFinished(() => listening.stop());
     const said = () => listening.heard();
     await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
-    await expect.poll(() => said().length, { timeout: 5000 }).toBe(1);
+    await expect.poll(() => said().length).toBe(1);
     await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
-    await expect.poll(() => said().length, { timeout: 5000 }).toBe(2);
+    await expect.poll(() => said().length).toBe(2);
 
     const releaseRead = holdReads("rec.json");
     await chooseRecordAgain(record);
@@ -1371,7 +1369,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     releaseRead();
     await expect
-      .poll(() => said().slice(2), { timeout: 5000 })
+      .poll(() => said().slice(2))
       .toEqual([`You chose rec.json. ${CLEARED_AGREED_TERMS}`]);
   });
 

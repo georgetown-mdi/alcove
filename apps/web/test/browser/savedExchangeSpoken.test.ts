@@ -114,9 +114,7 @@ describe("opening a saved exchange", () => {
   test("leaves the focus on the section its address names", async () => {
     window.history.replaceState(null, "", "#backup");
     await openSaved();
-    await expect
-      .poll(() => document.activeElement?.id, { timeout: 5_000 })
-      .toBe("backup");
+    await expect.poll(() => document.activeElement?.id).toBe("backup");
   });
 });
 

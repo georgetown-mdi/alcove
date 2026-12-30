@@ -13,11 +13,6 @@ export type ExpectedConsoleLevel = "error" | "warn";
  * multi-line detail). */
 export type ExpectedLine = string | RegExp;
 
-// How long the end-of-test check waits for an expected line still owed: a
-// failure can be logged from an async path that settles after the test's last
-// assertion.
-const LATE_LINE_WAIT_MS = 2_000;
-
 function renderArgument(value: unknown): string {
   if (typeof value === "string") return value;
   if (value instanceof Error) return `${value.name}: ${value.message}`;
@@ -130,12 +125,14 @@ function getCapture(): Capture {
                 seen.level === entry.level && matches(entry.line, seen.line),
             ),
         );
+      // A failure can be logged from an async path that settles after the test's
+      // last assertion.
       await vi
         .waitFor(
           () => {
             if (unmet().length > 0) throw new Error("expected line not seen");
           },
-          { timeout: LATE_LINE_WAIT_MS, interval: 25 },
+          { interval: 25 },
         )
         .catch(() => undefined);
       const missing = unmet();

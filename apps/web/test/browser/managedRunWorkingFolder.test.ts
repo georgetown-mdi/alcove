@@ -238,16 +238,20 @@ describe("a working folder holding no input file", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
 
+    // The stop on screen, not the region that speaks it.
+    const stop = page.getByLabelText(
+      "You need to do something before the next run",
+    );
     await expect
       .element(
-        page.getByText(
+        stop.getByText(
           'the folder "run-surface-empty" has no file named input.csv',
           { exact: false },
         ),
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("nothing left this device", { exact: false }))
+      .element(stop.getByText("nothing left this device", { exact: false }))
       .toBeInTheDocument();
     expect(dialed.count).toBe(0);
     const stored = await getManagedExchange(created.id);

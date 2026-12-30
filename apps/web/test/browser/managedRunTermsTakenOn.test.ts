@@ -105,7 +105,9 @@ test("a run stopped after an accepted terms change shows the terms the exchange 
   await runButton.click();
 
   await expect
-    .element(page.getByText(termsChangeTakenOnFailure().message))
+    .element(
+      page.getByText(termsChangeTakenOnFailure().message, { exact: true }),
+    )
     .toBeInTheDocument();
   await expect.element(page.getByText(ACCEPTED_AGREEMENT)).toBeInTheDocument();
 });

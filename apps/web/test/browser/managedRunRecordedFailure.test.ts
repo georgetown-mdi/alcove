@@ -212,7 +212,11 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     await page.getByRole("button", { name: "Stop trying" }).click();
     await expect.element(shown).not.toBeInTheDocument();
     await expect
-      .element(page.getByText("Wait a few minutes, then try again."))
+      .element(
+        page
+          .getByLabelText("The run could not be completed")
+          .getByText("Wait a few minutes, then try again."),
+      )
       .toBeInTheDocument();
   });
 
@@ -273,9 +277,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
 
     await page.getByRole("checkbox", { name: /May be blank/ }).click();
     await page.getByRole("button", { name: "Save settings" }).click();
-    await vi.waitFor(() => expect(stopsSpoken()).toHaveLength(2), {
-      timeout: 5000,
-    });
+    await vi.waitFor(() => expect(stopsSpoken()).toHaveLength(2));
   });
 
   test("speaks a stop once with its reason, and a second one in the same words again", async () => {
@@ -291,9 +293,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       const fail = await startRun();
       await expect.element(region).toHaveTextContent("");
       fail(new BrowserSshConnectionsRefusedError());
-      await vi.waitFor(() => expect(stops()).toHaveLength(count), {
-        timeout: 5000,
-      });
+      await vi.waitFor(() => expect(stops()).toHaveLength(count));
       expect(page.getByRole("alert").query()).toBeNull();
     }
     const [first, second] = stops();

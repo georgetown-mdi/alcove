@@ -67,7 +67,7 @@ describe("the console's working folder", () => {
   test("a missing folder is named, with the one used instead, and offered again", async () => {
     mount({ [GET]: { body: { folder: FOLDER, missingFolder: OTHER } } });
     await expect
-      .element(page.getByText("The folder you used last is not there"))
+      .element(page.getByLabelText("The folder you used last is not there"))
       .toBeVisible();
     await expect
       .element(
@@ -104,7 +104,7 @@ describe("the console's working folder", () => {
     try {
       app.render(createElement(WorkingFolderCard, { onChanged: () => {} }));
       await expect
-        .poll(() => regionTexts.map(({ text }) => text), { timeout: 3_000 })
+        .poll(() => regionTexts.map(({ text }) => text))
         .toEqual(["", "The folder you used last is not there"]);
     } finally {
       observer.disconnect();
