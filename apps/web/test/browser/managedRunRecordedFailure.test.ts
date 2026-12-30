@@ -145,7 +145,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     [
       "sftp-sign-in-key-unusable",
       "You need to do something before the next run",
-      "Make a new key: choose Download a backup on this page",
+      "Make a new key: first download any results and signed receipts kept in this browser.",
     ],
     [
       "other-run-files",
