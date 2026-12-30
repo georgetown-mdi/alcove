@@ -1249,8 +1249,8 @@ function sftpDocumentStatesNoLiteralCredential(
  * stating such a part is a configuration only, and the narrowing that
  * withholds its run is the same one. `sftpRelayUrl` is held exactly beside a
  * secret on sftp, and such a record states a credential only as an `@path`,
- * which its runs do not read, since they sign in with this browser's key,
- * and none of the webrtc relay fields. `side` is
+ * which its runs do not read, since they sign in with what this browser
+ * remembers or is given, and none of the webrtc relay fields. `side` is
  * held exactly when the connection is webrtc or the record runs over sftp.
  *
  * The last binds a browser signing identity to a `certificate` signing block,

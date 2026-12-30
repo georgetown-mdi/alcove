@@ -381,9 +381,6 @@ export function webAcceptorScreenReducer(
           ...(action.turnToken !== undefined && {
             turnToken: action.turnToken,
           }),
-          ...(action.authorizedKeysLine !== undefined && {
-            authorizedKeysLine: action.authorizedKeysLine,
-          }),
         },
       };
     case "manage-offer-failed":

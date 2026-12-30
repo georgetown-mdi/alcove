@@ -21,6 +21,7 @@ import {
 } from "@psi/managed/managedRecordBuild";
 import {
   clearManagedExchanges,
+  createManagedExchange,
   getManagedExchange,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -30,7 +31,6 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 import styles from "@styles/app.module.css";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -527,9 +527,7 @@ describe("the receipt setting of an exchange over SFTP", () => {
     async (side, switchNote) => {
       const first = await createSigningIdentity(PARTY);
       first.file.discard();
-      const { record: created } = await createManagedSftpExchange(
-        sftpExchange(side),
-      );
+      const created = await createManagedExchange(sftpExchange(side));
       renderStored(created);
 
       await expect
@@ -577,9 +575,7 @@ describe("the receipt setting of an exchange over SFTP", () => {
   );
 
   test("names the key made for a pasted re-invite from a partner who signs, and keeps offering a new key's file after a save", async () => {
-    const { record: created } = await createManagedSftpExchange(
-      sftpExchange("acceptor"),
-    );
+    const created = await createManagedExchange(sftpExchange("acceptor"));
     renderStored(created);
     await expect
       .element(cardHeader().getByText("Off", { exact: true }))

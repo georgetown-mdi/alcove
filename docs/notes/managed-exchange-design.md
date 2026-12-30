@@ -296,12 +296,12 @@ What it accepts follows from what this browser can hold and run.
 - **Connection settings this browser cannot apply are refused.**
   The record holds a webrtc connection as the credential-free locator this app composes, so a TURN credential or a PeerJS server key is refused rather than stored.
   An sftp connection is held as the file states it, so each setting goes back into the file Alcove runs.
-  A pair import that names an SFTP relay and side makes a record that runs over SFTP here, and a run signs in with this browser's own SFTP client key, never with a credential the file names ([a record that runs over SFTP](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+  A pair import that names an SFTP relay and side makes a record that runs over SFTP here, and a run signs in with the private key or password the operator gives, never with a credential the file names ([a record that runs over SFTP](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **No secret is stored from the configuration.**
   A credential the file names is held only as an `@path` reference, which this browser does not read.
   A shared secret comes in only from the `.alcove.key` chosen beside it.
   The command line warns about and strips a secret written in `alcove.yaml`; the import refuses one, so the key file is the one route a secret takes into this browser.
-  The browser holds three secrets of its own: the shared secret, the SFTP client key it generates for a record that runs over SFTP, and, for an exchange that signs, a signing identity ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md)).
+  The browser holds three secrets of its own: the shared secret, what a record that runs over SFTP signs in with where the operator saves it, and, for an exchange that signs, a signing identity ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md)).
 - **Refusals name fields as the file spells them**, so the operator fixes the line in the file rather than looking for a control in the app.
 - **A match by terms and side lands only on the operator's word.**
   A pair holds no record id, and two separate exchanges can share terms and side, so a stored exchange found that way is offered, never assumed.

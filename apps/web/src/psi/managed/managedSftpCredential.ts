@@ -47,8 +47,8 @@ export type ManagedSftpCredential =
 /**
  * What this browser remembers for an exchange: a sign-in, none, or a value no
  * run can use. Where the stored record itself cannot run over SFTP here, why:
- * none is stored, a later build wrote it, it does not parse, or it does not
- * run over SFTP.
+ * none is stored, a later build wrote it, it does not parse, it does not run
+ * over SFTP, or it signs in to another account than the record read for.
  */
 export type ManagedSftpCredentialRead =
   | { kind: "held"; credential: ManagedSftpCredential }
@@ -58,19 +58,29 @@ export type ManagedSftpCredentialRead =
 
 /** Why a stored record has no SFTP run to sign in for. */
 export interface ManagedSftpRecordRefusal {
-  kind: "not-stored" | "later-version" | "unreadable" | "not-sftp";
+  kind:
+    | "not-stored"
+    | "later-version"
+    | "unreadable"
+    | "not-sftp"
+    | "account-changed";
 }
 
-function recordRefusal(raw: unknown): ManagedSftpRecordRefusal | undefined {
+function recordRefusal(
+  raw: unknown,
+  record: ManagedExchangeRecord,
+): ManagedSftpRecordRefusal | undefined {
   if (raw === undefined) return { kind: "not-stored" };
   const parsed = safeParseManagedExchangeRecord(raw);
   if (!parsed.success)
     return {
       kind: storedRecordAheadOfThisBuild(raw) ? "later-version" : "unreadable",
     };
-  return managedSftpRunTarget(parsed.data) === undefined
-    ? { kind: "not-sftp" }
-    : undefined;
+  if (managedSftpRunTarget(parsed.data) === undefined)
+    return { kind: "not-sftp" };
+  return sameSftpAccount(parsed.data, record)
+    ? undefined
+    : { kind: "account-changed" };
 }
 
 function isPrivateKey(value: unknown): value is CryptoKey {
@@ -106,20 +116,20 @@ function credentialOf(raw: unknown): ManagedSftpCredential | undefined {
     : undefined;
 }
 
-/** What this browser remembers for the exchange `id` to sign in with. */
+/** What this browser remembers for `record`'s exchange to sign in with. */
 export async function readManagedSftpCredential(
-  id: string,
+  record: ManagedExchangeRecord,
 ): Promise<ManagedSftpCredentialRead> {
   return await runTransaction(
     [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME],
     "readonly",
     ({ store }) => {
-      const record = store(MANAGED_EXCHANGE_STORE_NAME).get(id);
-      const stored = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).get(id);
+      const stored = store(MANAGED_EXCHANGE_STORE_NAME).get(record.id);
+      const kept = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).get(record.id);
       return (): ManagedSftpCredentialRead => {
-        const refusal = recordRefusal(record.result);
+        const refusal = recordRefusal(stored.result, record);
         if (refusal !== undefined) return refusal;
-        const raw: unknown = stored.result;
+        const raw: unknown = kept.result;
         if (raw === undefined) return { kind: "none" };
         const credential = credentialOf(raw);
         return credential === undefined

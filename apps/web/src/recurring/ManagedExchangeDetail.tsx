@@ -21,6 +21,7 @@ import { BusyButton } from "@components/BusyButton";
 import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
+  managedSftpRunTarget,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -114,6 +115,7 @@ import {
 } from "./managedRunHolder";
 import {
   REPEATED_MISS_TITLE,
+  SCHEDULE_NEEDS_SIGN_IN_NOTE,
   UNCHANGED_INPUT_TITLE,
 } from "./scheduleSurfacingModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
@@ -693,6 +695,9 @@ function LocalFieldsEditor({
           errors={scheduleErrors}
           onEdit={editSchedule}
         />
+      )}
+      {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
+        <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
       )}
       <WorkingFolderGrantField
         grant={grant}

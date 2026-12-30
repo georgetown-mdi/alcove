@@ -57,6 +57,11 @@ export {
 } from "@psi/managed/managedFailureCopy";
 export type { RepeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 
+/** What the schedule fields of an SFTP exchange say its runs need. */
+export const SCHEDULE_NEEDS_SIGN_IN_NOTE =
+  "Scheduled runs need your SFTP key or password saved in this browser, " +
+  "under SFTP sign-in on this page.";
+
 /** Where the recurrence stands at an instant: a window open right now that no
  * run has succeeded in yet, or the next one ahead. Both hold their instants
  * phrased in the operator's local display format. */

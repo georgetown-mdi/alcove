@@ -232,9 +232,9 @@ export function sftpPlaceholderExportNote(
   )
     return undefined;
   return (
-    "This exchange signs in to the SFTP server with a key that cannot leave " +
-    `this browser, so alcove.yaml holds ${SFTP_PRIVATE_KEY_PLACEHOLDER} as ` +
-    "its private_key. Before you run it, replace that with @ and the path of " +
+    "The export leaves out what this browser signs in to the SFTP server " +
+    `with, so alcove.yaml holds ${SFTP_PRIVATE_KEY_PLACEHOLDER} as its ` +
+    "private_key. Before you run it, replace that with @ and the path of " +
     "a private key file the SFTP account accepts. Alcove refuses to run it " +
     "until then."
   );

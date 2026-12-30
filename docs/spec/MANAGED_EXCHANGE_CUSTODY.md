@@ -511,7 +511,8 @@ installing an exchange that signs with no identity named. v4 also takes
 `sftpRelayUrl` without a tag of its own. A build that does not know it
 refuses the file on the strict `local` schema with the same newer-version
 refusal it gives a later tag, so a tag of its own would not change what that
-build shows. The artifact holds no client key, and a restore makes a new one.
+build shows. The artifact holds nothing the exchange signs in to its SFTP server with, and a
+restored exchange asks for it.
 The [standing
 condition](MANAGED_EXCHANGE_RUNS.md#the-standing-condition) travels,
 because an export that dropped it would be a fourth way to clear

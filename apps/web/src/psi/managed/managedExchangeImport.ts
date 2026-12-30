@@ -321,8 +321,7 @@ export function managedInstallFields(
 }
 
 /** The {@link ManagedInstall} over the store. A record that runs over SFTP is
- * stored without a client key, which it gets on first use
- * (`ensureManagedSftpClientKey`). */
+ * stored with nothing to sign in with, which its page asks for. */
 async function installImported(
   record: ManagedExchangeRecord,
   source: ManagedImportSource,

@@ -178,21 +178,30 @@ its `.alcove.key`, and a backup of an SFTP exchange, become one too (see
 back](#bringing-a-command-line-configuration-back)). Its runs, scheduled ones
 included, connect to the SFTP server through the exchange's SFTP relay: the
 one the completed run used, or the one you gave at the import. They sign in
-with a key this browser makes for the exchange, not your password, which is
-not saved.
+with your own private key file or password, which you give under **SFTP
+sign-in** on the exchange's page.
 
-- **The sign-in key.** The browser does not let the key be exported, so an
-  exchange imported from a file or a backup gets a new one. Once saved, the
-  screen shows it as one `authorized_keys` line, and the exchange's page shows
-  it under **SFTP sign-in key**. Send the line to the server's administrator
-  to add to the account; until then, runs cannot sign in. An imported
-  `alcove.yaml` that names its own credential keeps it for the command line,
-  and the page says to add the line beside it, so the account signs in from
-  either.
+- **Saving it is your choice, off at first.** Unless you tick **Save in this
+  browser for later runs**, each run you start asks for it and nothing of it is
+  kept. A scheduled run has nobody to ask, so it needs one saved.
+- **What is saved.** Of a private key file, the key alone, in a form the browser
+  does not let any page export; the file and its passphrase are not saved. A
+  password is saved as it is, and anyone who can open this browser profile can
+  read it, so a private key file is safer.
+- **Changing it.** **Replace** takes another key file or password, and
+  **Forget** removes the one saved. Removing the exchange removes it too, and so
+  does an import that changes the server, its port or the username.
+- **It stays in this browser.** Saving an exchange after a run does not save
+  what that run signed in with, and a backup and an export never hold it. An
+  imported exchange asks for it. An imported `alcove.yaml` that names its own
+  credential keeps that for the command line, and this browser does not read it.
+- **An exchange with a key Alcove made.** An earlier version made a key in the
+  browser for each SFTP exchange. An exchange that has one still signs in with
+  it, on its schedule too, until you choose **Replace** or **Forget**.
 - **A sign-in that fails.** The run stops, and nothing is sent to your partner.
   The exchange's page, the list, the run history and the notification say so.
-  Check the username and the SFTP sign-in key on the exchange's page, or ask the
-  server's administrator to check that the key's line is on the account. Repeated
+  Replace the key or password under **SFTP sign-in**, or ask the server's
+  administrator whether the account still accepts it. Repeated
   failed sign-ins can lock the account, so while the app stays open a schedule
   signs in once in its window where the server refused it or closed the
   connection, and at most twice in a row where the connection ended some other
@@ -200,11 +209,9 @@ not saved.
   app window can add an attempt, and a run you start yourself is never held back
   (see [the
   limits](spec/MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed)).
-- **A sign-in key this browser cannot use.** The run stops without trying to sign
-  in. To make a new key, choose **Download a backup** on the exchange's page,
-  [remove the exchange](#removing-a-managed-exchange), then import the backup,
-  and send the new line to the server's administrator. The imported exchange
-  lists the failure in its run history only.
+- **Nothing saved, or a key this browser cannot use.** A scheduled run stops
+  without trying to sign in. Give your key file or password under **SFTP
+  sign-in**, and save it.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
@@ -238,8 +245,8 @@ Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
 
 - **Only the partner who invited can re-invite, and only on the same terms.**
-  The re-invite names the exchange's SFTP server, folder, and relay, never its
-  sign-in key or the server's key. The partner's saved exchange takes the
+  The re-invite names the exchange's SFTP server, folder, and relay, never your
+  key or password or the server's key. The partner's saved exchange takes the
   fresh invitation in place ([Recovery: fast
   re-invite](#recovery-fast-re-invite)). An invitation does not state
   `lockless_rendezvous` on its own, so where the exchange sets it without
@@ -252,7 +259,7 @@ current limit, and its page says what to do instead:
 
 Its backup and its export to the command line carry the SFTP relay; the
 export writes it as `connection.sftp_relay`, which Alcove keeps and does not
-dial. The command line cannot sign in with the key this browser keeps, so an
+dial. The export holds nothing of what this browser signs in with, so an
 exchange saved from a run here exports with `private_key:
 REPLACE_WITH_SSH_PRIVATE_KEY`, which Alcove refuses until you write `@` and
 the path of a key file the account accepts there. An imported `alcove.yaml`
@@ -345,8 +352,8 @@ A scheduled exchange's page has a **Keep it running** section:
     Edge, also the menu > **More tools** > **Apps** > **Install Alcove**.
   - **Safari on a Mac**: **File** > **Add to Dock**. The app it adds does not
     have the exchanges saved in Safari: download the exchange's backup in
-    Safari and import it in the app. An SFTP exchange then signs in with a new
-    key, which the SFTP server's administrator must add ([An exchange run over
+    Safari and import it in the app. An SFTP exchange there asks for your
+    private key file or password again ([An exchange run over
     SFTP](#an-exchange-run-over-sftp)). The section says so beside its install
     sentence.
 - **The checklist** of what a run with nobody present needs: the installed app
@@ -693,10 +700,12 @@ A failed run's title is one of these:
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
   have reached your partner, so you remove this exchange's files from the
   exchange folder on the server and both of you start the exchange again, or this
-  browser could not sign with the exchange's SFTP sign-in key.
-- **Could not sign in to the SFTP server.** The server refused the sign-in, or
-  the connection ended before the sign-in finished. Check the username and the
-  SFTP sign-in key on the exchange's page, or ask the server's administrator.
+  browser could not sign with the exchange's SFTP sign-in key, which you replace
+  under **SFTP sign-in**.
+- **Could not sign in to the SFTP server.** The server refused the sign-in, the
+  connection ended before the sign-in finished, or a scheduled run found no key
+  or password saved. Give or replace it under **SFTP sign-in** on the exchange's
+  page, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across
   runs](#what-the-setup-consent-covers-across-runs)); their set is [too large
@@ -1113,8 +1122,8 @@ the list name the setting:
   cleaning step of your own. Export the exchange for the command line, correct
   the setting in the `alcove.yaml`, remove the exchange here, and import the
   `alcove.yaml` and `alcove.key` together. Or set up the exchange again with
-  your partner. For an SFTP exchange that signs in with this browser's key, also
-  write `@` and a key file's path at `private_key` before the import.
+  your partner. For an SFTP exchange saved from a run here, also write `@` and a
+  key file's path at `private_key` before the import.
 
 Removing the exchange and importing its two files loses what the files do not
 hold. Note these first, and set them again after the import:
@@ -1122,9 +1131,8 @@ hold. Note these first, and set them again after the import:
 - the label, the schedule, and the working folder
 - the API token of a Cloudflare TURN key, and whether the exchange uses this
   site's relay server
-- the SFTP sign-in key: this browser makes a new one, whose line on the
-  exchange's page the server's administrator adds to the account before the next
-  run
+- the SFTP private key file or password, which you give again on the
+  exchange's page
 
 The run history, the accounting of disclosures, and any results kept here are
 deleted with the exchange and do not come back, so export the accounting and
@@ -1848,7 +1856,7 @@ an invitation file** there to read the invitation file into that field, as the
 start page opens one. A file larger than an invitation can be, an empty one,
 or one the browser cannot read is refused, and nothing changes. Where its terms match the
 exchange's, as a run checks them, the exchange takes the new secret and its
-expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
+expiry. It keeps its terms, SFTP sign-in, server key, schedule, relay, and
 connection, and the page says so where the invitation names a different
 server, folder, or relay. An invitation with different terms or another
 channel, or one that keeps the exchange files where the exchange deletes them

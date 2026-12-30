@@ -112,8 +112,7 @@ function correctTheFile(
         `after the import: ${lost.join(", ")}. `
       : "") +
     (record.sftpRelayUrl !== undefined
-      ? "Runs here then sign in with a new SFTP key, which the server's " +
-        "administrator adds before the next run. "
+      ? "Then give your SFTP private key file or password again on its page. "
       : "") +
     "Or set up this exchange again with your partner."
   );

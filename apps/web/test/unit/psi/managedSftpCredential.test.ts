@@ -139,7 +139,7 @@ const savedAs = async (fields: NewManagedExchange) =>
 describe("what this browser remembers for an exchange", () => {
   test("is nothing for one saved here", async () => {
     const record = await createManagedExchange(sftpExchange());
-    expect(await readManagedSftpCredential(record.id)).toEqual({
+    expect(await readManagedSftpCredential(record)).toEqual({
       kind: "none",
     });
     expect(await storedSignIn(record.id)).toBeUndefined();
@@ -167,7 +167,7 @@ describe("what this browser remembers for an exchange", () => {
           crypto.subtle.exportKey(format, privateKey),
         ).rejects.toMatchObject({ name: "InvalidAccessError" });
 
-      const read = heldCredential(await readManagedSftpCredential(record.id));
+      const read = heldCredential(await readManagedSftpCredential(record));
       const credential = await managedSshCredential(read);
       expect(credential.key?.keyAlgorithmName).toBe(key.keyAlgorithmName);
       expect(await credential.key?.getPublicKeyBytes()).toEqual(
@@ -219,7 +219,7 @@ describe("what this browser remembers for an exchange", () => {
       method: "password",
       password: PASSWORD,
     });
-    const read = heldCredential(await readManagedSftpCredential(record.id));
+    const read = heldCredential(await readManagedSftpCredential(record));
     expect(await managedSshCredential(read)).toEqual({ password: PASSWORD });
   });
 
@@ -227,7 +227,7 @@ describe("what this browser remembers for an exchange", () => {
     const record = await createManagedExchange(sftpExchange());
     const line = await storeBrowserMadeKey(record.id);
 
-    const read = heldCredential(await readManagedSftpCredential(record.id));
+    const read = heldCredential(await readManagedSftpCredential(record));
     expect(read.method).toBe("browser-key");
     const { key } = await managedSshCredential(read);
     const blob = (await key!.getPublicKeyBytes()).toString("base64");
@@ -257,7 +257,7 @@ describe("what this browser remembers for an exchange", () => {
 
     await deleteManagedExchange(record.id);
     const { record: restored } = await importManagedExchangeFile(backup);
-    expect(await readManagedSftpCredential(restored.id)).toEqual({
+    expect(await readManagedSftpCredential(restored)).toEqual({
       kind: "none",
     });
   });
@@ -285,7 +285,7 @@ describe("a stored value no run can use", () => {
   ])("%s reads as unusable", async (_name, value) => {
     const record = await savedAs(sftpExchange());
     await storeSignIn(record.id, value);
-    expect(await readManagedSftpCredential(record.id)).toEqual({
+    expect(await readManagedSftpCredential(record)).toEqual({
       kind: "unusable",
     });
     expect(browserSftpSignInFailure(await runRefusal(record))).toBe(
@@ -310,9 +310,7 @@ describe("a stored value no run can use", () => {
       },
     ]) {
       await storeSignIn(record.id, value);
-      expect((await readManagedSftpCredential(record.id)).kind).toBe(
-        "unusable",
-      );
+      expect((await readManagedSftpCredential(record)).kind).toBe("unusable");
     }
   });
 
@@ -384,6 +382,27 @@ describe("a run whose stored record has no SFTP run", () => {
       }),
     ).rejects.toThrow(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
   });
+
+  test.each([
+    ["server", { host: "other.example.org" }],
+    ["port", { port: 2222 }],
+    ["user name", { username: "lakeside" }],
+  ])(
+    "does not sign in to the %s it no longer names with what is remembered for the stored one",
+    async (_name, server) => {
+      const stored = await savedAs(sftpExchange());
+      await rememberManagedSftpCredential(stored, { password: PASSWORD });
+      const earlier = {
+        ...runnableManagedExchangeOrRefuse(
+          buildManagedExchangeRecord(sftpExchange(server)),
+        ),
+        id: stored.id,
+      };
+      expect(await runRefusal(earlier)).toMatchObject({
+        message: MANAGED_SFTP_RECORD_REFUSALS["account-changed"],
+      });
+    },
+  );
 });
 
 describe("removing what is remembered", () => {

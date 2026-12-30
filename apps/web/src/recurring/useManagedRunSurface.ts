@@ -123,6 +123,7 @@ import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { OnServerRefusalWait } from "@psi/transport/serverRefusalRetry";
+import type { PersonSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 
 const log = getLogger("ManagedRunSurface");
 
@@ -177,8 +178,9 @@ export interface ManagedRunSurfaceHost {
   /** The completion surface's backup affordance for a finished run. */
   completion: ReturnType<typeof managedRerunCompletion>;
   /** Start a run. `pressAsked` is whether the Run press already asked for the
-   * working folder's permission, so the run only checks it. */
-  run: (pressAsked?: boolean) => void;
+   * working folder's permission, so the run only checks it, and
+   * `sftpCredential` is what the operator gave an SFTP run to sign in with. */
+  run: (pressAsked?: boolean, sftpCredential?: PersonSshCredential) => void;
   /** Download a backup. */
   backUp: () => void;
   /** Download the backup a finished run made current. */
@@ -408,7 +410,7 @@ export function useManagedRunSurface(
     chosenFile: reselected,
   });
 
-  function run(pressAsked = false) {
+  function run(pressAsked = false, sftpCredential?: PersonSshCredential) {
     const chosen = runInputSource;
     if (record === undefined || chosen === undefined || running) return;
     const source: ManagedInputSource =
@@ -530,6 +532,7 @@ export function useManagedRunSurface(
           onPartnerReached: () => dispatchSurface({ type: "partner-reached" }),
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
+          ...(sftpCredential !== undefined && { sftpCredential }),
           ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),
           ...(onServerRefusalWait !== undefined && { onServerRefusalWait }),
           // Asked in a dialog while the partner's run waits at the terms

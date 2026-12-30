@@ -29,6 +29,10 @@ export const SFTP_PASSWORD_LABEL = "SFTP password";
 export const RUN_SIGN_IN_DESCRIPTION =
   "Used for this run only. Alcove does not save it.";
 
+/** The description of a password or key file given for an exchange to keep. */
+export const SAVED_SIGN_IN_DESCRIPTION =
+  "Saved in this browser for this exchange.";
+
 /** The password's description at a retry, true also where the failed run
  * signed in with a key file. */
 export const RETRY_PASSWORD_DESCRIPTION =
@@ -280,14 +284,16 @@ function PasswordField({
 }
 
 /**
- * How a one-off browser SFTP run signs in: with a password, or with the
- * person's own private key file. The caller holds `signIn` in memory only.
+ * How a browser SFTP run signs in: with a password, or with the person's own
+ * private key file. The caller holds `signIn` in memory until a run takes it or,
+ * where `saved`, it is stored for a saved exchange.
  */
 export function SftpSignInFields({
   signIn,
   onChange,
   error,
   retry = false,
+  saved = false,
   fixed = false,
   firstRef,
 }: {
@@ -296,11 +302,19 @@ export function SftpSignInFields({
   error?: string | undefined;
   /** Whether the run before this one failed and dropped what it was given. */
   retry?: boolean;
+  /** Whether what is given is stored for later runs too. */
+  saved?: boolean;
   /** Whether a started exchange took the choice, so nothing changes. */
   fixed?: boolean;
   firstRef?: (node: HTMLElement | null) => void;
 }) {
   const shared = { onChange, error, fixed, firstRef };
+  const describe = (retryDescription: string) =>
+    saved
+      ? SAVED_SIGN_IN_DESCRIPTION
+      : retry
+        ? retryDescription
+        : RUN_SIGN_IN_DESCRIPTION;
   return (
     <Stack gap="xs">
       <Radio.Group
@@ -321,17 +335,13 @@ export function SftpSignInFields({
         <PasswordField
           {...shared}
           signIn={signIn}
-          description={
-            retry ? RETRY_PASSWORD_DESCRIPTION : RUN_SIGN_IN_DESCRIPTION
-          }
+          description={describe(RETRY_PASSWORD_DESCRIPTION)}
         />
       ) : (
         <KeyFileField
           {...shared}
           signIn={signIn}
-          description={
-            retry ? RETRY_KEY_FILE_DESCRIPTION : RUN_SIGN_IN_DESCRIPTION
-          }
+          description={describe(RETRY_KEY_FILE_DESCRIPTION)}
         />
       )}
     </Stack>

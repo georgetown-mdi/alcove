@@ -498,9 +498,9 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A sign-in the server refused is reported as refused, whatever code the relay closes with after it.
   Where the relay socket is already closing as the sign-in fails, as where the credential's write met it, the client waits for the socket's close event, 2 seconds at most (`RELAY_CLOSE_SETTLE_MS`), before it reads who ended the connection; without the event the server is not known to have ended it.
   A failure on this side with no sign-in offered and the connection still open is reported as itself: a key the browser cannot sign with is a `BrowserSshSignInKeyUnusableError`, whose cause link is what failed.
-  Where the sign-in is with a key, this error and `BrowserSshAuthenticationRefusedError` end with the step to check with the server's administrator that the key is on the account.
+  Where the sign-in is with a key, this error and `BrowserSshAuthenticationRefusedError` end with the step for that key.
   A saved exchange a person runs shows either under the title "Could not sign in to the SFTP server", with no Try again.
-  The run is recorded as an `"sftp-sign-in"` failure, or `"sftp-sign-in-key-unusable"` for a key the browser cannot sign with, as a scheduled run's is ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds), The failure kinds), so the run history, a later visit's alert, and the between-visit notification name it too.
+  The run is recorded as an `"sftp-sign-in"` failure, or `"sftp-sign-in-key-unusable"` for a key the browser cannot sign with, or `"sftp-sign-in-missing"` where the run had nothing to sign in with, as a scheduled run's is ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds), The failure kinds), so the run history, a later visit's alert, and the between-visit notification name it too.
   A scheduled window tries once more only where the server is not known to have ended the sign-in ([MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed), A sign-in that failed).
 - **A refused connection.**
   A server whose whole answer is OpenSSH's refusal line makes `connectBrowserSsh` reject with `BrowserSshConnectionsRefusedError`, tagged with the catalog's `sftp-connections-refused` cause, in place of the relay's close (`browserSshClient.ts`).

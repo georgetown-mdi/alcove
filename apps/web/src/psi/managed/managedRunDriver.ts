@@ -26,6 +26,7 @@
 import {
   InternalConsistencyError,
   PeerAbortError,
+  UsageError,
   causeChainSome,
 } from "@alcove/errors/errors";
 import {
@@ -99,8 +100,6 @@ import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSentColumnsEditable } from "./managedRecordTerms";
-import { managedSftpRunTarget } from "./managedExchangeRecord";
-import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 
 import {
@@ -112,10 +111,15 @@ import {
 } from "./managedRendezvous";
 
 import {
+  MANAGED_SFTP_RECORD_REFUSALS,
+  openManagedSftpRunConnection,
+} from "./managedSftpRun";
+import {
   managedRelayRegistrarForRun,
   registerRotatedManagedRelayKey,
   retryPendingManagedRelayRegistration,
 } from "./managedRelayRegistration";
+import { managedSftpRunTarget, sameSftpAccount } from "./managedExchangeRecord";
 
 import { acquireValidatedManagedInput } from "./managedInputHandle";
 
@@ -481,6 +485,9 @@ export function runManagedExchangeInBrowser(
       // partner, and yield the rotated secret plus the held exchange resources.
       handshake: async (input, beginKeyExchange, current) => {
         const sftpRun = managedSftpRunTarget(current) !== undefined;
+        // What the person gave is for the server the page showed.
+        if (sftpCredential !== undefined && !sameSftpAccount(record, current))
+          throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["account-changed"]);
         if (!sftpRun) assertManagedRendezvousPossible(current);
         // The identity is read before any contact, so a key this browser no
         // longer holds is named here rather than at the partner's refusal.

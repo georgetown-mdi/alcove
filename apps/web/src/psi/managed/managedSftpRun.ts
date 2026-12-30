@@ -55,6 +55,9 @@ export const MANAGED_SFTP_RECORD_REFUSALS: Record<
     "This exchange's saved settings changed after the run started, and it " +
     "no longer runs over SFTP in this browser. Reload this page and run it " +
     "again.",
+  "account-changed":
+    "This exchange's SFTP server or user name changed after this page opened, " +
+    "so the run did not sign in. Reload this page and run it again.",
 };
 
 /** What {@link openManagedSftpRunConnection} takes beside the record. */
@@ -79,12 +82,12 @@ export interface ManagedSftpRunOptions {
   onRunNotice: (message: string) => void;
 }
 
-/** What the run of the exchange `id` signs in with. */
+/** What the run of `record`'s exchange signs in with. */
 async function runCredential(
-  id: string,
+  record: RunnableManagedExchangeRecord,
   given: PersonSshCredential | undefined,
 ): Promise<BrowserSshCredential> {
-  const read = await readManagedSftpCredential(id);
+  const read = await readManagedSftpCredential(record);
   switch (read.kind) {
     case "held":
       return given ?? (await managedSshCredential(read.credential));
@@ -128,7 +131,7 @@ export async function openManagedSftpRunConnection(
   const target = managedSftpRunTarget(record);
   if (target === undefined)
     throw new UsageError("this exchange does not run over SFTP here");
-  const credential = await runCredential(record.id, options.credential);
+  const credential = await runCredential(record, options.credential);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
   const endpoint = { relayUrl: target.relayUrl, ...credential };

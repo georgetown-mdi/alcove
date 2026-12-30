@@ -1,0 +1,774 @@
+/// <reference types="@vitest/browser-playwright/context" />
+
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+
+import { createElement } from "react";
+
+import "@mantine/core/styles.css";
+
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+
+import {
+  MANAGED_EXCHANGE_DB_NAME,
+  MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
+  MANAGED_EXCHANGE_LOCAL_STORE_NAME,
+  MANAGED_EXCHANGE_RESULTS_STORE_NAME,
+  MANAGED_EXCHANGE_STORE_NAME,
+  clearManagedExchanges,
+  createManagedExchange,
+  getManagedExchange,
+  updateManagedExchangeLocalFields,
+} from "@psi/managed/managedExchangeStore";
+import {
+  NO_SAVED_SIGN_IN_TEXT,
+  REMEMBER_SIGN_IN_LABEL,
+  SAVED_SIGN_IN_TEXT,
+  SFTP_SIGN_IN_HEADING,
+} from "@recurring/ManagedSftpSignIn";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
+  readManagedSftpCredential,
+  rememberManagedSftpCredential,
+} from "@psi/managed/managedSftpCredential";
+import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
+import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
+import { MANAGED_SFTP_RECORD_REFUSALS } from "@psi/managed/managedSftpRun";
+import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
+import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
+import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { generateInvitation } from "@psi/invitation";
+import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
+import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
+
+import { BROWSER_CSV, BROWSER_IDENTITY } from "../liveWebrtc/browserPeer";
+import {
+  storeBrowserMadeKey,
+  storeSignIn,
+  storedSignIn,
+} from "../utils/sftpSignInFixtures";
+import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
+
+import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { captureDownloads } from "./captureDownloads";
+import { keptInBrowser } from "./keptInBrowser";
+import { signInWithKeyFile } from "./signInWithKeyFile";
+
+import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
+import type {
+  ManagedExchangeRecord,
+  ManagedExchangeSchedule,
+} from "@psi/managed/managedExchangeRecord";
+import type {
+  SshTarget,
+  SshTargetOptions,
+} from "../devServer/sshTargetCommands";
+import type { SshKeyFile } from "../devServer/sshKeyFiles";
+
+/**
+ * What a saved SFTP exchange signs in with, on its page and on its schedule,
+ * against a native sshd through an SFTP relay
+ * (test/devServer/sshTargetCommands.ts), with the built `alcove` as the partner
+ * (test/devServer/sftpCliParty.ts), and what Chromium keeps of it.
+ */
+
+vi.mock("@tanstack/react-router", async () =>
+  (await import("./moduleMocks")).reactRouterMock(),
+);
+
+// The browser party polls as fast as the CLI party does; a saved connection
+// keeps no poll interval.
+vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
+  const actual = await importOriginal<typeof SftpRunConnection>();
+  return {
+    ...actual,
+    openSftpRunConnection: (
+      options: Parameters<typeof actual.openSftpRunConnection>[0],
+    ) =>
+      actual.openSftpRunConnection({
+        ...options,
+        connection: {
+          ...options.connection,
+          options: { ...options.connection.options, pollIntervalMs: 200 },
+        },
+      }),
+  };
+});
+
+// Without an sshd or its key tools these skip, and the run's prerequisite gate
+// (test/requireTestPrerequisites.ts) names what is missing, failing the run in
+// CI. A native sshd takes a password on Linux only.
+const passwordTest = test.skipIf(
+  !(await commands.sshPasswordTargetAvailable()),
+);
+const keyFileTest = test.skipIf(
+  !(
+    (await commands.sshTargetAvailable()) &&
+    (await commands.sshKeyFileToolsAvailable())
+  ),
+);
+
+const RUN_TEST_TIMEOUT_MS = 120_000;
+const PASSWORD = "example-test-password";
+const RELAY = "wss://relay.invalid/sftp";
+
+const app = createAppMount();
+const cleanups: Array<() => Promise<void>> = [];
+
+beforeAll(async () => {
+  await commands.requireFreshCliBuild();
+  await clearManagedExchanges();
+});
+
+afterEach(async () => {
+  await flushPendingUpdates();
+  app.unmount();
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  await clearManagedExchanges();
+});
+
+async function startTarget(
+  options: Partial<SshTargetOptions> = {},
+): Promise<SshTarget> {
+  const target = await commands.startSshTarget({
+    origin: location.origin,
+    tls: true,
+    ...options,
+  });
+  cleanups.push(() => commands.stopSshTarget(target.id));
+  return target;
+}
+
+/** A folder holding this party's input file, as the page's working folder. */
+async function workingFolder(): Promise<FileSystemDirectoryHandle> {
+  const root = await navigator.storage.getDirectory();
+  const folder = await root.getDirectoryHandle("sftp-sign-in", {
+    create: true,
+  });
+  const file = await folder.getFileHandle(MANAGED_INPUT_FILE_NAME, {
+    create: true,
+  });
+  const writable = await file.createWritable();
+  await writable.write(BROWSER_CSV);
+  await writable.close();
+  return folder;
+}
+
+/** A schedule whose window is open. */
+function openWindow(): ManagedExchangeSchedule {
+  const openedAt = new Date().toISOString();
+  return {
+    anchor: openedAt,
+    intervalDays: 7,
+    windowSeconds: 3600,
+    nextWindow: openedAt,
+    consecutiveMisses: 0,
+  };
+}
+
+/** A saved exchange over `target`, and the invitation its partner accepts.
+ * `pin` is the server key the record holds, the server's own by default. */
+async function savedOver(
+  target: SshTarget,
+  { pin = target.hostKeyFingerprints.ed25519 }: { pin?: string | null } = {},
+): Promise<{ record: ManagedExchangeRecord; invitation: string }> {
+  const endpoint = {
+    host: target.serverHost,
+    port: target.serverPort,
+    path: target.remoteRoot,
+  };
+  const minted = await generateInvitation({
+    allowedRelays: undefined,
+    inviterName: BROWSER_IDENTITY,
+    file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+    location: { origin: window.location.origin, signaling: undefined },
+    connectionEndpoint: {
+      channel: "sftp",
+      ...endpoint,
+      relayUrl: target.relayUrl,
+    },
+  });
+  const record = await createManagedExchange({
+    label: "Riverbend over SFTP",
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          ...endpoint,
+          username: target.username,
+          ...(pin !== null && { hostKeyFingerprint: pin }),
+        },
+      },
+      linkageTerms: minted.linkageTerms,
+      metadata: minted.metadata,
+      standardization: minted.standardization,
+    }),
+    side: "inviter",
+    sharedSecret: minted.sharedSecret,
+    expires: minted.expires,
+    sftpRelayUrl: target.relayUrl,
+    workingDirectoryHandle: await workingFolder(),
+  });
+  return { record, invitation: minted.encoded };
+}
+
+/** Start the CLI partner, which accepts `invitation` and waits. */
+async function startPartner(
+  target: SshTarget,
+  invitation: string,
+): Promise<number> {
+  const cli = await commands.startCliSftpParty(target.id, {
+    seat: "acceptor",
+    invitation,
+    remotePath: target.remoteRoot,
+  });
+  cleanups.push(() => commands.stopCliSftpParty(cli.id));
+  return cli.id;
+}
+
+async function stored(id: string): Promise<ManagedExchangeRecord> {
+  const record = await getManagedExchange(id);
+  if (record === undefined) throw new Error(`no saved exchange ${id}`);
+  return record;
+}
+
+/** Open the exchange's page anew, as a reload does: all it had in memory is
+ * gone. */
+async function openPage(id: string): Promise<void> {
+  await flushPendingUpdates();
+  app.unmount();
+  app.render(createElement(ManagedRunSurface, { id }));
+  await expect
+    .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
+    .toBeInTheDocument();
+}
+
+const runButton = () => page.getByRole("button", { name: "Run exchange" });
+const passwordField = () =>
+  page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
+
+/** Wait for a run started after `since` to be recorded, and return it. */
+async function recordedRun(id: string, since: number) {
+  return await vi.waitFor(
+    async () => {
+      const { lastRun } = await stored(id);
+      if (lastRun === undefined || Date.parse(lastRun.at) < since)
+        throw new Error("no run is recorded yet");
+      return lastRun;
+    },
+    { timeout: RUN_TEST_TIMEOUT_MS - 30_000, interval: 200 },
+  );
+}
+
+/** Run at the page to its end, the CLI's side included. */
+async function completeAtPage(id: string, cliId: number): Promise<void> {
+  const since = Date.now();
+  await runButton().click();
+  const { outcome } = await recordedRun(id, since);
+  const partner = await commands.cliSftpPartyOutcome(cliId);
+  expect(outcome, partner.output).toBe("succeeded");
+  expect(partner, partner.output).toMatchObject({ exitCode: 0 });
+}
+
+/** Run on a schedule whose window has just opened. */
+async function runOnSchedule(id: string) {
+  await updateManagedExchangeLocalFields(id, { schedule: openWindow() });
+  return await tickManagedSchedules(
+    browserScheduleTickSeams(new AbortController().signal),
+  );
+}
+
+/** Run on a schedule to its end, the CLI's side included. */
+async function completeOnSchedule(id: string, cliId: number): Promise<void> {
+  const entries = await runOnSchedule(id);
+  const partner = await commands.cliSftpPartyOutcome(cliId);
+  expect(entries, partner.output).toMatchObject([
+    { id, attempts: 1, disposition: "succeeded" },
+  ]);
+  expect(partner, partner.output).toMatchObject({ exitCode: 0 });
+}
+
+/** The backup the page downloads and the files it exports for the command
+ * line. */
+async function backupAndExport(id: string): Promise<string> {
+  await openPage(id);
+  const downloads = captureDownloads();
+  try {
+    await page
+      .getByRole("button", { name: "Download a backup" })
+      .click({ timeout: 10_000 });
+    await expect.poll(() => downloads.captured.length).toBe(1);
+    await downloads.settled();
+  } finally {
+    downloads.restore();
+  }
+  const { text } = downloads.captured[0];
+  expect(text).toContain("alcove-managed-exchange-backup");
+  return (
+    text +
+    JSON.stringify(
+      composeManagedCronExport(
+        runnableManagedExchangeOrRefuse(await stored(id)),
+      ),
+    )
+  );
+}
+
+/** What a key file holds that this browser keeps none of. */
+function keyFileSecrets({ text }: SshKeyFile): Array<string> {
+  const lines = text.trim().split("\n").slice(1, -1);
+  expect(lines.length).toBeGreaterThan(3);
+  return [KEY_FILE_PASSPHRASE, "id_example", ...lines];
+}
+
+function expectHoldsNone(text: string, secrets: ReadonlyArray<string>): void {
+  for (const secret of secrets) expect(text).not.toContain(secret);
+}
+
+async function authorizedKeyFile(target: SshTarget): Promise<SshKeyFile> {
+  const file = await commands.makeSshKeyFile({
+    kind: "ed25519",
+    encrypted: true,
+  });
+  await commands.authorizeSshKey(target.id, file.publicLine);
+  return file;
+}
+
+describe("a saved exchange's SFTP sign-in", () => {
+  keyFileTest(
+    "keeps a key from an encrypted file, not the file, and signs in with it after a reload and on the schedule",
+    async () => {
+      const target = await startTarget();
+      const file = await authorizedKeyFile(target);
+      const { record, invitation } = await savedOver(target);
+      const cliId = await startPartner(target, invitation);
+
+      await openPage(record.id);
+      await expect
+        .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
+        .toBeInTheDocument();
+      const remember = page.getByRole("checkbox", {
+        name: REMEMBER_SIGN_IN_LABEL,
+      });
+      await expect.element(remember).not.toBeChecked();
+      await signInWithKeyFile(file.text, KEY_FILE_PASSPHRASE);
+      await remember.click();
+      await page.getByRole("button", { name: "Save sign-in" }).click();
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT["key-file"]))
+        .toBeInTheDocument();
+
+      const { privateKey, ...rest } = (await storedSignIn(record.id)) as {
+        privateKey: CryptoKey;
+      };
+      expect(Object.keys(rest).sort()).toEqual([
+        "kind",
+        "method",
+        "publicKeyBlob",
+      ]);
+      expect(privateKey).toBeInstanceOf(CryptoKey);
+      for (const format of ["pkcs8", "jwk", "raw"] as const)
+        await expect(
+          crypto.subtle.exportKey(format, privateKey),
+        ).rejects.toMatchObject({ name: "InvalidAccessError" });
+
+      await openPage(record.id);
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT["key-file"]))
+        .toBeInTheDocument();
+      await completeAtPage(record.id, cliId);
+      const kept = await keptInBrowser();
+      expect(kept).toContain(record.id);
+      expectHoldsNone(kept, keyFileSecrets(file));
+      expectHoldsNone(await backupAndExport(record.id), keyFileSecrets(file));
+
+      await commands.rerunCliSftpParty(cliId);
+      await completeOnSchedule(record.id, cliId);
+    },
+    3 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "asks for a password that is not saved, runs with it, and keeps it nowhere",
+    async () => {
+      const target = await startTarget({ password: PASSWORD });
+      const { record, invitation } = await savedOver(target);
+      const cliId = await startPartner(target, invitation);
+
+      await openPage(record.id);
+      await runButton().click();
+      await expect
+        .element(page.getByText("Enter the password for the SFTP account."))
+        .toBeInTheDocument();
+      await expect.element(passwordField()).toHaveFocus();
+      expect((await stored(record.id)).lastRun).toBeUndefined();
+
+      await userEvent.fill(passwordField(), PASSWORD);
+      await completeAtPage(record.id, cliId);
+      expect(await storedSignIn(record.id)).toBeUndefined();
+      expectHoldsNone(await keptInBrowser(), [PASSWORD]);
+      expectHoldsNone(await backupAndExport(record.id), [PASSWORD]);
+
+      await openPage(record.id);
+      await expect.element(passwordField()).toHaveValue("");
+    },
+    2 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "keeps a password saved with the run it is given for, signs in with it on the schedule, and forgets it",
+    async () => {
+      const target = await startTarget({ password: PASSWORD });
+      const { record, invitation } = await savedOver(target);
+      const cliId = await startPartner(target, invitation);
+
+      await openPage(record.id);
+      await userEvent.fill(passwordField(), PASSWORD);
+      await page
+        .getByRole("checkbox", { name: REMEMBER_SIGN_IN_LABEL })
+        .click();
+      await completeAtPage(record.id, cliId);
+      expect(await storedSignIn(record.id)).toEqual({
+        method: "password",
+        password: PASSWORD,
+      });
+      expect(await keptInBrowser()).toContain(PASSWORD);
+      expectHoldsNone(
+        JSON.stringify([
+          { ...localStorage },
+          { ...sessionStorage },
+          await stored(record.id),
+        ]),
+        [PASSWORD],
+      );
+      expectHoldsNone(await backupAndExport(record.id), [PASSWORD]);
+
+      await commands.rerunCliSftpParty(cliId);
+      await completeOnSchedule(record.id, cliId);
+
+      await openPage(record.id);
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+        .toBeInTheDocument();
+      await page.getByRole("button", { name: "Forget" }).click();
+      await expect
+        .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
+        .toBeInTheDocument();
+      expect(await storedSignIn(record.id)).toBeUndefined();
+      expectHoldsNone(await keptInBrowser(), [PASSWORD]);
+    },
+    3 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "without one saved, stops a scheduled run before it connects, and says what to do",
+    async () => {
+      const target = await startTarget({
+        password: PASSWORD,
+        captureRelayBytes: true,
+      });
+      const { record } = await savedOver(target);
+
+      expect(await runOnSchedule(record.id)).toMatchObject([
+        { id: record.id, attempts: 1, disposition: "failed" },
+      ]);
+      expect((await stored(record.id)).lastRun?.failureKind).toBe(
+        "sftp-sign-in-missing",
+      );
+      expect(await commands.relayForwardedBytes(target.id)).toEqual({
+        towardServer: "",
+        fromServer: "",
+      });
+
+      await openPage(record.id);
+      await expect
+        .element(
+          page.getByText(
+            /Under SFTP sign-in on this page, give your private key file or password\./,
+          ),
+        )
+        .toBeInTheDocument();
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+
+  keyFileTest(
+    "still signs in with a key an earlier build made here, on the schedule too, until another takes its place",
+    async () => {
+      const target = await startTarget();
+      const { record, invitation } = await savedOver(target);
+      await commands.authorizeSshKey(
+        target.id,
+        await storeBrowserMadeKey(record.id),
+      );
+      const cliId = await startPartner(target, invitation);
+      await completeOnSchedule(record.id, cliId);
+
+      const file = await authorizedKeyFile(target);
+      await openPage(record.id);
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT["browser-key"]))
+        .toBeInTheDocument();
+      expect(app.container.textContent).not.toContain("authorized_keys");
+      await page.getByRole("button", { name: "Replace" }).click();
+      await signInWithKeyFile(file.text, KEY_FILE_PASSPHRASE);
+      await commands.rerunCliSftpParty(cliId);
+      await completeAtPage(record.id, cliId);
+
+      expect(await storedSignIn(record.id)).toMatchObject({
+        method: "key-file",
+        kind: "ed25519",
+      });
+      await openPage(record.id);
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT["key-file"]))
+        .toBeInTheDocument();
+      expectHoldsNone(await keptInBrowser(), keyFileSecrets(file));
+    },
+    3 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  test("replaces a stored value no run can use", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await storeSignIn(record.id, { privateKey: "spoiled" });
+    await openPage(record.id);
+    await expect
+      .element(page.getByText(/cannot use the sign-in saved/))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Replace" }).click();
+    await userEvent.fill(passwordField(), PASSWORD);
+    await page.getByRole("button", { name: "Save sign-in" }).click();
+    await expect
+      .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+      .toBeInTheDocument();
+    expect(await readManagedSftpCredential(record)).toEqual({
+      kind: "held",
+      credential: { method: "password", password: PASSWORD },
+    });
+  });
+
+  test("does not send a password given for one server to another the record names since", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    const shown = runnableManagedExchangeOrRefuse(
+      offlineRecordOn(record, "other.example.org"),
+    );
+    await expect(
+      runManagedExchangeInBrowser({
+        record: shown,
+        source: {
+          kind: "file",
+          file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+        },
+        sftpCredential: { password: PASSWORD },
+        signal: new AbortController().signal,
+        urls: { create: () => "blob:never", revoke: () => undefined },
+      }),
+    ).rejects.toThrow(MANAGED_SFTP_RECORD_REFUSALS["account-changed"]);
+  });
+
+  test("a database an earlier build created takes a sign-in and keeps its records", async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(MANAGED_EXCHANGE_DB_NAME);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+    const made = buildManagedExchangeRecord(offlineExchange());
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(MANAGED_EXCHANGE_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore(MANAGED_EXCHANGE_STORE_NAME, {
+          keyPath: "id",
+        }).add(made);
+        db.createObjectStore(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
+        db.createObjectStore(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME);
+        db.createObjectStore(MANAGED_EXCHANGE_RESULTS_STORE_NAME);
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    });
+
+    expect(await getManagedExchange(made.id)).toEqual(made);
+    expect(
+      await rememberManagedSftpCredential(made, { password: PASSWORD }),
+    ).toBe(true);
+  });
+});
+
+/** A saved SFTP exchange whose relay no test reaches. */
+function offlineExchange(): Parameters<typeof createManagedExchange>[0] {
+  return {
+    label: "",
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          path: "/exchange",
+          username: "riverbend",
+        },
+      },
+      linkageTerms: getDefaultLinkageTerms(
+        "County Health Dept",
+        inferMetadata(BROWSER_CSV.split("\n")[0].split(","), []),
+      ),
+    }),
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
+    sftpRelayUrl: RELAY,
+  };
+}
+
+/** `record` as a page that opened when it named `host` still shows it. */
+function offlineRecordOn(
+  record: ManagedExchangeRecord,
+  host: string,
+): ManagedExchangeRecord {
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "sftp") throw new Error("not an SFTP exchange");
+  return {
+    ...record,
+    exchangeFile: {
+      ...record.exchangeFile,
+      connection: { ...connection, server: { ...connection.server, host } },
+    },
+  };
+}
+
+/** SSH's message that ends the unencrypted part of a connection (RFC 4253,
+ * section 12). */
+const SSH_NEWKEYS = 21;
+/** The bytes AES-GCM adds to each SSH packet after its length (RFC 5647). */
+const GCM_TAG_BYTES = 16;
+
+/** For each connection the relay forwarded, the lengths of the encrypted
+ * packets the page sent, which AES-GCM leaves readable. */
+async function encryptedPackets(
+  targetId: number,
+): Promise<Array<Array<number>>> {
+  const { towardServer } = await commands.relayForwardedBytes(targetId);
+  const text = atob(towardServer);
+  const bytes = Uint8Array.from(text, (character) => character.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  const starts = [...text.matchAll(/SSH-2\.0-/g)].map(({ index }) => index);
+  return starts.map((start, connection) => {
+    const end = starts[connection + 1] ?? bytes.length;
+    let at = text.indexOf("\n", start) + 1;
+    let encrypted = false;
+    const lengths: Array<number> = [];
+    while (at < end) {
+      const length = view.getUint32(at);
+      if (encrypted) lengths.push(length);
+      else encrypted = bytes[at + 5] === SSH_NEWKEYS;
+      at += 4 + length + (encrypted && lengths.length > 0 ? GCM_TAG_BYTES : 0);
+    }
+    expect(at).toBe(end);
+    expect(encrypted).toBe(true);
+    return lengths;
+  });
+}
+
+describe("a saved exchange whose server's key is not confirmed", () => {
+  const OTHER_KEY = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+
+  /** A sign-in takes two encrypted packets at least, the request for the
+   * sign-in service and, once the server grants it, the password or signature
+   * (RFC 4253, section 10; RFC 4252), so a connection that sent fewer carried
+   * neither. */
+  async function expectNoSignIn(target: SshTarget, connections: number) {
+    const sent = await encryptedPackets(target.id);
+    expect(sent).toHaveLength(connections);
+    for (const lengths of sent) expect(lengths.length).toBeLessThan(2);
+  }
+
+  async function rememberBoth(target: SshTarget, pin: string | null) {
+    const file = await authorizedKeyFile(target);
+    const { record } = await savedOver(target, { pin });
+    return [
+      { record, given: { password: PASSWORD } },
+      {
+        record,
+        given: {
+          key: await readSshKeyFile(new Blob([file.text]), {
+            passphrase: KEY_FILE_PASSPHRASE,
+          }),
+        },
+      },
+    ];
+  }
+
+  passwordTest(
+    "sends it neither a password nor a signature where the key is not the one pinned, at the page or on the schedule",
+    async () => {
+      const target = await startTarget({
+        password: PASSWORD,
+        captureRelayBytes: true,
+      });
+      let connections = 0;
+      for (const { record, given } of await rememberBoth(target, OTHER_KEY)) {
+        await rememberManagedSftpCredential(record, given);
+        const since = Date.now();
+        await openPage(record.id);
+        await runButton().click();
+        expect((await recordedRun(record.id, since)).outcome).toBe("failed");
+        await expectNoSignIn(target, ++connections);
+
+        expect(await runOnSchedule(record.id)).toMatchObject([
+          { disposition: "failed" },
+        ]);
+        await expectNoSignIn(target, ++connections);
+      }
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "sends it neither where the person does not trust the key, and signs in once they do",
+    async () => {
+      const target = await startTarget({
+        password: PASSWORD,
+        captureRelayBytes: true,
+      });
+      let connections = 0;
+      for (const { record, given } of await rememberBoth(target, null)) {
+        await rememberManagedSftpCredential(record, given);
+        const since = Date.now();
+        await openPage(record.id);
+        await runButton().click();
+        const dialog = page.getByRole("dialog", {
+          name: HOST_KEY_CONFIRM_TITLE,
+        });
+        await expect.element(dialog, { timeout: 30_000 }).toBeInTheDocument();
+        await dialog.getByRole("button", { name: "Do not trust it" }).click();
+        expect((await recordedRun(record.id, since)).outcome).toBe("failed");
+        await expectNoSignIn(target, ++connections);
+      }
+      const [{ record }] = await rememberBoth(target, null);
+      await rememberManagedSftpCredential(record, { password: PASSWORD });
+      await openPage(record.id);
+      await runButton().click();
+      const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+      await expect.element(dialog, { timeout: 30_000 }).toBeInTheDocument();
+      await dialog.getByRole("button", { name: /^Trust/ }).click();
+      await commands.waitForSharedDirectoryHello(target.id);
+      const { connection } = (await stored(record.id)).exchangeFile;
+      expect(connection).toMatchObject({
+        server: { hostKeyFingerprint: target.hostKeyFingerprints.ed25519 },
+      });
+      const signedIn = (await encryptedPackets(target.id)).at(-1);
+      expect(signedIn?.length).toBeGreaterThan(2);
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+});

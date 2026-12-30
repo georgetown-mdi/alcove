@@ -1123,10 +1123,6 @@ export function WebInviterScreen() {
                     manageOffer.turnToken ??
                     turnTokenSave(invitationMinted, turnKeyText.token)
                   }
-                  {...(manageOffer.status === "deposited" &&
-                    manageOffer.authorizedKeysLine !== undefined && {
-                      authorizedKeysLine: manageOffer.authorizedKeysLine,
-                    })}
                   signs={outputs.receipt !== undefined}
                   onManage={(choices) => void manageExchange(choices)}
                 />

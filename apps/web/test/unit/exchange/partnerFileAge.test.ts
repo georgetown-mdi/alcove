@@ -10,7 +10,7 @@ import {
   openHostedSftpRun,
 } from "@exchange/hostedSftpRun";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
+import { createManagedExchange } from "@psi/managed/managedExchangeStore";
 import { failureFor } from "@exchange/runFailure";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
@@ -148,7 +148,7 @@ async function openSaved(
   notices: Array<string>,
   peerWaitTimeoutMs: number,
 ): Promise<RunConnection> {
-  const { record } = await createManagedSftpExchange({
+  const record = await createManagedExchange({
     label: "Riverbend over SFTP",
     exchangeFile: assembleExchangeSpec({
       connection: CONNECTION,
@@ -160,6 +160,7 @@ async function openSaved(
   });
   return openManagedSftpRunConnection(runnableManagedExchangeOrRefuse(record), {
     signal: ended.signal,
+    credential: { password: "given at the run" },
     peerWaitTimeoutMs,
     onRunNotice: (message) => notices.push(message),
   });
