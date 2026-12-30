@@ -167,7 +167,7 @@ describe("the accounting of disclosures and the two exports", () => {
     await expect
       .element(
         page.getByText(
-          "It also contains the accounting of disclosures, which shows whoever reads the file your partner's name and the categories, counts and dates of what you disclosed.",
+          "It also contains the accounting of disclosures, which shows whoever reads the file your partner's name and the categories, counts, and dates of what you disclosed.",
           { exact: false },
         ),
       )

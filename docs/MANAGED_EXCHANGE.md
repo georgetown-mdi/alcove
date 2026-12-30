@@ -1193,7 +1193,7 @@ text, like the command line's `.alcove.key` ([Key file
 security](SECURITY_DESIGN.md#key-file-security)). Store it where only you can
 read it, never send it over an unencrypted channel, and use an encrypted
 location or a secrets manager if you want it encrypted at rest. It also shows
-whoever reads it your partner's name and the categories, counts and dates of
+whoever reads it your partner's name and the categories, counts, and dates of
 what you disclosed, from the accounting of disclosures. The secret stays usable
 until a run changes the secret or the secret expires. If a copy leaks, follow
 the [compromise response](SECURITY_DESIGN.md#compromise-response): tell your
@@ -2245,7 +2245,8 @@ writes a new backup there without asking:
   delivered, and only where the folder grant still holds with nobody present,
   the same check the results write makes.
 - **What.** The same contents **Back up this exchange** downloads, the accounting
-  of disclosures with this run's entry included, under a name
+  of disclosures included, with this run's entry where the run could file it,
+  under a name
   stating the exchange's label and the date and time it was written ([the exact
   name](spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)),
   in the working folder and nowhere else.

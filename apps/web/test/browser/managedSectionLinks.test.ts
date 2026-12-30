@@ -134,6 +134,13 @@ describe("the backup panel as a fragment target", () => {
           )
           .query() !== null,
       ).toBe(accountingLeftOut);
+      expect(
+        page
+          .getByText("It also contains the accounting of disclosures", {
+            exact: false,
+          })
+          .query() !== null,
+      ).toBe(!accountingLeftOut);
     },
   );
 

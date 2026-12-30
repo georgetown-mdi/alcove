@@ -83,6 +83,12 @@ export function BackupRefusedAlert({ refusal }: { refusal: string }) {
   );
 }
 
+/** What a reader of the backup learns from the accounting in it. */
+const BACKUP_HOLDS_ACCOUNTING_NOTE =
+  "It also contains the accounting of disclosures, which shows whoever reads " +
+  "the file your partner's name and the categories, counts, and dates of what " +
+  "you disclosed.";
+
 /** What the backup just taken does not hold, where its accounting of disclosures
  * was too large for the file. */
 export function BackupLeftOutAccountingAlert() {
@@ -143,9 +149,8 @@ export function BackupPanel({
       <p className={styles.small}>
         This browser restores the exchange from this file. It contains the
         shared secret in plain text, so keep it where only you can read it and
-        never send it unencrypted. It also contains the accounting of
-        disclosures, which shows whoever reads the file your partner&apos;s name
-        and the categories, counts and dates of what you disclosed.
+        never send it unencrypted.
+        {!accountingLeftOut && ` ${BACKUP_HOLDS_ACCOUNTING_NOTE}`}
       </p>
       {signsReceipts && (
         <p className={styles.small}>{BACKUP_LEAVES_SIGNING_KEY_NOTE}</p>
