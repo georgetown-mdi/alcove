@@ -29,12 +29,15 @@ import {
 } from "@psi/parkedResults";
 import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 
+import { ACCOUNTING_SHOWS_DISCLOSURE } from "./attendedFolderWriteModel";
+
 import type {
   ParkedResults,
   ParkedResultsEntry,
   ParkedResultsFallback,
   ParkedRunResults,
   RunReceiptDelivery,
+  RunRecordNotWritten,
   TooLargeRunResults,
   WrittenRunResults,
 } from "@psi/parkedResults";
@@ -179,6 +182,14 @@ const TOO_LARGE_FOLDER_REMEDY: Record<ParkedResultsFallback | "none", string> =
       "room, or choose another, so a run of any size writes there.",
   };
 
+/** What a run whose results are gone did all the same, which includes filing its
+ * disclosure only where the accounting took it. */
+function completedPhrase(entry: ParkedResultsEntry): string {
+  return entry.disclosureNotFiled === true
+    ? "completed"
+    : "completed and filed its disclosure";
+}
+
 /** What a row says about a run whose results were larger than this browser keeps:
  * what they weighed against the bound, that none of them are here and none were
  * shortened to fit, and what to do about the folder that takes a result this
@@ -192,8 +203,7 @@ function tooLargeSummary(entry: TooLargeRunResults): string {
       : `${matched}, ${size} of results`;
   return (
     `${opening} - more than the ${PARKED_SIZE_PHRASE} this browser keeps, so ` +
-    `none were kept or cut down to fit. The run completed and filed its ` +
-    `disclosure. ` +
+    `none were kept or cut down to fit. The run ${completedPhrase(entry)}. ` +
     TOO_LARGE_FOLDER_REMEDY[entry.fallback ?? "none"]
   );
 }
@@ -201,7 +211,8 @@ function tooLargeSummary(entry: TooLargeRunResults): string {
 /** What a row says about a run that wrote its results to the granted folder, one
  * that left them here, one this browser would not store them for, or one whose
  * results were larger than it keeps. Each state names the run's own standing --
- * it completed and filed its disclosure -- so none is read as a failed run. */
+ * it completed, and filed its disclosure where it did -- so none is read as a
+ * failed run. */
 function resultsSummary(entry: ParkedResultsEntry): string {
   switch (entry.kind) {
     case "storage-refused":
@@ -210,7 +221,7 @@ function resultsSummary(entry: ParkedResultsEntry): string {
           ? "This browser would not store this run's results or its signed " +
             "receipt, so they are gone. "
           : "This browser would not store this run's results, so they are " +
-            "gone. ") + "The run itself completed and filed its disclosure."
+            "gone. ") + `The run itself ${completedPhrase(entry)}.`
       );
     case "too-large":
       return tooLargeSummary(entry);
@@ -219,8 +230,51 @@ function resultsSummary(entry: ParkedResultsEntry): string {
     case "results":
       return parkedSummary(entry);
     case "receipt":
-      return "This run left no results file for you.";
+      return NO_RESULTS_FILE;
+    case "record-not-written":
+      return recordOnlySummary(entry);
   }
+}
+
+const NO_RESULTS_FILE = "This run left no results file for you.";
+
+/** What a row says about a run that left nothing but the state of its record. */
+function recordOnlySummary(entry: RunRecordNotWritten): string {
+  if (entry.attended === true)
+    return entry.stopped === true
+      ? "You started this run and left its page. It sent your columns and " +
+          "then stopped."
+      : "You started this run and left its page before its files were written.";
+  return entry.stopped === true
+    ? "This run sent your columns and then stopped."
+    : NO_RESULTS_FILE;
+}
+
+/** The step that answers a folder that did not take a run's record. */
+const RECORD_FOLDER_REMEDY: Record<ParkedResultsFallback, string> = {
+  ungranted: "Choose the folder again so later runs can write there.",
+  "write-failed":
+    "Check that the folder still exists and has room, or choose a different " +
+    "one.",
+};
+
+/** What a row says about a run whose record the folder did not take whole: what
+ * that costs, for a run whose record could be checked at all; where else the
+ * disclosure is shown, where the accounting took it; and the remedy, unless the
+ * results met the same folder outcome and the row already states it. */
+function recordNotWrittenSummary(
+  entry: ParkedResultsEntry,
+  cause: ParkedResultsFallback,
+): string {
+  const stopped = entry.kind === "record-not-written" && entry.stopped === true;
+  const remedyStated = "fallback" in entry && entry.fallback === cause;
+  return [
+    "Its record, the record's keys, and the agreed terms were not all written " +
+      "to the folder you chose" +
+      (stopped ? "." : ", so you may be unable to check this run later."),
+    ...(entry.disclosureNotFiled === true ? [] : [ACCOUNTING_SHOWS_DISCLOSURE]),
+    ...(remedyStated ? [] : [RECORD_FOLDER_REMEDY[cause]]),
+  ].join(" ");
 }
 
 /** What a row says about the run's signed receipt: where it was written, or
@@ -232,14 +286,17 @@ function receiptSummary(receipt: RunReceiptDelivery): string {
     : "Its signed receipt is ready to download.";
 }
 
-/** What a row says about a run: its results, and its signed receipt where the
- * run signed one. */
+/** What a row says about a run: its results, its signed receipt where the run
+ * signed one, and its record where the folder did not take it. */
 function rowSummary(entry: ParkedResultsEntry): string {
-  const results = resultsSummary(entry);
   const receipt = "receipt" in entry ? entry.receipt : undefined;
-  return receipt === undefined
-    ? results
-    : `${results} ${receiptSummary(receipt)}`;
+  return [
+    resultsSummary(entry),
+    ...(receipt === undefined ? [] : [receiptSummary(receipt)]),
+    ...(entry.recordNotWritten === undefined
+      ? []
+      : [recordNotWrittenSummary(entry, entry.recordNotWritten)]),
+  ].join(" ");
 }
 
 /** The declared counts the most recent run that reported any left here, or

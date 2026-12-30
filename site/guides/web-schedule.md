@@ -116,10 +116,15 @@ Each scheduled run that succeeds writes into the folder:
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<label>-<date and time>.csv` | This run's matched records. Each run writes a new file, so earlier results stay. | Keep private |
+| `alcove-record-<time>.json` | The exchange record of this run. | Keep; not secret |
+<!--@include: ./_tables.md#keys-cli-->
+| `alcove-record-<time>.terms.json` | Both parties' terms, for checking the record. | Keep; not secret |
 | `alcove-backup-<label>-<date and time>.json` | The exchange and its new shared secret. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |
 
-A run you start yourself writes the results file only, and offers **Download updated backup**: choose it.
+A run you start yourself writes the results and the three record files, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes the record files alone.
+
+To [check a record later](../../docs/WEB_APP.md#checking-a-record-later), you also need that run's `input.csv`: keep a copy elsewhere before you replace it.
 
 The first run may show **The exchange reported a warning** about which columns your partner sends. It records that list, and later runs refuse a different one. Nothing to do if the list is what you agreed on.
 
@@ -133,7 +138,7 @@ If you cannot install the app or keep the computer on, run each period by hand. 
 Once, at the top of the exchange's page, under "Choose this exchange's folder.", choose **Choose folder**. **Run exchange** stays greyed out until a folder is chosen.
 Each period, agree on a time with your partner, put the new `input.csv` in the folder, and each of you choose **Run exchange** on the exchange's page.
 
-You should see: **Exchange complete** with the number of matched records, the downloads, and a line naming the results file written to the folder you chose.
+You should see: **Exchange complete** with the number of matched records, the downloads, and lines naming the results file and saying the run's record was written to the folder you chose.
 
 ## Move it to the command line and back
 

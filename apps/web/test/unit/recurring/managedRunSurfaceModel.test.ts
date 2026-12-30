@@ -155,10 +155,12 @@ describe("a run that produces its outputs", () => {
         type: "folder-write-finished",
         write: {
           directoryName: "work",
-          delivery: {
-            kind: "written",
-            fileName: "results.csv",
-            directoryName: "work",
+          deliveries: {
+            results: {
+              kind: "written",
+              fileName: "results.csv",
+              directoryName: "work",
+            },
           },
         },
       },
@@ -189,23 +191,25 @@ describe("a run that produces its outputs", () => {
     expect(managedRunCompletion(writing)?.folderWrite).toEqual({
       directoryName: "work",
     });
-    const delivery = {
-      kind: "written",
-      fileName: "results.csv",
-      directoryName: "work",
+    const deliveries = {
+      results: {
+        kind: "written",
+        fileName: "results.csv",
+        directoryName: "work",
+      },
     } as const;
     const written = fold(
       [
         {
           type: "folder-write-finished",
-          write: { directoryName: "work", delivery },
+          write: { directoryName: "work", deliveries },
         },
       ],
       writing,
     );
     expect(managedRunCompletion(written)?.folderWrite).toEqual({
       directoryName: "work",
-      delivery,
+      deliveries,
     });
   });
 
@@ -910,10 +914,12 @@ const ROUTING: {
       type: "folder-write-finished",
       write: {
         directoryName: "work",
-        delivery: {
-          kind: "written",
-          fileName: "results.csv",
-          directoryName: "work",
+        deliveries: {
+          results: {
+            kind: "written",
+            fileName: "results.csv",
+            directoryName: "work",
+          },
         },
       },
     },

@@ -51,6 +51,11 @@ import {
   fingerprintStart,
   getSigningIdentity,
 } from "@psi/signingIdentityStore";
+import {
+  runFilesStamp,
+  writeRunRecordToWorkingFolder,
+  writeRunResultsToWorkingFolder,
+} from "@psi/managed/managedWorkingDirectory";
 import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 import styles from "@styles/app.module.css";
 
@@ -61,6 +66,7 @@ import { listenForStatus } from "./spokenStatus";
 import { startPageTrace } from "./pageTrace";
 
 import type {
+  BuiltExchangeRecord,
   CommittedPayload,
   ExchangeRecord,
   VerificationKeys,
@@ -120,10 +126,9 @@ const RESULT_CSV = "pid,partner_row,clinic\nP0,1,south\nP1,0,north\n";
 // for a different run of the same exchange.
 const RECEIPT_BINDER = "YmluZGVy";
 
-async function buildFixture(receiptBinder = RECEIPT_BINDER): Promise<{
-  record: ExchangeRecord;
-  keys: VerificationKeys;
-}> {
+async function buildFixture(
+  receiptBinder = RECEIPT_BINDER,
+): Promise<BuiltExchangeRecord> {
   return buildExchangeRecord({
     localTerms: LOCAL_TERMS,
     partnerTerms: PARTNER_TERMS,
@@ -565,6 +570,54 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByText("Opened and matches").first())
       .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Re-derives and matches"))
+      .toBeInTheDocument();
+  });
+
+  test("verifies the files a recurring run left in its working folder", async () => {
+    const audit = await buildFixture();
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle("verify-run-files", {
+      create: true,
+    });
+    onTestFinished(() =>
+      root.removeEntry("verify-run-files", { recursive: true }),
+    );
+    const exchange = { label: "Riverbend", workingDirectoryHandle: folder };
+    expect(await writeRunRecordToWorkingFolder(exchange, audit)).toMatchObject({
+      kind: "written",
+    });
+    expect(
+      await writeRunResultsToWorkingFolder(
+        exchange,
+        runFilesStamp(audit, "2026-01-02T03:04:09.000Z"),
+        new Blob([RESULT_CSV], { type: "text/csv" }),
+      ),
+    ).toMatchObject({ kind: "written" });
+    const inFolder = async (fileName: string) =>
+      (await folder.getFileHandle(fileName)).getFile();
+    const stem = "alcove-record-2026-01-02T03-04-05-000Z";
+
+    await mountVerifyScreen();
+    await uploadAt(0, await inFolder(`${stem}.json`));
+    await uploadAt(1, await inFolder(`${stem}.keys.json`));
+    await uploadTo("Agreed terms", await inFolder(`${stem}.terms.json`));
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(
+      4,
+      await inFolder("alcove-results-Riverbend-2026-01-02T03-04-05-000Z.csv"),
+    );
+    await clickSettled(
+      page.getByRole("button", { name: "Verify with these files" }),
+    );
+
+    await expect.element(page.getByText("Verified")).toBeInTheDocument();
     await expect
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();

@@ -2556,6 +2556,42 @@ describe("filing the run's disclosure", () => {
     return record;
   }
 
+  test.each([true, false])(
+    "hands the caller the record with its keys and agreed terms, once, and whether it was filed (%s)",
+    async (filed) => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      const record = await exchangeYieldsRecord();
+      if (!filed)
+        mockedAppendDisclosure.mockRejectedValueOnce(
+          new Error("quota exceeded"),
+        );
+      const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+      const onDisclosureRecord = vi.fn();
+
+      await runManagedExchangeInBrowser({
+        record: RECORD,
+        source: SOURCE,
+        signal: new AbortController().signal,
+        urls: URLS,
+        onDisclosureRecord,
+      });
+
+      expect(onDisclosureRecord).toHaveBeenCalledExactlyOnceWith(
+        {
+          record,
+          keys: expect.objectContaining({
+            version: "alcove-exchange-keys/v1",
+          }) as unknown,
+          agreedTerms: disclosureAgreedTerms,
+        },
+        filed,
+      );
+      logged.mockRestore();
+    },
+  );
+
   test("files this run's record against this exchange, once", async () => {
     // The gap this closes: a run that completes with nobody present had nowhere to
     // leave a record of what it disclosed, the completion download being an
@@ -2791,6 +2827,37 @@ describe("filing a stopped run's disclosure", () => {
       agreedTerms: disclosureAgreedTerms,
     };
   }
+
+  test.each([true, false])(
+    "hands the caller the stopped run's record, and whether it was filed (%s), before the failure propagates",
+    async (filed) => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources();
+      mockedRunExchange.mockRejectedValueOnce(new Error("data channel closed"));
+      const audit = await terminatedAudit();
+      mockedRecordFromFailure.mockReturnValueOnce(audit);
+      if (!filed)
+        mockedAppendDisclosure.mockRejectedValueOnce(
+          new Error("quota exceeded"),
+        );
+      const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+      const onDisclosureRecord = vi.fn();
+
+      await expect(
+        runManagedExchangeInBrowser({
+          record: RECORD,
+          source: SOURCE,
+          signal: new AbortController().signal,
+          urls: URLS,
+          onDisclosureRecord,
+        }),
+      ).rejects.toThrow("data channel closed");
+
+      expect(onDisclosureRecord).toHaveBeenCalledExactlyOnceWith(audit, filed);
+      logged.mockRestore();
+    },
+  );
 
   test("files the disclosure when a cancel cuts the payload exchange", async () => {
     // Cancelling does not call back the payload frames the transport already

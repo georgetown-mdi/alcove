@@ -28,8 +28,10 @@
  * The object URLs the outputs were built into are revoked as the attempt settles
  * either way -- nobody is present to download one, and a runtime that stays open
  * for weeks would accumulate them -- so the written file or the parked copy is
- * what the operator returns to. The record pair is neither written nor parked:
- * the run's disclosure record is already in the accounting. Last, the rotated
+ * what the operator returns to. The run's exchange record, its verification keys
+ * and its agreed terms are written into the folder beside the results, for a run
+ * that stopped after it sent as for one that completed; they are never parked,
+ * and a folder that did not take them is stated at the next visit. Last, the rotated
  * exchange is backed up into that folder where its grant holds with nobody
  * present ({@link backUpUnattendedRun}), and otherwise left asking for a backup.
  *
@@ -62,14 +64,17 @@ import {
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
   recordRunReceipt,
+  recordRunRecordNotWritten,
 } from "../parkedResultsStore";
 import { runReceiptFileName, runResultsFileName } from "../parkedResults";
 
 import {
   removeBackupFromWorkingFolder,
+  runFilesStamp,
   unallocatedResultsMessage,
   writeBackupToWorkingFolder,
   writeRunReceiptToWorkingFolder,
+  writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "./managedWorkingDirectory";
 import { automaticBackupOnMarker } from "./managedBackupState";
@@ -103,7 +108,10 @@ import type {
   ParkedResultsFallback,
   ParkedRunResults,
   RunReceiptDelivery,
+  RunReceiptOnly,
+  RunRecordNotWritten,
 } from "../parkedResults";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ReceiptDownloads } from "../exchangeLifecycle";
 
 import type { PairTableFactors } from "../resultSizeProjection";
@@ -449,6 +457,7 @@ async function runUnattendedAttempt(
   // visit can say how large a result a further run on these terms would produce
   // before that run happens.
   let pairTableFactors: PairTableFactors | undefined;
+  const disclosed: { run?: DisclosedRun } = {};
   const urls: ObjectUrls = {
     create: (blob) => {
       const url = window.URL.createObjectURL(blob);
@@ -479,6 +488,9 @@ async function runUnattendedAttempt(
       onPairTableFactors: (factors) => {
         pairTableFactors = factors;
       },
+      onDisclosureRecord: (audit, filed) => {
+        disclosed.run = { audit, filed };
+      },
       onDefaultRelayEnrollment: attempt.onDefaultRelayEnrollment,
       onWarning: (message) => {
         // The close-outcome notice speaks to an operator watching the run and
@@ -496,6 +508,10 @@ async function runUnattendedAttempt(
         for (const notice of appendSanitizedRunWarning([], message))
           log.info(UNATTENDED_RUN_NOTICE_PREFIX, notice);
       },
+    }).catch(async (error: unknown) => {
+      if (disclosed.run !== undefined)
+        await deliverFailedRunRecord(attempt.record, disclosed.run);
+      throw error;
     });
     if (!result.lastRunSaved)
       log.warn(
@@ -507,6 +523,7 @@ async function runUnattendedAttempt(
       result,
       created,
       pairTableFactors,
+      disclosed.run,
     );
     await backUpUnattendedRun(
       attempt.record.id,
@@ -534,29 +551,48 @@ async function runUnattendedAttempt(
  *
  * A run that signed a receipt delivers it by the same rule in a write of its
  * own ({@link deliverUnattendedReceipt}), so the two can land in different
- * places, and the entry records where each went. A run with no results table
- * -- a count-only run, or one whose agreed terms give this party no output --
- * delivers only that receipt, where it signed one: there is no results file to
- * write or keep, and the run's own bookkeeping already states what it did.
+ * places, and the entry records where each went. Its exchange record goes into
+ * the folder first, and the entry says so where the folder did not take it. A run
+ * with no results table -- a count-only run, or one whose agreed terms give this
+ * party no output -- delivers only that record and receipt: there is no results
+ * file to write or keep, and the run's own bookkeeping already states what it
+ * did.
  */
 async function deliverUnattendedResults(
   record: ManagedExchangeRecord,
   result: ManagedExchangeRunResult<RunOutputs>,
   created: ReadonlyMap<string, Blob>,
   pairTableFactors: PairTableFactors | undefined,
+  disclosed: DisclosedRun | undefined,
 ): Promise<void> {
   const outputs = result.exchange;
   const id = record.id;
   const runAt = result.lastRun.at;
+  const stampedAt = runFilesStamp(disclosed?.audit, runAt);
+  const recordState = await deliverUnattendedRecord(record, disclosed);
   const receipt = await deliverUnattendedReceipt(
     record,
     outputs.receipt,
     created,
-    runAt,
+    stampedAt,
   );
   if (outputs.kind !== "matched") {
     if (receipt !== undefined)
-      await recordUnattendedReceipt(id, runAt, receipt, pairTableFactors);
+      await recordUnattendedReceipt(id, {
+        kind: "receipt",
+        runAt,
+        receipt,
+        ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
+        ...recordState,
+      });
+    else if (recordState.recordNotWritten !== undefined)
+      await noteRecordNotWritten(id, {
+        ...recordState,
+        kind: "record-not-written",
+        runAt,
+        recordNotWritten: recordState.recordNotWritten,
+        ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
+      });
     return;
   }
   const csv = created.get(outputs.resultsUrl);
@@ -569,18 +605,20 @@ async function deliverUnattendedResults(
     );
     return;
   }
-  const fileName = runResultsFileName(record.label, runAt);
+  const fileName = runResultsFileName(record.label, stampedAt);
   const details: RunEntryDetails = {
     ...(outputs.matchedRecordCount !== undefined
       ? { matchedRecordCount: outputs.matchedRecordCount }
       : {}),
     ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
     ...(receipt !== undefined ? { receipt } : {}),
+    ...recordState,
   };
   const fallback = await writeUnattendedResultsToFolder(
     record,
     csv,
     runAt,
+    stampedAt,
     details,
   );
   if (fallback === undefined) return;
@@ -609,7 +647,98 @@ async function deliverUnattendedResults(
       error,
     );
   }
-  await recordUnattendedRefusal(id, runAt, receipt);
+  await recordUnattendedRefusal(id, runAt, receipt, recordState);
+}
+
+/**
+ * Write the exchange record of a run that disclosed and then failed into the
+ * working folder, and leave the state where the folder did not take it. The entry
+ * is kept under the record's own instant, since a failed run has no success stamp,
+ * and says that the run stopped only where its record does: a run can also fail
+ * after its exchange completed.
+ *
+ * Never rejects: the run is failing, and its own failure is what it reports.
+ */
+async function deliverFailedRunRecord(
+  record: ManagedExchangeRecord,
+  disclosed: DisclosedRun,
+): Promise<void> {
+  const recordState = await deliverUnattendedRecord(record, disclosed);
+  if (recordState.recordNotWritten === undefined) return;
+  const { createdAt, outcome } = disclosed.audit.record;
+  await noteRecordNotWritten(record.id, {
+    ...recordState,
+    kind: "record-not-written",
+    runAt: createdAt,
+    recordNotWritten: recordState.recordNotWritten,
+    ...(outcome === "completed" ? {} : { stopped: true }),
+  });
+}
+
+/** The record a run built, and whether the accounting of disclosures took it. */
+interface DisclosedRun {
+  audit: BuiltExchangeRecord;
+  filed: boolean;
+}
+
+/** What a run's entry says of its exchange record. */
+type RunRecordState = Pick<
+  ParkedRunResults,
+  "recordNotWritten" | "disclosureNotFiled"
+>;
+
+/** Write the run's exchange record into the working folder, and report what its
+ * entry says of that record. Never rejects. */
+async function deliverUnattendedRecord(
+  record: ManagedExchangeRecord,
+  disclosed: DisclosedRun | undefined,
+): Promise<RunRecordState> {
+  if (disclosed === undefined) return {};
+  const recordNotWritten = await writeUnattendedRecordToFolder(
+    record,
+    disclosed.audit,
+  );
+  return {
+    ...(recordNotWritten !== undefined ? { recordNotWritten } : {}),
+    ...(disclosed.filed ? {} : { disclosureNotFiled: true }),
+  };
+}
+
+/**
+ * Write one run's exchange record, its verification keys and its agreed terms
+ * into the working folder, reporting why the folder does not hold them all:
+ * `undefined` where it does, or where no folder is held. Never rejects.
+ */
+async function writeUnattendedRecordToFolder(
+  record: ManagedExchangeRecord,
+  audit: BuiltExchangeRecord,
+): Promise<ParkedResultsFallback | undefined> {
+  const write = await writeRunRecordToWorkingFolder(record, audit);
+  if (write.kind === "written" || write.kind === "no-folder") return undefined;
+  log.warn(
+    `scheduled managed exchange ${record.id}: the run's exchange record, its ` +
+      `keys and its agreed terms were not all written to the working folder:`,
+    write.kind === "ungranted" ? write.state : write.error,
+  );
+  return write.kind;
+}
+
+/** Keep the state of a run whose record the folder did not take and that left
+ * nothing else here. Never rejects: a state the store will not take leaves only
+ * the diagnostic log. */
+async function noteRecordNotWritten(
+  id: string,
+  entry: RunRecordNotWritten,
+): Promise<void> {
+  try {
+    await recordRunRecordNotWritten(id, entry);
+  } catch (error) {
+    log.error(
+      `scheduled managed exchange ${id}: this browser would not store the ` +
+        `note that the run's exchange record is not in the working folder:`,
+      error,
+    );
+  }
 }
 
 /**
@@ -623,6 +752,7 @@ async function recordUnattendedRefusal(
   id: string,
   runAt: string,
   receipt: RunReceiptDelivery | undefined,
+  recordState: RunRecordState,
 ): Promise<void> {
   if (receipt !== undefined) {
     try {
@@ -630,6 +760,7 @@ async function recordUnattendedRefusal(
         kind: "storage-refused",
         runAt,
         receipt,
+        ...recordState,
       });
       return;
     } catch (error) {
@@ -647,12 +778,13 @@ async function recordUnattendedRefusal(
       kind: "storage-refused",
       runAt,
       ...(receipt?.kind === "kept" ? { receiptNotKept: true } : {}),
+      ...recordState,
     });
   } catch (error) {
     log.error(
       `scheduled managed exchange ${id}: this browser would not store the ` +
         `run's results, and would not record that either; the run itself ` +
-        `completed and its disclosure is filed:`,
+        `completed:`,
       error,
     );
   }
@@ -773,7 +905,7 @@ export async function backUpUnattendedRun(
  * bounds its pair table. */
 type RunEntryDetails = Pick<
   ParkedRunResults,
-  "matchedRecordCount" | "pairTableFactors" | "receipt"
+  "matchedRecordCount" | "pairTableFactors" | "receipt" | keyof RunRecordState
 >;
 
 /**
@@ -789,7 +921,7 @@ async function deliverUnattendedReceipt(
   record: ManagedExchangeRecord,
   receipt: ReceiptDownloads | undefined,
   created: ReadonlyMap<string, Blob>,
-  runAt: string,
+  stampedAt: string,
 ): Promise<RunReceiptDelivery | undefined> {
   if (receipt === undefined) return undefined;
   const id = record.id;
@@ -801,7 +933,7 @@ async function deliverUnattendedReceipt(
     );
     return undefined;
   }
-  const write = await writeRunReceiptToWorkingFolder(record, runAt, blob);
+  const write = await writeRunReceiptToWorkingFolder(record, stampedAt, blob);
   if (write.kind === "written")
     return {
       kind: "written",
@@ -816,35 +948,38 @@ async function deliverUnattendedReceipt(
     );
   return {
     kind: "kept",
-    fileName: runReceiptFileName(record.label, runAt),
+    fileName: runReceiptFileName(record.label, stampedAt),
     receipt: blob,
   };
 }
 
 /**
- * Record the signed receipt of a run that produced no results file. Never
- * rejects: a receipt the store will not take leaves only the diagnostic log.
+ * Record the signed receipt of a run that produced no results file. Where the
+ * store will not take it and the folder did not take the run's record, the
+ * smaller note of that is tried, so the next visit still says so. Never rejects:
+ * a state the store will not take leaves only the diagnostic log.
  */
 async function recordUnattendedReceipt(
   id: string,
-  runAt: string,
-  receipt: RunReceiptDelivery,
-  pairTableFactors: PairTableFactors | undefined,
+  receipt: RunReceiptOnly,
 ): Promise<void> {
   try {
-    await recordRunReceipt(id, {
-      kind: "receipt",
-      runAt,
-      receipt,
-      ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
-    });
+    await recordRunReceipt(id, receipt);
   } catch (error) {
     log.error(
       `scheduled managed exchange ${id}: this browser would not store the ` +
         `run's signed receipt or the note of where it was written; the run ` +
-        `itself stands and its disclosure is filed:`,
+        `itself completed:`,
       error,
     );
+    const { runAt, recordNotWritten, disclosureNotFiled } = receipt;
+    if (recordNotWritten === undefined) return;
+    await noteRecordNotWritten(id, {
+      kind: "record-not-written",
+      runAt,
+      recordNotWritten,
+      ...(disclosureNotFiled === true ? { disclosureNotFiled } : {}),
+    });
   }
 }
 
@@ -893,7 +1028,7 @@ async function recordResultsTooLargeToPark(
     log.error(
       `scheduled managed exchange ${id}: the run's results were above the ` +
         `size this browser keeps, and it would not record that either; the ` +
-        `run itself stands and its disclosure is filed:`,
+        `run itself completed:`,
       error,
     );
   }
@@ -913,10 +1048,11 @@ async function writeUnattendedResultsToFolder(
   record: ManagedExchangeRecord,
   csv: Blob,
   runAt: string,
+  stampedAt: string,
   details: RunEntryDetails,
 ): Promise<ParkedResultsFallback | "none" | undefined> {
   const id = record.id;
-  const delivery = await writeRunResultsToWorkingFolder(record, runAt, csv);
+  const delivery = await writeRunResultsToWorkingFolder(record, stampedAt, csv);
   if (delivery.kind === "no-folder") return "none";
   if (delivery.kind === "ungranted") {
     log.warn(

@@ -550,7 +550,7 @@ Results kept in the browser:
   runs again keeps them past 30 days.
 - **Are removed at once** by removing the exchange, or by the page's clear
   control, which removes the kept results and the notes about where results went
-  without removing the exchange, results already in a folder, or the accounting
+  without removing the exchange, files already in a folder, or the accounting
   of disclosures. Downloading them does not remove them.
 - **Are at most 200 MiB**, the same cap as the input file. A larger result is not
   kept at all, and the next visit states its size and what to do about the
@@ -569,9 +569,44 @@ folder. That is the most the terms allow, not what the next run will match: a
 run that matches fewer records may leave a result that fits ([the
 arithmetic](spec/MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run)).
 
-Each run writes its own file, named by the exchange's label and the run's date
-and time, so a later run never overwrites an earlier one. A count-only run, or
-one whose terms give this party no output, writes no file.
+Each run writes its own results file, named by the exchange's label and the
+run's date and time, so a later run never overwrites an earlier one. A
+count-only run, or one whose terms give this party no output, writes no results
+file.
+
+**The run's record goes in the folder too**, for a scheduled run and for one you
+start: the exchange record, its verification keys, and both parties' agreed
+terms, as `alcove-record-<time>.json`, `alcove-record-<time>.keys.json`, and
+`alcove-record-<time>.terms.json`, the names the command line app uses. The
+results file and the receipt have the same time in their names. With that run's
+input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
+`alcove record verify` checks the record
+([CLI.md](CLI.md#verifying-a-receipt)).
+
+- **A run that stopped after sending** leaves its record there as well. The
+  record says the run did not finish.
+- **Protect the keys like results.** They are written beside the record, as the
+  command line app writes them. With the record and your input, they can show
+  which rows matched, even where the folder holds no results. Send an auditor
+  the record without the keys.
+- **Alcove never removes or replaces a record in the folder**, and `input.csv`
+  is yours to replace: keep each run's input if you want to check its record
+  later.
+- **Where the folder does not take all three files**, the run's results and its
+  entry in the [accounting of disclosures](#the-accounting-of-disclosures) are
+  kept as usual, and the exchange's page says so at your next visit. A run you
+  start says so when it ends, or at your next visit where you had left its page.
+  A folder that already holds a file under one of the three names takes none of
+  them.
+- **When the keys are lost.** The keys are written first, so they are in the
+  folder where only the record or the terms failed. Where the keys did not reach
+  the folder, they are lost for a scheduled run, for a run you started that
+  stopped after sending, and for one whose page you left before downloading
+  them: this browser keeps no copy, so the run's record cannot be checked
+  against its files. A completed run whose page is still open offers them to
+  download.
+- **An app or browser closed while the files are being written** can leave only
+  some of them in the folder, and nothing on the exchange's page says so.
 
 **A signed receipt goes with the results.** A scheduled run of an exchange that
 signs receipts writes its signed receipt to the folder, named like its results,
@@ -583,11 +618,15 @@ browser would not store. The exchange's page offers a kept receipt for
 download, and the clear control removes it with the results. A kept receipt
 holds no row of your data.
 
-An attended re-run also writes its results into the working folder, beside the
-download its completion screen offers. Where the browser asks again for folder
+An attended re-run also writes its results and its record into the working
+folder, beside the downloads its completion screen offers. Leaving the page
+stops a run that is still exchanging. A run that had already finished exchanging
+still writes its files. Where the browser asks again for folder
 access, the re-run asks for edit access before it reads its input, and declining
-stops the run before it connects. Where the folder does not take the file, the
-completion screen says so, and nothing is kept in the browser.
+stops the run before it connects. Where the folder does not take a file, the
+completion screen says so, and nothing is kept in the browser: if you had left
+the page without downloading them, results the folder did not take are lost, and
+the exchange's page does not say so at your next visit.
 
 ### The between-visit notification
 
@@ -735,8 +774,8 @@ present:
    is stored before any data is sent, as in an attended run
    ([MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
 5. **The outcome is recorded**, the disclosure is filed to the exchange's
-   accounting, and the results are written into the working folder, or kept in
-   the browser where the folder cannot take them (see [Where a scheduled run's
+   accounting, and the record and the results are written into the working
+   folder, the results kept in the browser where the folder cannot take them (see [Where a scheduled run's
    results go](#where-a-scheduled-runs-results-go)). The next visit shows the
    results, the backup prompt, or the failure, and a notification reports it
    sooner (see [The between-visit
@@ -767,7 +806,7 @@ attack](#a-missed-window-is-neither-desync-nor-attack)).
 
 Where the File System Access API exists (Chromium), you grant each recurring
 exchange **one folder**, and every run reads its input from the file in it named
-**`input.csv`** and writes its results beside it. The command-line export works
+**`input.csv`** and writes its results and its record beside it. The command-line export works
 in the same layout, so an exchange taken to the command line keeps the folder
 (see [Exporting to the command line](#exporting-to-the-command-line)).
 
@@ -2009,8 +2048,8 @@ exchange's page, below its run history.
   The run history says what happened, and says so when your partner may have
   your terms and record count.
 - **It is exportable** as a CSV, one row per run. A run's own record file,
-  offered to download when the run completes, can also go to an auditor, and
-  the verify page checks one.
+  written to the working folder and offered to download when a run you start
+  completes, can also go to an auditor, and the verify page checks one.
 - **It stays in this browser, and is removed with the exchange.** Nothing prunes
   it, and it is not in the backup file. Export it before removing or handing off
   the exchange.
@@ -2297,7 +2336,8 @@ until they remove it or a re-invite replaces it. It is not secret expiry: it
 erases this party's stored information whatever the secret's state. Removal
 covers the browser's storage only, so a backup file stays where it is: one you
 exported is in your own custody, and the backup a scheduled run wrote stays in
-the working folder, where the confirmation names it. You dispose of either (see [Moving the exchange to another
+the working folder, where the confirmation names it, beside the results and
+records runs wrote there. You dispose of either (see [Moving the exchange to another
 device](#moving-the-exchange-to-another-device)).
 
 ## See also

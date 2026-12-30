@@ -4,6 +4,7 @@ import {
 } from "@alcove/records/exchangeRecord";
 
 import type {
+  BuiltExchangeRecord,
   CommittedPayload,
   ExchangeRecord,
 } from "@alcove/records/exchangeRecord";
@@ -135,6 +136,14 @@ function partnerTermsFor(
 export async function disclosureRecord(
   overrides: DisclosureRecordOverrides = {},
 ): Promise<ExchangeRecord> {
+  return (await builtDisclosure(overrides)).record;
+}
+
+/** Build one run's record with its verification keys and agreed terms, as the
+ * run that built it holds them. */
+export async function builtDisclosure(
+  overrides: DisclosureRecordOverrides = {},
+): Promise<BuiltExchangeRecord> {
   const agreement =
     overrides.legalAgreement === null
       ? undefined
@@ -147,7 +156,7 @@ export async function disclosureRecord(
     algorithm: overrides.algorithm ?? LOCAL_TERMS.algorithm,
     ...(agreement !== undefined ? { legalAgreement: agreement } : {}),
   };
-  const built = await buildExchangeRecord({
+  return buildExchangeRecord({
     localTerms,
     contributedLinkageFields: localTerms.linkageFields.map(
       (field) => field.name,
@@ -171,5 +180,4 @@ export async function disclosureRecord(
     associationTable: [[0], [0]],
     createdAt: overrides.createdAt ?? "2026-07-01T09:00:00.000Z",
   });
-  return built.record;
 }

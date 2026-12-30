@@ -288,6 +288,13 @@ export interface ManagedRunDriverConfig {
    * produce ({@link ../resultSizeProjection.ts}). Optional: an attended run has the
    * operator present when its own result arrives and omits it. */
   onPairTableFactors?: (factors: PairTableFactors) => void;
+  /** The exchange record the run built, with its private verification keys and
+   * agreed terms: once at most, on a run that completed or one that stopped
+   * after it sent. It is reported once the accounting has taken it or refused
+   * it, which `filed` says, and before the run settles, so a caller writes it to
+   * the working folder afterwards. Optional: a caller with no folder omits it,
+   * and the keys are dropped. */
+  onDisclosureRecord?: OnDisclosureRecord;
   /** What the run's enrollment at the default relay came to, once it ends:
    * the refusal where it failed, `undefined` where it confirmed. Optional: an
    * attended run shows the refusal as a notice and omits it, and a scheduled
@@ -353,6 +360,7 @@ export function runManagedExchangeInBrowser(
     onPartnerReached,
     onResolvedMatching,
     onPairTableFactors,
+    onDisclosureRecord,
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
@@ -741,6 +749,7 @@ export function runManagedExchangeInBrowser(
             result,
             takeMayHaveSentAt(),
             onWarning,
+            onDisclosureRecord,
           );
           if (previousSecretKept.current)
             emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
@@ -781,6 +790,7 @@ export function runManagedExchangeInBrowser(
             error,
             takeMayHaveSentAt(),
             onWarning,
+            onDisclosureRecord,
           );
           if (exchangeCompleted && isPartnerProtocolRefusal(error))
             throw new ManagedPartnerDataUnusableError({ cause: error });
@@ -981,6 +991,10 @@ export function runManagedExchangeInBrowser(
   }
 }
 
+/** Takes the record a run built, and whether the accounting of disclosures
+ * took it ({@link ManagedRunDriverConfig.onDisclosureRecord}). */
+type OnDisclosureRecord = (audit: BuiltExchangeRecord, filed: boolean) => void;
+
 /** The notice a run raises when its disclosure could not be filed: the exchange
  * itself completed and its results stand, but this browser holds no record of what
  * it disclosed, and the remedy -- downloading the record offered beside the results
@@ -1108,6 +1122,7 @@ async function appendDisclosure(
   result: Pick<ExchangeResult, "audit" | "recordOwedButUnbuilt">,
   mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
+  onDisclosureRecord: OnDisclosureRecord | undefined,
 ): Promise<void> {
   const { audit } = result;
   if (audit === undefined) {
@@ -1122,9 +1137,11 @@ async function appendDisclosure(
   } catch (error) {
     log.error("managed re-run: filing the disclosure record failed:", error);
     onWarning?.(DISCLOSURE_NOT_FILED_WARNING);
+    onDisclosureRecord?.(audit, false);
     await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
     return;
   }
+  onDisclosureRecord?.(audit, true);
   await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 
@@ -1169,6 +1186,7 @@ async function fileTerminatedDisclosure(
   error: unknown,
   mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
+  onDisclosureRecord: OnDisclosureRecord | undefined,
 ): Promise<void> {
   let audit: BuiltExchangeRecord | undefined;
   let owedButUnbuilt = false;
@@ -1198,9 +1216,11 @@ async function fileTerminatedDisclosure(
       failure,
     );
     onWarning?.(STOPPED_DISCLOSURE_NOT_FILED_WARNING);
+    onDisclosureRecord?.(audit, false);
     await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
     return;
   }
+  onDisclosureRecord?.(audit, true);
   await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 

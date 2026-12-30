@@ -48,6 +48,7 @@ import {
   removeBackupFromWorkingFolder,
   writeBackupToWorkingFolder,
   writeResultsToWorkingDirectory,
+  writeRunRecordToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 import { NO_HELD_APP_UPDATE } from "@psi/managed/managedExchangeRecord";
 import { managedBackupFileName } from "@psi/managed/managedExchangeExport";
@@ -63,6 +64,7 @@ import {
   createServiceWorkerHarness,
   serviceWorkerSourceModel,
 } from "../../utils/serviceWorkerHarness";
+import { builtDisclosure } from "../../utils/disclosureFixtures";
 
 import type { ShellContainer, ShellWorker } from "@utils/appShellUpdate";
 
@@ -782,6 +784,10 @@ function appSymbolSites(symbol: string): Array<string> {
 const RUN_RESULTS_WRITER = "writeRunResultsToWorkingFolder";
 const FOLDER_WRITE = "writeResultsToWorkingDirectory";
 
+/** The writer both runs of a recurring exchange write their exchange record
+ * through, which never replaces a record the folder already holds. */
+const RUN_RECORD_WRITER = "writeRunRecordToWorkingFolder";
+
 /** The writer the backup a scheduled run takes after its rotation goes
  * through, which never replaces a name the folder already holds. */
 const BACKUP_WRITER = "writeBackupToWorkingFolder";
@@ -817,13 +823,20 @@ describe("writing a run's results into the granted folder", () => {
   test("is reached from the scheduled run and the attended run of a recurring exchange, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RESULTS_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: writeUnattendedResultsToFolder",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeFiles",
     ]);
   });
 
   test("goes through that one writer, so both runs write the same file under the same name", () => {
     expect(appSymbolSites(FOLDER_WRITE)).toEqual([
       "psi/managed/managedWorkingDirectory.ts: writeRunResultsToWorkingFolder",
+    ]);
+  });
+
+  test("writes the exchange record there from both runs, and from nowhere else", () => {
+    expect(appSymbolSites(RUN_RECORD_WRITER)).toEqual([
+      "psi/managed/managedScheduleRuntime.ts: writeUnattendedRecordToFolder",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeRecord",
     ]);
   });
 
@@ -838,6 +851,7 @@ describe("writing a run's results into the granted folder", () => {
       [
         ...appSymbolSites(RUN_RESULTS_WRITER),
         ...appSymbolSites(FOLDER_WRITE),
+        ...appSymbolSites(RUN_RECORD_WRITER),
         ...appSymbolSites(BACKUP_WRITER),
       ].map((site) => site.slice(0, site.indexOf(":"))),
     );
@@ -1027,6 +1041,36 @@ describe("the working folder", () => {
     );
     expect(failed.removed).toEqual([fileName]);
     expect(disallowedAccesses(failed.accessed)).toEqual([]);
+  });
+
+  test("gives the record write its three names, and stops at a name already held", async () => {
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+    const audit = await builtDisclosure();
+    const stem = "alcove-record-2026-07-01T09-00-00-000Z";
+    const names = [`${stem}.keys.json`, `${stem}.json`, `${stem}.terms.json`];
+    const lookedUp = (name: string) => ({ name, create: false });
+    const folder = recordingFolder();
+    await writeRunRecordToWorkingFolder(
+      { workingDirectoryHandle: folder.handle },
+      audit,
+      grantedPermission,
+    );
+    expect(folder.lookups).toEqual([
+      ...names.map(lookedUp),
+      ...names.flatMap((name) => [lookedUp(name), { name, create: true }]),
+    ]);
+    expect(folder.removed).toEqual([]);
+    expect(disallowedAccesses(folder.accessed)).toEqual([]);
+
+    const again = await writeRunRecordToWorkingFolder(
+      { workingDirectoryHandle: folder.handle },
+      audit,
+      grantedPermission,
+    );
+    expect(again.kind).toBe("write-failed");
+    expect(folder.lookups.slice(9)).toEqual([lookedUp(names[0])]);
+    expect(folder.removed).toEqual([]);
+    expect(disallowedAccesses(folder.accessed)).toEqual([]);
   });
 
   test("gives the backup write the one name it writes, and stops at a name already held", async () => {
