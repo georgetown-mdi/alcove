@@ -6,14 +6,18 @@
 
 import {
   inferMetadataForEveryColumn,
+  isDisclosedToPartner,
   termsStatingDeclaredPayloadSend,
   undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
+import {
+  matchedFieldColumns,
+  withCommonIdAsRowLabel,
+} from "@alcove/standardization/standardization";
 import { UsageError } from "@alcove/errors/errors";
 import { canonicalString } from "@alcove/document-schema/canonical";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
 import { z } from "zod";
 
@@ -219,20 +223,32 @@ export function sameManagedTermsDocument(
       expectedPartnerDeduplicate,
       includeMatchingKey,
     } = document;
-    // The store's own form: a member stated as undefined is one not stated.
-    // eslint-disable-next-line no-restricted-properties -- text this call serialized itself
-    const stored: unknown = JSON.parse(
-      JSON.stringify({
-        linkageTerms,
-        metadata,
-        standardization,
-        expectedPartnerDeduplicate,
-        includeMatchingKey,
-      }),
-    );
-    return canonicalString(stored);
+    return asStored({
+      linkageTerms,
+      metadata,
+      standardization,
+      expectedPartnerDeduplicate,
+      includeMatchingKey,
+    });
   };
   return comparable(a) === comparable(b);
+}
+
+/** Whether two sets of terms are the same but for the columns they send and
+ * receive, which a save of the columns sent and a run set too. */
+export function sameTermsBesideColumns(
+  { payload: _a, ...a }: LinkageTerms,
+  { payload: _b, ...b }: LinkageTerms,
+): boolean {
+  return asStored(a) === asStored(b);
+}
+
+/** One text for each value the store holds: a member stated as undefined is one
+ * not stated. */
+function asStored(value: object): string {
+  // eslint-disable-next-line no-restricted-properties -- text this call serialized itself
+  const stored: unknown = JSON.parse(JSON.stringify(value));
+  return canonicalString(stored);
 }
 
 /**
@@ -290,22 +306,33 @@ export function managedSentColumnsEditable(
 }
 
 /**
- * The document's columns as its run labels the result's rows: a common ID
- * column that is the only declared ID and that no linkage key reads is the
- * record identifier here, while the document keeps its `role: linkage`. An ID
- * column the document does not declare is not seen. Empty where the document
- * declares no columns.
+ * The document's columns as the choice of what is sent takes them, each with
+ * whether it is sent as stored. A column stored as `role: linkage` that no
+ * linkage key reads is, here only, the record identifier where the run labels
+ * the result's rows by it (a common ID that is the only declared ID), and else
+ * a payload or ignored column. An ID column the document does not declare is
+ * not seen. Empty where the document declares no columns.
  */
-export function managedMetadataLabelingRows(
+export function managedMetadataForSending(
   exchangeFile: ExchangeSpec,
 ): Metadata {
   const { metadata, linkageTerms, standardization } = exchangeFile;
   if (metadata === undefined) return [];
+  const matched = new Set(
+    matchedFieldColumns(metadata, linkageTerms, standardization).values(),
+  );
   return withCommonIdAsRowLabel(
     metadata,
     metadata.map((column) => column.name),
     linkageTerms,
     standardization,
+  ).map((column) =>
+    column.role === "linkage" && !matched.has(column.name)
+      ? applyDisclosure(
+          column,
+          isDisclosedToPartner(column) ? "payload" : "ignored",
+        )
+      : column,
   );
 }
 
@@ -336,9 +363,8 @@ export function managedNewFileColumns(
 
 /**
  * Whether a column's send choice is the operator's to change here: a payload,
- * ignored, or record identifier column, as {@link managedMetadataLabelingRows}
- * gives its role. A column used to match changes with the linkage terms, not
- * here.
+ * ignored, or record identifier column, as {@link managedMetadataForSending}
+ * gives its role. One used to match is sent or not as stored.
  */
 export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
   return (
@@ -349,19 +375,19 @@ export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
 }
 
 /**
- * The disclosure a stored column whose choice is offered takes when it is or
- * is not chosen to send: a record identifier keeps the role it is stored with,
- * `identifier` or a common ID's `linkage`, and any other column is sent as
- * payload or ignored.
+ * The disclosure a `stored` column whose choice is offered takes when it is or
+ * is not chosen to send: a record identifier, as `shown`, keeps the role it is
+ * stored with, `identifier` or a common ID's `linkage`, and any other column is
+ * sent as payload or ignored.
  */
 function sentColumnDisclosure(
   stored: ColumnMetadata,
+  shown: ColumnMetadata,
   sent: boolean,
 ): DisclosureChoice {
-  if (stored.role === "identifier")
-    return sent ? "identifier-sent" : "identifier";
+  if (shown.role !== "identifier") return sent ? "payload" : "ignored";
   if (stored.role === "linkage") return sent ? "match-sent" : "match";
-  return sent ? "payload" : "ignored";
+  return sent ? "identifier-sent" : "identifier";
 }
 
 /**
@@ -394,10 +420,10 @@ export function applyManagedExchangeSentColumns(
   const added = managedNewFileColumns(current, newColumns).filter(
     (column) => changes.get(column.name) === true,
   );
-  const offered = new Set(
-    [...managedMetadataLabelingRows(current), ...added]
+  const offered = new Map(
+    [...managedMetadataForSending(current), ...added]
       .filter(sentColumnChoiceOffered)
-      .map((column) => column.name),
+      .map((column) => [column.name, column]),
   );
   if ([...changes.keys()].some((name) => !offered.has(name)))
     throw new UsageError(
@@ -405,10 +431,11 @@ export function applyManagedExchangeSentColumns(
         "declare; reload the page and choose again",
     );
   const metadata = [...current.metadata, ...added].map((column) => {
+    const shown = offered.get(column.name);
     const sent = changes.get(column.name);
-    return sent === undefined
+    return shown === undefined || sent === undefined
       ? column
-      : applyDisclosure(column, sentColumnDisclosure(column, sent));
+      : applyDisclosure(column, sentColumnDisclosure(column, shown, sent));
   });
   return parseManagedExchangeRecord({
     ...record,

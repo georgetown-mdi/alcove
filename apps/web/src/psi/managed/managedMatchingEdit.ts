@@ -57,16 +57,11 @@ export type ManagedMatching = Pick<
 
 /** A change in progress. */
 export interface ManagedMatchingEdit {
-  /** The terms the change is measured from: the stored ones, but for each part
-   * edited since before the stored ones last changed. */
-  base: ManagedMatching;
   /** Every key listed, in match order. With a `floor`, the built-in keys it
    * leaves out are here too, and {@link managedKeysShown} leaves them out. */
   keys: ReadonlyArray<DraftKey>;
   /** The built-in rule choice; absent for keys that are not all built-in. */
   floor?: PrecisionFloor;
-  /** Fields the keys read that the stored terms no longer declare. */
-  fieldsKept: ReadonlyArray<LinkageField>;
   linkageStrategy: LinkageTerms["linkageStrategy"];
   deduplicate: boolean;
   /** The columns and date formats chosen, for every field ever read here. */
@@ -89,18 +84,12 @@ const FIELD_OF_EACH_TYPE: ReadonlyArray<LinkageField> = [
 const withName = (field: LinkageField, name: string): LinkageField =>
   field.name === name ? field : { ...field, name };
 
-/** Every field a key can read: the stored ones, those kept, and one of each
- * type neither has. */
-export function managedFieldsOffered(
-  stored: LinkageTerms,
-  { fieldsKept }: Pick<ManagedMatchingEdit, "fieldsKept">,
-): Array<LinkageField> {
-  const taken = new Set(stored.linkageFields.map(({ name }) => name));
-  const held = [
-    ...stored.linkageFields,
-    ...fieldsKept.filter(({ name }) => !taken.has(name)),
-  ];
-  for (const { name } of held) taken.add(name);
+/** Every field a key can read: the stored ones, and one of each type they do not
+ * have. */
+export function managedFieldsOffered({
+  linkageFields,
+}: Pick<LinkageTerms, "linkageFields">): Array<LinkageField> {
+  const taken = new Set(linkageFields.map(({ name }) => name));
   const unused = (name: string): string => {
     let candidate = name;
     for (let n = 2; taken.has(candidate); n++) candidate = `${name}_${n}`;
@@ -108,9 +97,9 @@ export function managedFieldsOffered(
     return candidate;
   };
   return [
-    ...held,
+    ...linkageFields,
     ...FIELD_OF_EACH_TYPE.filter(
-      ({ type }) => !held.some((field) => field.type === type),
+      ({ type }) => !linkageFields.some((field) => field.type === type),
     ).map((field) => withName(field, unused(field.name))),
   ];
 }
@@ -164,11 +153,8 @@ interface BuiltInRule {
 }
 
 /** The built-in keys in their own order, read from this exchange's fields. */
-function builtInRules(
-  stored: LinkageTerms,
-  edit: Pick<ManagedMatchingEdit, "fieldsKept">,
-): Array<BuiltInRule> {
-  const fields = managedFieldsOffered(stored, edit);
+function builtInRules(stored: LinkageTerms): Array<BuiltInRule> {
+  const fields = managedFieldsOffered(stored);
   const read = fieldsRead(stored);
   // A built-in field is named for its type.
   const named = (type: string) => fieldFor(fields, read, type)?.name ?? type;
@@ -254,15 +240,13 @@ export function openManagedMatchingEdit(
   const { linkageFields, linkageKeys, linkageStrategy, deduplicate } = stored;
   const listed = linkageKeys.map((key): DraftKey => ({ key, enabled: true }));
   const edit: ManagedMatchingEdit = {
-    base: { linkageFields, linkageKeys, linkageStrategy, deduplicate },
     keys: listed,
-    fieldsKept: [],
     linkageStrategy,
     deduplicate,
     choices: [],
   };
   const offered = rulesOver(
-    builtInRules(stored, edit),
+    builtInRules(stored),
     suppliedBy(typesMatchedOn(linkageFields, linkageKeys)),
   ).map(({ key }) => key);
   const encoded = new Set(offered.map(encodeKeyForComparison));
@@ -318,7 +302,7 @@ export function managedMatchingOf(
       .filter((name) => !readBefore.has(name)),
   );
   return {
-    linkageFields: managedFieldsOffered(stored, edit).filter(
+    linkageFields: managedFieldsOffered(stored).filter(
       ({ name }) => read.has(name) || unread.has(name),
     ),
     linkageKeys,
@@ -327,18 +311,16 @@ export function managedMatchingOf(
   };
 }
 
-/** The parts of the terms the person changed. */
-export function managedMatchingEdited(edit: ManagedMatchingEdit): {
-  keys: boolean;
-  linkageStrategy: boolean;
-  deduplicate: boolean;
-} {
-  const { base } = edit;
-  return {
-    keys: !sameKeys(keysOn(edit), base.linkageKeys),
-    linkageStrategy: edit.linkageStrategy !== base.linkageStrategy,
-    deduplicate: edit.deduplicate !== base.deduplicate,
-  };
+/** Whether the edit asks for other terms than the stored ones. */
+export function managedMatchingEdited(
+  edit: ManagedMatchingEdit,
+  stored: LinkageTerms,
+): boolean {
+  return (
+    !sameKeys(keysOn(edit), stored.linkageKeys) ||
+    edit.linkageStrategy !== stored.linkageStrategy ||
+    edit.deduplicate !== stored.deduplicate
+  );
 }
 
 function sameKeys(
@@ -351,90 +333,6 @@ function sameKeys(
     encoded(a) === encoded(b) &&
     a.every((key) => encodeKeyForComparison(key) !== null)
   );
-}
-
-/**
- * `edit` over `stored`, which may have changed since: a part the person did not
- * edit is the stored one, and an edited part stays as edited. Kept keys read
- * the stored field of the same name and type, or one of the same type where the
- * name has another.
- */
-export function managedMatchingEditOver(
-  edit: ManagedMatchingEdit,
-  stored: LinkageTerms,
-): ManagedMatchingEdit {
-  const { base } = edit;
-  const sameFields =
-    JSON.stringify(base.linkageFields) === JSON.stringify(stored.linkageFields);
-  if (
-    sameFields &&
-    sameKeys(base.linkageKeys, stored.linkageKeys) &&
-    base.linkageStrategy === stored.linkageStrategy &&
-    base.deduplicate === stored.deduplicate
-  )
-    return edit;
-  const edited = managedMatchingEdited(edit);
-  const opened = openManagedMatchingEdit(stored);
-  const over: ManagedMatchingEdit = {
-    ...opened,
-    choices: edit.choices,
-    ...(edited.linkageStrategy && { linkageStrategy: edit.linkageStrategy }),
-    ...(edited.deduplicate && { deduplicate: edit.deduplicate }),
-    base: {
-      ...opened.base,
-      ...(edited.keys && {
-        linkageFields: base.linkageFields,
-        linkageKeys: base.linkageKeys,
-      }),
-      ...(edited.linkageStrategy && { linkageStrategy: base.linkageStrategy }),
-      ...(edited.deduplicate && { deduplicate: base.deduplicate }),
-    },
-  };
-  return edited.keys ? { ...over, ...keysKept(edit, stored) } : over;
-}
-
-function keysKept(
-  edit: ManagedMatchingEdit,
-  stored: LinkageTerms,
-): Pick<ManagedMatchingEdit, "keys" | "floor" | "fieldsKept"> {
-  const known = [...edit.fieldsKept, ...edit.base.linkageFields];
-  const storedType = new Map(
-    stored.linkageFields.map(({ name, type }) => [name, type]),
-  );
-  const read = new Set(
-    edit.keys.flatMap(({ key }) => linkageKeyFieldNames(key)),
-  );
-  const fieldsKept = known.filter(
-    ({ name }, at) =>
-      read.has(name) &&
-      !storedType.has(name) &&
-      known.findIndex((field) => field.name === name) === at,
-  );
-  const fields = managedFieldsOffered(stored, { fieldsKept });
-  const readBefore = fieldsRead(stored);
-  const named = (name: string): string => {
-    const type = known.find((field) => field.name === name)?.type;
-    return type === undefined || (storedType.get(name) ?? type) === type
-      ? name
-      : (fieldFor(fields, readBefore, type)?.name ?? name);
-  };
-  const keys = edit.keys.map((entry) => ({
-    ...entry,
-    key: keyReading(entry.key, named),
-  }));
-  const builtIn = new Set(
-    builtInRules(stored, { fieldsKept }).map(({ key }) =>
-      encodeKeyForComparison(key),
-    ),
-  );
-  return edit.floor !== undefined &&
-    keys.every(({ key }) => builtIn.has(encodeKeyForComparison(key)))
-    ? { keys, floor: edit.floor, fieldsKept }
-    : {
-        keys: keys.filter(({ key }) => selectedAt(edit.floor, key.name)),
-        floor: undefined,
-        fieldsKept,
-      };
 }
 
 /** The key at `index` of the keys shown, turned on or off. */
@@ -450,6 +348,51 @@ export function withManagedKeyEnabled(
       entry === turned ? { ...entry, enabled } : entry,
     ),
   };
+}
+
+/** `edit` matching on `field` no more: every key listed that reads it as an
+ * element is off. A key that only checks whether it is missing stays as it is. */
+export function withManagedFieldStopped(
+  edit: ManagedMatchingEdit,
+  field: string,
+): ManagedMatchingEdit {
+  return {
+    ...edit,
+    keys: edit.keys.map((entry) =>
+      matchesOn(entry.key, field) ? { ...entry, enabled: false } : entry,
+    ),
+  };
+}
+
+const matchesOn = ({ elements }: LinkageKey, field: string): boolean =>
+  elements.some((element) => element.field === field);
+
+/** A field no key that is on matches on, and whether one still checks if it is
+ * missing. */
+export interface ManagedFieldLeft {
+  field: LinkageField;
+  inCondition: boolean;
+}
+
+/** The fields `edit` matches on and `next` does not. */
+export function managedFieldsLeft(
+  edit: ManagedMatchingEdit,
+  next: ManagedMatchingEdit,
+  stored: LinkageTerms,
+): Array<ManagedFieldLeft> {
+  const [before, after] = [keysOn(edit), keysOn(next)];
+  return managedFieldsOffered(stored)
+    .filter(
+      ({ name }) =>
+        before.some((key) => matchesOn(key, name)) &&
+        !after.some((key) => matchesOn(key, name)),
+    )
+    .map((field) => ({
+      field,
+      inCondition: after.some(
+        ({ condition }) => condition?.missingField === field.name,
+      ),
+    }));
 }
 
 /** The key at `index` of the keys shown, in the place of the one shown before
@@ -484,8 +427,7 @@ export function managedTypesInPlay(
   edit: ManagedMatchingEdit,
   stored: LinkageTerms,
 ): Set<FieldType> {
-  const fields = managedFieldsOffered(stored, edit);
-  return typesMatchedOn(fields, [
+  return typesMatchedOn(managedFieldsOffered(stored), [
     ...stored.linkageKeys,
     ...edit.keys.map(({ key }) => key),
   ]);
@@ -500,7 +442,7 @@ export function withManagedBuiltInKeys(
     ...edit,
     floor: DEFAULT_PRECISION_FLOOR_SELECTION.floor,
     keys: rulesOver(
-      builtInRules(stored, edit),
+      builtInRules(stored),
       suppliedBy(managedTypesInPlay(edit, stored)),
     ).map(({ key }) => ({ key, enabled: true })),
   };
@@ -513,7 +455,7 @@ function rulesGained(
   type: string,
 ): Array<BuiltInRule> {
   const matched: Set<string> = typesMatchedOn(
-    managedFieldsOffered(stored, edit),
+    managedFieldsOffered(stored),
     keysOn(edit),
   );
   if (matched.has(type)) return [];
@@ -521,7 +463,7 @@ function rulesGained(
     (supplied) => !matched.has(supplied),
   );
   return rulesOver(
-    builtInRules(stored, edit),
+    builtInRules(stored),
     new Set([...matched, ...fresh]),
   ).filter((rule) => rule.types.some((read) => fresh.includes(read)));
 }
@@ -556,7 +498,7 @@ export function withManagedTypeAdded(
     edit.floor === undefined
       ? gained
       : rulesOver(
-          builtInRules(stored, edit),
+          builtInRules(stored),
           suppliedBy(new Set([...managedTypesInPlay(edit, stored), type])),
         ).map(({ key }) => key);
   const isGained = (key: LinkageKey) =>

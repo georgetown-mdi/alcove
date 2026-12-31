@@ -894,6 +894,10 @@
   align-items: start;
 }
 
+.fieldLine > button {
+  justify-self: start;
+}
+
 .page .fieldset legend h2 {
   font-size: inherit;
   margin: 0;

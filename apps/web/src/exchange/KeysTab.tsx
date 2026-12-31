@@ -128,6 +128,8 @@ export interface SavedExchangeKeys {
   keyVerdict: (index: number) => KeyVerdict | undefined;
   /** What the confirm before the built-in rules replace the keys states. */
   useBuiltInRulesStatement: string;
+  /** The description of the Highest precision choice while it is disabled. */
+  highestPrecisionUnavailableReason: string;
 }
 
 const BUILT_IN_RULES_CHOICE_TEXT =
@@ -289,7 +291,8 @@ export function MatchingKeysEditor({
                       disabled={unavailable}
                       description={
                         unavailable
-                          ? HIGHEST_PRECISION_UNAVAILABLE_REASON
+                          ? (saved?.highestPrecisionUnavailableReason ??
+                            HIGHEST_PRECISION_UNAVAILABLE_REASON)
                           : floor === DEFAULT_PRECISION_FLOOR_SELECTION.floor
                             ? DEFAULT_BUILT_IN_RULES_NOTE
                             : undefined

@@ -43,6 +43,8 @@ export interface FieldListWords {
   others: string;
   /** What starts the sentence on a column that stops labelling records. */
   onceTaken: string;
+  /** What a line only a key's condition reads says of that, where it does. */
+  conditionOnly?: string;
 }
 
 /** For a partner's changed terms. */
@@ -59,7 +61,11 @@ export const OWN_FIELD_LIST_WORDS: FieldListWords = {
     "until you choose Save changes.",
   others: "Columns you match on",
   onceTaken: "Once you save",
+  conditionOnly: "Used only to find records without it.",
 };
+
+/** The button that turns off every linkage key matching on a line. */
+export const STOP_MATCHING_LABEL = "Stop matching on this";
 
 /** The disabled first option of a line with no column. */
 export const CHOOSE_COLUMN_LABEL = "Choose a column";
@@ -96,11 +102,15 @@ export function fieldLineLabels(
  * can be chosen for them. */
 export function fieldLineNotes(
   line: ManagedFieldLine,
-  { onceTaken }: Pick<FieldListWords, "onceTaken"> = PARTNER_FIELD_LIST_WORDS,
+  words: Pick<
+    FieldListWords,
+    "onceTaken" | "conditionOnly"
+  > = PARTNER_FIELD_LIST_WORDS,
 ): Array<string> {
   const { cleared, column, inFile, notInFile } = line;
   const dates = dateFormatChoosable(line) ? undefined : dateFormatText(line);
   return [
+    ...conditionOnlyNotes(line, words),
     ...(cleared !== undefined
       ? [
           `Your earlier choice, ${clearedChoice(cleared)}, no longer fits your ` +
@@ -122,7 +132,7 @@ export function fieldLineNotes(
       : []),
     ...(line.labelledRecords
       ? [
-          `${onceTaken}, this column no longer labels the records in your ` +
+          `${words.onceTaken}, this column no longer labels the records in your ` +
             "results. They are numbered instead.",
         ]
       : []),
@@ -132,6 +142,12 @@ export function fieldLineNotes(
     ...(dates !== undefined ? [dates] : []),
   ];
 }
+
+const conditionOnlyNotes = (
+  line: ManagedFieldLine,
+  { conditionOnly }: Pick<FieldListWords, "conditionOnly">,
+): Array<string> =>
+  line.conditionOnly && conditionOnly !== undefined ? [conditionOnly] : [];
 
 function clearedChoice(
   cleared: NonNullable<ManagedFieldLine["cleared"]>,
@@ -219,10 +235,13 @@ export function fieldLineRow(
   line: ManagedFieldLine,
   label: string,
   count?: ManagedFieldCount,
+  words: Pick<FieldListWords, "conditionOnly"> = PARTNER_FIELD_LIST_WORDS,
 ): ConfigRow {
-  const notes = [dateFormatText(line), fieldCountText(line, count)].filter(
-    (note) => note !== undefined,
-  );
+  const notes = [
+    ...conditionOnlyNotes(line, words),
+    dateFormatText(line),
+    fieldCountText(line, count),
+  ].filter((note) => note !== undefined);
   return {
     label,
     ...(line.column === undefined

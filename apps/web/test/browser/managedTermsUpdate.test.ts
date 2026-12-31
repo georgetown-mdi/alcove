@@ -48,6 +48,7 @@ import {
   MATCHING_COLUMN_NOTE,
   NEW_COLUMNS_FILE_UNREADABLE_TEXT,
   NEW_COLUMN_NOTE,
+  NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
   NO_DECLARED_COLUMNS_TEXT,
   NO_NEW_COLUMNS_TEXT,
   OPEN_TERMS_UPDATE_FILE_LABEL,
@@ -335,7 +336,7 @@ describe("changing a saved exchange's terms", () => {
     }
   });
 
-  test("starts the column choice again when the stored columns change", async () => {
+  test("keeps a column choice the newly stored columns do not hold, and drops one they do", async () => {
     const record = savedRecord();
     renderSection(record);
 
@@ -345,17 +346,20 @@ describe("changing a saved exchange's terms", () => {
     await expect.element(county).not.toBeChecked();
     await userEvent.click(notes);
     await expect.element(notes).not.toBeChecked();
+    await userEvent.click(county);
+    const save = page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
 
     renderSection(
       runnableManagedExchangeOrRefuse(
         applyManagedExchangeSentColumns(record, new Map([["county", true]])),
       ),
     );
-    await expect.element(notes).toBeChecked();
+    await expect.element(notes).not.toBeChecked();
     await expect.element(county).toBeChecked();
-    await expect
-      .element(page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }))
-      .toBeDisabled();
+    await expect.element(save).toBeEnabled();
+    await userEvent.click(notes);
+    await expect.element(notes).toBeChecked();
+    await expect.element(save).toBeDisabled();
   });
 });
 
@@ -593,7 +597,7 @@ describe("sending a column new in the input file", () => {
       });
 
       await expect
-        .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+        .element(page.getByText(NO_DECLARED_COLUMNS_IN_FOLDER_TEXT))
         .toBeVisible();
       expect(page.getByRole("checkbox").elements()).toHaveLength(
         METADATA.length,
@@ -1720,14 +1724,17 @@ describe("applying a partner's terms update", () => {
       .not.toBeInTheDocument();
   });
 
-  test("a good update gives the focus to the text above Accept, and Accept and Decline to the section's first line", async () => {
+  test("a good update gives the focus to the text above Accept, and Accept and Decline to the section's heading", async () => {
     renderSection(await storedAgencyB());
     const accept = page.getByRole("button", {
       name: ACCEPT_TERMS_CHANGE_LABEL,
     });
     const input = page.getByLabelText(TERMS_UPDATE_INPUT_LABEL);
     const differs = page.getByText(termsLead("update", true));
-    const lead = page.getByText(APPLY_TERMS_UPDATE_LABEL, { exact: true });
+    const lead = page.getByRole("heading", {
+      level: 3,
+      name: APPLY_TERMS_UPDATE_LABEL,
+    });
     async function check(): Promise<void> {
       await userEvent.fill(input, CLI_TERMS_UPDATE);
       await userEvent.click(

@@ -14,13 +14,18 @@ import {
   ManagedExchangeTermsNotShownError,
 } from "@psi/managed/managedExchangeStore";
 import {
+  managedFieldsLeft,
   managedKeysShown,
+  managedMatchingOf,
   managedTypesInPlay,
+  managedTypesToAdd,
 } from "@psi/managed/managedMatchingEdit";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { ManagedTermsDecisionRefusedError } from "@psi/managed/managedTermsDecision";
+import { PRECISION_FLOORS } from "@alcove/standardization/builtInLinkageTerms";
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { directionForOutput } from "@psi/authoring/advancedInviteTypes";
+import { fieldsRead } from "@psi/managed/managedTermsColumns";
 import { matchingKeyTurnedOffBy } from "@psi/managed/managedRecordTerms";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
@@ -29,6 +34,7 @@ import {
   missingColumnsText,
   termsNoColumnNotes,
 } from "./managedTermsReviewModel";
+import { fieldLineLabels } from "./managedTermsFieldListModel";
 
 import type {
   ManagedTermsDecision,
@@ -42,7 +48,8 @@ import type { ManagedMatchingEdit } from "@psi/managed/managedMatchingEdit";
 export const CHANGE_MATCHING_TITLE = "Change what you match on";
 
 export const CHANGE_MATCHING_TEXT =
-  "Change the columns and linkage keys this exchange matches on.";
+  "Add something to match on, stop matching on something, or change which " +
+  "column is read.";
 
 /** The action that opens the section. */
 export const CHANGE_MATCHING_LABEL = "Change columns and keys";
@@ -54,7 +61,7 @@ export const CHANGE_MATCHING_INPUT_TEXT =
 
 /** The choice of a built-in thing not matched on yet, and the button that adds
  * the linkage keys using it. */
-export const ADD_MATCH_LABEL = "Match on something else";
+export const ADD_MATCH_LABEL = "Add something to match on";
 export const CHOOSE_MATCH_LABEL = "Choose what to add";
 export const ADD_MATCH_ACTION_LABEL = "Add";
 
@@ -63,15 +70,58 @@ export const ADD_MATCH_ACTION_LABEL = "Add";
 export const addMatchText = (narrowed: boolean): string =>
   "Adds the built-in linkage keys that use it. For anything not listed, such " +
   "as a common ID, write a key with expert authoring under Matching keys." +
-  (narrowed ? " Broader matching there lists more." : "");
+  (narrowed
+    ? " For more to add, choose broader matching under Matching keys."
+    : "");
 
-/** What a screen reader hears once `type` was added with `count` keys. */
+/** What is said once `type` was added with `count` keys. */
 export const matchAddedAnnouncement = (
   type: keyof typeof SEMANTIC_TYPE_LABELS,
   count: number,
 ): string =>
   `Added ${SEMANTIC_TYPE_LABELS[type]}, with ${String(count)} linkage ` +
   `${count === 1 ? "key" : "keys"}. Check its column in the list above.`;
+
+/** What is said where `next` stops matching on something `edit` matches on,
+ * named as the list of columns names it, or `undefined` where it does not. */
+export function noLongerMatchedText(
+  edit: ManagedMatchingEdit,
+  next: ManagedMatchingEdit,
+  stored: LinkageTerms,
+): string | undefined {
+  const { linkageFields, linkageKeys } = managedMatchingOf(edit, stored);
+  const read = fieldsRead({ linkageKeys });
+  const fields = linkageFields.filter(({ name }) => read.has(name));
+  const labels = new Map(
+    fieldLineLabels(fields).map((label, at) => [fields[at].name, label]),
+  );
+  const left = managedFieldsLeft(edit, next, stored);
+  const named = (inCondition: boolean) =>
+    left
+      .filter((one) => one.inCondition === inCondition)
+      .flatMap(({ field }) => labels.get(field.name) ?? []);
+  const [unread, inConditions] = [named(false), named(true)];
+  const listed = (names: ReadonlyArray<string>) =>
+    new Intl.ListFormat("en", { type: "disjunction" }).format(names);
+  const it = (names: ReadonlyArray<string>) =>
+    names.length === 1 ? "it" : "them";
+  const said = [
+    ...(unread.length === 0
+      ? []
+      : [
+          `No linkage key uses ${listed(unread)}, so you no longer match on ` +
+            `${it(unread)}.`,
+        ]),
+    ...(inConditions.length === 0
+      ? []
+      : [
+          `You no longer match on ${listed(inConditions)}. Some linkage keys ` +
+            `still use ${it(inConditions)} to find records without ` +
+            `${it(inConditions)}.`,
+        ]),
+  ];
+  return said.length > 0 ? said.join(" ") : undefined;
+}
 
 export const MATCHING_KEYS_LABEL = "Matching keys";
 
@@ -86,6 +136,36 @@ export function keysOnText(edit: ManagedMatchingEdit): string {
 export const USE_BUILT_IN_KEYS_STATEMENT =
   "Replace your keys with the built-in ones? Until you save, Discard changes " +
   "brings your keys back.";
+
+/** What a screen reader hears after a change of the built-in rules listed. */
+export function builtInKeysAnnouncement(edit: ManagedMatchingEdit): string {
+  const shown = managedKeysShown(edit);
+  if (shown.length === 0)
+    return (
+      "The key list shows no built-in rules. Choose broader matching, or add " +
+      "something to match on."
+    );
+  const on = shown.filter(({ enabled }) => enabled).length;
+  return (
+    `The key list shows ${String(shown.length)} built-in ` +
+    `${shown.length === 1 ? "rule" : "rules"}, ` +
+    `${on === shown.length ? "all" : String(on)} turned on.`
+  );
+}
+
+/** Why the most precise built-in rules cannot be chosen, and what to add so
+ * they can. */
+export function highestPrecisionUnavailableText(
+  edit: ManagedMatchingEdit,
+  stored: LinkageTerms,
+): string {
+  const types = managedTypesToAdd(edit, stored, PRECISION_FLOORS[0]);
+  const type = types.find((one) => one === "ssn") ?? types.at(0);
+  return type === undefined
+    ? "Needs something stronger to match on, such as an SSN, ZIP code, or " +
+        "phone number."
+    : `Add ${SEMANTIC_TYPE_LABELS[type]} under "${ADD_MATCH_LABEL}" first.`;
+}
 
 export const WHAT_YOU_CHANGED_LABEL = "What you changed";
 
@@ -129,23 +209,21 @@ const SEND_UPDATE = `Saved. Choose "${MAKE_TERMS_UPDATE_LABEL}" below and send t
 
 /** What the page says once a change is saved. */
 export const MATCHING_SAVED_TEXT: Record<MatchingChange, string> = {
-  "own-side": "Saved. Your next run reads your columns this way.",
+  "own-side":
+    "Saved. Your next run uses these columns. Your partner has nothing to " +
+    "accept.",
   duplicates: SEND_UPDATE,
   terms:
     `${SEND_UPDATE} Until they accept it, a run may ask you to accept their ` +
     "terms. Those are the old ones, so decline them.",
 };
 
-/** What is said where the stored exchange changed while the section was open,
- * by whether the person changed anything in it. */
-export const matchingNewerText = (edited: boolean): string =>
-  "This exchange changed after you opened this section. " +
-  (edited
-    ? "Your changes are made to it as it is now."
-    : "It is shown as it is now.");
-
-/** What precedes the parts of the newer change a save would undo. */
-export const MATCHING_UNDOES_LABEL = "Saving would undo or replace this part:";
+/** What is said where the stored terms changed while the section was open, by
+ * whether that `cleared` changes made in it. */
+export const matchingNewerText = (cleared: boolean): string =>
+  "The terms of this exchange changed after you opened this section" +
+  (cleared ? ", so your changes here were cleared" : "") +
+  ". It shows the exchange as it is now.";
 
 const NOTHING_SAVED = "Nothing was saved, and your changes are still here.";
 
@@ -154,7 +232,8 @@ export function matchingNotSavedText(error: unknown): string {
   if (error instanceof ManagedTermsDecisionRefusedError)
     return (
       "Your input file could not be read again, or its columns or date " +
-      `format changed. ${NOTHING_SAVED} Check your columns, then save again.`
+      `format changed. ${NOTHING_SAVED} If this section asks for the file, ` +
+      "choose it. Then check your columns and save again."
     );
   if (
     error instanceof ManagedExchangeTermsNotShownError ||

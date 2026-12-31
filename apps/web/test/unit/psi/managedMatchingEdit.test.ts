@@ -4,11 +4,12 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
+  managedFieldsLeft,
   managedKeysShown,
-  managedMatchingEditOver,
   managedMatchingEdited,
   managedMatchingOf,
   openManagedMatchingEdit,
+  withManagedFieldStopped,
   withManagedKeyEnabled,
   withManagedKeyMoved,
   withManagedTypeAdded,
@@ -16,7 +17,6 @@ import {
 import { fieldsRead } from "@psi/managed/managedTermsColumns";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ManagedMatchingEdit } from "@psi/managed/managedMatchingEdit";
 
 const TERMS = getDefaultLinkageTerms(
   "Agency A",
@@ -75,84 +75,89 @@ describe("of two fields of one type, an added built-in key reads", () => {
   });
 });
 
-describe("a change in progress, over terms that changed meanwhile", () => {
-  const OTHER = TERMS.linkageStrategy === "cascade" ? "single-pass" : "cascade";
-  /** The partner's newer terms: another strategy, and no key that reads a
-   * Social Security number or part of one. */
-  const linkageKeys = TERMS.linkageKeys.filter(({ elements }) =>
-    elements.every(({ field }) => !["ssn", "ssn4"].includes(field)),
-  );
-  const newer: LinkageTerms = {
-    ...TERMS,
-    linkageStrategy: OTHER,
-    linkageKeys,
-    linkageFields: TERMS.linkageFields.filter(
-      ({ type }) => !["ssn", "ssn4"].includes(type),
-    ),
-  };
-  const over = (edit: ManagedMatchingEdit) =>
-    managedMatchingOf(managedMatchingEditOver(edit, newer), newer);
+test("an edit counts as one until its opposite is made", () => {
   const opened = openManagedMatchingEdit(TERMS);
+  const turned = withManagedKeyEnabled(opened, 0, false);
+  const strategy =
+    TERMS.linkageStrategy === "cascade" ? "single-pass" : "cascade";
+  expect(managedMatchingEdited(opened, TERMS)).toBe(false);
+  for (const edited of [
+    turned,
+    withManagedKeyMoved(opened, 0, 1),
+    { ...opened, linkageStrategy: strategy } as const,
+    { ...opened, deduplicate: !opened.deduplicate },
+  ])
+    expect(managedMatchingEdited(edited, TERMS)).toBe(true);
+  expect(
+    managedMatchingEdited(withManagedKeyEnabled(turned, 0, true), TERMS),
+  ).toBe(false);
+});
 
-  test("is the newer terms where nothing was edited", () => {
-    expect({ ...newer, ...over(opened) }).toEqual(newer);
-    expect(
-      managedMatchingEdited(managedMatchingEditOver(opened, newer)),
-    ).toEqual({ keys: false, linkageStrategy: false, deduplicate: false });
-  });
+describe("matching on a field is stopped", () => {
+  const reads =
+    (field: string) =>
+    ({ elements }: LinkageTerms["linkageKeys"][number]) =>
+      elements.some((element) => element.field === field);
+  /** Terms with phone keys, which check for a missing date of birth. */
+  const withPhone: LinkageTerms = getDefaultLinkageTerms(
+    "Agency A",
+    inferMetadata(["first_name", "last_name", "dob", "phone"], []),
+  );
 
-  test("keeps an edited part and takes the others", () => {
-    const edited = { ...opened, deduplicate: !TERMS.deduplicate };
-    expect({ ...newer, ...over(edited) }).toEqual({
-      ...newer,
-      deduplicate: !TERMS.deduplicate,
-    });
-  });
-
-  test("keeps edited keys, with the fields they read stated again", () => {
-    const edited = withManagedKeyEnabled(opened, 0, false);
-    const kept = managedMatchingOf(edited, TERMS);
-    expect(over(edited)).toEqual({
-      ...kept,
-      linkageStrategy: OTHER,
-      linkageFields: expect.arrayContaining(kept.linkageFields),
-    });
-    expect(over(edited).linkageFields).toHaveLength(kept.linkageFields.length);
-  });
-
-  test("still counts as edited in the part that was", () => {
-    const edited = withManagedKeyMoved(opened, 0, 1);
-    expect(
-      managedMatchingEdited(managedMatchingEditOver(edited, newer)),
-    ).toEqual({ keys: true, linkageStrategy: false, deduplicate: false });
-  });
-
-  test("reads a kept key's field from the stored one of its type where the name now has another", () => {
-    const swapped: LinkageTerms = {
-      ...TERMS,
-      linkageFields: TERMS.linkageFields.map((field) =>
-        field.name === "last_name"
-          ? { ...field, name: "first_name" }
-          : field.name === "first_name"
-            ? { ...field, name: "last_name" }
-            : field,
+  test("by turning off every key that reads it, those the rule choice hides too, and leaving the list and the rest alone", () => {
+    const opened = { ...openManagedMatchingEdit(TERMS), floor: 99 as const };
+    const hidden = opened.keys.length - managedKeysShown(opened).length;
+    expect(hidden).toBeGreaterThan(0);
+    const stopped = withManagedFieldStopped(opened, "ssn");
+    expect(stopped).toEqual({
+      ...opened,
+      keys: opened.keys.map((entry) =>
+        reads("ssn")(entry.key) ? { ...entry, enabled: false } : entry,
       ),
-    };
-    const edited = withManagedKeyEnabled(opened, 0, false);
-    const typesOf = (stored: LinkageTerms, edit: ManagedMatchingEdit) => {
-      const { linkageFields, linkageKeys: keys } = managedMatchingOf(
-        edit,
-        stored,
-      );
-      return keys.map(({ elements }) =>
-        elements.map(
-          ({ field }) => linkageFields.find(({ name }) => name === field)?.type,
+    });
+    expect(
+      managedMatchingOf({ ...stopped, floor: 95 }, TERMS).linkageKeys.some(
+        reads("ssn"),
+      ),
+    ).toBe(false);
+  });
+
+  test("and a key that only checks whether it is missing stays on", () => {
+    const opened = openManagedMatchingEdit(withPhone);
+    const next = withManagedFieldStopped(opened, "date_of_birth");
+    const { linkageKeys } = managedMatchingOf(next, withPhone);
+    expect(linkageKeys.length).toBeGreaterThan(0);
+    expect(
+      linkageKeys.every(
+        ({ condition }) => condition?.missingField === "date_of_birth",
+      ),
+    ).toBe(true);
+    expect(managedFieldsLeft(opened, next, withPhone)).toEqual([
+      {
+        field: withPhone.linkageFields.find(
+          ({ name }) => name === "date_of_birth",
         ),
-      );
+        inCondition: true,
+      },
+    ]);
+  });
+
+  test("and every field only its keys read is left with it", () => {
+    const stored: LinkageTerms = {
+      ...TERMS,
+      linkageKeys: TERMS.linkageKeys.filter(reads("ssn")),
     };
-    expect(typesOf(swapped, managedMatchingEditOver(edited, swapped))).toEqual(
-      typesOf(TERMS, edited),
+    const opened = openManagedMatchingEdit(stored);
+    const stopped = withManagedFieldStopped(opened, "ssn");
+    const left = managedFieldsLeft(opened, stopped, stored);
+    expect(new Set(left.map(({ field }) => field.name))).toEqual(
+      new Set(
+        stored.linkageKeys.flatMap(({ elements }) =>
+          elements.map(({ field }) => field),
+        ),
+      ),
     );
+    expect(managedFieldsLeft(opened, opened, stored)).toEqual([]);
   });
 });
 

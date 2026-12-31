@@ -38,6 +38,7 @@ import {
   openManagedMatchingEdit,
   withManagedBuiltInKeys,
   withManagedColumnsFound,
+  withManagedFieldStopped,
   withManagedKeyEnabled,
   withManagedKeyMoved,
   withManagedKeysAuthored,
@@ -292,6 +293,8 @@ function editsOf(
   undone: ManagedMatchingEdit;
   /** The fields the edit names, beside those its keys start to read. */
   fields?: Array<string>;
+  /** The field the edit stops matching on. */
+  stops?: string;
 }> {
   const stored = exchangeFile.linkageTerms;
   const found = (edit: ManagedMatchingEdit) =>
@@ -315,6 +318,23 @@ function editsOf(
       },
     };
   });
+  const stopped = managedFieldLines(exchangeFile, stored, header)
+    .filter(({ conditionOnly }) => !conditionOnly)
+    .map(({ field: { name } }) => {
+      const edited = withManagedFieldStopped(opened, name);
+      return {
+        name: `stop ${name}`,
+        edited,
+        undone: {
+          ...edited,
+          keys: edited.keys.map((entry, index) => ({
+            ...entry,
+            enabled: opened.keys[index].enabled,
+          })),
+        },
+        stops: name,
+      };
+    });
   const authored = withManagedKeysAuthored(
     opened,
     shown.map((entry, index) =>
@@ -390,6 +410,7 @@ function editsOf(
       undone: opened,
     },
     ...added,
+    ...stopped,
     ...chosen,
   ];
 }
@@ -415,7 +436,7 @@ test("each edit changes only what it names, and its opposite gives the stored ex
     count(opened.floor === undefined ? "authored" : "guided");
     const usedBefore = usedBy(stored);
 
-    for (const { name, edited, undone, fields = [] } of editsOf(
+    for (const { name, edited, undone, fields = [], stops } of editsOf(
       opened,
       record,
       header,
@@ -440,6 +461,12 @@ test("each edit changes only what it names, and its opposite gives the stored ex
         ...restBefore
       } = stored;
       expect(rest, about).toEqual(restBefore);
+      if (stops !== undefined)
+        expect(linkageTerms.linkageKeys, about).toEqual(
+          termsBefore.linkageKeys.filter(({ elements }) =>
+            elements.every(({ field }) => field !== stops),
+          ),
+        );
       const changedParts = Object.keys(termsBefore).filter(
         (part) =>
           JSON.stringify(linkageTerms[part as keyof LinkageTerms]) !==
@@ -491,6 +518,7 @@ test("each edit changes only what it names, and its opposite gives the stored ex
     guided: 20,
     choose: 70,
     add: 35,
+    stop: 100,
   }))
     expect(seen.get(name) ?? 0, name).toBeGreaterThan(least);
 }, 120_000);

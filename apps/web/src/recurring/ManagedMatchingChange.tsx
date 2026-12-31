@@ -3,33 +3,33 @@ import { useMemo, useState } from "react";
 import { Box, Group, NativeSelect, VisuallyHidden } from "@mantine/core";
 
 import {
-  guidedKeysAnnouncement,
-  keyMovedAnnouncement,
-} from "@psi/inviterEditor";
-import {
   managedFieldsOffered,
   managedKeyGrades,
   managedKeysShown,
-  managedMatchingEditOver,
   managedMatchingEdited,
   managedMatchingOf,
   managedTypesToAdd,
   openManagedMatchingEdit,
   withManagedBuiltInKeys,
   withManagedColumnsFound,
+  withManagedFieldStopped,
   withManagedKeyEnabled,
   withManagedKeyMoved,
   withManagedKeysAuthored,
   withManagedTypeAdded,
 } from "@psi/managed/managedMatchingEdit";
+import {
+  sameManagedTermsDocument,
+  sameTermsBesideColumns,
+} from "@psi/managed/managedRecordTerms";
 import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { PRECISION_FLOORS } from "@alcove/standardization/builtInLinkageTerms";
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { StatusRegion } from "@components/StatusRegion";
 import { applyManagedTermsDecision } from "@psi/managed/managedTermsDecision";
+import { keyMovedAnnouncement } from "@psi/inviterEditor";
 import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
-import { sameManagedTermsDocument } from "@psi/managed/managedRecordTerms";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -50,11 +50,12 @@ import {
   DISCARD_MATCHING_LABEL,
   MATCHING_KEYS_LABEL,
   MATCHING_SAVED_TEXT,
-  MATCHING_UNDOES_LABEL,
   SAVE_MATCHING_LABEL,
   USE_BUILT_IN_KEYS_STATEMENT,
   WHAT_YOU_CHANGED_LABEL,
   addMatchText,
+  builtInKeysAnnouncement,
+  highestPrecisionUnavailableText,
   keysOnText,
   matchAddedAnnouncement,
   matchingChange,
@@ -63,20 +64,20 @@ import {
   matchingNotAcceptableText,
   matchingNotSavedText,
   matchingNotes,
+  noLongerMatchedText,
   severalCanMatchOne,
 } from "./managedMatchingModel";
+import {
+  NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
+  NO_DECLARED_COLUMNS_TEXT,
+} from "./managedTermsUpdateModel";
 import {
   READING_TERMS_INPUT_TEXT,
   wrongInputFile,
 } from "./managedTermsReviewModel";
-import {
-  ownChangeRows,
-  ownChangeSummary,
-  ownChangeUndoes,
-} from "./managedTermsSummaryModel";
+import { ownChangeRows, ownChangeSummary } from "./managedTermsSummaryModel";
 import { ConfigRowList } from "./ConfigRowList";
 import { ManagedTermsFieldList } from "./ManagedTermsFieldList";
-import { NO_DECLARED_COLUMNS_TEXT } from "./managedTermsUpdateModel";
 import { OWN_FIELD_LIST_WORDS } from "./managedTermsFieldListModel";
 import { TermsInputFile } from "./ManagedTermsReview";
 import { useManagedTermsReview } from "./useManagedTermsReview";
@@ -136,11 +137,32 @@ export function ManagedMatchingChange({
   );
 }
 
+/** What a change comes to that shows elsewhere on the page than where it was
+ * made, and the control it is said beside. */
+interface Said {
+  beside: "list" | "add" | "keys";
+  words: string;
+}
+
+/** What the person is told of a change besides what the page shows. */
+interface Told {
+  said?: Said;
+  /** For a screen reader alone. */
+  announcement?: string;
+}
+
+/** Why the last save was refused, in the opening it was made in. */
+interface Refused {
+  opening: number;
+  words: string;
+}
+
 /**
- * The change in progress. The edit is held as it was made and taken over the
- * stored exchange as that is now, so a part the person did not touch follows a
- * newer change. The keys and settings are shown once the input file was read,
- * and stay while a later read of it fails.
+ * The change in progress. It opens again on the stored terms where these
+ * change, and is kept where only something else of the exchange does. The keys
+ * and settings are shown once the input file was read, and stay while a later
+ * read of it fails. A save under way takes no change, and leaves the focus on
+ * its button.
  */
 function OpenChange({
   record,
@@ -155,12 +177,10 @@ function OpenChange({
 }) {
   const { exchangeFile } = record;
   const { linkageTerms } = exchangeFile;
-  const [opened] = useState(exchangeFile);
-  const [held, setHeld] = useState(() => openManagedMatchingEdit(linkageTerms));
-  const edit = useMemo(
-    () => managedMatchingEditOver(held, linkageTerms),
-    [held, linkageTerms],
-  );
+  const [opened, setOpened] = useState({ terms: linkageTerms, opening: 0 });
+  const [edit, setEdit] = useState(() => openManagedMatchingEdit(linkageTerms));
+  const [wasEdited, setWasEdited] = useState(false);
+  const [newer, setNewer] = useState<{ cleared: boolean }>();
   const write = useMemo(
     (): ManagedOwnTermsWrite => ({
       scope: "own",
@@ -174,9 +194,9 @@ function OpenChange({
     change({ ...edit, choices }),
   );
   const { decision, header } = review;
-  const [announcement, setAnnouncement] = useState("");
+  const [told, setTold] = useState<Told>({});
   const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string>();
+  const [refused, setRefused] = useState<Refused>();
 
   const wrongFile =
     header !== undefined && wrongInputFile(exchangeFile, header.columns);
@@ -184,25 +204,34 @@ function OpenChange({
   const [shown, setShown] = useState(false);
   if (fileUsable && !shown) setShown(true);
 
-  const parts = managedMatchingEdited(edit);
   const edited =
     decision !== undefined && header !== undefined
       ? !sameManagedTermsDocument(decision.exchangeFile, exchangeFile)
-      : parts.keys ||
-        parts.linkageStrategy ||
-        parts.deduplicate ||
-        edit.choices.length > 0;
+      : managedMatchingEdited(edit, linkageTerms) || edit.choices.length > 0;
   useBeforeUnloadPrompt(edited, "file");
   useAppShellUpdateHold(edited, "edits");
+  if (opened.terms !== linkageTerms) {
+    const same = sameTermsBesideColumns(opened.terms, linkageTerms);
+    setOpened({
+      terms: linkageTerms,
+      opening: opened.opening + (same ? 0 : 1),
+    });
+    if (!same) {
+      setNewer({ cleared: wasEdited });
+      setEdit(openManagedMatchingEdit(linkageTerms));
+      setTold({});
+    }
+  } else if (wasEdited !== edited) setWasEdited(edited);
 
-  function change(next: ManagedMatchingEdit, said = ""): void {
-    setHeld(next);
-    setAnnouncement(said);
+  function change(next: ManagedMatchingEdit, tell: Told = {}): void {
+    setEdit(next);
+    setTold(tell);
+    setNewer(undefined);
     setRefused(undefined);
   }
   /** Take on `next`, whose keys may read a field with no column yet. */
-  function changeKeys(next: ManagedMatchingEdit, said = ""): void {
-    change(withColumnsFound(next, exchangeFile, header), said);
+  function changeKeys(next: ManagedMatchingEdit, tell?: Told): void {
+    change(withColumnsFound(next, exchangeFile, header), tell);
   }
 
   const choosable = managedColumnsChoosable(exchangeFile);
@@ -224,70 +253,98 @@ function OpenChange({
       );
     } catch (failure) {
       whenDiagnostic(() => console.error(failure));
-      setRefused(matchingNotSavedText(failure));
       onChanged();
       await review.reread();
+      setRefused({
+        opening: opened.opening,
+        words: matchingNotSavedText(failure),
+      });
       setBusy(false);
       return;
     }
     onSaved(MATCHING_SAVED_TEXT[matchingChange(savable)]);
   }
 
+  const saidBeside = (beside: Said["beside"]) => (
+    <StatusRegion>
+      {told.said?.beside === beside && (
+        <p className={styles.small}>{told.said.words}</p>
+      )}
+    </StatusRegion>
+  );
   return (
     <>
-      {review.choose !== undefined && (
-        <TermsInputFile review={review} text={CHANGE_MATCHING_INPUT_TEXT} />
-      )}
-      <StatusRegion>
-        {review.reading && (
-          <p className={styles.small}>{READING_TERMS_INPUT_TEXT}</p>
+      {saidBeside("list")}
+      <div inert={busy}>
+        {review.choose !== undefined && (
+          <TermsInputFile review={review} text={CHANGE_MATCHING_INPUT_TEXT} />
         )}
-        {wrongFile && (
-          <p className={styles.small}>{NO_DECLARED_COLUMNS_TEXT}</p>
-        )}
-      </StatusRegion>
-      {shown && (
-        <>
-          {!wrongFile && review.lines.length > 0 && (
-            <ManagedTermsFieldList
-              lines={review.lines}
-              counts={review.counts}
-              choosable={choosable}
-              onPick={review.pick}
-              words={OWN_FIELD_LIST_WORDS}
-            />
+        <StatusRegion>
+          {review.reading && (
+            <p className={styles.small}>{READING_TERMS_INPUT_TEXT}</p>
           )}
-          <MatchOnMore
-            edit={edit}
-            exchangeFile={exchangeFile}
-            onChange={changeKeys}
-          />
-          <Keys
-            edit={edit}
-            exchangeFile={exchangeFile}
-            header={header}
-            onChange={changeKeys}
-            announce={setAnnouncement}
-          />
-          <MatchingSettings
-            draft={{
-              algorithm: linkageTerms.algorithm,
-              linkageStrategy: edit.linkageStrategy,
-              deduplicate: edit.deduplicate,
-            }}
-            onStrategy={(linkageStrategy) =>
-              change({ ...edit, linkageStrategy })
-            }
-            onDeduplicate={(deduplicate) => change({ ...edit, deduplicate })}
-            offersDeduplicate={
-              edit.deduplicate || severalCanMatchOne(linkageTerms)
-            }
-            heading="h4"
-          />
-          <VisuallyHidden role="status">{announcement}</VisuallyHidden>
-          <Changed review={review} edited={edited} opened={opened} />
-        </>
-      )}
+          {wrongFile && (
+            <p className={styles.small}>
+              {review.choose === undefined
+                ? NO_DECLARED_COLUMNS_IN_FOLDER_TEXT
+                : NO_DECLARED_COLUMNS_TEXT}
+            </p>
+          )}
+        </StatusRegion>
+        {shown && (
+          <>
+            {!wrongFile && review.lines.length > 0 && (
+              <ManagedTermsFieldList
+                lines={review.lines}
+                counts={review.counts}
+                choosable={choosable}
+                onPick={review.pick}
+                words={OWN_FIELD_LIST_WORDS}
+                onStop={(field) => {
+                  const next = withManagedFieldStopped(edit, field);
+                  changeKeys(
+                    next,
+                    noLongerSaid("list", edit, next, linkageTerms),
+                  );
+                }}
+              />
+            )}
+            <MatchOnMore
+              edit={edit}
+              exchangeFile={exchangeFile}
+              onChange={changeKeys}
+            />
+            {saidBeside("add")}
+            <Keys
+              edit={edit}
+              exchangeFile={exchangeFile}
+              header={header}
+              onChange={changeKeys}
+              announce={(announcement) => setTold({ announcement })}
+            />
+            {saidBeside("keys")}
+            <MatchingSettings
+              draft={{
+                algorithm: linkageTerms.algorithm,
+                linkageStrategy: edit.linkageStrategy,
+                deduplicate: edit.deduplicate,
+              }}
+              onStrategy={(linkageStrategy) =>
+                change({ ...edit, linkageStrategy })
+              }
+              onDeduplicate={(deduplicate) => change({ ...edit, deduplicate })}
+              offersDeduplicate={
+                edit.deduplicate || severalCanMatchOne(linkageTerms)
+              }
+              heading="h4"
+            />
+            <VisuallyHidden role="status">
+              {told.announcement ?? ""}
+            </VisuallyHidden>
+            <Changed review={review} edited={edited} />
+          </>
+        )}
+      </div>
       <StatusRegion>
         {blocked !== undefined && <p className={styles.small}>{blocked}</p>}
         {savable !== undefined &&
@@ -296,7 +353,12 @@ function OpenChange({
               {note}
             </p>
           ))}
-        {refused !== undefined && <p className={styles.small}>{refused}</p>}
+        {newer !== undefined && (
+          <p className={styles.small}>{matchingNewerText(newer.cleared)}</p>
+        )}
+        {refused?.opening === opened.opening && (
+          <p className={styles.small}>{refused.words}</p>
+        )}
       </StatusRegion>
       <Group mt="sm">
         {shown && (
@@ -314,6 +376,15 @@ function OpenChange({
       </Group>
     </>
   );
+}
+
+/** What is told of `next` where it stops matching on something. */
+function noLongerSaid(
+  beside: Said["beside"],
+  ...change: Parameters<typeof noLongerMatchedText>
+): Told {
+  const words = noLongerMatchedText(...change);
+  return words === undefined ? {} : { said: { beside, words } };
 }
 
 /** {@link withManagedColumnsFound}, or `edit` as it is where the file is not
@@ -341,7 +412,7 @@ function MatchOnMore({
 }: {
   edit: ManagedMatchingEdit;
   exchangeFile: ExchangeSpec;
-  onChange: (edit: ManagedMatchingEdit, said: string) => void;
+  onChange: (edit: ManagedMatchingEdit, tell: Told) => void;
 }) {
   const [picked, setPicked] = useState("");
   const { offered, withheld } = useMemo(() => {
@@ -362,7 +433,12 @@ function MatchOnMore({
     const keysOn = (of: ManagedMatchingEdit) =>
       managedKeysShown(of).filter(({ enabled }) => enabled).length;
     setPicked("");
-    onChange(next, matchAddedAnnouncement(type, keysOn(next) - keysOn(edit)));
+    onChange(next, {
+      said: {
+        beside: "add",
+        words: matchAddedAnnouncement(type, keysOn(next) - keysOn(edit)),
+      },
+    });
   }
 
   return (
@@ -398,7 +474,7 @@ function Keys({
   edit: ManagedMatchingEdit;
   exchangeFile: ExchangeSpec;
   header: ManagedTermsReview["header"];
-  onChange: (edit: ManagedMatchingEdit, said?: string) => void;
+  onChange: (edit: ManagedMatchingEdit, tell?: Told) => void;
   announce: (message: string) => void;
 }) {
   const { linkageTerms } = exchangeFile;
@@ -414,13 +490,18 @@ function Keys({
         ? undefined
         : managedKeyGrades(edit, exchangeFile, header);
     return {
-      fields: managedFieldsOffered(linkageTerms, edit),
+      fields: managedFieldsOffered(linkageTerms),
       keyVerdict: (index: number) => grades?.[index],
       useBuiltInRulesStatement: USE_BUILT_IN_KEYS_STATEMENT,
+      highestPrecisionUnavailableReason: highestPrecisionUnavailableText(
+        edit,
+        linkageTerms,
+      ),
     };
   }, [edit, exchangeFile, linkageTerms, header, expertMode]);
-  const announced = (next: ManagedMatchingEdit) =>
-    guidedKeysAnnouncement(matchingKeysSession(next, exchangeFile));
+  const announced = (next: ManagedMatchingEdit): Told => ({
+    announcement: builtInKeysAnnouncement(next),
+  });
   return (
     <Box mt="md" mb="md">
       <DisclosureSection
@@ -444,16 +525,19 @@ function Keys({
                 const next = withManagedBuiltInKeys(edit, linkageTerms);
                 onChange(next, announced(next));
               }}
-              onKeyEnabled={(index, enabled) =>
-                onChange(withManagedKeyEnabled(edit, index, enabled))
-              }
+              onKeyEnabled={(index, enabled) => {
+                const next = withManagedKeyEnabled(edit, index, enabled);
+                onChange(next, noLongerSaid("keys", edit, next, linkageTerms));
+              }}
               onKeyMoved={(index, offset) => {
                 const next = withManagedKeyMoved(edit, index, offset);
                 if (next === edit) return;
-                onChange(
-                  next,
-                  keyMovedAnnouncement(managedKeysShown(next), index + offset),
-                );
+                onChange(next, {
+                  announcement: keyMovedAnnouncement(
+                    managedKeysShown(next),
+                    index + offset,
+                  ),
+                });
               }}
               onAuthoredDraft={({ keys }) =>
                 onChange(withManagedKeysAuthored(edit, keys))
@@ -469,55 +553,25 @@ function Keys({
   );
 }
 
-/** What the person changed, and what of a newer change saving would undo. */
+/** What the person changed. */
 function Changed({
   review: { decision },
   edited,
-  opened,
 }: {
   review: ManagedTermsReview;
   edited: boolean;
-  /** The stored exchange when the section was opened. */
-  opened: ExchangeSpec;
 }) {
-  const newer =
-    decision !== undefined &&
-    !sameManagedTermsDocument(decision.before, opened);
-  const { rows, undoes } = useMemo(
+  const rows = useMemo(
     () =>
       decision === undefined || !edited
-        ? { rows: [], undoes: [] }
-        : {
-            rows: ownChangeRows(ownChangeSummary(decision)),
-            undoes: newer ? ownChangeUndoes(decision, opened) : [],
-          },
-    [decision, edited, newer, opened],
+        ? []
+        : ownChangeRows(ownChangeSummary(decision)),
+    [decision, edited],
   );
-  return (
-    <>
-      {rows.length > 0 && (
-        <div className={styles.termsSummary}>
-          <h4>{WHAT_YOU_CHANGED_LABEL}</h4>
-          <ConfigRowList rows={rows} />
-        </div>
-      )}
-      <StatusRegion>
-        {newer && (
-          <>
-            <p className={styles.small}>
-              {matchingNewerText(edited)}
-              {undoes.length > 0 && ` ${MATCHING_UNDOES_LABEL}`}
-            </p>
-            {undoes.length > 0 && (
-              <ul className={styles.small}>
-                {undoes.map((undone) => (
-                  <li key={undone}>{undone}</li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </StatusRegion>
-    </>
+  return rows.length === 0 ? null : (
+    <div className={styles.termsSummary}>
+      <h4>{WHAT_YOU_CHANGED_LABEL}</h4>
+      <ConfigRowList rows={rows} />
+    </div>
   );
 }

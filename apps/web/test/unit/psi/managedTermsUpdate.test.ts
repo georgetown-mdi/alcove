@@ -15,12 +15,14 @@ import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import { assessManagedInputColumns } from "@psi/managed/managedInputGuard";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
 import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
+import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 
 import {
@@ -34,7 +36,7 @@ import {
 import {
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
-  managedMetadataLabelingRows,
+  managedMetadataForSending,
   managedNewFileColumns,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -281,7 +283,7 @@ describe("choosing the columns a saved exchange sends", () => {
   function memberIdOnPage(
     record: ManagedExchangeRecord,
   ): ColumnMetadata | undefined {
-    return managedMetadataLabelingRows(record.exchangeFile).find(
+    return managedMetadataForSending(record.exchangeFile).find(
       (column) => column.name === memberId.name,
     );
   }
@@ -350,6 +352,114 @@ describe("choosing the columns a saved exchange sends", () => {
           notes: false,
         }).exchangeFile.metadata,
       ).toContainEqual(memberId);
+  });
+
+  describe("a column stored as one matched on that no key reads", () => {
+    const phone = (isPayload: boolean): ColumnMetadata => ({
+      name: "phone",
+      type: "phone_number",
+      role: "linkage",
+      isPayload,
+    });
+    const recordWith = async (sent: boolean) =>
+      inviterRecord(await agencyATerms(), [...OWN_METADATA, phone(sent)]);
+    const shownIn = ({ exchangeFile }: ManagedExchangeRecord) =>
+      managedMetadataForSending(exchangeFile).find(
+        ({ name }) => name === "phone",
+      )!;
+    const sentBy = ({ exchangeFile }: ManagedExchangeRecord) => {
+      const sent = disclosedColumnNames(exchangeFile.metadata ?? []);
+      expect(exchangeFile.linkageTerms.payload?.send).toEqual(
+        sent.map((name) => ({ name })),
+      );
+      return sent;
+    };
+
+    test("is offered as it is stored, sent or not, and stays so while it is not changed", async () => {
+      for (const isSent of [false, true]) {
+        const record = await recordWith(isSent);
+        expect(sentColumnChoiceOffered(shownIn(record))).toBe(true);
+        expect(shownIn(record).isPayload).toBe(isSent);
+        const edited = changeSentColumns(record, { county: true });
+        expect(edited.exchangeFile.metadata).toContainEqual(phone(isSent));
+        expect(sentBy(edited)).toEqual(
+          isSent ? ["notes", "county", "phone"] : ["notes", "county"],
+        );
+      }
+    });
+
+    test("is sent once ticked, and not once unticked", async () => {
+      const ticked = changeSentColumns(await recordWith(false), {
+        phone: true,
+      });
+      expect(ticked.exchangeFile.metadata).toContainEqual({
+        ...phone(true),
+        role: "payload",
+      });
+      expect(sentBy(ticked)).toEqual(["notes", "phone"]);
+
+      const unticked = changeSentColumns(await recordWith(true), {
+        phone: false,
+      });
+      expect(sentBy(unticked)).toEqual(["notes"]);
+      expect(shownIn(unticked).isPayload).toBe(false);
+    });
+
+    test("is offered no choice while a key's condition alone reads it", () => {
+      const metadata = [...OWN_METADATA, phone(false)];
+      const terms = getDefaultLinkageTerms("Agency A", metadata);
+      const linkageKeys = terms.linkageKeys.filter(({ elements }) =>
+        elements.every(({ field }) => field !== "date_of_birth"),
+      );
+      expect(
+        linkageKeys.some(
+          ({ condition }) => condition?.missingField === "date_of_birth",
+        ),
+      ).toBe(true);
+      const record = inviterRecord({ ...terms, linkageKeys }, metadata);
+      expect(() => changeSentColumns(record, { dob: true })).toThrow(
+        UsageError,
+      );
+    });
+
+    test("is sent by a run that still states its cleaning", async () => {
+      const terms = await agencyATerms();
+      const metadata = [...OWN_METADATA, phone(false)];
+      const linkageFields = [
+        ...terms.linkageFields,
+        { name: "phone_number", type: "phone_number" as const },
+      ];
+      const stated = { ...terms, linkageFields };
+      const record = inviterRecord(stated, metadata);
+      record.exchangeFile.standardization = getDefaultStandardization(
+        metadata,
+        stated,
+      );
+      expect(
+        record.exchangeFile.standardization.some(
+          ({ input }) => input === "phone",
+        ),
+      ).toBe(true);
+      const { exchangeFile } = changeSentColumns(record, { phone: true });
+      const columns = metadata.map(({ name }) => name);
+      const row = {
+        ...Object.fromEntries(columns.map((name) => [name, "x"])),
+        first_name: "Ada",
+        last_name: "Lovelace",
+        dob: "12/09/1966",
+        ssn: "123456782",
+        phone: "(202) 555-0143",
+      };
+      const prepared = prepareManagedRerunExchange(
+        exchangeFile,
+        [row],
+        columns,
+      );
+      expect(disclosedColumnNames(prepared.metadata)).toEqual([
+        "notes",
+        "phone",
+      ]);
+    });
   });
 
   test("refuses a column used to match, and one the exchange does not declare", async () => {

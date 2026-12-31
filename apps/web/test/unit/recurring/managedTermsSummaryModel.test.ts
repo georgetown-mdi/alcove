@@ -552,6 +552,31 @@ describe("what a terms change says", () => {
     );
   });
 
+  test("the one sound-alike code there is is not named, and any other is", () => {
+    const { linkageKeys } = BASE;
+    const addedWith = (params: Record<string, unknown> | undefined) =>
+      summaryOf(BASE, {
+        ...BASE,
+        linkageKeys: [
+          ...linkageKeys,
+          {
+            name: "by sound",
+            elements: [
+              {
+                field: "last_name",
+                transform: [{ function: "phonetic", params }],
+              },
+            ],
+          },
+        ],
+      }).added.join(" ");
+    for (const params of [undefined, { algorithm: "soundex" }]) {
+      expect(addedWith(params)).toContain("sound-alike code");
+      expect(addedWith(params)).not.toContain("algorithm");
+    }
+    expect(addedWith({ algorithm: "other" })).toContain("algorithm: other");
+  });
+
   test("every function of a key's rules has words, each its own", () => {
     expect(Object.keys(STEP_WORDS).sort()).toEqual(
       [...STANDARDIZATION_FUNCTION_NAMES].sort(),

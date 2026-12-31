@@ -614,6 +614,8 @@ export interface ManagedFieldLine {
    * chosen, or the column that would be read in its place. */
   notInFile?: { offered: true } | { readInstead: string };
   dates?: ManagedLineDates;
+  /** Whether keys read it only to check that it is missing. */
+  conditionOnly: boolean;
   /** Whether the column labelled the result's records until it was chosen
    * here. */
   labelledRecords: boolean;
@@ -652,9 +654,8 @@ export function managedFieldLines(
       const columnChoices = nameable.filter(
         (candidate) => withColumn(candidate).fits,
       );
-      const none = readByConditionsAlone(terms, name)
-        ? withColumn(null)
-        : undefined;
+      const conditionOnly = readByConditionsAlone(terms, name);
+      const none = conditionOnly ? withColumn(null) : undefined;
       const readInstead = none?.reads.get(name) ?? column;
       const dates = datesOf(context, own, field, column);
       const cleared = clearedOf(
@@ -682,6 +683,7 @@ export function managedFieldLines(
           : none !== undefined &&
             readInstead !== undefined && { notInFile: { readInstead } }),
         ...(dates !== undefined && { dates }),
+        conditionOnly,
         labelledRecords:
           column !== columnBefore &&
           before.metadata?.find((declared) => declared.name === column)

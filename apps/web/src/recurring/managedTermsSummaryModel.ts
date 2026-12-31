@@ -50,7 +50,6 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ConfigRow } from "./managedDetailModel";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 
 /** The differences between two sets of terms, a sentence each. */
@@ -141,10 +140,10 @@ function withoutAskingPartner(line: Displayable): Displayable {
     : (line.slice(0, line.lastIndexOf(" Ask your partner")) as Displayable);
 }
 
-const KEY_ORDER_CHANGES = displayText`The order of the linkage keys changes`;
-/** Said of one's own change, on the page that lists the keys in their new
- * order. */
+/** Said of one's own change of the order, on the page that lists the keys in
+ * their new one. */
 export const OWN_KEY_ORDER_CHANGE = displayText`The linkage keys run in a new order, listed under Matching keys.`;
+export const OWN_KEYS_PUT_BETWEEN = displayText`Some new linkage keys run before ones you already had. Matching keys lists the order.`;
 
 /** `line`, saying so where part of it is not shown. */
 function sentence(line: Shown): Displayable {
@@ -198,15 +197,17 @@ interface Compared {
 }
 
 /** Names a field by its type in plain words, and by its own name too where the
- * type alone does not tell it from another field of `documents`. */
+ * type alone does not tell it from another field of either document. */
 function fieldNamer(
-  documents: ReadonlyArray<LinkageTerms>,
+  before: LinkageTerms,
+  after: LinkageTerms,
   length: "full" | "compact",
 ): FieldNamer {
   const names = new Map<string, Set<string>>();
-  for (const { type, name } of documents.flatMap(
-    ({ linkageFields }) => linkageFields,
-  ))
+  for (const { type, name } of [
+    ...before.linkageFields,
+    ...after.linkageFields,
+  ])
     names.set(type, (names.get(type) ?? new Set()).add(name));
   return ({ type, name }) => {
     // Under its type's own words a common ID's label holds no name.
@@ -479,7 +480,11 @@ function stepText(step: TransformStep): Shown {
   const words = Object.hasOwn(STEP_WORDS, step.function)
     ? shownWhole(STEP_WORDS[step.function])
     : quoted(step.function);
-  return params.length === 0
+  const onlySoundex =
+    step.function === "phonetic" &&
+    params.length === 1 &&
+    step.params?.algorithm === "soundex";
+  return params.length === 0 || onlySoundex
     ? words
     : shown`${words} with ${listed(
         params.map(([name, value]) =>
@@ -616,7 +621,31 @@ function fieldChanges(compared: Compared): Matching {
   };
 }
 
-function keyChanges(compared: Compared): Matching {
+/** What is said where the keys run in another order, or a new one runs before
+ * one kept: the names in the order before, as they are called after, and in the
+ * order after. */
+type KeyOrderText = (
+  compared: Compared,
+  before: ReadonlyArray<string>,
+  after: ReadonlyArray<string>,
+) => Displayable;
+
+const keyOrdersText: KeyOrderText = ({ before, after }) =>
+  changes(
+    shown`The order of the linkage keys changes`,
+    namesOf(before.linkageKeys.map(({ name }) => name)),
+    namesOf(after.linkageKeys.map(({ name }) => name)),
+  );
+
+const ownKeyOrderText: KeyOrderText = (_, before, after) =>
+  sameOrder(
+    before,
+    after.filter((name) => before.includes(name)),
+  )
+    ? OWN_KEYS_PUT_BETWEEN
+    : OWN_KEY_ORDER_CHANGE;
+
+function keyChanges(compared: Compared, orderText: KeyOrderText): Matching {
   const { before, after, nameKeyField } = compared;
   const keysBefore = new Map(before.linkageKeys.map((key) => [key.name, key]));
   const keysAfter = new Map(after.linkageKeys.map((key) => [key.name, key]));
@@ -678,6 +707,10 @@ function keyChanges(compared: Compared): Matching {
           ];
     },
   );
+  const orderBefore = before.linkageKeys.map(
+    ({ name }) => renamed.get(name) ?? name,
+  );
+  const orderAfter = after.linkageKeys.map(({ name }) => name);
   return {
     added: added.map((key) =>
       sentence(
@@ -691,18 +724,9 @@ function keyChanges(compared: Compared): Matching {
     ),
     changed: [
       ...changed,
-      ...(sameOrder(
-        before.linkageKeys.map(({ name }) => renamed.get(name) ?? name),
-        after.linkageKeys.map(({ name }) => name),
-      )
+      ...(sameOrder(orderBefore, orderAfter)
         ? []
-        : [
-            changes(
-              shownWhole(KEY_ORDER_CHANGES),
-              namesOf(before.linkageKeys.map(({ name }) => name)),
-              namesOf(after.linkageKeys.map(({ name }) => name)),
-            ),
-          ]),
+        : [orderText(compared, orderBefore, orderAfter)]),
     ],
   };
 }
@@ -1086,22 +1110,21 @@ function otherChanges(
   );
 }
 
-/** What accepting the terms `decision` is for changes. A field is named apart
- * from those of the terms in `beside` too. */
+/** What accepting the terms `decision` is for changes. */
 export function termsChangeSummary(
   decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
-  beside: ReadonlyArray<LinkageTerms> = [],
+  orderText: KeyOrderText = keyOrdersText,
 ): TermsChangeSummary {
   const before = decision.before.linkageTerms;
   const after = decision.exchangeFile.linkageTerms;
   const compared: Compared = {
     before,
     after,
-    nameField: fieldNamer([before, after, ...beside], "full"),
-    nameKeyField: fieldNamer([before, after, ...beside], "compact"),
+    nameField: fieldNamer(before, after, "full"),
+    nameKeyField: fieldNamer(before, after, "compact"),
   };
   const fields = fieldChanges(compared);
-  const keys = keyChanges(compared);
+  const keys = keyChanges(compared, orderText);
   const sent = sentChanges(decision);
   const received = receivedChanges(before, after);
   const other = otherChanges(before, after);
@@ -1155,33 +1178,23 @@ export type OwnChangeSummary = Pick<
  * columns its fields are read from ({@link ownColumnChanges}). */
 export function ownChangeSummary(
   decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
-  beside: ReadonlyArray<LinkageTerms> = [],
 ): OwnChangeSummary {
   const { added, removed, changed, other } = termsChangeSummary(
     decision,
-    beside,
+    ownKeyOrderText,
   );
   return {
     added: added.map(withoutAskingPartner),
     removed: removed.map(withoutAskingPartner),
     changed: [
-      ...ownColumnChanges(decision).map(({ words }) => words),
-      ...[...changed, ...other].map((line) =>
-        line.startsWith(KEY_ORDER_CHANGES)
-          ? OWN_KEY_ORDER_CHANGE
-          : withoutAskingPartner(line),
-      ),
+      ...ownColumnChanges(decision),
+      ...[...changed, ...other].map(withoutAskingPartner),
     ],
   };
 }
 
-/** A field read from another column, or whose dates are read in another format,
- * than before. */
-interface OwnColumnChange {
-  field: string;
-  words: Displayable;
-}
-
+/** The fields read from another column, or whose dates are read in another
+ * format, than before. */
 function ownColumnChanges({
   before,
   exchangeFile,
@@ -1189,7 +1202,7 @@ function ownColumnChanges({
 }: Pick<
   ManagedTermsDecision,
   "before" | "exchangeFile" | "write"
->): Array<OwnColumnChange> {
+>): Array<Displayable> {
   const { header } = write;
   if (header === undefined) return [];
   const linesBefore = managedFieldLines(before, before.linkageTerms, header);
@@ -1219,62 +1232,8 @@ function ownColumnChanges({
             dates.format !== was.dates.format
           ? shown`The dates for ${label} are read as ${quoted(dates.format)} instead of ${quoted(was.dates.format)}.`
           : undefined;
-    return words === undefined
-      ? []
-      : [{ field: field.name, words: words.words }];
+    return words === undefined ? [] : [words.words];
   });
-}
-
-/** The part of a sentence before the two values it gives. */
-const leadOf = (line: Displayable): string => line.split(" Before: ")[0];
-
-/**
- * The parts of `decision` that undo or replace what changed in the stored
- * exchange since it was `opened`, as {@link ownChangeSummary} says them. A part
- * that sets another value than the one it replaces is among them.
- */
-export function ownChangeUndoes(
-  decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
-  opened: ExchangeSpec,
-): Array<Displayable> {
-  const { before, exchangeFile, write } = decision;
-  const back = {
-    before,
-    exchangeFile: opened,
-    write: { ...write, choices: [] },
-  };
-  const own = termsChangeSummary(decision, [opened.linkageTerms]);
-  const undone = termsChangeSummary(back, [exchangeFile.linkageTerms]);
-  const among =
-    (lines: ReadonlyArray<Displayable>, by: (line: Displayable) => string) =>
-    (line: Displayable) =>
-      lines.some((other) => by(other) === by(line));
-  const { header } = write;
-  const columnsOf = (document: ExchangeSpec) =>
-    new Map(
-      header === undefined
-        ? []
-        : managedFieldLines(document, document.linkageTerms, header).map(
-            ({ field, column, dates }) => [
-              field.name,
-              JSON.stringify([column, dates?.format]),
-            ],
-          ),
-    );
-  const [columnsOpened, columnsBefore] = [columnsOf(opened), columnsOf(before)];
-  return [
-    ...own.added.filter(among(undone.added, (line) => line)),
-    ...own.removed.filter(among(undone.removed, (line) => line)),
-    ...ownColumnChanges(decision)
-      .filter(
-        ({ field }) =>
-          columnsOpened.has(field) &&
-          columnsOpened.get(field) !== columnsBefore.get(field),
-      )
-      .map(({ words }) => words),
-    ...own.changed.filter(among(undone.changed, leadOf)),
-    ...own.other.filter(among(undone.other, leadOf)),
-  ].map(withoutAskingPartner);
 }
 
 /** The rows showing this party's own change: what it adds, removes and changes,

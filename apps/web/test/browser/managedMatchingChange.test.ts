@@ -28,20 +28,23 @@ import {
   MATCHING_KEYS_LABEL,
   MATCHING_NEXT_TEXT,
   MATCHING_SAVED_TEXT,
-  MATCHING_UNDOES_LABEL,
   SAVE_MATCHING_LABEL,
   WHAT_YOU_CHANGED_LABEL,
+  matchingNewerText,
   matchingNotSavedText,
 } from "@recurring/managedMatchingModel";
 import {
   CHECK_COLUMNS_HEADING,
   OWN_FIELD_LIST_WORDS,
+  STOP_MATCHING_LABEL,
   TERMS_COLUMNS_BY_NAME_TEXT,
 } from "@recurring/managedTermsFieldListModel";
 import {
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
+  NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
   NO_DECLARED_COLUMNS_TEXT,
   READ_TERMS_UPDATE_LABEL,
+  SAVE_SENT_COLUMNS_LABEL,
   TERMS_UPDATE_APPLIED_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
 } from "@recurring/managedTermsUpdateModel";
@@ -62,6 +65,7 @@ import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+import { saveManagedSentColumns } from "@psi/managed/managedTermsUpdate";
 
 import { KEYBOARD_JOURNEY_TIMEOUT_MS, activate, tabTo } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -70,6 +74,7 @@ import { expectConsole } from "./expectedConsole";
 import { expectNoAxeViolations } from "./axeScan";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -166,23 +171,41 @@ async function writeInput(
 const stored = async (id: string): Promise<ManagedExchangeRecord> =>
   (await getManagedExchange(id))!;
 
+/** Has the page read the stored exchange again. */
+let readAgain: () => void;
+
 /** The terms section of the exchange's page, which reads the stored exchange
- * again when it is told to. */
-function TermsPage({ opened }: { opened: ManagedExchangeRecord }) {
+ * again when it is told to. `folder` stands in for the stored one. */
+function TermsPage({
+  opened,
+  folder,
+}: {
+  opened: ManagedExchangeRecord;
+  folder?: FileSystemDirectoryHandle;
+}) {
   const [record, setRecord] = useState(opened);
+  readAgain = () => void stored(record.id).then(setRecord);
   return createElement(
     "main",
     null,
     createElement("h1", null, record.label),
     createElement(ManagedTermsUpdate, {
-      record: runnableManagedExchangeOrRefuse(record),
-      onChanged: () => void stored(record.id).then(setRecord),
+      record: {
+        ...runnableManagedExchangeOrRefuse(record),
+        ...(folder !== undefined && { workingDirectoryHandle: folder }),
+      },
+      onChanged: readAgain,
     }),
   );
 }
 
-async function openPage(id: string): Promise<void> {
-  app.render(createElement(TermsPage, { key: id, opened: await stored(id) }));
+async function openPage(
+  id: string,
+  folder?: FileSystemDirectoryHandle,
+): Promise<void> {
+  app.render(
+    createElement(TermsPage, { key: id, opened: await stored(id), folder }),
+  );
 }
 
 const button = (name: string) =>
@@ -192,11 +215,40 @@ const line = (name: string) =>
 /** The rows under the change's own heading. */
 const changed = () => page.getByRole("definition");
 
-async function openChange(id: string): Promise<void> {
-  await openPage(id);
+/** The button that stops matching on the line `name`. */
+const stop = (name: string) => button(`${STOP_MATCHING_LABEL} (${name})`);
+
+async function openChange(
+  id: string,
+  folder?: FileSystemDirectoryHandle,
+): Promise<void> {
+  await openPage(id, folder);
   await userEvent.click(button(CHANGE_MATCHING_LABEL));
   await expect.element(page.getByText(OWN_FIELD_LIST_WORDS.lead)).toBeVisible();
 }
+
+const PHONE_COLUMN = {
+  name: "phone",
+  type: "phone_number",
+  role: "linkage",
+  isPayload: false,
+} as const;
+
+/** Terms with keys that match on a phone number, some of them only where a date
+ * of birth is missing. */
+const WITH_PHONE: LinkageTerms = {
+  ...getDefaultLinkageTerms(
+    "Agency A",
+    inferMetadata(["first_name", "last_name", "dob", "phone"], []),
+  ),
+  payload: { send: [{ name: "notes" }] },
+};
+
+const NO_PHONE_KEY_TEXT =
+  "No linkage key uses Phone number, so you no longer match on it.";
+
+const managedKeys = ({ exchangeFile }: ManagedExchangeRecord) =>
+  exchangeFile.linkageTerms.linkageKeys;
 
 async function addPhoneNumber(): Promise<void> {
   await userEvent.selectOptions(line(ADD_MATCH_LABEL), "Phone number");
@@ -315,6 +367,7 @@ test("a phone number is added, saved, sent as a terms update, and taken by the p
   );
   await userEvent.click(button(READ_TERMS_UPDATE_LABEL));
   await userEvent.selectOptions(line("Phone number"), "\u2068daytime\u2069");
+  expect(stop("Phone number").query()).toBeNull();
   await userEvent.click(button(ACCEPT_TERMS_CHANGE_LABEL));
   await expect
     .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
@@ -375,7 +428,7 @@ test(
     await expect.element(button(ADD_MATCH_ACTION_LABEL)).toHaveFocus();
     await expect
       .element(page.getByText(/^Added Phone number, with \d+ linkage keys/))
-      .toBeInTheDocument();
+      .toBeVisible();
     await activate(button(SAVE_MATCHING_LABEL).element());
     await expect
       .element(page.getByText(MATCHING_SAVED_TEXT.terms))
@@ -418,21 +471,121 @@ test("turning off the last key that uses a thing takes its line away, and turnin
   const count = phoneKeys.elements().length;
   for (let at = 0; at < count; at++) await userEvent.click(phoneKeys.nth(at));
   await expect.element(line("Phone number")).not.toBeInTheDocument();
+  await expect.element(page.getByText(NO_PHONE_KEY_TEXT)).toBeVisible();
   await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
   await userEvent.click(phoneKeys.first());
   await expect.element(line("Phone number")).toHaveDisplayValue(/cell/);
+  await expect
+    .element(page.getByText(NO_PHONE_KEY_TEXT))
+    .not.toBeInTheDocument();
 });
 
-test("a save over an exchange changed since it was shown writes nothing, keeps the edits, and says what saving would undo", async () => {
-  expectConsole("error", /ManagedExchangeTermsNotShownError/);
-  const { id } = await storedExchange("inviter", inputWith("phone"));
+test("matching on a thing is stopped with one button from the keyboard, which says so, goes to the title, and saves", async () => {
+  const { id } = await storedExchange("inviter", inputWith(), {
+    linkageTerms: WITH_PHONE,
+    metadata: [...METADATA, PHONE_COLUMN],
+  });
   await openChange(id);
-  await addPhoneNumber();
+  const keysBefore = managedKeys(await stored(id));
+  await activate(stop("Phone number").element());
 
+  await expect.element(line("Phone number")).not.toBeInTheDocument();
+  await expect.element(page.getByText(NO_PHONE_KEY_TEXT)).toBeVisible();
+  await expectFocusOnTitle();
+  await expect
+    .element(changed().getByText("Matching no longer uses phone number."))
+    .toBeVisible();
+  await expectNoAxeViolations(app.container);
+  await activate(button(SAVE_MATCHING_LABEL).element());
+  await expect.element(page.getByText(MATCHING_SAVED_TEXT.terms)).toBeVisible();
+  const after = await stored(id);
+  expect(managedKeys(after)).toEqual(
+    keysBefore.filter(({ elements }) =>
+      elements.every(({ field }) => field !== "phone_number"),
+    ),
+  );
+  expect(after.exchangeFile.metadata).toContainEqual(PHONE_COLUMN);
+  // No key reads the column any more, so it can be sent.
+  const sent = page.getByRole("checkbox", { name: "phone" });
+  await expect.element(sent).toBeEnabled();
+  await expect.element(sent).not.toBeChecked();
+});
+
+test("what only a key's condition reads says so and has no stop button, and a last thing stopped asks for a key", async () => {
+  const { id } = await storedExchange("inviter", inputWith("phone"), {
+    linkageTerms: WITH_PHONE,
+    metadata: [...METADATA, PHONE_COLUMN],
+  });
+  await openChange(id);
+  const note = page
+    .getByRole("group", { name: OWN_FIELD_LIST_WORDS.others })
+    .getByText(OWN_FIELD_LIST_WORDS.conditionOnly!);
+  await expect.element(note).not.toBeInTheDocument();
+  await userEvent.click(stop("Date of birth"));
+  await expect.element(note).toBeVisible();
+  await expect.element(line("Date of birth")).toBeVisible();
+  await expect.element(stop("Date of birth")).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText(/^You no longer match on Date of birth\./))
+    .toBeVisible();
+  await userEvent.click(stop("Phone number"));
+  await expect
+    .element(page.getByText(/^Turn on at least one linkage key/))
+    .toBeVisible();
+  await expect.element(button(SAVE_MATCHING_LABEL)).toBeDisabled();
+});
+
+test("without a column to match on for the most precise rules, the choice says what to add", async () => {
+  const names = METADATA.filter(({ name }) => name !== "ssn");
+  const { id } = await storedExchange("inviter", inputWith(), {
+    linkageTerms: {
+      ...getDefaultLinkageTerms("Agency A", names),
+      payload: { send: [{ name: "notes" }] },
+    },
+    metadata: names,
+  });
+  await openChange(id);
+  await openKeys();
+  await expect
+    .element(page.getByRole("radio").first())
+    .toHaveAccessibleDescription(
+      'Add Social Security number under "Add something to match on" first.',
+    );
+});
+
+test("a save under way takes no change and keeps the focus on its button", async () => {
+  const { id, folder } = await storedExchange("inviter", inputWith("phone"));
+  let held = Promise.resolve();
+  let release = () => {};
+  const handle = {
+    name: folder.name,
+    getFileHandle: async (name: string) => {
+      await held;
+      return folder.getFileHandle(name);
+    },
+  } as unknown as FileSystemDirectoryHandle;
+  await openChange(id, handle);
+  await addPhoneNumber();
+  await expect.element(button(SAVE_MATCHING_LABEL)).toBeEnabled();
+  const column = line("Phone number").element() as HTMLElement;
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+  await activate(button(SAVE_MATCHING_LABEL).element());
+  await expect.poll(() => column.closest("[inert]")).not.toBeNull();
+  const saving = document.activeElement;
+  expect(saving?.textContent).toContain(SAVE_MATCHING_LABEL);
+  column.focus();
+  expect(document.activeElement).toBe(saving);
+  release();
+  await expect.element(page.getByText(MATCHING_SAVED_TEXT.terms)).toBeVisible();
+});
+
+/** Change the stored terms as another page would: its last key goes. */
+async function dropLastKeyElsewhere(id: string): Promise<void> {
   const { exchangeFile } = await stored(id);
   const { linkageKeys, linkageFields, linkageStrategy, deduplicate } =
     exchangeFile.linkageTerms;
-  const dropped = linkageKeys.at(-1)!;
   await persistManagedExchangeTermsChange(id, {
     scope: "own",
     before: exchangeFile,
@@ -443,6 +596,55 @@ test("a save over an exchange changed since it was shown writes nothing, keeps t
       deduplicate,
     },
   });
+}
+
+test("terms changed under the open section open it again, and only edits it had are said to be cleared", async () => {
+  const { id } = await storedExchange("inviter", inputWith("phone"));
+  await openChange(id);
+  await dropLastKeyElsewhere(id);
+  readAgain();
+  await expect.element(page.getByText(matchingNewerText(false))).toBeVisible();
+
+  await addPhoneNumber();
+  await expect
+    .element(page.getByText(matchingNewerText(false)))
+    .not.toBeInTheDocument();
+  await dropLastKeyElsewhere(id);
+  readAgain();
+  await expect.element(page.getByText(matchingNewerText(true))).toBeVisible();
+  await expect.element(line("Phone number")).not.toBeInTheDocument();
+  await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
+
+  const elsewhere = managedKeys(await stored(id));
+  await openKeys();
+  const on = page.getByRole("checkbox", { name: /^Key /, checked: true });
+  await expect.poll(() => on.elements().length).toBe(elsewhere.length);
+});
+
+test("a save over terms changed since they were shown writes nothing and opens the section on them", async () => {
+  expectConsole("error", /ManagedExchangeTermsNotShownError/);
+  const { id } = await storedExchange("inviter", inputWith("phone"));
+  await openChange(id);
+  await addPhoneNumber();
+  await dropLastKeyElsewhere(id);
+  const elsewhere = await stored(id);
+  await userEvent.click(button(SAVE_MATCHING_LABEL));
+
+  await expect.element(page.getByText(matchingNewerText(true))).toBeVisible();
+  await expect.element(line("Phone number")).not.toBeInTheDocument();
+  await expect.element(button(SAVE_MATCHING_LABEL)).toBeDisabled();
+  expect(await stored(id)).toEqual(elsewhere);
+  await expect
+    .element(page.getByText(/your changes are still here/))
+    .not.toBeInTheDocument();
+});
+
+test("a save over an exchange whose terms did not change keeps the edits, which then save", async () => {
+  expectConsole("error", /ManagedExchangeTermsNotShownError/);
+  const { id } = await storedExchange("inviter", inputWith("phone"));
+  await openChange(id);
+  await addPhoneNumber();
+  await saveManagedSentColumns(id, new Map([["notes", false]]), []);
   const elsewhere = await stored(id);
   await userEvent.click(button(SAVE_MATCHING_LABEL));
 
@@ -454,16 +656,42 @@ test("a save over an exchange changed since it was shown writes nothing, keeps t
     )
     .toBeVisible();
   expect(await stored(id)).toEqual(elsewhere);
-  await expect.element(page.getByText(MATCHING_UNDOES_LABEL)).toBeVisible();
-  await expect
-    .element(
-      page.getByRole("listitem").filter({ hasText: dropped.name }).last(),
-    )
-    .toBeVisible();
-  await expect.element(line("Phone number")).toBeVisible();
-
+  await expect.element(line("Phone number")).toHaveDisplayValue(/phone/);
   await userEvent.click(button(SAVE_MATCHING_LABEL));
   await expect.element(page.getByText(MATCHING_SAVED_TEXT.terms)).toBeVisible();
+  const { linkageTerms } = (await stored(id)).exchangeFile;
+  expect(linkageTerms.payload?.send).toEqual([]);
+});
+
+test("the columns sent are saved beside an open edit, which stays and says nothing", async () => {
+  const { id } = await storedExchange("inviter", inputWith("phone", "cell"));
+  await openChange(id);
+  await addPhoneNumber();
+  await userEvent.selectOptions(line("Phone number"), "\u2068cell\u2069");
+  await userEvent.click(page.getByRole("checkbox", { name: "notes" }));
+  await userEvent.click(button(SAVE_SENT_COLUMNS_LABEL));
+  await expect.element(button(SAVE_SENT_COLUMNS_LABEL)).toBeDisabled();
+
+  await expect.element(line("Phone number")).toHaveDisplayValue(/cell/);
+  for (const cleared of [true, false])
+    expect(page.getByText(matchingNewerText(cleared)).query()).toBeNull();
+  await userEvent.click(button(SAVE_MATCHING_LABEL));
+  await expect.element(page.getByText(MATCHING_SAVED_TEXT.terms)).toBeVisible();
+});
+
+test("a folder's file with none of the exchange's columns is named, with what to do", async () => {
+  const { id } = await storedExchange("inviter", "region,county\n");
+  await openPage(id);
+  await userEvent.click(button(CHANGE_MATCHING_LABEL));
+  await expect
+    .element(page.getByText(NO_DECLARED_COLUMNS_IN_FOLDER_TEXT).last())
+    .toBeVisible();
+  await expect
+    .poll(
+      () =>
+        page.getByText(NO_DECLARED_COLUMNS_IN_FOLDER_TEXT).elements().length,
+    )
+    .toBe(2);
 });
 
 test("a save over an input file changed since it was read writes nothing and keeps the edits", async () => {
@@ -522,6 +750,7 @@ test("an exchange that stores no columns shows its lines without a choice, and i
     .element(page.getByText(TERMS_COLUMNS_BY_NAME_TEXT))
     .toBeVisible();
   await expect.element(line("Last name")).not.toBeInTheDocument();
+  await expect.element(stop("Last name")).toBeVisible();
   await openKeys();
   await userEvent.click(page.getByRole("checkbox", { name: /^Key 1 / }));
   await userEvent.click(button(SAVE_MATCHING_LABEL));

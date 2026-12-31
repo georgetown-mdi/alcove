@@ -1,6 +1,7 @@
 import styles from "@styles/app.module.css";
 
 import type { ConfigRow } from "./managedDetailModel";
+import type { ReactNode } from "react";
 
 /**
  * Renders one read-only configuration row: a term and its value, its value
@@ -12,11 +13,12 @@ import type { ConfigRow } from "./managedDetailModel";
  *
  * A caveat (`row.note`) renders below the value, on its own line: it is this
  * app's own fixed copy, not a value the partner or operator chose (those reach
- * the row through `row.value` / `row.values` / `row.muted` instead).
+ * the row through `row.value` / `row.values` / `row.muted` instead). `action`
+ * is a control over the row, last.
  *
  * It renders in a {@link ConfigRowList}.
  */
-function ConfigRowItem({ row }: { row: ConfigRow }) {
+function ConfigRowItem({ row, action }: { row: ConfigRow; action: ReactNode }) {
   return (
     <div className={styles.dlRow}>
       <dt className={styles.dlLabel}>{row.label}</dt>
@@ -38,16 +40,24 @@ function ConfigRowItem({ row }: { row: ConfigRow }) {
           {row.note}
         </dd>
       )}
+      {action !== undefined && <dd className={styles.dlNote}>{action}</dd>}
     </div>
   );
 }
 
-/** The description list of {@link ConfigRowItem} rows. */
-export function ConfigRowList({ rows }: { rows: ReadonlyArray<ConfigRow> }) {
+/** The description list of {@link ConfigRowItem} rows, each with what
+ * `actionAt` gives for its place. */
+export function ConfigRowList({
+  rows,
+  actionAt,
+}: {
+  rows: ReadonlyArray<ConfigRow>;
+  actionAt?: (index: number) => ReactNode;
+}) {
   return (
     <dl className={styles.dlList}>
-      {rows.map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
+      {rows.map((row, index) => (
+        <ConfigRowItem key={row.label} row={row} action={actionAt?.(index)} />
       ))}
     </dl>
   );

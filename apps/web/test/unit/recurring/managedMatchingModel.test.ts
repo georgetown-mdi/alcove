@@ -8,11 +8,14 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   MATCHING_KEYS_LABEL,
   MATCHING_NEXT_TEXT,
+  builtInKeysAnnouncement,
+  highestPrecisionUnavailableText,
   matchAddedAnnouncement,
   matchingChange,
   matchingNotAcceptableText,
   matchingNotSavedText,
   matchingNotes,
+  noLongerMatchedText,
 } from "@recurring/managedMatchingModel";
 import {
   ManagedExchangeSecretChangedError,
@@ -23,9 +26,9 @@ import {
   weighManagedTermsChange,
 } from "@psi/managed/managedTermsDecision";
 import {
+  OWN_KEYS_PUT_BETWEEN,
   OWN_KEY_ORDER_CHANGE,
   ownChangeSummary,
-  ownChangeUndoes,
 } from "@recurring/managedTermsSummaryModel";
 import {
   buildManagedExchangeRecord,
@@ -35,6 +38,7 @@ import {
   managedKeysShown,
   managedMatchingOf,
   openManagedMatchingEdit,
+  withManagedFieldStopped,
   withManagedKeyEnabled,
   withManagedKeyMoved,
   withManagedKeysAuthored,
@@ -122,7 +126,7 @@ describe("one's own change is summed up", () => {
     expect(removed).toEqual([]);
     expect(changed).toEqual([
       'Last name is read from "surname" instead of "last_name".',
-      OWN_KEY_ORDER_CHANGE,
+      OWN_KEYS_PUT_BETWEEN,
     ]);
     expect([...added, ...changed].join(" ")).not.toContain("partner");
   });
@@ -131,7 +135,12 @@ describe("one's own change is summed up", () => {
     expect(
       ownChangeSummary(decided(withManagedKeyMoved(OPENED, 0, 1))),
     ).toEqual({ added: [], removed: [], changed: [OWN_KEY_ORDER_CHANGE] });
-    expect(OWN_KEY_ORDER_CHANGE).toContain(MATCHING_KEYS_LABEL);
+    const { changed } = ownChangeSummary(
+      decided(withManagedKeyMoved(WITH_PHONE, 0, 1), [PHONE]),
+    );
+    expect(changed).toEqual([OWN_KEY_ORDER_CHANGE]);
+    for (const text of [OWN_KEY_ORDER_CHANGE, OWN_KEYS_PUT_BETWEEN])
+      expect(text).toContain(MATCHING_KEYS_LABEL);
   });
 
   test("with a value too long to show marked, and nobody to ask", () => {
@@ -164,27 +173,6 @@ describe("one's own change is summed up", () => {
     const { changed } = ownChangeSummary(decided(edit));
     expect(changed.join(" ")).toContain("Part of this is not shown here.");
     expect(changed.join(" ")).not.toContain("Ask your partner");
-  });
-});
-
-describe("what saving would undo of a newer change", () => {
-  const { exchangeFile: opened } = decided(OPENED);
-  const strategy: LinkageTerms = { ...TERMS, linkageStrategy: OTHER };
-
-  test("is named where it sets back what the newer change set", () => {
-    const back = { ...OPENED, linkageStrategy: TERMS.linkageStrategy };
-    const undoes = ownChangeUndoes(decided(back, [], strategy), opened);
-    expect(undoes).toHaveLength(1);
-    expect(undoes[0]).toMatch(/^How the linkage keys run changes\./);
-  });
-
-  test("is nothing where it leaves the newer change alone", () => {
-    const beside = withManagedKeyEnabled(
-      openManagedMatchingEdit(strategy),
-      0,
-      false,
-    );
-    expect(ownChangeUndoes(decided(beside, [], strategy), opened)).toEqual([]);
   });
 });
 
@@ -260,6 +248,97 @@ test.each([
   expect(matchingNotSavedText(error)).toContain(
     "Nothing was saved, and your changes are still here.",
   );
+});
+
+describe("what is no longer matched on is said", () => {
+  const withPhone = getDefaultLinkageTerms(
+    "Agency A",
+    inferMetadata(["first_name", "last_name", "dob", "phone"], []),
+  );
+  const opened = openManagedMatchingEdit(withPhone);
+  const saidOf = (stored: LinkageTerms, ...fields: Array<string>) => {
+    const edit = openManagedMatchingEdit(stored);
+    return noLongerMatchedText(
+      edit,
+      fields.reduce(withManagedFieldStopped, edit),
+      stored,
+    );
+  };
+
+  test("by the item's name, once no key that is on reads it", () => {
+    expect(saidOf(withPhone, "phone_number")).toBe(
+      "No linkage key uses Phone number, so you no longer match on it.",
+    );
+    const one = managedKeysShown(opened).findIndex(({ key }) =>
+      key.elements.some(({ field }) => field === "phone_number"),
+    );
+    expect(
+      noLongerMatchedText(
+        opened,
+        withManagedKeyEnabled(opened, one, false),
+        withPhone,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("of several together", () => {
+    const linkageKeys = TERMS.linkageKeys.slice(0, 1).map((key) => ({
+      ...key,
+      elements: [{ field: "ssn" }, { field: "last_name" }],
+      swap: undefined,
+    }));
+    expect(saidOf({ ...TERMS, linkageKeys }, "ssn")).toMatch(
+      /^No linkage key uses (?=.*Last name)(?=.*Social Security number).* or .*, so you no longer match on them\.$/,
+    );
+  });
+
+  test("and that a condition still reads it", () => {
+    expect(saidOf(withPhone, "date_of_birth")).toBe(
+      "You no longer match on Date of birth. Some linkage keys still use it " +
+        "to find records without it.",
+    );
+  });
+});
+
+describe("the built-in rules listed are told of what is matched on, not of the file", () => {
+  test("by how many are listed and on", () => {
+    const count = String(managedKeysShown(OPENED).length);
+    expect(
+      builtInKeysAnnouncement({
+        ...OPENED,
+        keys: OPENED.keys.map((entry) => ({ ...entry, enabled: true })),
+      }),
+    ).toBe(`The key list shows ${count} built-in rules, all turned on.`);
+    expect(
+      builtInKeysAnnouncement(
+        withManagedKeysAuthored(OPENED, [
+          { ...managedKeysShown(OPENED)[0], enabled: false },
+        ]),
+      ),
+    ).toBe("The key list shows 1 built-in rule, 0 turned on.");
+    expect(builtInKeysAnnouncement({ ...OPENED, keys: [] })).toMatch(
+      /^The key list shows no built-in rules\. Choose broader matching/,
+    );
+  });
+
+  test("and why the most precise ones cannot be chosen by what to add", () => {
+    const names = getDefaultLinkageTerms(
+      "Agency A",
+      inferMetadata(["first_name", "last_name", "dob"], []),
+    );
+    const edit = openManagedMatchingEdit(names);
+    expect(highestPrecisionUnavailableText(edit, names)).toBe(
+      'Add Social Security number under "Add something to match on" first.',
+    );
+    const added = withManagedTypeAdded(edit, names, "ssn");
+    expect(
+      managedKeysShown({ ...added, floor: 99 }).some(({ enabled }) => enabled),
+    ).toBe(true);
+    const none = { ...edit, keys: [] };
+    expect(
+      highestPrecisionUnavailableText(none, { ...names, linkageKeys: [] }),
+    ).toMatch(/^Needs something stronger to match on, such as an SSN/);
+  });
 });
 
 test("what was added is announced with how many keys use it", () => {

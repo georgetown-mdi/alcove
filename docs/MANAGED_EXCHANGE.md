@@ -2080,7 +2080,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
 - **Columns you send.** Where the terms send your partner columns for matched
   records, each of your payload columns and your record identifier has a
   checkbox. Unticking the record identifier stops sending it, and it stays your
-  record identifier. Columns used to match change only with the linkage terms.
+  record identifier. A column used to match is listed without a checkbox, since
+  this page cannot change whether it is sent. Once no linkage key uses it, it
+  has a checkbox too, and starts to be sent only if you tick it.
   **Save columns** changes the stored exchange: the next run sends the chosen
   columns and states them in its terms. A run already in progress keeps the
   columns it started with.
@@ -2104,7 +2106,12 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     used, as it does for your partner's new terms (below). Change a column or a
     date format where it is wrong. If you change nothing else, your partner has
     nothing to accept.
-  - **Match on something else.** Choose what to add, such as a phone number, and
+  - **Stop matching on this.** The button on a line turns off every linkage key
+    that matches on it. The keys stay in the list under **Matching keys**, where
+    you can turn them back on. The line goes, unless a key that is still on
+    checks that it is missing. The line then says "Used only to find records
+    without it." and has no button.
+  - **Add something to match on.** Choose what to add, such as a phone number, and
     choose **Add**. The built-in linkage keys that use it are added, and its
     line appears under **Check these columns**. The page fills in the column
     where exactly one in your file fits by its name; otherwise you choose it.
@@ -2127,10 +2134,10 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     is on. It saves the terms, your columns, and your cleaning together, and
     leaves the shared secret, schedule, folder, and run history as they were.
     Where the file or the exchange is no longer what the page showed, nothing is
-    saved and your changes stay on the page. If the exchange changed while you
-    were editing, for example because you accepted your partner's new terms in
-    another window, the page says so and names what of that change saving would
-    undo.
+    saved. If the terms changed while you were editing, for example because you
+    accepted your partner's new terms in another window, the section starts again
+    from the new terms: your changes in it are cleared, and the page says so. If
+    only something else changed, such as the columns you send, your changes stay.
   - **Then tell your partner.** Make a terms update (below) and send it. Until
     your partner accepts it, a run between you stops before any linkage key or
     column is sent. A run you started may ask you to accept your partner's
