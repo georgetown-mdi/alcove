@@ -2030,7 +2030,7 @@ jobs:
   # As in pages_deploy.yaml: starts the check of the files the deployed pages
   # name. No job here waits on this one.
   start-served-assets-check:
-    name: Check the files the site's pages name
+    name: Start the site check
     needs: pages
     if: ${{ !cancelled() && needs.pages.outputs.siteUrl != '' }}
     permissions:

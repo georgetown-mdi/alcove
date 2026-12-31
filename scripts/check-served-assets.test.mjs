@@ -289,7 +289,7 @@ describe("deploymentOrigin", () => {
 });
 
 const START_WORKFLOW = `${WORKFLOW_DIR}/start_served_assets_check.yaml`;
-const CALLING_JOB_NAME = "Check the files the site's pages name";
+const CALLING_JOB_NAME = "Start the site check";
 
 /**
  * Runs a workflow step's shell with a stand-in `gh`, whose body is the shell
