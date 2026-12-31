@@ -322,8 +322,10 @@ describe("the deploy tool", () => {
       "dependencies",
       "description",
       "name",
+      "overrides",
       "private",
     ]);
+    expect(manifest.overrides).toEqual({ ws: "^8.23.4" });
     expect(manifest.dependencies).toEqual({ wrangler: lockedVersion });
     expect(lock.packages[""].dependencies).toEqual({ wrangler: lockedVersion });
   });
