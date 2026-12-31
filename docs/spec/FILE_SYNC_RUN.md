@@ -170,14 +170,22 @@ A kept record stays until a later run has cleared it and takes its place. A clea
 
 **The stop message.** A partner is ended by a stop message: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
 
-**What the stopped partner reports.** In its key exchange over SFTP, either side in the web app, and a CLI run that can use its key file or invitation again, that reads an abort with no hello, history proof or behind notice, before any check of its own has failed (`partnerStoppedKeyExchange`), reports that a message in the exchange folder ended the run before the two sides had verified each other. It does not say who sent the message. The web app offers **Try again** and keeps the invitation, the inviter's page beside **Start over with a fresh invitation**, and the CLI says to run the same command again with the same key file or invitation. The new run must pass the same key exchange.
+**What the stopped partner reports.** In its key exchange over SFTP, either side in the web app, and a CLI run that can use its key file or invitation again, that reads an abort with no hello, history proof or behind notice, before any check of its own has failed (`partnerStoppedKeyExchange`), reports that a message in the exchange folder ended the run before the two sides had verified each other. It does not say who sent the message.
 
-These keep the report they had:
+A side past its key exchange refuses the stop message as an unencrypted message on an encrypted channel (`unencryptedMessageRefused`). Over SFTP it reports that it read a message in the folder that it could not accept, as can happen when the partner starts again.
 
-- An online `alcove invite`, which makes a new invitation at each run, so the accepting side needs the new one.
-- A check that fails on the partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
-- A run in the console, which says not to retry, although the line the CLI logs for the same run says to run again: the CLI's `error` event names only the cause, `partner-not-verified` ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)).
-- A partner past its key exchange. The web app reports the refused unencrypted message as a failed partner check and asks for a new invitation, although the clearing side waits on the same one. The inviter's page then also removes the kept invitation, so the inviter makes a new one.
+After either report the web app offers **Try again** and keeps the invitation, the inviter's page beside **Start over with a fresh invitation**. The CLI says to run again with the same key file or invitation, or `alcove exchange` where an online run saved its configuration, and marks its `error` event `partnerMayHaveRestarted`, on which the console offers **Try again** ([CLI_EVENTS.md](CLI_EVENTS.md#error)). Each says to get a new invitation if the next run fails too.
+
+**What the reports rest on.** A message nothing authenticates, and after the key exchange one the run does not parse. Whoever can write in the directory can cause either report, and gains only another run with the same invitation or key file, which must pass the same key exchange. After the key exchange the report also covers a partner whose own check of the last handshake message failed, which leaves the same abort: the next run then ends the same way.
+
+The page that starts again waits on the invitation's secret. A CLI run stopped after it saved the next secret ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)) completes with that page only while its key file still holds the one before; stopped later, its next run reports that its partner holds an older copy, and only a new invitation completes the exchange.
+
+These keep the report of a failed run:
+
+- An online `alcove invite`, which makes a new invitation at each run, so the accepting side needs the new one, unless it saved its configuration before the run ended.
+- An online run that saved no key to run again from, where the partner may have saved the next secret.
+- An online run that saved its key but not its configuration: its report is about the configuration.
+- A check that fails on the stopped partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
 
 **Delete mode.**
 
@@ -210,7 +218,7 @@ After a CLI run that crashed or was killed, `alcove accept` included, a partner 
 
 A temporary file (`temp-<uuid>.tmp`) that a lost session left names no run, so clearing leaves it; no run reads one. Where no record is left, because the tab was closed, the bounds above passed, or the browser refused the storage before a reload, files that a lost session left stay, and a later run in the same directory can meet the old hello. The same holds where the later run names the place another way, or runs on the other side of an invitation. An exchange that completed is not cleared after, but for the duplicated tab above, so where its session was lost before `close()` could delete, its files stay.
 
-**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an SFTP run cut by a reload or a dropped connection"), on either side; when a run is recorded, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`; where a record applies and its bounds, `apps/web/test/unit/exchange/keptSftpRuns.test.ts`; the wait for an earlier `close()`, a completed exchange, and the files in the directory and beside it that each side's next run leaves, `apps/web/test/unit/exchange/hostedSftpRunRetry.test.ts`; what the stopped partner reports, `packages/session/test/kex.test.ts`, `apps/web/test/unit/exchange/stoppedKeyExchangeFailure.test.ts` and `apps/cli/test/integration/stoppedKeyExchange.test.ts`.
+**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an SFTP run cut by a reload or a dropped connection"), on either side; when a run is recorded, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`; where a record applies and its bounds, `apps/web/test/unit/exchange/keptSftpRuns.test.ts`; the wait for an earlier `close()`, a completed exchange, and the files in the directory and beside it that each side's next run leaves, `apps/web/test/unit/exchange/hostedSftpRunRetry.test.ts`; what the stopped partner reports, `packages/session/test/kex.test.ts`, `packages/session/test/fileSyncKexAbort.test.ts`, `apps/web/test/unit/exchange/stoppedKeyExchangeFailure.test.ts`, `apps/console/test/serverAndPage/consoleFailureCause.test.ts`, `apps/cli/test/unit/failureRemedy.test.ts` and `apps/cli/test/integration/stoppedKeyExchange.test.ts`.
 
 ## Session lifetime across an idle boundary
 

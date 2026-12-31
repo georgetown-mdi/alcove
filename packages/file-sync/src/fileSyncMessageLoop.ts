@@ -50,6 +50,7 @@ import {
   MAX_FRAME_SIZE_BYTES,
 } from "@alcove/connection/frameSize";
 import { inboundFrameReadBytes } from "@alcove/connection/inboundFrameMemory";
+import { markUnencryptedMessageRefused } from "@alcove/connection/keyExchangeAbort";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
@@ -119,6 +120,7 @@ class UnencryptedMessageRefusedError extends ConnectionError {
   constructor(message: string) {
     super(message, "security");
     this.name = "UnencryptedMessageRefusedError";
+    markUnencryptedMessageRefused(this);
   }
 }
 

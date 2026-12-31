@@ -996,16 +996,46 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
           .element(page.getByText(PARTNER_RUN_ENDED_RUN_NOTICE))
           .toBeInTheDocument();
 
-        if ("atPartner" in cutAt) {
-          expect(ended.output).toContain("Run the same command again");
-          expect(ended.output).not.toContain("A retry with this key file");
-        }
+        expect(ended.output).toContain(
+          "as can happen when your partner starts their run again",
+        );
+        expect(ended.output).not.toContain("A retry with this key file");
 
         await commands.rerunCliSftpParty(cli.id);
         await expectCompletedWith(cli.id);
       },
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );
+
+  passwordTest(
+    "tells a command line partner stopped after it saved the next secret what to do if its next run cannot authenticate",
+    async () => {
+      const target = await startTarget(undefined);
+      reloadedPage.atWrite = 6;
+      const encoded = await createInScreen(target);
+      const cli = await commands.startCliSftpParty(target.id, {
+        seat: "acceptor",
+        invitation: encoded,
+        remotePath: target.remoteRoot,
+      });
+      cleanups.push(() => commands.stopCliSftpParty(cli.id));
+      await partnerMet();
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+
+      await reload();
+      await resumeInScreen(target);
+      const ended = await commands.cliSftpPartyOutcome(cli.id);
+      expect(ended.exitCode, ended.output).not.toBe(0);
+      expect(ended.killedOnDeadline).toBe(false);
+      expect(ended.output).toContain(
+        "as can happen when your partner starts their run again. The shared " +
+          "secret was already rotated and saved before this error. Retry the " +
+          "exchange with the same key file; if authentication fails on retry, " +
+          "ask your partner for a new invitation.",
+      );
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
 
   passwordTest(
     "clears the hello of a run on an invitation the operator discarded, once a new one waits in the same folder",
@@ -1128,12 +1158,28 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );
 
-  for (const [name, fileHandling] of FILE_HANDLINGS)
+  for (const [name, fileHandling, cutAt, happened] of [
+    ...FILE_HANDLINGS.map(
+      ([handling, value]) =>
+        [
+          handling,
+          value,
+          { atPartner: true },
+          "before the two sides had verified each other",
+        ] as const,
+    ),
+    [
+      "in one folder, its files removed, once the exchange was encrypted",
+      undefined,
+      { atWrite: 4 },
+      "a message in the folder that it could not accept",
+    ],
+  ] as const)
     passwordTest(
       `tells a web partner whose run the reload ended to try again, which completes the exchange ${name}`,
       async () => {
         const target = await startTarget(fileHandling);
-        reloadedPage.atPartner = true;
+        Object.assign(reloadedPage, cutAt);
         const encoded = await createInScreen(target, fileHandling);
         await acceptInScreen(
           encoded,
@@ -1142,6 +1188,8 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
           partnerApp,
         );
         await partnerMet();
+        if ("atWrite" in cutAt)
+          await new Promise((resolve) => setTimeout(resolve, 5_000));
 
         await reload();
         await resumeInScreen(target);
@@ -1152,6 +1200,7 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
         expect(partnerApp.container.textContent).toContain(
           "A message in the folder ended this run",
         );
+        expect(partnerApp.container.textContent).toContain(happened);
         expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
           encoded,
         );

@@ -27,6 +27,7 @@ import { runKex, supportedVersions } from "../src/kex.ts";
 import {
   isKeyExchangeAbort,
   partnerAbortedKeyExchange,
+  unencryptedMessageRefused,
 } from "@alcove/connection/keyExchangeAbort";
 import { deriveHistoryVerifier } from "../src/rotationHistory.ts";
 import * as BoundedJson from "@alcove/untrusted-text/boundedJson";
@@ -156,6 +157,8 @@ describe.each(MODES)("message 3 failing after $mode", ({ opts }) => {
     expect((initiatorFailure as Error).message).toMatch(
       /unencrypted message on an encrypted channel/,
     );
+    expect(unencryptedMessageRefused(initiatorFailure)).toBe(true);
+    expect(unencryptedMessageRefused(responderFailure)).toBe(false);
     // Message 3 went through the spied parse, so the abort's absence counts.
     expect(parsed(Buffer.from('"kexMsg":"3"'))).toBe(true);
     expect(parsed(ABORT_JSON)).toBe(false);

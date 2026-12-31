@@ -2,19 +2,18 @@ import { describe, expect, test } from "vitest";
 
 import {
   AuthenticationError,
+  ConnectionError,
   LocalCopyBehindError,
 } from "@alcove/errors/errors";
 import {
   KEY_EXCHANGE_ABORT,
   markPartnerAbortedKeyExchange,
+  markUnencryptedMessageRefused,
 } from "@alcove/connection/keyExchangeAbort";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import {
-  PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
-  failureFor,
-} from "@exchange/runFailure";
+import { MESSAGE_ENDED_RUN_TITLE, failureFor } from "@exchange/runFailure";
 import { authenticateExchange } from "@psi/authenticateExchange";
 
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -56,7 +55,7 @@ describe("a key exchange the other side's abort ended", () => {
       expect(failure).toMatchObject({
         category: "exchange",
         retry: "offered",
-        title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+        title: MESSAGE_ENDED_RUN_TITLE,
       });
       expect(failure.message).toContain(
         "This can happen when your partner starts their run again.",
@@ -77,7 +76,7 @@ describe("a key exchange the other side's abort ended", () => {
       expect(failure).toMatchObject({
         category: "exchange",
         retry: "offered",
-        title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+        title: MESSAGE_ENDED_RUN_TITLE,
         freshInvitationBesideRetry: true,
       });
       expect(failure.retryStep).toContain("Start over with a fresh invitation");
@@ -129,4 +128,55 @@ test("an abort that states something keeps the copy it had over SFTP", () => {
   );
   expect(behind.retry).toBe("withheld");
   expect(behind.message).toContain("older than the one on the other side");
+});
+
+describe("an unencrypted message refused after the key exchange", () => {
+  const refused = () =>
+    new ConnectionError("the exchange failed", "transport", {
+      cause: markUnencryptedMessageRefused(
+        new ConnectionError("an unencrypted message was refused", "security"),
+      ),
+    });
+
+  test.each([
+    ["acceptor", "ask your partner for a new invitation", undefined],
+    ["inviter", "choose Start over with a fresh invitation", true],
+  ] as const)(
+    "over SFTP offers the %s the retry on the same invitation",
+    (seat, after, freshInvitationBesideRetry) => {
+      const failure = failureFor("security", refused(), {
+        channel: "sftp",
+        seat,
+      });
+      expect(failure).toMatchObject({
+        category: "exchange",
+        retry: "offered",
+        title: MESSAGE_ENDED_RUN_TITLE,
+      });
+      expect(failure.freshInvitationBesideRetry).toBe(
+        freshInvitationBesideRetry,
+      );
+      expect(failure.message).toBe(
+        "The run read a message in the folder that it could not accept. This " +
+          "can happen when your partner starts their run again.",
+      );
+      expect(failure.retryStep).toBe(
+        "Choose Try again to run with the same invitation. If that run ends " +
+          `the same way, ${after}.`,
+      );
+    },
+  );
+
+  test.each(["browser", "filedrop", undefined] as const)(
+    "on the %s channel keeps the partner check's copy",
+    (channel) => {
+      expect(
+        failureFor("security", refused(), { channel, seat: "acceptor" }),
+      ).toMatchObject({
+        category: "security",
+        retry: "withheld",
+        title: "Could not verify your partner",
+      });
+    },
+  );
 });

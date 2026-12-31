@@ -65,3 +65,23 @@ export function markPartnerStoppedKeyExchange<E extends object>(error: E): E {
 export function partnerStoppedKeyExchange(error: unknown): boolean {
   return annotationOf(error, PARTNER_STOPPED_KEY_EXCHANGE) === true;
 }
+
+const UNENCRYPTED_MESSAGE_REFUSED = annotationKey<true>(
+  "unencrypted message refused",
+);
+
+/** `error`, marked as the refusal of an unencrypted message on a file-sync
+ * channel the key exchange had encrypted. */
+export function markUnencryptedMessageRefused<E extends object>(error: E): E {
+  return annotate(error, UNENCRYPTED_MESSAGE_REFUSED, true);
+}
+
+/**
+ * Whether `error`, or a link of its cause chain, is the refusal of an
+ * unencrypted message after the key exchange: how a run past it meets the
+ * {@link KEY_EXCHANGE_ABORT} of a partner that starts again over SFTP. The
+ * message is not parsed, so this shows neither what it held nor who sent it.
+ */
+export function unencryptedMessageRefused(error: unknown): boolean {
+  return annotationOf(error, UNENCRYPTED_MESSAGE_REFUSED) === true;
+}

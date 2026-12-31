@@ -568,6 +568,7 @@ function relayedFromCli({
   exitCode,
   recoveryHint = nextStep !== undefined,
   internalFault = false,
+  partnerMayHaveRestarted,
   sendNextStep = true,
 }: {
   report: string;
@@ -578,6 +579,7 @@ function relayedFromCli({
   exitCode: number;
   recoveryHint?: boolean;
   internalFault?: boolean;
+  partnerMayHaveRestarted?: unknown;
   sendNextStep?: boolean;
 }): RelayedTerminalError {
   const event = validateAndSanitizeEvent({
@@ -590,6 +592,9 @@ function relayedFromCli({
     ...(proxySteps !== undefined ? { proxySteps } : {}),
     ...(recoveryHint ? { recoveryHint: true } : {}),
     ...(internalFault ? { internalFault: true } : {}),
+    ...(partnerMayHaveRestarted !== undefined
+      ? { partnerMayHaveRestarted }
+      : {}),
     exitCode,
     ...(cause !== undefined ? { cause } : {}),
   });
@@ -1926,6 +1931,80 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).toBe("Could not verify your partner");
     expect(failure.message).toContain("holds this invitation's secret");
     expect(failure.reportedCause).toBeUndefined();
+  });
+
+  const KEY_EXCHANGE_ENDED =
+    "The run ended before the two sides had verified each other. This can " +
+    "happen when your partner starts their run again. None of your data was " +
+    "sent.";
+  const MESSAGE_REFUSED =
+    "The run read a message in the folder that it could not accept. This can " +
+    "happen when your partner starts their run again.";
+  const RUN_AGAIN = "Try again. If that run ends the same way,";
+  const NOT_VERIFIED: FailureCause = { kind: "partner-not-verified" };
+
+  test.each([
+    [
+      "inviter",
+      NOT_VERIFIED,
+      {},
+      `${KEY_EXCHANGE_ENDED} ${RUN_AGAIN} start over, move alcove.yaml and ` +
+        ".alcove.key out of your working folder, and create a fresh invitation.",
+    ],
+    [
+      "acceptor",
+      undefined,
+      {},
+      `${MESSAGE_REFUSED} ${RUN_AGAIN} ask your partner for a new invitation.`,
+    ],
+    [
+      "inviter",
+      undefined,
+      OPENED,
+      `${MESSAGE_REFUSED} ${RUN_AGAIN} make a new invitation for your partner`,
+    ],
+  ] as const)(
+    "a run a message in the folder ended says to try again (%s)",
+    (seat, cause, context, message) => {
+      const failure = failureFor(
+        "security",
+        relayedFromCli({
+          report: "the exchange failed",
+          cause,
+          exitCode: cause === undefined ? 69 : 77,
+          partnerMayHaveRestarted: true,
+        }),
+        { channel: "sftp", seat, ...context },
+      );
+      expect(failure).toMatchObject({
+        category: "exchange",
+        retry: "offered",
+        title: "A message in the folder ended this run",
+      });
+      expect(failure.message).toContain(message);
+      expect(failure.freshInvitationBesideRetry === true).toBe(
+        seat === "inviter",
+      );
+    },
+  );
+
+  test("only the literal marker offers that retry", () => {
+    for (const partnerMayHaveRestarted of [undefined, false, "true", 1, {}])
+      expect(
+        failureFor(
+          "security",
+          relayedFromCli({
+            report: "key exchange authentication failed",
+            cause: NOT_VERIFIED,
+            exitCode: 77,
+            partnerMayHaveRestarted,
+          }),
+        ),
+      ).toMatchObject({
+        category: "security",
+        retry: "withheld",
+        title: "Could not verify your partner",
+      });
   });
 
   test("a security failure with no cause the console knows shows the CLI's report and does not name the partner", () => {

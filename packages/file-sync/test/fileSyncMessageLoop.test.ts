@@ -31,6 +31,10 @@ import {
   MAX_FRAME_SIZE_BYTES,
   ABORT_TOKEN_BYTES,
 } from "@alcove/connection/frameSize";
+import {
+  partnerStoppedKeyExchange,
+  unencryptedMessageRefused,
+} from "@alcove/connection/keyExchangeAbort";
 import { abortMarkerName } from "../src/abortMarker.ts";
 import { cancellableDelay } from "../src/internal/fileSyncConstants.ts";
 import {
@@ -1391,6 +1395,8 @@ describe("FileSyncMessageLoop requireBinaryFrames", () => {
     expect(err).toBeInstanceOf(ConnectionError);
     expect(err.kind).toBe("security");
     expect(err.message).toMatch(/unencrypted message on an encrypted channel/);
+    expect(unencryptedMessageRefused(err)).toBe(true);
+    expect(partnerStoppedKeyExchange(err)).toBe(false);
     expect(f.emitted[0].pollerActiveAtEmit).toBe(false);
     expect(f.files.has(name)).toBe(false);
   });

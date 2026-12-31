@@ -29,6 +29,10 @@ import {
   sanitizeSpansKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
+  partnerStoppedKeyExchange,
+  unencryptedMessageRefused,
+} from "@alcove/connection/keyExchangeAbort";
+import {
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
 } from "@alcove/exchange/protocolSetup";
@@ -36,7 +40,6 @@ import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
-import { partnerStoppedKeyExchange } from "@alcove/connection/keyExchangeAbort";
 
 import {
   BrowserSftpFileHandlingMismatchError,
@@ -1702,6 +1705,23 @@ function securityContent(
       message: sanitizedFailureMessage(error),
     };
   }
+  // What a partner that starts again leaves this run
+  // (docs/spec/FILE_SYNC_RUN.md, What the stopped partner reports). Nothing
+  // authenticates the message, so the copy states only that it ended the run.
+  // The exchange category offers the retry and keeps the invitation.
+  if (error instanceof RelayedTerminalError && error.partnerMayHaveRestarted)
+    return {
+      category: "exchange",
+      title: MESSAGE_ENDED_RUN_TITLE,
+      message: `${
+        error.failureCause?.kind === "partner-not-verified"
+          ? MESSAGE_ENDED_KEY_EXCHANGE
+          : MESSAGE_NOT_ACCEPTED
+      } ${consoleRunAgainStep(seat, openedConfiguration)}`,
+      ...((seat === "inviter" || openedConfiguration !== undefined) && {
+        freshInvitationBesideRetry: true as const,
+      }),
+    };
   // A security failure the command line reported that is not the partner
   // check: it may say nothing about the partner, so the report states it, and
   // no action here is known to be the step it needs.
@@ -1719,18 +1739,18 @@ function securityContent(
       offersStartPage: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
-  // What a partner that starts again sends (docs/spec/FILE_SYNC_RUN.md, What
-  // the stopped partner reports). Nothing authenticates the abort, so this copy
-  // states only that a message ended the run. The exchange category offers the
-  // retry and keeps the invitation.
-  if (channel === "sftp" && partnerStoppedKeyExchange(error))
+  // The same in this browser.
+  const beforeVerified = partnerStoppedKeyExchange(error);
+  if (
+    channel === "sftp" &&
+    (beforeVerified || unencryptedMessageRefused(error))
+  )
     return {
       category: "exchange",
-      title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
-      message:
-        "The run ended before the two sides had verified each other. This can " +
-        "happen when your partner starts their run again. None of your data " +
-        "was sent.",
+      title: MESSAGE_ENDED_RUN_TITLE,
+      message: beforeVerified
+        ? MESSAGE_ENDED_KEY_EXCHANGE
+        : MESSAGE_NOT_ACCEPTED,
       retryStep:
         "Choose Try again to run with the same invitation. If that run ends " +
         (seat === "inviter"
@@ -1759,10 +1779,32 @@ function securityContent(
   };
 }
 
-/** The title where an abort that states nothing ended an SFTP run's key
- * exchange. */
-export const PARTNER_STOPPED_KEY_EXCHANGE_TITLE =
-  "A message in the folder ended this run";
+/** The title where a message a partner that starts again can leave ended an
+ * SFTP run, in its key exchange or after it. */
+export const MESSAGE_ENDED_RUN_TITLE = "A message in the folder ended this run";
+
+const MESSAGE_ENDED_KEY_EXCHANGE =
+  "The run ended before the two sides had verified each other. This can " +
+  "happen when your partner starts their run again. None of your data was sent.";
+
+const MESSAGE_NOT_ACCEPTED =
+  "The run read a message in the folder that it could not accept. This can " +
+  "happen when your partner starts their run again.";
+
+/** The step of a console run a message in the folder ended. */
+function consoleRunAgainStep(
+  seat: ExchangeSeat,
+  openedConfiguration: RunConfiguration["openedConfiguration"],
+): string {
+  const after =
+    openedConfiguration !== undefined
+      ? newInvitationFromConfigurationStep(true)
+      : seat === "inviter"
+        ? `start over, ${moveOutOfWorkingFolderStep()}, and create a fresh ` +
+          "invitation."
+        : "ask your partner for a new invitation.";
+  return `Try again. If that run ends the same way, ${after}`;
+}
 
 /** The step each seat's alert states beside its retry where the run did not
  * connect and a relay may help, and what the alert offers with it: the

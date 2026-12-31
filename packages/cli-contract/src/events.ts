@@ -328,6 +328,12 @@ export interface ErrorEvent extends EventBase {
    */
   internalFault?: true;
   /**
+   * `true` when a message in the SFTP exchange folder ended the run, which a
+   * partner that starts again can cause, and the run can follow again with what
+   * it has; a supervisor offers the retry. Never emitted `false`.
+   */
+  partnerMayHaveRestarted?: true;
+  /**
    * The process exit code. Optional on the wire: absence means an older
    * emitter, never success.
    */

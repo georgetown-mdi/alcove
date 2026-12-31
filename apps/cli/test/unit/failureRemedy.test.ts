@@ -2493,6 +2493,70 @@ test.each([
   },
 );
 
+const MESSAGE_REFUSED = {
+  kind: "failed",
+  errorStatesItsStep: false,
+  unencryptedMessageRefused: true,
+} as const;
+const MESSAGE_REFUSED_SEEN =
+  "This run read a message in the exchange folder that it could not accept, " +
+  "as can happen when your partner starts their run again.";
+const RETRY_OR_NEW_INVITATION =
+  "Retry the exchange with the same key file; if authentication fails on " +
+  "retry, ask your partner for a new invitation.";
+
+test.each([
+  ["unchanged", "Run the same command again, with the same key file."],
+  [
+    "partner-may-lead",
+    "This side had not saved the next shared secret when this error " +
+      "occurred, and your partner may already have saved it. " +
+      RETRY_OR_NEW_INVITATION,
+  ],
+  [
+    "partner-may-lag",
+    "The shared secret was already rotated and saved before this error. " +
+      RETRY_OR_NEW_INVITATION,
+  ],
+  [
+    "both-stored",
+    "The shared secret was already rotated and saved before this error. " +
+      RETRY_OR_NEW_INVITATION,
+  ],
+] as const)(
+  "a run that refused an unencrypted message says to run again with its key file, and what to do if that fails (%s)",
+  (standing, step) => {
+    const line = keyFileStateStep(
+      { standing, keyStoreKind: "file" },
+      MESSAGE_REFUSED,
+    );
+    expect(line).toContain(`${MESSAGE_REFUSED_SEEN} ${step}`);
+    expect(line).toContain("new invitation");
+  },
+);
+
+test("a setup with both files in place that refused an unencrypted message says to run the exchange", () => {
+  expect(
+    keyFileStateStep(
+      {
+        standing: "both-stored",
+        onlineSetup: {
+          state: "configuration-in-place",
+          keyPath: "/work/.alcove.key",
+          configPath: "/work/alcove.yaml",
+          keyStoreKind: "file",
+        },
+        keyStoreKind: "file",
+      },
+      MESSAGE_REFUSED,
+    ),
+  ).toBe(
+    `${MESSAGE_REFUSED_SEEN} The configuration at /work/alcove.yaml and the ` +
+      "rotated key at /work/.alcove.key are on disk. Run 'alcove exchange'. If " +
+      "that run fails too, start again from a new invitation.",
+  );
+});
+
 test.each([
   { state: "configuration-in-place" },
   { state: "partner-ended", accepting: false },

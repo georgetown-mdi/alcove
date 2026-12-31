@@ -39,6 +39,7 @@ import { describeKexSuite, detectSupportedVersions } from "@alcove/session/kex";
 import {
   partnerAbortedKeyExchange,
   partnerStoppedKeyExchange,
+  unencryptedMessageRefused,
 } from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
@@ -127,6 +128,7 @@ import {
   markExchangeCompleted,
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
+  markPartnerMayHaveRestarted,
   markRemedyContext,
   markRemedyForRun,
   type KeptHostKeyPin,
@@ -3234,6 +3236,18 @@ export async function runProtocol(
         ? !hintAlreadyEmitted || partnerLeadUnstated
         : run.signalReceived === undefined && !isNoHealSaveFailure(reported)
     ) {
+      const overSftp = connection.channel === "sftp" && !stepsSeeRefusal;
+      // An online invite makes a new invitation each time it runs, so it is
+      // not told to run again with the same one.
+      const stoppedKeyExchange =
+        overSftp &&
+        onlineSetup?.accepting !== false &&
+        partnerStoppedKeyExchange(reported);
+      const messageRefused =
+        overSftp &&
+        (setup?.state !== "key-not-saved" ||
+          (onlineSetup?.accepting === true && standing === "unchanged")) &&
+        unencryptedMessageRefused(reported);
       const rotationLine = keyFileStateStep(
         {
           standing,
@@ -3246,18 +3260,21 @@ export async function runProtocol(
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified,
-          // An online invite makes a new invitation each time it runs, so it
-          // is not told to run again with the same one.
-          partnerStoppedKeyExchange:
-            connection.channel === "sftp" &&
-            onlineSetup?.accepting !== false &&
-            partnerStoppedKeyExchange(reported),
+          partnerStoppedKeyExchange: stoppedKeyExchange,
+          unencryptedMessageRefused: messageRefused,
           hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
       );
-      if (rotationLine !== undefined && metYoungestStep === undefined)
+      if (rotationLine !== undefined && metYoungestStep === undefined) {
         firstFailureSteps.push(rotationLine);
+        if (
+          (stoppedKeyExchange || messageRefused) &&
+          !run.exchangeComplete &&
+          reported instanceof Error
+        )
+          markPartnerMayHaveRestarted(reported);
+      }
     }
     if (!firstFailureDisplaced)
       for (const step of firstFailureSteps) log.error(step);
