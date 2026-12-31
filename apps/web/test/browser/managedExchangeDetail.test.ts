@@ -204,7 +204,6 @@ function managedDetail({
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
     runUnderWay: false,
-    runnable: true,
     ...props,
     host: {
       fileUnfiled: () => Promise.resolve(),

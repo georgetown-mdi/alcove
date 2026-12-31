@@ -165,7 +165,6 @@ function detail(
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
     runUnderWay: false,
-    runnable: true,
     host: {
       fileUnfiled: () => Promise.resolve(),
       dropUnrecordedRunFlag: () => undefined,
