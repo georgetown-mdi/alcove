@@ -34,7 +34,7 @@ Cap automatic retries at a small fixed number of attempts -- three, say -- and t
 
 Most 64s are caught before anything is dialed. A run that has already started reaches 64 too, when the refusal is decided by what was supplied, so the next attempt ends at the same place. **Do not retry a mid-run 64 unchanged.** The conditions are under [The usage code](spec/CLI_EVENTS.md#the-usage-code).
 
-One such refusal is over files another run left in the exchange folder. A partner still waiting clears its files itself, usually in about an hour. After a crash of both sides nothing does: check that neither side is running, then one side runs first, once, with [`--sweep-exchange-files`](CLI.md#sweeping-a-stale-exchange-directory). Never put that flag on a schedule.
+One such refusal is over files left in the exchange folder. A partner still waiting clears its files itself, usually in about an hour. If both crashed, nothing does: check that neither side is running, then run one side, once, with [`--sweep-exchange-files`](CLI.md#sweeping-a-stale-exchange-directory) before the other starts. Never put that flag on a schedule.
 
 ### Exit 69 on a shared-folder path
 

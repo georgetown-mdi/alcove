@@ -69,6 +69,7 @@ import {
   capitalized,
   partnerSecretNotSavedKeptRemedy,
   reinviteIfRunsKeepFailing,
+  sameNameAfterLeftoverStep,
   sameNameStep,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
@@ -374,19 +375,20 @@ function missingInputText(): ManagedFailureText {
 
 /** This side found a file with its own name in the exchange folder.
  * `leftoverStep`, which the caller leaves without its last words, is for a file
- * an earlier run of this side may have left there. */
+ * an earlier run of this side may have left there, and comes first. */
 export function sharedNameText(leftoverStep?: string): ManagedFailureText {
-  const step = sameNameStep(
-    "ask your partner to change peer_id in their alcove.yaml",
-  );
+  const change = "ask your partner to change peer_id in their alcove.yaml";
   return {
     cause:
       "The exchange folder holds a file with this side's name, so the run " +
       "stopped without meeting your partner.",
-    step: `${step}, then run again.`,
     ...(leftoverStep === undefined
-      ? {}
-      : { onPage: `${leftoverStep}, then run again.` }),
+      ? { step: `${sameNameStep(change)}, then run again.` }
+      : {
+          group: "fix-here",
+          step: `${leftoverStep}, then run again.`,
+          onPage: sameNameAfterLeftoverStep(change),
+        }),
     recurs: false,
   };
 }

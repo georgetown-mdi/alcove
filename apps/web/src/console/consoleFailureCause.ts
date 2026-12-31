@@ -68,6 +68,7 @@ import {
   OWN_LEFTOVER_FILES_STEP,
   PARTNER_STOPPED_RESPONDING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
+  sameNameAfterLeftoverStep,
   sameNameStep,
   tooLargeFailureTitle,
 } from "@psi/managed/managedFailureCopy";
@@ -240,18 +241,15 @@ const sharedLocationCheck = (
 
 const SHARED_NAME_TITLE = "Both sides may be using the same name";
 
-const SAME_NAME_STEP = sameNameStep(
-  `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`,
-);
+const CHANGE_THIS_NAME = `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
 
-const SHARED_NAME_REMEDY = `${SAME_NAME_STEP}, then run again.`;
+const SHARED_NAME_REMEDY = `${sameNameStep(CHANGE_THIS_NAME)}, then run again.`;
 
-// At entry the file may instead be this side's own leftover, which the
-// report beside the alert lists.
+// The report beside the alert lists the files.
 const SHARED_NAME_AT_ENTRY_REMEDY =
-  `${SAME_NAME_STEP}. ${OWN_LEFTOVER_FILES_STEP}, ` +
-  `or turn on "${SWEEP_CONTROL_LABEL}" under ` +
-  `"${RUN_DIAGNOSTICS_HEADING}", then run again.`;
+  `${OWN_LEFTOVER_FILES_STEP}, or turn on "${SWEEP_CONTROL_LABEL}" under ` +
+  `"${RUN_DIAGNOSTICS_HEADING}", then run again. ` +
+  sameNameAfterLeftoverStep(CHANGE_THIS_NAME);
 
 // An earlier invitation's files stay in the working folder, where alcove
 // invite refuses to create the next one over them.
@@ -867,7 +865,7 @@ const CONSOLE_FAILURE_REMEDIES: {
     remedy: CLEAN_DIRECTORY_RESTART_REMEDY,
   }),
   "shared-name-at-entry": () => ({
-    title: SHARED_NAME_TITLE,
+    title: "Files from an earlier run may be in the folder",
     remedy: SHARED_NAME_AT_ENTRY_REMEDY,
   }),
   // A swept run's is consoleSweptHandshakeTimeout's.

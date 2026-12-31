@@ -962,8 +962,9 @@ test.each([
   [
     "names the sweep flag",
     false,
-    "then one side runs first, once, with --sweep-exchange-files. A partner " +
-      "still waiting clears its files itself, usually in about 1 hour.",
+    "then run one side, once, with --sweep-exchange-files before the other " +
+      "starts. A partner still waiting clears its files itself, usually in " +
+      "about 1 hour.",
   ],
   [
     "names no sweep where files are kept",

@@ -217,9 +217,9 @@ export function ExchangeFilesCard({
               input={TextInput}
               label={PEER_ID_LABEL}
               description={
-                "A stable name for this party, used as the prefix of every file it " +
-                "writes and in the logs. Leave it blank for a generated one. The " +
-                "two sides must choose different names."
+                "Leave it blank unless a file transfer routes files by a fixed " +
+                "name prefix. Every file this side writes then starts with it. " +
+                "The two sides must choose different names."
               }
               placeholder="clinic-a"
               maxLength={MAX_PEER_ID_LENGTH}

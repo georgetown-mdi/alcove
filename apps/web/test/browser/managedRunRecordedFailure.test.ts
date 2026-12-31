@@ -127,8 +127,8 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
   test.each([
     [
       "shared-name",
-      "You need to settle something with your partner",
-      "ask your partner to change peer_id in their alcove.yaml",
+      "You need to do something before the next run",
+      "If the file is left over from an earlier run of this side, remove it",
     ],
     [
       "message-write-unconfirmed",

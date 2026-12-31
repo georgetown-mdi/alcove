@@ -1987,9 +1987,10 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
 describe("FileSyncRendezvous entry-guard refusals at the display boundary", () => {
   const PEER_HELLOS_REFUSAL =
     "several partner hello files are present. Check that neither side is " +
-    "running, then one side runs first, once, with --sweep-exchange-files. A " +
-    "partner still waiting clears its files itself, usually in about 1 hour.";
-  const PEER_HELLOS_REFUSAL_LENGTH = 211;
+    "running, then run one side, once, with --sweep-exchange-files before the " +
+    "other starts. A partner still waiting clears its files itself, usually " +
+    "in about 1 hour.";
+  const PEER_HELLOS_REFUSAL_LENGTH = 228;
   // A path an operator would really configure. The rest of this suite runs on
   // the two-character DIR, which is precisely the wrong measurement here: the
   // path shares one rendered link with the filenames.
@@ -2095,7 +2096,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     // here for, and the sweep pointer the step ends on.
     expect(rendered).toContain("holds files from another run");
     expect(rendered).toContain(
-      "Check that neither side is running, then one side runs first",
+      "Check that neither side is running, then run one side, once",
     );
     expect(rendered).toContain("--sweep-exchange-files");
     // The refusal alone -- what an operator sees if only the leading link

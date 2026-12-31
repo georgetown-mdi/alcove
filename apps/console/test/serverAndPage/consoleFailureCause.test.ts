@@ -2131,7 +2131,7 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a file of this side's name at entry names the name control and the sweep control", () => {
+  test("a file of this side's name at entry names the sweep control, then the name control", () => {
     const failure = failureFor(
       "exchange",
       relayed("the CLI's text", {
@@ -2140,16 +2140,17 @@ describe("a console run that failed on a catalog cause", () => {
       }),
       { channel: "filedrop" },
     );
-    expect(failure.title).toBe("Both sides may be using the same name");
+    expect(failure.title).toBe(
+      "Files from an earlier run may be in the folder",
+    );
     expect(failure.message).toBe(
       "The exchange directory holds a hello file with this side's name, so " +
-        "this run takes it for its own leftover. The likely cause is that " +
-        'both sides set the same name: change "Name for this side" under ' +
-        '"How files are handled" so the two names differ. If instead the ' +
-        "listed files are left over from an earlier run of this side, remove " +
-        "them after confirming no other session is using this folder, or " +
-        `turn on "${SWEEP_CONTROL_LABEL}" under "${RUN_DIAGNOSTICS_HEADING}", ` +
-        "then run again.",
+        "this run takes it for its own leftover. Remove the listed files " +
+        "after confirming no other session is using this folder, or turn on " +
+        `"${SWEEP_CONTROL_LABEL}" under "${RUN_DIAGNOSTICS_HEADING}", then ` +
+        "run again. If this happens again, both sides may have set the same " +
+        'name: change "Name for this side" under "How files are handled" so ' +
+        "the two names differ.",
     );
     expect(failure.sharedName).toBe(true);
   });
@@ -2215,9 +2216,10 @@ describe("a console run that failed on a catalog cause", () => {
       "a file of this side's name at entry",
       { kind: "shared-name-at-entry" },
       "1 unexpected protocol file(s) in /x: site-hello-0.json",
-      "Check that neither side is running, then one side runs first, once, " +
-        "with --sweep-exchange-files. A partner still waiting clears its " +
-        "files itself, usually in about 1 hour. If this happens again, both " +
+      "Check that neither side is running, then run one side, once, with " +
+        "--sweep-exchange-files before the other starts. A partner still " +
+        "waiting clears its files itself, usually in about 1 hour. If this " +
+        "happens again, both " +
         "parties may have set the same peer_id: set a different peer_id on " +
         "one side, changing its text rather than only fields such as %Y or %K.",
     ],

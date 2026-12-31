@@ -304,9 +304,9 @@ describe("a partner id that fits this party's peer_id", () => {
       expect(err).toBeInstanceOf(UsageError);
       expect((err as Error).message).toBe(
         "the exchange directory holds files from another run. Check that " +
-          "neither side is running, then one side runs first, once, with " +
-          "--sweep-exchange-files. A partner still waiting clears its files " +
-          "itself, usually in about 1 hour.",
+          "neither side is running, then run one side, once, with " +
+          "--sweep-exchange-files before the other starts. A partner still " +
+          "waiting clears its files itself, usually in about 1 hour.",
       );
       expect(sanitizeErrorForDisplay(err)).toContain(name);
     });

@@ -2631,9 +2631,10 @@ export const metYoungestPartnerFileStep = ({
  * `inactivity_timeout_ms`, or is matching large files, takes that long.
  */
 export const CLEAR_LEFTOVER_FILES_STEP =
-  "Check that neither side is running, then one side runs first, once, with " +
-  "--sweep-exchange-files. A partner still waiting clears its files itself, " +
-  `usually in about ${formatWaitDuration(DEFAULT_PEER_INACTIVITY_TIMEOUT_MS)}.`;
+  "Check that neither side is running, then run one side, once, with " +
+  "--sweep-exchange-files before the other starts. A partner still waiting " +
+  "clears its files itself, usually in about " +
+  `${formatWaitDuration(DEFAULT_PEER_INACTIVITY_TIMEOUT_MS)}.`;
 
 /** {@link CLEAR_LEFTOVER_FILES_STEP} where this side sets `retain_files`, which
  * refuses the sweep. */

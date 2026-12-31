@@ -758,14 +758,14 @@ A failed run's title is one of these:
   [too large to send](#an-input-too-large-to-send); this browser does not hold
   the exchange's signing key (see [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)); this browser has no API token
-  saved for the exchange's TURN key, or Cloudflare refused the token or key id
+  for the exchange's TURN key, or Cloudflare refused the token or key id
   (see [A Cloudflare TURN key](#a-cloudflare-turn-key)); your partner's
   terms and yours differ (see [When your partner's terms
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
   have reached your partner, so you remove this exchange's files from the
-  exchange folder on the server and both of you start the exchange again, or this
-  browser could not sign with the exchange's SFTP sign-in key, which you replace
-  under **SFTP sign-in**.
+  folder on the server and both start again, the folder holds a file with this
+  side's name, or this browser cannot sign with the exchange's SFTP sign-in
+  key, replaced under **SFTP sign-in**.
 - **Could not sign in to the SFTP server.** The server refused the sign-in, the
   connection ended before the sign-in finished, a scheduled run found no key
   or password saved, or the server, username, or relay was changed after you
@@ -781,8 +781,7 @@ A failed run's title is one of these:
   receipts](#a-partner-that-signs-receipts) and [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)); they opened a data channel that
   can lose or reorder messages, which this browser refused before anything was
-  sent; the exchange folder holds a file with this side's name, probably because
-  you both set the same one; or their data [did not follow the exchange
+  sent; or their data [did not follow the exchange
   protocol](#partner-data-that-does-not-follow-the-protocol) or their run
   stopped as matching started.
 - **Your partner's data could not be used.** Your records were sent, but there

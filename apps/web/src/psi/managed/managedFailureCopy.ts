@@ -504,18 +504,27 @@ export function sameNameStep(change: string): string {
   );
 }
 
-/** The other cause of a file with this side's name being there as the run
- * starts, and its step; the caller ends the sentence. Shared as
- * {@link sameNameStep} is. */
+/** {@link sameNameStep} after the step for a leftover file: at entry the file
+ * is likelier this side's own, since two sides with one name never complete a
+ * run. */
+export function sameNameAfterLeftoverStep(change: string): string {
+  return (
+    "If this happens again, both sides may have set the same name: " +
+    `${change} so the two names differ.`
+  );
+}
+
+/** The step for a file with this side's name being there as the run starts;
+ * the caller ends the sentence. Shared as {@link sameNameStep} is. */
 export const OWN_LEFTOVER_FILES_STEP =
-  "If instead the listed files are left over from an earlier run of this " +
-  "side, remove them after confirming no other session is using this folder";
+  "Remove the listed files after confirming no other session is using this " +
+  "folder";
 
 /** {@link OWN_LEFTOVER_FILES_STEP} for a recorded failure, beside which no file
  * is listed; the caller ends the sentence. */
 export const OWN_LEFTOVER_FILE_STEP =
-  "If instead the file is left over from an earlier run of this side, remove " +
-  "it after confirming no other session is using this folder";
+  "If the file is left over from an earlier run of this side, remove it after " +
+  "confirming no other session is using this folder";
 
 /** The step after a message write that was not confirmed. A saved exchange
  * always runs against its own folder on the server, and this app has no
