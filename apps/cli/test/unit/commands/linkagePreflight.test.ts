@@ -309,7 +309,9 @@ describe("a field whose column the configuration lists for another use", () => {
         sanitizeErrorForDisplay(refused).split("\ncaused by: "),
       );
       const steps = [
-        ...remedy.matchAll(/give (\S+) the type (\w+) and the role (\w+)/g),
+        ...(remedy ?? "").matchAll(
+          /give (\S+) the type (\w+) and the role (\w+)/g,
+        ),
       ];
       expect(steps.map(([step]) => step)).toEqual([
         "give ssn the type ssn and the role linkage",
