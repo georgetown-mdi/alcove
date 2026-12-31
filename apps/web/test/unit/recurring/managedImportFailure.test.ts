@@ -679,7 +679,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
   });
 
   test("says that a sign-in is kept for a server key the import changes", () => {
-    const signInKeptForNewServerKey = true;
+    const signInKeptForNewServerKey = "changed";
     for (const reason of [liveCopyImportReason, storedCopyImportReason]) {
       expect(reason([{ ...copy, signInKeptForNewServerKey }])).toContain(
         " Replacing it changes the server key its runs accept and keeps the SFTP sign-in saved for it. Replace the exchange only if the SFTP server's administrator confirms that the server's key has changed. ",
@@ -694,6 +694,28 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
       expect(several).not.toContain("Replacing listed exchange 1 changes");
     }
   });
+
+  test.each([
+    ["backup", liveCopyImportReason, "the file"],
+    ["pair", storedCopyImportReason, "these files"],
+  ])(
+    "a %s says that a sign-in is kept for a first server key no one here has checked",
+    (_name, reason, source) => {
+      const signInKeptForNewServerKey = "first";
+      const said = (named: string) =>
+        ` Replacing ${named} takes the server key in ${source}, which you have not checked, and keeps the SFTP sign-in saved for it. To check the key yourself first, keep the saved copy and choose Check the server's key on its page. `;
+      const one = reason([{ ...copy, signInKeptForNewServerKey }]);
+      expect(one).toContain(said("it"));
+      const several = reason([
+        copy,
+        { ...copy, id: "b", label: "Riverbend", signInKeptForNewServerKey },
+      ]);
+      expect(several).toContain(said('"Riverbend"'));
+      expect(several).not.toContain("Replacing listed exchange 1 takes");
+      for (const text of [one, several])
+        expect(text).not.toMatch(/its runs accept|has changed/);
+    },
+  );
 });
 
 describe("what a pair import says about a stored exchange it may belong to", () => {

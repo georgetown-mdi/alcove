@@ -12,6 +12,7 @@ import {
   recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
   runTransaction,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
   MANAGED_SFTP_RECORD_REFUSALS,
@@ -619,7 +620,7 @@ describe("removing what is remembered", () => {
           !kept
             ? { ...copy, signInRemoved: method }
             : imported === OTHER_KEY
-              ? { ...copy, signInKeptForNewServerKey: true }
+              ? { ...copy, signInKeptForNewServerKey: "changed" }
               : copy,
         ]);
         const outcome = await replaceManagedExchangeFromImport(
@@ -634,6 +635,26 @@ describe("removing what is remembered", () => {
       }
     },
   );
+});
+
+test("an import that pins the first key of a server the copy was edited to says so, and keeps the sign-in", async () => {
+  const created = await createManagedExchange(sftpExchange());
+  await rememberManagedSftpCredential(created, { password: PASSWORD });
+  const host = "new.example.org";
+  const edited = await updateManagedExchangeLocalFields(created.id, {
+    sftpSettings: { host },
+  });
+  const copy = managedStoredCopy(edited);
+  const asked = (server: Partial<SFTPConnectionConfig["server"]>) =>
+    withSignInChanges(
+      [copy],
+      buildManagedExchangeRecord(sftpExchange({ host, ...server })),
+    );
+  expect(await asked({})).toEqual([
+    { ...copy, signInKeptForNewServerKey: "first" },
+  ]);
+  expect(await asked({ hostKeyFingerprint: undefined })).toEqual([copy]);
+  expect(await storedSignIn(created.id)).toBeDefined();
 });
 
 test("an import of a backup from another relay says which saved sign-in it removes, and nothing where none is saved", async () => {

@@ -201,17 +201,19 @@ export async function forgetManagedSftpCredential(id: string): Promise<void> {
   );
 }
 
-/** Whether `imported` pins a server key that `stored` does not. */
-function pinsNewServerKey(
+/** Where `imported` pins a server key that `stored` does not, whether `stored`
+ * pins another or none; undefined where it pins no such key. */
+function newServerKey(
   stored: ManagedExchangeRecord,
   imported: ManagedExchangeRecord,
-): boolean {
+): ManagedStoredCopy["signInKeptForNewServerKey"] {
   const pins = (record: ManagedExchangeRecord) =>
     [
       managedSftpRunTarget(record)?.connection.server.hostKeyFingerprint ?? [],
     ].flat();
   const held = new Set(pins(stored));
-  return pins(imported).some((pin) => !held.has(pin));
+  if (pins(imported).every((pin) => held.has(pin))) return undefined;
+  return held.size === 0 ? "first" : "changed";
 }
 
 /**
@@ -231,11 +233,12 @@ export async function withSignInChanges(
         const stored = await getManagedExchange(copy.id);
         if (stored === undefined) return copy;
         const kept = sameSftpAccountAndRelay(stored, imported);
-        if (kept && !pinsNewServerKey(stored, imported)) return copy;
+        const serverKey = newServerKey(stored, imported);
+        if (kept && serverKey === undefined) return copy;
         const read = await readManagedSftpCredential(stored);
         if (read.kind !== "held") return copy;
         return kept
-          ? { ...copy, signInKeptForNewServerKey: true }
+          ? { ...copy, signInKeptForNewServerKey: serverKey }
           : { ...copy, signInRemoved: read.credential.method };
       } catch {
         return copy;

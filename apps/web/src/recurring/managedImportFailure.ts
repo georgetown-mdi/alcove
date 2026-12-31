@@ -45,6 +45,8 @@ import {
   ManagedImportChosenCopyError,
 } from "@psi/managed/managedExchangeImport";
 
+import { CHECK_SERVER_KEY_LABEL } from "./managedRunHoldModel";
+
 import type { ManagedChosenCopyRefusal } from "@psi/managed/managedExchangeImport";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
 
@@ -259,18 +261,33 @@ function listedOrders(
 }
 
 /** The sentences, for each of `copies` whose saved SFTP sign-in a replace
- * removes, or keeps for a server key it changes, that say so. Empty where a
- * replace does neither. */
-function signInChanges(copies: ReadonlyArray<ManagedStoredCopy>): string {
+ * removes, or keeps for a server key the copy does not trust, that say so.
+ * `source` is where the import holds that key. Empty where a replace does
+ * neither. */
+function signInChanges(
+  copies: ReadonlyArray<ManagedStoredCopy>,
+  source: "the file" | "these files",
+): string {
   return copies
     .map(({ label, signInRemoved, signInKeptForNewServerKey }, index) => {
-      if (signInRemoved === undefined && !signInKeptForNewServerKey) return "";
+      if (
+        signInRemoved === undefined &&
+        signInKeptForNewServerKey === undefined
+      )
+        return "";
       const named =
         copies.length === 1
           ? "it"
           : label === ""
             ? `listed exchange ${index + 1}`
             : `"${label}"`;
+      if (signInKeptForNewServerKey === "first")
+        return (
+          ` Replacing ${named} takes the server key in ${source}, which you ` +
+          "have not checked, and keeps the SFTP sign-in saved for it. To " +
+          "check the key yourself first, keep the saved copy and choose " +
+          `${CHECK_SERVER_KEY_LABEL} on its page.`
+        );
       if (signInRemoved === undefined)
         return (
           ` Replacing ${named} changes the server key its runs accept and ` +
@@ -305,7 +322,7 @@ export function liveCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
   const lastSentences =
-    signInChanges(copies) +
+    signInChanges(copies, "the file") +
     " If it is a separate exchange, add it as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;
@@ -402,7 +419,7 @@ export function storedCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
   const lastSentences =
-    signInChanges(copies) +
+    signInChanges(copies, "these files") +
     " If they are a separate exchange, add them as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;

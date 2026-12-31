@@ -879,7 +879,9 @@ choose to save it. The code is
   (`ManagedSftpAccountChangedError`). A stored one is refused where the stored
   record differs in one of them from the record the run started from. So a given
   one goes to no server it was not given for, and a stored one to another server
-  only after an edit on the page and a yes to that server's key.
+  only after an edit on the page and a yes to that server's key: at the
+  question about the key, or at an import's question, which says that a replace
+  takes the key in the file and keeps the sign-in.
 - **Not in the record.** Neither the record, the export artifact nor the
   command-line export holds any of it
   ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
@@ -899,7 +901,7 @@ choose to save it. The code is
   folder, host or port does. The two rules differ because a file can come from
   someone else, while the person types the edit; and a new host or port has no
   confirmed key, so the sign-in is sent there only once the person has confirmed
-  it ([Changing its
+  it or replaced the exchange with an import that pins one ([Changing its
   connection](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign with a stored key, and
