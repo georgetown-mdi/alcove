@@ -3961,10 +3961,14 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
       const { exitCalls, stderr } = await accept(files, asking("county"));
       expect(exitCalls, stderr).toEqual([]);
       expect(stderr).toContain(
-        " does not send:\n  - county\nIf you agreed to send it, ",
-      );
-      expect(stderr).toContain(
-        "sends these:\n  - program\nSet is_payload: false",
+        " does not send:\n  - county\nIf you agreed to send it, run 'alcove " +
+          "exchange' with your input file. Before it connects, that run " +
+          "writes the lines to add, then goes on without waiting: stop it, " +
+          "add the lines, and run it again. Your partner's run refuses an " +
+          "exchange without them. Your partner's run also refuses a column " +
+          "it does not request, and that configuration sends these:\n" +
+          "  - program\nSet is_payload: false on each of these before you " +
+          "run it again.\n",
       );
     });
 

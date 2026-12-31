@@ -25,7 +25,6 @@ import { derivedFieldSteps } from "@alcove/standardization/standardization";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
-import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { configBlockText } from "./configTemplate";
@@ -71,10 +70,8 @@ export function runConfigurationOf(
 export interface RunColumns {
   metadata: Metadata;
   standardization: Standardization | undefined;
-  /** The columns of the input file that `metadata` does not name, or
-   * `undefined` where no input file was read, so that a column was found only
-   * among the names the configuration and the terms give. */
-  undeclaredColumns: ReadonlyArray<string> | undefined;
+  /** The columns of the input file that `metadata` does not name. */
+  undeclaredColumns: ReadonlyArray<string>;
 }
 
 /** The most columns listed one a line; the rest are counted. */
@@ -130,6 +127,36 @@ export function proposedColumnsPath(configPath: string): string {
 }
 
 /**
+ * Of `names`, the ones the `metadata` block of `configuration` does not list,
+ * and the edit that sends the others, empty where it lists none.
+ */
+export function sendListedColumnsEdit(
+  names: ReadonlyArray<string>,
+  configuration: ConfigurationColumns,
+): { unlisted: string[]; edit: string } {
+  const roles = new Map(
+    configuration.metadataBlock?.map(({ name, role }) => [name, role]),
+  );
+  const unlisted = names.filter((name) => !roles.has(name));
+  if (unlisted.length === names.length) return { unlisted, edit: "" };
+  const which =
+    unlisted.length > 0
+      ? "each one listed"
+      : names.length === 1
+        ? "it"
+        : "each";
+  const otherRole = names.some((name) => roles.get(name) === "ignored")
+    ? ", with a role other than ignored"
+    : "";
+  return {
+    unlisted,
+    edit:
+      `set is_payload: true for ${which} in the metadata block of ` +
+      `${shownPath(configuration.path)}${otherRole}`,
+  };
+}
+
+/**
  * How `configuration` comes to send `names`, none of which its `run` sends, for
  * a message that is shown. A column its `metadata` block lists is set there.
  * For any other this writes the lines to add ({@link linesToAdd}) to
@@ -142,21 +169,8 @@ export function sendColumnsEdit(
   configuration: ConfigurationColumns,
   writeOwnerOnly: WriteOwnerOnly,
 ): SendColumnsEdit {
-  const { metadataBlock } = configuration;
-  const shownConfig = shownPath(configuration.path);
-  const roles = new Map(metadataBlock?.map(({ name, role }) => [name, role]));
-  const unlisted = names.filter((name) => !roles.has(name));
-  const otherRole = names.some((name) => roles.get(name) === "ignored")
-    ? ", with a role other than ignored"
-    : "";
-  const setInBlock = (which: string): string =>
-    `set is_payload: true for ${which} in the metadata block of ` +
-    `${shownConfig}${otherRole}`;
-  if (unlisted.length === 0)
-    return {
-      edit: setInBlock(names.length === 1 ? "it" : "each"),
-      lines: undefined,
-    };
+  const { unlisted, edit } = sendListedColumnsEdit(names, configuration);
+  if (unlisted.length === 0) return { edit, lines: undefined };
   const text = linesToAdd(unlisted, run, configuration);
   const proposal = proposedColumnsPath(configuration.path);
   const written = isWritten(() => writeOwnerOnly(proposal, `${text}\n`));
@@ -165,9 +179,9 @@ export function sendColumnsEdit(
     `${to}, each part where its note says`;
   return {
     edit:
-      unlisted.length === names.length
-        ? add(shownConfig)
-        : `${setInBlock("each one listed")}, and ${add("that file")}`,
+      edit === ""
+        ? add(shownPath(configuration.path))
+        : `${edit}, and ${add("that file")}`,
     lines: written ? undefined : withBackslashesAsWritten(text),
   };
 }
@@ -217,7 +231,7 @@ function linesToAdd(
     ]),
   );
   const undeclared = (): [string, ColumnMetadata][] =>
-    (run.undeclaredColumns ?? []).map((name) => [
+    run.undeclaredColumns.map((name) => [
       name,
       entryOfUnnamed(name, read.has(name), "ignored"),
     ]);
@@ -247,23 +261,12 @@ function linesToAdd(
     nameReplaced = true;
     return NAME_PLACEHOLDER;
   };
-  const metadata = columns
-    .map((column) => {
-      const comments =
-        run.undeclaredColumns === undefined && inRun.has(column.name)
-          ? otherColumnComments(
-              column,
-              read.has(column.name),
-              columns,
-              cleaning.filter(({ input }) => input === column.name).length,
-            )
-          : [];
-      return [
-        ...comments.map((comment) => `  # ${comment}`),
-        entriesOf({ metadata: [{ ...column, name: shown(column.name) }] }),
-      ].join("\n");
-    })
-    .join("\n");
+  const metadata = entriesOf({
+    metadata: columns.map((column) => ({
+      ...column,
+      name: shown(column.name),
+    })),
+  });
   const standardization = cleaning.map((entry) => ({
     ...entry,
     output: shown(entry.output),
@@ -289,11 +292,6 @@ function linesToAdd(
     : lines;
 }
 
-/** The type a column's name gives it. */
-function typeByName(name: string): SemanticType {
-  return inferMetadataForEveryColumn([name], [])[0].type;
-}
-
 /**
  * The entry, not sent, of a column the run's metadata does not name, which is
  * matched on only where a cleaning entry reads it (`isRead`) and otherwise has
@@ -307,7 +305,7 @@ function entryOfUnnamed(
   isRead: boolean,
   unread: "payload" | "ignored",
 ): ColumnMetadata {
-  const type = typeByName(name);
+  const [{ type }] = inferMetadataForEveryColumn([name], []);
   const isId = type === "identifier" || type === "common_id";
   return {
     name,
@@ -335,50 +333,6 @@ function foundBesideTheirSource(
         (source) => derivedFieldSteps(type, source.type) !== undefined,
       ),
   );
-}
-
-/**
- * What to change where the input file, which was not read, has another column
- * for the field that `column` was found for by its name. `isRead` is whether a
- * cleaning entry of the configuration reads `column` for a further field,
- * `columns` are all the ones listed, and `cleaningEntries` counts the entries
- * to add that read it.
- */
-function otherColumnComments(
-  column: ColumnMetadata,
-  isRead: boolean,
-  columns: Metadata,
-  cleaningEntries: number,
-): string[] {
-  const { name, type } = column;
-  const [entry, those, them] =
-    cleaningEntries === 1
-      ? ["entry", "that entry", "it"]
-      : ["entries", "those entries", "them"];
-  const cleaned = cleaningEntries > 0;
-  const otherListed = columns.some(
-    (other) => other.name !== name && typeByName(other.name) === type,
-  );
-  return [
-    `If your input file has another column for ${type} and that is the one to ` +
-      `match on, set the ${isRead ? "type to other" : "role to payload"} here` +
-      (cleaned
-        ? ` and leave out the ${entry} for this column in the ` +
-          "standardization part"
-        : "") +
-      ".",
-    ...(otherListed
-      ? [
-          `If that column is listed here too, give it the type ${type} and the ` +
-            "role linkage" +
-            (cleaned
-              ? `, and set the input of ${those} to its name instead of ` +
-                `leaving ${them} out`
-              : "") +
-            ".",
-        ]
-      : []),
-  ];
 }
 
 /** The entries of the one block `block` holds, without the block's own key. */

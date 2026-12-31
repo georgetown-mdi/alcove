@@ -11,18 +11,7 @@ import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { KeyFileSchema } from "@alcove/session/keyFile";
-import {
-  disclosedColumnNames,
-  inferMetadata,
-} from "@alcove/linkage-terms/metadata";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import {
-  defaultStepsForType,
-  getDefaultStandardization,
-} from "@alcove/standardization/builtInStandardization";
-import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
-import { matchedFieldColumns } from "@alcove/standardization/standardization";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
@@ -110,7 +99,10 @@ import {
   handler as acceptHandler,
   validateAccept,
 } from "../../../src/commands/accept";
-import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
+import {
+  handler as exchangeHandler,
+  runExchangeFromConfiguration,
+} from "../../../src/commands/exchange";
 import {
   assertPartnerFingerprintRecordable,
   assertRunConfigWritesUnanchored,
@@ -1362,7 +1354,7 @@ describe("handler: an acceptance that stops", () => {
     },
   );
 
-  test("a kept configuration whose blocks lack a found column takes its entries, and without an input file a date format to fill in", async () => {
+  test("a kept configuration whose blocks lack a found column takes its entries", async () => {
     const input = writeInput();
     const options = await keptConfiguration(false, input);
     const kept = parseExchangeSpec(
@@ -1376,266 +1368,176 @@ describe("handler: an acceptance that stops", () => {
     const encoded = await encodeInvitation(
       requestingToken([dob.name], undefined),
     );
-    const written: string[] = [];
-    for (const inputs of [[input], []]) {
-      fs.rmSync(options.keyFile, { force: true });
-      fs.rmSync(options.configFile);
-      saveConfig(options.configFile, {
-        ...kept,
-        linkageTerms: {
-          ...kept.linkageTerms!,
-          payload: { send: [{ name: dob.name }] },
-        },
-        metadata: kept.metadata!.filter((column) => column !== dob),
-        standardization: kept.standardization!.filter(
-          (entry) => entry !== cleaning,
-        ),
-      });
-      const stderr = await runHandler(
-        handlerArgv([encoded, ...inputs], {
-          "consent-to-terms": true,
-          "config-file": options.configFile,
-          "key-file": options.keyFile,
-        }),
-      );
-      expect(stderr).toContain(`add the lines in ${proposal} to `);
-      written.push(fs.readFileSync(proposal, "utf8"));
-      fs.rmSync(proposal);
-    }
+    fs.rmSync(options.configFile);
+    saveConfig(options.configFile, {
+      ...kept,
+      linkageTerms: {
+        ...kept.linkageTerms!,
+        payload: { send: [{ name: dob.name }] },
+      },
+      metadata: kept.metadata!.filter((column) => column !== dob),
+      standardization: kept.standardization!.filter(
+        (entry) => entry !== cleaning,
+      ),
+    });
+    const stderr = await runHandler(
+      handlerArgv([encoded, input], {
+        "consent-to-terms": true,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      }),
+    );
+    expect(stderr).toContain(`add the lines in ${proposal} to `);
     const pasted = parseExchangeSpec(
       YAML.parse(
         withProposalPasted(
           fs.readFileSync(options.configFile, "utf8"),
-          written[0],
+          fs.readFileSync(proposal, "utf8"),
         ),
       ),
     );
     expect(pasted.metadata!.at(-1)).toEqual({ ...dob, isPayload: true });
     expect(pasted.standardization!.at(-1)).toEqual(cleaning);
-    expect(written[1]).toContain("input_format: REPLACE_WITH_DATE_FORMAT\n");
-    expect(written[1].replace(/^ +# If your input file .*\n/m, "")).toBe(
-      written[0].replace(
-        /input_format: .*/,
-        "input_format: REPLACE_WITH_DATE_FORMAT",
-      ),
-    );
   });
 
-  describe("without an input file, the lines say what to change where the file has another column", () => {
-    const FOUND =
-      "  # If your input file has another column for phone_number and that is " +
-      "the one to match on, set the role to payload here";
-    const CLEANING =
-      " and leave out the entry for this column in the standardization part";
-    const HEADER = ["first_name", "last_name", "dob", "ssn", "phone", "mobile"];
-    const ALT = { name: "alt_phone", type: "phone_number" } as const;
+  describe("a kept configuration, without an input file", () => {
+    const REQUEST = ["id", REQUESTED];
+    const RUN_STEP =
+      "run 'alcove exchange' with your input file. Before it connects, that " +
+      "run writes the lines to add";
+    const STOP_STEP =
+      ", then goes on without waiting: stop it, add the lines, and run it " +
+      "again. Your partner's run refuses an exchange without them.\n";
 
-    /** Accept, into a configuration whose blocks do not list `requested`, an
-     * invitation that requests them, and return the lines and the parts. */
-    async function linesFor(params: {
-      requested: string[];
-      cleaning: boolean;
-      /** The column a stated entry reads for a field `alt_phone`. */
-      altReads?: string;
-      input?: string;
-    }) {
-      const { requested, cleaning, altReads } = params;
-      const inferred = inferMetadata(HEADER, []);
-      const base = getDefaultLinkageTerms("Agency A", inferred);
-      const terms: LinkageTerms = {
-        ...base,
-        linkageFields: [
-          ...base.linkageFields,
-          ...(altReads === undefined ? [] : [ALT]),
-        ],
-        linkageKeys: [
-          ...base.linkageKeys,
-          ...(altReads === undefined
-            ? []
-            : [{ name: "alt", elements: [{ field: "alt_phone" }] }]),
-        ],
-      };
-      const metadata = inferred.filter(({ type }) => type !== "phone_number");
-      const options = testOptions();
+    /** Accept an invitation that requests REQUEST into a webrtc configuration
+     * whose metadata block lists the columns `lists` keeps, or that has none. */
+    async function acceptWithoutInput(
+      lists: ((name: string) => boolean) | undefined,
+      earlierLines?: string,
+    ) {
+      const options = await keptConfiguration(false, writeInput());
+      const { metadata, ...kept } = parseExchangeSpec(
+        YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+      );
+      fs.rmSync(options.configFile);
       saveConfig(options.configFile, {
-        connection: { channel: "filedrop", path: dir },
-        linkageTerms: {
-          ...terms,
-          identity: "Agency B",
-          payload: { send: requested.map((name) => ({ name })) },
+        ...kept,
+        connection: {
+          channel: "webrtc",
+          server: { host: "peer.example.org", path: "/psi" },
+          role: "acceptor",
         },
-        metadata,
-        ...(cleaning && {
-          standardization: [
-            ...getDefaultStandardization(metadata, terms),
-            ...(altReads === undefined
-              ? []
-              : [
-                  {
-                    output: "alt_phone",
-                    input: altReads,
-                    steps: defaultStepsForType("phone_number")!,
-                  },
-                ]),
-          ],
+        linkageTerms: {
+          ...kept.linkageTerms,
+          payload: { send: REQUEST.map((name) => ({ name })) },
+        },
+        ...(lists !== undefined && {
+          metadata: metadata!.filter(({ name }) => lists(name)),
         }),
       });
-      const token = requestingToken(requested, undefined);
-      const encoded = await encodeInvitation({
-        ...token,
-        linkageTerms: {
-          ...terms,
-          payload: { receive: requested.map((name) => ({ name })) },
-        },
-      });
-      await runHandler(
-        handlerArgv(
-          [encoded, ...(params.input === undefined ? [] : [params.input])],
-          {
-            "consent-to-terms": true,
-            "config-file": options.configFile,
-            "key-file": options.keyFile,
-          },
-        ),
-      );
-      const lines = fs.readFileSync(
-        proposedColumnsPath(options.configFile),
-        "utf8",
-      );
-      return { lines, options };
-    }
-
-    /** The column each phone field reads in a run on HEADER. */
-    function phoneColumns(configFile: string, lines: string) {
-      const spec = parseExchangeSpec(
-        YAML.parse(
-          withProposalPasted(fs.readFileSync(configFile, "utf8"), lines),
-        ),
-      );
-      const settings = columnSettingsForInput(
-        spec.linkageTerms!,
-        spec,
-        HEADER,
-        [],
-      );
-      const columns = matchedFieldColumns(
-        settings.metadata!,
-        spec.linkageTerms!,
-        settings.standardization,
-      );
-      const cleaning = (field: string) =>
-        settings.standardization?.find(({ output }) => output === field)?.steps
-          ?.length;
-      return {
-        phone_number: columns.get("phone_number"),
-        alt_phone: columns.get("alt_phone"),
-        cleaned: cleaning("phone_number"),
+      const proposal = proposedColumnsPath(options.configFile);
+      if (earlierLines !== undefined) fs.writeFileSync(proposal, earlierLines);
+      const files = {
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
       };
+      const stderr = await runHandler(
+        handlerArgv([await encodeInvitation(requestingToken(REQUEST))], {
+          "consent-to-terms": true,
+          ...files,
+        }),
+      );
+      return { stderr, proposal, files };
     }
-    const cleanedPhone = defaultStepsForType("phone_number")!.length;
 
-    /** `lines` without the last entry, the cleaning of `phone_number`. */
-    const withoutCleaning = (lines: string) =>
-      lines.slice(0, lines.indexOf("\n\n# Add this"));
+    const LISTS_NONE = (name: string) => !REQUEST.includes(name);
 
-    test.each([{ cleaning: true }, { cleaning: false }])(
-      "one column requested, cleaning stated: $cleaning",
-      async ({ cleaning }) => {
-        const { lines, options } = await linesFor({
-          requested: ["mobile"],
-          cleaning,
-        });
-        expect(lines).toContain(
-          `${FOUND}${cleaning ? CLEANING : ""}.\n  - name: mobile\n`,
+    test.each([
+      {
+        block: "a metadata block that lists none of the requested columns",
+        lists: LISTS_NONE,
+        step: () => RUN_STEP,
+      },
+      {
+        block: "a metadata block that lists one of them",
+        lists: (name: string) => name !== REQUESTED,
+        step: (config: string) =>
+          "set is_payload: true for each one listed in the metadata block of " +
+          `${config}, and ${RUN_STEP} for the others`,
+      },
+      {
+        block: "no metadata block",
+        lists: undefined,
+        step: () => RUN_STEP,
+      },
+    ])(
+      "names the columns and the run that writes the lines, and writes none: $block",
+      async ({ lists, step }) => {
+        const { stderr, proposal, files } = await acceptWithoutInput(lists);
+        const config = files["config-file"];
+        expect(stderr).toContain(
+          "the invitation requests columns from you that the existing " +
+            `configuration at ${config} does not send:\n` +
+            `  - id\n  - ${REQUESTED}\n` +
+            `If you agreed to send them, ${step(config)}${STOP_STEP}`,
         );
-        expect(lines.match(/^ +#/gm)).toHaveLength(1);
-        const followed = (cleaning ? withoutCleaning(lines) : lines).replace(
-          "role: linkage",
-          "role: payload",
-        );
-        expect(phoneColumns(options.configFile, followed)).toMatchObject({
-          phone_number: "phone",
-          ...(cleaning && { cleaned: cleanedPhone }),
-        });
+        expect(stderr).not.toContain("- name:");
+        expect(stderr).not.toContain("proposed-columns");
+        expect(fs.existsSync(proposal)).toBe(false);
       },
     );
 
-    test("the other column requested too", async () => {
-      const { lines, options } = await linesFor({
-        requested: ["mobile", "phone"],
-        cleaning: true,
-      });
-      expect(lines).toContain(
-        `${FOUND}${CLEANING}.\n` +
-          "  # If that column is listed here too, give it the type " +
-          "phone_number and the role linkage, and set the input of that " +
-          "entry to its name instead of leaving it out.\n  - name: mobile\n",
+    test("leaves the lines an earlier command wrote, unnamed", async () => {
+      const { stderr, proposal } = await acceptWithoutInput(
+        LISTS_NONE,
+        "earlier\n",
       );
-      const followed = lines
-        .replace("role: linkage", "role: toggled")
-        .replace("role: payload", "role: linkage")
-        .replace("role: toggled", "role: payload")
-        .replace("input: mobile", "input: phone");
-      expect(phoneColumns(options.configFile, followed)).toMatchObject({
-        phone_number: "phone",
-        cleaned: cleanedPhone,
-      });
+      expect(stderr).toContain(STOP_STEP);
+      expect(stderr).not.toContain("proposed-columns");
+      expect(fs.readFileSync(proposal, "utf8")).toBe("earlier\n");
     });
 
-    test("a column a stated entry reads for another field", async () => {
-      const { lines, options } = await linesFor({
-        requested: ["mobile"],
-        cleaning: true,
-        altReads: "mobile",
-      });
-      expect(lines).toContain(
-        `${FOUND.replace("role to payload", "type to other")}${CLEANING}.\n` +
-          "  - name: mobile\n",
-      );
-      const followed = withoutCleaning(lines).replace(
-        "type: phone_number",
-        "type: other",
-      );
-      expect(phoneColumns(options.configFile, followed)).toEqual({
-        phone_number: "phone",
-        alt_phone: "mobile",
-        cleaned: cleanedPhone,
-      });
-    });
-
-    test("with the input file there is no such comment, and the column is only sent", async () => {
-      const { lines } = await linesFor({
-        requested: ["mobile"],
-        cleaning: true,
-        input: writeInput(HEADER),
-      });
-      expect(lines).not.toMatch(/^ +#/m);
-      expect(lines).toContain(
-        "  - name: mobile\n    type: phone_number\n    role: payload\n",
-      );
-    });
-  });
-
-  test("without an input file, a configuration with no metadata block gets no lines", async () => {
-    const input = writeInput();
-    const options = await keptConfiguration(false, input);
-    const { metadata: _, ...kept } = parseExchangeSpec(
-      YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+    test.each([
+      { block: "a metadata block", lists: LISTS_NONE },
+      { block: "no metadata block", lists: undefined },
+    ])(
+      "the next run writes the lines before it opens a connection: $block",
+      async ({ lists }) => {
+        const { proposal, files } = await acceptWithoutInput(lists);
+        const atConnection: string[] = [];
+        vi.mocked(webSocketRelayDialsFor).mockResolvedValue([]);
+        vi.mocked(connectToBroker).mockImplementation(() => {
+          atConnection.push(fs.readFileSync(proposal, "utf8"));
+          throw new UsageError("no connection in this test");
+        });
+        const exit = captureProcessExit();
+        const stdio = captureStdio();
+        try {
+          await runToExit(() =>
+            exchangeHandler(handlerArgv([], { ...files, input: writeInput() })),
+          );
+        } finally {
+          stdio.restore();
+          exit.mockRestore();
+        }
+        const shown = stdio.stderrWrites.join("");
+        expect(atConnection, shown).toHaveLength(1);
+        expect(shown).toContain(
+          `To send them, add the lines in ${proposal} to `,
+        );
+        const { metadata } = parseExchangeSpec(
+          YAML.parse(
+            withProposalPasted(
+              fs.readFileSync(files["config-file"], "utf8"),
+              atConnection[0],
+            ),
+          ),
+        );
+        expect(disclosedColumnNames(metadata!).sort()).toEqual(
+          [...REQUEST].sort(),
+        );
+      },
     );
-    fs.rmSync(options.configFile);
-    saveConfig(options.configFile, kept);
-    const stderr = await runHandler(
-      handlerArgv(
-        [await encodeInvitation(requestingToken([REQUESTED], undefined))],
-        {
-          "consent-to-terms": true,
-          "config-file": options.configFile,
-          "key-file": options.keyFile,
-        },
-      ),
-    );
-    expect(stderr).not.toContain("does not send");
-    expect(fs.existsSync(proposedColumnsPath(options.configFile))).toBe(false);
   });
 
   test("a note the log level hides writes no file", async () => {

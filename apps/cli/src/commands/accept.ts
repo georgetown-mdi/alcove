@@ -10,7 +10,6 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/exchange-file/configPlaceholder";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/exchange-file/connectionGuidance";
 import { listedSettings } from "@alcove/exchange-file/unusableInvitation";
 import { parseUsableExchangeSpec } from "@alcove/exchange-file/unusableSettings";
@@ -53,7 +52,6 @@ import type {
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import {
   invitationRequiresRetainedFiles,
@@ -293,6 +291,7 @@ import {
 import { loadInputRows } from "../inputRows";
 import {
   sendColumnsEdit,
+  sendListedColumnsEdit,
   type ConfigurationColumns,
   type RunColumns,
   type SendColumnsEdit,
@@ -957,8 +956,7 @@ interface OfflineAcceptReady extends AcceptReadyShared {
   unsentRequestedColumns: ReadonlyArray<string>;
   /** The columns that configuration sends beside the requested ones. */
   unrequestedSentColumns: ReadonlyArray<string>;
-  /** The columns of the kept configuration; absent where none is kept, or
-   * where only an input this acceptance was not given says which they are. */
+  /** The columns of the kept configuration; absent where none is kept. */
   keptColumns?: KeptColumns;
   /**
    * What the operator sets on the columns of the configuration this
@@ -1064,30 +1062,10 @@ function requestedColumnsNotSent(
 }
 
 /** The column blocks a kept configuration states, and the columns and cleaning
- * its next run reads. */
-type KeptColumns = Omit<ConfigurationColumns, "path"> & { run: RunColumns };
-
-/** `standardization`, inferred with no input to tell how it writes a date, with
- * a placeholder for the operator to replace, which a run refuses, in place of
- * the assumed date format. */
-function withDateFormatToFillIn(
-  standardization: Standardization | undefined,
-): Standardization | undefined {
-  return standardization?.map((entry) => ({
-    ...entry,
-    steps: entry.steps?.map((step) =>
-      step.function === "parse_date"
-        ? {
-            ...step,
-            params: {
-              ...step.params,
-              inputFormat: `${CONFIG_PLACEHOLDER_PREFIX}DATE_FORMAT`,
-            },
-          }
-        : step,
-    ),
-  }));
-}
+ * a run reads the input by, `undefined` where the acceptance was given none. */
+type KeptColumns = Omit<ConfigurationColumns, "path"> & {
+  run: RunColumns | undefined;
+};
 
 /** The columns `metadata` sends beside any of `requestedColumns`. */
 function sentColumnsNotRequested(
@@ -1137,9 +1115,6 @@ function keptDataBlocks(
  * given none infers it. Where it does not, the standardization is stated whole,
  * with an entry for each such field whose `input` is
  * {@link PLACEHOLDER_INPUT_COLUMN}, which no run reads as a column.
- *
- * With no input, `keptColumns` finds columns among the ones the kept
- * configuration and the invitation name.
  */
 function acceptedDataSpec(params: {
   myTerms: LinkageTerms;
@@ -1167,19 +1142,11 @@ function acceptedDataSpec(params: {
     allowedBlankColumns,
   } = params;
   const keptRun =
-    keptBlocks === undefined
+    keptBlocks === undefined || rows === undefined
       ? undefined
-      : columnSettingsForInput(
-          myTerms,
-          keptBlocks,
-          rows?.columns ?? [
-            ...(keptBlocks.metadata ?? []).map(({ name }) => name),
-            ...requestedColumns,
-          ],
-          rows?.rawRows ?? [],
-        );
+      : columnSettingsForInput(myTerms, keptBlocks, rows.columns, rows.rawRows);
   const { metadata: keptMetadata, standardization: keptStandardization } =
-    (rows === undefined ? keptBlocks : keptRun) ?? {};
+    keptRun ?? keptBlocks ?? {};
   const kept =
     keptBlocks !== undefined
       ? {
@@ -1195,28 +1162,25 @@ function acceptedDataSpec(params: {
   if (kept !== undefined && kept.metadata === undefined && rows !== undefined)
     kept.metadata = inferMetadata(rows.columns, rows.sanitizedColumnPositions);
   const runMetadata =
-    keptRun?.metadata ??
-    (rows === undefined
-      ? undefined
-      : inferMetadata(rows.columns, rows.sanitizedColumnPositions));
-  const keptColumns: KeptColumns | undefined =
-    keepsConfiguration && runMetadata !== undefined
-      ? {
-          metadataBlock: keptBlocks?.metadata,
-          standardizationBlock: keptBlocks?.standardization,
-          run: {
-            metadata: runMetadata,
-            standardization:
-              rows === undefined
-                ? withDateFormatToFillIn(keptRun?.standardization)
-                : keptRun?.standardization,
-            undeclaredColumns:
-              rows === undefined
-                ? undefined
-                : undeclaredColumnNames(rows.columns, runMetadata),
-          },
-        }
-      : undefined;
+    kept?.metadata ??
+    (rows && inferMetadata(rows.columns, rows.sanitizedColumnPositions));
+  const keptColumns: KeptColumns | undefined = keepsConfiguration
+    ? {
+        metadataBlock: keptBlocks?.metadata,
+        standardizationBlock: keptBlocks?.standardization,
+        run:
+          rows === undefined || runMetadata === undefined
+            ? undefined
+            : {
+                metadata: runMetadata,
+                standardization: keptRun?.standardization,
+                undeclaredColumns: undeclaredColumnNames(
+                  rows.columns,
+                  runMetadata,
+                ),
+              },
+      }
+    : undefined;
   const columnSettingsToMake: ColumnSettingsLeft =
     rows !== undefined && !keepsConfiguration
       ? columnSettingsLeft(rows.columns, myTerms)
@@ -2640,9 +2604,10 @@ async function validateOfflineAccept(
     csvDelimiter,
     allowedBlankColumns,
   });
+  // A run from a kept configuration with no metadata block sends no column.
   const unsentRequestedColumns = requestedColumnsNotSent(
     requestedColumns,
-    dataSpec.metadata,
+    dataSpec.metadata ?? (reuseExistingConfig ? [] : undefined),
   );
   const unrequestedSentColumns = sentColumnsNotRequested(
     requestedColumns,
@@ -3536,7 +3501,7 @@ function requestedColumnsNote(params: {
     (keptColumns !== undefined
       ? "the existing configuration at "
       : "the configuration written to ") + shownPath(configPath);
-  const { edit, lines } = editForRequestedColumns(
+  const { edit, lines, runStated } = editForRequestedColumns(
     unsentRequestedColumns,
     keptColumns,
     configPath,
@@ -3555,36 +3520,56 @@ function requestedColumnsNote(params: {
         `that configuration sends these:\n${listed(unrequestedSentColumns)}` +
         "Set is_payload: false on each of these"
       : "") +
-    `, then run 'alcove exchange' with your input file at the agreed ` +
-    "time." +
+    (!runStated
+      ? ", then run 'alcove exchange' with your input file at the agreed time."
+      : unrequestedSentColumns.length > 0
+        ? " before you run it again."
+        : ".") +
     (lines === undefined ? "" : `\n${lines.text}`)
   );
 }
 
 /** How {@link requestedColumnsNote}'s configuration comes to send `names`. A
- * kept one takes {@link sendColumnsEdit}'s step, which can write a file. */
+ * kept one takes {@link sendColumnsEdit}'s step, which can write a file. With
+ * no input read, the step for a column its `metadata` block does not list is
+ * the next run, which writes the lines: `runStated` is whether `edit` says so. */
 function editForRequestedColumns(
   names: ReadonlyArray<string>,
   keptColumns: KeptColumns | undefined,
   configPath: string,
-): SendColumnsEdit {
+): SendColumnsEdit & { runStated: boolean } {
   if (keptColumns === undefined)
     return {
       edit:
         "They are listed in its metadata block with is_payload: false. Set " +
         "is_payload: true on each one you agreed to send",
       lines: undefined,
+      runStated: false,
     };
   const { run, ...blocks } = keptColumns;
-  const { edit, lines } = sendColumnsEdit(
-    names,
-    run,
-    { path: configPath, ...blocks },
-    writeFileOwnerOnly,
-  );
+  const kept = { path: configPath, ...blocks };
+  const agreed = `If you agreed to send ${names.length === 1 ? "it" : "them"}, `;
+  if (run !== undefined) {
+    const { edit, lines } = sendColumnsEdit(
+      names,
+      run,
+      kept,
+      writeFileOwnerOnly,
+    );
+    return { edit: agreed + edit, lines, runStated: false };
+  }
+  const { unlisted, edit } = sendListedColumnsEdit(names, kept);
+  if (unlisted.length === 0)
+    return { edit: agreed + edit, lines: undefined, runStated: false };
   return {
-    edit: `If you agreed to send ${names.length === 1 ? "it" : "them"}, ${edit}`,
-    lines,
+    edit:
+      `${agreed}${edit === "" ? "" : `${edit}, and `}run 'alcove exchange' ` +
+      "with your input file. Before it connects, that run writes the lines " +
+      `to add${edit === "" ? "" : " for the others"}, then goes on without ` +
+      "waiting: stop it, add the lines, and run it again. Your partner's run " +
+      "refuses an exchange without them",
+    lines: undefined,
+    runStated: true,
   };
 }
 
