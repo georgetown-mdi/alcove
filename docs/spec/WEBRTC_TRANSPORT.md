@@ -864,9 +864,9 @@ connection close, in one of two ways:
   close](#the-clean-close)), and so does the [WebSocket
   relay](WEBSOCKET_RELAY.md#close). A send hands the message to the data channel
   or the relay's socket and returns before it is on the wire, so the final frame
-  is protected by the close: a clean close must not tear the connection down until what was handed
-  to the channel has reached the peer. A close caused by an error discards
-  buffered outbound writes.
+  is protected by the close: a clean close must not tear the connection down
+  until what was handed over has reached the peer. A close caused by an error
+  discards buffered outbound writes.
 
 A clean close over WebRTC or the WebSocket relay must not be replaced by an
 abrupt teardown that bypasses it.

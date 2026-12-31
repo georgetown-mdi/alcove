@@ -145,7 +145,7 @@ What the operator chooses for themselves -- which proxy, one run by another orga
 - **A hosted service the project runs.**
   - It is the only shape that lets a hosted-app party use SFTP with nothing to deploy.
   - It puts the project in the path of every browser SFTP exchange: client addresses, which SFTP server each party uses, timing and volume.
-    The project runs peer coordination, the TURN and WebSocket relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([SHARED_RESPONSIBILITY.md](../SHARED_RESPONSIBILITY.md#third-party-supporting-services)).
+    The project runs peer coordination, the TURN and WebSocket relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([SERVICE_FACT_SHEET.md](../SERVICE_FACT_SHEET.md#what-we-run)).
   - Shared by every party, it cannot have a fixed target, so it needs the allowlist shape, and an open list makes it a TCP relay for anyone.
 - **Operator-run.**
   The party that runs the SFTP server, or the browser party's own organization, runs a fixed-target proxy at its network edge.
