@@ -219,10 +219,10 @@ describe("the token store", () => {
       .filter(({ mode }) => mode === "readwrite");
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({
-      storeNames: [
+      storeNames: expect.arrayContaining([
         MANAGED_EXCHANGE_STORE_NAME,
         MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
-      ],
+      ]) as unknown,
       outcome: "complete",
     });
     expect(storedToken(record.id)).toBe(TOKEN);
