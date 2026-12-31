@@ -1177,7 +1177,10 @@ describe("the inputs the skippable checks derive", () => {
         "newPackageImports",
       ])
         expect(entry[field], `${entry.script}: ${field}`).toBeUndefined();
-    expect(Object.keys(REPLACED_CHECKS)).toEqual(["test:scripts"]);
+    expect(Object.keys(REPLACED_CHECKS)).toEqual([
+      "test:scripts",
+      "test:repository",
+    ]);
   });
 
   it("match a tracked file with every path and glob", () => {

@@ -14,7 +14,13 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { directImports, importClosure } from "../check-changed.mjs";
-import { PARTS, partCommands } from "../test-libraries.mjs";
+import { GATE_WORKFLOW, requiredPlan } from "../required-suites.mjs";
+import { CHECKS, rootScripts } from "../run-checks.mjs";
+import {
+  PARTS,
+  outsideTestCommands,
+  partCommands,
+} from "../test-libraries.mjs";
 import {
   LIBRARY_WORKFLOW,
   hasOutsideTests,
@@ -289,6 +295,74 @@ describe("the runs of a part", () => {
   it("are none where the change reaches nothing", () => {
     expect(partCommands("exchange", [], () => false)).toEqual([]);
     expect(partCommands("corpus", [], () => true)).toEqual([]);
+  });
+});
+
+// A file outside its package that each test reading one opens.
+const READ_OUTSIDE = {
+  "packages/connection/test/inboundFrameMemory.repository.test.ts":
+    "docs/spec/FILE_SYNC_MEMORY.md",
+  "packages/exchange-file/test/connectionGuidance.repository.test.ts":
+    "docs/EXCHANGE_REFERENCE.md",
+  "packages/exchange-file/test/shippedStoredFormats.repository.test.ts":
+    "CHANGELOG.md",
+  "packages/exchange/test/protocolRefusalSites.repository.test.ts":
+    "apps/cli/src/index.ts",
+  "packages/psi/test/psiPrebuildManifest.repository.test.ts":
+    "apps/cli/package.json",
+  "packages/psi/test/sourceImportsNoPsiEngine.repository.test.ts":
+    "packages/webrtc/src/rendezvous.ts",
+  "packages/relay-protocol/test/relayRegistrarProof.repository.test.ts":
+    "docs/spec/RELAY_CREDENTIALS.md",
+  "packages/standardization/test/defaultStandardizationDoc.repository.test.ts":
+    "docs/spec/DEFAULT_STANDARDIZATION.md",
+  "packages/webrtc/test/labelSpace.repository.test.ts":
+    "packages/session/src/kex.ts",
+};
+
+describe("the tests that read outside their package", () => {
+  const tests = trackedUnder(`:(glob)**/*${OUTSIDE_TEST_SUFFIX}`);
+  const [command, ...others] = outsideTestCommands(
+    libraryPackageDirs(),
+    (dir) => hasOutsideTests(ROOT, dir),
+  );
+
+  it.each(tests)("run whatever changes: %s", (test) => {
+    const [, dir] = /^(packages\/[^/]+)\/test\/[^/]+$/.exec(test) ?? [];
+    expect(others).toEqual([]);
+    expect(command.slice(0, 2)).toEqual(["run", "test:unit"]);
+    expect(command.slice(-2)).toEqual(["--", OUTSIDE_TEST_SUFFIX]);
+    expect(command).toContain(dir);
+  });
+
+  it.each(Object.entries(READ_OUTSIDE))(
+    "%s runs when %s changes",
+    (test, path) => {
+      expect(trackedUnder(test, path).sort()).toEqual([path, test].sort());
+      expect(path.startsWith(`${test.split("/test/")[0]}/`)).toBe(false);
+      expect(requiredPlan(ROOT, [path]).gates).toContain("npm run check:all");
+      expect(CHECKS.map(({ script }) => script)).toContain("test:repository");
+      expect(rootScripts(ROOT)["test:repository"]).toBe(
+        "node scripts/test-libraries.mjs repository",
+      );
+    },
+  );
+
+  it("run in a job no path or condition keeps from a pull request", () => {
+    const { on, jobs } = workflowDocument(ROOT, GATE_WORKFLOW);
+    const job = Object.values(jobs).find(({ steps }) =>
+      steps.some(({ run }) => run === "npm run check:all"),
+    );
+    expect(Object.keys(on.pull_request)).toEqual(["branches"]);
+    expect(job.if).toBeUndefined();
+  });
+
+  it("run alone, with no suite, when only a document changes", () => {
+    const paths = Object.values(READ_OUTSIDE).filter((path) =>
+      path.endsWith(".md"),
+    );
+    expect(paths.length).toBeGreaterThan(0);
+    expect(requiredPlan(ROOT, paths).workflows).toEqual([]);
   });
 });
 

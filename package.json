@@ -72,6 +72,7 @@
     "typecheck:project": "node node_modules/typescript-7/bin/tsc --noEmit -p",
     "test": "npm run test --workspaces --if-present",
     "test:libraries": "node scripts/test-libraries.mjs",
+    "test:repository": "node scripts/test-libraries.mjs repository",
     "test:scripts": "vitest run --project claude-scripts --project scripts --project hooks --project harness",
     "test:mutation": "node scripts/stryker-security.mjs",
     "test:mutation:cli": "node scripts/stryker-security.mjs cli",

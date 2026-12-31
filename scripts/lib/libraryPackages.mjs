@@ -17,7 +17,7 @@ const repositoryRoot = resolve(
 
 /**
  * How the name of a test file that reads outside its package ends. CI runs it
- * whenever it runs the library tests, whatever changed. The lint rule in
+ * on every pull request, whatever changed (`npm run test:repository`). The lint rule in
  * eslint.outside-paths.mjs refuses an outside path in a test named otherwise.
  */
 export const OUTSIDE_TEST_SUFFIX = ".repository.test.ts";

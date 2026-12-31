@@ -145,6 +145,8 @@ export const CHECK_INPUTS = {
 export const REPLACED_CHECKS = {
   "test:scripts":
     "the script projects' tests run below, selected like the workspaces'",
+  "test:repository":
+    "the library's tests run below, those reading outside their package selected like the others",
 };
 
 /**

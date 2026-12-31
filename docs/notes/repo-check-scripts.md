@@ -1228,7 +1228,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   The project of the console's tests that load the page's source owns the files of both `apps/console` and `apps/web`.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that ([The declared inputs](#the-declared-inputs)).
   One whose script throws as it loads, or whose inputs cannot be computed, runs, as when a folder it lists has been renamed.
-  `test:scripts` is replaced by the script-project selection above.
+  `test:scripts` is replaced by the script-project selection above, and `test:repository` by the selection of library tests.
 
 ### The declared inputs
 
