@@ -48,7 +48,8 @@ import type { SftpSignIn } from "@exchange/sftpSignIn";
  * and after the save. */
 export const SAVED_WITH_TURN_TOKEN =
   "The saved exchange keeps your Cloudflare TURN key's API token in this " +
-  "browser, where anyone who can open this browser profile can read it.";
+  "browser, where anyone who can open this browser profile, or copy its " +
+  "files, can read it.";
 
 /** What saving does where the page no longer holds that token, before and
  * after the save. */

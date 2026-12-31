@@ -84,10 +84,10 @@ check Cloudflare's relay.
 
 This browser keeps the API token for this exchange alone, apart from the
 exchange's other settings, and the page never shows it again. Anyone who can
-open this browser profile can read it, and with it get relay credentials
-billed to your account, so make a TURN key for this browser alone: deleting
-that key in Cloudflare stops a lost token from working and leaves your
-other keys alone. A backup, a command-line export and an invitation never
+open this browser profile, or copy its files, can read it, and with it get
+relay credentials billed to your account, so make a TURN key for this browser
+alone: deleting that key in Cloudflare stops a lost token from working and
+leaves your other keys alone. A backup, a command-line export and an invitation never
 hold the token. Saving a one-off exchange that used a TURN key saves its
 token too, unless you left the finished screen before saving. An exchange saved
 after leaving that screen, restored from a backup or imported from the command

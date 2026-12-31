@@ -320,7 +320,12 @@ describe("the list", () => {
     ).toBe("success");
     await expect
       .element(
-        page.getByText("Find the file in your browser", { exact: false }),
+        page.getByText(
+          "The download was started. Check that the file reached your " +
+            "downloads folder before you choose Done. Keep it private: " +
+            "anyone with it can sign as you.",
+          { exact: true },
+        ),
       )
       .toBeInTheDocument();
     await expect

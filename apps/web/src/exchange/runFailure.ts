@@ -26,6 +26,7 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
+  sanitizeErrorForDisplayWithStep,
   sanitizeSpansKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -1840,6 +1841,12 @@ function relayRetry(
   };
 }
 
+/** A one-off run's settings are behind its button, unlike a saved exchange's,
+ * whose step is `webRemedyForCause`'s. */
+const KEY_REFUSED_INVITER_STEP =
+  "Choose Start over with a fresh invitation, change the Coordination server " +
+  "under Connection settings, and send your partner the new invitation.";
+
 /** A partner who never connected, or a connection that failed or stopped for a
  * cause this browser can name. */
 function connectionContent(
@@ -1955,7 +1962,10 @@ function connectionContent(
       category: "config",
       settingsCannotResolve: true,
       title: "The coordination server refused this connection",
-      message: webFailureMessage(error, seat),
+      message:
+        seat === "inviter"
+          ? sanitizeErrorForDisplayWithStep(error, KEY_REFUSED_INVITER_STEP)
+          : webFailureMessage(error, seat),
     };
   // This browser's connection to a WebSocket relay failed or was refused, or
   // its SFTP connect timed out or the server could not create the lock file or

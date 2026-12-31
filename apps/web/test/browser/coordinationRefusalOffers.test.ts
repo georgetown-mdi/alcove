@@ -328,6 +328,24 @@ describe("a stopped accept whose way on is its files, once the invitation expire
   });
 });
 
+test("a refused key's step in the inviter's alert names the button beside it", async () => {
+  renderInviter(
+    failureFor(
+      "exchange",
+      registrationError({ kind: "coordination-key-refused" }, "usage"),
+      { channel: "browser", seat: "inviter" },
+    ),
+  );
+
+  await expect
+    .element(failureBox())
+    .toMatchTextContent(
+      `Choose ${FRESH_INVITATION}, change the Coordination server under ` +
+        "Connection settings, and send your partner the new invitation.",
+    );
+  expect(offers(FRESH_INVITATION)).toBe(true);
+});
+
 describe.each(KINDS)("a $name registration failure", (spec) => {
   const failure = (seat: "inviter" | "acceptor") =>
     failureFor("exchange", registrationError(spec.cause, spec.kind), {

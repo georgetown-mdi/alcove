@@ -578,9 +578,9 @@ describe("the suspected-compromise answer", () => {
     await expect
       .element(page.getByText(SCHEDULE_OFF_NOTE).first())
       .toBeInTheDocument();
-    expect(page.getByText(SCHEDULE_OFF_NOTE).first().elements()).toHaveLength(
-      1,
-    );
+    expect(
+      page.getByText(SCHEDULE_OFF_NOTE, { exact: true }).elements(),
+    ).toHaveLength(1);
     expect(app.container.textContent).toContain(COMPROMISE_RESPONSE_MESSAGE);
     await expect.element(scheduleBox()).not.toBeChecked();
     // No run of this window was under way.

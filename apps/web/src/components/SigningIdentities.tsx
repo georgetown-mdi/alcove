@@ -468,8 +468,9 @@ export function NewIdentityFileOffer({
       {written ? (
         <>
           <p className={styles.small}>
-            Find the file in your browser&apos;s downloads. Keep it private:
-            anyone with it can sign as you.
+            The download was started. Check that the file reached your downloads
+            folder before you choose Done. Keep it private: anyone with it can
+            sign as you.
           </p>
           <p className={styles.small}>
             On the command line machine, make the file readable only by you, set{" "}
