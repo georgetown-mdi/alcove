@@ -2056,9 +2056,10 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     in the date format shown, gives a value that can be matched on, and it
     follows each choice you make. A low count, or none, can mean a wrong column
     or a wrong date format. Where no record has a usable value, the line says
-    so. You can still accept, but a run stops before it connects when a column
-    it matches on has no usable value in the whole file ("A column with no
-    values" under [The input file each run](#the-input-file-each-run)). Only the
+    so. Where the whole file was counted and a run would stop before it connects
+    because of that column, the line says that too ("A column with no values"
+    under [The input file each run](#the-input-file-each-run)). A run does not
+    stop for a column you marked **May be blank**. You can still accept. Only the
     first 1,000 records are counted, so a column that is empty only later in the
     file is not caught here, a date that fits two formats counts under either,
     and a date of birth of 1 January counts although it is never matched on. The

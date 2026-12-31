@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { MatchingColumnBlankError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -32,6 +33,7 @@ import type {
   ManagedFieldLine,
   ManagedOwnSide,
 } from "@psi/managed/managedTermsFieldChoices";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 
 const NAMED = ["first_name", "last_name", "dob", "ssn"];
@@ -75,7 +77,7 @@ const fileOf = (count: number) =>
 /** The review of the change over `text`, read for `readFor` and shown with
  * `choices`. */
 async function reviewing(
-  own: ManagedOwnSide,
+  own: ManagedOwnSide & Pick<ExchangeSpec, "allowedBlankColumns">,
   text: string,
   choices: ReadonlyArray<ManagedFieldChoice> = [],
   readFor = choices,
@@ -139,16 +141,57 @@ describe("the count of a line's usable values", () => {
       { field: "phone", column: "last_name" },
     ]);
     expect(wrong.said("phone")).toBe(
-      "No record in your file has a usable value. Check the column.",
+      "No record in your file has a usable value, so a run with this file will " +
+        "stop. Check the column.",
     );
+  });
+
+  test.each<[string, number, Array<string> | undefined, string, boolean]>([
+    [
+      "says a run will stop where the whole file has no usable value",
+      40,
+      undefined,
+      "No record in your file has a usable value, so a run with this file will " +
+        "stop. Check the column.",
+      true,
+    ],
+    [
+      "does not where the column may be blank",
+      40,
+      ["last_name"],
+      "No record in your file has a usable value. Check the column.",
+      false,
+    ],
+    [
+      "does not where only the first records were counted",
+      COUNTED_RECORDS_MAX + 1,
+      undefined,
+      "None of the first 1,000 records has a usable value. Check the column.",
+      true,
+    ],
+  ])("%s", async (_, records, allowedBlankColumns, text, stops) => {
+    const review = await reviewing(
+      { ...own, ...(allowedBlankColumns && { allowedBlankColumns }) },
+      fileOf(records),
+      [{ field: "phone", column: "last_name" }],
+    );
+    expect(review.said("phone")).toBe(text);
+    const run = () =>
+      prepareManagedRerunExchange(
+        review.exchangeFile,
+        [...review.records!.rows],
+        [...review.header.columns],
+      );
+    if (stops) expect(run).toThrow(MatchingColumnBlankError);
+    else expect(run).not.toThrow();
   });
 
   test("is of the date format in use", async () => {
     const wrong = { ...own, standardization: cleaning("YYYY-MM-DD") };
     const text = fileOf(3);
     expect((await reviewing(wrong, text)).said(DOB)).toBe(
-      "No record in your file has a usable value. Check the column and its " +
-        "date format.",
+      "No record in your file has a usable value, so a run with this file will " +
+        "stop. Check the column and its date format.",
     );
     expect(
       (

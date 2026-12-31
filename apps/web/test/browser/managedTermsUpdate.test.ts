@@ -1462,7 +1462,8 @@ describe("applying a partner's terms update", () => {
       .toHaveAccessibleDescription(
         "Not all dates in this column are written as YYYY-MM-DD. Choose the " +
           "format they are written in. No record in your file has a usable " +
-          "value. Check the column and its date format.",
+          "value, so a run with this file will stop. Check the column and " +
+          "its date format.",
       );
     // It only informs.
     await expectLead(true);
@@ -1525,7 +1526,7 @@ describe("applying a partner's terms update", () => {
         [
           PHONE_LINE,
           "column:last_name",
-          "No record in your file has a usable value. Check the column.",
+          "No record in your file has a usable value, so a run with this file will stop. Check the column.",
         ],
         [PHONE_LINE, "column:phone", "Usable in 1 of 2 records."],
         [`${DOB_LINE}: date format`, "MM/DD/YYYY", "Usable in 2 of 2 records."],
@@ -1570,7 +1571,7 @@ describe("applying a partner's terms update", () => {
       await vi.advanceTimersByTimeAsync(ARRIVAL_DELAY_MS);
       await expect.poll(counts).toHaveLength(1);
       expect(counts()[0]).toContain(
-        `${PHONE_LINE}: No record in your file has a usable value. Check the column.`,
+        `${PHONE_LINE}: No record in your file has a usable value, so a run with this file will stop. Check the column.`,
       );
       expect(counts()[0]).toContain(`${DOB_LINE}: Usable in 2 of 2 records.`);
     } finally {

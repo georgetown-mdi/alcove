@@ -12,6 +12,8 @@ import { getDefaultStandardization } from "@alcove/standardization/builtInStanda
 import { linkageDateOfBirthColumn } from "@alcove/linkage-terms/metadata";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 
+import { blankFieldStates } from "../blankColumns";
+
 import { managedMetadataOver } from "./managedTermsColumns";
 
 import type { CSVFirstRows, CSVRow } from "@alcove/csv/file";
@@ -37,6 +39,9 @@ export interface ManagedFieldCount {
   total: number;
   /** Whether they are all the file has. */
   whole: boolean;
+  /** Set where a run over the file would stop because the field has no value:
+   * known only of the {@link whole} file. */
+  stopsRun?: true;
 }
 
 /** The records to count among the rows read of a file, which are one more than
@@ -67,7 +72,12 @@ export function managedFirstRecordsOf({
  * whose cleaning cannot be run. A file with no record gives none.
  */
 export function managedFieldCounts(
-  { linkageTerms, metadata, standardization }: ExchangeSpec,
+  {
+    linkageTerms,
+    metadata,
+    standardization,
+    allowedBlankColumns,
+  }: ExchangeSpec,
   header: ManagedInputHeader,
   { rows, whole }: ManagedFirstRecords,
   datesUnread: ReadonlyArray<string> = [],
@@ -90,21 +100,28 @@ export function managedFieldCounts(
     for (const { name, type } of linkageTerms.linkageFields)
       if (type === "date_of_birth") unread.add(name);
   const inFile = new Set(header.columns);
-  const counter = createFieldCoverageAccumulator(
-    [...matchedFieldColumns(resolved, linkageTerms, cleaning)]
-      .filter(([field, column]) => inFile.has(column) && !unread.has(field))
-      .map(
-        ([field, column]) =>
-          cleaning.find(({ output }) => output === field) ?? {
-            output: field,
-            input: column,
-          },
-      ),
-  );
+  const counted = [...matchedFieldColumns(resolved, linkageTerms, cleaning)]
+    .filter(([field, column]) => inFile.has(column) && !unread.has(field))
+    .map(
+      ([field, column]) =>
+        cleaning.find(({ output }) => output === field) ?? {
+          output: field,
+          input: column,
+        },
+    );
+  const counter = createFieldCoverageAccumulator(counted);
   for (const row of rows) counter.add(row);
+  const coverages = counter.result();
+  const blank = blankFieldStates({
+    terms: linkageTerms,
+    standardization: cleaning,
+    metadata: resolved,
+    allowedBlankColumns,
+    rates: new Map(coverages.map((coverage) => [coverage.output, coverage])),
+    cleaning: counted,
+  });
   return new Map(
-    counter
-      .result()
+    coverages
       .filter(({ unavailable }) => !unavailable)
       .map((coverage) => [
         coverage.output,
@@ -112,6 +129,10 @@ export function managedFieldCounts(
           usable: producesNoValue(coverage) ? 0 : coverage.produced,
           total: coverage.total,
           whole,
+          ...(whole &&
+            blank.get(coverage.output) === "stops" && {
+              stopsRun: true as const,
+            }),
         },
       ]),
   );

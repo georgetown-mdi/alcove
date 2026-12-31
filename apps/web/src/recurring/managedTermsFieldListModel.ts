@@ -168,13 +168,13 @@ export function fieldCountText(
   count: ManagedFieldCount | undefined,
 ): string | undefined {
   if (count === undefined) return undefined;
-  const { usable, total, whole } = count;
+  const { usable, total, whole, stopsRun } = count;
   if (usable === 0)
     return (
       (whole
         ? "No record in your file"
         : `None of the first ${formatCount(total)} records`) +
-      " has a usable value. " +
+      ` has a usable value${stopsRun === true ? ", so a run with this file will stop" : ""}. ` +
       (dateFormatChoosable(line)
         ? "Check the column and its date format."
         : "Check the column.")
