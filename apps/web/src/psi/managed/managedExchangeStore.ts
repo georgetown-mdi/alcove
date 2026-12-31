@@ -39,6 +39,10 @@ import {
   applyManagedExchangeImportReplace,
 } from "./managedRecordImport";
 import {
+  applyManagedExchangeHostKeyPin,
+  applyManagedExchangeReplacedHostKeyPin,
+} from "./managedRecordConnection";
+import {
   applyManagedExchangeLastRun,
   applyManagedExchangeStandingConditionCleared,
 } from "./managedRecordLastRun";
@@ -88,7 +92,6 @@ import {
   findRecordsByTermsAndSide,
   sameAgreedTermsAndSide,
 } from "./managedLiveCopyMatch";
-import { applyManagedExchangeHostKeyPin } from "./managedRecordConnection";
 import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
@@ -1829,6 +1832,36 @@ export async function persistManagedExchangeHostKeyPin(
     return outcome.pinned ?? { unwritten: existing };
   });
   return outcome.pinned;
+}
+
+/**
+ * Replace the host keys pinned with the stored SFTP exchange by `fingerprint`
+ * ({@link applyManagedExchangeReplacedHostKeyPin}) inside one
+ * strict-durability readwrite transaction. `shown` is the record the person was
+ * asked about. No run calls it.
+ *
+ * @returns the record as stored, or `undefined`, with nothing written, where
+ *   its server, port, relay or pins are no longer those of `shown`.
+ * @throws {Error} if no record with `id` exists.
+ * @throws {ZodError} if the stored value or the resulting record is invalid.
+ */
+export async function replaceManagedExchangeHostKeyPin(
+  id: string,
+  fingerprint: string,
+  shown: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): Promise<ManagedExchangeRecord | undefined> {
+  const outcome: { replaced?: ManagedExchangeRecord } = {};
+  await modifyStoredRecord(id, (existing) => {
+    outcome.replaced = applyManagedExchangeReplacedHostKeyPin(
+      existing,
+      fingerprint,
+      shown,
+    );
+    return outcome.replaced === undefined || outcome.replaced === existing
+      ? { unwritten: existing }
+      : outcome.replaced;
+  });
+  return outcome.replaced;
 }
 
 /**

@@ -138,7 +138,9 @@ async function keyQuestionByKeyboard(): Promise<void> {
     .poll(() => document.activeElement?.textContent)
     .toContain(FINGERPRINT);
   expect(dialog.element().contains(document.activeElement)).toBe(true);
-  expect(document.activeElement?.textContent).not.toContain("Trust this key");
+  expect(document.activeElement?.textContent).not.toContain(
+    "Trust this fingerprint",
+  );
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
   await expectLayoutHolds(dialog.element());
@@ -158,7 +160,7 @@ test("invite over SFTP: the connection form and the server key question, from th
   await activate(control("button", "Create invitation"));
 
   await keyQuestionByKeyboard();
-  await activate(control("button", "Trust this key"));
+  await activate(control("button", "Trust this fingerprint"));
   await expectQuestionClosed();
   await expectHeadingFocused("Your invitation is ready");
   await expectStepAccessible(app.container);
@@ -271,7 +273,7 @@ test("accept over SFTP: what holds Start is spoken as each field of the account 
 test("accept over SFTP: the account card and the server key question, from the keyboard", async () => {
   await startAcceptByKeyboard();
   await keyQuestionByKeyboard();
-  await activate(control("button", "Trust this key"));
+  await activate(control("button", "Trust this fingerprint"));
   await expectQuestionClosed();
   await expectHeadingFocused("Exchange in progress");
   await expectStepAccessible(app.container);

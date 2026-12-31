@@ -13,13 +13,13 @@ import type { RunConnection } from "./runConnection";
 function noticeOf(refusal: HostKeyRefusedError): string {
   const cause = failureCauseOf(refusal);
   return cause?.kind === "sftp-host-key-changed"
-    ? "As this run was ending, the SFTP server presented a host key with " +
-        `fingerprint ${cause.presented}, which is not the one this exchange ` +
-        "expects, so this page did not sign in to it. Before the next " +
-        "exchange, ask the server's administrator whether the key was changed."
-    : "As this run was ending, the SFTP server presented a host key this " +
-        "page could not check, so this page did not sign in to it. Before the " +
-        "next exchange, ask the server's administrator about the key.";
+    ? "As this run was ending, the SFTP server presented the fingerprint " +
+        `${cause.presented}, which is not the one this exchange expects, so ` +
+        "this page did not sign in to it. Before the next exchange, ask the " +
+        "server's administrator whether its fingerprint has changed."
+    : "As this run was ending, this page could not check the SFTP server's " +
+        "fingerprint, so it did not sign in to it. Before the next exchange, " +
+        "ask the server's administrator about the fingerprint.";
 }
 
 /**

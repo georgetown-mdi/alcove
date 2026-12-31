@@ -27,7 +27,7 @@ import type { SftpSignIn } from "@exchange/sftpSignIn";
 /** The fingerprint field's description. */
 const SERVER_FINGERPRINT_DESCRIPTION =
   "Optional. It starts with SHA256:. Separate several with commas. Leave it " +
-  "blank to check the server's key when the exchange runs.";
+  "blank to check the server's fingerprint when the exchange runs.";
 
 /** The server, port and folder fields' description where an invitation
  * names them. */

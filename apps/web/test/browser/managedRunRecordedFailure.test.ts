@@ -23,13 +23,21 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   recordManagedExchangeLastRun,
+  replaceManagedExchangeHostKeyPin,
 } from "@psi/managed/managedExchangeStore";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
+import { dateTimeLabel } from "@psi/formatting";
 import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 
-import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
+import {
+  SFTP_RECORD_FIELDS,
+  SFTP_RECORD_FINGERPRINT,
+} from "../utils/sftpNoShow";
+import { PRESENTED_FINGERPRINT } from "../utils/managedFailureTierEvidence";
+import { changedHostKeyError } from "../utils/changedHostKey";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { holdRunLockElsewhere } from "./runLockReadings";
@@ -109,6 +117,19 @@ async function startRun(): Promise<(error: Error) => void> {
     if (run.fail === undefined) throw new Error("no run has started");
     return run.fail;
   });
+}
+
+/** Store `lastRun` as a scheduled run in this window does, and wait until the
+ * page's run history shows it. */
+async function recordScheduledRun(
+  id: string,
+  lastRun: ManagedExchangeLastRun,
+): Promise<void> {
+  await recordManagedExchangeLastRun(id, lastRun, Date.parse(lastRun.at));
+  announceScheduledRecordChange();
+  await expect
+    .element(page.getByText(dateTimeLabel(new Date(lastRun.at))).first())
+    .toBeInTheDocument();
 }
 
 beforeEach(async () => {
@@ -286,6 +307,78 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     await page.getByRole("checkbox", { name: /May be blank/ }).click();
     await page.getByRole("button", { name: "Save settings" }).click();
     await vi.waitFor(() => expect(stopsSpoken()).toHaveLength(2));
+  });
+
+  test("still names the column a run here stopped on once a scheduled run stopped on another", async () => {
+    const id = await visitAfter("transport");
+    const fail = await startRun();
+    const columns = [{ name: "ssn", type: "ssn" as const }];
+    fail(
+      markFailureCause(new MatchingColumnBlankError("blank"), {
+        kind: "matching-column-blank",
+        columns,
+      }),
+    );
+    const alert = page.getByLabelText(
+      "You need to do something before the next run",
+    );
+    await expect.element(alert.getByText(/ssn/)).toBeInTheDocument();
+    await recordScheduledRun(id, {
+      at: "2027-02-03T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "matching-column-blank",
+      blankColumns: [{ name: "birth_date", type: "date_of_birth" }],
+    });
+    await expect.element(alert.getByText(/ssn/)).toBeInTheDocument();
+    expect(alert.getByText(/birth_date/).query()).toBeNull();
+  });
+
+  test("still says that a run here may have sent data once a scheduled run was refused before it signed in", async () => {
+    const id = await visitAfter("transport");
+    const fail = await startRun();
+    const stoppedHere: ManagedExchangeLastRun = {
+      at: "2026-07-20T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "sftp-server-key-changed",
+      changedServerKey: {
+        saved: [SFTP_RECORD_FINGERPRINT],
+        presented: PRESENTED_FINGERPRINT,
+        acceptedBefore: true,
+      },
+    };
+    await recordManagedExchangeLastRun(
+      id,
+      stoppedHere,
+      Date.parse(stoppedHere.at),
+    );
+    fail(changedHostKeyError(true));
+    const mayHaveSent = /the run may already have sent data/;
+    const alert = page.getByLabelText(
+      "The SFTP server's fingerprint has changed",
+    );
+    await expect.element(alert).toMatchTextContent(mayHaveSent);
+
+    await recordScheduledRun(id, {
+      ...stoppedHere,
+      at: "2027-02-03T09:00:00.000Z",
+      changedServerKey: {
+        saved: [SFTP_RECORD_FINGERPRINT],
+        presented: PRESENTED_FINGERPRINT,
+      },
+    });
+    await expect.element(alert).toMatchTextContent(mayHaveSent);
+
+    await replaceManagedExchangeHostKeyPin(
+      id,
+      PRESENTED_FINGERPRINT,
+      SFTP_RECORD_FIELDS,
+    );
+    announceScheduledRecordChange();
+    const changedSince = page.getByLabelText("The run could not be completed");
+    await expect
+      .element(changedSince)
+      .toMatchTextContent(/You have since changed this exchange's/);
+    await expect.element(changedSince).toMatchTextContent(mayHaveSent);
   });
 
   test("speaks a stop once with its reason, and a second one in the same words again", async () => {

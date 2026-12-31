@@ -460,7 +460,7 @@ describe("a run whose stored record has no SFTP run", () => {
 
   test("is refused where a later build wrote the record", async () => {
     const record = await savedAs(sftpExchange());
-    storedRecord(record.id).schemaVersion = "alcove-managed-exchange/v14";
+    storedRecord(record.id).schemaVersion = "alcove-managed-exchange/v15";
     expect(await runRefusal(record)).toMatchObject({
       message: MANAGED_SFTP_RECORD_REFUSALS["later-version"],
     });

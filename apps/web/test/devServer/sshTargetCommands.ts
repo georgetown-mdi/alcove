@@ -100,6 +100,8 @@ interface RelayCapture {
   sockets: Set<Socket>;
   /** Whether each new connection from the relay is cut at once. */
   down: boolean;
+  /** Where each new connection from the relay goes. */
+  leadsTo: { host: string; port: number };
   towardServer: Array<Buffer>;
   fromServer: Array<Buffer>;
 }
@@ -136,6 +138,7 @@ async function startCapture(
     tap: createTcpServer(),
     sockets: new Set(),
     down: false,
+    leadsTo: { host: serverHost, port: serverPort },
     towardServer: [],
     fromServer: [],
   };
@@ -144,7 +147,7 @@ async function startCapture(
       relaySide.destroy();
       return;
     }
-    const serverSide = connectTcp({ host: serverHost, port: serverPort });
+    const serverSide = connectTcp(capture.leadsTo);
     capture.sockets.add(relaySide).add(serverSide);
     relaySide.on("data", (chunk: Buffer) => {
       capture.towardServer.push(chunk);
@@ -328,6 +331,17 @@ function restoreRelayedSessions(id: number): void {
   if (capture !== undefined) capture.down = false;
 }
 
+/** Lead each later connection through target `id`'s relay to the sshd of
+ * target `toId`, which presents another host key at the same address and
+ * serves the same folders, or back to its own. */
+function leadRelayTo(id: number, toId: number): void {
+  const { capture } = running(id);
+  if (capture === undefined)
+    throw new Error(`target ${id} started without captureRelayBytes`);
+  const { host, port } = running(toId).sshd.handle;
+  capture.leadsTo = { host, port };
+}
+
 async function stopTarget(id: number): Promise<void> {
   const target = targets.get(id);
   if (target === undefined) return;
@@ -357,6 +371,8 @@ export const sshTargetCommands = {
     dropRelayedSessions(id, down),
   restoreRelayedSessions: (_context: unknown, id: number): void =>
     restoreRelayedSessions(id),
+  leadRelayTo: (_context: unknown, id: number, toId: number): void =>
+    leadRelayTo(id, toId),
   authorizeSshKey: (
     _context: unknown,
     id: number,

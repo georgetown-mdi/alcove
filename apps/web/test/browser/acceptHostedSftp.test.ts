@@ -165,7 +165,7 @@ async function typeAccountAndStart(signIn = () => typePassword()) {
  * where one is asked, and return what the acquire ended with. */
 async function acquire(
   index: number,
-  answer?: "Trust this key" | "Do not trust it",
+  answer?: "Trust this fingerprint" | "Do not trust it",
 ): Promise<unknown> {
   const acquired = lifecycleCall(index)
     .acquire({
@@ -253,7 +253,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     await reachColumns();
     const first = await typeAccountAndStart();
 
-    expect(await acquire(0, "Trust this key")).toEqual(
+    expect(await acquire(0, "Trust this fingerprint")).toEqual(
       new Error("the test stops at the open"),
     );
     expect(sftpRunHarness.probedWith).toEqual([
@@ -338,7 +338,7 @@ describe("a hosted SFTP accept run in this tab", () => {
         await again();
         await page.getByRole("button", { name: "Try again" }).click();
         await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
-        expect(await acquire(1, "Trust this key")).toEqual(
+        expect(await acquire(1, "Trust this fingerprint")).toEqual(
           new Error("the test stops at the open"),
         );
         expect(sftpRunHarness.probedWith).toHaveLength(2);
@@ -404,7 +404,7 @@ describe("a hosted SFTP accept run in this tab", () => {
       .toBeInTheDocument();
     await typeAccountAndStart();
 
-    await acquire(0, "Trust this key");
+    await acquire(0, "Trust this fingerprint");
     expect(sftpRunHarness.probedWith).toEqual([
       { relayUrl: OWN_RELAY, password: PASSWORD },
     ]);
@@ -416,7 +416,7 @@ describe("a hosted SFTP accept run in this tab", () => {
   test("runs an invitation whose inviter keeps the files in that file handling, stating it before consent", async () => {
     await reachColumns(ENDPOINT, { inviterRetainsFiles: true });
     await typeAccountAndStart();
-    await acquire(0, "Trust this key");
+    await acquire(0, "Trust this fingerprint");
     expect(sftpRunHarness.openedWith[0]).toMatchObject({
       connection: {
         server: { path: ENDPOINT.path },
@@ -450,7 +450,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(page.getByLabelText("Folder", { exact: true }).query()).toBeNull();
 
     await typeAccountAndStart();
-    await acquire(0, "Trust this key");
+    await acquire(0, "Trust this fingerprint");
     const { connection } = sftpRunHarness.openedWith[0] as {
       connection: { server: object; options: object };
     };

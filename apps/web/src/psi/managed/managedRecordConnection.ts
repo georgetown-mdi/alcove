@@ -15,6 +15,8 @@ import {
   managedSftpHostKeyPins,
   managedSftpRunTarget,
   parseManagedExchangeRecord,
+  sameHostKeyPins,
+  sameSftpRelay,
   sameSftpServer,
   setOrDelete,
 } from "./managedExchangeRecord";
@@ -59,20 +61,86 @@ export function applyManagedExchangeHostKeyPin(
   if (!sameSftpServer(connection.server, readFrom)) return undefined;
   const pins = managedSftpHostKeyPins(record);
   if (pins.includes(fingerprint)) return record;
+  return recordWithHostKeyPin(
+    record,
+    connection,
+    pins.length === 0 ? fingerprint : [...pins, fingerprint],
+  );
+}
+
+function recordWithHostKeyPin(
+  record: ManagedExchangeRecord,
+  connection: SFTPConnectionConfig,
+  hostKeyFingerprint: string | Array<string>,
+): ManagedExchangeRecord {
   return parseManagedExchangeRecord({
     ...record,
     exchangeFile: {
       ...record.exchangeFile,
       connection: {
         ...connection,
-        server: {
-          ...connection.server,
-          hostKeyFingerprint:
-            pins.length === 0 ? fingerprint : [...pins, fingerprint],
-        },
+        server: { ...connection.server, hostKeyFingerprint },
       },
     },
   });
+}
+
+/** What names the server a record's runs reach, and the keys it may present. */
+type SftpServerFields = Pick<
+  ManagedExchangeRecord,
+  "exchangeFile" | "sftpRelayUrl"
+>;
+
+function sameSftpServerAndRelay(
+  one: SftpServerFields,
+  other: SftpServerFields,
+): boolean {
+  const target = managedSftpRunTarget(one);
+  const otherTarget = managedSftpRunTarget(other);
+  return (
+    target !== undefined &&
+    otherTarget !== undefined &&
+    sameSftpServer(target.connection.server, otherTarget.connection.server) &&
+    sameSftpRelay(target, otherTarget)
+  );
+}
+
+/** Whether both records run over SFTP here and name one host, port and relay
+ * and the same pins. */
+export function sameSftpServerRelayAndPins(
+  one: SftpServerFields,
+  other: SftpServerFields,
+): boolean {
+  return (
+    sameSftpServerAndRelay(one, other) &&
+    sameHostKeyPins(managedSftpHostKeyPins(one), managedSftpHostKeyPins(other))
+  );
+}
+
+/**
+ * Make `fingerprint` the one host key the record's SFTP server may present, in
+ * place of every pin it holds: the person's answer to the question that showed
+ * it. Nothing else changes, and the input record is not mutated.
+ *
+ * `shown` is what the question was about. Undefined, and nothing pinned, where
+ * the record names another host, port or relay, or holds other pins: another
+ * window changed them since. A record already holding `fingerprint` alone is
+ * returned as it is.
+ *
+ * @throws {ZodError} if the resulting record is invalid.
+ */
+export function applyManagedExchangeReplacedHostKeyPin(
+  record: ManagedExchangeRecord,
+  fingerprint: string,
+  shown: SftpServerFields,
+): ManagedExchangeRecord | undefined {
+  const target = managedSftpRunTarget(record);
+  if (target === undefined || !sameSftpServerAndRelay(record, shown))
+    return undefined;
+  const pins = managedSftpHostKeyPins(record);
+  if (sameHostKeyPins(pins, [fingerprint])) return record;
+  if (!sameHostKeyPins(pins, managedSftpHostKeyPins(shown))) return undefined;
+  return recordWithHostKeyPin(record, target.connection, fingerprint);
 }
 
 /**

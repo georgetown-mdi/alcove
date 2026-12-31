@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  CHECK_SERVER_KEY_LABEL,
-  runHoldMessage,
-} from "@recurring/managedRunHoldModel";
-import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
 } from "@psi/managed/managedCronExport";
@@ -22,9 +18,11 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { runHoldRowLine, runHoldTitle } from "@psi/managed/managedRunHoldLine";
+import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
+import { runHoldMessage } from "@recurring/managedRunHoldModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";
@@ -417,13 +415,13 @@ describe("an SFTP server with no confirmed key", () => {
     expect(hold).toEqual({ setting: "sftp-server-key" });
     if (hold === undefined) return;
     expect(runHoldTitle(hold)).toBe(
-      "Scheduled runs are held until you trust the SFTP server's key",
+      "Scheduled runs are held until you trust the SFTP server's fingerprint",
     );
     expect(runHoldMessage(hold, stored)).toBe(
       `Under Connection settings on this page, choose ${CHECK_SERVER_KEY_LABEL}.`,
     );
     expect(savedExchangeRow(stored, undefined, NOW).runHoldLine).toBe(
-      "Scheduled runs are held until you trust the SFTP server's key. Check it under Connection settings on the exchange's page.",
+      "Scheduled runs are held until you trust the SFTP server's fingerprint. Check it under Connection settings on the exchange's page.",
     );
   });
 

@@ -290,6 +290,10 @@ export const PARTNER_REFUSED_SET_REMEDY =
 export const SFTP_SIGN_IN_REFUSED_TITLE =
   "Could not sign in to the SFTP server";
 
+/** The button of an SFTP exchange's Connection settings that reads the
+ * server's fingerprint and asks about a new one. */
+export const CHECK_SERVER_KEY_LABEL = "Check the server's fingerprint";
+
 /** The step for an SFTP sign-in key this browser cannot use. */
 export const REPLACE_SFTP_SIGN_IN_KEY_STEP =
   "Under SFTP sign-in on this page, choose Replace and give your private key " +

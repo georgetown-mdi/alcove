@@ -3,11 +3,14 @@ import { describe, expect, test } from "vitest";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
+import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import {
   MANAGED_FAILURE_TIER_EVIDENCE,
   TIER_EVIDENCE_NOW as NOW,
+  PRESENTED_FINGERPRINT,
 } from "../../utils/managedFailureTierEvidence";
+import { SFTP_RECORD_FINGERPRINT } from "../../utils/sftpNoShow";
 
 import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
 
@@ -221,6 +224,13 @@ const TIERS: Record<
       "SFTP server, so it did not connect. Open this app and save your " +
       "private key or password under SFTP sign-in on the exchange's page.",
   ],
+  "sftp-server-key-changed": [
+    ["The SFTP server's fingerprint has changed", "none"],
+    ["failed", "missed"],
+    "The SFTP server's fingerprint is not the saved one. Ask its " +
+      "administrator for the current one, then open this exchange's page in " +
+      "this app.",
+  ],
   "other-run-files": [
     RUN_AGAIN,
     ["failed", "missed"],
@@ -295,9 +305,69 @@ describe("a failure's notice", () => {
         expect(notice.title).toBe(title);
         expect(notice.tag).toBe(
           `${record.id}|${tier}` +
-            (tier === "partner-data-unusable" ? `:${record.lastRun?.at}` : ""),
+            (tier === "partner-data-unusable"
+              ? `:${record.lastRun?.at}`
+              : tier === "sftp-server-key-changed"
+                ? `:${PRESENTED_FINGERPRINT}`
+                : ""),
         );
         expect(notice.body).toBe(`${record.label}: ${notification}`);
+      }
+    },
+  );
+
+  test.each([
+    [
+      "the saved fingerprint is the one refused",
+      { saved: [SFTP_RECORD_FINGERPRINT], presented: PRESENTED_FINGERPRINT },
+      "The SFTP server's fingerprint is not the saved one. Ask its " +
+        "administrator for the current one, then open this exchange's page in " +
+        "this app.",
+    ],
+    [
+      "the saved fingerprint has since changed",
+      { saved: [PRESENTED_FINGERPRINT], presented: SFTP_RECORD_FINGERPRINT },
+      "The SFTP server presented a fingerprint other than the one saved with " +
+        "this exchange. You have since changed this exchange's saved server " +
+        "or fingerprint, so open this app and run this exchange again.",
+    ],
+    [
+      "the entry holds no fingerprints",
+      undefined,
+      "The SFTP server presented a fingerprint other than the one saved with " +
+        "this exchange. Open this app and run this exchange again.",
+    ],
+  ])(
+    "of a changed SFTP server key says nothing of what was sent outside the page, where %s",
+    (_name, changedServerKey, body) => {
+      const [evidence] =
+        MANAGED_FAILURE_TIER_EVIDENCE["sftp-server-key-changed"];
+      for (const acceptedBefore of [undefined, true as const]) {
+        const record = {
+          ...evidence,
+          lastRun: {
+            at: evidence.lastRun?.at ?? "",
+            outcome: "failed" as const,
+            failureKind: "sftp-server-key-changed" as const,
+            ...(changedServerKey !== undefined && {
+              changedServerKey: {
+                ...changedServerKey,
+                ...(acceptedBefore && { acceptedBefore }),
+              },
+            }),
+          },
+        };
+        const notice = betweenVisitNotice({
+          record,
+          local: undefined,
+          caughtUpMisses: 0,
+          disposition: "failed",
+          now: NOW,
+        });
+        expect(notice?.body).toBe(`${record.label}: ${body}`);
+        expect(savedExchangeRow(record, undefined, NOW).status).not.toMatch(
+          /\bsent\b/,
+        );
       }
     },
   );

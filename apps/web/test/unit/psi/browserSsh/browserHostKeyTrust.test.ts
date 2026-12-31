@@ -1,11 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
-  failureCauseOf,
-  failureCauseSentence,
-} from "@alcove/failure-causes/failureCause";
 import { UsageError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   BrowserHostKeyFirstUseRefusedError,
@@ -55,7 +51,7 @@ describe("establishBrowserHostKeyTrust", () => {
       ),
     ).rejects.toThrow(
       new UsageError(
-        "The server's host key fingerprint is given as a file reference, " +
+        "The server's fingerprint is given as a file reference, " +
           "which the browser cannot read. Enter the fingerprint itself, a " +
           "SHA256: value, as the SFTP server's fingerprint, then run the " +
           "exchange again.",
@@ -100,10 +96,10 @@ describe("establishBrowserHostKeyTrust", () => {
         kind: "sftp-host-key-not-pinned",
       });
       expect(webFailureMessage(refusal)).toBe(
-        "No host key is pinned for the SFTP server, and this run cannot ask " +
-          "anyone to trust the key the server presents, so it did not " +
+        "No fingerprint is saved for the SFTP server, and this run cannot ask " +
+          "anyone to trust the one the server presents, so it did not " +
           "connect. Open the exchange, run it once, and trust the server's " +
-          "key when asked.",
+          "fingerprint when asked.",
       );
       expect(steps.probe).not.toHaveBeenCalled();
     },
@@ -157,7 +153,8 @@ describe("establishBrowserHostKeyTrust", () => {
       deps({ confirm: false }),
     );
     await expect(refusal).rejects.toThrow(
-      failureCauseSentence({ kind: "sftp-host-key-not-trusted" }),
+      "The SFTP server's fingerprint was not trusted, so this run did not " +
+        "sign in, and saved no fingerprint.",
     );
     await expect(refusal).rejects.toBeInstanceOf(
       BrowserHostKeyFirstUseRefusedError,
@@ -167,8 +164,10 @@ describe("establishBrowserHostKeyTrust", () => {
       kind: "sftp-host-key-not-trusted",
     });
     expect(webFailureMessage(error)).toBe(
-      `${failureCauseSentence({ kind: "sftp-host-key-not-trusted" })} ` +
-        SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+      "The SFTP server's fingerprint was not trusted, so this run did not " +
+        "sign in, and saved no fingerprint. Ask the server's administrator " +
+        "for its fingerprint, then run again, and trust the one shown only " +
+        "if it is the same.",
     );
   });
 });

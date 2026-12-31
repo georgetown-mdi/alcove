@@ -21,6 +21,14 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
+  CHECK_SERVER_KEY_LABEL,
+  SFTP_SIGN_IN_REFUSED_TITLE,
+} from "@psi/managed/managedFailureCopy";
+import {
+  HOST_KEY_CONFIRM_TITLE,
+  HOST_KEY_REPLACE_TITLE,
+} from "@exchange/HostKeyConfirmDialog";
+import {
   IMPORTED_SIGN_IN_TEXT,
   NO_SAVED_SIGN_IN_TEXT,
   REMEMBER_SIGN_IN_LABEL,
@@ -54,14 +62,13 @@ import {
   rememberManagedSftpCredential,
 } from "@psi/managed/managedSftpCredential";
 import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { CHECK_SERVER_KEY_LABEL } from "@recurring/managedRunHoldModel";
-import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedSftpConnectionSettings } from "@recurring/ManagedSftpConnectionSettings";
+import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
-import { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
+import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
@@ -988,7 +995,7 @@ async function encryptedPackets(
   });
 }
 
-const KEY_SAVED = "The server's key is saved.";
+const KEY_SAVED = "The server's fingerprint is saved.";
 const CHECK_AFTER_RUN = /You can check it here once the run on this page has/;
 const checkKeyButton = () =>
   page.getByRole("button", { name: CHECK_SERVER_KEY_LABEL });
@@ -1181,7 +1188,9 @@ describe("a saved exchange whose server's key is not confirmed", () => {
         .getByRole("button", { name: "Do not trust it" })
         .click();
       await expect
-        .element(page.getByText(/You have not trusted this server's key yet/))
+        .element(
+          page.getByText(/You have not trusted this server's fingerprint yet/),
+        )
         .toBeInTheDocument();
 
       expect(await runOnSchedule(id)).toMatchObject([
@@ -1193,7 +1202,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await expect
         .element(
           page.getByText(
-            "Scheduled runs are held until you trust the SFTP server's key",
+            "Scheduled runs are held until you trust the SFTP server's fingerprint",
           ),
         )
         .toBeInTheDocument();
@@ -1312,6 +1321,248 @@ describe("a saved exchange whose server's key is not confirmed", () => {
     },
     RUN_TEST_TIMEOUT_MS,
   );
+
+  describe("since the server presents another one", () => {
+    const CHANGED_TITLE = "The SFTP server's fingerprint has changed";
+    const replaceDialog = () =>
+      page.getByRole("dialog", { name: HOST_KEY_REPLACE_TITLE });
+    const failureAlert = () => page.getByLabelText(CHANGED_TITLE);
+    /** The alert at a phone's width, whose text a fingerprint must not run
+     * out of. */
+    async function expectWrapsOnPhone(): Promise<void> {
+      await page.viewport(390, 900);
+      const { scrollWidth, clientWidth } = failureAlert().element();
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+      const { right } = failureText(CHECK_SERVER_KEY_LABEL)
+        .element()
+        .getBoundingClientRect();
+      expect(right).toBeLessThanOrEqual(390);
+      await page.viewport(1280, 900);
+    }
+    const failureText = (text: string) =>
+      failureAlert().getByText(text, { exact: false });
+    const fingerprintOf = ({ hostKeyFingerprints }: SshTarget): string => {
+      const { ed25519 } = hostKeyFingerprints;
+      if (ed25519 === undefined) throw new Error("no ed25519 host key");
+      return ed25519;
+    };
+
+    /** An exchange whose saved password and key are `server`'s own, and a
+     * second server that presents `changedKey` at the same address once
+     * {@link present} has run. */
+    async function changedServer() {
+      const server = await startTarget({
+        password: PASSWORD,
+        captureRelayBytes: true,
+      });
+      const other = await startTarget({ password: PASSWORD });
+      const { record, invitation } = await savedOver(server);
+      await rememberManagedSftpCredential(record, { password: PASSWORD });
+      return {
+        server,
+        id: record.id,
+        invitation,
+        savedKey: fingerprintOf(server),
+        changedKey: fingerprintOf(other),
+        present: (key: "saved" | "changed") =>
+          commands.leadRelayTo(
+            server.id,
+            key === "saved" ? server.id : other.id,
+          ),
+      };
+    }
+
+    async function openReplaceDialog(shown: Array<string>): Promise<void> {
+      await checkKeyButton().click();
+      await expect
+        .element(replaceDialog(), { timeout: 30_000 })
+        .toBeInTheDocument();
+      for (const text of shown)
+        await expect
+          .element(replaceDialog().getByText(text, { exact: true }))
+          .toBeInTheDocument();
+    }
+
+    passwordTest(
+      "stops a run at the page and one on the schedule before the sign-in, and runs once the page has replaced the saved one",
+      async () => {
+        const { server, id, invitation, savedKey, changedKey, present } =
+          await changedServer();
+        const before = await stored(id);
+        await present("changed");
+        await openPage(id);
+        const since = Date.now();
+        await runButton().click();
+        const failed = {
+          outcome: "failed",
+          failureKind: "sftp-server-key-changed",
+          changedServerKey: { saved: [savedKey], presented: changedKey },
+        };
+        const { at: _at, ...lastRun } = await recordedRun(id, since);
+        expect(lastRun).toEqual(failed);
+        await expectNoSignIn(server, 1);
+        for (const text of [
+          savedKey,
+          changedKey,
+          "nothing was sent",
+          CHECK_SERVER_KEY_LABEL,
+        ])
+          await expect.element(failureText(text)).toBeInTheDocument();
+        expect(page.getByRole("dialog").query()).toBeNull();
+        expect(page.getByText(/could not verify your partner/).query()).toBe(
+          null,
+        );
+        await expectWrapsOnPhone();
+
+        const scheduledSince = Date.now();
+        expect(await runOnSchedule(id)).toMatchObject([
+          { id, attempts: 1, disposition: "failed" },
+        ]);
+        const scheduled = await stored(id);
+        expect(scheduled.lastRun).toMatchObject(failed);
+        expect(Date.parse(scheduled.lastRun?.at ?? "")).toBeGreaterThanOrEqual(
+          scheduledSince,
+        );
+        expect(scheduled.schedule?.consecutiveMisses).toBe(0);
+        expect(
+          Date.parse(scheduled.schedule?.nextWindow ?? ""),
+        ).toBeGreaterThan(Date.now());
+        expect(scheduled.standingCondition).toEqual({ kind: "none" });
+        await expectNoSignIn(server, 2);
+
+        await openPage(id);
+        await expect.element(failureAlert()).toBeInTheDocument();
+        await expectWrapsOnPhone();
+        await openReplaceDialog([savedKey, changedKey]);
+        await replaceDialog()
+          .getByRole("button", { name: "Keep the saved fingerprint" })
+          .click();
+        await expect.element(replaceDialog()).not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("The saved fingerprint was kept."))
+          .toBeInTheDocument();
+        expect(managedSftpHostKeyPins(await stored(id))).toEqual([savedKey]);
+
+        await openReplaceDialog([savedKey, changedKey]);
+        await replaceDialog()
+          .getByRole("button", { name: "Use the new fingerprint" })
+          .click();
+        await expect.element(page.getByText(KEY_SAVED)).toBeInTheDocument();
+        await expect
+          .element(page.getByText(/You have since changed this exchange's/))
+          .toBeInTheDocument();
+        await expect.element(failureAlert()).not.toBeInTheDocument();
+        await expectNoSignIn(server, 4);
+        const replaced = await stored(id);
+        expect(managedSftpHostKeyPins(replaced)).toEqual([changedKey]);
+        expect(replaced.schedule).toEqual(scheduled.schedule);
+        expect(replaced.sharedSecret).toBe(before.sharedSecret);
+        expect(await storedSignIn(id)).toEqual({
+          method: "password",
+          password: PASSWORD,
+        });
+
+        const cliId = await startPartner(server, invitation);
+        await completeAtPage(id, cliId);
+        await commands.rerunCliSftpParty(cliId);
+        await completeOnSchedule(id, cliId);
+        expect(managedSftpHostKeyPins(await stored(id))).toEqual([changedKey]);
+      },
+      3 * RUN_TEST_TIMEOUT_MS,
+    );
+
+    passwordTest(
+      "keeps the saved one, and runs, once the server presents that again",
+      async () => {
+        const { server, id, invitation, savedKey, present } =
+          await changedServer();
+        await present("changed");
+        await openPage(id);
+        const since = Date.now();
+        await runButton().click();
+        expect((await recordedRun(id, since)).failureKind).toBe(
+          "sftp-server-key-changed",
+        );
+        await present("saved");
+        await checkKeyButton().click();
+        await expect
+          .element(
+            page.getByText(
+              `The fingerprint of ${server.serverHost} is the same as the saved one, so runs accept it.`,
+            ),
+            { timeout: 30_000 },
+          )
+          .toBeInTheDocument();
+        expect(page.getByRole("dialog").query()).toBeNull();
+        expect(managedSftpHostKeyPins(await stored(id))).toEqual([savedKey]);
+
+        await completeAtPage(id, await startPartner(server, invitation));
+        expect(managedSftpHostKeyPins(await stored(id))).toEqual([savedKey]);
+      },
+      2 * RUN_TEST_TIMEOUT_MS,
+    );
+
+    passwordTest(
+      "replaces nothing where another tab changed the server while the page asked",
+      async () => {
+        const { id, savedKey, changedKey, present } = await changedServer();
+        await present("changed");
+        await openPage(id);
+        await openReplaceDialog([savedKey, changedKey]);
+        await updateManagedExchangeLocalFields(id, {
+          sftpSettings: { host: "moved.example.org" },
+        });
+        const edited = await stored(id);
+        await replaceDialog()
+          .getByRole("button", { name: "Use the new fingerprint" })
+          .click();
+        await expect
+          .element(
+            page.getByText("The connection settings changed during the check"),
+          )
+          .toBeInTheDocument();
+        expect(await stored(id)).toEqual(edited);
+        expect(managedSftpHostKeyPins(edited)).toEqual([]);
+        await expect
+          .element(page.getByLabelText("SFTP server address"))
+          .toHaveValue("moved.example.org");
+      },
+      RUN_TEST_TIMEOUT_MS,
+    );
+
+    passwordTest(
+      "says that data may have been sent where a run met it as it connected again",
+      async () => {
+        const { server, id, savedKey, changedKey, present } =
+          await changedServer();
+        await openPage(id);
+        const since = Date.now();
+        await runButton().click();
+        await commands.waitForSharedDirectoryHello(server.id);
+        await present("changed");
+        await commands.dropRelayedSessions(server.id);
+        expect(await recordedRun(id, since)).toMatchObject({
+          outcome: "failed",
+          failureKind: "sftp-server-key-changed",
+          changedServerKey: {
+            saved: [savedKey],
+            presented: changedKey,
+            acceptedBefore: true,
+          },
+        });
+        const MAY_HAVE_SENT = "the run may already have sent data";
+        await expect.element(failureText(MAY_HAVE_SENT)).toBeInTheDocument();
+        expect(failureText("nothing was sent").query()).toBeNull();
+        const signIns = [...messagesSent.values()].map((types) =>
+          types.includes(SSH_USERAUTH_REQUEST),
+        );
+        expect(signIns).toEqual([true, false]);
+        await openPage(id);
+        await expect.element(failureText(MAY_HAVE_SENT)).toBeInTheDocument();
+      },
+      RUN_TEST_TIMEOUT_MS,
+    );
+  });
 });
 
 describe("a saved SFTP exchange's Connection settings", () => {
@@ -1327,14 +1578,16 @@ describe("a saved SFTP exchange's Connection settings", () => {
       checkingKey: false,
       runUnderWay: false,
       onSave: () => Promise.reject(new Error("no save is expected")),
-      onCheckServerKey: () => Promise.resolve("declined" as const),
+      onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
       ...overrides,
     });
   }
 
   test("asks nothing of a server saved as a run starts, until the run has ended", async () => {
     const before = buildManagedExchangeRecord(offlineExchange());
-    const onCheckServerKey = vi.fn(() => Promise.resolve("declined" as const));
+    const onCheckServerKey = vi.fn(() =>
+      Promise.resolve({ kind: "declined" as const }),
+    );
     let settle: (saved: ManagedExchangeRecord) => void = () => {};
     const onSave = vi.fn(
       () => new Promise<ManagedExchangeRecord>((resolve) => (settle = resolve)),
@@ -1385,9 +1638,82 @@ describe("a saved SFTP exchange's Connection settings", () => {
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent(
-        "The server's key could not be readThe SFTP relay could not reach the SFTP server. If the SFTP relay url or the server above is wrong, correct it and save. Then choose Check the server's key.",
+        "The server's fingerprint could not be readThe SFTP relay could not reach the SFTP server. Nothing was changed. If the SFTP relay url or the server above is wrong, correct it and save. Then choose Check the server's fingerprint.",
       );
     expect(page.getByText(/You have not trusted/).query()).toBeNull();
+  });
+
+  /** A record whose server holds `count` saved fingerprints. */
+  function recordWithPins(count: number): ManagedExchangeRecord {
+    let record = buildManagedExchangeRecord(offlineExchange());
+    for (const letter of ["A", "E"].slice(0, count))
+      record =
+        applyManagedExchangeHostKeyPin(record, `SHA256:${letter.repeat(43)}`, {
+          host: "sftp.example.org",
+        }) ?? record;
+    expect(managedSftpHostKeyPins(record)).toHaveLength(count);
+    return record;
+  }
+
+  test.each([
+    [1, "the saved one, so runs accept it."],
+    [2, "one of the saved ones, so runs accept it."],
+  ])(
+    "names the server a check found one of %i saved fingerprints at, and says runs accept it",
+    async (saved, end) => {
+      app.render(
+        settingsSection({
+          record: recordWithPins(saved),
+          onCheckServerKey: () =>
+            Promise.resolve({ kind: "same", host: "sftp.example.org", saved }),
+        }),
+      );
+      await checkKeyButton().click();
+      await expect
+        .element(page.getByText(/^The fingerprint of/))
+        .toHaveTextContent(
+          `The fingerprint of sftp.example.org is the same as ${end}`,
+        );
+    },
+  );
+
+  test.each([
+    [1, "The saved fingerprint was kept."],
+    [2, "The saved fingerprints were kept."],
+  ])(
+    "says after a no that what was saved was kept, with %i saved",
+    async (saved, text) => {
+      app.render(settingsSection({ record: recordWithPins(saved) }));
+      await checkKeyButton().click();
+      await expect
+        .element(page.getByRole("status").getByText(text))
+        .toBeInTheDocument();
+    },
+  );
+
+  test("says after a no that nothing was kept where none was saved", async () => {
+    app.render(settingsSection());
+    await checkKeyButton().click();
+    await expect
+      .element(page.getByText(/You have not trusted this server's fingerprint/))
+      .toBeInTheDocument();
+    expect(page.getByText(/(was|were) kept/).query()).toBeNull();
+  });
+
+  test("says that a new fingerprint was not saved, not that it was not read", async () => {
+    app.render(
+      settingsSection({
+        record: recordWithPins(1),
+        onCheckServerKey: () =>
+          Promise.reject(new ManagedSftpServerKeyNotSavedError({})),
+      }),
+    );
+    await checkKeyButton().click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        "The server's fingerprint was not savedNothing was changed. Try again.",
+      );
   });
 
   test("says that a key Alcove made goes with the old username for good", async () => {

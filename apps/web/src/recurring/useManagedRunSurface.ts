@@ -82,6 +82,7 @@ import {
 
 import {
   classifyManagedRunFailure,
+  managedRunSettingsStop,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
 import {
@@ -221,7 +222,7 @@ export interface ManagedRunSurfaceHost {
   checkingSftpServerKey: boolean;
   /** Read the key of the stored exchange's SFTP server and ask the operator
    * whether to trust it; rejects where it was not read. */
-  checkSftpServerKey: () => Promise<ManagedSftpKeyCheck["kind"]>;
+  checkSftpServerKey: () => Promise<ManagedSftpKeyCheck>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
    * without an intervening await: the browser grants a folder only under the
    * operator's own gesture. Resolves unchanged where they dismissed the picker,
@@ -797,7 +798,11 @@ export function useManagedRunSurface(
         );
         dispatchSurface({
           type: "run-failed",
-          failure: { alert: failed, runNumber },
+          failure: {
+            alert: failed,
+            settingsStop: managedRunSettingsStop(error, dataExchangeStarted),
+            runNumber,
+          },
         });
       } finally {
         if (!controller.signal.aborted)
@@ -1067,7 +1072,7 @@ export function useManagedRunSurface(
     return updated;
   }
 
-  async function checkSftpServerKey(): Promise<ManagedSftpKeyCheck["kind"]> {
+  async function checkSftpServerKey(): Promise<ManagedSftpKeyCheck> {
     setCheckingSftpServerKey(true);
     try {
       const checked = await checkManagedSftpServerKey(
@@ -1075,8 +1080,8 @@ export function useManagedRunSurface(
         confirmPresentedKey ?? (() => Promise.resolve(false)),
       );
       if (checked.kind === "confirmed") adoptRecord(checked.record);
-      if (checked.kind === "changed") refresh();
-      return checked.kind;
+      if (checked.kind === "same" || checked.kind === "changed") refresh();
+      return checked;
     } finally {
       setCheckingSftpServerKey(false);
     }

@@ -662,6 +662,9 @@ const FAILURE_KIND_LABELS: Record<
   "sftp-sign-in-missing":
     "the run had no key or password it could use for the SFTP server; give " +
     "one under SFTP sign-in",
+  "sftp-server-key-changed":
+    "the SFTP server presented a fingerprint other than the one saved with " +
+    "this exchange",
   "other-run-files": "files from another run were in the exchange folder",
   "no-direct-connection": "your networks did not allow a direct connection",
   "terms-change": "your partner's terms and yours differ",
@@ -752,6 +755,9 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "sftp-sign-in": "nothing-sent",
   "sftp-sign-in-key-unusable": "nothing-sent",
   "sftp-sign-in-missing": "nothing-sent",
+  // At the run's first connection; an entry of a later one says so
+  // (`acceptedBefore`, {@link disclosurePosition}).
+  "sftp-server-key-changed": "nothing-sent",
   "other-run-files": "nothing-sent",
   "no-direct-connection": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
@@ -801,7 +807,11 @@ function disclosurePosition(
     lastRun.outcome === "skipped"
   )
     return "nothing-sent";
-  if (lastRun.failureKind === undefined || lastRun.refusedInRound === true)
+  if (
+    lastRun.failureKind === undefined ||
+    lastRun.refusedInRound === true ||
+    lastRun.changedServerKey?.acceptedBefore === true
+  )
     return "send-not-ruled-out";
   return FAILURE_DISCLOSURE_POSITIONS[lastRun.failureKind];
 }

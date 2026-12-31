@@ -4523,7 +4523,9 @@ describe("a hosted SFTP invite run in this tab", () => {
       })
       .catch((error: unknown) => error);
     if (confirm)
-      await page.getByRole("button", { name: "Trust this key" }).click();
+      await page
+        .getByRole("button", { name: "Trust this fingerprint" })
+        .click();
     expect(await acquired).toEqual(new Error("the test stops at the open"));
     expect(sftpRunHarness.probedWith).toHaveLength(probed + (confirm ? 1 : 0));
     expect(page.getByRole("dialog").query()).toBeNull();
@@ -4718,7 +4720,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     {
       name: "a declined host key",
       error: () => new BrowserHostKeyFirstUseRefusedError(),
-      console: /^UsageError: The SFTP server's host key was not trusted, /,
+      console: /^UsageError: The SFTP server's fingerprint was not trusted, /,
       action: "Try again",
     },
     {

@@ -392,11 +392,14 @@ const MANAGED_EXCHANGE_ARTIFACT_V5 = "alcove-managed-exchange-backup/v5";
 /** The v6 backup literal. */
 const MANAGED_EXCHANGE_ARTIFACT_V6 = "alcove-managed-exchange-backup/v6";
 
+/** The v7 backup literal. */
+const MANAGED_EXCHANGE_ARTIFACT_V7 = "alcove-managed-exchange-backup/v7";
+
 /** The backup file's migrations, run in memory at every import. A backup is
  * never rewritten: the next one an export writes is at the current version.
  * A v3 backup's exchange signs nothing, so its step moves the version alone,
- * as do the steps from v4, v5, and v6; the tags before v3 are development ones no step
- * leads from. */
+ * as do the steps from v4 to v7; the tags before v3 are development ones no
+ * step leads from. */
 export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
     fileName: "The backup file",
@@ -420,6 +423,11 @@ export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
       }),
       Object.freeze({
         from: MANAGED_EXCHANGE_ARTIFACT_V6,
+        to: MANAGED_EXCHANGE_ARTIFACT_V7,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_ARTIFACT_V7,
         to: MANAGED_EXCHANGE_ARTIFACT_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
@@ -523,7 +531,7 @@ function unknownMembersNamedForDisplay(
  * `expires`, and any pending relay registration come from the key pair, and
  * the local fields pass through unchanged, so the first run of a restored
  * record retries a pending registration before it connects. Built through
- * {@link buildManagedExchangeRecord} -- a fresh `id`, the v13 `schemaVersion`,
+ * {@link buildManagedExchangeRecord} -- a fresh `id`, the v14 `schemaVersion`,
  * re-validated through the record schema -- so a malformed document or secret
  * is rejected and nothing is installed. A relay url the record schema keeps is
  * kept, and a setting no run can use holds the restored record's runs

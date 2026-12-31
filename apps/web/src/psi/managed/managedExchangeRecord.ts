@@ -23,10 +23,7 @@
  */
 
 import {
-  MATCHING_VALUE_TYPES,
-  NO_DIRECT_CONNECTION_RELAYS,
-} from "@alcove/failure-causes/failureCause";
-import {
+  HOST_KEY_FINGERPRINT_REGEX,
   MAX_RELAY_LOCATOR_URLS,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
@@ -36,6 +33,10 @@ import {
   splitRelayUrlValue,
   tokenMaxAgeDaysSchema,
 } from "@alcove/connection-settings/connection";
+import {
+  MATCHING_VALUE_TYPES,
+  NO_DIRECT_CONNECTION_RELAYS,
+} from "@alcove/failure-causes/failureCause";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   sftpRelayUrlRefusal,
@@ -95,10 +96,10 @@ import type { ZodType } from "zod";
  * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
  * value. The literal moves for any change a page production has served would
  * refuse, or would read past and lose state by; a version production has not
- * served takes later changes. What v9 to v13 added, and the two
+ * served takes later changes. What v9 to v14 added, and the two
  * fields exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v13";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v14";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
@@ -120,6 +121,9 @@ const MANAGED_EXCHANGE_V11 = "alcove-managed-exchange/v11";
 
 /** The v12 literal, which production builds wrote. */
 const MANAGED_EXCHANGE_V12 = "alcove-managed-exchange/v12";
+
+/** The v13 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V13 = "alcove-managed-exchange/v13";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
@@ -172,6 +176,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V13,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
     ]),
     unchangedStatement: "The saved exchange was not changed.",
     failureRemedy:
@@ -189,7 +198,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * added: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Export artifact.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v7";
+  "alcove-managed-exchange-backup/v8";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in
@@ -289,6 +298,19 @@ export function managedSftpHostKeyPins(
     : [];
 }
 
+/** Whether `one` and `other` hold the same host-key fingerprints, in any
+ * order. */
+export function sameHostKeyPins(
+  one: ReadonlyArray<string>,
+  other: ReadonlyArray<string>,
+): boolean {
+  const held = new Set(one);
+  const otherHeld = new Set(other);
+  return (
+    held.size === otherHeld.size && [...held].every((pin) => otherHeld.has(pin))
+  );
+}
+
 /** Whether both records run over SFTP here and sign in to the same host and port
  * under the same user name through the same relay, which decides the server a
  * run reaches. */
@@ -314,8 +336,16 @@ function sameTargetAccountAndRelay(
   return (
     sameSftpServer(server, otherServer) &&
     server.username === otherServer.username &&
-    new URL(one.relayUrl).href === new URL(other.relayUrl).href
+    sameSftpRelay(one, other)
   );
+}
+
+/** Whether two {@link managedSftpRunTarget} results go through one relay. */
+export function sameSftpRelay(
+  one: Pick<ManagedSftpRunTarget, "relayUrl">,
+  other: Pick<ManagedSftpRunTarget, "relayUrl">,
+): boolean {
+  return new URL(one.relayUrl).href === new URL(other.relayUrl).href;
 }
 
 /** Whether two {@link managedSftpRunTarget} results sign in to one account
@@ -327,13 +357,10 @@ export function sameSftpAccountRelayAndPins(
 ): boolean {
   if (one === undefined || other === undefined) return one === other;
   const pins = ({ connection }: ManagedSftpRunTarget) =>
-    new Set([connection.server.hostKeyFingerprint ?? []].flat());
-  const held = pins(one);
-  const otherHeld = pins(other);
+    [connection.server.hostKeyFingerprint ?? []].flat();
   return (
     sameTargetAccountAndRelay(one, other) &&
-    held.size === otherHeld.size &&
-    [...held].every((pin) => otherHeld.has(pin))
+    sameHostKeyPins(pins(one), pins(other))
   );
 }
 
@@ -557,6 +584,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "sftp-sign-in",
   "sftp-sign-in-key-unusable",
   "sftp-sign-in-missing",
+  "sftp-server-key-changed",
   "other-run-files",
   "no-direct-connection",
   "terms-change",
@@ -577,9 +605,22 @@ const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
  * records hold it; the record schema test pins that it still parses. */
 type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
+/** The changed server key a run stopped over: the fingerprints this browser
+ * held for the SFTP server and the one the server presented. The server's own
+ * bytes are not kept, only their digest. */
+export interface ManagedChangedServerKey {
+  /** The saved fingerprints the run checked the server by, at least one. */
+  saved: ReadonlyArray<string>;
+  presented: string;
+  /** Present where the server had presented a saved key earlier in the same
+   * run, so the run may have sent data before it stopped. */
+  acceptedBefore?: true;
+}
+
 /** Run bookkeeping the failure tiers and the run history read. Every field is a
  * timestamp, a duration, a closed enum, a marker present only as `true`, a
- * signing certificate fingerprint, or a name of this party's own input column,
+ * fingerprint of a signing certificate or an SFTP server's key, or a name of
+ * this party's own input column,
  * which the document's metadata holds too -- so no field holds a match result,
  * a count, or a row value. What each
  * optional member changes in what is shown:
@@ -638,6 +679,8 @@ export interface ManagedExchangeLastRun {
    * derived (`trustablePartnerCertificate`,
    * {@link ./managedRecordPartnerCertificate.ts}). */
   partnerCertificate?: DivergentPartnerCertificate;
+  /** Present on a `"sftp-server-key-changed"` failure. */
+  changedServerKey?: ManagedChangedServerKey;
   /** Present only on an `"other-run-files"` failure where the run stated the
    * age, in milliseconds, past which a run ignores the files that stopped it.
    * No field holds a file's or a folder's name. */
@@ -769,7 +812,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v13 literal; a reader migrates an earlier version or refuses it (see
+  /** The v14 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -1022,6 +1065,13 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
     .strictObject({
       pinned: z.string().regex(FINGERPRINT_REGEX),
       presented: z.string().regex(FINGERPRINT_REGEX),
+    })
+    .optional(),
+  changedServerKey: z
+    .strictObject({
+      saved: z.array(z.string().regex(HOST_KEY_FINGERPRINT_REGEX)).min(1),
+      presented: z.string().regex(HOST_KEY_FINGERPRINT_REGEX),
+      acceptedBefore: z.literal(true).optional(),
     })
     .optional(),
   filesIgnoredPastAgeMs: z.int().positive().optional(),
@@ -1461,7 +1511,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v13 record.
+ * @throws {ZodError} if the value is not a valid v14 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1547,7 +1597,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v13 records, and
+ * A per-entry read of the stored list: the entries that parsed as v14 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1627,7 +1677,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v13 record.
+ * @throws {ZodError} if the value is not a valid v14 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,

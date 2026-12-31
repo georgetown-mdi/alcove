@@ -483,7 +483,9 @@ same read ends the occupancy:
 
 The window's disposition folds every attempt it took, written once for the window
 rather than once per attempt. A window that ends searching for its input file
-is decided [by its own rule](#a-window-whose-input-file-is-missing) instead:
+is decided [by its own rule](#a-window-whose-input-file-is-missing) instead, and
+one that a changed SFTP server key ended is `"failed"` even where an earlier
+attempt found the partner absent:
 
 | Disposition | The window | `consecutiveMisses` | Advance has a `lastRun` |
 | ----------- | ---------- | ------------------- | --------------------------- |
@@ -512,6 +514,11 @@ boundary postdates the handshake. Per the
 desync/attack question rather than a coordination-drift one, so such a window
 records `"failed"` and counts nothing. A failure with no determinate cause
 proves nothing either way and leaves the fold to the absence above.
+
+A changed SFTP server key ends the window at once and makes it `"failed"`,
+whatever the attempts before it found: the window stopped short for a cause that
+is not the partner's, so it counts no miss. The schedule stays on, and the next
+window runs.
 
 The two sides' last attempts rarely end together, so a window whose networks let
 no direct connection open often ends on a no-show or a dropped connection, whose

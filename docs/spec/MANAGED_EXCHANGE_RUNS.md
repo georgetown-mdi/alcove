@@ -64,6 +64,7 @@ words:
 | `"sftp-sign-in"` | Over SFTP, the server refused the sign-in, or the connection ended before the sign-in succeeded, before the data exchange began (the catalog's `sftp-sign-in-refused` and `sftp-sign-in-unfinished` failure causes, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)). A server that takes no password where one was given is recorded as this kind too (`BrowserSshPasswordNotOfferedError`, which has no failure cause). The entry does not say which | Nothing | Check the key or password, and replace it under SFTP sign-in on the exchange's page if it is wrong or this keeps happening, or ask the server's administrator whether the account still accepts it | No: repeated failed sign-ins can lock the account. A scheduled window [tries once more](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed) where the server is not known to have ended the sign-in |
 | `"sftp-sign-in-key-unusable"` | Over SFTP, this browser could not sign with the exchange's sign-in key, or what is stored for it is not one a run uses, so it offered the server no sign-in (`BrowserSshSignInKeyUnusableError`). Recorded only before the data exchange begins | Nothing | Replace it under SFTP sign-in on the exchange's page with a private key file or password | No: the key does not sign at the next run either |
 | `"sftp-sign-in-missing"` | Over SFTP, the run was given nothing to sign in with and this browser holds nothing for the exchange, so it did not dial (`ManagedSftpSignInMissingError`); or what it was given was for another host, port, username or relay than the stored record names after an import or an edit on the page, so it did not dial either (`ManagedSftpAccountChangedError`). The entry does not say which. Recorded only before the data exchange begins | Nothing | Give a private key file or password under SFTP sign-in on the exchange's page, saved in this browser for a scheduled run | No: a scheduled run finds nothing until one is saved |
+| `"sftp-server-key-changed"` | Over SFTP, the server presented a host key that matches none of the record's pins (`HostKeyRefusedError` with its `changedKey`, `packages/errors/src/errors.ts`), at the run's first connection or at a later one. The entry holds `changedServerKey`. Every connection checks the key before it signs in | Nothing at the run's first connection. *Not known* where the entry holds `acceptedBefore` | Ask the server's administrator for its current fingerprint, and replace the saved one with it under Connection settings on the exchange's page. If the presented one is not the administrator's, the relay may lead to another server: ask whoever runs it. Once the record holds other pins than the entry's `saved`, run again | No, until the pins are changed: every run is refused while the server presents that key |
 | `"other-run-files"` | Over SFTP, the run was refused before it met the partner because the exchange folder held files of another run (`OtherRunFilesAtEntryError`, [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#bounded-error-enumeration)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the files | Yes |
 | `"shared-name"` | Over SFTP, the run found a file with this side's own name in the exchange folder, as it started or while it waited for the partner (the catalog's `shared-name-at-entry` failure cause, or the shared-name fact on its `partner-never-arrived`, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Ask the partner to change their name. Where the file is this side's own leftover, remove it | No: a run finds the file until the two names differ or the file is removed |
 | `"partner-channel-not-reliable"` | This browser refused the data channel its partner opened, which can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). It reads this once the channel is open, before it reads or sends a frame | Nothing | Ask the partner to connect with the Alcove web app or command-line application, then run again | No: this browser refuses the channel until the partner connects another way |
@@ -90,8 +91,11 @@ words:
 
 ### Where a failure is shown
 
-Every kind but `"auth"` is benign, outside the desync and attack framing. The
-surfaces name the cause and the remedy in the row above:
+Every kind but `"auth"` is outside the desync and attack framing. The
+surfaces name the cause and the remedy in the row above. A changed server key
+says nothing of the partner: it is never recorded as `"auth"`, raises no standing
+condition and offers no re-invite, and its text is about the server and the
+relay.
 
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
@@ -109,7 +113,8 @@ surfaces name the cause and the remedy in the row above:
   `"other-run-files"`, `"shared-name"`,
   `"message-write-unconfirmed"`, `"sftp-connections-refused"`,
   `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`,
-  `"sftp-sign-in-missing"`, and `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
+  `"sftp-sign-in-missing"`, `"sftp-server-key-changed"`, and
+  `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
   and for a `"refused-partner-certificate"` entry where the document's pin is either
   fingerprint of its `partnerCertificate`. The three kinds that raise a
   [standing condition](#the-standing-condition) are shown by that condition. The
@@ -130,6 +135,8 @@ surfaces name the cause and the remedy in the row above:
   new shared secret, as each failed sign-in is: that write removes the import
   marker, so a later failure of a kind notified of before the import is not
   notified again.
+  A `"sftp-server-key-changed"` failure is notified again where the server
+  presents a fingerprint other than the one notified of.
 - **Only a live launch** shows what no entry holds, since an entry holds no
   count, no file name, and no free text but the names in `blankColumns`: the size of a set over a bound and why a count
   failed, the terms that differ, what was refused as nonconforming or unusable,
@@ -198,6 +205,21 @@ signs in with, and sets the entry aside too, until the next run records its own.
 - **`"partner-data-unusable"`: a limit.** The export artifact has `lastRun` and
   not `recentRuns`, so a copy imported in another browser has the warning only
   where this entry was the latest when the file was made.
+- **`"sftp-server-key-changed"`: what was sent.** A run whose connection dropped
+  checks the server's key again as it reconnects
+  ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
+  It had signed in by then, so the entry holds `acceptedBefore`, and the page says
+  that the run may already have sent data. The list and the notification name the
+  failure and send the person to the page. They show neither fingerprint and say
+  nothing of what was sent.
+- **`"matching-column-blank"` and `"sftp-server-key-changed"`: the live alert.** The
+  step follows the settings saved since the run stopped. The columns, the
+  fingerprints and what was sent are those the run itself met, and no later run's
+  entry replaces them (`settingsStopFailure`).
+- **`"sftp-server-key-changed"`: a limit.** Only a key that was read and matches no
+  pin is this kind. A key the check could not read is refused too, and keeps the
+  kind it had, `"auth"`. A server that presents one of the pins again needs no
+  step: the next run signs in.
 - **`"no-direct-connection"`: limits.** A side that saw only its channel close
   records `"transport"`. The surfaces name the setting the run had, and do not
   check whether it was changed since. A later recorded run or missed window
@@ -260,6 +282,7 @@ written `false`.
 | `refusedInRound` | `"partner-set-too-large"`, `"partner-refused-set"` | `true` on every entry a current build writes | The run history states *Not known*. A `"partner-set-too-large"` entry without it states *Terms* |
 | `turnKeyFailure` | `"turn-provider-credential"` | The `provider` whose TURN key stopped the run, and the `reason`: `"no-token"` where this browser held no API token for it, or the status (401, 403, or 404) with which the provider refused the key id or token. It holds neither the key id nor the token | The surfaces state that reason, a missing token in the past tense, and its step. Without it, the run history and the notification name both reasons, and the list says only that the key could not be used |
 | `partnerCertificate` | `"refused-partner-certificate"` | `{pinned, presented}`, the two fingerprints (`FINGERPRINT_REGEX`) the refusal compared | [Trusting a refused certificate](#trusting-a-refused-certificate) |
+| `changedServerKey` | `"sftp-server-key-changed"` | `{saved, presented, acceptedBefore}`: the pins the server was checked by, one or more, and the fingerprint it presented (`HOST_KEY_FINGERPRINT_REGEX`), with `acceptedBefore` `true` where the server had presented a saved key earlier in the same run, or the data exchange had begun | The page shows both sides, up to three of `saved` by name. With `acceptedBefore` it says that the run may have sent data, and without it that nothing was sent |
 | `filesIgnoredPastAgeMs` | `"other-run-files"` | A positive integer of milliseconds: the age past which a run ignores every one of the files, where the refusal stated it | The alert and the notification state that age, and without it no wait |
 | `noDirectConnectionRelay` | `"no-direct-connection"` | What the run had of a relay: `"turn"`, `"websocket"`, `"left-out"` (the allowed relays left it out), or `"none"` | The surfaces name the relay setting that value needs changed. Without it they read `"none"` |
 | `defaultRelayOff` | `"no-direct-connection"`, and `"transport"` where the connection did not open | `true` where the site offers its own relay server and the run left it off | The surfaces say to turn that relay on, whatever `noDirectConnectionRelay` holds. The notification says it for `"no-direct-connection"` alone, since it does not follow `"transport"` |
@@ -282,6 +305,7 @@ failure, and is treated as the state of the kind it holds:
 | `"partner-protocol-refusal"` | `"partner-stop-at-matching-start"`, `"partner-data-unusable"` |
 | `"refused-partner-certificate"` | `"partner-stopped-signing"` |
 | `"input"` | `"terms-shortfall"` |
+| `"auth"`, or `"transport"` once the data exchange began | `"sftp-server-key-changed"` |
 
 - **`tooLargeSetOwner`.** An earlier build's `"too-large"` entry may hold it
   (`"local"` or `"partner"`). A reader drops it and states the same remedy.

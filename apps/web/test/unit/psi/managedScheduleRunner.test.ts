@@ -90,6 +90,7 @@ import {
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
 import { MANAGED_FAILURE_TIER_EVIDENCE } from "../../utils/managedFailureTierEvidence";
+import { changedHostKeyError } from "../../utils/changedHostKey";
 import { relayUnansweredError } from "../../utils/relayUnanswered";
 
 import type {
@@ -1494,6 +1495,44 @@ describe("a window whose SFTP sign-in failed", () => {
       expect(runner.stored.get(record.id)?.lastRun?.failureKind).toBe(
         failureKind,
       );
+    },
+  );
+
+  test.each([
+    ["at the first attempt", [], false],
+    ["after an attempt that found no partner", noShowScript(), false],
+    ["at a reconnect once data was exchanged", [], true],
+  ] as const)(
+    "a changed server key %s ends the window, counts no miss, notifies, and leaves the schedule on",
+    async (_, before, dataExchangeStarted) => {
+      const record = recordWith({
+        ...SFTP_RECORD_FIELDS,
+        schedule: { ...weekly, consecutiveMisses: 1 },
+      });
+      const runner = stampedRunner(record, [
+        ...before,
+        {
+          kind: "fail",
+          error: changedHostKeyError(dataExchangeStarted),
+          ...(dataExchangeStarted && { startsDataExchange: true as const }),
+        },
+        { kind: "succeed" },
+      ]);
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry.attempts).toBe(before.length + 1);
+      expect(entry.disposition).toBe("failed");
+      const stored = runner.stored.get(record.id);
+      expect(stored?.lastRun?.failureKind).toBe("sftp-server-key-changed");
+      expect(stored?.standingCondition).toEqual(NO_STANDING_CONDITION);
+      expect(stored?.schedule).toMatchObject({
+        consecutiveMisses: 1,
+        nextWindow: "2026-01-13T14:00:00.000Z",
+      });
+      const notice = noticeOf(runner, record.id, entry);
+      expect(notice?.kind).toBe("sftp-server-key-changed");
+      expect(notice?.body).not.toMatch(/partner|re-invite/i);
     },
   );
 
@@ -3505,7 +3544,8 @@ describe("records the tick leaves alone", () => {
     });
     expect(notice).toMatchObject({
       kind: "setting-held",
-      title: "Scheduled runs are held until you trust the SFTP server's key",
+      title:
+        "Scheduled runs are held until you trust the SFTP server's fingerprint",
       tag: `${changed.id}|setting-held:sftp-server-key`,
     });
 

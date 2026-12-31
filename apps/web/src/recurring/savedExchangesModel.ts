@@ -15,6 +15,7 @@ import {
 import {
   BLANK_COLUMN_UNNAMED_CLAUSE,
   MISSING_INPUT_CLAUSE,
+  changedServerKeyStands,
   recordedRelayStep,
   scheduledRunFollows,
 } from "@psi/managed/managedFailureNotice";
@@ -224,7 +225,7 @@ export function relayRegistrationPendingLine(
  * last run's relay needs, where its connection did not open for want of one;
  * `allowedBlankColumns` is the document's own. */
 function tierStatus(
-  tier: ManagedFailureTier,
+  tier: Exclude<ManagedFailureTier, "sftp-server-key-changed">,
   at: string,
   entry: Partial<ManagedExchangeLastRun>,
   termsProposalStored: boolean,
@@ -441,6 +442,15 @@ function partnerStorageClause(reach: PartnerStorageReach): string {
   }
 }
 
+function changedServerKeyRowStep(record: ManagedExchangeRecord): string {
+  const changed = record.lastRun?.changedServerKey;
+  if (changed === undefined) return "run this exchange again";
+  return changedServerKeyStands(record, changed)
+    ? "check it on the exchange's page"
+    : "you have since changed the saved server or fingerprint, so run this " +
+        "exchange again";
+}
+
 /** The last-run status line for a record. A record that has never run is treated as
  * never-run; a succeeded run names its date; a non-succeeded outcome is tiered from the
  * record's own bookkeeping ({@link readManagedFailure}) into its specific,
@@ -486,6 +496,11 @@ function lastRunStatus(
     record.lastRun !== undefined
       ? dateTimeLabel(new Date(record.lastRun.at))
       : "";
+  if (tier === "sftp-server-key-changed")
+    return (
+      `Last run stopped: the SFTP server's fingerprint has changed (${at}); ` +
+      changedServerKeyRowStep(record)
+    );
   return tierStatus(
     tier,
     at,

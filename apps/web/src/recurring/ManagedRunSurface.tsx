@@ -70,6 +70,7 @@ import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
   recordedRunFailure,
+  settingsStopFailure,
   unusablePartnerDataWarning,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
@@ -207,13 +208,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const finishedAt = runCompletion?.finishedAt;
   const runOutcomeUnsavedReason = runCompletion?.unsavedReason;
   const stopped = liveFailure?.alert;
-  // The settings saved since the stop decide what to do about a blank column.
-  const stoppedAsSaved =
-    stopped?.kind === "matching-column-blank" && record !== undefined
-      ? recordedRunFailure(record, localState, Date.now(), false)
-      : undefined;
+  // The settings saved since the stop decide what to do about a blank column
+  // or a changed server fingerprint.
+  const settingsStop = liveFailure?.settingsStop;
   const failure =
-    stoppedAsSaved?.kind === "matching-column-blank" ? stoppedAsSaved : stopped;
+    settingsStop !== undefined && record !== undefined
+      ? settingsStopFailure(settingsStop, record)
+      : stopped;
   const {
     warnings: runWarnings,
     notices: runNotices,
@@ -320,6 +321,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
         )
       : undefined;
 
+  const startable =
+    record !== undefined &&
+    runInputSource !== undefined &&
+    online &&
+    managedRunHold(record) === undefined;
   // The live failure's own alert states the warning while it is on the page.
   const partnerDataWarning =
     record === undefined ||
@@ -536,6 +542,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   role="presentation"
                   color="error"
                   title={stopShown.title}
+                  classNames={{ body: styles.wrapLongText }}
                   mb="md"
                 >
                   <FailureBody failure={stopShown} />
@@ -547,6 +554,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   role="note"
                   color="warn"
                   title={failureShown.title}
+                  classNames={{ body: styles.wrapLongText }}
                   mb="md"
                 >
                   <FailureBody failure={failureShown} />
@@ -591,7 +599,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {reinvite === undefined && recordedFailure !== undefined && (
               <>
-                <Alert color="warn" title={recordedFailure.title} mb="md">
+                <Alert
+                  color="warn"
+                  title={recordedFailure.title}
+                  classNames={{ body: styles.wrapLongText }}
+                  mb="md"
+                >
                   {recordedFailure.message}
                 </Alert>
                 {recordedFailure.partnerCertificate !== undefined && (
@@ -709,11 +722,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 }}
                 busy={running || preparingRun}
                 disabled={
-                  runInputSource === undefined ||
-                  !online ||
-                  managedRunHold(load.record) !== undefined ||
-                  host.checkingSftpServerKey ||
-                  sftpSignIn.reading
+                  !startable || host.checkingSftpServerKey || sftpSignIn.reading
                 }
               >
                 Run exchange

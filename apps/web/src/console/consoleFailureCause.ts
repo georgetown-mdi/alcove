@@ -37,7 +37,6 @@ import {
 } from "@psi/blankColumns";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
-  HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
@@ -53,7 +52,6 @@ import {
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
-import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { SFTP_FOLDER_UNUSABLE_TITLE } from "@psi/transport/browserSftpFolderError";
 
@@ -995,7 +993,7 @@ const CONSOLE_FAILURE_REMEDIES: {
   "sftp-host-key-not-trusted": undefined,
   "sftp-host-key-not-read": undefined,
   "sftp-host-key-changed": (_cause, context) => ({
-    title: HOST_KEY_MISMATCH_TITLE,
+    title: "The SFTP server's key does not match",
     remedy: takesTheFilesConnection(context)
       ? "Confirm the new fingerprint with whoever runs the server before " +
         "you accept it. If the server's administrator confirms the key was " +
@@ -1003,7 +1001,10 @@ const CONSOLE_FAILURE_REMEDIES: {
         `${IN_THE_FILES_CONNECTION} to the new fingerprint, then ` +
         `${openTheFiles(context)}.`
       : wayBackReachesConnection(context)
-        ? BROWSER_HOST_KEY_MISMATCH_GUIDANCE
+        ? "Confirm the new fingerprint with whoever runs the server before " +
+          "you accept it. If the server's administrator confirms the key was " +
+          "changed, enter the new fingerprint in the SFTP connection, then " +
+          "run the exchange again."
         : "Confirm the new fingerprint with whoever runs the server before " +
           "you accept it. If the server's administrator confirms the key was " +
           `changed, ${openTheFilesAndEdit(context)} and enter the new ` +

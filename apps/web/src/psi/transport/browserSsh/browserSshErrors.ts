@@ -88,7 +88,9 @@ export class BrowserSshConnectionsRefusedError extends Error {
 export class BrowserSshHostKeyRefusedError extends Error {
   override readonly name = "BrowserSshHostKeyRefusedError";
   constructor() {
-    super("The SFTP server's host key was refused, so no credential was sent.");
+    super(
+      "The SFTP server's fingerprint was refused, so no credential was sent.",
+    );
   }
 }
 

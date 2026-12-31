@@ -77,7 +77,7 @@ For an SFTP invitation, this step also shows **Connect to your partner's SFTP se
 
 - Choose **Set SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
 - Enter your **Username**. Under **Sign in with**, enter your **SFTP password**, or choose **Private key file** and then your file, with its passphrase if it has one. Alcove saves it only if you save the exchange as a recurring one afterwards, and you can choose then not to keep it.
-- Enter the **Server fingerprint** if you have one. Left blank, the run shows the key the server presents and asks whether to trust it, so check it against the one from the server's administrator.
+- Enter the **Server fingerprint** if you have one. Left blank, the run shows the fingerprint the server presents and asks whether to trust it, so check it against the one from the server's administrator.
 
 ### 5. Start the exchange
 
@@ -94,7 +94,7 @@ If the screen shows **Your partner asked for a column you do not send**, choose 
 
 On SFTP, if the screen shows **A message in the folder ended this run**, your partner may have started their side again: choose **Try again** to run with the same invitation. If that run ends the same way, ask your partner for a new invitation.
 
-On SFTP, after a declined server key or a lost connection the page could not restore, the alert asks for your password or key file again beside **Try again**. After a refused password or key file, or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
+On SFTP, after a declined server fingerprint or a lost connection the page could not restore, the alert asks for your password or key file again beside **Try again**. After a refused password or key file, or a changed server fingerprint, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 On SFTP, if the connection to the server drops, the page connects again by itself. If it cannot and the exchange ends, choose **Try again**; after a reload, start the exchange again. If your partner had already started, their run is ended, and the page tells you to ask them to start again. If they send you a new invitation, start again with that one.
 

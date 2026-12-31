@@ -7,11 +7,8 @@
  * host-key verification, The browser SFTP path.
  */
 
-import {
-  failureCauseSentence,
-  markFailureCause,
-} from "@alcove/failure-causes/failureCause";
 import { UsageError } from "@alcove/errors/errors";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
@@ -25,13 +22,15 @@ const HOST_KEY_NOT_PINNED: FailureCause = { kind: "sftp-host-key-not-pinned" };
 
 /**
  * The operator declined the key the server presented at first use, or
- * closed the question. A run started again asks again. Its message is the
- * catalog's sentence for the `sftp-host-key-not-trusted` cause it is tagged
- * with.
+ * closed the question. A run started again asks again. It is tagged with the
+ * `sftp-host-key-not-trusted` cause.
  */
 export class BrowserHostKeyFirstUseRefusedError extends UsageError {
   constructor() {
-    super(failureCauseSentence(HOST_KEY_NOT_TRUSTED));
+    super(
+      "The SFTP server's fingerprint was not trusted, so this run did not " +
+        "sign in, and saved no fingerprint.",
+    );
     markFailureCause(this, HOST_KEY_NOT_TRUSTED);
   }
 }
@@ -57,11 +56,13 @@ export interface BrowserHostKeyTrustDeps {
   probe: (connection: SFTPConnectionConfig) => Promise<PresentedHostKey>;
   /**
    * Show the key `server` presented; resolves true only on the operator's
-   * yes.
+   * yes. `saved` holds the fingerprints a yes replaces, where a saved
+   * exchange has any; no run gives it.
    */
   confirmPresentedKey: (
     presented: PresentedHostKey,
     server: BrowserHostKeyServer,
+    saved?: ReadonlyArray<string>,
   ) => Promise<boolean>;
 }
 
@@ -102,7 +103,7 @@ export async function establishBrowserHostKeyTrust(
   if (pins.length > 0) {
     if (pins.some((entry) => entry.startsWith("@")))
       throw new UsageError(
-        "The server's host key fingerprint is given as a file reference, " +
+        "The server's fingerprint is given as a file reference, " +
           "which the browser cannot read. Enter the fingerprint itself, a " +
           "SHA256: value, as the SFTP server's fingerprint, then run the " +
           "exchange again.",
@@ -111,7 +112,10 @@ export async function establishBrowserHostKeyTrust(
   }
   if (!context.attended)
     throw markFailureCause(
-      new UsageError(failureCauseSentence(HOST_KEY_NOT_PINNED)),
+      new UsageError(
+        "No fingerprint is saved for the SFTP server, and this run cannot ask " +
+          "anyone to trust the one the server presents, so it did not connect.",
+      ),
       HOST_KEY_NOT_PINNED,
     );
   const newPin = await confirmedPresentedKey(connection, deps);

@@ -136,7 +136,7 @@ export function SaveExchangeSection({
             onChange={(username) => update({ username })}
           />
           <SftpServerFingerprintField
-            description="Optional. It starts with SHA256:. Separate several with commas. When blank, run the exchange yourself in a terminal the first time: it shows the server's key and asks you to check it."
+            description="Optional. It starts with SHA256:. Separate several with commas. When blank, run the exchange yourself in a terminal the first time: it shows the server's fingerprint and asks you to check it."
             value={fields.hostKeyFingerprint}
             error={
               error?.field === "hostKeyFingerprint" ? error.message : undefined

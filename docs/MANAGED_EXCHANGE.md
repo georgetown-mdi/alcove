@@ -202,7 +202,7 @@ sign-in** on the exchange's page.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
   does saving another username under **Connection settings**, or an import that
-  changes the server, its port, the username or the SFTP relay. An import that changes only the server's key keeps it, and where the
+  changes the server, its port, the username or the SFTP relay. An import that changes only the server's fingerprint keeps it, and where the
   files pin a new one, the question before the import says so. If the server,
   its port, the username, or the relay is changed after you type a password or
   open a key file, on this page or in another tab, what you gave is not used,
@@ -233,16 +233,17 @@ sign-in** on the exchange's page.
   scheduled run stops without trying to sign in. With a saved key this browser
   cannot use, every run stops, one you start too. Give your key file or
   password under **SFTP sign-in**, and save it.
-- **The server's key.** The exchange keeps the server key the completed run
-  checked, and every run checks the server against it. If it holds none, a run
-  you start on the exchange's page asks you to check the key, as the exchange
-  screen did, and saves the key you trust. Scheduled runs are held until one is
+- **The server's fingerprint.** The exchange keeps the server fingerprint the
+  completed run checked, and every run checks the server against it. If it holds
+  none, a run you start on the exchange's page asks you to check the one the
+  server presents, as the exchange screen did, and saves it if you trust it.
+  Scheduled runs are held until one is
   saved, and connect to nothing. A window that passes meanwhile is not counted
   as missed if Alcove checks the schedule after it closes and before you trust
-  the key. If you trust the key first, it is counted.
+  the fingerprint. If you trust it first, the window is counted.
 - **A connection that drops during a run.** The run connects again and the
   exchange goes on, whether you or the schedule started it. It checks the
-  server's key again, and signs in with the key or password the run started
+  server's fingerprint again, and signs in with the key or password the run started
   with. By default a run recovers from 3 drops; at the next one, or where the
   server stays out of reach, it ends with a failed connection.
 - **A server that refuses for a short time.** A server can refuse the relay's
@@ -274,7 +275,7 @@ current limit, and its page says what to do instead:
 
 - **Only the partner who invited can re-invite, and only on the same terms.**
   The re-invite names the exchange's SFTP server, folder, and relay, never your
-  key or password or the server's key. The partner's saved exchange takes the
+  key or password or the server's fingerprint. The partner's saved exchange takes the
   fresh invitation in place ([Recovery: fast
   re-invite](#recovery-fast-re-invite)). An invitation does not state
   `lockless_rendezvous` on its own, so where the exchange sets it without
@@ -302,15 +303,15 @@ server, so a new server needs a relay that leads to it: ask whoever runs the
 relay whether its url changes too. A run already under way goes on with the
 settings it started with.
 
-- **Another server or port** removes the server key saved for the old one. The
-  page then reads the new server's key, without signing in, and asks whether to
-  trust it. Ask the server's administrator for the key's fingerprint, and trust
-  the key only if the two match. If you do not trust it, or leave the question,
-  choose **Check the server's key** when you are ready. While a run you started
-  on the page is under way, the page does not ask: check the key once the run has
-  ended. Until you trust a key, scheduled runs are held, and nothing you sign in
+- **Another server or port** removes the fingerprint saved for the old one. The
+  page then reads the new server's fingerprint, without signing in, and asks
+  whether to trust it. Ask the server's administrator for the fingerprint, and
+  trust the one shown only if the two match. If you do not trust it, or leave the question,
+  choose **Check the server's fingerprint** when you are ready. While a run you
+  started on the page is under way, the page does not ask: check it once the run
+  has ended. Until you trust one, scheduled runs are held, and nothing you sign in
   with is sent to the server.
-- **Another relay, folder or username** keeps the server key.
+- **Another relay, folder or username** keeps the server's fingerprint.
 - **Your saved key file or password** stays, except when you change the
   username: it belongs to the old account, so it is removed from this browser.
   Give the new account's under **SFTP sign-in**: a scheduled run needs it saved
@@ -318,6 +319,40 @@ settings it started with.
   recovered then.
 - **One folder or two** stays as it is. To go from one shared folder to separate
   ones, or back, set up the exchange again with your partner.
+
+#### When the SFTP server's fingerprint changes
+
+Each run checks the server by the fingerprint saved with the exchange. Where the
+server at the same address presents another one, the run stops before it signs
+in, and no run offers to accept the new one. The list of exchanges and the
+notification of a scheduled run say so and send you to the exchange's page, which
+names the server and shows both fingerprints. Nothing was sent, unless the run
+met the new fingerprint as it connected again after its connection dropped: it
+may have sent data by then, and the page says so. The schedule stays on, and the window is not counted as one
+your partner missed.
+
+1. Ask the server's administrator for its current fingerprint.
+2. On the exchange's page, choose **Check the server's fingerprint** under
+   **Connection settings**. The page reads the server's fingerprint, without
+   signing in, and shows it beside the saved one.
+3. If the new one is the administrator's, choose **Use the new fingerprint**. It
+   takes the place of the saved one. Your sign-in, schedule and partnership
+   stay, and you can run the exchange again.
+4. If it is not, choose **Keep the saved fingerprint**. The SFTP relay may lead
+   to another server: ask whoever runs the relay.
+
+If the server presents the saved fingerprint again, the page says so, and you can
+run the exchange.
+
+Nothing is replaced if the server, its port, the relay or the saved fingerprint
+was changed in another tab while the page asked.
+
+A server that presents several fingerprints in turn, as several machines behind
+one address can, needs all of them listed, and the page keeps only the one you
+chose last. This page does not edit the list. Export the exchange for the command
+line, list them under `host_key_fingerprint` in the `alcove.yaml`, remove the
+exchange here, and import the `alcove.yaml` and `alcove.key` together, as for
+[a setting this app does not edit](#when-a-setting-holds-the-runs).
 
 ## How a scheduled run happens
 
@@ -1184,9 +1219,9 @@ the list name the setting:
   page and save.
 - **What your partner's invitation set.** Ask your partner to invite you again,
   and accept the new invitation.
-- **The SFTP server's key, until you trust it.** Only scheduled runs are held.
-  Choose **Check the server's key** under **Connection settings**, or run the
-  exchange and answer the question.
+- **The SFTP server's fingerprint, until you trust it.** Only scheduled runs are held.
+  Choose **Check the server's fingerprint** under **Connection settings**, or run
+  the exchange and answer the question.
 - **A setting this app does not edit**, such as this side's name in the SFTP
   exchange files or a cleaning step of your own. Export the exchange for the command line, correct
   the setting in the `alcove.yaml`, remove the exchange here, and import the
@@ -1522,12 +1557,12 @@ copy that falls behind can no longer connect to your partner. The pair import:
   add the files as a new exchange. Where replacing it changes its server, port,
   username or SFTP relay and an SFTP sign-in is saved for it, the question says
   that the sign-in will be removed. Where a sign-in is saved for it and the
-  files keep that account and relay but pin a server key it does not, the
-  question says that the sign-in is kept. If you had trusted another key,
+  files keep that account and relay but hold a server fingerprint it does not, the
+  question says that the sign-in is kept. If you had trusted another one,
   replace the exchange only if the server's administrator confirms that the
-  server's key has changed. If you had trusted none, as after you change the
+  server's fingerprint has changed. If you had trusted none, as after you change the
   server under **Connection settings**, you can cancel, choose
-  **Check the server's key** on its page, and then import the files again.
+  **Check the server's fingerprint** on its page, and then import the files again.
   Where the
   files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
@@ -1609,7 +1644,7 @@ edits and every other setting it imported as the file stated it.
 The page names every setting it keeps without showing it, and each setting that
 holds an `@path` (never the path itself), since Alcove reads that file on the
 machine that runs the exchange. An SFTP configuration that names no credential
-or no host key exports without one, and the export panel says to add
+or no server fingerprint exports without one, and the export panel says to add
 `private_key` or `password` (as an `@path`), `host_key_fingerprint`, or both
 under `connection.server` before running it.
 
@@ -1937,7 +1972,7 @@ an invitation file** there to read the invitation file into that field, as the
 start page opens one. A file larger than an invitation can be, an empty one,
 or one the browser cannot read is refused, and nothing changes. Where its terms match the
 exchange's, as a run checks them, the exchange takes the new secret and its
-expiry. It keeps its terms, SFTP sign-in, server key, schedule, relay, and
+expiry. It keeps its terms, SFTP sign-in, server fingerprint, schedule, relay, and
 connection, and the page says so where the invitation names a different
 server, folder, or relay. An invitation with different terms or another
 channel, or one that keeps the exchange files where the exchange deletes them

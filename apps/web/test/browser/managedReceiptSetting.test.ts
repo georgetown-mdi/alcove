@@ -175,7 +175,7 @@ function detail(
       clearParked: () => Promise.resolve(),
       saveLocalFields,
       checkingSftpServerKey: false,
-      checkSftpServerKey: () => Promise.resolve("declined"),
+      checkSftpServerKey: () => Promise.resolve({ kind: "declined" }),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,

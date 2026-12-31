@@ -120,6 +120,10 @@ import {
   blankColumnsTitle,
 } from "@psi/blankColumns";
 import {
+  browserHostKeyMismatchMessage,
+  isBrowserHostKeyMismatch,
+} from "@psi/transport/browserSsh/browserHostKeyMismatch";
+import {
   browserSftpSignInRecovery,
   browserSftpSignInRefusalIn,
 } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
@@ -132,7 +136,6 @@ import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { consoleTermsDifferenceContent } from "@console/consoleTermsDifference";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
-import { isBrowserHostKeyMismatch } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { isolatedColumnName } from "@components/ColumnName";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
 import { unsentColumnsCopy } from "@exchange/unsentColumnsCopy";
@@ -1693,7 +1696,7 @@ function securityContent(
     return {
       category,
       title: HOST_KEY_MISMATCH_TITLE,
-      message: sanitizedFailureMessage(error),
+      message: browserHostKeyMismatchMessage(error),
       changeSftpConnection: true,
     };
   // A tagged credential/expiry error's message is composed only from local
@@ -2107,7 +2110,7 @@ export {
 
 /** The alert's title when the operator's first-use answer gave no pin. */
 export const SFTP_KEY_NOT_TRUSTED_TITLE =
-  "The SFTP server's key was not trusted";
+  "The SFTP server's fingerprint was not trusted";
 
 /**
  * What the run's alert says when the coordination server the invitation's

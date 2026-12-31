@@ -280,7 +280,9 @@ describe("a sign-in refusal's recovery", () => {
       const { onStartOver, onTryAgain } = renderInviter(
         failureFor("exchange", error, { seat: "inviter" }),
       );
-      await expect.element(page.getByText(refusal.title)).toBeVisible();
+      await expect
+        .element(page.getByText(refusal.title, { exact: true }))
+        .toBeVisible();
       await expect.element(page.getByText(error.message)).toBeVisible();
       expect(failureControlNames()).toEqual(inviterButtons);
       for (const button of inviterButtons)
@@ -298,7 +300,9 @@ describe("a sign-in refusal's recovery", () => {
       const { onFixColumns, onAbandon, onTryAgain } = renderAcceptor(
         failureFor("exchange", error, { seat: "acceptor" }),
       );
-      await expect.element(page.getByText(refusal.title)).toBeVisible();
+      await expect
+        .element(page.getByText(refusal.title, { exact: true }))
+        .toBeVisible();
       await expect.element(page.getByText(error.message)).toBeVisible();
       expect(failureControlNames()).toEqual(refusal.buttons);
       for (const button of refusal.buttons)

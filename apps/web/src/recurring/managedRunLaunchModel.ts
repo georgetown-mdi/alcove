@@ -57,6 +57,7 @@ import {
   ManagedRelayRegistrationError,
   RotationPersistError,
   benignRerunOutcome,
+  changedServerKeyOf,
 } from "@psi/managed/managedRun";
 import {
   ManagedInputFileMissingError,
@@ -72,13 +73,7 @@ import {
   turnKeyFailureText,
 } from "@psi/transport/providerTurn";
 import {
-  deriveManagedFailureTier,
-  importedSinceLastSuccess,
-  partnerStorageReach,
-  rotationInFlightUnansweredAtLaunch,
-  storageReach,
-} from "@psi/managed/managedFailureTiers";
-import {
+  changedServerKeyText,
   expiredText,
   managedFailureGroup,
   managedFailureNotice,
@@ -99,6 +94,13 @@ import {
   termsShortfallText,
   transportText,
 } from "@psi/managed/managedFailureNotice";
+import {
+  deriveManagedFailureTier,
+  importedSinceLastSuccess,
+  partnerStorageReach,
+  rotationInFlightUnansweredAtLaunch,
+  storageReach,
+} from "@psi/managed/managedFailureTiers";
 import { HandlePermissionError } from "@psi/managed/managedInputHandle";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -478,7 +480,8 @@ export function recordedPartnerCertificateRefusal(
  * recordedPartnerCertificateRefusal}), networks that let no direct connection
  * open, a connection that did not open with this build's relay left off, or an
  * SFTP run's shared name, unconfirmed message write, refused connection,
- * failed sign-in, unusable sign-in key, lack of anything to sign in with, or
+ * failed sign-in, unusable sign-in key, lack of anything to sign in with,
+ * changed server key, or
  * folder holding another run's files,
  * or a blank matching column. Unusable partner data has a warning of
  * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
@@ -506,6 +509,7 @@ export function recordedRunFailure(
     tier === "sftp-sign-in" ||
     tier === "sftp-sign-in-key-unusable" ||
     tier === "sftp-sign-in-missing" ||
+    tier === "sftp-server-key-changed" ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -720,6 +724,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "sftp-sign-in": "withheld",
   "sftp-sign-in-key-unusable": "withheld",
   "sftp-sign-in-missing": "withheld",
+  "sftp-server-key-changed": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
@@ -872,6 +877,55 @@ export function classifyManagedRunFailure(
   );
 }
 
+/** What a run met, for the failures whose step follows the settings saved
+ * since: blank matching columns, or a changed SFTP server key. */
+export type ManagedRunSettingsStop =
+  | {
+      kind: "matching-column-blank";
+      columns: ReturnType<typeof blankColumnsStoppedOver>;
+    }
+  | {
+      kind: "sftp-server-key-changed";
+      changed: ReturnType<typeof changedServerKeyOf>;
+    };
+
+function settingsStop(
+  kind: ManagedRunSettingsStop["kind"],
+  error: unknown,
+  dataExchangeStarted: boolean,
+): ManagedRunSettingsStop {
+  return kind === "matching-column-blank"
+    ? { kind, columns: blankColumnsStoppedOver(error) }
+    : { kind, changed: changedServerKeyOf(error, dataExchangeStarted) };
+}
+
+/** What `error` stopped its run over, or `undefined` where the settings saved
+ * since do not change what its failure says. */
+export function managedRunSettingsStop(
+  error: unknown,
+  dataExchangeStarted: boolean,
+): ManagedRunSettingsStop | undefined {
+  const kind = benignRerunOutcome(error, dataExchangeStarted);
+  return kind === "matching-column-blank" || kind === "sftp-server-key-changed"
+    ? settingsStop(kind, error, dataExchangeStarted)
+    : undefined;
+}
+
+/** The failure of the run that met `stop`, with the step by the settings
+ * `record` holds. It reads none of the record's runs, so a later run's entry
+ * does not change what it says of its own. */
+export function settingsStopFailure(
+  stop: ManagedRunSettingsStop,
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return failureState(
+    stop.kind,
+    stop.kind === "matching-column-blank"
+      ? matchingColumnBlankText(stop.columns, record.exchangeFile)
+      : changedServerKeyText(record, stop.changed),
+  );
+}
+
 /** The state a launch failure lands on, before the launch error is offered to
  * it ({@link classifyManagedRunFailure}, which is the whole of this function's
  * reach). */
@@ -914,12 +968,10 @@ function classifyLaunchState(
         ),
       );
     case "matching-column-blank":
-      return failureState(
-        benign,
-        matchingColumnBlankText(
-          blankColumnsStoppedOver(error),
-          afterRun.exchangeFile,
-        ),
+    case "sftp-server-key-changed":
+      return settingsStopFailure(
+        settingsStop(benign, error, dataExchangeStarted),
+        afterRun,
       );
     case "missed": {
       const missed = missedFailure(error, records.atLaunch, local, now);

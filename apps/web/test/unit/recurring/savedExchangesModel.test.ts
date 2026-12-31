@@ -13,7 +13,11 @@ import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
 
-import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import {
+  SFTP_RECORD_FIELDS,
+  SFTP_RECORD_FINGERPRINT,
+} from "../../utils/sftpNoShow";
+import { PRESENTED_FINGERPRINT } from "../../utils/managedFailureTierEvidence";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 import { repeatedMisses } from "../../utils/repeatedMisses";
 
@@ -249,6 +253,36 @@ describe("savedExchangeRow", () => {
       );
     },
   );
+
+  test.each([
+    [
+      "names the page to check it on",
+      SFTP_RECORD_FINGERPRINT,
+      "check it on the exchange's page",
+    ],
+    [
+      "says to run again once the saved one is another",
+      `SHA256:${"C".repeat(43)}`,
+      "you have since changed the saved server or fingerprint, so run this exchange again",
+    ],
+  ])("a changed SFTP server key %s", (_name, refusedOver, step) => {
+    const at = "2026-07-10T09:00:00.000Z";
+    const stored = record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: {
+        at,
+        outcome: "failed",
+        failureKind: "sftp-server-key-changed",
+        changedServerKey: {
+          saved: [refusedOver],
+          presented: PRESENTED_FINGERPRINT,
+        },
+      },
+    });
+    expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
+      `Last run stopped: the SFTP server's fingerprint has changed (${dateTimeLabel(new Date(at))}); ${step}`,
+    );
+  });
 
   test("an SFTP server refusing connections names it and the step", () => {
     const at = "2026-07-10T09:00:00.000Z";
