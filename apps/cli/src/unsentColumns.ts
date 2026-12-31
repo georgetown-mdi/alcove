@@ -21,12 +21,12 @@ export interface ConfigurationFile {
 }
 
 /**
- * A {@link ConfigurationFile} with its terms as written and whether it has a
- * `metadata` block. Without one the run infers its columns.
+ * A {@link ConfigurationFile} with its terms and its `metadata` block as
+ * written. Without a block the run infers its columns.
  */
 export interface RunConfiguration extends ConfigurationFile {
   linkageTerms: LinkageTerms;
-  hasMetadataBlock: boolean;
+  metadataBlock: Metadata | undefined;
 }
 
 /** The {@link RunConfiguration} of `spec`, read from `path` by a run that
@@ -43,7 +43,7 @@ export function runConfigurationOf(
         linkageTerms: spec.linkageTerms,
         path,
         csvDelimiter,
-        hasMetadataBlock: spec.metadata !== undefined,
+        metadataBlock: spec.metadata,
       };
 }
 
@@ -99,8 +99,9 @@ interface SendColumnsStep {
 
 /**
  * How `configuration` comes to send `names`, none of which `metadata`, the
- * run's own, sends. A column the metadata ignores or has no entry for needs a
- * role as well.
+ * run's own, sends. A column the file's block ignores or has no entry for needs
+ * a role as well. One it has no entry for and the run matches on, found by its
+ * name, takes `role: linkage`, so that the run goes on matching on it.
  *
  * A configuration with no `metadata` block first takes the one `alcove init`
  * writes, which lists every column the run inferred and holds the others as
@@ -112,10 +113,12 @@ function sendColumnsStep(
   metadata: Metadata,
   configuration: Omit<RunConfiguration, "linkageTerms">,
   shownConfig: string,
+  shownName: (name: string) => string,
 ): SendColumnsStep {
-  const roles = new Map(metadata.map(({ name, role }) => [name, role]));
+  const run = new Map(metadata.map((column) => [column.name, column]));
   const pronoun = names.length === 1 ? "it" : "each";
-  if (!configuration.hasMetadataBlock)
+  const { metadataBlock } = configuration;
+  if (metadataBlock === undefined)
     return {
       command:
         `alcove init --config-file=${NEW_BLOCK_FILE}` +
@@ -123,24 +126,48 @@ function sendColumnsStep(
       edit:
         `copy the metadata block of ${NEW_BLOCK_FILE} into ${shownConfig} ` +
         `and set is_payload: true for ${pronoun} there` +
-        (names.every((name) => roles.has(name))
+        (names.every((name) => run.has(name))
           ? ""
           : names.length === 1
             ? ", uncommenting its entry"
             : ", uncommenting an entry that is commented out"),
     };
+  const roles = new Map(metadataBlock.map(({ name, role }) => [name, role]));
+  const found = names.flatMap((name) => {
+    const column = run.get(name);
+    return !roles.has(name) && column?.role === "linkage" ? [column] : [];
+  });
   const needsRole = names.some((name) => {
     const role = roles.get(name);
-    return role === undefined || role === "ignored";
+    return (
+      (role === undefined || role === "ignored") &&
+      !found.some((column) => column.name === name)
+    );
   });
+  const entries = found.map(
+    ({ name, type }) =>
+      `adding ${names.length === 1 ? "its" : "an"} entry with ` +
+      `type: ${type} and role: linkage` +
+      (names.length === 1 ? "" : ` for ${shownName(name)}`),
+  );
+  const foundStep =
+    found.length === 0
+      ? ""
+      : `, ${entries.join(" and ")}, so that ` +
+        `${found.length === 1 ? "it goes" : "they go"} on being matched on`;
+  const otherStep = !needsRole
+    ? ""
+    : found.length === 0
+      ? ", with a role other than ignored, adding an entry with role: " +
+        "payload for one it does not list"
+      : ". Give each other column a role other than ignored, adding an " +
+        "entry with role: payload for one it does not list";
   return {
     edit:
       `set is_payload: true for ${pronoun} in the metadata block of ` +
       shownConfig +
-      (needsRole
-        ? ", with a role other than ignored, adding an entry with role: " +
-          "payload for one it does not list"
-        : ""),
+      foundStep +
+      otherStep,
   };
 }
 
@@ -160,6 +187,7 @@ export function sendColumnsEdit(
     metadata,
     configuration,
     shownPath(configuration.path),
+    redactAndSanitizeForDisplay,
   );
   return command === undefined
     ? edit
@@ -184,6 +212,7 @@ export function sendColumnsEditOnOneLine(
     metadata,
     pastes ? configuration : { ...configuration, csvDelimiter: undefined },
     redactPrivateKeyMaterial(configuration.path),
+    redactPrivateKeyMaterial,
   );
   if (command === undefined) return edit;
   const delimiter = pastes ? "" : " with the same --csv-delimiter as this run";

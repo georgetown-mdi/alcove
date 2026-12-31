@@ -39,6 +39,7 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
@@ -54,6 +55,7 @@ import { disclosureOf, setColumnDisclosure } from "@psi/metadataEditing";
 import {
   editorWithConfigurationCleaning,
   editorWithImportedTerms,
+  seedRows,
 } from "@psi/inviterEditor";
 import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 
@@ -460,10 +462,9 @@ function loadedDisclosureOf(column: ColumnMetadata): DisclosureChoice {
  * column the document names that this file does not have leaves the whole
  * setting unapplied, since nothing in the editor can hold it.
  *
- * A document stating `metadata` states the column set whole, as the command
- * line reads it (`resolveExchangeInputs` takes the config's metadata in place of
- * inference, never beside it), so a file column the document does not name is
- * held back at `ignored` rather than keeping inference's disclosed default.
+ * A document stating `metadata` states which columns are sent, as the command
+ * line reads it, so a file column the document does not name is held back at
+ * `ignored` rather than keeping inference's disclosed default.
  * `covered` reports whether the document's set reached every column the file
  * has, for the notice beside the load control.
  *
@@ -537,8 +538,8 @@ function metadataWithLoadedColumns(
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed. `keysNotSupplied`
  * names each matching key `alcove exchange` finds this file's columns unable to
- * supply, graded from the document's own blocks and not from the keys the
- * steps turn off.
+ * supply, graded from the blocks that run reads the file by
+ * (`columnSettingsForInput`) and not from the keys the steps turn off.
  *
  * The steps are filled from the document alone: one stating no `metadata`
  * takes the roles inferred for the input, not those the draft holds, which an
@@ -584,6 +585,12 @@ export function editorWithLoadedTerms(
     },
     loaded.standardization,
   );
+  const runColumns = columnSettingsForInput(
+    loaded.linkageTerms,
+    loaded,
+    csv.columns,
+    seedRows(csv),
+  );
   return {
     editor: cleaning.editor,
     notApplied: [
@@ -594,8 +601,8 @@ export function editorWithLoadedTerms(
     keysNotSupplied: decideLinkageTermsVerdict(
       csv.columns,
       loaded.linkageTerms,
-      loaded.standardization,
-      loaded.metadata,
+      runColumns.standardization,
+      runColumns.metadata,
     ).unsatisfiableKeys.map(({ name }) => name),
   };
 }

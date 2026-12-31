@@ -1211,7 +1211,7 @@ describe("a column the configuration lists as sent and the run does not send", (
         },
         path: "alcove.yaml",
         csvDelimiter: undefined,
-        hasMetadataBlock: true,
+        metadataBlock: metadata,
       },
     );
     return lines;

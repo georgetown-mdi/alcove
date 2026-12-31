@@ -1752,7 +1752,9 @@ When you accept terms with a new linkage field, your `metadata` block may list n
 - The column it finds is matched on and never sent, and gets the default cleaning of its type, whether or not the configuration has a `standardization` block. The display before the run names it on the `matched on` line.
 - Nothing is written to the configuration: each run looks again. To settle the choice, list the column in the `metadata` block with `role: linkage` and, where the configuration has a `standardization` block, add the field's entry there.
 
-The run stops before it connects (exit 64), naming the field and what to change, where the file has no such column, where the block lists the column for another use, or where two `common_id` columns could each be the field's. It also stops where the file lacks a column the block lists for a field, or the one a transformation names: it does not take another in its place.
+For a field a key matches on, the run stops before it connects (exit 64), naming the field and what to change, where the file has no such column, where the block lists the column for another use, or where two `common_id` columns could each be the field's. It also stops where the file lacks a column the block lists for a field, or the one a transformation names: it does not take another in its place.
+
+A date of birth that only a key's [`condition`](#keys-that-run-only-where-a-field-is-missing) reads is looked for the same way, in an established exchange as well as a new one, so a key can send and match different records than it did before. Where no column is found for it, or the block lists the column for another use, the run does not stop: every record counts as having no valid date of birth.
 
 The web app does not look for a column this way: when a partner changes the terms of a saved exchange, you choose the column on its page ([Changing the terms of a saved exchange](MANAGED_EXCHANGE.md#changing-the-terms-of-a-saved-exchange)).
 

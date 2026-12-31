@@ -3483,7 +3483,7 @@ function requestedColumnsNote(params: {
         sendColumnsEdit(unsentRequestedColumns, keptColumnsInferred, {
           path: configPath,
           csvDelimiter,
-          hasMetadataBlock: false,
+          metadataBlock: undefined,
         })
       : params.keptConfiguration
         ? "In its metadata block, set is_payload: true on each one you agreed " +

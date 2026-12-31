@@ -159,6 +159,8 @@ describe("the next step beneath a terms refusal", () => {
       received?: string[];
       header?: string[];
       hasMetadataBlock?: boolean;
+      /** The file's block where it differs from the run's `metadata`. */
+      block?: Metadata;
       standing?: TermsStanding;
       csvDelimiter?: string;
       configPath?: string;
@@ -166,7 +168,7 @@ describe("the next step beneath a terms refusal", () => {
       const { asked, listed = asked, metadata, partner, header } = params;
       const { sent = [], received, hasMetadataBlock = true } = params;
       const { standing = "established", csvDelimiter } = params;
-      const { configPath = "alcove.yaml" } = params;
+      const { configPath = "alcove.yaml", block = metadata } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
       const [initiator] = await Promise.allSettled([
@@ -203,7 +205,7 @@ describe("the next step beneath a terms refusal", () => {
             linkageTerms: { ...terms, payload: { send: named(listed) } },
             path: configPath,
             csvDelimiter,
-            hasMetadataBlock,
+            metadataBlock: hasMetadataBlock ? block : undefined,
           },
           standing,
         },
@@ -234,6 +236,27 @@ describe("the next step beneath a terms refusal", () => {
       expect(rendered).not.toContain("changed linkage terms");
       expect(buildErrorEvent(err, "run").nextStep).toBe(step);
       expect(exitCodeForError(err)).toBe(76);
+    });
+
+    test("gives a column the run found by name its entry with role: linkage", async () => {
+      const err = await refusedOver({
+        asked: ["phone"],
+        metadata: [
+          {
+            name: "phone",
+            type: "phone_number",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+        block: [],
+      });
+      expect(buildErrorEvent(err, "run").nextStep?.split("\n")[1]).toContain(
+        "If you agreed to send it, set is_payload: true for it in the " +
+          "metadata block of alcove.yaml, adding its entry with " +
+          "type: phone_number and role: linkage, so that it goes on being " +
+          "matched on. If you decided not to send it,",
+      );
     });
 
     test("keeps each partner-chosen name escaped and on its own line", async () => {

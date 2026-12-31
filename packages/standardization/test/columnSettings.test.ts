@@ -151,6 +151,17 @@ describe("a field no stated column serves", () => {
       settings(terms, BOTH, ["ssn", "dob"], [{ dob: "1980-12-25" }]).found
         .metadata,
     ).toEqual([linkage("dob", "date_of_birth")]);
+
+    const without = settings(terms, BOTH, ["ssn"]);
+    expect(without.found).toEqual(NOTHING);
+    expect(
+      decideLinkageTermsVerdict(
+        ["ssn"],
+        terms,
+        without.standardization,
+        without.metadata,
+      ).fullySatisfied,
+    ).toBe(true);
   });
 
   test("lists every column people are counted by, matched on or not", () => {

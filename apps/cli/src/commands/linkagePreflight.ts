@@ -102,16 +102,38 @@ const BIND_FIELD_REMEDY =
   "entry whose output is the field's name and whose input is its column. That " +
   "block then lists every field the linkage keys read, each with its steps.";
 
+/** A column a configuration lists for another use than the field that its
+ * name gives it to, and the type the name gives. */
+interface ListedOtherwise {
+  listed: ColumnMetadata;
+  typeByName: SemanticType;
+}
+
 /**
- * The remedy for a field whose column the configuration lists for another use
- * ({@link columnsListedOtherwise}). `cleaningStated` is whether it states a
+ * The remedy for the fields whose columns the configuration lists for another
+ * use ({@link columnsListedOtherwise}). `cleaningStated` is whether it states a
  * standardization with no entry for such a field, which is then matched on
  * uncleaned.
  */
-function relistColumnRemedy(cleaningStated: boolean): string {
+function relistColumnRemedy(
+  columns: ReadonlyArray<ListedOtherwise>,
+  cleaningStated: boolean,
+): string {
+  // Two fields can read one column, such as ssn and ssn4.
+  const types = new Map(
+    columns.map(({ listed, typeByName }) => [listed.name, typeByName]),
+  );
   return (
-    "in the metadata block of the exchange's configuration, give each listed " +
-    "column named here the type of its linkage field and the role linkage" +
+    "in the metadata block of the exchange's configuration, " +
+    [...types]
+      .map(([column, type]) => {
+        const shown = clipToRenderedCost(
+          redactPrivateKeyMaterial(column),
+          LEAD_NAME_BUDGET,
+        );
+        return `give ${shown} the type ${type} and the role linkage`;
+      })
+      .join(", and ") +
     (cleaningStated
       ? ", and add an entry for the field, with its steps, to the " +
         "standardization block"
@@ -170,8 +192,8 @@ function columnsListedOtherwise(
   terms: LinkageTerms,
   metadata: Metadata | undefined,
   blocking: LinkageTermsVerdict["unsatisfiedFieldColumns"],
-): Map<string, ColumnMetadata> {
-  const listed = new Map<string, ColumnMetadata>();
+): Map<string, ListedOtherwise> {
+  const listed = new Map<string, ListedOtherwise>();
   if (metadata === undefined) return listed;
   const inferred = inferMetadata(
     columns.filter((name) => name.length > 0),
@@ -185,9 +207,13 @@ function columnsListedOtherwise(
     const asInferred = inferred.find((candidate) => candidate.name === name);
     if (
       entry !== undefined &&
-      (entry.role !== "linkage" || entry.type !== asInferred?.type)
+      asInferred !== undefined &&
+      (entry.role !== "linkage" || entry.type !== asInferred.type)
     )
-      listed.set(field.name, entry);
+      listed.set(field.name, {
+        listed: entry,
+        typeByName: asInferred.type,
+      });
   }
   return listed;
 }
@@ -473,14 +499,17 @@ export function checkLinkageSatisfiability(
     blockingUnsatisfied,
   );
   const missingColumns = blockingUnsatisfied.map((blocking) =>
-    missingColumnDetail(blocking, listedOtherwise.get(blocking.field.name)),
+    missingColumnDetail(
+      blocking,
+      listedOtherwise.get(blocking.field.name)?.listed,
+    ),
   );
   const lead =
     blockingUnsatisfied.length === 0
       ? undefined
       : missingColumnDetail(
           blockingUnsatisfied[0],
-          listedOtherwise.get(blockingUnsatisfied[0].field.name),
+          listedOtherwise.get(blockingUnsatisfied[0].field.name)?.listed,
           (name) => clipToRenderedCost(name, LEAD_NAME_BUDGET),
         );
   const details = [
@@ -520,6 +549,9 @@ export function checkLinkageSatisfiability(
     if (relisted.length > 0)
       remedies.push(
         relistColumnRemedy(
+          relisted.flatMap(
+            ({ field }) => listedOtherwise.get(field.name) ?? [],
+          ),
           standardization !== undefined &&
             relisted.some(({ field }) =>
               standardization.every(({ output }) => output !== field.name),

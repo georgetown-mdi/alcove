@@ -91,12 +91,57 @@ test("a run whose configuration has the block names the edit alone", async () =>
   expect(shown).not.toContain("alcove init");
 });
 
+test.each([
+  {
+    listed: ["phone"],
+    step:
+      "set is_payload: true for it in the metadata block of alcove.yaml, " +
+      "adding its entry with type: phone_number and role: linkage, so that " +
+      "it goes on being matched on. Without it,",
+  },
+  {
+    listed: ["phone", "notes"],
+    step:
+      "set is_payload: true for each in the metadata block of alcove.yaml, " +
+      "adding an entry with type: phone_number and role: linkage for phone, " +
+      "so that it goes on being matched on. Give each other column a role " +
+      "other than ignored, adding an entry with role: payload for one it " +
+      "does not list. Without them,",
+  },
+])(
+  "a column found by name and matched on takes its entry with role: linkage ($listed)",
+  async ({ listed, step }) => {
+    const linkageTerms = {
+      ...TERMS,
+      payload: { send: listed.map((name) => ({ name })) },
+    };
+    const metadata = INFERRED.filter(
+      ({ name }) => name !== "phone" && name !== "notes",
+    );
+    const shown = await shownBeforeRun({ linkageTerms, metadata });
+    expect(shown).toContain(step);
+
+    const followed = [
+      ...metadata,
+      ...listed.map((name) => ({
+        name,
+        type: name === "phone" ? ("phone_number" as const) : ("other" as const),
+        role: name === "phone" ? ("linkage" as const) : ("payload" as const),
+        isPayload: true,
+      })),
+    ];
+    const after = await shownBeforeRun({ linkageTerms, metadata: followed });
+    expect(after).not.toContain("linkage_terms lists");
+    expect(after).toMatch(/matched on.*: .*[Pp]hone/);
+  },
+);
+
 test("an entry init writes active is not said to be commented out", () => {
   expect(
     sendColumnsEdit(["phone"], INFERRED, {
       path: "alcove.yaml",
       csvDelimiter: undefined,
-      hasMetadataBlock: false,
+      metadataBlock: undefined,
     }),
   ).toBe(
     "run:\n  alcove init --config-file=columns.yaml INPUT_FILE\nThen copy " +
@@ -122,7 +167,7 @@ test.each([
     sendColumnsEdit(["phone"], INFERRED, {
       path: "alcove.yaml",
       csvDelimiter: params.csvDelimiter,
-      hasMetadataBlock: false,
+      metadataBlock: undefined,
     }),
   ).toContain(` ${params.argument}INPUT_FILE`);
 });

@@ -95,7 +95,7 @@ function newBlockRemedy(
 ): string {
   const edit = sendColumnsEditOnOneLine([name], metadata, {
     ...configuration,
-    hasMetadataBlock: false,
+    metadataBlock: undefined,
   });
   return (
     `To send one, ${edit}; ` +

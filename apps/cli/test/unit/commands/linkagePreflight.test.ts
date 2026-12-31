@@ -5,6 +5,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import {
   sanitizeErrorForDisplay,
   CAUSE_DEPTH_ELISION_MARKER,
@@ -20,6 +21,7 @@ import {
   RUN_BLOCK_CONSEQUENCE,
   type LinkagePreflightMessaging,
 } from "../../../src/commands/linkagePreflight";
+import { columnSettingsFor } from "../../../src/dataSpec";
 
 const messaging = {
   source: "invitation",
@@ -256,11 +258,78 @@ describe("a field whose column the configuration lists for another use", () => {
         "configuration's metadata lists email with the type email_address " +
         "and the role ignored, so 1 of the 2 agreed linkage keys cannot be " +
         "produced from this input's columns.\nTo fix: in the metadata block " +
-        "of the exchange's configuration, give each listed column named here " +
-        "the type of its linkage field and the role linkage, " +
+        "of the exchange's configuration, give email the type email_address " +
+        "and the role linkage, " +
         messaging.blockRemedy,
     ]);
   });
+
+  test.each([
+    { fields: ["ssn4"] as const },
+    { fields: ["ssn", "ssn4"] as const },
+  ])(
+    "following the remedy for the ssn column $fields reads lets the run prepare",
+    ({ fields }) => {
+      const ssnTerms: LinkageTerms = {
+        ...dobTerms(),
+        linkageFields: fields.map((name) => ({ name, type: name })),
+        linkageKeys: fields.map((name) => ({
+          name,
+          elements: [{ field: name }],
+        })),
+      };
+      const listed: Metadata = [{ ...ssn, role: "ignored" }];
+      const rows = { rawRows: [{ ssn: "223-45-6789" }], columns: ["ssn"] };
+      const prepare = (metadata: Metadata) => {
+        const spec = { linkageTerms: ssnTerms, metadata };
+        return prepareForExchange(
+          spec,
+          "Party",
+          rows.rawRows,
+          rows.columns,
+          undefined,
+          undefined,
+          undefined,
+          columnSettingsFor(spec, rows),
+        );
+      };
+      let refused: unknown;
+      try {
+        checkLinkageSatisfiability(
+          rows.columns,
+          ssnTerms,
+          messaging,
+          undefined,
+          listed,
+        );
+      } catch (err) {
+        refused = err;
+      }
+      const remedy = remedyOf(
+        sanitizeErrorForDisplay(refused).split("\ncaused by: "),
+      );
+      const steps = [
+        ...remedy.matchAll(/give (\S+) the type (\w+) and the role (\w+)/g),
+      ];
+      expect(steps.map(([step]) => step)).toEqual([
+        "give ssn the type ssn and the role linkage",
+      ]);
+      const followed = listed.map((column): ColumnMetadata => {
+        const [, , type, role] =
+          steps.find(([, name]) => name === column.name) ?? [];
+        return {
+          ...column,
+          type: type as ColumnMetadata["type"],
+          role: role as ColumnMetadata["role"],
+        };
+      });
+
+      expect(() => prepare(listed)).toThrow();
+      expect([...prepare(followed).dataset.fieldNames].sort()).toEqual([
+        ...fields,
+      ]);
+    },
+  );
 
   test("the remedy adds the cleaning entry a stated standardization lacks, and none it has", () => {
     const columns = [ssn, email("payload")];
