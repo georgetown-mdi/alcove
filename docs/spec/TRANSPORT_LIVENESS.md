@@ -28,6 +28,8 @@ The capped `get()` bounds the **60-second idle gap between chunks** (reset on ea
 Every `get()` is capped: `maxBytes` is required on the transport interface, so no read is uncapped.
 The always-executed write/stat/delete operations are bounded by this same layer, each in the mode its shape allows.
 The metadata ops `rename()`, `delete()`, and `exists()` - each a single server round-trip with no payload - have the same **60-second whole-operation deadline** as `createExclusive()`, with the same negligible false-fail profile, since a metadata round-trip completes in well under a second on any honest server.
+The read of up to 64 bytes that checks a file before a repeated delete ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#re-issuing-an-operation)) has a **60-second whole-read deadline** of its own.
+In the CLI's adapter one delete can wait through it twice, within the limit on lost sessions: a stall over an ended transport is taken for a lost session, and the delete checks again after the reconnect ([what is re-dialed](SFTP_SESSION_RECOVERY.md#what-is-re-dialed-and-what-stays-terminal)).
 `put()` instead has a **60-second progress idle window**, reset on each uploaded chunk.
 A tight flat deadline is wrong for `put` specifically, because a legitimately large ciphertext upload over a slow link can exceed it while still progressing, so - exactly as the capped `get()` bounds its idle gap rather than its total transfer - `put` bounds the gap between upload-progress chunks.
 The payload is streamed in bounded chunks so a withheld write acknowledgement stalls the source and trips the window while a slow-but-progressing one keeps resetting it; this uses ssh2-sftp-client's stream interface rather than driving the raw `SFTPWrapper`, so it adds no new internal-API coupling.
@@ -147,6 +149,7 @@ Each fails with a terminal `TransportOperationStalledError`.
 - **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, reset by each acknowledgement whichever of the WRITEs in flight it answers, the closing CLOSE included.
   It does not retry a write the server refused, and a refused write fails the whole `put()`.
 - **`createExclusive()`, `rename()`, `delete()`, `safeDelete()`, `exists()`**: **60 seconds** for the whole operation, the follow-up STAT of an exclusive create included.
+  The read that checks a file before a repeated delete ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#re-issuing-an-operation)) has **60 seconds** of its own, over the whole read, in the CLI's adapter too.
 
 The bounds only race: a request they abandon can still be answered, and its reply is then discarded.
 A `get()` or `put()` that fails abandons every request it has in flight, not only the one that failed.

@@ -29,6 +29,8 @@ Recovery re-dials only on a clean loss, read off the connection state after an o
 It unifies the adapter's own `!sftp` throw in `list()`/`createExclusive()` with ssh2-sftp-client's `ERR_NOT_CONNECTED` ("No SFTP connection available") on a high-level `get`/`put`/`delete`/`rename`/`exists` issued against a session already gone, and with the `Unexpected end event` those same per-operation listeners deliver when a drop tears one in flight.
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
+A failure that comes with a lost session loses a numeric `code` (`withoutDisconnectReason` in `apps/cli/src/connection/ssh2SftpAdapter.ts`), and its message stays: ssh2 puts the reason number of a server's `SSH_MSG_DISCONNECT` there, and reason 2, a protocol error, would otherwise read as `SSH_FX_NO_SUCH_FILE` (`apps/cli/test/integration/disconnectReason.test.ts`).
+A limit: a status the server sends together with its disconnect loses its number too, so a repeated `rename` answered that way ends with the server's "No such file", not with the undetermined write described below.
 The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as do a host-key mismatch and a failed sign-in on the re-dial itself.
 Which errors are terminal over a session that is gone is decided in `packages/file-sync/src/sftpOperationRecovery.ts` (`failedByLosingItsSession`, `isReadSizeRefusal`); the readings of the session, its transport and the fatal error are the adapter's.
 
@@ -233,7 +235,7 @@ The re-issue rules of this section for `delete`, `rename`, exclusive create and 
 The relaxations below never touch the first attempt, so genuine lock-conflict and absence detection are unchanged.
 `list`/`get`/`exists` re-issue verbatim, and so does a `put` to a protocol temp (`temp-<uuid>.tmp` or `temp-hello-<uuid>.tmp`): its `flags:"w"` truncate-overwrite is effect-idempotent, no reader acts on a temp, and its bounded source is rebuilt from the retained Buffer/chunk list; a one-shot stream source is never re-issued.
 A `put` to any other name is a direct write, whose re-issue is below.
-`delete` maps a source-absent re-issue (`SSH_FX_NO_SUCH_FILE`) to success, since a pre-drop delete that landed reports the source gone.
+`delete` maps a source-absent re-issue (`SSH_FX_NO_SUCH_FILE`) to success, since a pre-drop delete that landed reports the source gone, and it first checks a file this side read, as "A repeated delete removes only the file that was read" below states.
 `rename` treats a re-issue whose source is gone (or a code-4 dest-exists) as success when `exists(dest)` confirms the destination, taking a present destination as this party's own landed attempt.
 Every rename destination is self-prefixed, but a name is a convention, not proof of who wrote the file.
 A server, which can answer a first rename with success without performing it, gains nothing by planting a file there, nor does another writer of the directory that can replace files in it.
@@ -241,6 +243,27 @@ Where the directory lets only a file's owner remove it, a file another account h
 The converse does not hold and is not relied on: an absent destination is not evidence the rename failed.
 In delete mode the partner's consume-delete removes exactly this party's own self-prefixed write, so a rename that landed durably and was consumed inside the recovery window reports the state a rename that never landed reports -- source gone, destination absent, `SSH_FX_NO_SUCH_FILE` -- and no reading the adapter can take separates them (see "A write the transport cannot resolve" below).
 `createExclusive` resolves its own normalized `EEXIST` on re-issue as success, reusing the existing code-11 / code-4-via-`exists()` normalization; the narrow rendezvous-phase "two winners" race this admits is documented on `reissueExclusiveCreate` (`packages/file-sync/src/sftpOperationRecovery.ts`) and verified benign (roles commit from hello-filename order before the lock, which only gates eager cleanup).
+
+**A repeated delete removes only the file that was read.**
+Where the files are deleted as they are read, a message's name holds only its writer's id and its size, so two messages in a row of one size have one name.
+A delete that took effect, its reply lost, lets the partner write the next message under that name before this side is back, and deleting the name again would lose it: the run would then end at the gap in the sequence numbers.
+So each transport holds the first 64 bytes (`FILE_HEAD_BYTES`) of the file it last read, or all of a shorter file; the sequence number is among them.
+One file is enough: the message loop deletes a message before it reads the next file.
+Once a delete of that file has failed, every later attempt at it (`attemptDelete`), the message loop's own second delete included, reads the same bytes of the file now under the name and goes by them (`reissueDelete`):
+
+- **The same bytes, and as many of them:** the file is deleted.
+- **Anything else,** such as the next message, or one still being written: the file stays, and the first delete counts as done.
+- **No file:** the first delete counts as done.
+- **The read fails:** the delete rejects with that failure, and nothing is deleted. A stall ends the run, except one over an ended transport, which the CLI's adapter takes for a lost session ([What is re-dialed, and what stays terminal](#what-is-re-dialed-and-what-stays-terminal)): it reconnects, within the limit on lost sessions, and the same delete checks a second time. After any other failure the message loop makes its one further attempt, which checks again, and then ends the run.
+- **The check or the repeated delete is cut off too:** the operation rejects with that loss, with no second reconnect of its own. The message loop's one further attempt can reconnect, within the limits on lost sessions.
+
+The read asks for those bytes alone, whatever the size of the file, in one attempt under the per-operation deadline (60 s), and it never connects again.
+The bytes appear in no log line and no error.
+A file this side never read, or not last, is deleted again without a check: the files `--sweep-exchange-files` removes, this party's own files, and all but the one last read where one drop cuts off several deletes.
+
+A limit: the check and the delete are two requests, and SFTP has no conditional delete.
+Where the server carries out an earlier delete after the check, before the repeated delete or after it, the partner's next message under that name can still be lost, and the run then ends at the gap in the sequence numbers.
+`apps/cli/test/integration/repeatedDelete.test.ts` holds the rule on the command line against the in-process server and a native `sshd`, and `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` in the browser transport.
 
 **A write the transport cannot resolve is rejected as undetermined, never as a determined non-delivery.**
 One state survives the recovery above unresolved.
@@ -570,7 +593,6 @@ The removal of this side's files at the close never does, since it uses `safeDel
 
 ### Where it differs from the CLI's adapter
 
-- **A delete cut off by a drop checks the file before it removes it.** Where the files are deleted as they are read, a message's name holds only its writer's id and its size, so two messages in a row of one size have one name. A delete that took effect, its reply lost, lets the partner write the next message under that name before this side is back, and removing the name again would lose it: the run would then end at the gap in the sequence numbers. So the transport holds the first 64 bytes of the file it last read, past the header that holds the sequence number, and once a delete of that file was cut off, removes the name only while it still starts with those bytes. The CLI's adapter repeats the delete without this check. A limit: the check and the removal are two requests, and SFTP has no conditional delete, so where the first delete takes effect between them and the partner writes its next message in that moment, that message is still lost, and the run ends at the gap in the sequence numbers.
 - **A file of full size can hold a gap.** `put` keeps up to 32 WRITEs in flight ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)), so where the server failed an earlier WRITE and the drop lost its reply, a file at its full size, which the shared rules take as a write that landed, can lack that part. It takes a message of more than one 64 KiB WRITE put straight to its final name, as `write_without_renaming` does; a temporary file is written again whole. The partner does not accept such a message: it is encrypted, so it fails to decrypt or to parse, and the partner's run ends.
 - **A spent limit has no error of its own.** The CLI names `max_reconnect_attempts`, a setting the web app does not offer.
 - **No idle release.** The transport implements neither `releaseForIdle` nor `ensureConnected`, so `connection_per_poll` has no effect and the session is held between polls. It sends the CLI's heartbeat ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)), so a quiet session still sends an SFTP command once each heartbeat interval.

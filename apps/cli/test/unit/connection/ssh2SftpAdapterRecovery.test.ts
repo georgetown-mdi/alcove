@@ -425,6 +425,68 @@ describe("session recovery", () => {
     expect(deleteCalls).toBe(1);
   });
 
+  test("deletes only the message it read, over a repeat cut off and the caller's own second delete", async () => {
+    const { client, connect, state } = droppable(sessionWrapper());
+    const read = Buffer.concat([Buffer.of(4), Buffer.alloc(200, 7)]);
+    const next = Buffer.concat([Buffer.of(5), Buffer.alloc(200, 7)]);
+    let there = read;
+    let cutNextHead = true;
+    const ranges: unknown[] = [];
+    let deleteCalls = 0;
+    Object.assign(client, {
+      get: vi.fn(
+        async (
+          _path: string,
+          sink: Writable,
+          options?: {
+            readStreamOptions: { start: number; end: number };
+          },
+        ) => {
+          if (!state.live) throw notConnected("get");
+          const range = options?.readStreamOptions;
+          if (range === undefined) {
+            sink.end(there);
+            return;
+          }
+          ranges.push(range);
+          if (cutNextHead) {
+            cutNextHead = false;
+            state.live = false;
+            throw notConnected("get");
+          }
+          sink.end(there.subarray(range.start, range.end + 1));
+        },
+      ),
+      delete: vi.fn(async () => {
+        if (!state.live) throw notConnected("delete");
+        deleteCalls += 1;
+        state.live = false;
+        throw notConnected("delete");
+      }),
+    });
+    const adapter = new SSH2SFTPClientAdapter();
+    captureAdapterLog(adapter);
+    installClient(adapter, client);
+    await adapter.connect({ host: "h", maxReconnectAttempts: 3 });
+    await adapter.get("/remote/id-201.json", { maxBytes: 1_000 });
+
+    // The repeat's own read is cut off: that ends the operation, with no
+    // further re-dial.
+    await expect(adapter.delete("/remote/id-201.json")).rejects.toThrow();
+    expect(connect).toHaveBeenCalledTimes(2);
+
+    there = next;
+    await expect(
+      adapter.delete("/remote/id-201.json"),
+    ).resolves.toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(3);
+    expect(deleteCalls).toBe(1);
+    expect(ranges).toEqual([
+      { start: 0, end: 63 },
+      { start: 0, end: 63 },
+    ]);
+  });
+
   test("resolves a re-issued rename whose destination already exists", async () => {
     // A pre-drop rename that landed leaves the source gone (code 2) on the
     // re-issue; the resolver takes a present destination as our own landed

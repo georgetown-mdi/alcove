@@ -17,8 +17,11 @@ import {
   PutSource,
 } from "@alcove/file-sync/fileSyncConnection";
 import {
+  FILE_HEAD_BYTES,
   SSH_FX_FAILURE,
+  attemptDelete,
   failedByLosingItsSession,
+  fileRead,
   isReadSizeRefusal,
   putReissueFor,
   reissueDelete,
@@ -28,6 +31,7 @@ import {
 } from "@alcove/file-sync/sftpOperationRecovery";
 import { SFTP_RECONNECT_DELAY_MS } from "@alcove/file-sync/transportOperationBounds";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
+import type { FileRead } from "@alcove/file-sync/sftpOperationRecovery";
 import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
 import {
   InternalConsistencyError,
@@ -480,6 +484,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // and the one-shot budgets. Its own module, on the ledger's terms:
   // {@link ./sftpSessionState}.
   private readonly session = new SftpSessionState();
+  // The last file read, which the message loop then deletes.
+  private lastRead: FileRead | undefined;
   // The connection's one terminal close, memoized by end() on its first call: a
   // repeat or concurrent close awaits this one instead of driving a second on the
   // same client. Driving a second is not merely wasteful -- this close does not
@@ -1021,7 +1027,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       () => {
         if (attempted) this.ledger.countTransportRetry();
         attempted = true;
-        return fn();
+        return fn().catch((error: unknown) => {
+          throw this.withoutDisconnectReason(error);
+        });
       },
       retries,
       delayMs,
@@ -1124,9 +1132,29 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // on an idle boundary".
   private tracked<T>(op: Promise<T>): Promise<T> {
     const epoch = this.heartbeat.opStarted();
-    return op.finally(() => {
-      this.heartbeat.opSettled(epoch);
-    });
+    return op
+      .catch((error: unknown) => {
+        throw this.withoutDisconnectReason(error);
+      })
+      .finally(() => {
+        this.heartbeat.opSettled(epoch);
+      });
+  }
+
+  // ssh2 puts the reason number of a server's SSH_MSG_DISCONNECT in the `code`
+  // that otherwise holds an SFTP status, and reason 2, a protocol error, is
+  // SSH_FX_NO_SUCH_FILE there. So a number is removed from every failure that
+  // comes with the loss of the session, before a retry, a re-issue rule or a
+  // caller reads it as the server's answer. The message stays.
+  private withoutDisconnectReason(error: unknown): unknown {
+    const internals = this.client as unknown as Ssh2SftpClientInternals;
+    if (
+      error instanceof Error &&
+      typeof (error as Ssh2SftpError).code === "number" &&
+      (!internals.sftp || this.sessionTransportEnded(internals))
+    )
+      delete (error as Ssh2SftpError).code;
+    return error;
   }
 
   // Layers the non-fatal slow-operation notice (observability) over an in-flight
@@ -2041,7 +2069,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         ending === "sign-in-dropped" && this.session.isClosing
           ? undefined
           : ending;
-      throw dialEnding.reportable(error);
+      throw this.withoutDisconnectReason(dialEnding.reportable(error));
     } finally {
       watch.cancel();
       dialClose.cancel();
@@ -3175,15 +3203,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       );
     return this.runOperation({ recovery: "verbatim" }, () =>
       this.getOnce(path, options),
-    );
+    ).then((data) => {
+      this.lastRead = fileRead(path, data);
+      return data;
+    });
   }
 
   // The single-attempt body of get(). Re-issued verbatim on recovery: it rebuilds
   // its capped sink and result each call, so re-invoking the whole method (never
   // re-awaiting the dead-session promise) is what makes the re-issue clean.
+  // `range` asks the server for those bytes alone, both ends included.
   private getOnce(
     path: string,
     options: GetOptions,
+    range?: { readonly start: number; readonly end: number },
   ): Promise<Buffer<ArrayBufferLike>> {
     const dead = this.deadSessionError("file read", path);
     if (dead) return Promise.reject(dead);
@@ -3214,7 +3247,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // The over-cap path settles `result` from inside the sink, so this handler
     // never rejects (complete/fail are no-ops once `result` has settled);
     // `result` is the returned promise.
-    void this.client.get(path, sink).then(complete, fail);
+    void this.client
+      .get(path, sink, range && { readStreamOptions: range })
+      .then(complete, fail);
     // Warn with bytes-so-far and an average rate from the sink's running count.
     return this.tracked(
       this.warnIfSlow(result, "file read", path, (elapsedMs) => {
@@ -3343,9 +3378,31 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   delete(path: string): Promise<void> {
+    const read = this.lastRead?.path === path ? this.lastRead : undefined;
     return this.runOperation(
-      { recovery: "reissued", reissue: reissueDelete },
-      () => this.deleteOnce(path),
+      { recovery: "reissued", reissue: (run) => reissueDelete(run) },
+      () =>
+        attemptDelete(
+          () => this.deleteOnce(path),
+          read,
+          () => this.headOnce(path),
+        ),
+    );
+  }
+
+  // The start of the file at `path`, for the repeat of a delete. Read through
+  // the once-layer, as the rename arm's probe is and for the same reason, and
+  // under one deadline over the whole read.
+  private headOnce(path: string): Promise<Uint8Array> {
+    return this.boundByDeadline(
+      this.getOnce(
+        path,
+        { maxBytes: FILE_HEAD_BYTES },
+        { start: 0, end: FILE_HEAD_BYTES - 1 },
+      ),
+      "file read",
+      path,
+      "read",
     );
   }
 

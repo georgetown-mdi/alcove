@@ -109,6 +109,13 @@ interface SocketBearingConnection {
   _sock?: ControlledSocket;
 }
 
+// ssh2's public `end()` always gives reason 11, for which the client raises no
+// error.
+interface DisconnectingConnection {
+  _protocol: { disconnect(reason: number): void };
+  _sock: { end(): void };
+}
+
 interface RekeyingConnection {
   _protocol: { _hostKeys: Record<string, unknown> };
   rekey(): void;
@@ -481,6 +488,14 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     },
     changeHostKeyOnOpenConnections: () => {
       for (const client of clients) rekeyUnderAnotherHostKey(client);
+    },
+    disconnectOpenConnections: (reason) => {
+      for (const client of clients) {
+        const { _protocol, _sock } =
+          client as unknown as DisconnectingConnection;
+        _protocol.disconnect(reason);
+        _sock.end();
+      }
     },
     acceptedConnectionsClosed(timeoutMs = 5_000): Promise<void> {
       if (clients.size === 0) return Promise.resolve();

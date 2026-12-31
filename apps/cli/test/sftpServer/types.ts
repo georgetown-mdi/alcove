@@ -516,6 +516,9 @@ export interface InProcessSftpServer extends SftpTestServer {
   /** Start a new key exchange under another host key on every connection open
    * now. A later connection is shown the original key. */
   changeHostKeyOnOpenConnections(): void;
+  /** End every connection open now with an SSH_MSG_DISCONNECT of this `reason`
+   * number and no description. */
+  disconnectOpenConnections(reason: number): void;
   /**
    * Resolves once the server has seen every connection it accepted close on its
    * own side, at once when none is open, and rejects after `timeoutMs` (default

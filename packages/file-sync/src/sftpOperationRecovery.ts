@@ -106,12 +106,84 @@ export async function reissueDirectPut(
   throw indeterminateWriteError(lost, write.dest);
 }
 
-/** Repeat a delete: a file already gone is the first attempt's own work. */
-export function reissueDelete(run: () => Promise<void>): Promise<void> {
-  return run().catch((error: unknown) => {
-    if (isNoSuchFile(error)) return;
-    throw error;
-  });
+/**
+ * The most bytes of a file held to know that file again: past the header that
+ * numbers a message, so two messages of one size differ in them.
+ */
+export const FILE_HEAD_BYTES = 64;
+
+/** The file a transport last read: the one the message loop then deletes. */
+export interface FileRead {
+  readonly path: string;
+  /** Its first {@link FILE_HEAD_BYTES} bytes, or all of a shorter file. */
+  readonly head: Uint8Array;
+  /** Whether a delete of it was attempted and not confirmed. */
+  deleteUnconfirmed: boolean;
+}
+
+/** `data` read from `path`, holding a copy of its start alone. */
+export function fileRead(path: string, data: Uint8Array): FileRead {
+  return {
+    path,
+    head: Uint8Array.from(data.subarray(0, FILE_HEAD_BYTES)),
+    deleteUnconfirmed: false,
+  };
+}
+
+/** The file at a path, as {@link reissueDelete} tells it from the one read. */
+export interface FileHeadCheck {
+  readonly head: Uint8Array;
+  /** Reads the file's first {@link FILE_HEAD_BYTES} bytes, or all of a shorter
+   * file, in one attempt under the transport's own bounds. */
+  readonly readHead: () => Promise<Uint8Array>;
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return (
+    left.length === right.length &&
+    left.every((byte, index) => byte === right[index])
+  );
+}
+
+/**
+ * Repeat a delete: a file already gone is the first attempt's own work, and so
+ * is another file under its name, which stays. The partner's next message takes
+ * the name of the last one where the two have one size. A start that could not
+ * be read rejects, and nothing is deleted.
+ *
+ * @param file - Set where this side read the file; without it the delete is
+ * repeated as it stands.
+ */
+export async function reissueDelete(
+  run: () => Promise<void>,
+  file?: FileHeadCheck,
+): Promise<void> {
+  try {
+    if (file !== undefined && !sameBytes(await file.readHead(), file.head))
+      return;
+    await run();
+  } catch (error: unknown) {
+    if (!isNoSuchFile(error)) throw error;
+  }
+}
+
+/**
+ * One attempt at a delete, a first one or a repeat. Each attempt that follows a
+ * failed one at the file `read` goes by {@link reissueDelete}, the message
+ * loop's own second delete included.
+ *
+ * @param read - The file at that path as this side last read it, if it did.
+ */
+export async function attemptDelete(
+  run: () => Promise<void>,
+  read: FileRead | undefined,
+  readHead: FileHeadCheck["readHead"],
+): Promise<void> {
+  if (read === undefined) return run();
+  const repeats = read.deleteUnconfirmed;
+  read.deleteUnconfirmed = true;
+  await (repeats ? reissueDelete(run, { head: read.head, readHead }) : run());
+  read.deleteUnconfirmed = false;
 }
 
 /**

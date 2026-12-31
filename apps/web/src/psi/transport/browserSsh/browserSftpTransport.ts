@@ -10,6 +10,16 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import {
+  FILE_HEAD_BYTES,
+  attemptDelete,
+  fileRead,
+  putReissueFor,
+  reissueDelete,
+  reissueDirectPut,
+  reissueExclusiveCreate,
+  reissueRename,
+} from "@alcove/file-sync/sftpOperationRecovery";
+import {
   MAX_DIRECTORY_ENTRIES,
   MAX_LISTING_READDIR_BATCHES,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
@@ -22,13 +32,6 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import {
-  putReissueFor,
-  reissueDelete,
-  reissueDirectPut,
-  reissueExclusiveCreate,
-  reissueRename,
-} from "@alcove/file-sync/sftpOperationRecovery";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
@@ -83,6 +86,7 @@ import type {
   FailureCause,
   FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
+import type { FileRead } from "@alcove/file-sync/sftpOperationRecovery";
 import type { SftpChannel } from "./sftp/sftpClient";
 
 /**
@@ -572,27 +576,6 @@ async function writePipelined(
   }
 }
 
-/**
- * How much of a file read is held to know that file again: past the header that
- * numbers a message, so two messages of one size differ in it.
- */
-const FILE_HEAD_BYTES = 64;
-
-/** The last file read, which the exchange then removes. */
-interface FileRead {
-  path: string;
-  head: Uint8Array;
-  /** Whether a dropped session cut off a removal of it. */
-  removalCut: boolean;
-}
-
-function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  return (
-    left.length === right.length &&
-    left.every((byte, index) => byte === right[index])
-  );
-}
-
 /** What each dial of one transport takes from the connect options. */
 interface DialSettings {
   username: string;
@@ -1067,11 +1050,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     const data = await this.recovering((sftp) =>
       this.getOn(sftp, path, maxBytes),
     );
-    this.lastRead = {
-      path,
-      head: Uint8Array.from(data.subarray(0, FILE_HEAD_BYTES)),
-      removalCut: false,
-    };
+    this.lastRead = fileRead(path, data);
     return data;
   }
 
@@ -1198,30 +1177,29 @@ export class BrowserSftpTransport implements FileTransportClient {
   }
 
   /**
-   * Remove `path`; a missing file rejects with SFTP status 2. A removal cut off
-   * by a dropped session can have been carried out, and the partner's next
-   * message, where it has the same size, takes the same name. So once one was
-   * cut off, the file is removed only if it is still the one read.
+   * Remove `path`; a missing file rejects with SFTP status 2. Once a removal of
+   * the file last read has failed, that file alone is removed
+   * ({@link attemptDelete}).
    */
   delete(path: string): Promise<void> {
-    return this.recovering(async (sftp) => {
-      const read = this.lastRead?.path === path ? this.lastRead : undefined;
-      if (read?.removalCut && !(await this.stillHolds(sftp, read))) return;
-      try {
-        await this.deleteOn(sftp, path);
-      } catch (error) {
-        if (read !== undefined && error instanceof SftpSessionClosedError)
-          read.removalCut = true;
-        throw error;
-      }
-    }, reissueDelete);
+    const read = this.lastRead?.path === path ? this.lastRead : undefined;
+    return this.recovering(
+      (sftp) =>
+        attemptDelete(
+          () => this.deleteOn(sftp, path),
+          read,
+          () => this.headOn(sftp, path),
+        ),
+      (run) => reissueDelete(run),
+    );
   }
 
-  /** Whether the file at `read.path` is still the one that was read. */
-  private async stillHolds(
+  /** The first {@link FILE_HEAD_BYTES} bytes at `path`, or all of a shorter
+   * file, under one deadline. */
+  private async headOn(
     sftp: SftpOperations,
-    { path, head }: FileRead,
-  ): Promise<boolean> {
+    path: string,
+  ): Promise<Uint8Array> {
     const ms = this.stallDeadlineMs;
     const deadline = new OperationClock(ms, () =>
       stalledError(
@@ -1237,18 +1215,17 @@ export class BrowserSftpTransport implements FileTransportClient {
         sftp.open(path, SftpOpenFlags.read),
         sftp,
       );
-      for (let at = 0; at < head.length;) {
+      const head = new Uint8Array(FILE_HEAD_BYTES);
+      let held = 0;
+      while (held < head.length) {
         const part = await deadline.race(
-          sftp.read(handle, at, head.length - at),
+          sftp.read(handle, held, head.length - held),
         );
-        if (
-          part === null ||
-          !sameBytes(part, head.subarray(at, at + part.length))
-        )
-          return false;
-        at += part.length;
+        if (part === null) break;
+        head.set(part, held);
+        held += part.length;
       }
-      return true;
+      return head.subarray(0, held);
     } finally {
       deadline.stop();
       if (handle !== undefined) closeQuietly(sftp, handle);
