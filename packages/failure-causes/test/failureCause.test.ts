@@ -308,6 +308,10 @@ const SAMPLES: {
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
+  "other-run-files-at-entry": [
+    { kind: "other-run-files-at-entry" },
+    { kind: "other-run-files-at-entry", severalPartnerHellos: true },
+  ],
   "key-exchange-timed-out": [
     { kind: "key-exchange-timed-out" },
     { kind: "key-exchange-timed-out", atInactivityLimit: true },
@@ -782,6 +786,12 @@ describe("the failure-cause catalog", () => {
     expect(failureCauseSentence(SAMPLES["shared-name-at-entry"][0])).toBe(
       "The exchange directory holds a hello file with this side's name, so this run takes it for its own leftover.",
     );
+    expect(
+      SAMPLES["other-run-files-at-entry"].map(failureCauseSentence),
+    ).toEqual([
+      "The exchange directory holds files from another run.",
+      "A shared folder serves one partner, but several partner hello files are present.",
+    ]);
     expect(failureCauseSentence(SAMPLES["key-exchange-timed-out"][0])).toBe(
       "Your partner did not answer in time during the key exchange.",
     );

@@ -49,7 +49,6 @@ import {
   CHECK_SERVER_KEY_LABEL,
   CLEAR_EXCHANGE_FOLDER_STEP,
   OVERSIZED_INPUT_CLAUSE,
-  OWN_LEFTOVER_FILE_STEP,
   PARTNER_DATA_UNUSABLE_TITLE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
@@ -72,6 +71,7 @@ import {
   capitalized,
   partnerSecretNotSavedKeptRemedy,
   reinviteIfRunsKeepFailing,
+  sameNameAfterLeftoverStep,
   sameNameStep,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
@@ -378,21 +378,30 @@ function missingInputText(): ManagedFailureText {
   };
 }
 
-/** This side found a file with its own name in the exchange folder.
- * `leftoverStep`, which the caller leaves without its last words, is for a file
- * an earlier run of this side may have left there. */
-export function sharedNameText(leftoverStep?: string): ManagedFailureText {
-  const step = sameNameStep(
-    "ask your partner to change peer_id in their alcove.yaml",
-  );
+const SHARED_NAME_CAUSE =
+  "The exchange folder holds a file with this side's name, so the run stopped " +
+  "without meeting your partner.";
+
+/** This side found a file with its own name in the exchange folder: as the run
+ * started, likelier its own leftover, or while it waited, the partner's. */
+export function sharedNameText(
+  found: "at-entry" | "waiting",
+): ManagedFailureText {
+  const change = "ask your partner to change peer_id in their alcove.yaml";
   return {
-    cause:
-      "The exchange folder holds a file with this side's name, so the run " +
-      "stopped without meeting your partner.",
-    step: `${step}, then run again.`,
-    ...(leftoverStep === undefined
-      ? {}
-      : { onPage: `${leftoverStep}, then run again.` }),
+    cause: SHARED_NAME_CAUSE,
+    ...(found === "at-entry"
+      ? {
+          group: "fix-here",
+          step:
+            "Check that no one is using this folder, then delete the listed " +
+            "files on the server and run again. " +
+            sameNameAfterLeftoverStep(change),
+        }
+      : {
+          group: "ask-partner",
+          step: `${sameNameStep(change)}, then run again.`,
+        }),
     recurs: false,
   };
 }
@@ -1236,13 +1245,23 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       recurs: false,
     }),
   },
-  // A record does not say whether the file was there as the run started, so its
-  // step for this side's own file is conditional and names no list.
+  // A record does not say whether the file was there as the run started, which
+  // decides the step, so its step is the run that says.
   "shared-name": {
-    group: "ask-partner",
+    group: "run-again",
     sent: "unstated",
     notified: "after-either",
-    describe: () => sharedNameText(OWN_LEFTOVER_FILE_STEP),
+    describe: () => {
+      const named =
+        "if the file is still there, the run names it and says what to do.";
+      return {
+        cause: SHARED_NAME_CAUSE,
+        step: `Run the exchange again from this page: ${named}`,
+        notification: {
+          step: `Open this app and run the exchange from its page: ${named}`,
+        },
+      };
+    },
   },
   "sftp-connections-refused": {
     group: "run-again",

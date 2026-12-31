@@ -99,11 +99,9 @@ describe.each(CASES)(
   },
 );
 
-const SHARED_NAME_MESSAGE =
+const SHARED_NAME_CAUSE =
   "The exchange folder holds a file with this side's name, so the run stopped " +
-  "without meeting your partner. The likely cause is that both sides set the " +
-  "same name: ask your partner to change peer_id in their alcove.yaml so the " +
-  "two names differ, then run again.";
+  "without meeting your partner.";
 
 describe("the next visit to an exchange a scheduled run left in one of the kinds", () => {
   const visited = (
@@ -118,23 +116,14 @@ describe("the next visit to an exchange a scheduled run left in one of the kinds
       runInProgress,
     );
 
-  test("shows the live shared-name message, with the step for a leftover file under a condition", async () => {
-    const live = classifyManagedRunFailure(
-      await sftpSharedNameError(),
-      { atLaunch: record(), afterRun: record() },
-      undefined,
-      NOW,
-      false,
-    );
-    expect(live.message).toBe(SHARED_NAME_MESSAGE);
+  test("says to run the exchange from its page, which names the file", () => {
     expect(visited(stamped("shared-name"))).toEqual({
       kind: "shared-name",
-      title: live.title,
+      title: "The run could not be completed",
       message:
-        `${live.message} If instead the file is left over from an earlier run ` +
-        "of this side, remove it after confirming no other session is using " +
-        "this folder, then run again.",
-      recovery: "none",
+        `${SHARED_NAME_CAUSE} Run the exchange again from this page: if the ` +
+        "file is still there, the run names it and says what to do.",
+      recovery: "retry",
     });
   });
 
@@ -184,7 +173,7 @@ describe("the shared-name kind", () => {
   test("the list row and the history name it, and that nothing was disclosed", () => {
     const stored = record({ lastRun: stamped("shared-name") });
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: the exchange folder holds a file with this side's name \(.*\); ask your partner to change peer_id in their alcove\.yaml$/,
+      /^Last run stopped: the exchange folder holds a file with this side's name \(.*\); run it from its page to see which$/,
     );
     const [entry] = runHistoryEntries(stored);
     expect(entry.failure).toBe(

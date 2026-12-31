@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
-import {
+  CLEAR_LEFTOVER_FILES_STEP,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
@@ -19,6 +14,12 @@ import {
   setOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/failure-causes/failureCause";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
@@ -267,6 +268,10 @@ const SAMPLES: {
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
+  "other-run-files-at-entry": [
+    { kind: "other-run-files-at-entry" },
+    { kind: "other-run-files-at-entry", severalPartnerHellos: true },
+  ],
   "key-exchange-timed-out": [
     { kind: "key-exchange-timed-out" },
     { kind: "key-exchange-timed-out", atInactivityLimit: true },
@@ -2131,7 +2136,13 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a file of this side's name at entry names the name control and the sweep control", () => {
+  const FOLDER_CHECK =
+    "Check that neither side, nor any other exchange, is using this folder.";
+  const SWEEP_STEP =
+    `${FOLDER_CHECK} Then turn on "${SWEEP_CONTROL_LABEL}" under ` +
+    `"${RUN_DIAGNOSTICS_HEADING}", and run again before your partner starts.`;
+
+  test("a file of this side's name at entry names the sweep control, then the name control", () => {
     const failure = failureFor(
       "exchange",
       relayed("the CLI's text", {
@@ -2140,18 +2151,66 @@ describe("a console run that failed on a catalog cause", () => {
       }),
       { channel: "filedrop" },
     );
-    expect(failure.title).toBe("Both sides may be using the same name");
+    expect(failure.title).toBe(
+      "Files from an earlier run may be in the folder",
+    );
     expect(failure.message).toBe(
       "The exchange directory holds a hello file with this side's name, so " +
-        "this run takes it for its own leftover. The likely cause is that " +
-        'both sides set the same name: change "Name for this side" under ' +
-        '"How files are handled" so the two names differ. If instead the ' +
-        "listed files are left over from an earlier run of this side, remove " +
-        "them after confirming no other session is using this folder, or " +
-        `turn on "${SWEEP_CONTROL_LABEL}" under "${RUN_DIAGNOSTICS_HEADING}", ` +
-        "then run again.",
+        `this run takes it for its own leftover. ${SWEEP_STEP} If this ` +
+        "happens again, both sides may have set the same name: change " +
+        '"Name for this side" under "How files are handled" so they differ.',
     );
     expect(failure.sharedName).toBe(true);
+  });
+
+  test("another run's files at entry name the sweep control, and no command line flag", () => {
+    const messages = SAMPLES["other-run-files-at-entry"].map((failureCause) => {
+      const failure = failureFor(
+        "exchange",
+        relayedFromCli({
+          report:
+            `${failureCauseSentence(failureCause)}\n` +
+            "caused by: 1 unexpected protocol file(s) in /x: a-b-lock.json",
+          nextStep: "Then run one side, once, with --sweep-exchange-files.",
+          cause: failureCause,
+          exitCode: 64,
+        }),
+        { channel: "filedrop" },
+      );
+      expect(failure.title).toBe("Files from another run are in the way");
+      expect(failure.reportedCause).toBe(
+        "1 unexpected protocol file(s) in /x: a-b-lock.json",
+      );
+      expect(failure.connectionMayResolve).toBe(true);
+      expect(failure.retry).toBe("offered");
+      return failure.message;
+    });
+    expect(messages).toEqual([
+      `The exchange directory holds files from another run. ${SWEEP_STEP}`,
+      "A shared folder serves one partner, but several partner hello files " +
+        `are present. ${SWEEP_STEP}`,
+    ]);
+  });
+
+  test.each([
+    ["the run keeps its files", { retainFiles: true }],
+    ["the run used a kept alcove.yaml", { keptConfiguration: true }],
+    ["the start page shows it", { onStartPage: true }],
+  ] as const)("only the removal is offered where %s", (_, context) => {
+    for (const kind of [
+      "shared-name-at-entry",
+      "other-run-files-at-entry",
+    ] as const) {
+      const { message } = failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: { kind }, exitCode: 64 }),
+        { channel: "sftp", ...context },
+      );
+      expect(message).toContain(
+        `${FOLDER_CHECK} Then delete the listed files and run again.`,
+      );
+      expect(message).not.toContain(SWEEP_CONTROL_LABEL);
+    }
   });
 
   // The CLI writes its remedy beneath the chain and states it in its own
@@ -2215,12 +2274,9 @@ describe("a console run that failed on a catalog cause", () => {
       "a file of this side's name at entry",
       { kind: "shared-name-at-entry" },
       "1 unexpected protocol file(s) in /x: site-hello-0.json",
-      "The likely cause is that both parties set the same peer_id: set a " +
-        "different peer_id on one side, changing its text rather than only " +
-        "fields such as %Y or %K. If instead the listed files are left over " +
-        "from an earlier run of this party, remove them after confirming no " +
-        "other session is using this path, or re-run with " +
-        "--sweep-exchange-files to clear every protocol file.",
+      `${CLEAR_LEFTOVER_FILES_STEP} If this happens again, both ` +
+        "parties may have set the same peer_id: set a different peer_id on " +
+        "one side, changing its text rather than only fields such as %Y or %K.",
     ],
   ] as const)(
     "%s, relayed as the CLI reports it, keeps the chain and shows no escaped break",

@@ -2959,6 +2959,9 @@ export async function runProtocol(
           ? isExpired(auth.expires, Date.now())
           : undefined,
       acceptingInvitation: onlineSetup?.accepting === true,
+      retainFiles:
+        connection.channel !== "webrtc" &&
+        connection.options?.retainFiles === true,
       // A quick exchange, which runs without authentication, and an online
       // setup take the address and credentials from the command line.
       sftpSettings:

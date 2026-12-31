@@ -228,10 +228,13 @@ describe("the leftover-hello check at entry under a peer_id with fields", () => 
       expect(rendered).toContain("unexpected protocol file");
       expect(rendered).toContain(leftover.name);
       // Only an own-pattern hello can be a partner's under the same name; any
-      // other leftover keeps the refusal that names the sweep itself.
-      if (leftover.kind === "hello")
-        expect(failureCauseOf(err)).toEqual({ kind: "shared-name-at-entry" });
-      else expect(rendered).toContain("--sweep-exchange-files");
+      // other leftover is refused as another run's files.
+      expect(failureCauseOf(err)).toEqual({
+        kind:
+          leftover.kind === "hello"
+            ? "shared-name-at-entry"
+            : "other-run-files-at-entry",
+      });
       expect(written).toEqual(new Set());
       expect(files.has(`${DIR}/${leftover.name}`)).toBe(true);
     });
@@ -289,22 +292,24 @@ describe("a partner id that fits this party's peer_id", () => {
       expect(files.has(`${DIR}/${partnerHello}`)).toBe(true);
     });
 
-  test("the start-up refusal of unrelated leftover files is unchanged", async () => {
-    const lockName = "partner-site-lock.json";
-    const files = new Map<string, Buffer>([
-      [`${DIR}/${lockName}`, Buffer.from("{}")],
-    ]);
-    const { conn } = await openParty(files, configured("site"));
-    const err = await rejectionOf(conn.synchronize());
-    expect(err).toBeInstanceOf(UsageError);
-    expect((err as Error).message).toBe(
-      "the exchange directory must be empty except for a single peer " +
-        "hello, but holds unexpected protocol files. Remove them after " +
-        "confirming no other session is using this path, or re-run with " +
-        "--sweep-exchange-files to clear every protocol file.",
-    );
-    expect(sanitizeErrorForDisplay(err)).toContain(lockName);
-  });
+  for (const { kind, name } of [
+    { kind: "lock file", name: "partner-site-lock.json" },
+    { kind: "joining file", name: joiningName("partner") },
+    { kind: "message", name: "partner-2394.json" },
+    { kind: "acknowledgment", name: "partner-site-hello-47-ack.json" },
+  ])
+    test(`the start-up refusal of a leftover ${kind} names it`, async () => {
+      const files = new Map<string, Buffer>([
+        [`${DIR}/${name}`, Buffer.from("{}")],
+      ]);
+      const { conn } = await openParty(files, configured("site"));
+      const err = await rejectionOf(conn.synchronize());
+      expect(err).toBeInstanceOf(UsageError);
+      expect((err as Error).message).toBe(
+        "The exchange directory holds files from another run.",
+      );
+      expect(sanitizeErrorForDisplay(err)).toContain(name);
+    });
 
   for (const mode of [
     { name: "lock rendezvous", extra: {} },

@@ -34,6 +34,8 @@ Cap automatic retries at a small fixed number of attempts -- three, say -- and t
 
 Most 64s are caught before anything is dialed. A run that has already started reaches 64 too, when the refusal is decided by what was supplied, so the next attempt ends at the same place. **Do not retry a mid-run 64 unchanged.** The conditions are under [The usage code](spec/CLI_EVENTS.md#the-usage-code).
 
+If a run stops over files left in the exchange folder, follow the step it prints. Never schedule [`--sweep-exchange-files`](CLI.md#sweeping-a-stale-exchange-directory).
+
 ### Exit 69 on a shared-folder path
 
 A `file://` directory that exists but cannot be read or written exits 69: a refused permission on a network mount can still be settling, so the connect retries within [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#connectionoptions) and then reports the path, what named it, the reason, and the fix. Where access was refused (`EACCES`, `EPERM`), the fix is to give the account running Alcove read and write access to the folder; on a read-only mount (`EROFS`), it is to mount the folder writable; for a network path on Windows that fails with `UNKNOWN`, a code that stands for any Windows error with no name in Node.js, it is to check that the account has [its own sign-in to the share](NATIVE_INSTALL.md#check-a-network-shared-folder); for any other reason, it is to mount the folder so the process can reach it. Nothing is sent and nothing local is written. A permission that stays wrong reports 69 on every attempt, so the supervisor's retry cap is what stops the loop.

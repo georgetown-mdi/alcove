@@ -33,7 +33,9 @@ import {
 import {
   BOTH_FILES_LAST_FOUR_STEP,
   CLEAN_DIRECTORY_RESTART_REMEDY,
+  CLEAR_LEFTOVER_FILES_STEP,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  DELETE_LEFTOVER_FILES_STEP,
   failureCauseOf,
   failureCauseSentence,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
@@ -165,6 +167,8 @@ export interface RemedyContext {
   readonly invitationExpired?: boolean;
   /** The run is an `alcove accept` that runs the exchange. */
   readonly acceptingInvitation?: boolean;
+  /** The run keeps its exchange files (`retain_files`), so it cannot sweep. */
+  readonly retainFiles?: boolean;
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
@@ -229,22 +233,26 @@ export interface RemedyContext {
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
 
-// The step for a file with this side's name, met during the wait for a
-// partner that never arrived or at entry: the wait was not the problem, so it
-// names no timeout flag.
-const SAME_PEER_ID_STEP =
-  "The likely cause is that both parties set the same peer_id: set a " +
-  "different peer_id on one side, changing its text rather than only " +
+const DIFFERENT_PEER_ID_STEP =
+  "set a different peer_id on one side, changing its text rather than only " +
   "fields such as %Y or %K";
 
-const SHARED_PEER_ID_REMEDY = `${SAME_PEER_ID_STEP}, then run again.`;
+// The step for a file with this side's name that appeared during the wait for
+// a partner that never arrived, so no earlier run left it. The wait was not
+// the problem, so it names no timeout flag.
+const SHARED_PEER_ID_REMEDY =
+  "The likely cause is that both parties set the same peer_id: " +
+  `${DIFFERENT_PEER_ID_STEP}, then run again.`;
 
-// At entry the file may instead be this side's own leftover.
-const SHARED_NAME_AT_ENTRY_REMEDY =
-  `${SAME_PEER_ID_STEP}. If instead the listed files are left over from an ` +
-  "earlier run of this party, remove them after confirming no other session " +
-  "is using this path, or re-run with --sweep-exchange-files to clear every " +
-  "protocol file.";
+const leftoverFilesStep = ({ retainFiles }: RemedyContext): string =>
+  retainFiles === true ? DELETE_LEFTOVER_FILES_STEP : CLEAR_LEFTOVER_FILES_STEP;
+
+// At entry the file is likelier this side's own leftover: two sides with one
+// peer_id never complete a run, so theirs shows at the first one.
+const sharedNameAtEntryRemedy = (context: RemedyContext): string =>
+  `${leftoverFilesStep(context)} ` +
+  "If this happens again, both parties may have set the same peer_id: " +
+  `${DIFFERENT_PEER_ID_STEP}.`;
 
 const IGNORED_HELLO_REMEDY =
   "If the file this run ignored was your partner's, raise " +
@@ -986,7 +994,10 @@ function matchingColumnBlank(
  */
 export const CLI_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
-    | ((cause: FailureCauseOfKind<K>, context: RemedyContext) => string)
+    | ((
+        cause: FailureCauseOfKind<K>,
+        context: RemedyContext,
+      ) => string | undefined)
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
@@ -1035,7 +1046,12 @@ export const CLI_FAILURE_REMEDIES: {
   "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
-  "shared-name-at-entry": () => SHARED_NAME_AT_ENTRY_REMEDY,
+  "shared-name-at-entry": (_, context) => sharedNameAtEntryRemedy(context),
+  // In retain mode the refusal over several hellos states its own step.
+  "other-run-files-at-entry": ({ severalPartnerHellos }, context) =>
+    severalPartnerHellos === true && context.retainFiles === true
+      ? undefined
+      : leftoverFilesStep(context),
   "key-exchange-timed-out": (
     { atInactivityLimit, unconfirmedHello },
     context,
@@ -1169,7 +1185,7 @@ export function remedyForCause(
   context: RemedyContext = DEFAULT_CONTEXT,
 ): string | undefined {
   const remedy = CLI_FAILURE_REMEDIES[cause.kind] as
-    ((c: FailureCause, ctx: RemedyContext) => string) | undefined;
+    ((c: FailureCause, ctx: RemedyContext) => string | undefined) | undefined;
   return remedy?.(cause, context);
 }
 
@@ -1184,6 +1200,7 @@ export type RunRemedyContext = Partial<
     | "invitationWaitEnd"
     | "invitationExpired"
     | "acceptingInvitation"
+    | "retainFiles"
     | "sftpSettings"
     | "settingOptions"
     | "keptHostKeyPin"
@@ -1212,6 +1229,8 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "sftp-folder-missing",
   "file-handling-mismatch",
   "matching-column-blank",
+  "shared-name-at-entry",
+  "other-run-files-at-entry",
 ]);
 
 /**

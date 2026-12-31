@@ -81,6 +81,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     seq: 4,
   },
   "shared-name-at-entry": { kind: "shared-name-at-entry" },
+  "other-run-files-at-entry": { kind: "other-run-files-at-entry" },
   "key-exchange-timed-out": { kind: "key-exchange-timed-out" },
   "inactivity-limit-reached": {
     kind: "inactivity-limit-reached",

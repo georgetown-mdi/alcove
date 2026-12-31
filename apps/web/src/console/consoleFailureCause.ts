@@ -10,6 +10,7 @@ import {
   BOTH_FILES_LAST_FOUR_STEP,
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  FOLDER_UNUSED_CHECK,
   MATCHES_OVER_LIMIT_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
@@ -63,9 +64,9 @@ import {
   WRITE_WITHOUT_RENAMING_LABEL,
 } from "@exchange/exchangeFilesModel";
 import {
-  OWN_LEFTOVER_FILES_STEP,
   PARTNER_STOPPED_RESPONDING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
+  sameNameAfterLeftoverStep,
   sameNameStep,
   tooLargeFailureTitle,
 } from "@psi/managed/managedFailureCopy";
@@ -132,6 +133,8 @@ interface ConsoleRunContext extends RunConfiguration {
   readonly thisSideNamed?: boolean;
   /** The run cleared leftover files at entry in delete mode, not retain mode. */
   readonly deleteModeSweep?: boolean;
+  /** This screen's settings had the run keep its exchange files. */
+  readonly retainFiles?: boolean;
   /** The screen that ran the exchange; the inviter's where unset. */
   readonly seat?: ExchangeSeat;
   /** The page that shows the failure holds the run's input columns, so its own
@@ -238,18 +241,23 @@ const sharedLocationCheck = (
 
 const SHARED_NAME_TITLE = "Both sides may be using the same name";
 
-const SAME_NAME_STEP = sameNameStep(
-  `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`,
-);
+const CHANGE_THIS_NAME = `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
 
-const SHARED_NAME_REMEDY = `${SAME_NAME_STEP}, then run again.`;
+const SHARED_NAME_REMEDY = `${sameNameStep(CHANGE_THIS_NAME)}, then run again.`;
 
-// At entry the file may instead be this side's own leftover, which the
-// report beside the alert lists.
-const SHARED_NAME_AT_ENTRY_REMEDY =
-  `${SAME_NAME_STEP}. ${OWN_LEFTOVER_FILES_STEP}, ` +
-  `or turn on "${SWEEP_CONTROL_LABEL}" under ` +
-  `"${RUN_DIAGNOSTICS_HEADING}", then run again.`;
+// The report beside the alert lists the files. The sweep is refused in retain
+// mode. A run over a kept alcove.yaml takes the mode from that file, and the
+// start page shows neither the mode nor the control, so each takes the removal,
+// which either mode allows.
+const leftoverFilesStep = ({
+  retainFiles,
+  keptConfiguration,
+  onStartPage,
+}: ConsoleRunContext): string =>
+  retainFiles === true || keptConfiguration === true || onStartPage === true
+    ? `${FOLDER_UNUSED_CHECK} Then delete the listed files and run again.`
+    : `${FOLDER_UNUSED_CHECK} Then turn on "${SWEEP_CONTROL_LABEL}" under ` +
+      `"${RUN_DIAGNOSTICS_HEADING}", and run again before your partner starts.`;
 
 // An earlier invitation's files stay in the working folder, where alcove
 // invite refuses to create the next one over them.
@@ -864,9 +872,14 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "A message may or may not have reached your partner",
     remedy: CLEAN_DIRECTORY_RESTART_REMEDY,
   }),
-  "shared-name-at-entry": () => ({
-    title: SHARED_NAME_TITLE,
-    remedy: SHARED_NAME_AT_ENTRY_REMEDY,
+  "shared-name-at-entry": (_, context) => ({
+    title: "Files from an earlier run may be in the folder",
+    remedy: `${leftoverFilesStep(context)} ${sameNameAfterLeftoverStep(CHANGE_THIS_NAME)}`,
+  }),
+  "other-run-files-at-entry": (_, context) => ({
+    title: "Files from another run are in the way",
+    remedy: leftoverFilesStep(context),
+    connectionMayResolve: true,
   }),
   // A swept run's is consoleSweptHandshakeTimeout's.
   "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) => ({

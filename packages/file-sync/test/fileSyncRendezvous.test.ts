@@ -1866,7 +1866,7 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
 
     await expect(p.rdv.run(p.scope)).rejects.toMatchObject({
       name: "OtherRunFilesAtEntryError",
-      message: expect.stringContaining("unexpected protocol file"),
+      message: expect.stringContaining("holds files from another run"),
     });
   });
 
@@ -1986,10 +1986,8 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
 
 describe("FileSyncRendezvous entry-guard refusals at the display boundary", () => {
   const PEER_HELLOS_REFUSAL =
-    "a shared folder serves one partner, but several partner hello files " +
-    "are present. Check whether another session is using this path. If none " +
-    "is, one of you reruns with --sweep-exchange-files, then the other starts.";
-  const PEER_HELLOS_REFUSAL_LENGTH = 212;
+    "A shared folder serves one partner, but several partner hello files are " +
+    "present.";
   // A path an operator would really configure. The rest of this suite runs on
   // the two-character DIR, which is precisely the wrong measurement here: the
   // path shares one rendered link with the filenames.
@@ -2066,7 +2064,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     }
   }
 
-  test("the unexpected-protocol-file refusal still holds the recovery step once rendered", async () => {
+  test("the unexpected-protocol-file refusal holds its cause and its names once rendered", async () => {
     const files = new Map<string, Buffer>();
     // Retain-mode message acks: the longest protocol filename shape there is,
     // and twelve of them, so the raw enumeration alone is several times the
@@ -2091,13 +2089,10 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(err).toBeInstanceOf(UsageError);
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
-    // The refusal and the step that clears it, which is what the operator is
-    // here for, and the sweep pointer the step ends on.
-    expect(rendered).toContain("must be empty except for a single peer hello");
-    expect(rendered).toContain(
-      "Remove them after confirming no other session is using this path",
-    );
-    expect(rendered).toContain("--sweep-exchange-files");
+    // The step is each app's own, beneath the cause.
+    expect(failureCauseOf(err)).toEqual({ kind: "other-run-files-at-entry" });
+    expect(rendered).toContain("holds files from another run");
+    expect(rendered).not.toContain("--sweep-exchange-files");
     // The refusal alone -- what an operator sees if only the leading link
     // reaches them -- has to stand on its own inside one link's budget.
     expect((err as Error).message.length).toBeLessThanOrEqual(
@@ -2187,9 +2182,11 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(err).toBeInstanceOf(UsageError);
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
-    expect(rendered).toContain("a shared folder serves one partner");
     expect((err as Error).message).toBe(PEER_HELLOS_REFUSAL);
-    expect((err as Error).message.length).toBe(PEER_HELLOS_REFUSAL_LENGTH);
+    expect(failureCauseOf(err)).toEqual({
+      kind: "other-run-files-at-entry",
+      severalPartnerHellos: true,
+    });
     expect((err as Error).message.length).toBeLessThanOrEqual(
       DEFAULT_MAX_DISPLAY_LENGTH,
     );
@@ -2201,7 +2198,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(shown.length + omitted).toBe(3);
   });
 
-  test("the peer-hello refusal names the sweep flag and fits its link beside the longest hello list", async () => {
+  test("the peer-hello refusal fits its link beside the longest hello list", async () => {
     const files = new Map<string, Buffer>();
     const peers = Array.from(
       { length: 12 },
@@ -2223,9 +2220,6 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
     expect(rendered.split("\ncaused by: ")[0]).toBe(PEER_HELLOS_REFUSAL);
-    expect(rendered).toContain(
-      "one of you reruns with --sweep-exchange-files, then the other starts.",
-    );
     expect(detailLink(rendered)).toContain("12 peer hello files");
     expect(detailLink(rendered).length).toBeLessThanOrEqual(
       DEFAULT_MAX_DISPLAY_LENGTH,
@@ -2456,9 +2450,8 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
 
     expect(err).toBeInstanceOf(UsageError);
     const rendered = sanitizeErrorForDisplay(err);
-    // The refusal and the step that clears it, in the leading link.
-    expect(rendered).toContain("must be empty except for a single peer hello");
-    expect(rendered).toContain("--sweep-exchange-files");
+    // The refusal, in the leading link.
+    expect(rendered).toContain("holds files from another run");
     // The detail link: the true count, the directory, and the names behind the
     // planted one, each still whole enough to act on.
     expect(detailLink(rendered)).toContain("4 unexpected protocol file(s)");
@@ -3784,13 +3777,12 @@ describe("FileSyncRendezvous entry-present peer hello window", () => {
     // never waited out.
     expect(isPeerWaitTimeout(err)).toBe(false);
     // Attributed at the rendered boundary, which walks the cause chain: the
-    // refusal and its recovery step lead, and the ack is named below them.
+    // refusal leads, and the ack is named below it.
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
-    expect(rendered).toContain("--sweep-exchange-files");
+    expect(failureCauseOf(err)).toEqual({ kind: "other-run-files-at-entry" });
     expect(rendered).toContain(ack);
-    // Neither file is this party's to remove, and the operator was just told to
-    // clear them by hand.
+    // Neither file is this party's to remove.
     expect(files.has(`${DIR}/${helloName(LEFTOVER_ID, flags)}`)).toBe(true);
     expect(files.has(`${DIR}/${ack}`)).toBe(true);
   });

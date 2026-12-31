@@ -176,12 +176,12 @@ const TIERS: Record<
       "and run it again.",
   ],
   "shared-name": [
-    ASK_PARTNER,
+    RUN_AGAIN,
     ["failed", "missed"],
     "The exchange folder holds a file with this side's name, so the run " +
-      "stopped without meeting your partner. The likely cause is that both " +
-      "sides set the same name: ask your partner to change peer_id in their " +
-      "alcove.yaml so the two names differ, then run again.",
+      "stopped without meeting your partner. Open this app and run the " +
+      "exchange from its page: if the file is still there, the run names it " +
+      "and says what to do.",
   ],
   "message-write-unconfirmed": [
     FIX_HERE,

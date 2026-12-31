@@ -1127,18 +1127,19 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
       false,
     );
 
-  const SHARED_NAME_MESSAGE =
+  const SHARED_NAME_CAUSE =
     "The exchange folder holds a file with this side's name, so the run " +
-    "stopped without meeting your partner. The likely cause is that both " +
-    "sides set the same name: ask your partner to change peer_id in their " +
-    "alcove.yaml so the two names differ, then run again.";
+    "stopped without meeting your partner.";
 
   test("while it waited, asks the partner to change theirs, with the file the library names", async () => {
     const { reportedCause, ...failure } = shown(await sftpSharedNameError());
     expect(failure).toEqual({
       kind: "shared-name",
       title: "You need to settle something with your partner",
-      message: SHARED_NAME_MESSAGE,
+      message:
+        `${SHARED_NAME_CAUSE} The likely cause is that both sides set the ` +
+        "same name: ask your partner to change peer_id in their alcove.yaml " +
+        "so the two names differ, then run again.",
       recovery: "none",
     });
     expect(reportedCause).toMatch(
@@ -1146,17 +1147,18 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     );
   });
 
-  test("as it started, says so too, with the step for its own leftover", async () => {
+  test("as it started, puts the step for its own leftover first", async () => {
     const { reportedCause, ...failure } = shown(
       await sftpSharedNameAtEntryError(),
     );
     expect(failure).toEqual({
       kind: "shared-name",
-      title: "You need to settle something with your partner",
+      title: "You need to do something before the next run",
       message:
-        `${SHARED_NAME_MESSAGE} If instead the listed files are left over ` +
-        "from an earlier run of this side, remove them after confirming no " +
-        "other session is using this folder, then run again.",
+        `${SHARED_NAME_CAUSE} Check that no one is using this folder, then ` +
+        "delete the listed files on the server and run again. If this happens " +
+        "again, both sides may have set the same name: ask your partner to " +
+        "change peer_id in their alcove.yaml so they differ.",
       recovery: "none",
     });
     expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");
