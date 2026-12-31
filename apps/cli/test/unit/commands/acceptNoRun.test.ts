@@ -1341,8 +1341,8 @@ describe("handler: an acceptance that stops", () => {
             ),
           ),
         );
-        expect(disclosedColumnNames(pasted!).toSorted()).toEqual(
-          requested.toSorted(),
+        expect([...disclosedColumnNames(pasted!)].sort()).toEqual(
+          [...requested].sort(),
         );
         expect(pasted!.map(({ name }) => name)).toEqual(
           expect.arrayContaining(LINKAGE_COLUMNS),

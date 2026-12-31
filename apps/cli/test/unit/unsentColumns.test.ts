@@ -388,8 +388,8 @@ describe("adding the lines sends the columns and changes nothing of what is matc
 
     const after = await run();
     expect(matchedOn(after)).toEqual(matchedOn(before));
-    expect(disclosedColumnNames(after.prepared.metadata).toSorted()).toEqual(
-      listed.toSorted(),
+    expect([...disclosedColumnNames(after.prepared.metadata)].sort()).toEqual(
+      [...listed].sort(),
     );
     expect(after.shown).not.toContain("Your terms say you send");
   });
