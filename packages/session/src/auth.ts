@@ -370,13 +370,13 @@ export async function authenticateConnection(
 
 /**
  * Whether the newest secret this side retired can be its invitation's. With no
- * invitation verifier, a history of one entry leaves that open, and an older
- * entry beside the newest rules it out.
+ * invitation verifier this side cannot tell, so it can.
  */
 function newestMayBeInvitation(state: RotationState): boolean {
-  return state.invitationVerifier === undefined
-    ? state.history.length === 1
-    : state.history[0]?.verifier === state.invitationVerifier;
+  return (
+    state.invitationVerifier === undefined ||
+    state.history[0]?.verifier === state.invitationVerifier
+  );
 }
 
 /**

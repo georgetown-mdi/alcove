@@ -781,10 +781,10 @@ export class PartnerCopyBehindError extends AuthenticationError {
   readonly rotationsBehindAtMost: number;
 
   /**
-   * @param mayHaveStartedAgain whether the matched secret can be the one of the
-   *   invitation both sides began with, which a partner that starts again on
-   *   that invitation connects with. The message then names that partner
-   *   first; it is no proof that the partner did.
+   * @param mayHaveStartedAgain whether this side cannot rule out that the
+   *   matched secret is the one of the invitation both sides began with, which
+   *   a partner that starts again on that invitation connects with. The message
+   *   then names that partner first; it is no proof that the partner did.
    */
   constructor(rotationsBehindAtMost: number, mayHaveStartedAgain = false) {
     super(

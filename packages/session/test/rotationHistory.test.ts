@@ -336,7 +336,7 @@ describe("the history proof and the behind notice", () => {
     "re-invite.";
 
   // A partner that starts again on the invitation holds the secret the newest
-  // entry was made from; nothing else this side holds tells it apart.
+  // entry was made from; only the invitation verifier can tell it apart.
   test.each([
     {
       name: "the invitation's secret, by the verifier the key keeps",
@@ -367,11 +367,18 @@ describe("the history proof and the behind notice", () => {
       message: olderCopy("1 rotation"),
     },
     {
-      name: "a later secret than the first, with no invitation verifier",
-      retired: 2,
+      name: "the newest of several retired, with no invitation verifier",
+      retired: 3,
       invitation: undefined,
       partnerOn: 0,
-      message: olderCopy("1 rotation"),
+      message: STARTED_AGAIN_FIRST,
+    },
+    {
+      name: "a secret replaced more than once since, with no invitation verifier",
+      retired: 2,
+      invitation: undefined,
+      partnerOn: 1,
+      message: olderCopy("2 rotations"),
     },
     {
       name: "the invitation's secret, replaced more than once since",

@@ -585,3 +585,42 @@ test.each([
   },
   30_000,
 );
+
+test.each([
+  {
+    name: "the only one retired, names a partner that started again first",
+    retired: [SECRET_X],
+    begins: "The other side used a shared secret your side has replaced.",
+  },
+  {
+    name: "the newest of several, names a partner that started again first",
+    retired: [SECRET_X, SECRET_Y],
+    begins: "The other side used a shared secret your side has replaced.",
+  },
+  {
+    name: "replaced more than once since, names an older copy",
+    retired: [SECRET_Y, SECRET_X],
+    begins: "The other side connected with an older copy of this exchange,",
+  },
+])(
+  "a run whose key file holds no invitation verifier, its partner on a secret $name",
+  async ({ retired, begins }) => {
+    saveKeyFile(keyFileA, {
+      sharedSecret: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+      rotationHistory: await Promise.all(
+        retired.map(async (secret) => ({
+          verifier: await deriveHistoryVerifier(secret),
+        })),
+      ),
+    });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+
+    const { a } = await runBoth("a");
+
+    const { reason } = a as PromiseRejectedResult;
+    expect(reason).toBeInstanceOf(PartnerCopyBehindError);
+    expect((reason as Error).message.startsWith(begins)).toBe(true);
+    expect(exitCodeForError(reason)).toBe(77);
+  },
+  30_000,
+);

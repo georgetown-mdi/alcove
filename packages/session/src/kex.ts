@@ -1132,8 +1132,9 @@ export interface KexCandidates {
   previous?: Uint8Array<ArrayBuffer>;
   /** The verifiers of the secrets this side retired, newest first. */
   history: CheckedHistory;
-  /** Whether the newest of them can be the invitation's own secret, which only
-   * the words of a {@link PartnerCopyBehindError} depend on. */
+  /** Whether this side cannot rule out that the newest of them is the
+   * invitation's own secret, which only the words of a
+   * {@link PartnerCopyBehindError} depend on. */
   newestMayBeInvitation?: boolean;
 }
 
