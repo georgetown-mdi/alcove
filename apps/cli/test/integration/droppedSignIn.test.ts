@@ -1,7 +1,6 @@
 import net from "node:net";
 import type { AddressInfo, Socket } from "node:net";
 
-import ssh2 from "ssh2";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -13,7 +12,11 @@ import {
 } from "@alcove/testkit/nativeSshd";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
-import { selectedBackend, selectedNativeProfile } from "../sftpServer";
+import {
+  ed25519PrivateKey,
+  selectedBackend,
+  selectedNativeProfile,
+} from "../sftpServer";
 
 // How often a run offers a credential to a real sshd that answers a refused one
 // by ending the connection, which OpenSSH does where the refusal reaches
@@ -159,7 +162,7 @@ test.skipIf(!nativeBaseline)(
     const endpoint = await endpointTo(server.handle);
     endpoint.closeNext(2);
     const { username } = server.handle.usera;
-    const { private: privateKey } = ssh2.utils.generateKeyPairSync("ed25519");
+    const privateKey = ed25519PrivateKey();
     const failure = await failureOf(
       adapterFor().connect({
         host: endpoint.host,

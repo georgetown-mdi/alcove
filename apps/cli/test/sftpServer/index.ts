@@ -8,6 +8,7 @@ import {
 
 export * from "./types";
 export {
+  ed25519PrivateKey,
   MAX_DELIVERED_SFTP_PAYLOAD_BYTES,
   READDIR_BATCH_BUDGET_BYTES,
   startInProcessSftpServer,

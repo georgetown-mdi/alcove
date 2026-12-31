@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo, Socket } from "node:net";
 
-import ssh2 from "ssh2";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { prepareForExchange } from "@alcove/exchange/exchange";
@@ -22,7 +21,7 @@ import {
   sftpServer,
 } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
-import { startInProcessSftpServer } from "../sftpServer";
+import { ed25519PrivateKey, startInProcessSftpServer } from "../sftpServer";
 import type { FinishedCli } from "../cliProcess";
 
 /**
@@ -536,7 +535,7 @@ test("a refused key names the user and that a key was offered", async () => {
   const { host, port } = srv;
   const { username } = srv.usera;
   const adapter = new SSH2SFTPClientAdapter();
-  const { private: privateKey } = ssh2.utils.generateKeyPairSync("ed25519");
+  const privateKey = ed25519PrivateKey();
   try {
     const failure = await adapter
       .connect({ host, port, username, privateKey, maxReconnectAttempts: 0 })
