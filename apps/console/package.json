@@ -48,7 +48,7 @@
     "@alcove/psi": "file:../../packages/psi",
     "@alcove/testkit": "file:../../packages/testkit",
     "typescript": "^6.0.3",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.0.5"
   }
 }
