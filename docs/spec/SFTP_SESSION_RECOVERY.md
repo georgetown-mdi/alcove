@@ -30,6 +30,7 @@ It unifies the adapter's own `!sftp` throw in `list()`/`createExclusive()` with 
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
 The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as do a host-key mismatch and a failed sign-in on the re-dial itself.
+Which errors are terminal over a session that is gone is decided in `packages/file-sync/src/sftpOperationRecovery.ts` (`failedByLosingItsSession`, `isReadSizeRefusal`); the readings of the session, its transport and the fatal error are the adapter's.
 
 **Where the lifecycle readings in this section are driven.**
 The trigger above and the three paragraphs below it rest on how the pinned ssh2 / ssh2-sftp-client deliver a drop, and each reading is driven against the in-process harness server (`apps/cli/test/sftpServer/`) rather than taken from the libraries' source: a clean drop tearing a high-level or a raw-wrapper operation, at a sweep of cut positions, by `apps/cli/test/integration/inflightDropRecovery.test.ts`; a drop with the close withheld by `heldSessionWithheldClose.test.ts`; a drop tearing several operations at once by `concurrentOpDropRecovery.test.ts`; and the socket every re-dial is issued over by `dialDeferral.test.ts`.
@@ -128,6 +129,7 @@ A session is a generation: established by a dial, ended by exactly one recorded 
 A drop tears every operation the adapter has on the wire, so a concurrent fan of them -- a `send()` resuming from the protocol continuation alongside the poll cycle's own operations, or the rendezvous sweep in `@alcove/file-sync` fanning the rejecting `delete` out -- all enter recovery together over the one session they lost.
 The transition queue serializes their re-dial requests: the first to reach the front finds that generation still live and charges it, the rest find it already ended and charge nothing, and the drop costs one handshake whichever of them dialed.
 The charge is made by the transition that ends a generation and never by an operation arm that merely observes one gone.
+The generations and their recorded causes are counted in `packages/file-sync/src/sftpSessionGenerations.ts`, which the adapter's ledger (`apps/cli/src/connection/sftpAdapterLedger.ts`) reads.
 This side's own ends -- the `connection_per_poll` idle release, the connection's terminal close, a fatal SFTP protocol error -- are each charged where they happen, and a generation still live when a recovery re-dial reaches its critical section is one the partner took.
 An accounting per arm would spend an operator's configured budget at N times the configured rate and report one survived drop as N; an accounting keyed to a high-water mark over the generations already charged would do the opposite and report two genuine losses of two sessions as one.
 
@@ -224,6 +226,9 @@ Which release outcome each reading comes from, and what session each leaves behi
 
 ### Re-issuing an operation
 
+The re-issue rules of this section for `delete`, `rename`, exclusive create and `put` are functions of `packages/file-sync/src/sftpOperationRecovery.ts`, with no SFTP library in them, and the CLI's adapter calls them from its re-issue.
+`packages/file-sync/test/sftpOperationRecovery.test.ts` holds those functions; the adapter's own decisions, such as never re-issuing a one-shot stream and normalizing to `EEXIST`, are tested in `apps/cli/test/unit/connection/` (`ssh2SftpAdapter.test.ts`, `ssh2SftpAdapterRecovery.test.ts`).
+
 **Per-operation idempotency, applied only on the re-issue.**
 The relaxations below never touch the first attempt, so genuine lock-conflict and absence detection are unchanged.
 `list`/`get`/`exists` re-issue verbatim, and so does a `put` to a protocol temp (`temp-<uuid>.tmp` or `temp-hello-<uuid>.tmp`): its `flags:"w"` truncate-overwrite is effect-idempotent, no reader acts on a temp, and its bounded source is rebuilt from the retained Buffer/chunk list; a one-shot stream source is never re-issued.
@@ -235,7 +240,7 @@ A server, which can answer a first rename with success without performing it, ga
 Where the directory lets only a file's owner remove it, a file another account has at the destination when a rename is re-issued is taken as this party's landed attempt.
 The converse does not hold and is not relied on: an absent destination is not evidence the rename failed.
 In delete mode the partner's consume-delete removes exactly this party's own self-prefixed write, so a rename that landed durably and was consumed inside the recovery window reports the state a rename that never landed reports -- source gone, destination absent, `SSH_FX_NO_SUCH_FILE` -- and no reading the adapter can take separates them (see "A write the transport cannot resolve" below).
-`createExclusive` resolves its own normalized `EEXIST` on re-issue as success, reusing the existing code-11 / code-4-via-`exists()` normalization; the narrow rendezvous-phase "two winners" race this admits is documented at the call site and verified benign (roles commit from hello-filename order before the lock, which only gates eager cleanup).
+`createExclusive` resolves its own normalized `EEXIST` on re-issue as success, reusing the existing code-11 / code-4-via-`exists()` normalization; the narrow rendezvous-phase "two winners" race this admits is documented on `reissueExclusiveCreate` (`packages/file-sync/src/sftpOperationRecovery.ts`) and verified benign (roles commit from hello-filename order before the lock, which only gates eager cleanup).
 
 **A write the transport cannot resolve is rejected as undetermined, never as a determined non-delivery.**
 One state survives the recovery above unresolved.

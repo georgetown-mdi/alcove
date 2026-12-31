@@ -16,11 +16,19 @@ import {
   PutOptions,
   PutSource,
 } from "@alcove/file-sync/fileSyncConnection";
-import { isProtocolTempName } from "@alcove/file-sync/fileSyncNames";
-import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import {
-  DirectoryListingBoundsError,
-  FrameSizeExceededError,
+  SSH_FX_FAILURE,
+  failedByLosingItsSession,
+  isReadSizeRefusal,
+  putReissueFor,
+  reissueDelete,
+  reissueDirectPut,
+  reissueExclusiveCreate,
+  reissueRename,
+} from "@alcove/file-sync/sftpOperationRecovery";
+import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
+import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
+import {
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
@@ -44,7 +52,6 @@ import { SftpAdapterLedger } from "./sftpAdapterLedger";
 import { SftpSessionState } from "./sftpSessionState";
 import type {
   IdleBoundaryOutcome,
-  LossCause,
   SftpSessionAccounting,
 } from "./sftpAdapterLedger";
 import {
@@ -124,7 +131,6 @@ import {
   hostKeyRefusedLaterError,
   idleReleaseDeclinedWarning,
   idleReleaseDidNotCloseWarning,
-  indeterminateWriteError,
   midExchangeReconnectBudgetExhaustedError,
   missingSeamDebug,
   partnerDropAtIdleBoundaryWarning,
@@ -144,13 +150,6 @@ import {
 // to the quieter of that level and the `-v` count, which would put this trace
 // behind both flags.
 const sshWireTraceLog = getLogger(SSH_WIRE_TRACE_LOGGER_NAME);
-
-// SSH_FX_FAILURE: the generic SFTPv3 status (4) a server returns when an
-// operation did not take effect for a reason it does not further classify. The
-// numeric value reaches us because ssh2-sftp-client passes ssh2's raw status
-// through fmtError onto err.code (the same assumption createExclusive's code-4
-// handling relies on).
-const SSH_FX_FAILURE = 4;
 
 // An exclusive create refused with SSH_FX_FAILURE where no file is there: a
 // server-side failure, not a lost lock race.
@@ -1442,12 +1441,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (this.session.isClosing) return false;
     if (this.originalConnectOptions === undefined) return false;
     if (this.fatalSftpError !== undefined) return false;
-    if (error instanceof FrameSizeExceededError) return false;
-    if (error instanceof DirectoryListingBoundsError) return false;
     const internals = this.client as unknown as Ssh2SftpClientInternals;
-    if (internals.sftp) return this.sessionTransportEnded(internals);
-    if (error instanceof TransportOperationStalledError) return false;
-    return true;
+    if (internals.sftp)
+      return !isReadSizeRefusal(error) && this.sessionTransportEnded(internals);
+    return failedByLosingItsSession(error);
   }
 
   // Whether the transport under the current session has ended, either half of it.
@@ -1681,17 +1678,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       return "unretiredTransport";
     }
     return "retired";
-  }
-
-  // SSH_FX_NO_SUCH_FILE: the source-absent status ssh2-sftp-client reports as the
-  // raw numeric SFTP code 2 (through fmtError, the same passthrough createExclusive
-  // and rename read), or as the POSIX string "ENOENT" if a future version
-  // normalizes it. The recovery resolvers for delete and rename read it to tell a
-  // pre-drop attempt that already LANDED (the source is now gone) from a genuine
-  // absence.
-  private isNoSuchFileError(error: unknown): boolean {
-    const code = (error as { code?: unknown } | null | undefined)?.code;
-    return code === 2 || code === "ENOENT";
   }
 
   connect(options: Record<string, unknown>): Promise<void> {
@@ -3245,12 +3231,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // re-issuing would re-pipe an already-consumed stream and silently upload
     // nothing. Do NOT wrap that case in recovery; a dropped session fails it
     // terminally rather than half-re-issuing it.
-    //
-    // Only a truncate-overwrite put is re-issue-idempotent: append mode ("a")
-    // would double-write the payload on a recovery re-issue, so it is never
-    // recovery-wrapped even from a re-runnable source. Every caller passes "w"
-    // today; this is a check standing in for that (per the project convention),
-    // not a live guard against an existing append caller.
     if (!(Buffer.isBuffer(src) || Array.isArray(src)))
       return this.runOperation({ recovery: "none" }, () =>
         this.putStreamOnce(src, dest, options),
@@ -3258,52 +3238,32 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const sourceBytes = Buffer.isBuffer(src)
       ? src.length
       : src.reduce((total, part) => total + part.length, 0);
-    if (options?.flags === "a")
+    const repeat = putReissueFor(dest, options);
+    if (repeat === "never")
       return this.runOperation({ recovery: "none" }, () =>
         this.putOnce(src, sourceBytes, dest, options),
       );
-    // A put to a protocol temp is re-issued verbatim: no reader acts on a temp,
-    // and the rename that follows is the final-name write. A put to any other
-    // name is itself the final-name write (write_without_renaming), which a
-    // partner may already have read or consumed, so its re-issue is decided by
-    // what the destination holds: docs/spec/SFTP_SESSION_RECOVERY.md,
-    // "Re-issuing an operation".
-    if (isProtocolTempName(dest.slice(dest.lastIndexOf("/") + 1)))
+    if (repeat === "verbatim")
       return this.runOperation({ recovery: "verbatim" }, () =>
         this.putOnce(src, sourceBytes, dest, options),
       );
+    // The size is read through the once-layer, as the rename arm's probe is and
+    // for the same reason.
     return this.runOperation(
       {
         recovery: "reissued",
         reissue: (run, lost) =>
-          this.reissueDirectPut(run, lost, dest, sourceBytes),
+          reissueDirectPut(run, lost, {
+            dest,
+            sourceBytes,
+            destinationSize: () =>
+              this.existsOnce(dest).then((present) =>
+                present ? this.statSizeOnce(dest) : undefined,
+              ),
+          }),
       },
       () => this.putOnce(src, sourceBytes, dest, options),
     );
-  }
-
-  // The second attempt of a put whose destination is the final name. Re-issuing it
-  // blind could re-create a file the partner has consumed, or truncate one it is
-  // reading, so the destination is probed first. Only a short file is re-issued:
-  // no reader acts on one, because a message reader waits for the byte count its
-  // name states and a hello reader retries a short read, an ack is zero-length
-  // and so never short, and the sentinel is matched by name and never read. The
-  // probes go through the once-layer, as the rename arm's do and for the same
-  // reason.
-  private async reissueDirectPut(
-    run: () => Promise<unknown>,
-    lost: unknown,
-    dest: string,
-    sourceBytes: number,
-  ): Promise<unknown> {
-    // Undefined is a destination the server reported absent, null a probe that
-    // answered nothing; both leave the write undetermined.
-    const size = await this.existsOnce(dest)
-      .then((present) => (present ? this.statSizeOnce(dest) : undefined))
-      .catch(() => null);
-    if (size === sourceBytes) return undefined;
-    if (typeof size === "number" && size < sourceBytes) return run();
-    throw indeterminateWriteError(lost, dest);
   }
 
   // A Buffer or a [header, payload] chunk list -- the two shapes this app
@@ -3383,19 +3343,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   delete(path: string): Promise<void> {
     return this.runOperation(
-      {
-        recovery: "reissued",
-        // A pre-drop delete that actually landed leaves the source absent, so
-        // ssh2-sftp-client reports SSH_FX_NO_SUCH_FILE. Map that to success --
-        // propagating it would stop poll()'s consume-delete poller on a delete
-        // that in fact succeeded. Never applied on the first attempt, where a
-        // genuine absence must still be reported.
-        reissue: (run) =>
-          run().catch((error: unknown) => {
-            if (this.isNoSuchFileError(error)) return;
-            throw error;
-          }),
-      },
+      { recovery: "reissued", reissue: reissueDelete },
       () => this.deleteOnce(path),
     );
   }
@@ -3467,61 +3415,16 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     return this.runOperation(
       {
         recovery: "reissued",
-        // If the pre-drop rename landed, the re-issue sees the source gone
-        // (SSH_FX_NO_SUCH_FILE) or a code-4 dest-exists. A present destination
-        // is taken as our own landed attempt and resolves as success. Every
-        // rename destination is self-prefixed, but a name does not prove the
-        // writer. A server, which can answer a first rename with success
-        // without performing it, gains nothing by planting one, nor does another
-        // writer that can replace files in the directory; where only a file's
-        // owner may remove it, another account's file at the destination when
-        // the rename is re-issued is taken as ours (SFTP_SESSION_RECOVERY.md).
-        //
-        // The CONVERSE does not hold, and the arm below is what that costs. An
-        // absent destination is not evidence the rename failed: in delete mode
-        // the peer's consume-delete removes exactly this party's own
-        // self-prefixed write, so a rename that landed durably and was then
-        // consumed inside the recovery window reports the identical state a
-        // rename that never landed does. Nothing the adapter can read separates
-        // them (see SFTP_SESSION_RECOVERY.md), so that state is reported as the
-        // indeterminate outcome it is. Every OTHER failure keeps propagating
-        // verbatim.
+        // The probe is a server round trip like any other, so it goes through
+        // the private once-layer: that has the per-operation deadline and the
+        // dead-session guard, and runs inside this operation's own outstanding
+        // span, so an idle-boundary release cannot tear it. The public exists()
+        // would arm a second recovery round from inside this one.
         reissue: (run) =>
-          run().catch(async (error: unknown) => {
-            const code = (error as Ssh2SftpError | null | undefined)?.code;
-            const sourceGone = this.isNoSuchFileError(error);
-            if (!sourceGone && code !== SSH_FX_FAILURE) throw error;
-            // The probe is a server round trip like any other, so it goes
-            // through the private once-layer: that call site has the
-            // per-operation deadline and the dead-session guard, and it runs
-            // inside this operation's own outstanding span, so an idle-boundary
-            // release cannot tear it. The public exists() is the wrong call site
-            // here: it would arm a second recovery round from inside this one's
-            // catch. However the probe rejects -- dead session, expired
-            // deadline, or a real I/O error -- it has confirmed nothing, which
-            // is a different answer from a destination the server reported
-            // absent.
-            const destination = await this.existsOnce(toPath).then(
-              (present) => (present ? "present" : "absent"),
-              () => "unanswered",
-            );
-            if (destination === "present") return;
-            // A code-4 failure is the server's own answer that the rename did
-            // not take effect, so it stays determinate and is reported as itself;
-            // only the source-gone code can be the landed-then-consumed state.
-            if (!sourceGone) throw error;
-            if (destination === "absent") {
-              // The one reading that determines it the other way: a source still
-              // on the server means nothing moved this party's file, so the
-              // write determinately did not land. Worth the second round trip
-              // only where the first was answered -- a probe that could not
-              // answer has already left the question open.
-              const sourceHeld = await this.existsOnce(fromPath).catch(
-                () => false,
-              );
-              if (sourceHeld) throw error;
-            }
-            throw indeterminateWriteError(error, toPath);
+          reissueRename(run, {
+            fromPath,
+            toPath,
+            exists: (path) => this.existsOnce(path),
           }),
       },
       () => this.renameOnce(fromPath, toPath),
@@ -3577,33 +3480,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   createExclusive(path: string): Promise<void> {
     return this.runOperation(
-      {
-        recovery: "reissued",
-        // If this party's pre-drop create actually landed, the re-issue sees its
-        // OWN lock file and reports EEXIST -- reusing the existing code-11 /
-        // code-4-via-exists() normalization in createExclusiveOnce, which sets
-        // code "EEXIST" -- so resolve as success rather than a spurious lock
-        // conflict.
-        //
-        // Edge case (verified plausibly benign, do NOT re-architect the
-        // rendezvous): in the narrow race where this party's create dropped AT
-        // ENTRY and the peer legitimately won the shared-named lock in the
-        // meantime, the re-issue EEXIST is the PEER's, yielding a transient "two
-        // winners" state that is benign given the rendezvous invariants (roles
-        // committed from hello-filename order before the lock is taken; the lock
-        // only gates eager cleanup; leftover files are excluded from polling and
-        // swept at close). Resolving own-EEXIST-as-success is the implementation;
-        // the security review verifies the race.
-        reissue: (run) =>
-          run().catch((error: unknown) => {
-            if (
-              (error as NodeJS.ErrnoException | null | undefined)?.code ===
-              "EEXIST"
-            )
-              return;
-            throw error;
-          }),
-      },
+      { recovery: "reissued", reissue: reissueExclusiveCreate },
       () => this.createExclusiveOnce(path),
     );
   }

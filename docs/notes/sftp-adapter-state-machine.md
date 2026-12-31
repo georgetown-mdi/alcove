@@ -129,8 +129,8 @@ connect() over a live session is refused and leaves that session in place").
 This is the model's single critical invariant, and it is the one thing the
 adapter's review history rediscovered over and over. It is held **structurally**
 rather than by assertion: every dial charges whatever end is still pending before
-advancing, and `SftpAdapterLedger.dialSucceeded` raises rather than silently
-replacing a generation that is still live.
+advancing, and `SftpSessionGenerations.dialSucceeded`, which the ledger calls,
+raises rather than silently replacing a generation that is still live.
 
 That structure replaces a check the model originally proposed for it. A sum
 balance over the ledger -- the recorded losses equalling the generations ended --
@@ -245,7 +245,9 @@ where it stops, is in
 `SftpAdapterLedger` is one object holding the whole of an adapter's session
 accounting: the generations, the live one, the per-cause loss rows, the
 per-outcome boundary rows, the outstanding gauge and its hold stretches, the
-retry tallies, and the shared warn cadence. It is transport-blind by design --
+retry tallies, and the shared warn cadence. It keeps the generations and the
+loss rows in a `SftpSessionGenerations`, from `packages/file-sync`. It is
+transport-blind by design --
 no ssh2 or ssh2-sftp-client type reaches it, and it holds no session, socket or
 client state -- so everything in it is this side's own integer and the end-of-run
 summary and the machine metrics event can read it back without a disclosure
