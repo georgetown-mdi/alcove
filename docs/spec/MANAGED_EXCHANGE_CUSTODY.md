@@ -657,9 +657,8 @@ writes hold it alike; the command-line export does not.
 - **An import validates it as untrusted input**, by the rules a stored
   accounting is read under (`parseImportedDisclosureAccounting`,
   `disclosureAccounting.ts`): one entry that is not a valid exchange record
-  refuses the whole accounting. An entry at the current record version is stored
-  in its parsed form without its agreed terms, and an entry at an earlier one as
-  the file holds it.
+  refuses the whole accounting. An entry at any record version is stored in its
+  parsed form without its agreed terms, holding only the members of that format.
 - **Nothing else in the file grows with that cap.** The embedded
   `exchangeDocument`, before the YAML parse, and everything beside it and the
   accounting, taken together, are each held to 1,000,000 bytes

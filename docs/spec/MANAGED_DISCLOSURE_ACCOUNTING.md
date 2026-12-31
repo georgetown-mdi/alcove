@@ -37,6 +37,10 @@ artifact](MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)). An entry
 is stored as an `alcove-exchange-record/v1` document, the version that holds no
 agreed terms, and is migrated on read as any other (`accountingEntry`,
 `disclosureAccounting.ts`). The terms are in the record file the run handed over.
+A record of either version is filed or imported this way: the entry holds the
+members of that format and no others, so a member the format does not name, in a
+backup file for example, is not stored. A valid `v1` record is stored equal in
+content.
 
 **Why it cannot be a record field.** The managed record's `lastRun` and
 `recentRuns` are timestamps and closed enums by design, `recentRuns` bounded

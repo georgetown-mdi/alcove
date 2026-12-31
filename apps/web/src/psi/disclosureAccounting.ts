@@ -323,20 +323,17 @@ export function parseDisclosureAccounting(
 }
 
 /**
- * The entry an accounting holds for `record`: a record at the current version
- * as the format without agreed terms states it, and an earlier one as given,
- * since a past exchange record is never rewritten. The terms take a multiple of
- * the rest of the record's size at every run, and nothing the accounting shows
- * or exports reads them (see docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md).
+ * The entry an accounting holds for `record`, whatever its version: the members
+ * of the format without agreed terms and no others, so a member the format does
+ * not name is not stored. The terms take a multiple of the rest of the record's
+ * size at every run, and nothing the accounting shows or exports reads them
+ * (see docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md).
  *
  * @throws {FormatMigrationError} if the record's migration fails.
  * @throws {ZodError} if `record` is not a valid exchange record.
  */
 export function accountingEntry(record: unknown): unknown {
-  const parsed = parseExchangeRecord(record);
-  return (record as { version: unknown }).version === parsed.version
-    ? exchangeRecordWithoutTerms(parsed)
-    : record;
+  return exchangeRecordWithoutTerms(parseExchangeRecord(record));
 }
 
 /**
@@ -459,7 +456,7 @@ export function mergeIntoStoredDisclosureAccounting(
 
 /**
  * Append one run's exchange record to the accounting, returning the result;
- * a missing accounting starts one. The record is stored verbatim.
+ * a missing accounting starts one.
  *
  * Appending the same run twice is a no-op, matched on the record's own
  * `bindingNonce` (CSPRNG-generated locally per exchange, so it distinguishes

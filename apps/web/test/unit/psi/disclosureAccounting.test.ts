@@ -507,12 +507,12 @@ describe("the append writes the stored entries as they sit at rest", () => {
     expect(parseDisclosureAccounting(written).entries).toEqual([rest]);
   });
 
-  test("a version 1 record is filed as given", async () => {
+  test("a version 1 record is filed with equal content", async () => {
     const earlier = storedEntry(await disclosureRecord());
 
     expect(
       appendToStoredDisclosureAccounting(undefined, earlier).entries[0],
-    ).toBe(earlier);
+    ).toEqual(earlier);
   });
 
   test("starts an accounting where none is stored", async () => {
@@ -756,6 +756,29 @@ describe("a backup's accounting", () => {
       expect(() =>
         mergeIntoStoredDisclosureAccounting(stored, accountingOf(july)),
       ).toThrow();
+  });
+
+  test("an imported version 1 entry keeps neither a planted member nor agreed terms", async () => {
+    const [july, august] = await runsAt(JULY, AUGUST);
+    const earlier = storedEntry(july);
+    const imported = parseImportedDisclosureAccounting(
+      accountingOf({
+        ...earlier,
+        planted: "text",
+        agreedTerms: july.agreedTerms,
+      }),
+    );
+
+    expect(imported).toEqual(accountingOf(earlier));
+    expect(mergeIntoStoredDisclosureAccounting(undefined, imported)).toEqual(
+      accountingOf(earlier),
+    );
+    expect(
+      mergeIntoStoredDisclosureAccounting(
+        accountingOf(storedEntry(august)),
+        imported,
+      ),
+    ).toEqual(accountingOf(earlier, storedEntry(august)));
   });
 
   test("is validated entry by entry, and stores nothing the record format does not name", async () => {
