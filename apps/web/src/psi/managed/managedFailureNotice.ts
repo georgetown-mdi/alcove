@@ -750,12 +750,12 @@ export function changedServerKeyStands(
  * still holds the fingerprints `changed` was refused over, it shows both sides
  * and names the control that replaces them; once it holds others, or `changed`
  * is not known, the step is the next run. What was sent is stated only where
- * the entry shows it.
+ * the entry shows it, and only in `cause`: the notification has its own.
  */
 export function changedServerKeyText(
   record: ManagedExchangeRecord,
   changed: ManagedChangedServerKey | undefined,
-): ManagedFailureText {
+): ManagedFailureText & { notification: { cause: string } } {
   const cause =
     "The SFTP server presented a fingerprint other than the one saved with " +
     "this exchange.";
@@ -764,6 +764,10 @@ export function changedServerKeyText(
       cause,
       step: "Run this exchange again.",
       group: "run-again",
+      notification: {
+        cause,
+        step: "Open this app and run this exchange again.",
+      },
       sent: "unstated",
     };
   const sent =
@@ -772,15 +776,20 @@ export function changedServerKeyText(
         "dropped. Alcove did not sign in again, but the run may already " +
         "have sent data."
       : "Alcove did not sign in, and nothing was sent.";
-  if (!changedServerKeyStands(record, changed))
+  if (!changedServerKeyStands(record, changed)) {
+    const since =
+      "You have since changed this exchange's saved server or fingerprint";
     return {
       cause: `${cause} ${sent}`,
-      step:
-        "You have since changed this exchange's saved server or " +
-        "fingerprint, so run it again.",
+      step: `${since}, so run it again.`,
       group: "run-again",
+      notification: {
+        cause,
+        step: `${since}, so open this app and run this exchange again.`,
+      },
       sent: "unstated",
     };
+  }
   const saved =
     changed.saved.length === 1
       ? "the one saved with this exchange is"

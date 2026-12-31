@@ -71,6 +71,7 @@ import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
   recordedRunFailure,
+  settingsStopFailure,
   unusablePartnerDataWarning,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
@@ -210,14 +211,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const stopped = liveFailure?.alert;
   // The settings saved since the stop decide what to do about a blank column
   // or a changed server fingerprint.
-  const stoppedAsSaved =
-    (stopped?.kind === "matching-column-blank" ||
-      stopped?.kind === "sftp-server-key-changed") &&
-    record !== undefined
-      ? recordedRunFailure(record, localState, Date.now(), false)
-      : undefined;
+  const settingsStop = liveFailure?.settingsStop;
   const failure =
-    stoppedAsSaved?.kind === stopped?.kind ? stoppedAsSaved : stopped;
+    settingsStop !== undefined && record !== undefined
+      ? settingsStopFailure(settingsStop, record)
+      : stopped;
   const {
     warnings: runWarnings,
     notices: runNotices,

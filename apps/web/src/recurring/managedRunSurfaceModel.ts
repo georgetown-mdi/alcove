@@ -38,13 +38,16 @@ import type {
   ManagedRecoveryState,
 } from "./managedRunRecoveryModel";
 import type {
+  ManagedRunFailure,
+  ManagedRunSettingsStop,
+} from "./managedRunLaunchModel";
+import type {
   ManagedStoreReadAction,
   ManagedStoreReads,
 } from "./managedSurfaceReadsModel";
 import type { AttendedFolderWrite } from "./attendedFolderWriteModel";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
-import type { ManagedRunFailure } from "./managedRunLaunchModel";
 import type { ManagedTermsWeighed } from "@psi/managed/managedTermsDecision";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
@@ -66,6 +69,8 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
 export interface LiveManagedRunFailure {
   /** The classified failure the surface renders. */
   alert: ManagedRunFailure;
+  /** What the run met, where the settings saved since decide the step. */
+  settingsStop?: ManagedRunSettingsStop;
   /** Which of this visit's runs produced it, counting from one. */
   runNumber: number;
 }

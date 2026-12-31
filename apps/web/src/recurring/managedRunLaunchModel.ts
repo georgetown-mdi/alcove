@@ -877,6 +877,55 @@ export function classifyManagedRunFailure(
   );
 }
 
+/** What a run met, for the failures whose step follows the settings saved
+ * since: blank matching columns, or a changed SFTP server key. */
+export type ManagedRunSettingsStop =
+  | {
+      kind: "matching-column-blank";
+      columns: ReturnType<typeof blankColumnsStoppedOver>;
+    }
+  | {
+      kind: "sftp-server-key-changed";
+      changed: ReturnType<typeof changedServerKeyOf>;
+    };
+
+function settingsStop(
+  kind: ManagedRunSettingsStop["kind"],
+  error: unknown,
+  dataExchangeStarted: boolean,
+): ManagedRunSettingsStop {
+  return kind === "matching-column-blank"
+    ? { kind, columns: blankColumnsStoppedOver(error) }
+    : { kind, changed: changedServerKeyOf(error, dataExchangeStarted) };
+}
+
+/** What `error` stopped its run over, or `undefined` where the settings saved
+ * since do not change what its failure says. */
+export function managedRunSettingsStop(
+  error: unknown,
+  dataExchangeStarted: boolean,
+): ManagedRunSettingsStop | undefined {
+  const kind = benignRerunOutcome(error, dataExchangeStarted);
+  return kind === "matching-column-blank" || kind === "sftp-server-key-changed"
+    ? settingsStop(kind, error, dataExchangeStarted)
+    : undefined;
+}
+
+/** The failure of the run that met `stop`, with the step by the settings
+ * `record` holds. It reads none of the record's runs, so a later run's entry
+ * does not change what it says of its own. */
+export function settingsStopFailure(
+  stop: ManagedRunSettingsStop,
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return failureState(
+    stop.kind,
+    stop.kind === "matching-column-blank"
+      ? matchingColumnBlankText(stop.columns, record.exchangeFile)
+      : changedServerKeyText(record, stop.changed),
+  );
+}
+
 /** The state a launch failure lands on, before the launch error is offered to
  * it ({@link classifyManagedRunFailure}, which is the whole of this function's
  * reach). */
@@ -919,12 +968,10 @@ function classifyLaunchState(
         ),
       );
     case "matching-column-blank":
-      return failureState(
-        benign,
-        matchingColumnBlankText(
-          blankColumnsStoppedOver(error),
-          afterRun.exchangeFile,
-        ),
+    case "sftp-server-key-changed":
+      return settingsStopFailure(
+        settingsStop(benign, error, dataExchangeStarted),
+        afterRun,
       );
     case "missed": {
       const missed = missedFailure(error, records.atLaunch, local, now);
@@ -937,14 +984,6 @@ function classifyLaunchState(
             wholeMessage(fileTooOld.message),
           );
     }
-    case "sftp-server-key-changed":
-      return failureState(
-        benign,
-        changedServerKeyText(
-          afterRun,
-          changedServerKeyOf(error, dataExchangeStarted),
-        ),
-      );
     case "shared-name":
       return failureState(
         benign,

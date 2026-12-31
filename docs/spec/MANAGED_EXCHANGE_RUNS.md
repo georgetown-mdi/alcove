@@ -212,6 +212,10 @@ signs in with, and sets the entry aside too, until the next run records its own.
   that the run may already have sent data. The list and the notification name the
   failure and send the person to the page. They show neither fingerprint and say
   nothing of what was sent.
+- **`"matching-column-blank"` and `"sftp-server-key-changed"`: the live alert.** The
+  step follows the settings saved since the run stopped. The columns, the
+  fingerprints and what was sent are those the run itself met, and no later run's
+  entry replaces them (`settingsStopFailure`).
 - **`"sftp-server-key-changed"`: a limit.** Only a key that was read and matches no
   pin is this kind. A key the check could not read is refused too, and keeps the
   kind it had, `"auth"`. A server that presents one of the pins again needs no

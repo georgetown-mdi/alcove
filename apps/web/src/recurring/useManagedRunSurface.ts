@@ -82,6 +82,7 @@ import {
 
 import {
   classifyManagedRunFailure,
+  managedRunSettingsStop,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
 import {
@@ -797,7 +798,11 @@ export function useManagedRunSurface(
         );
         dispatchSurface({
           type: "run-failed",
-          failure: { alert: failed, runNumber },
+          failure: {
+            alert: failed,
+            settingsStop: managedRunSettingsStop(error, dataExchangeStarted),
+            runNumber,
+          },
         });
       } finally {
         if (!controller.signal.aborted)
