@@ -108,6 +108,11 @@ updates:
       # admits a newer major, and names this entry to drop.
       - dependency-name: "buffer"
         update-types: ["version-update:semver-major"]
+      # packages/linkage-terms/src/linearRegex.ts bounds what a pattern search
+      # may cost by wrapping re2js internals, and re2js 2.13.0 and 2.13.1 refuse
+      # the wrapper. The entry goes when the bound works with 2.13.
+      - dependency-name: "re2js"
+        versions: ["2.13.x"]
 
   # The base images of the two Dockerfiles at the repository root: the default
   # image's node base, and the FIPS variant's Amazon Linux base, which the
