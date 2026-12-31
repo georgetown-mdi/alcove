@@ -1,7 +1,7 @@
 ---
 title: "Security Incident Response Runbook"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-26"
+last_reviewed: "2026-12-30"
 ---
 
 # Security incident response runbook
@@ -269,7 +269,7 @@ What each limit was measured with: [app-shell-service-worker.md](notes/app-shell
 
 ### Remove what a service kept
 
-For a service that kept more than documented, first stop it or roll back the build that added the record. Then delete from the host what it kept beyond what SERVICE_FACT_SHEET.md states, and state in PRIVACY.md what was kept, over which window, and when it was deleted, as its [Hosted web application](../PRIVACY.md#hosted-web-application) section does for earlier log lines.
+For a service that kept more than documented, first stop it or roll back the build that added the record. Then delete from the host what it kept beyond what SERVICE_FACT_SHEET.md and PRIVACY.md state, and record what was kept, over which window, and when it was deleted, under [Log lines deleted early](SERVICE_FACT_SHEET.md#log-lines-deleted-early), with a summary in the [Hosted web application](../PRIVACY.md#hosted-web-application) section of PRIVACY.md, as both do for earlier log lines.
 
 ### Tell users
 
