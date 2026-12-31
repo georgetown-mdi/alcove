@@ -191,6 +191,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const stops = {
+  end: (server: Server) => void server.transport.end(),
+  "an abort of the run": (server: Server) => server.run.abort(),
+};
+
 type Transport = BrowserSftpTransport;
 const names = async (transport: Transport) =>
   (await transport.list(ROOT)).map(({ name }) => name);
@@ -696,11 +701,6 @@ describe("the limits", () => {
 });
 
 describe("stopping a reconnect", () => {
-  const stops = {
-    end: (server: Server) => void server.transport.end(),
-    "an abort of the run": (server: Server) => server.run.abort(),
-  };
-
   test.each(Object.entries(stops))(
     "%s stops a dial at once, and nothing dials after it",
     async (_name, stop) => {
@@ -776,21 +776,58 @@ describe("a session let go between polls", () => {
     expect(server.dials).toBe(1);
   });
 
-  test("leaves a run every session it may lose", async () => {
-    const server = await polling({ maxReconnectAttempts: 1 });
-    await server.transport.releaseForIdle();
-    await server.transport.ensureConnected();
-    await server.drop();
-    expect(await names(server.transport)).toEqual([]);
-    expect(server.states).toEqual(["started", "succeeded"]);
-    await server.transport.releaseForIdle();
-    await server.transport.ensureConnected();
-    await server.drop();
-    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
-      SftpSessionClosedError,
-    );
-    expect(server.dials).toBe(4);
+  test("is followed by one the server may drop any number of times, each shown and none counted against the limit", async () => {
+    const server = await polling({ maxReconnectAttempts: 0 });
+    for (let drops = 1; drops <= 5; drops++) {
+      await server.transport.releaseForIdle();
+      await server.transport.ensureConnected();
+      await server.drop();
+      expect(await afterTheWaits(names(server.transport))).toEqual([]);
+      expect(server.dials).toBe(1 + 2 * drops);
+      expect(server.states).toHaveLength(2 * drops);
+    }
+    expect(new Set(server.states)).toEqual(new Set(["started", "succeeded"]));
   });
+
+  test("is followed by a pause where the server drops each session at once", async () => {
+    const server = await polling();
+    for (let dials = 1; dials <= 6; dials++) {
+      await server.drop();
+      const listing = names(server.transport);
+      await vi.advanceTimersByTimeAsync(SFTP_RECONNECT_DELAY_MS - 1);
+      expect(server.dials).toBe(dials);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(server.dials).toBe(dials + 1);
+      expect(await listing).toEqual([]);
+    }
+  });
+
+  test("is followed by no pause where the server drops a session that has lasted", async () => {
+    const server = await polling();
+    await vi.advanceTimersByTimeAsync(SFTP_RECONNECT_DELAY_MS);
+    await server.drop();
+    const listing = names(server.transport);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.dials).toBe(2);
+    expect(await listing).toEqual([]);
+  });
+
+  test.each(Object.entries(stops))(
+    "%s stops the pause after a drop, and nothing dials after it",
+    async (_name, stop) => {
+      const server = await polling();
+      await server.drop();
+      const listing = failure(server.transport.list(ROOT));
+      await vi.advanceTimersByTimeAsync(10);
+      stop(server);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await listing).toBeInstanceOf(SftpSessionClosedError);
+      server.transport.beginTeardown();
+      await failure(afterTheWaits(server.transport.list(ROOT)));
+      expect(server.dials).toBe(1);
+      expect(server.states).toEqual(["started", "failed"]);
+    },
+  );
 
   test("sends no heartbeat while it is gone, and its successor does", async () => {
     const server = await polling();
@@ -859,20 +896,15 @@ describe("a session let go between polls", () => {
     expect(server.states).toEqual(["started", "succeeded"]);
   });
 
-  test("that the server had already dropped counts as lost, once", async () => {
-    const server = await polling({ maxReconnectAttempts: 1 });
+  test("that the server had already dropped is left to the next operation, and shown as a drop", async () => {
+    const server = await polling();
     await server.drop();
     await server.transport.releaseForIdle();
     expect(await server.transport.ensureConnected()).toBe(true);
     expect(server.dials).toBe(1);
-    expect(await names(server.transport)).toEqual([]);
-    expect(server.states).toEqual(["started", "succeeded"]);
-    await server.drop();
-    await server.transport.releaseForIdle();
-    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
-      SftpSessionClosedError,
-    );
+    expect(await afterTheWaits(names(server.transport))).toEqual([]);
     expect(server.dials).toBe(2);
+    expect(server.states).toEqual(["started", "succeeded"]);
   });
 
   test("ended over what the server sent is not dialed for", async () => {
@@ -1001,6 +1033,63 @@ describe("a session let go between polls", () => {
       expect(server.dials).toBe(2);
     });
 
+    test("is the last where an abort meets it under way and it then fails", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      let fail = () => {};
+      server.redials = [
+        () => new Promise((_, reject) => (fail = () => reject(RELAY_GONE))),
+      ];
+      const dialing = server.transport.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10);
+      server.run.abort();
+      server.transport.beginTeardown();
+      const marker = failure(server.transport.list(ROOT));
+      fail();
+      expect(await afterTheWaits(dialing)).toBe(false);
+      expect(await marker).toBeInstanceOf(SftpSessionClosedError);
+      await failure(afterTheWaits(server.transport.list(ROOT)));
+      expect(server.dials).toBe(2);
+    });
+
+    // The close's first write can come at any step of the reconnect the abort
+    // is ending.
+    test.each([0, 1, 2, 3, 8])(
+      "is made once for the run's close, begun %i steps after an abort in the pause between two dials",
+      async (steps) => {
+        const server = await polling();
+        await server.transport.releaseForIdle();
+        server.redials = [failing(RELAY_GONE)];
+        const polled = server.transport.ensureConnected();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(server.dials).toBe(2);
+        server.run.abort();
+        for (let step = 0; step < steps; step++) await Promise.resolve();
+        server.transport.beginTeardown();
+        await server.transport.put(Buffer.from(bytes(4)), MESSAGE);
+        await polled;
+        expect(server.files.has(MESSAGE)).toBe(true);
+        expect(server.dials).toBe(3);
+        await server.drop();
+        await failure(afterTheWaits(server.transport.list(ROOT)));
+        expect(server.dials).toBe(3);
+        expect(server.states).toEqual([]);
+      },
+    );
+
+    test("is not made after end() in the pause between two dials", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      server.redials = [failing(RELAY_GONE)];
+      const polled = server.transport.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10);
+      server.transport.beginTeardown();
+      void server.transport.end();
+      expect(await afterTheWaits(polled)).toBe(false);
+      await failure(server.transport.list(ROOT));
+      expect(server.dials).toBe(2);
+    });
+
     test("is made once after an abort, for the run's close alone", async () => {
       const server = await polling();
       await server.transport.releaseForIdle();
@@ -1038,7 +1127,7 @@ describe("a session let go between polls", () => {
       server.files.set(TEMP, bytes(1));
       server.live.cuts = [{ operation: "remove", effect: "none" }];
       await server.transport.safeDelete(TEMP);
-      await names(server.transport);
+      await afterTheWaits(names(server.transport));
       await server.transport.ensureConnected();
       expect(server.files.size).toBe(0);
     });
@@ -1052,7 +1141,7 @@ describe("a session let go between polls", () => {
       server.files.set(TEMP, bytes(1));
       server.live.cuts = [{ operation: "remove", effect: "done" }];
       await server.transport.safeDelete(TEMP);
-      await names(server.transport);
+      await afterTheWaits(names(server.transport));
       await server.transport.ensureConnected();
       await server.transport.ensureConnected();
       expect(server.live.count("remove")).toBe(1);

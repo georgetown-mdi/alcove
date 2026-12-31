@@ -382,10 +382,13 @@ export interface FileTransportClient {
   releaseForIdle?: () => Promise<void>;
   /**
    * Companion to {@link FileTransportClient.releaseForIdle}, called at the start
-   * of a cycle and before close()'s drain: resolves `true` once a session is
-   * live, `false` on a transient re-dial failure (the cycle is skipped), and
-   * rejects only on a fatal host-key or credential refusal. An unbroken run of
-   * `false` ends a waiting receive at the inactivity budget.
+   * of a cycle and before close()'s drain. Resolves `true` where the cycle can
+   * run: a session is live, or the cycle's first operation connects again after
+   * a drop. Resolves `false` where no dial succeeded and a later one may (the
+   * cycle is skipped); an unbroken run of `false` ends a waiting receive at the
+   * inactivity budget. Rejects on a failure that ends the run: a refused host
+   * key or credential, or a server that accepted the sign-in and then did not
+   * start SFTP as it must.
    */
   ensureConnected?: () => Promise<boolean>;
   /**

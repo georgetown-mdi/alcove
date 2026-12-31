@@ -578,18 +578,24 @@ A drop is therefore found before the release or not at all, and the CLI's transi
 | at an idle boundary | the session |
 | --- | --- |
 | an operation, its reconnect included, is still unsettled | held until the next boundary |
-| the session has already ended | left for the next operation, which reconnects and counts a lost session |
+| the session has already ended | left for the next operation, which reconnects as after any drop |
 | the run is closing, or was aborted | held; the close ends it |
 | otherwise | let go, with its heartbeat, a beat still unanswered included |
 
-**The dial that follows** is a reconnect with the differences below.
+**A session the server drops** is dialed for as without the setting, and the page shows its line, but it does not count against the limit on lost sessions, as on the CLI.
+A server that closes every session after a fixed time also cuts the wait for the partner, which holds one session before the first poll, as often as that wait outlives its time.
+In place of the limit, a pause bounds such dials: the dial after a drop comes no sooner than 1,000 ms after the dropped session began, so a server that drops each session at once is signed in to at most about once a second.
+A session that lasted longer is dialed for without a pause.
+The other [limits](#its-limits) hold as without the setting, and each wait for the partner keeps its own time limit.
+
+**The dial that follows a release** is a reconnect with the differences below.
 It checks the host key, repeats and pauses as any other, and one dial serves every operation that waits for it.
 
 - **It is no lost session.** It is not counted against `max_reconnect_attempts`, and the page shows no line about it.
 - **An operation that comes first** in the gap, such as the write of the abort marker, makes the dial in place of the next poll. A `safeDelete()`, an append and a `put` from a stream do not.
 - **Where no dial succeeds**, the poll is skipped and the next one dials again. While the run waits for a message, `inactivityTimeoutMs` ends it, with the failure that names its cause where one of the dials had one.
 - **What ends the run at once:** a refused host key, a sign-in that did not succeed, and a start of SFTP that expired or that this side refused, since the server had accepted that sign-in and each poll would sign in again. A refused `sftp` subsystem does not, so a server that takes the sign-in and refuses SFTP can be signed in to up to `max_reconnect_attempts` + 1 times at each poll until `inactivityTimeoutMs`.
-- **`end()` stops it. An abort of the run does not:** the dial under way goes on, but is not repeated, and where none is under way the run's close can make one, once. The close needs a session to tell the partner and to remove this side's files.
+- **`end()` stops it. An abort of the run does not:** the dial under way goes on, but is not repeated, and where none is under way, as in the pause between two dials, the run's close can make one, once. The close needs a session to tell the partner and to remove this side's files.
 
 **Deletions still owed.** With the setting, a `safeDelete()` of one of this side's own temporary files that did not succeed is kept in [the deferred cleanup-delete record](#the-deferred-cleanup-delete-record), under that record's rules and bounds, and is repeated at each later `ensureConnected()`, the one the run's close makes included.
 A file that is already gone is not kept.
@@ -609,8 +615,8 @@ The run's own host-key check, with the pins the first connect was checked agains
 | limit | value | scope | where it is held |
 | --- | --- | --- | --- |
 | Repeated dials | `max_reconnect_attempts` after the first, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` (3) | one reconnect | `redial()` |
-| Pause between dials | 1,000 ms (`SFTP_RECONNECT_DELAY_MS`, `packages/file-sync/src/transportOperationBounds.ts`, the CLI's too) | two dials of one reconnect | `redial()` |
-| Lost sessions | `max_reconnect_attempts`, a separate tally | the run; a loss once the run is closing is not counted, nor a session this side let go | `reconnect()` |
+| Pause between dials | 1,000 ms (`SFTP_RECONNECT_DELAY_MS`, `packages/file-sync/src/transportOperationBounds.ts`, the CLI's too) | two dials of one reconnect; with `connection_per_poll`, also from the start of a session the server dropped to the dial after it | `pauseBeforeDial()` |
+| Lost sessions | `max_reconnect_attempts`, a separate tally | the run; a loss once the run is closing is not counted, and none is with `connection_per_poll` | `reconnect()` |
 | Handshake, and the start of SFTP | `server_connect_timeout_ms` each; one that expires at the start of SFTP ends the reconnect, as an `SftpProtocolError` or `SftpPacketTooLargeError` there does | one dial | `establish()` |
 | Refused host keys; failed sign-ins | 1 | the run, its teardown included | `finalRefusal()` |
 | Repeats | 1 | one operation | `recovering()` |
@@ -625,7 +631,7 @@ The removal of this side's files at the close never does, since it uses `safeDel
 
 - **A file of full size can hold a gap.** `put` keeps up to 32 WRITEs in flight ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)), so where the server failed an earlier WRITE and the drop lost its reply, a file at its full size, which the shared rules take as a write that landed, can lack that part. It takes a message of more than one 64 KiB WRITE put straight to its final name, as `write_without_renaming` does; a temporary file is written again whole. The partner does not accept such a message: it is encrypted, so it fails to decrypt or to parse, and the partner's run ends.
 - **A spent limit has no error of its own.** The CLI names `max_reconnect_attempts`, a setting the web app does not offer.
-- **With `connection_per_poll`, a dropped session still counts** against `max_reconnect_attempts`; the CLI exempts the mode from it. A session let go counts in neither.
+- **With `connection_per_poll`, the dial after a dropped session can wait** up to 1,000 ms ([above](#letting-the-session-go-between-polls)); the CLI makes it at once.
 - **With `connection_per_poll`, a session has the heartbeat** while it is held, through the wait for the partner before the first poll too ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)); the CLI sends none in the mode.
 - **Without `connection_per_poll`, no deletion is owed**, as in the CLI's adapter. A `safeDelete()` issued with the session gone removes nothing and is not repeated, so a run whose session is gone at that moment can leave the file in the folder: a hello, a lock, an acknowledgement, a message, or a temporary file. With the setting that holds for all of these but the temporary files.
 
@@ -645,4 +651,4 @@ The warning is not stored, and it has these limits:
 - **A close that reaches its time limit** can meet the key after the warning was due, and then none is shown.
 - **A failed run** keeps its own failure beside the warning, where the CLI ends such a run on the refused key.
 
-**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, each limit, and the session let go between polls); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming; one with a session for each poll, as either party; and another host key at a poll's dial, which is offered no sign-in); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionPollSessions.test.ts` (the setting reaching the transport); `packages/file-sync/test/sftpDeferredCleanup.test.ts` (the record of deletions owed); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close); `apps/web/test/browser/managedRunFailureNotice.test.ts` (an earlier run's late warning).
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, each limit, and the session let go between polls); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming; one with a session for each poll, as either party, and one of those dropped more often than `max_reconnect_attempts`; and another host key at a poll's dial, which is offered no sign-in); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionPollSessions.test.ts` (the setting reaching the transport); `packages/file-sync/test/sftpDeferredCleanup.test.ts` (the record of deletions owed); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close); `apps/web/test/browser/managedRunFailureNotice.test.ts` (an earlier run's late warning).

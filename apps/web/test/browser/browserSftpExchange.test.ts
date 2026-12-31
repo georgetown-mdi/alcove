@@ -527,9 +527,13 @@ const REQUESTS_BETWEEN_DROPS = 12;
  * `plan`, in the order the run makes the requests. A drop at a read, a listing
  * or a delete waits until no file is being written beside it: the partner could
  * take that file before the browser is back, which leaves its write
- * undetermined.
+ * undetermined. Each session answers `between` requests first.
  */
-function transportCutAt(target: SshTarget, plan: ReadonlyArray<PlannedDrop>) {
+function transportCutAt(
+  target: SshTarget,
+  plan: ReadonlyArray<PlannedDrop>,
+  between = REQUESTS_BETWEEN_DROPS,
+) {
   const waiting = [...plan];
   let writing = 0;
   const transport = (options: BrowserSftpTransportOptions) => {
@@ -551,7 +555,7 @@ function transportCutAt(target: SshTarget, plan: ReadonlyArray<PlannedDrop>) {
               request ?? "",
             );
             const at =
-              answered < REQUESTS_BETWEEN_DROPS || (beside && writing > 0)
+              answered < between || (beside && writing > 0)
                 ? -1
                 : waiting.findIndex((drop) => drop.request === request);
             if (at === -1) {
@@ -720,8 +724,7 @@ describe("an exchange whose session is let go between polls", () => {
     };
   };
 
-  /** No lost session is allowed, so a dial counted as one would end the run. */
-  const fileOptions = { connectionPerPoll: true, maxReconnectAttempts: 0 };
+  const fileOptions = { connectionPerPoll: true };
 
   for (const seat of ["accepts", "invites"] as const)
     sshTest(
@@ -764,6 +767,54 @@ describe("an exchange whose session is let go between polls", () => {
       },
       EXCHANGE_TEST_TIMEOUT_MS,
     );
+
+  sshTest(
+    "completes over more drops than max_reconnect_attempts, in its wait for the partner and in its polls",
+    async () => {
+      const party = await browserParty({ captureRelayBytes: true });
+      const { target } = party;
+      const minted = await inviteAsBrowser(target);
+      const { transport, waiting } = transportCutAt(
+        target,
+        (
+          ["readdir", "readdir", "readdir", "readdir", "read", "read"] as const
+        ).map((request) => ({ request, carriedOut: false })),
+        // One whole listing, so that no drop falls on a listing's repeat.
+        3,
+      );
+      const running = runBrowserParty(party, {
+        sharedSecret: minted.sharedSecret,
+        expires: minted.expires,
+        prepared: inviterPrepared(minted),
+        fileOptions: { ...fileOptions, maxReconnectAttempts: 1 },
+        transport,
+      });
+      // The wait for the partner holds one session, and lists the folder in it.
+      await vi.waitFor(
+        () =>
+          expect(waiting.map(({ request }) => request)).not.toContain(
+            "readdir",
+          ),
+        { timeout: 60_000 },
+      );
+      const cli = await startCliParty(target, {
+        seat: "acceptor",
+        invitation: minted.encoded,
+      });
+      const browser = await running;
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        target,
+        minted.sharedSecret,
+      );
+      expect(waiting, "the drops the run never reached").toEqual([]);
+      expect(browser.reconnectNotices.raised).toHaveLength(6);
+      expect(browser.reconnectNotices.shown).toEqual([]);
+      expect(await commands.sharedDirectoryFiles(target.id)).toEqual({});
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
 
   sshTest(
     "ends at a poll that meets another host key, which is offered no sign-in",

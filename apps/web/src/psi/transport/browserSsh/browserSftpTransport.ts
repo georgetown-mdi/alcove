@@ -630,6 +630,8 @@ interface Session {
   heartbeat: SftpHeartbeat;
   /** Its number in the transport's {@link SftpSessionGenerations}. */
   generation: number;
+  /** When it was established, on the `performance.now()` clock. */
+  startedAt: number;
   /** What ended it, once it has. */
   endedBy?: Error;
   /** Whether this side let it go between polls, so that the dial that follows
@@ -804,6 +806,7 @@ export class BrowserSftpTransport implements FileTransportClient {
       sftp,
       heartbeat,
       generation: this.generations.dialSucceeded(),
+      startedAt: performance.now(),
     };
     this.session = session;
     this.failedDial = undefined;
@@ -955,30 +958,31 @@ export class BrowserSftpTransport implements FileTransportClient {
       this.reconnecting = undefined;
     });
     const next = await this.reconnecting;
-    if (next === undefined) throw this.finalFailure ?? cut;
-    return next;
+    if (next !== undefined) return next;
+    // An abort can end a reconnect in its pause just as the run's close, whose
+    // one dial is still to come, has joined it.
+    if (this.options.signal?.aborted === true && this.mayReconnect(current))
+      return this.reconnected(lost, cut);
+    throw this.finalFailure ?? cut;
   }
 
   /**
    * Replace `lost`, or resolve undefined where the limits refuse it, the run
    * has stopped, or no dial succeeded. One this side let go is no loss: it is
-   * neither counted nor told of. Its dial outlives an abort, and is made after
-   * one, once, so that the run's close can tell the partner and remove files.
+   * neither counted nor told of, and an abort leaves its dial under way.
+   * With `connectionPerPoll` a loss counts against no limit, so the dial after
+   * one keeps the pause between dials from the start of the session lost.
    */
   private async reconnect(lost: Session): Promise<Session | undefined> {
     const { settings } = this;
     const { signal, onReconnect } = this.options;
     const closing = this.tearingDown;
     const letGo = lost.letGo === true;
-    if (
-      settings === undefined ||
-      (letGo && closing
-        ? this.reconnectsStopped.signal.aborted
-        : this.reconnectsMustStop())
-    )
-      return undefined;
+    if (settings === undefined || !this.mayReconnect(lost)) return undefined;
+    const unlimited = this.options.connectionPerPoll === true;
     if (!letGo) {
       const spent =
+        !unlimited &&
         this.generations.losses.partner >= settings.maxReconnectAttempts;
       const charged = this.generations.recordLoss(
         lost.generation,
@@ -990,21 +994,43 @@ export class BrowserSftpTransport implements FileTransportClient {
 
     const stop = () => {
       this.reconnectsStopped.abort();
-      if (!letGo) this.stopDialing();
+      this.stopDialing();
     };
-    signal?.addEventListener("abort", stop, { once: true });
+    if (!letGo) signal?.addEventListener("abort", stop, { once: true });
     const announced = !closing && !letGo;
     if (announced) onReconnect?.("started");
     let session: Session | undefined;
     try {
-      session = await this.redial(settings, letGo);
+      if (unlimited && !letGo)
+        await this.pauseBeforeDial(performance.now() - lost.startedAt);
+      if (letGo || !this.reconnectsMustStop())
+        session = await this.redial(settings, letGo);
     } finally {
       signal?.removeEventListener("abort", stop);
-      if (signal?.aborted === true) this.reconnectsStopped.abort();
       if (announced)
         onReconnect?.(session === undefined ? "failed" : "succeeded");
     }
     return session;
+  }
+
+  /** Whether `lost` may be dialed for. After an abort only one this side let go
+   * may, once and for the run's close, so that it can tell the partner and
+   * remove this side's files. */
+  private mayReconnect(lost: Session): boolean {
+    return lost.letGo === true && this.tearingDown
+      ? !this.reconnectsStopped.signal.aborted
+      : !this.reconnectsMustStop();
+  }
+
+  /** Wait out the pause between dials, less the `passed` part of it, or until
+   * reconnects stop or the run is aborted. */
+  private pauseBeforeDial(passed = 0): Promise<void> {
+    const { reconnectDelayMs = SFTP_RECONNECT_DELAY_MS, signal } = this.options;
+    const stopped = this.reconnectsStopped.signal;
+    return pause(
+      Math.max(0, reconnectDelayMs - passed),
+      signal === undefined ? stopped : AbortSignal.any([stopped, signal]),
+    );
   }
 
   private reconnectsMustStop(): boolean {
@@ -1017,7 +1043,8 @@ export class BrowserSftpTransport implements FileTransportClient {
   /**
    * Dial once, and up to `maxReconnectAttempts` times more, a pause apart.
    * Where this side had let the session go, the next poll would dial again, so
-   * a failure that is not tried again ends the run.
+   * a failure that is not tried again ends the run. A dial that ends after an
+   * abort is the last.
    */
   private async redial(
     settings: DialSettings,
@@ -1048,11 +1075,10 @@ export class BrowserSftpTransport implements FileTransportClient {
         if (repeats >= settings.maxReconnectAttempts) return undefined;
       } finally {
         this.dialing = undefined;
+        if (this.options.signal?.aborted === true)
+          this.reconnectsStopped.abort();
       }
-      await pause(
-        this.options.reconnectDelayMs ?? SFTP_RECONNECT_DELAY_MS,
-        this.reconnectsStopped.signal,
-      );
+      await this.pauseBeforeDial();
       if (this.reconnectsMustStop()) return undefined;
     }
   }

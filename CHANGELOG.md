@@ -15,7 +15,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - When your partner changes the terms of a recurring exchange in the web app, you can choose which column of your file each new field is read from, so an unrecognized column name no longer needs a new exchange. An exchange that finds its columns by name still needs the column renamed. See `docs/MANAGED_EXCHANGE.md`.
 - When an SFTP server or its relay moves, a saved exchange in the web app takes the new address, port, folder or username on its page, with no new invitation. The page shows a new server's key, and scheduled runs wait until you trust it. Each partner changes their own copy. See `docs/MANAGED_EXCHANGE.md`.
 - When an SFTP server's fingerprint changes, a saved exchange in the web app says so, shows the saved fingerprint and the new one, and lets you replace the saved one on its page once the server's administrator confirms it. Before, it reported a failed check of your partner. No run accepts a new fingerprint by itself. See `docs/MANAGED_EXCHANGE.md`.
-- An SFTP exchange in the web app goes on after its connection to the server drops: the page connects again and repeats the step that was cut, instead of ending the exchange. See `docs/WEB_APP.md`.
+- An SFTP exchange in the web app goes on after its connection to the server drops: the page connects again and repeats the step that was cut, instead of ending the exchange. An exchange set to `connection_per_poll` ends its session between polls there, as on the command line. See `docs/WEB_APP.md`.
 
 ### Changed
 
