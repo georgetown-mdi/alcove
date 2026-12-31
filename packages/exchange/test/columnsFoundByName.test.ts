@@ -4,7 +4,8 @@
 // without the finding reads it, a found field as a run with no stated blocks
 // reads it, and what the partner is sent does not change. A run whose missing
 // blocks have been saved (`columnSettingsToSave`) reads every field as the run
-// before it did.
+// before it did, and a field agreed after that is never read uncleaned because
+// of the save.
 
 import { describe, expect, test } from "vitest";
 import {
@@ -17,6 +18,7 @@ import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { columnValues, inferDateFormat } from "@alcove/standardization/date";
 import {
   matchedFieldColumns,
   resolveFieldColumns,
@@ -416,8 +418,20 @@ describe("a run after the one that saved its columns and cleaning", () => {
           expect(add, label).not.toHaveProperty(block);
       const found =
         first.foundColumns?.standardization.map(({ output }) => output) ?? [];
+      const typeOf = new Map(
+        terms.linkageFields.map(({ name, type }) => [name, type]),
+      );
+      const everyListedCleaned = (add.metadata ?? spec.metadata ?? []).every(
+        ({ name, type, role }) =>
+          role !== "linkage" ||
+          first.columnSettingsUsed!.standardization.some(
+            ({ input, output }) =>
+              input === name && typeOf.get(output) === type,
+          ),
+      );
       expect(add.standardization !== undefined, label).toBe(
         spec.standardization === undefined &&
+          everyListedCleaned &&
           unsettledDates.length === 0 &&
           first.columnSettingsUsed!.standardization.length > found.length,
       );
@@ -463,6 +477,92 @@ describe("a run after the one that saved its columns and cleaning", () => {
     expect(seen.cleaning).toBeGreaterThan(50);
     expect(seen.notSaved).toBeGreaterThan(0);
     expect(added).toBeGreaterThan(100);
+  });
+
+  test("cleans a field agreed later by the default of its type, or stops", () => {
+    const MEMBER: LinkageField = { name: "member", type: "common_id" };
+    const seen = { cleaned: 0, cleanedBesideSaved: 0, stopped: 0, asBefore: 0 };
+    for (let seed = 1; seed <= 1500; seed++) {
+      const generated = generate(seed);
+      if (seed % 4 < 2) {
+        generated.columns.push("medicaid_id");
+        generated.rows.forEach((row, at) => (row.medicaid_id = `m-${at}`));
+      }
+      const { terms, columns, rows } = generated;
+      const spec: ExchangeDataSpec =
+        seed % 3 === 0
+          ? { linkageTerms: terms, allowedBlankColumns: columns }
+          : generated.spec;
+      if (spec.metadata !== undefined && spec.standardization !== undefined)
+        continue;
+      const unlessStopped = (from: ExchangeDataSpec) => {
+        try {
+          return prepare(generated, from, true);
+        } catch (error) {
+          expect(error, `seed ${seed}`).toBeInstanceOf(
+            LinkageTermsUnsatisfiableError,
+          );
+          return undefined;
+        }
+      };
+      const first = unlessStopped(spec);
+      if (first === undefined) continue;
+      const { add } = columnSettingsToSave(
+        terms,
+        first.columnSettingsUsed!,
+        rows,
+        seed % 2 === 0,
+      );
+
+      for (const field of [...SOURCES.map((source) => source.field), MEMBER]) {
+        if (terms.linkageFields.some(({ type }) => type === field.type))
+          continue;
+        const label = `seed ${seed} ${field.name}`;
+        const linkageTerms: LinkageTerms = {
+          ...terms,
+          linkageFields: [...terms.linkageFields, field],
+          linkageKeys: [
+            ...terms.linkageKeys,
+            { name: "LATER", elements: [{ field: field.name }] },
+          ],
+        };
+        const later = unlessStopped({ ...spec, ...add, linkageTerms });
+        if (later === undefined) {
+          seen.stopped++;
+          continue;
+        }
+        const cleaning = later.columnSettingsUsed!.standardization.find(
+          ({ output }) => output === field.name,
+        );
+        if (cleaning === undefined) {
+          // A stated cleaning that leaves the field out does so unsaved too.
+          expect(spec.standardization, label).toBeDefined();
+          const unsaved = prepare(generated, { ...spec, linkageTerms }, true);
+          expect(valuesOf(later, field.name), label).toEqual(
+            valuesOf(unsaved, field.name),
+          );
+          seen.asBefore++;
+          continue;
+        }
+        expect([cleaning], label).toEqual(
+          getDefaultStandardization(
+            inferMetadata([cleaning.input], []),
+            { ...linkageTerms, linkageFields: [field] },
+            {
+              dateInputFormat: inferDateFormat(
+                columnValues(rows, cleaning.input),
+              ),
+            },
+          ),
+        );
+        seen.cleaned++;
+        if (add.standardization !== undefined) seen.cleanedBesideSaved++;
+      }
+    }
+    expect(seen.cleaned).toBeGreaterThan(100);
+    expect(seen.cleanedBesideSaved).toBeGreaterThan(30);
+    expect(seen.stopped).toBeGreaterThan(100);
+    expect(seen.asBefore).toBeGreaterThan(10);
   });
 
   const ownResult = (prepared: PreparedExchange): string[] =>

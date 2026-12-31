@@ -15,6 +15,7 @@ const SSN: LinkageField = { name: "ssn", type: "ssn" };
 const SSN4: LinkageField = { name: "last4", type: "ssn4" };
 const EMAIL: LinkageField = { name: "email", type: "email_address" };
 const BORN: LinkageField = { name: "born", type: "date_of_birth" };
+const GIVEN: LinkageField = { name: "given", type: "first_name" };
 
 const termsOf = (linkageFields: LinkageField[]): LinkageTerms => ({
   version: "1.0.0",
@@ -134,7 +135,95 @@ describe("the blocks a run adds to a configuration", () => {
   });
 });
 
+describe("a column to match on that no field is cleaned from", () => {
+  test.each([
+    { why: "nothing reads it", columns: ["client_id", "ssn", "email"] },
+    {
+      why: "a common ID beside another ID",
+      columns: ["client_id", "ssn", "medicaid_id"],
+    },
+    {
+      why: "a second column of a type",
+      columns: ["client_id", "ssn", "social_security_number"],
+    },
+  ])("is not listed, and the cleaning is saved: $why", ({ columns }) => {
+    const { add } = saved([SSN], {}, columns);
+    expect(names(add.metadata)).toEqual(["client_id", "ssn"]);
+    expect(outputs(add.standardization)).toEqual(["ssn"]);
+  });
+
+  test.each([
+    {
+      why: "a common ID that labels the rows",
+      field: SSN,
+      columns: ["medicaid_id", "ssn", "email"],
+    },
+    {
+      why: "a first name people are counted by",
+      field: SSN,
+      columns: ["client_id", "ssn", "first_name", "email"],
+    },
+    {
+      why: "a date of birth people are counted by",
+      field: SSN,
+      columns: ["client_id", "ssn", "dob"],
+    },
+    {
+      why: "a last name a first name is compared with",
+      field: GIVEN,
+      columns: ["client_id", "first_name", "last_name"],
+    },
+    {
+      why: "an SSN read for its last four digits",
+      field: SSN4,
+      columns: ["client_id", "ssn"],
+    },
+  ])(
+    "is listed, and the cleaning is not saved, where the next run would read otherwise without it: $why",
+    ({ field, columns }) => {
+      const { add, unsettledDates } = saved([field], {}, columns, {
+        rows: [{ dob: "12/25/1980" }],
+      });
+      expect(add).toEqual({ metadata: inferMetadata(columns, []) });
+      expect(unsettledDates).toEqual([]);
+    },
+  );
+
+  test("keeps the cleaning out where the configuration lists it", () => {
+    const columns = ["client_id", "ssn", "email"];
+    const metadata = inferMetadata(columns, []);
+    expect(saved([SSN], { metadata }, columns).add).toEqual({});
+  });
+});
+
 describe("every column of the input", () => {
+  test("includes one no field is cleaned from, listed as not matched on", () => {
+    const { add } = saved([SSN], {}, ["client_id", "ssn", "email", "notes"], {
+      all: true,
+    });
+    expect(
+      add.metadata?.map(({ name, role, isPayload }) => [name, role, isPayload]),
+    ).toEqual([
+      ["client_id", "identifier", false],
+      ["ssn", "linkage", false],
+      ["email", "payload", false],
+      ["notes", "payload", false],
+    ]);
+    expect(outputs(add.standardization)).toEqual(["ssn"]);
+  });
+
+  test("lists a common ID that labels the rows as matched on", () => {
+    const { add } = saved([SSN], {}, ["medicaid_id", "ssn", "notes"], {
+      all: true,
+    });
+    expect(add.metadata?.map(({ name, role }) => [name, role])).toEqual([
+      ["medicaid_id", "linkage"],
+      ["ssn", "linkage"],
+      ["notes", "payload"],
+    ]);
+    expect(add).not.toHaveProperty("standardization");
+  });
+
   test("is listed, not sent, for a result that holds them all", () => {
     const { add } = saved([SSN], {}, ["client_id", "ssn", "notes", "case_id"], {
       all: true,

@@ -15,7 +15,11 @@ import {
   datesShowLayout,
   statedDateInputFormat,
 } from "./date.ts";
-import { matchedFieldColumns } from "./standardization.ts";
+import { lastNameColumn, personColumns } from "./personColumns.ts";
+import {
+  matchedFieldColumns,
+  withCommonIdAsRowLabel,
+} from "./standardization.ts";
 
 /** The columns and cleaning a run read its input by. */
 export interface ColumnSettingsUsed {
@@ -59,8 +63,14 @@ export interface UnsettledDates {
  * - A column or cleaning entry found by name is in neither block: the next run
  *   finds it again. Where that would not give the same columns and cleaning,
  *   the columns are left out of `add`.
- * - The cleaning is left out where a date column's values do not show the
- *   layout the run took to be theirs ({@link datesShowLayout}).
+ * - A column to match on that no field of its type is cleaned from is not
+ *   listed, or, under `listEveryColumn`, is listed as not matched on, unless
+ *   the next run would then read otherwise: beside a stated cleaning, a field
+ *   agreed on it later would be matched on uncleaned
+ *   (docs/spec/DEFAULT_STANDARDIZATION.md, A field no stated column serves).
+ * - The cleaning is left out where the columns that will be beside it, stated
+ *   or saved, list such a column, and where a date column's values do not show
+ *   the layout the run took to be theirs ({@link datesShowLayout}).
  * - A block that would list nothing is left out.
  * - `listEveryColumn` lists each input column inference leaves out, not sent,
  *   for a result that holds every column (`include_own_columns: all`), which
@@ -87,15 +97,19 @@ export function columnSettingsToSave(
       if (!datesShowLayout(readAs, steps, columnValues(rawRows, column)))
         unsettled.set(column, { column, readAs });
     }
+  const isUncleaned = uncleanedIn(cleaning, terms);
   const metadata =
     stated.metadata === undefined
-      ? columnsToSave(terms, used, rawRows, listEveryColumn)
+      ? columnsToSave(terms, used, cleaning, rawRows, listEveryColumn)
       : undefined;
   const add: StatedColumnSettings = {
     ...(metadata !== undefined && metadata.length > 0 && { metadata }),
     ...(stated.standardization === undefined &&
       unsettled.size === 0 &&
-      cleaning.length > 0 && { standardization: cleaning }),
+      cleaning.length > 0 &&
+      !(metadata ?? stated.metadata)?.some(isUncleaned) && {
+        standardization: cleaning,
+      }),
   };
   const next = { ...stated, ...add };
   return {
@@ -113,13 +127,30 @@ export function columnSettingsToSave(
   };
 }
 
+/** Whether a column is one to match on that `cleaning` cleans for no field of
+ * the column's type. */
+function uncleanedIn(
+  cleaning: Standardization,
+  terms: LinkageTerms,
+): (column: Metadata[number]) => boolean {
+  const typeOf = new Map(
+    terms.linkageFields.map(({ name, type }) => [name, type]),
+  );
+  return ({ name, type, role }) =>
+    role === "linkage" &&
+    !cleaning.some(
+      ({ input, output }) => input === name && typeOf.get(output) === type,
+    );
+}
+
 function columnsToSave(
   terms: LinkageTerms,
   used: ColumnSettingsUsed,
+  cleaning: Standardization,
   rawRows: CSVRows,
   listEveryColumn: boolean,
 ): Metadata | undefined {
-  const { stated, columnNames, found } = used;
+  const { columnNames, found } = used;
   const foundColumns = new Set(found.standardization.map(({ input }) => input));
   const foundTypes = new Set(
     used.metadata
@@ -130,27 +161,70 @@ function columnsToSave(
   const recognized = used.metadata.filter(
     ({ type, role }) => role !== "linkage" || !foundTypes.has(type),
   );
-  const metadata = listEveryColumn
-    ? withEveryColumn(recognized, used, foundColumns)
-    : recognized;
-  if (foundColumns.size === 0) return metadata;
+  const listed = (columns: Metadata) =>
+    listEveryColumn ? withEveryColumn(columns, used, foundColumns) : columns;
 
-  const next = columnSettingsForInput(
-    terms,
-    { ...stated, metadata },
-    columnNames,
-    rawRows,
-  );
-  const readBy = (columns: Metadata, cleaning: Standardization | undefined) =>
-    JSON.stringify([
-      [...matchedFieldColumns(columns, terms, cleaning)],
-      cleaning,
-    ]);
-  return next.metadata !== undefined &&
-    readBy(next.metadata, next.standardization) ===
-      readBy(used.metadata, used.standardization)
+  const readsBy = (columns: ReadingColumns) =>
+    whatARunReads(terms, columns, columnNames, rawRows);
+  const readsNow = readsBy({
+    metadata: used.metadata,
+    everyColumn: used.metadata,
+    standardization: used.standardization,
+  });
+  const readsTheSame = (metadata: Metadata) =>
+    readsBy({
+      metadata,
+      ...columnSettingsForInput(
+        terms,
+        { metadata, standardization: cleaning },
+        columnNames,
+        rawRows,
+      ),
+    }) === readsNow;
+
+  const isUncleaned = uncleanedIn(cleaning, terms);
+  const cleaned = recognized.filter((column) => !isUncleaned(column));
+  if (cleaned.length < recognized.length) {
+    const metadata = listed(cleaned);
+    if (readsTheSame(metadata)) return metadata;
+  }
+  const metadata = listed(recognized);
+  return foundColumns.size === 0 || readsTheSame(metadata)
     ? metadata
     : undefined;
+}
+
+type ReadingColumns = Pick<
+  ColumnSettings,
+  "standardization" | "everyColumn"
+> & { metadata: Metadata };
+
+/**
+ * What decides how a run by these columns reads its input, for comparison: the
+ * column of each field and its type, the cleaning, the columns people are
+ * counted and last names compared by, for the fields the configuration serves
+ * and for the found ones, and the column that labels the rows.
+ */
+function whatARunReads(
+  terms: LinkageTerms,
+  { metadata, standardization, everyColumn }: ReadingColumns,
+  columnNames: ReadonlyArray<string>,
+  rawRows: CSVRows,
+): string {
+  const typeOf = new Map(metadata.map(({ name, type }) => [name, type]));
+  return JSON.stringify([
+    [...matchedFieldColumns(metadata, terms, standardization)].map(
+      ([field, column]) => [field, column, typeOf.get(column)],
+    ),
+    standardization,
+    [metadata, everyColumn].map((columns) => [
+      personColumns(standardization, columns, terms, rawRows),
+      lastNameColumn(standardization, columns, terms, rawRows),
+    ]),
+    withCommonIdAsRowLabel(metadata, columnNames, terms, standardization).find(
+      ({ role }) => role === "identifier",
+    )?.name,
+  ]);
 }
 
 /** `recognized` with an entry for every other column of the input but the

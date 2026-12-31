@@ -947,7 +947,8 @@ use the `MM/DD/YYYY` default.
 A run adds a `standardization` block to a configuration that has none
 ([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
 only where every date column the block would name shows that it is in the
-layout the run read it by. Otherwise no part of the block is added; a
+layout the run read it by, and where the `metadata` beside it lists no
+[column that is not cleaned](#columns-a-run-saves). Otherwise no part of the block is added; a
 `metadata` block the configuration lacks is still added. A column shows its
 layout where all of these hold over the values inference scans:
 
@@ -2599,6 +2600,27 @@ The web application's runs do not apply it: a field with no column that a key
 matches on stops the run, and where only a key's condition reads the field, the
 run counts every record as having no valid value for it
 ([Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)).
+
+#### Columns a run saves
+
+A column is not cleaned, below, where the `metadata` lists it with
+`role: linkage` and no transformation, authored or saved, reads it for a field
+of the column's type.
+Beside a `standardization`, a field agreed on such a column later would keep the
+identity transformation, so a run that saves the blocks a specification lacks
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
+treats it as follows:
+
+- A saved `metadata` leaves out every such column, or, under
+  `include_own_columns: all`, lists it with `role: payload` and
+  `is_payload: false`. It does so only where the next run over the same input
+  would read the same: the same column, column type, and cleaning for each
+  field, the same columns for
+  [counting distinct people](#counting-distinct-people) and for the last name a
+  first name is compared with, and the same row labels. Otherwise it lists them
+  all as inferred.
+- A `standardization` is saved only where the `metadata` beside it, authored or
+  saved, lists no such column. Otherwise a later run cleans by the defaults.
 
 ## See also
 
