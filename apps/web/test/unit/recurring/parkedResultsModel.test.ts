@@ -112,8 +112,8 @@ describe("the rows a returning operator reads", () => {
 
   test("say a run's record files are not all in the folder, and what to do", () => {
     const missing =
-      "Its record, the record's keys, and the agreed terms were not all " +
-      "written to the folder you chose, so you may be unable to check this " +
+      "Its record and the record's keys were not both written to the folder " +
+      "you chose, so you may be unable to check this " +
       "run later. The accounting of disclosures shows what the run disclosed.";
     const [stopped, noResults, bothFailed, resultsWritten] = parkedResultsRows({
       version: PARKED_RESULTS_VERSION,
@@ -160,9 +160,8 @@ describe("the rows a returning operator reads", () => {
     );
     // A stopped run's record could not be checked whatever the folder took.
     expect(stopped.summary).toBe(
-      "This run sent your columns and then stopped. Its record, the record's " +
-        "keys, and the agreed terms were not all written to the folder you " +
-        "chose. The accounting of disclosures shows what the run disclosed. " +
+      "This run sent your columns and then stopped. Its record and the " +
+        "record's keys were not both written to the folder you chose. The accounting of disclosures shows what the run disclosed. " +
         "Check that the folder still exists and has room, or choose a " +
         "different one.",
     );
@@ -184,16 +183,15 @@ describe("the rows a returning operator reads", () => {
             csv: new Blob(["id\n1\n"], { type: "text/csv" }),
             fallback,
             recordNotWritten,
-            recordFiles: { record: file, keys: file, terms: file },
+            recordFiles: { record: file, keys: file },
           },
         ],
       })[0].summary;
     expect(kept("ungranted", "ungranted")).toBe(
       "Results ready to download. The folder you chose could not be written " +
         "to without asking you, so the results were kept here. Choose the " +
-        "folder again so later runs can write there. Its record, the " +
-        "record's keys, and the agreed terms were not all written to the " +
-        "folder you chose, so they were kept here too.",
+        "folder again so later runs can write there. Its record and " +
+        "the record's keys were not both written to the folder you chose, so they were kept here too.",
     );
     expect(kept("ungranted", "write-failed")).toContain(
       "so they were kept here too. Check that the folder still exists",
@@ -298,9 +296,8 @@ describe("the rows a returning operator reads", () => {
         "its results and signed receipt were not kept: this browser did not " +
         "allow writing to the folder you chose. If you have no copy of the " +
         "results, run the exchange again with your partner. Choose the folder " +
-        "again so later runs can write there. Its record, the record's keys, " +
-        "and the agreed terms were not all written to the folder you chose, " +
-        "so you may be unable to check this run later. The accounting of " +
+        "again so later runs can write there. Its record and the record's " +
+        "keys were not both written to the folder you chose, so you may be unable to check this run later. The accounting of " +
         "disclosures shows what the run disclosed.",
       left +
         "its signed receipt was not kept: writing to the folder you chose " +
@@ -634,10 +631,10 @@ describe("what the operator is told about keeping results here", () => {
 
   test("both statements name the record files kept with the results", () => {
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
-      "with the run's record, its keys, and the agreed terms",
+      "the run's record with both parties' full terms, and its keys",
     );
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain(
-      "any record, keys, and agreed terms kept with them",
+      "any record files kept with them",
     );
   });
 
@@ -676,8 +673,7 @@ describe("what the operator is told about keeping results here", () => {
       "everything earlier runs left here",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
-      "results, signed receipts, records, their keys, and agreed terms kept " +
-        "in this browser",
+      "results, signed receipts, and record files kept in this browser",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("Files in your folder");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("accounting of disclosures");

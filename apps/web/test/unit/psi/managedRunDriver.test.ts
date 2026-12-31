@@ -33,7 +33,6 @@ import {
   minimalPreparedExchange,
 } from "@alcove/exchange/testing/minimalExchange";
 import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
-import { AGREED_TERMS_VERSION } from "@alcove/records/agreedTerms";
 
 import {
   DISCLOSURE_NOT_FILED_WARNING,
@@ -2618,12 +2617,6 @@ describe("naming what the agreed terms resolved to", () => {
   });
 });
 
-const disclosureAgreedTerms: BuiltExchangeRecord["agreedTerms"] = {
-  version: AGREED_TERMS_VERSION,
-  localTerms: getDefaultLinkageTerms("Disclosure-record local fixture"),
-  partnerTerms: getDefaultLinkageTerms("Disclosure-record partner fixture"),
-};
-
 describe("filing the run's disclosure", () => {
   /** Make this run's exchange produce a real self-attested record, the way a
    * completed exchange does. Only the audit fields the assertions read are
@@ -2645,7 +2638,6 @@ describe("filing the run's disclosure", () => {
               partnerPayloadReceived: "partner-payload-salt",
             },
           },
-          agreedTerms: disclosureAgreedTerms,
         },
       }),
     );
@@ -2653,7 +2645,7 @@ describe("filing the run's disclosure", () => {
   }
 
   test.each([true, false])(
-    "hands the caller the record with its keys and agreed terms, once, and whether it was filed (%s)",
+    "hands the caller the record with its keys, once, and whether it was filed (%s)",
     async (filed) => {
       const { mc } = makeParkedCloseMc();
       mockedOpen.mockResolvedValue(mc);
@@ -2680,7 +2672,6 @@ describe("filing the run's disclosure", () => {
           keys: expect.objectContaining({
             version: "alcove-exchange-keys/v1",
           }) as unknown,
-          agreedTerms: disclosureAgreedTerms,
         },
         filed,
       );
@@ -2951,7 +2942,6 @@ describe("filing a stopped run's disclosure", () => {
           partnerPayloadReceived: "partner-payload-salt",
         },
       },
-      agreedTerms: disclosureAgreedTerms,
     };
   }
 
@@ -3055,7 +3045,6 @@ describe("filing a stopped run's disclosure", () => {
           partnerPayloadReceived: "partner-payload-salt",
         },
       },
-      agreedTerms: disclosureAgreedTerms,
     } satisfies BuiltExchangeRecord;
     mockedRecordFromFailure.mockReturnValueOnce(audit);
     let fileEntry: (() => void) | undefined;
@@ -3321,7 +3310,6 @@ describe("the note a run leaves before it sends", () => {
           partnerPayloadReceived: "partner-payload-salt",
         },
       },
-      agreedTerms: disclosureAgreedTerms,
     } as BuiltExchangeRecord;
   }
 

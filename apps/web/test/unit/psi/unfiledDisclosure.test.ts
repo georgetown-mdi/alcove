@@ -14,16 +14,17 @@ import {
 } from "../../../src/psi/unfiledDisclosure.js";
 
 import {
+  UNMIGRATED_RECORD_VERSION,
+  disclosureRecord,
+  storedEntry,
+} from "../../utils/disclosureFixtures.js";
+import {
   UNMOVABLE_CAUSE,
   UNMOVABLE_FIELD,
   atPreviousVersion,
   nextVersionOf,
   previousVersionMigrations,
 } from "../../utils/storedFormatMigrations.js";
-import {
-  disclosureRecord,
-  neighbouringRecordVersion,
-} from "../../utils/disclosureFixtures.js";
 
 import type { StoredUnfiledDisclosures } from "../../../src/psi/unfiledDisclosure.js";
 
@@ -283,7 +284,7 @@ describe("the stored note", () => {
   test("a record this build refuses does not refuse the note", async () => {
     const stranded = {
       ...(await disclosureRecord()),
-      version: neighbouringRecordVersion(-1),
+      version: UNMIGRATED_RECORD_VERSION,
     };
 
     const stored = parseStoredUnfiledDisclosures(
@@ -390,7 +391,10 @@ describe("a note a release before 0.9.0 wrote", () => {
       const raw = {
         version: "alcove-unfiled-disclosure/v2",
         entries: [
-          { at: NOTED_AT, record: { ...(await disclosureRecord()), version } },
+          {
+            at: NOTED_AT,
+            record: { ...storedEntry(await disclosureRecord()), version },
+          },
         ],
       };
 

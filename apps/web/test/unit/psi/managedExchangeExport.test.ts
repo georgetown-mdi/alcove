@@ -16,10 +16,6 @@ import {
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
-  DISCLOSURE_ACCOUNTING_VERSION,
-  appendDisclosureRecord,
-} from "@psi/disclosureAccounting";
-import {
   MAX_ARTIFACT_IMPORT_BYTES,
   encodeManagedExchangeArtifact,
   importManagedExchangeArtifact,
@@ -29,11 +25,12 @@ import {
   removeBackupFromWorkingFolder,
   writeBackupToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
+import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { ManagedConfigurationRefusedError } from "@psi/managed/managedCommandLineImport";
 import { automaticBackupOnMarker } from "@psi/managed/managedBackupState";
 
+import { disclosureRecord, storedEntry } from "../../utils/disclosureFixtures";
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
-import { disclosureRecord } from "../../utils/disclosureFixtures";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
@@ -813,10 +810,10 @@ describe("backUpManagedExchangeToFolder", () => {
   test("the folder's file and the download hold the exchange's accounting alike", async () => {
     const folder = fakeFolder();
     const rec = { ...record(), workingDirectoryHandle: folder.handle };
-    const accounting = appendDisclosureRecord(
-      undefined,
-      await disclosureRecord(),
-    );
+    const accounting = {
+      version: DISCLOSURE_ACCOUNTING_VERSION,
+      entries: [storedEntry(await disclosureRecord())],
+    };
     const { deps } = folderBackupDeps(
       rec,
       fakePermission("granted"),

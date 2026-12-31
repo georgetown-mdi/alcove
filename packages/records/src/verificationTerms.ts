@@ -8,22 +8,23 @@ import { computeTermsHash } from "./exchangeRecord.ts";
 
 import type { AgreedTerms } from "./agreedTerms.ts";
 import type { DualSignedRecord } from "./signedReceipt.ts";
+import type { ExchangeRecord } from "./exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // Which document supplies each half of the agreed terms a verification checks
-// the record's hash with, and whether the agreed-terms file beside the record
-// states the same half. Both receipt verifiers resolve their terms here, so one
-// set of inputs gets one answer. Order and rationale:
-// docs/spec/EXCHANGE_RECORD.md ("Agreed-terms file").
+// the record's hash with, and whether the run's own copy of them states the same
+// half: the copy in the record, or in the file beside a version 1 record. Both
+// receipt verifiers resolve their terms here, so one set of inputs gets one
+// answer. Order and rationale: docs/spec/EXCHANGE_RECORD.md ("Agreed terms").
 
 /**
- * A half of the agreed terms that the agreed-terms file states differently
- * from the source the verification took it from: for this party's half, the
+ * A half of the agreed terms that the run's own copy states differently from
+ * the source the verification took it from: for this party's half, the
  * document the verifier named; for the partner's, the copy a signed receipt
  * holds. The receipt may be the partner's, so a difference from it is worded
  * without saying whose terms they are.
  */
-export type AgreedTermsFileDifference =
+export type AgreedTermsDifference =
   | { half: "localTerms"; source: "named" }
   | { half: "partnerTerms"; source: "receipt" };
 
@@ -34,17 +35,20 @@ export interface VerificationTermsSources {
   /** A signed receipt, this party's copy or the partner's, whose unsigned
    * envelope may hold the terms of the party opposite its holder. */
   receipt?: DualSignedRecord;
-  /** The agreed-terms file beside the exchange record: this party's copy or
-   * the partner's. */
+  /** The exchange record, this party's or the partner's, which states both
+   * parties' terms unless it is a version 1 record. */
+  record?: Pick<ExchangeRecord, "agreedTerms">;
+  /** The agreed-terms file beside a version 1 record. Not used where
+   * {@link record} states the terms. */
   agreedTermsFile?: AgreedTerms;
 }
 
 /** The two halves a verification checks the agreed-terms hash with, and the
- * halves the agreed-terms file states differently. */
+ * halves the run's own copy states differently. */
 export interface VerificationTerms {
   localTerms?: LinkageTerms;
   partnerTerms?: LinkageTerms;
-  agreedTermsFileDifferences: AgreedTermsFileDifference[];
+  agreedTermsDifferences: AgreedTermsDifference[];
   /** Present when the receipt's copy states this party's terms and not also
    * the partner's, as the partner's copy of the receipt does, so it supplied
    * no partner's half. */
@@ -94,8 +98,6 @@ function receiptStatesNamedHalf(
   return sameHalf(named, receiptHalf, partnerTerms);
 }
 
-type AgreedTermsHalves = Pick<AgreedTerms, "localTerms" | "partnerTerms">;
-
 interface ResolvedHalves {
   terms: VerificationTerms;
   /** How many of the differing halves also name another party than the source
@@ -103,47 +105,47 @@ interface ResolvedHalves {
   differencesNamingAnotherParty: number;
 }
 
-// The terms the sources resolve to with the file's two halves in the order
-// `file` has them. Each source is compared with one half and each half with
-// one source, so a file naming one party twice cannot match both.
+// The terms the sources resolve to with the run's own copy in the order `copy`
+// has its halves. Each source is compared with one half and each half with
+// one source, so a copy naming one party twice cannot match both.
 function resolveWithHalves(
   sources: VerificationTermsSources,
-  file: AgreedTermsHalves | undefined,
+  copy: AgreedTerms | undefined,
 ): ResolvedHalves {
   const receiptTerms = sources.receipt?.partnerTerms;
-  const localTerms = sources.namedLocalTerms ?? file?.localTerms;
-  const partnerTerms = receiptTerms ?? file?.partnerTerms;
-  const agreedTermsFileDifferences: AgreedTermsFileDifference[] = [];
+  const localTerms = sources.namedLocalTerms ?? copy?.localTerms;
+  const partnerTerms = receiptTerms ?? copy?.partnerTerms;
+  const agreedTermsDifferences: AgreedTermsDifference[] = [];
   let differencesNamingAnotherParty = 0;
-  if (file !== undefined) {
+  if (copy !== undefined) {
     if (
       sources.namedLocalTerms !== undefined &&
-      !sameHalf(file.localTerms, sources.namedLocalTerms, partnerTerms)
+      !sameHalf(copy.localTerms, sources.namedLocalTerms, partnerTerms)
     ) {
-      agreedTermsFileDifferences.push({ half: "localTerms", source: "named" });
-      if (file.localTerms.identity !== sources.namedLocalTerms.identity)
+      agreedTermsDifferences.push({ half: "localTerms", source: "named" });
+      if (copy.localTerms.identity !== sources.namedLocalTerms.identity)
         differencesNamingAnotherParty += 1;
     }
     if (
       receiptTerms !== undefined &&
-      !sameHalf(file.partnerTerms, receiptTerms, localTerms)
+      !sameHalf(copy.partnerTerms, receiptTerms, localTerms)
     ) {
-      agreedTermsFileDifferences.push({
+      agreedTermsDifferences.push({
         half: "partnerTerms",
         source: "receipt",
       });
-      if (file.partnerTerms.identity !== receiptTerms.identity)
+      if (copy.partnerTerms.identity !== receiptTerms.identity)
         differencesNamingAnotherParty += 1;
     }
   }
   return {
-    terms: { localTerms, partnerTerms, agreedTermsFileDifferences },
+    terms: { localTerms, partnerTerms, agreedTermsDifferences },
     differencesNamingAnotherParty,
   };
 }
 
 function localHalfDifferences(terms: VerificationTerms): number {
-  return terms.agreedTermsFileDifferences.filter(
+  return terms.agreedTermsDifferences.filter(
     (difference) => difference.half === "localTerms",
   ).length;
 }
@@ -151,24 +153,26 @@ function localHalfDifferences(terms: VerificationTerms): number {
 /**
  * The agreed terms a verification checks the record's hash with. This party's
  * half comes from the document the verifier named, and the partner's from the
- * copy the signed receipt holds; the agreed-terms file supplies a half that
- * source does not. Where the file holds a half another source supplied, it is
- * compared with that half, and a difference is reported.
+ * copy the signed receipt holds; the run's own copy, in the record or in the
+ * file beside a version 1 record, supplies a half that source does not. Where
+ * another source supplied a half, that copy is compared with it, and a
+ * difference is reported.
  *
  * No source is trusted on its own: the terms are only ever re-hashed and
  * compared with the hash in the record or the one the signatures cover, so
  * terms that do not belong to the run report a mismatch.
  *
- * Either party's copy of the file serves: the partner's states the same two
- * documents with the halves exchanged, so the file is read in whichever order
+ * Either party's record or file serves: the partner's states the same two
+ * documents with the halves exchanged, so the copy is read in whichever order
  * differs from the other sources in fewer halves. Orders that differ equally
  * fail the verification either way: the parties' names decide between them,
  * then which order's local half matches its source. With no other source the
- * file is read as written, since the hash does not depend on the order.
+ * copy is read as written, since the hash does not depend on the order.
  *
  * Either party's copy of the receipt serves too. Where its copy of the terms
  * states the half the verifier named, it is the partner's receipt and
- * supplies no partner's half: that comes from the file, or is missing. The
+ * supplies no partner's half: that comes from the run's own copy, or is
+ * missing. The
  * exception is a receipt whose signed hash its copy gives, paired with the
  * named half or with itself: the copy is then the partner's half too. Paired
  * with itself, it shows two parties whose terms are identical, so a named half
@@ -177,12 +181,12 @@ function localHalfDifferences(terms: VerificationTerms): number {
 export async function verificationTerms(
   sources: VerificationTermsSources,
 ): Promise<VerificationTerms> {
-  const { namedLocalTerms, receipt, agreedTermsFile } = sources;
+  const { namedLocalTerms, receipt } = sources;
   if (namedLocalTerms !== undefined && receipt?.partnerTerms !== undefined) {
     const receiptTerms = receipt.partnerTerms;
     const withoutReceipt = resolveWithFewestDifferences({
-      namedLocalTerms,
-      agreedTermsFile,
+      ...sources,
+      receipt: undefined,
     });
     if (
       receiptStatesNamedHalf(
@@ -203,20 +207,17 @@ export async function verificationTerms(
 function resolveWithFewestDifferences(
   sources: VerificationTermsSources,
 ): VerificationTerms {
-  const file = sources.agreedTermsFile;
-  const asWritten = resolveWithHalves(sources, file);
-  if (
-    file === undefined ||
-    asWritten.terms.agreedTermsFileDifferences.length === 0
-  )
+  const copy = sources.record?.agreedTerms ?? sources.agreedTermsFile;
+  const asWritten = resolveWithHalves(sources, copy);
+  if (copy === undefined || asWritten.terms.agreedTermsDifferences.length === 0)
     return asWritten.terms;
   const exchanged = resolveWithHalves(sources, {
-    localTerms: file.partnerTerms,
-    partnerTerms: file.localTerms,
+    localTerms: copy.partnerTerms,
+    partnerTerms: copy.localTerms,
   });
   const fewerWhenExchanged =
-    asWritten.terms.agreedTermsFileDifferences.length -
-      exchanged.terms.agreedTermsFileDifferences.length ||
+    asWritten.terms.agreedTermsDifferences.length -
+      exchanged.terms.agreedTermsDifferences.length ||
     asWritten.differencesNamingAnotherParty -
       exchanged.differencesNamingAnotherParty ||
     localHalfDifferences(asWritten.terms) -

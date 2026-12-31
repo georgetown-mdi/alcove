@@ -1055,11 +1055,11 @@ describe("the working folder", () => {
     expect(disallowedAccesses(failed.accessed)).toEqual([]);
   });
 
-  test("gives the record write its three names, and stops at a name already held", async () => {
+  test("gives the record write its two names, and stops at a name already held", async () => {
     vi.stubGlobal("FileSystemDirectoryHandle", class {});
     const audit = await builtDisclosure();
     const stem = "alcove-record-2026-07-01T09-00-00-000Z";
-    const names = [`${stem}.keys.json`, `${stem}.json`, `${stem}.terms.json`];
+    const names = [`${stem}.keys.json`, `${stem}.json`];
     const lookedUp = (name: string) => ({ name, create: false });
     const folder = recordingFolder();
     await writeRunRecordToWorkingFolder(
@@ -1080,7 +1080,7 @@ describe("the working folder", () => {
       grantedPermission,
     );
     expect(again.kind).toBe("write-failed");
-    expect(folder.lookups.slice(9)).toEqual([lookedUp(names[0])]);
+    expect(folder.lookups.slice(6)).toEqual([lookedUp(names[0])]);
     expect(folder.removed).toEqual([]);
     expect(disallowedAccesses(folder.accessed)).toEqual([]);
   });

@@ -37,7 +37,7 @@ The screens, messages, and guides use the words below. Configuration keys, comma
 | shared folder | The folder both parties read and write when an exchange runs through files: a network share or a synced folder | `connection.channel: filedrop` with [`connection.path`](EXCHANGE_REFERENCE.md#connectionpath), or `inbound_path` and `outbound_path`; on the console, `JOB_RENDEZVOUS_DIR` |
 | coordination server | The server two parties connect through to start a WebRTC exchange; it passes setup messages and never sees exchange data | `connection.channel: webrtc` with `connection.server`; for the web app, `VITE_SIGNALING_SERVER_URL` ([DEPLOYMENT.md](DEPLOYMENT.md#coordination-server)). Code and the package name call it the broker |
 | working folder | The one folder the console works in, holding an exchange's configuration, key file, input, and results. Console screens call it "your folder" | `JOB_DATA_ROOT` ([CONSOLE.md](CONSOLE.md)) |
-| exchange record | The file each party keeps of what its exchange disclosed, `alcove-record-<time>.json`, with its verification keys | Written by default; `--no-record` turns it off |
+| exchange record | The file each party keeps of what its exchange disclosed and of both parties' terms, `alcove-record-<time>.json`, with its verification keys | Written by default; `--no-record` turns it off |
 | signed receipt | The file both parties sign at the end of an exchange, `alcove-receipt-<time>.json`: evidence a third party can check that both agreed to the same terms, but not of which data was sent | [`signing.mode: certificate`](EXCHANGE_REFERENCE.md#signingmode) |
 
 ## Document inventory

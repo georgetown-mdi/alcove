@@ -4,16 +4,13 @@ import path from "node:path";
 import { afterEach, expect, test } from "vitest";
 
 import {
-  AGREED_TERMS_VERSION,
-  serializeAgreedTerms,
-} from "@alcove/records/agreedTerms";
-import {
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
   signReceiptContent,
 } from "@alcove/records/signedReceipt";
 import {
   buildExchangeRecord,
+  exchangeRecordWithoutTerms,
   serializeExchangeRecord,
   serializeVerificationKeys,
 } from "@alcove/records/exchangeRecord";
@@ -21,6 +18,7 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
+import { AGREED_TERMS_VERSION } from "@alcove/records/agreedTerms";
 import { cliEntry } from "@alcove/testkit/cliParty";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
@@ -51,9 +49,13 @@ const partnerTerms: LinkageTerms = {
   payload: { send: [] },
 };
 
-/** A working folder holding this party's record, its keys, its configuration,
- * and the partner's copy of the receipt, which holds this party's terms. */
-async function workingFolder(configTerms: LinkageTerms): Promise<string> {
+/** A working folder holding this party's record, at version 1 where one is
+ * asked for, its keys, its configuration, and the partner's copy of the
+ * receipt, which holds this party's terms. */
+async function workingFolder(
+  configTerms: LinkageTerms,
+  { versionOne = false } = {},
+): Promise<string> {
   const folder = scratchDir("verify-partner-receipt");
   const { record, keys } = await buildExchangeRecord({
     localTerms,
@@ -91,7 +93,12 @@ async function workingFolder(configTerms: LinkageTerms): Promise<string> {
   };
   const write = (name: string, text: string) =>
     fs.writeFileSync(path.join(folder, name), text);
-  write("r.json", serializeExchangeRecord(record));
+  write(
+    "r.json",
+    versionOne
+      ? JSON.stringify(exchangeRecordWithoutTerms(record))
+      : serializeExchangeRecord(record),
+  );
   write("r.keys.json", serializeVerificationKeys(keys));
   write(
     "receipt.json",
@@ -128,10 +135,17 @@ async function verify(cwd: string) {
 }
 
 test("the partner's copy of the receipt and your configuration do not fail a good exchange", async () => {
-  const folder = await workingFolder(localTerms);
-  const withoutFile = await verify(folder);
+  const { verdict, report } = await verify(await workingFolder(localTerms));
   // No input, result or fingerprint is supplied, so neither verdict here is
   // more than incomplete.
+  expect(verdict).toBe("incomplete");
+  expect(report).toContain("agreed-terms hash: re-derives and matches");
+  expect(report).not.toContain("DOES NOT MATCH");
+});
+
+test("a version 1 record takes the terms from the file beside it", async () => {
+  const folder = await workingFolder(localTerms, { versionOne: true });
+  const withoutFile = await verify(folder);
   expect(withoutFile.verdict).toBe("incomplete");
   expect(withoutFile.report).toContain(
     "agreed-terms hash: not checked (the signed receipt holds your terms, " +
@@ -146,7 +160,7 @@ test("the partner's copy of the receipt and your configuration do not fail a goo
   ] as const) {
     fs.writeFileSync(
       path.join(folder, "r.terms.json"),
-      serializeAgreedTerms({
+      JSON.stringify({
         version: AGREED_TERMS_VERSION,
         localTerms: first,
         partnerTerms: second,

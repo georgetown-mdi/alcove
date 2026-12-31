@@ -22,6 +22,7 @@ import {
   reconstructCommittedData,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionReadable,
+  recordTermsDoNotGiveItsHash,
   reproductionMismatchCauses,
   resuppliedFilesAreFromAnotherRun,
   toRetainedResult,
@@ -75,7 +76,7 @@ import type {
   SignedReceiptVerdictParty,
   UnanchoredCertificateClause,
 } from "@alcove/records/signedReceiptVerification";
-import type { AgreedTermsFileDifference } from "@alcove/records/verificationTerms";
+import type { AgreedTermsDifference } from "@alcove/records/verificationTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -194,7 +195,7 @@ export function builder(cmd: Argv): Argv {
       describe:
         "this party's exchange config, for its signing settings and its " +
         "linkage terms, used for the agreed-terms hash and compared with the " +
-        "copy in the record's agreed-terms file. Not auto-loaded.",
+        "copy in the exchange record. Not auto-loaded.",
     });
   return addLoggingOptions(beforeLogging);
 }
@@ -225,7 +226,7 @@ const RECEIPT_VERSION_FAMILY = SIGNED_RECEIPT_MIGRATIONS.current.slice(
 // says where to go rather than stopping at the version.
 const OTHER_RECEIPT_FORMAT_REMEDY =
   ". A signed receipt of another format is not read: verify that run from " +
-  "its exchange record, with either party's agreed-terms file beside it";
+  "its exchange record";
 
 function otherReceiptFormatRemedy(version: unknown): string {
   return typeof version === "string" &&
@@ -417,10 +418,10 @@ export interface SuppliedVerificationInputs {
   /** The `--config-file` path, when one was named. */
   configFile?: string;
   /** Whether this party's terms were in hand: defined by that config, or
-   * stated by the agreed-terms file. */
+   * stated by the exchange record or the agreed-terms file. */
   localTerms: boolean;
   /** Whether the partner's terms were in hand: carried by the signed
-   * receipt, or stated by the agreed-terms file. */
+   * receipt, or stated by the exchange record or the agreed-terms file. */
   partnerTerms: boolean;
   /** Whether the signed receipt carried partner terms this version could not
    * read and set aside, so that "not checked" names the cause. */
@@ -428,9 +429,11 @@ export interface SuppliedVerificationInputs {
   /** Whether the signed receipt's copy of the terms is this party's own half,
    * as in the partner's copy of the receipt. */
   receiptStatesLocalTerms?: boolean;
-  /** The path of the agreed-terms file beside the record, which this command
-   * found itself rather than the operator naming it. */
+  /** The path this command reads the agreed-terms file from, for a version 1
+   * record; absent for a record that states the terms itself. */
   agreedTermsFile?: string;
+  /** Whether the exchange record states the agreed terms itself. */
+  recordHoldsTerms?: boolean;
   /** Whether this section includes the note explaining a config that defines no
    * `linkage_terms`. A run reporting both artifacts prints it once, under the
    * first agreed-terms line it explains. Defaults to including it. */
@@ -470,8 +473,9 @@ function refuseCompleteTerms(supplied: SuppliedVerificationInputs): void {
 
 // What supplies the terms a record's hash is still waiting on: the agreed-terms
 // file at the path this command reads it from, or the flags for the halves not
-// in hand. A signed receipt in hand without the partner's terms leaves the file
-// as the one source.
+// in hand. Only a version 1 record waits: a later one states them. A signed
+// receipt in hand without the partner's terms leaves the file as the one
+// source.
 function recordTermsRemediation(
   supplied: SuppliedVerificationInputs,
   signedRecordSupplied: boolean,
@@ -566,20 +570,21 @@ function verdictExitCode(
   }
 }
 
-/** The line naming a half the agreed-terms file beside the record states
- * differently from the source the terms hash was checked with. */
-function agreedTermsFileLine(
-  difference: AgreedTermsFileDifference,
+/** The line naming a half the exchange record, or the agreed-terms file beside
+ * a version 1 record, states differently from the source the terms hash was
+ * checked with. */
+function agreedTermsDifferenceLine(
+  difference: AgreedTermsDifference,
   agreedTermsFile: string | undefined,
 ): string {
-  const file =
+  const copy =
     agreedTermsFile === undefined
-      ? "agreed-terms file"
+      ? "exchange record"
       : `agreed-terms file ${shownPath(agreedTermsFile)}`;
   return difference.source === "receipt"
-    ? `  ${file}: its copy of one party's terms DOES NOT MATCH the copy in ` +
+    ? `  ${copy}: its copy of one party's terms DOES NOT MATCH the copy in ` +
         "the signed receipt"
-    : `  ${file}: its copy of your terms DOES NOT MATCH the terms in ` +
+    : `  ${copy}: its copy of your terms DOES NOT MATCH the terms in ` +
         "--config-file";
 }
 
@@ -615,20 +620,24 @@ export function formatVerificationReport(
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
           ? RESULT_FROM_ANOTHER_RUN_HEADLINE
-          : "VERIFICATION FAILED: a check below did not match. Either the " +
-            "exchange record was altered, or one of the files it was checked " +
-            "with is not from this exchange; this check cannot tell which.",
+          : recordTermsDoNotGiveItsHash(
+                supplied.recordHoldsTerms === true,
+                report,
+              )
+            ? "VERIFICATION FAILED: the terms the exchange record holds do " +
+              "not give the agreed-terms hash it states, so the record was " +
+              "altered."
+            : "VERIFICATION FAILED: a check below did not match. Either the " +
+              "exchange record was altered, or one of the files it was " +
+              "checked with is not from this exchange; this check cannot " +
+              "tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(
       "INCOMPLETE: no check failed, but some could not run, so the exchange " +
         "record is not fully verified. The lines below say what is missing.",
     );
-  else
-    lines.push(
-      "VERIFIED: every check below passed, so the exchange record agrees " +
-        "with the files and terms you supplied.",
-    );
+  else lines.push("VERIFIED: every check below passed.");
 
   for (const [name, status] of Object.entries(report.commitments) as Array<
     [string, CommitmentStatus]
@@ -645,8 +654,8 @@ export function formatVerificationReport(
   // line reads "not checked", and the two are unreadable apart.
   const configNote = configTermsNote(supplied);
   if (configNote !== undefined) lines.push(configNote);
-  for (const difference of report.agreedTermsFileDifferences ?? [])
-    lines.push(agreedTermsFileLine(difference, supplied.agreedTermsFile));
+  for (const difference of report.agreedTermsDifferences ?? [])
+    lines.push(agreedTermsDifferenceLine(difference, supplied.agreedTermsFile));
   // Each note crossed the display boundary where it was composed, escaping the
   // one column name it draws from the supplied files and leaving its own
   // sentence whole; re-sanitizing here would cut the sentence at the per-value
@@ -1012,11 +1021,11 @@ function localTermsAsTheRunStatedThem(
 }
 
 /**
- * The agreed-terms file the exchange wrote beside the record, read when
- * present. The operator did not name it on this command line, so an absent
- * file is no source at all, and an unreadable or invalid one is reported and
- * left out rather than refused: the terms hash then waits on the other sources
- * of the same terms.
+ * The agreed-terms file an earlier version wrote beside a version 1 record,
+ * read when present. The operator did not name it on this command line, so an
+ * absent file is no source at all, and an unreadable or invalid one is reported
+ * and left out rather than refused: the terms hash then waits on the other
+ * sources of the same terms.
  */
 function agreedTermsBesideRecord(
   recordPath: string,
@@ -1081,6 +1090,20 @@ function agreedTermsBesideRecord(
     );
     return undefined;
   }
+}
+
+/** Says that a file at the agreed-terms path of a record that states the terms
+ * itself is not read. */
+function noteUnreadTermsFile(
+  recordPath: string,
+  log: { info: (message: string) => void },
+): void {
+  const termsPath = agreedTermsPathFor(recordPath);
+  if (!fs.existsSync(expandTilde(termsPath))) return;
+  log.info(
+    `the agreed-terms file ${shownPath(termsPath)} was not read: the exchange ` +
+      "record holds the agreed terms itself, and they are checked from there",
+  );
 }
 
 /**
@@ -1413,11 +1436,18 @@ export async function handler(argv: Arguments): Promise<void> {
       // checkInputFiles leaves stdin out of what it counts, whatever it returns.
       if (inputParse !== undefined && (inputFile === "-" || !filesChecked))
         checkInputRecords(inputParse.data.length, { runsExchange: false });
-      // The exchange record's own run wrote both parties' terms beside it.
-      const agreedTerms =
-        artifact.kind === "record"
-          ? agreedTermsBesideRecord(recordPath, log)
-          : undefined;
+      const exchangeRecord =
+        artifact.kind === "record" ? artifact.record : undefined;
+      // A version 1 record holds only the terms' hash; its run wrote the
+      // terms beside it.
+      const waitsOnTermsFile =
+        exchangeRecord !== undefined &&
+        exchangeRecord.agreedTerms === undefined;
+      if (exchangeRecord !== undefined && !waitsOnTermsFile)
+        noteUnreadTermsFile(recordPath, log);
+      const agreedTermsFile = waitsOnTermsFile
+        ? agreedTermsBesideRecord(recordPath, log)
+        : undefined;
       const namedLocalTerms =
         localSource === undefined
           ? undefined
@@ -1432,7 +1462,8 @@ export async function handler(argv: Arguments): Promise<void> {
       const terms = await verificationTerms({
         namedLocalTerms,
         receipt: signedRecord,
-        agreedTermsFile: agreedTerms,
+        record: exchangeRecord,
+        agreedTermsFile,
       });
       const { localTerms, partnerTerms } = terms;
 
@@ -1455,7 +1486,8 @@ export async function handler(argv: Arguments): Promise<void> {
         partnerTerms: partnerTerms !== undefined,
         carriedTermsSetAside: signedRead?.carriedTermsSetAside === true,
         receiptStatesLocalTerms: terms.receiptStatesLocalTerms === true,
-        ...(artifact.kind === "record"
+        recordHoldsTerms: exchangeRecord?.agreedTerms !== undefined,
+        ...(waitsOnTermsFile
           ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
           : {}),
       };
@@ -1509,7 +1541,7 @@ export async function handler(argv: Arguments): Promise<void> {
       if (signedRecord !== undefined) {
         const signing = localConfig?.signing;
         const expectations = await signedRecordExpectations({
-          record: artifact.kind === "record" ? artifact.record : undefined,
+          record: exchangeRecord,
           localTerms,
           partnerTerms,
         });

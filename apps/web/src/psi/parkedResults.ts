@@ -10,7 +10,7 @@
  * write of its own, so the receipt and the results can land in different
  * places; the run's entry says where each went. A run's exchange record goes to
  * the folder too, and where the folder did not take it the entry says so; its
- * three files are kept here only on an entry that holds the run's results. No
+ * files are kept here only on an entry that holds the run's results. No
  * file of a run the operator started is kept here: where its page was left, an
  * entry names the files nothing kept.
  *
@@ -62,6 +62,12 @@ export const PARKED_RESULTS_RETENTION_DAYS = 30;
  * where no grant was held at all, which is the plain case. */
 export type ParkedResultsFallback = "ungranted" | "write-failed";
 
+/** A run's record files as kept here. `terms` is the agreed-terms file of a
+ * record an earlier version wrote, which holds no terms itself. */
+export interface KeptRecordFiles extends ExchangeRecordFiles {
+  terms?: ExchangeRecordFile;
+}
+
 /** What every entry a run leaves here holds, whatever became of the results.
  *
  * The two declared record counts are the run's own, kept so the next visit can
@@ -76,9 +82,9 @@ interface ParkedRunEntry {
   /** The two counts the run declared at the terms exchange, where their product
    * is what bounds its pair table ({@link PairTableFactors}). */
   pairTableFactors?: PairTableFactors;
-  /** Why the working folder does not hold all of the run's exchange record, its
-   * verification keys and its agreed terms, where the run built them and the
-   * folder did not take them. */
+  /** Why the working folder does not hold both the run's exchange record and its
+   * verification keys, where the run built them and the folder did not take
+   * them. */
   recordNotWritten?: ParkedResultsFallback;
   /** Set where the accounting of disclosures refused the run's record, so no
    * surface says that it holds the disclosure. */
@@ -113,11 +119,11 @@ export interface ParkedRunResults extends ParkedRunEntry {
   fallback?: ParkedResultsFallback;
   /** Where the run's signed receipt went, where it signed one. */
   receipt?: RunReceiptDelivery;
-  /** The run's exchange record, its verification keys and its agreed terms,
-   * where the folder did not take them all and this browser stored them. With
+  /** The run's exchange record and its verification keys, where the folder did
+   * not take them both and this browser stored them. With
    * the input the keys can show which rows matched, so no other shape has this
    * field: the files are here only while the results are. */
-  recordFiles?: ExchangeRecordFiles;
+  recordFiles?: KeptRecordFiles;
 }
 
 /** One scheduled run's results as written into the folder the operator granted.
@@ -255,11 +261,11 @@ const recordFileSchema: ZodType<ExchangeRecordFile> = z
   .object({ fileName: z.string().min(1), content: z.string().min(1) })
   .strict();
 
-const recordFilesSchema: ZodType<ExchangeRecordFiles> = z
+const recordFilesSchema: ZodType<KeptRecordFiles> = z
   .object({
     record: recordFileSchema,
     keys: recordFileSchema,
-    terms: recordFileSchema,
+    terms: recordFileSchema.optional(),
   })
   .strict();
 

@@ -72,9 +72,10 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
  */
 export const PARKED_RESULTS_SCHEDULE_NOTE =
   "When your folder cannot be written to, a scheduled run keeps its results " +
-  `in this browser for at least ${RETENTION_PHRASE}: the unencrypted matched rows, ` +
-  "with the run's record, its keys, and the agreed terms, readable by any " +
-  "script on this site and anyone who can read this disk.";
+  `in this browser for at least ${RETENTION_PHRASE}: the matched rows, the ` +
+  "run's record with both parties' full terms, and its keys. They are " +
+  "unencrypted: any script on this site, and anyone who can read this disk, " +
+  "can read them.";
 
 /** The title over {@link PARKED_RESULTS_SCHEDULE_NOTE}. */
 export const PARKED_RESULTS_SCHEDULE_TITLE =
@@ -84,8 +85,8 @@ export const PARKED_RESULTS_SCHEDULE_TITLE =
  * unencrypted, which this section states even with the schedule off, how long
  * they stay, and the control that removes them sooner. */
 export const PARKED_RESULTS_RETENTION_NOTE =
-  `Results kept here, and any record, keys, and agreed terms kept with them, ` +
-  `are unencrypted. They stay at least ${RETENTION_PHRASE}, ` +
+  `Results kept here, and any record files kept with them, are unencrypted. ` +
+  `They stay at least ${RETENTION_PHRASE}, ` +
   `then go at your next visit or the next run that keeps results. Clear them ` +
   `to remove them now.`;
 
@@ -317,8 +318,8 @@ function recordNotWrittenSummary(
       ? "."
       : ", so you may be unable to check this run later.";
   return [
-    "Its record, the record's keys, and the agreed terms were not all written " +
-      `to the folder you chose${consequence}`,
+    "Its record and the record's keys were not both written to the folder " +
+      `you chose${consequence}`,
     ...(kept || entry.disclosureNotFiled === true
       ? []
       : [ACCOUNTING_SHOWS_DISCLOSURE]),
@@ -395,12 +396,28 @@ export function projectedResultSizeWarning(
   );
 }
 
+/** What the download names a record an earlier version wrote, which holds no
+ * terms. */
+export const KEPT_EARLIER_RECORD_LABEL = "Download record";
+
+/** What the download names the agreed-terms file kept beside a record an
+ * earlier version wrote. */
+export const KEPT_TERMS_FILE_LABEL =
+  "Download agreed terms (holds your partner's linkage terms)";
+
+/** What is said of such a record, under what the page says of every other. */
+export const KEPT_TERMS_FILE_NOTE =
+  "A record with agreed terms offered beside it is from an earlier version of " +
+  "Alcove and does not hold the terms. Load its agreed terms on the Verify " +
+  "page too. For alcove record verify, keep them in the same folder as the " +
+  "record.";
+
 /** What the control that clears what this browser kept says it does, shown beside
  * it. It says everything goes, because a note of a result written to the
  * granted folder goes with the rows it is not holding. */
 export const CLEAR_PARKED_RESULTS_NOTE =
   "This clears everything earlier runs left here, including results, signed " +
-  "receipts, records, their keys, and agreed terms kept in this browser. " +
+  "receipts, and record files kept in this browser. " +
   "Files in your folder and the accounting of disclosures stay. It cannot be " +
   "undone.";
 

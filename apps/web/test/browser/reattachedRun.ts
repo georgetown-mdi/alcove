@@ -305,6 +305,7 @@ export function forgetOwnRun({
                 live: false,
                 results: false,
                 record: true,
+                terms: false,
                 sharedSecret: false,
                 receipt: false,
                 log: true,

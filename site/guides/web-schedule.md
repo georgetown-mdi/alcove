@@ -117,19 +117,18 @@ Each scheduled run that succeeds writes into the folder:
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<label>-<date and time>.csv` | This run's matched records. Each run writes a new file, so earlier results stay. | Keep private |
-| `alcove-record-<time>.json` | The exchange record of this run. | Keep; not secret |
+| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; not secret |
 <!--@include: ./_tables.md#keys-cli-->
-| `alcove-record-<time>.terms.json` | Both parties' terms, for checking the record. | Keep; not secret |
 | `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret, and its accounting of disclosures, unless that is too large for the file. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |
 
-A run you start yourself writes the results and the three record files, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes the record files alone.
+A run you start yourself writes the results, the record, and its keys, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes only the record and its keys.
 
 To [check a record later](../../docs/WEB_APP.md#checking-a-record-later), you also need that run's `input.csv`: keep a copy elsewhere before you replace it.
 
 The first run may show **The exchange reported a warning** about which columns your partner sends. It records that list, and later runs refuse a different one. Nothing to do if the list is what you agreed on.
 
-If the folder could not be written, the exchange's page says "Results ready to download" and keeps the results in this browser, unencrypted, with the run's record, its keys, and the agreed terms. Download them there, and keep the keys private. After 30 days they are no longer offered, and your next visit to the page deletes them, as does a later run that leaves results of its own. **Clear what is kept here** removes them at once, as does removing the exchange.
+If the folder could not be written, the exchange's page says "Results ready to download" and keeps the results in this browser, unencrypted, with the run's record and its keys. Download them there, and keep the keys private. After 30 days they are no longer offered, and your next visit to the page deletes them, as does a later run that leaves results of its own. **Clear what is kept here** removes them at once, as does removing the exchange.
 
 ## Run it by hand instead
 

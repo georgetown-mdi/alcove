@@ -728,7 +728,7 @@ accepting, it opens the CLI party's invitation and loads an identity file
 `alcove signing fingerprint` wrote. Only the router is stubbed, as across the browser
 suite. Both receipts go to `alcove record verify`, and each names both
 parties: the CLI party's with its own configuration, and the browser party's
-with the receipt, record, keys, agreed terms and result the completion screen
+with the receipt, record, keys and result the completion screen
 offered, the identity file, and the partner fingerprint the screen listed.
 The browser party's signed receipt and its record both verify, with no check
 left unrun.

@@ -54,7 +54,7 @@ import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineD
 import { managedInstallFields } from "@psi/managed/managedExchangeImport";
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
-import { builtDisclosure } from "../../utils/disclosureFixtures";
+import { builtDisclosure, storedEntry } from "../../utils/disclosureFixtures";
 
 import type {
   ManagedExchangeRecord,
@@ -644,7 +644,7 @@ describe("rejection of malformed or tampered imports", () => {
     const accounting = {
       version: DISCLOSURE_ACCOUNTING_VERSION,
       entries: Array.from({ length: 11_000 }, (_, index) => ({
-        ...entry,
+        ...storedEntry(entry),
         bindingNonce: index.toString().padStart(43, "A"),
       })),
     };
@@ -1495,7 +1495,7 @@ describe("the accounting of disclosures in a backup", () => {
       built,
       accounting: {
         version: DISCLOSURE_ACCOUNTING_VERSION,
-        entries: built.map(({ record }) => record),
+        entries: built.map(({ record }) => storedEntry(record)),
       },
     };
   }

@@ -1,7 +1,7 @@
 /**
  * What an attended run's surface says about the files it wrote into the
  * exchange's working folder: the results, the signed receipt, and the run's
- * record with its keys and agreed terms. The completion surface offers each of
+ * record with its keys. The completion surface offers each of
  * them as a download either way, so a write that did not land states what
  * happened and points at the downloads rather than standing in for them. A run
  * that stopped after it sent has no downloads, and its notice says so. A run
@@ -79,10 +79,10 @@ function fileSentence(
 }
 
 function recordSentence(record: RunRecordDelivery, folder: string): string {
-  const files = "The run's record, its keys, and the agreed terms were";
+  const files = "The run's record and its keys were";
   return record.kind === "written"
     ? `${files} written to ${folder}.`
-    : `${files} not all written to ${folder}: ${failureCause(record)}.`;
+    : `${files} not both written to ${folder}: ${failureCause(record)}.`;
 }
 
 /** The note for a completed attended run's folder writes, in the words the

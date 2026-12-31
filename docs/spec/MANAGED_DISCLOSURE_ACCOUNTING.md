@@ -18,14 +18,29 @@ produced, accumulated in run order. It is what an operator populates a HIPAA
 accounting of disclosures or a FERPA disclosure record from (see
 [COMPLIANCE_PRIVACY_LAWS.md](../COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations)).
 
-**An entry is a run's exchange record, verbatim.** Not a summary of one, and not
-a second format beside it. Every fact the accounting states is a field of that
+**An entry is a run's exchange record without its agreed terms.** Every other
+field is verbatim: not a summary of a record, and not a second format beside it.
+Every fact the accounting states is a field of that
 record: the partner, the governing agreement and the purpose of the disclosure
 under it, the categories disclosed each way, the records this party exposed, the
 result size where the record format's entitlement gate recorded one, and the
 instant. What a surface renders is therefore a reading of the artifact, and a
 fact the record does not hold is reported as not recorded rather than inferred
 from elsewhere.
+
+**Why it leaves the terms out.** The [agreed
+terms](EXCHANGE_RECORD.md#agreed-terms) are most of a record's bytes, alike from
+one run to the next, and nothing the accounting shows or exports reads them.
+With them, a backup would reach its size cap after far fewer runs and leave the
+accounting out ([The accounting in the
+artifact](MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)). An entry
+is stored as an `alcove-exchange-record/v1` document, the version that holds no
+agreed terms, and is migrated on read as any other (`accountingEntry`,
+`disclosureAccounting.ts`). The terms are in the record file the run handed over.
+A record of either version is filed or imported this way: the entry holds the
+members of that format and no others, so a member the format does not name, in a
+backup file for example, is not stored. A valid `v1` record is stored equal in
+content.
 
 **Why it cannot be a record field.** The managed record's `lastRun` and
 `recentRuns` are timestamps and closed enums by design, `recentRuns` bounded
@@ -57,7 +72,8 @@ shows the refusal. The envelope's table has one step, from
 `alcove-disclosure-accounting/v2`, which moves the version alone (see [What an
 exchange-record version bump does to a stored
 accounting](#what-an-exchange-record-version-bump-does-to-a-stored-accounting));
-the exchange record's table has none.
+the exchange record's table has one, from `alcove-exchange-record/v1`, which
+leaves the agreed terms absent.
 
 **When an entry is written.** A run appends its record once that record is owed
 -- from the moment this party's payload crosses (see
@@ -235,7 +251,7 @@ reset over the value it writes.
 **An accounting filed before the exchange-record reset.** Release 0.9.0-beta.1,
 the first prerelease of 0.9.0, reset the exchange-record format to
 `alcove-exchange-record/v1`. An entry a hosted build before that prerelease filed
-names `v2` through `v12`, ordinals a later build reuses for other formats, so an
+names `v2` through `v12`, ordinals a later build uses for other formats, so an
 entry's ordinal alone cannot tell an earlier build's entry from a later build's.
 The accounting's own `version` moved to `alcove-disclosure-accounting/v3` in the
 same prerelease, so every such entry sits
@@ -314,7 +330,8 @@ with no free-text field, and they keep at most ten runs.
 (`alcove-unfiled-disclosure/v4`, its own literal) and
 `entries`, oldest first. An entry holds `at`, the ISO 8601 instant it
 was noted, which falls inside the run it stands for; and, where the run built a
-record the reader admits, `record`, that run's exchange record retained verbatim.
+record the reader admits, `record`, the entry the accounting would hold for that
+run.
 An entry with neither `record` nor `mayHaveSent` is a run whose record could not
 be built, and nothing can file it later.
 An entry with `mayHaveSent`, always `true` and never beside a `record`, is a run that was about to send its payload at `at`: whether it sent is not known.

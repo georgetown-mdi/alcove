@@ -9,10 +9,6 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  AGREED_TERMS_VERSION,
-  serializeAgreedTerms,
-} from "@alcove/records/agreedTerms";
-import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
@@ -33,7 +29,7 @@ import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The verify flow driven from the keyboard alone (keyboardOnly.ts): the record
-// and its keys, the agreed terms, the re-supplied files, and the verdict, held to the
+// and its keys, the re-supplied files, and the verdict, held to the
 // rule scan (accessibilityRules.ts) at the incomplete, verified and failed
 // verdicts. The fixture is verify.test.ts's single-key exchange.
 
@@ -136,7 +132,7 @@ async function resupplyFiles(): Promise<void> {
 }
 
 test(
-  "verify: record, keys, agreed terms and re-supplied files to a verified verdict, from the keyboard",
+  "verify: record, keys and re-supplied files to a verified verdict, from the keyboard",
   async () => {
     const { record, keys } = await exchangeRecord();
     await loadRecord(record, serializeVerificationKeys(keys));
@@ -146,20 +142,6 @@ test(
     await expectVerdictFocused("Incomplete");
     await expectStepAccessible(app.container);
 
-    await chooseFile(
-      "Agreed terms",
-      new File(
-        [
-          serializeAgreedTerms({
-            version: AGREED_TERMS_VERSION,
-            localTerms: LOCAL_TERMS,
-            partnerTerms: PARTNER_TERMS,
-          }),
-        ],
-        "alcove-record-x.terms.json",
-        { type: "application/json" },
-      ),
-    );
     await resupplyFiles();
     await activate(control("button", "Verify with these files"));
 

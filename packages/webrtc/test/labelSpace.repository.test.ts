@@ -74,6 +74,7 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-signing-cert/v1",
   "alcove-signing-identity/v1",
   "alcove-exchange-record/v1",
+  "alcove-exchange-record/v2",
   "alcove-exchange-keys/v1",
   "alcove-commit-association-table/v2",
   "alcove-commit-payload-sent/v2",

@@ -176,7 +176,7 @@ async function raised(act: () => unknown): Promise<unknown> {
 // --- the record and receipt writers ------------------------------------------
 
 const RECORD: ExchangeRecord = {
-  version: "alcove-exchange-record/v1",
+  version: "alcove-exchange-record/v2",
   outcome: "completed",
   certificateMismatchObserved: false,
   createdAt: "2026-01-02T03:04:05.000Z",

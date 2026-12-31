@@ -559,10 +559,6 @@ import {
 } from "@alcove/exchange/protocolSetup";
 import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
 import {
-  parseAgreedTerms,
-  AGREED_TERMS_VERSION,
-} from "@alcove/records/agreedTerms";
-import {
   parseExchangeRecord,
   parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
@@ -1895,7 +1891,7 @@ function recordFilesIn(folder: string): string[] {
 }
 
 const sampleRecord: ExchangeRecord = {
-  version: "alcove-exchange-record/v1",
+  version: "alcove-exchange-record/v2",
   outcome: "completed",
   certificateMismatchObserved: false,
   createdAt: "2026-01-02T03:04:05.000Z",
@@ -1918,6 +1914,10 @@ const sampleRecord: ExchangeRecord = {
   commitments: {
     localPayloadSent: "We5eIlrtkWBUe1uSGrla5rvLs0YhGFPPVDjk4EPX2k8",
     partnerPayloadReceived: "IFfNSyYoX8tKe2k-o6TjmrS1sW1ndtpZjexzR-fZa5g",
+  },
+  agreedTerms: {
+    localTerms: getDefaultLinkageTerms("Party A"),
+    partnerTerms: getDefaultLinkageTerms("Party B"),
   },
 };
 const sampleKeys: VerificationKeys = {
@@ -8287,11 +8287,6 @@ const terminatedAudit: BuiltExchangeRecord = {
     receiptBinder: "YmluZGVy",
   },
   keys: sampleKeys,
-  agreedTerms: {
-    version: AGREED_TERMS_VERSION,
-    localTerms: getDefaultLinkageTerms("Party A"),
-    partnerTerms: getDefaultLinkageTerms("Party B"),
-  },
 };
 
 test(
@@ -8333,11 +8328,7 @@ test(
           JSON.parse(fs.readFileSync(keysPathFor(recordPath), "utf8")),
         ),
       ).toEqual(sampleKeys);
-      expect(
-        parseAgreedTerms(
-          JSON.parse(fs.readFileSync(agreedTermsPathFor(recordPath), "utf8")),
-        ),
-      ).toEqual(terminatedAudit.agreedTerms);
+      expect(fs.existsSync(agreedTermsPathFor(recordPath))).toBe(false);
     }
     // No signed receipt accompanies it: a terminated swap persists no
     // partial artifact.

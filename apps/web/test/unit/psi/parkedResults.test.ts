@@ -39,6 +39,11 @@ function parked(runAt = RUN_AT): ParkedRunResults {
 const RECORD_FILES = {
   record: { fileName: "alcove-record-a.json", content: '{"a":1}\n' },
   keys: { fileName: "alcove-record-a.keys.json", content: '{"k":1}\n' },
+};
+
+/** The files an earlier version kept, which wrote the terms beside the record. */
+const RECORD_FILES_WITH_TERMS_FILE = {
+  ...RECORD_FILES,
   terms: { fileName: "alcove-record-a.terms.json", content: '{"t":1}\n' },
 };
 
@@ -184,17 +189,19 @@ describe("what a stored set of parked results admits", () => {
     ).toThrow();
   });
 
-  test("round-trips a run's three record files beside its results, all of them or none", () => {
-    const value = results({
-      ...parked(),
-      fallback: "ungranted",
-      recordNotWritten: "ungranted",
-      recordFiles: RECORD_FILES,
-    });
-    expect(parseParkedResults(value)).toEqual(value);
-    const { terms: _terms, ...withoutTerms } = RECORD_FILES;
+  test("round-trips a run's record files beside its results, an earlier version's terms file with them", () => {
+    for (const recordFiles of [RECORD_FILES, RECORD_FILES_WITH_TERMS_FILE]) {
+      const value = results({
+        ...parked(),
+        fallback: "ungranted",
+        recordNotWritten: "ungranted",
+        recordFiles,
+      });
+      expect(parseParkedResults(value)).toEqual(value);
+    }
+    const { keys: _keys, ...withoutKeys } = RECORD_FILES;
     for (const recordFiles of [
-      withoutTerms,
+      withoutKeys,
       { ...RECORD_FILES, receipt: RECORD_FILES.record },
       { ...RECORD_FILES, keys: { fileName: "", content: "{}" } },
     ])

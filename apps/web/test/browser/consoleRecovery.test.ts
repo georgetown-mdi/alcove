@@ -109,6 +109,7 @@ function folderBody(live: boolean): object {
     live,
     results: true,
     record: false,
+    terms: false,
     sharedSecret: true,
     receipt: false,
     log: false,
@@ -1333,6 +1334,7 @@ describe("console strand recovery panel", () => {
         live: false,
         results: false,
         record: false,
+        terms: false,
         sharedSecret: false,
         receipt: false,
         log: false,
@@ -1361,6 +1363,7 @@ describe("console strand recovery panel", () => {
         live: false,
         results: false,
         record: false,
+        terms: false,
         sharedSecret: false,
         receipt: false,
         log: false,
@@ -1521,7 +1524,7 @@ describe("console strand recovery panel", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: "Download record (safe to share): alcove-record-2026-07-08T14-32-00-000Z.json",
+          name: "Download record (holds both parties' full terms): alcove-record-2026-07-08T14-32-00-000Z.json",
         }),
       )
       .toBeInTheDocument();
@@ -1547,7 +1550,7 @@ describe("console strand recovery panel", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: "Download record (safe to share): alcove-record-2026-07-08T14-32-00-000Z.json",
+          name: "Download record (holds both parties' full terms): alcove-record-2026-07-08T14-32-00-000Z.json",
         }),
       )
       .toBeInTheDocument();

@@ -1,6 +1,5 @@
 import { gateJobRoute, validateJobIdParam } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { servableAgreedTermsPath } from "@jobs/runArtifacts";
 
 import { defineJobRoute } from "../../jobRoute";
 
@@ -11,8 +10,8 @@ import { defineJobRoute } from "../../jobRoute";
  * Both feature-gated and id-validated. An unknown job (or a malformed id) is 404.
  * GET reports status, the reconciled terminal outcome, whether a result file is
  * available, whether the exchange-record pair is available (with its `createdAt`,
- * its own `outcome`, its certificate-mismatch marker, and whether the agreed-terms
- * file beside it is on disk when it is, and why it is withheld when it is not),
+ * its own `outcome`, and its certificate-mismatch marker when it is, and why it
+ * is withheld when it is not),
  * and -- for the diagnostic log and the signed receipt alike -- whether this run
  * asked for the artifact and whether it is on disk. It also reports whether the run told this console that its transport
  * close left protocol files behind, which is the one report a client cannot read
@@ -54,9 +53,6 @@ export const route = defineJobRoute({
           : {}),
         ...(view.recordUnavailableReason !== undefined
           ? { recordUnavailableReason: view.recordUnavailableReason }
-          : {}),
-        ...(view.recordAvailable
-          ? { recordTermsAvailable: servableAgreedTermsPath(view) !== null }
           : {}),
         logRequested: view.logRequested,
         logAvailable: view.logAvailable,

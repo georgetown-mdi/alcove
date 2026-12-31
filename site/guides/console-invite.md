@@ -135,9 +135,8 @@ The result screen offers the downloads. Except for `alcove.yaml` and `.alcove.ke
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<time>.csv` (**Download result**) | One row per matched record: your record ID, your partner's row number, and any columns your partner sends | Keep private |
-| `alcove-record-<time>.json` (**Download record (safe to share)**) | What you agreed on and what matched, for your disclosure log | Keep; not secret |
+| `alcove-record-<time>.json` (**Download record (holds both parties' full terms)**) | Both parties' full terms, what you disclosed, and the match count when you both get the result; no rows. For your disclosure log | Keep; not secret |
 <!--@include: ./_tables.md#keys-app-->
-| `alcove-record-<time>.terms.json` | Both parties' agreed terms | Keep; not secret |
 | `alcove.yaml` | The configuration the console wrote for this run | Keep; not secret |
 | `.alcove.key` | The shared secret your next run needs; it changes at every run | Keep private |
 

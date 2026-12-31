@@ -1,13 +1,13 @@
 import styles from "@styles/app.module.css";
 
 import {
-  AGREED_TERMS_DOWNLOAD_LABEL,
   DownloadRow,
   KEYS_DOWNLOAD_CAVEAT,
   KEYS_DOWNLOAD_LABEL,
   RECORD_DOWNLOAD_LABEL,
   RecordPurposeNote,
 } from "./RunSurface";
+import { RECORD_CONTENTS_NOTE } from "./recordContentsNote";
 
 import type { JobExchangeRecordOfferState } from "./useJobExchangeRecordOffer";
 
@@ -291,18 +291,12 @@ export function RecordDownload({
             href={offer.downloads.keysUrl}
             fileName={offer.downloads.keysFileName}
           />
-          {offer.downloads.terms !== undefined && (
-            <>
-              <DownloadRow
-                label={AGREED_TERMS_DOWNLOAD_LABEL}
-                href={offer.downloads.terms.url}
-                fileName={offer.downloads.terms.fileName}
-              />
-              {!terminated && <RecordPurposeNote withTerms />}
-            </>
-          )}
-          {terminated && (
-            <p className={styles.small}>{TERMINATED_RECORD_KEYS_NOTICE}</p>
+          {terminated ? (
+            <p className={styles.small}>
+              {RECORD_CONTENTS_NOTE} {TERMINATED_RECORD_KEYS_NOTICE}
+            </p>
+          ) : (
+            <RecordPurposeNote />
           )}
         </>
       )}

@@ -3995,7 +3995,7 @@ describe("console inviter exchange record on a terminated run", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: `Download record (safe to share): alcove-record-${RECORD_STAMP}.json`,
+          name: `Download record (holds both parties' full terms): alcove-record-${RECORD_STAMP}.json`,
         }),
       )
       .toBeInTheDocument();
@@ -4040,9 +4040,7 @@ describe("console inviter exchange record on a terminated run", () => {
     await flushPendingUpdates();
     expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
     await expect
-      .element(
-        page.getByRole("link", { name: /Download record \(safe to share\)/ }),
-      )
+      .element(page.getByRole("link", { name: /Download record/ }))
       .toBeInTheDocument();
   });
 
@@ -4145,9 +4143,7 @@ describe("console inviter exchange record on a terminated run", () => {
     // The routes answer 404 for a pair the console cannot read whole, so the
     // panel that follows the status body links neither half.
     expect(
-      page
-        .getByRole("link", { name: /Download record \(safe to share\)/ })
-        .query(),
+      page.getByRole("link", { name: /Download record/ }).query(),
     ).toBeNull();
     expect(
       page.getByRole("link", { name: /Download verification keys/ }).query(),
@@ -4232,9 +4228,7 @@ describe("console inviter exchange record on a terminated run", () => {
 
     expect(page.getByText(TERMINATED_RECORD_LEAD).query()).toBeNull();
     expect(
-      page
-        .getByRole("link", { name: /Download record \(safe to share\)/ })
-        .query(),
+      page.getByRole("link", { name: /Download record/ }).query(),
     ).toBeNull();
 
     await page.getByRole("button", { name: "Try again" }).click();

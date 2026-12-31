@@ -426,7 +426,7 @@ export function spawnZeroSetupJob(args: {
 /**
  * The OUTPUT positional of a driven run: the job's workdir, spelled with a
  * trailing separator so the CLI takes it as a folder without a stat of its
- * own. The CLI writes the record, keys, terms file and receipt in that folder
+ * own. The CLI writes the record, keys and receipt in that folder
  * beside the result, under the same stamp
  * ({@link @alcove/console-job-api/runArtifactNames}), whatever directory it
  * runs in.

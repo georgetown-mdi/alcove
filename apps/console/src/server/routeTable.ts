@@ -37,7 +37,6 @@ import { route as SftpRoute } from "./routes/sftp/index";
 import { route as SigningFingerprintRoute } from "./routes/signing/fingerprint";
 import { route as SigningSharedRoute } from "./routes/signing/shared";
 import { route as SlotRoute } from "./routes/slot";
-import { route as TermsRoute } from "./routes/$jobId/terms";
 import { route as TermsUpdateRoute } from "./routes/config/terms-update";
 import { route as TrustPartnerCertificateRoute } from "./routes/$jobId/trust-partner-certificate";
 import { route as VerifyRoute } from "./routes/verify";
@@ -97,7 +96,6 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   ReceiptRoute,
   RecordRoute,
   ResultRoute,
-  TermsRoute,
   TrustPartnerCertificateRoute,
 ];
 

@@ -35,11 +35,6 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
-  parseAgreedTerms,
-  type AgreedTerms,
-  AGREED_TERMS_VERSION,
-} from "@alcove/records/agreedTerms";
-import {
   parseExchangeRecord,
   parseVerificationKeys,
   type ExchangeRecord,
@@ -68,7 +63,7 @@ afterEach(() => {
 
 // A minimal but schema-valid record + verification-keys pair to write to disk.
 const record: ExchangeRecord = {
-  version: "alcove-exchange-record/v1",
+  version: "alcove-exchange-record/v2",
   outcome: "completed",
   certificateMismatchObserved: false,
   createdAt: "2026-01-02T03:04:05.000Z",
@@ -92,6 +87,10 @@ const record: ExchangeRecord = {
   commitments: {
     localPayloadSent: "We5eIlrtkWBUe1uSGrla5rvLs0YhGFPPVDjk4EPX2k8",
     partnerPayloadReceived: "IFfNSyYoX8tKe2k-o6TjmrS1sW1ndtpZjexzR-fZa5g",
+  },
+  agreedTerms: {
+    localTerms: getDefaultLinkageTerms("Party A"),
+    partnerTerms: getDefaultLinkageTerms("Party B"),
   },
 };
 
@@ -286,13 +285,7 @@ test("a terminated run's lost record is not reported as a completed exchange", (
   ).toBe(true);
 });
 
-// --- The agreed-terms file -----------------------------------------------------
-
-const agreedTerms: AgreedTerms = {
-  version: AGREED_TERMS_VERSION,
-  localTerms: getDefaultLinkageTerms("Party A"),
-  partnerTerms: getDefaultLinkageTerms("Party B"),
-};
+// --- The agreed terms ----------------------------------------------------------
 
 test("agreedTermsPathFor pairs the file with its record as the keys file is", () => {
   expect(agreedTermsPathFor("/tmp/rec.json")).toBe("/tmp/rec.terms.json");
@@ -302,63 +295,23 @@ test("agreedTermsPathFor pairs the file with its record as the keys file is", ()
   expect(agreedTermsPathFor("/tmp/rec")).toBe("/tmp/rec.terms.json");
 });
 
-test("writeExchangeRecord writes the agreed terms beside the record, owner-only", () => {
-  const recordFilePath = recordFilePathIn(dir, record.createdAt);
-  const termsFilePath = agreedTermsPathFor(recordFilePath);
-  expect(
-    writeExchangeRecord(
-      path.dirname(recordFilePath),
-      record,
-      keys,
-      "test",
-      agreedTerms,
-    ).kind,
-  ).toBe("written");
-  expect(
-    parseAgreedTerms(JSON.parse(fs.readFileSync(termsFilePath, "utf8"))),
-  ).toEqual(agreedTerms);
-  if (process.platform !== "win32")
-    expect(fs.statSync(termsFilePath).mode & 0o777).toBe(0o600);
-  expect(logCapture.infos.join("\n")).toContain(
-    `wrote both parties' agreed terms to ${termsFilePath}`,
-  );
-  expect(logCapture.warnings).toEqual([]);
-});
-
-test("a terminated run's record gets the agreed-terms file beside it", () => {
-  const recordFilePath = recordFilePathIn(dir, record.createdAt);
-  expect(
-    writeExchangeRecord(
-      path.dirname(recordFilePath),
-      terminatedRecord,
-      keys,
-      "test",
-      agreedTerms,
-    ).kind,
-  ).toBe("written");
-  expect(
-    parseAgreedTerms(
-      JSON.parse(fs.readFileSync(agreedTermsPathFor(recordFilePath), "utf8")),
-    ),
-  ).toEqual(agreedTerms);
-  expect(logCapture.warnings).toEqual([]);
-});
-
-test("an agreed-terms write that fails leaves the record written and says what to pass", () => {
-  const recordFilePath = recordFilePathIn(dir, record.createdAt);
-  // A directory where the file would go makes its rename fail.
-  fs.mkdirSync(agreedTermsPathFor(recordFilePath));
-  expect(
-    writeExchangeRecord(
-      path.dirname(recordFilePath),
-      record,
-      keys,
-      "test",
-      agreedTerms,
-    ).kind,
-  ).toBe("written");
-  expect(fs.existsSync(recordFilePath)).toBe(true);
-  expect(logCapture.warnings).toHaveLength(1);
-  expect(logCapture.warnings[0]).toContain("could not be written");
-  expect(logCapture.warnings[0]).toContain("the record is unaffected");
-});
+test.each([
+  ["completed", record],
+  ["terminated", terminatedRecord],
+])(
+  "a %s run's terms are in its record, with no file of their own",
+  (_, own) => {
+    expect(writeExchangeRecord(dir, own, keys, "test").kind).toBe("written");
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      path.basename(recordFilePathIn(dir, own.createdAt)),
+      path.basename(keysPathFor(recordFilePathIn(dir, own.createdAt))),
+    ]);
+    expect(
+      logCapture.infos.find((m) =>
+        m.includes("wrote self-attested exchange record"),
+      ),
+    ).toMatch(
+      /\. It contains both parties' full terms, including column names and matching rules, and no rows from either file$/,
+    );
+  },
+);

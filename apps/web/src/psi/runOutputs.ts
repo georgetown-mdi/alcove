@@ -181,30 +181,24 @@ function resultCsvChunks(
   return chunks;
 }
 
-/** The record pair's downloads and its agreed-terms file, each body created
- * through `jsonUrl`. */
+/** The record pair's downloads, each body created through `jsonUrl`. */
 function recordDownloadsFor(
   audit: BuiltExchangeRecord,
   jsonUrl: (text: string) => string,
 ): RecordDownloads {
-  const { record, keys, terms } = exchangeRecordFiles(audit);
+  const { record, keys } = exchangeRecordFiles(audit);
   return {
     recordUrl: jsonUrl(record.content),
     recordFileName: record.fileName,
     keysUrl: jsonUrl(keys.content),
     keysFileName: keys.fileName,
-    terms: { url: jsonUrl(terms.content), fileName: terms.fileName },
   };
 }
 
 /** Every URL `record` holds, for the owner of in-browser downloads to
  * revoke. */
 export function recordDownloadUrls(record: RecordDownloads): Array<string> {
-  return [
-    record.recordUrl,
-    record.keysUrl,
-    ...(record.terms !== undefined ? [record.terms.url] : []),
-  ];
+  return [record.recordUrl, record.keysUrl];
 }
 
 /** A record offered for download, in the shape the exchange-record panel

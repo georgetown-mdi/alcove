@@ -126,8 +126,7 @@ function recordsIn(dir: string): string[] {
       (name) =>
         name.startsWith(`${DEFAULT_RECORD_BASENAME}-`) &&
         name.endsWith(".json") &&
-        !name.endsWith(".keys.json") &&
-        !name.endsWith(".terms.json"),
+        !name.endsWith(".keys.json"),
     )
     .sort()
     .map((name) => path.join(dir, name));
@@ -212,10 +211,8 @@ test("a default exchange's record verifies from the record, input, and result al
           .replace(/\.json$/, ".csv"),
       ),
   );
-  const termsFile = agreedTermsPathFor(firstRecord);
-  expect(fs.existsSync(termsFile)).toBe(true);
-  if (process.platform !== "win32")
-    expect(fs.statSync(termsFile).mode & 0o077).toBe(0);
+  // Verified below from the record and its keys alone.
+  expect(fs.existsSync(agreedTermsPathFor(firstRecord))).toBe(false);
   expect(fs.readFileSync(secondResult, "utf8")).not.toBe(
     fs.readFileSync(firstResult, "utf8"),
   );

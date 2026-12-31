@@ -242,6 +242,7 @@ const FOLDER = {
   contents: {
     results: true,
     record: false,
+    terms: false,
     sharedSecret: false,
     receipt: false,
     log: false,

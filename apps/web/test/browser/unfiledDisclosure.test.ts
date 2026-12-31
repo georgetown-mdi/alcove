@@ -41,8 +41,9 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
+  UNMIGRATED_RECORD_VERSION,
   disclosureRecord,
-  neighbouringRecordVersion,
+  readEntry,
 } from "../utils/disclosureFixtures";
 
 import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
@@ -153,7 +154,7 @@ describe("what a run that could not file leaves", () => {
 
     expect(await readUnfiledDisclosures(created.id)).toEqual({
       kind: "unfiled",
-      disclosures: [{ at: record.createdAt, record }],
+      disclosures: [{ at: record.createdAt, record: readEntry(record) }],
     });
   });
 
@@ -302,7 +303,7 @@ describe("the entry a run leaves before it sends", () => {
 
     expect(await readUnfiledDisclosures(created.id)).toEqual({
       kind: "unfiled",
-      disclosures: [{ at: record.createdAt, record }],
+      disclosures: [{ at: record.createdAt, record: readEntry(record) }],
     });
   });
 
@@ -332,7 +333,7 @@ describe("filing what the note retained", () => {
 
     await fileUnfiledDisclosures(created.id);
 
-    expect(await accountingEntries(created.id)).toEqual([record]);
+    expect(await accountingEntries(created.id)).toEqual([readEntry(record)]);
     expect(await readUnfiledDisclosures(created.id)).toEqual({ kind: "none" });
     // The key itself goes, so an exchange that owes nothing holds nothing.
     expect(await rawStored(unfiledDisclosureKey(created.id))).toBeUndefined();
@@ -349,7 +350,7 @@ describe("filing what the note retained", () => {
 
     // The append matches on the record's own binding nonce, so a run filed twice
     // is one disclosure in the accounting.
-    expect(await accountingEntries(created.id)).toEqual([record]);
+    expect(await accountingEntries(created.id)).toEqual([readEntry(record)]);
   });
 
   test("a run with no record to file stays noted", async () => {
@@ -364,7 +365,7 @@ describe("filing what the note retained", () => {
 
     await fileUnfiledDisclosures(created.id);
 
-    expect(await accountingEntries(created.id)).toEqual([record]);
+    expect(await accountingEntries(created.id)).toEqual([readEntry(record)]);
     // Dropping it would retract a true statement: that run disclosed and this
     // accounting has no entry for it.
     expect(await readUnfiledDisclosures(created.id)).toEqual({
@@ -382,7 +383,7 @@ describe("filing what the note retained", () => {
       entries: [
         {
           ...(await disclosureRecord()),
-          version: neighbouringRecordVersion(-1),
+          version: UNMIGRATED_RECORD_VERSION,
         },
       ],
     });
@@ -393,7 +394,7 @@ describe("filing what the note retained", () => {
     // accounting is recovered.
     expect(await readUnfiledDisclosures(created.id)).toEqual({
       kind: "unfiled",
-      disclosures: [{ at: record.createdAt, record }],
+      disclosures: [{ at: record.createdAt, record: readEntry(record) }],
     });
   });
 });

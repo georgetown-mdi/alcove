@@ -49,7 +49,7 @@ import type { CapturedDownload } from "./captureDownloads";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A scheduled run whose folder refuses its files, from the scheduler's tick
-// through the store to the exchange's page, and its three record files from
+// through the store to the exchange's page, and its two record files from
 // there to the Verify page. Only the exchange itself is stubbed: the run
 // reports a record built over the data below and the results that go with it.
 
@@ -180,7 +180,7 @@ async function runScheduledWithFolderRefusing(): Promise<string> {
   refuseUnattendedWrites();
   expectConsole(
     "warn",
-    /exchange record, its keys and its agreed terms were not all written/,
+    /exchange record and its keys were not both written/,
     /the working folder reports permission prompt/,
     /not backed up into its working folder/,
   );
@@ -195,7 +195,7 @@ async function runScheduledWithFolderRefusing(): Promise<string> {
 
 /** How many times the page says where the record is checked. */
 const recordNotes = () =>
-  page.getByText("Check the record on the", { exact: false }).elements().length;
+  page.getByText("Check it on the", { exact: false }).elements().length;
 
 async function upload(input: () => Element | null, file: File): Promise<void> {
   await expect.poll(input).not.toBeNull();
@@ -247,9 +247,8 @@ describe(
       try {
         for (const name of [
           "Download result",
-          "Download record (safe to share)",
+          "Download record (holds both parties' full terms)",
           "Download verification keys (keep private)",
-          "Download agreed terms (holds your partner's linkage terms)",
         ])
           await page.getByRole("button", { name, exact: true }).click();
         await downloads.settled();
@@ -261,9 +260,8 @@ describe(
         runResultsFileName(LABEL, audit.record.createdAt),
         `${stem}.json`,
         `${stem}.keys.json`,
-        `${stem}.terms.json`,
       ]);
-      const [results, record, keys, terms] = taken.map(
+      const [results, record, keys] = taken.map(
         ({ fileName, text }) => new File([text], fileName),
       );
       await flushPendingUpdates();
@@ -272,13 +270,6 @@ describe(
       app.render(createElement(VerifyReceiptScreen));
       await upload(inputAt(0), record);
       await upload(inputAt(1), keys);
-      await upload(
-        () =>
-          document.querySelector(
-            'input[type="file"][aria-label^="Agreed terms"]',
-          ),
-        terms,
-      );
       await clickSettled(
         page.getByRole("button", {
           name: "Re-supply your files to open the commitments",

@@ -31,7 +31,7 @@ import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineD
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import { disclosureRecord } from "../../utils/disclosureFixtures";
+import { disclosureRecord, storedEntry } from "../../utils/disclosureFixtures";
 
 import type {
   ManagedBackupReconcileOutcome,
@@ -587,7 +587,7 @@ describe("a backup reconciles against the exchange it holds", () => {
 describe("the backup's accounting of disclosures", () => {
   const accountingOf = async () => ({
     version: DISCLOSURE_ACCOUNTING_VERSION,
-    entries: [await disclosureRecord()],
+    entries: [storedEntry(await disclosureRecord())],
   });
 
   test("is handed to the install and to the replace, and nothing is reported", async () => {

@@ -957,7 +957,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
 
   test("both parties' linkage terms stand in for the record, but pair nothing", async () => {
     // The auditor's route to the identities and the agreed-terms hash: no exchange
-    // record, the terms an agreed-terms file states instead. Terms belong to a partnership
+    // record, its terms from another document. Terms belong to a partnership
     // and repeat across every run of it, so they supply no pairing -- which holds
     // the verdict short of verified without failing it.
     const { record } = await fixtures();
@@ -1321,7 +1321,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
     for (const party of view.parties) {
       expect(party.rows[3]?.status).toBe("Not checked");
       expect(party.rows[3]?.explanation).toContain(
-        "or its agreed-terms file, to supply it",
+        "Load the exchange record for this exchange to supply it",
       );
     }
     expect(view.guidance).toEqual([]);
@@ -1486,10 +1486,10 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     });
     expect(ownTermsMissing.termsHash.explanation).toBe(
       "The signed receipt you loaded holds one party's linkage terms, not " +
-        "both. Load the agreed-terms file from this exchange, your copy or " +
-        "your partner's, or this exchange's record, to check the agreed-terms " +
-        "hash. With neither, alcove record verify can check it from your own " +
-        "copy of the receipt and your configuration (--config-file).",
+        "both. Load this exchange's record, your copy or your partner's, to " +
+        "check the agreed-terms hash. Without it, alcove record verify can " +
+        "check it from your own copy of the receipt and your configuration " +
+        "(--config-file).",
     );
 
     const neitherSupplied = signedVerdictViewModel(report, {
@@ -1497,9 +1497,8 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     });
     expect(neitherSupplied.termsHash.explanation).toBe(
       "The signed receipt you loaded holds no copy of either party's linkage " +
-        "terms. Load the agreed-terms file from this exchange, your copy or " +
-        "your partner's, or this exchange's record, to check the " +
-        "agreed-terms hash.",
+        "terms. Load this exchange's record, your copy or your partner's, to " +
+        "check the agreed-terms hash.",
     );
   });
 
@@ -1515,9 +1514,8 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     expect(view.termsHash.status).toBe("Not checked");
     expect(view.termsHash.explanation).toBe(
       "The copy of one party's terms in the signed receipt you loaded " +
-        "could not be read, so it was not used. Load the agreed-terms file " +
-        "from this exchange, your copy or your partner's, or this exchange's " +
-        "record, to check the agreed-terms hash.",
+        "could not be read, so it was not used. Load this exchange's record, " +
+        "your copy or your partner's, to check the agreed-terms hash.",
     );
     expect(view.termsHash.explanation).not.toContain("holds no copy");
   });

@@ -45,7 +45,6 @@ import { route as SftpProbeRoute } from "../../../src/server/routes/sftp/probe";
 import { route as SftpRoute } from "../../../src/server/routes/sftp/index";
 import { route as SigningSharedRoute } from "../../../src/server/routes/signing/shared";
 import { route as SlotRoute } from "../../../src/server/routes/slot";
-import { route as TermsRoute } from "../../../src/server/routes/$jobId/terms";
 
 import {
   STUB_CLI_PATH,
@@ -773,89 +772,6 @@ describe("record and keys routes serve the exchange-record pair after success", 
     }
   });
 
-  describe("the agreed-terms file beside the record", () => {
-    const TERMS_JSON = JSON.stringify({
-      version: "alcove-agreed-terms-file/v1",
-    });
-
-    async function termsOf(
-      id: string,
-    ): Promise<{ download: Response; recordTermsAvailable: unknown }> {
-      const download = (await handlersOf(TermsRoute).GET({
-        request: jobRequest(`http://localhost/api/jobs/${id}/terms`),
-        params: { jobId: id },
-      })) as Response;
-      const status = (await (
-        (await handlersOf(JobRoute).GET({
-          request: jobRequest(`http://localhost/api/jobs/${id}`),
-          params: { jobId: id },
-        })) as Response
-      ).json()) as { recordTermsAvailable?: unknown };
-      return { download, recordTermsAvailable: status.recordTermsAvailable };
-    }
-
-    test("is served, and stated available, beside an offered record", async () => {
-      const id = await createSucceededJob({
-        STUB_OUTPUT_FILE: "id\n1\n",
-        STUB_RECORD_JSON: recordJson(CREATED_AT),
-        STUB_TERMS_JSON: TERMS_JSON,
-      });
-      const { download, recordTermsAvailable } = await termsOf(id);
-      expect(recordTermsAvailable).toBe(true);
-      expect(download.status).toBe(200);
-      expect(download.headers.get("content-type")).toBe(
-        "application/json; charset=utf-8",
-      );
-      expect(download.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(download.headers.get("cache-control")).toBe("no-store");
-      expect(await download.text()).toBe(TERMS_JSON);
-    });
-
-    test("a directory at the terms file's path is not stated available", async () => {
-      const id = await createSucceededJob({
-        STUB_OUTPUT_FILE: "id\n1\n",
-        STUB_RECORD_JSON: recordJson(CREATED_AT),
-      });
-      fs.mkdirSync(path.join(process.env.JOB_DATA_ROOT!, id, RUN_NAMES.terms));
-      const { download, recordTermsAvailable } = await termsOf(id);
-      expect(recordTermsAvailable).toBe(false);
-      expect(download.status).toBe(404);
-    });
-
-    test("a record whose terms file was not written is offered without one", async () => {
-      const id = await createSucceededJob({
-        STUB_OUTPUT_FILE: "id\n1\n",
-        STUB_RECORD_JSON: recordJson(CREATED_AT),
-      });
-      const { download, recordTermsAvailable } = await termsOf(id);
-      expect(recordTermsAvailable).toBe(false);
-      expect(download.status).toBe(404);
-    });
-
-    test("is 404, and not stated, while the run is still going", async () => {
-      enableJobApi();
-      vi.stubEnv("STUB_DELAY_MS", "5000");
-      const created = (await handlersOf(CreateRoute).POST({
-        request: createRequest(openedRun()),
-        params: {},
-      })) as Response;
-      const { id } = (await created.json()) as { id: string };
-      const workdir = path.join(process.env.JOB_DATA_ROOT!, id);
-      fs.writeFileSync(
-        path.join(workdir, RUN_NAMES.record),
-        recordJson(CREATED_AT),
-      );
-      fs.writeFileSync(
-        path.join(workdir, RUN_NAMES.keys),
-        JSON.stringify({ salts: {} }),
-      );
-      fs.writeFileSync(path.join(workdir, RUN_NAMES.terms), TERMS_JSON);
-      const { download, recordTermsAvailable } = await termsOf(id);
-      expect(recordTermsAvailable).toBeUndefined();
-      expect(download.status).toBe(404);
-    });
-  });
-
   test("record and keys are 404 when the API is disabled", async () => {
     vi.stubEnv("JOB_DATA_ROOT", "");
     const jobId = "00000000-0000-4000-8000-000000000000";
@@ -1469,7 +1385,6 @@ describe("status route reports record availability", () => {
       "recordCertificateMismatchObserved",
       "recordCreatedAt",
       "recordOutcome",
-      "recordTermsAvailable",
     ]);
   });
 
@@ -3407,6 +3322,7 @@ describe("GET /api/jobs/:id/folder names what a run's folder holds", () => {
       live: true,
       results: true,
       record: true,
+      terms: false,
       sharedSecret: false,
       receipt: false,
       log: false,
@@ -3428,6 +3344,7 @@ describe("GET /api/jobs/:id/folder names what a run's folder holds", () => {
       live: false,
       results: true,
       record: false,
+      terms: false,
       sharedSecret: true,
       receipt: false,
       log: false,

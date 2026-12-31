@@ -256,11 +256,9 @@ export interface ServerJobAcceptanceDriverConfig extends Omit<
 /** The exchange-record pair's availability on the console, read off
  * `GET /api/jobs/:id`. Available only when the record and its verification keys
  * are both on disk and the record's `createdAt` parsed; the driver stamps the
- * download filenames from that `createdAt`. `termsAvailable` states whether the
- * agreed-terms file beside the record is on disk too. */
+ * download filenames from that `createdAt`. */
 export type RecordAvailability =
-  | { available: false }
-  | { available: true; createdAt: string; termsAvailable: boolean };
+  { available: false } | { available: true; createdAt: string };
 
 /** The browser-side job-API surface a server-job driver reaches, injectable so
  * the fidelity tests feed a scripted event stream without a live server. The
@@ -777,7 +775,6 @@ function finalRunStatusOf(body: unknown): FinalRunStatus {
   const read = body as {
     recordAvailable?: unknown;
     recordCreatedAt?: unknown;
-    recordTermsAvailable?: unknown;
     transportTeardownOverran?: unknown;
     terminal?: unknown;
   };
@@ -785,11 +782,7 @@ function finalRunStatusOf(body: unknown): FinalRunStatus {
   return {
     record:
       read.recordAvailable === true && typeof createdAt === "string"
-        ? {
-            available: true,
-            createdAt,
-            termsAvailable: read.recordTermsAvailable === true,
-          }
+        ? { available: true, createdAt }
         : { available: false },
     transportTeardownOverran: read.transportTeardownOverran === true,
     exitReconciled: read.terminal !== null,
@@ -1437,9 +1430,8 @@ function withRecordDownloads(
   outputs: RunOutputs,
   jobId: string,
   createdAt: string,
-  termsAvailable: boolean,
 ): RunOutputs {
-  outputs.record = jobRecordDownloads(jobId, createdAt, termsAvailable);
+  outputs.record = jobRecordDownloads(jobId, createdAt);
   if (outputs.kind === "matched" && outputs.resultFileName === undefined)
     outputs.resultFileName = runArtifactNames(
       recordFileStamp(createdAt),
@@ -2055,12 +2047,7 @@ async function consumeJobStream(
           // stays silent, matching the browser lifecycle.
           if (aborted()) return;
           if (final.record.available)
-            withRecordDownloads(
-              outputs,
-              jobId,
-              final.record.createdAt,
-              final.record.termsAvailable,
-            );
+            withRecordDownloads(outputs, jobId, final.record.createdAt);
           showHeld(WARNING_FINISHED_MESSAGE_FIELD);
           onResult(outputs, { finishedAt: relayedAtOf(event) });
           await raiseTeardownLeftoverFilesNotice(

@@ -8,8 +8,10 @@
 export interface JobFolderContents {
   /** A matched result, `alcove-results-<time>.csv`. */
   results: boolean;
-  /** Either half of an exchange-record pair, or its agreed-terms file. */
+  /** Either half of an exchange-record pair. */
   record: boolean;
+  /** The agreed-terms file an earlier version's run wrote beside a record. */
+  terms: boolean;
   /** The key file holding the shared secret, `JOB_FILE_NAMES.key`. No run
    * writes one here, but a folder a 0.9.0 beta left can hold its exchange's
    * only copy, which a discard deletes and so has to name. */

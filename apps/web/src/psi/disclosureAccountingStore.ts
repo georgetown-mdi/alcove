@@ -30,8 +30,6 @@
  * which this page being behind is enough to explain.
  */
 
-import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
-
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
   runTransaction,
@@ -174,12 +172,11 @@ export async function resetDisclosureAccounting(id: string): Promise<void> {
  * accounting reports. The write holds the accounting at the current version and
  * its earlier entries exactly as stored.
  *
- * The record is validated on the way in, through the same
- * {@link parseExchangeRecord} the read path holds a stored entry to, and the
- * PARSED result is what is written: what is at rest is then structurally what the
- * reader admits, so a caller's extra field cannot sit in the store invisibly
- * (the parser strips unknown keys) and a record the reader would reject cannot be
- * written at all.
+ * The record is validated on the way in, through the same parser the read path
+ * holds a stored entry to, and what is written is made from the PARSED result
+ * ({@link accountingEntry}): what is at rest is then structurally what the reader
+ * admits, so a caller's extra field cannot sit in the store invisibly and a
+ * record the reader would reject cannot be written at all.
  *
  * Resolves `"removed"`, storing nothing, where the exchange is no longer stored.
  *
@@ -196,13 +193,7 @@ export function appendDisclosureRecordToStore(
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
     ({ store, readEach }) =>
       readEach([store.get(id)], ([stored]) => {
-        store.put(
-          appendToStoredDisclosureAccounting(
-            stored,
-            parseExchangeRecord(record),
-          ),
-          id,
-        );
+        store.put(appendToStoredDisclosureAccounting(stored, record), id);
       }),
   );
 }

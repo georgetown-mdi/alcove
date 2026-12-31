@@ -159,8 +159,25 @@ describe("exchange record migration on read", () => {
     expect(JSON.stringify(broken)).toBe(before);
   });
 
-  test("this build reads only its own version", () => {
+  test("this build reads a made-up version by no step", () => {
     expect(() => parseExchangeRecord(stored)).toThrow();
+  });
+
+  test("a version 1 record reads with no agreed terms, the document unchanged", () => {
+    const { agreedTerms, ...fields } = recordVector.record;
+    const v1 = { ...fields, version: "alcove-exchange-record/v1" };
+    // A version 1 reader passed over a member it did not know, so one of this
+    // name is not the terms.
+    for (const document of [v1, { ...v1, agreedTerms }]) {
+      const before = JSON.stringify(document);
+      const read = parseExchangeRecord(document);
+      expect(read).toEqual({ ...fields, version: EXCHANGE_RECORD_VERSION });
+      expect(read.agreedTerms).toBeUndefined();
+      expect(JSON.stringify(document)).toBe(before);
+      expect(
+        recordedVersionReadable(document, EXCHANGE_RECORD_MIGRATIONS),
+      ).toBe(true);
+    }
   });
 
   test("refuses an earlier version no step leads from, by name, the document unchanged", () => {

@@ -246,7 +246,6 @@ export async function writeExchangeOutputs(params: {
       audit.record,
       audit.keys,
       loggerName,
-      audit.agreedTerms,
     );
     if (written.kind === "failed") {
       missingArtifacts.push(written.message);

@@ -19,8 +19,8 @@ import "@mantine/core/styles.css";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 
 import {
-  AGREED_TERMS_DOWNLOAD_LABEL,
   RECEIPT_DOWNLOAD_LABEL,
+  RECORD_DOWNLOAD_LABEL,
 } from "@exchange/RunSurface";
 import {
   deleteSigningIdentity,
@@ -58,8 +58,8 @@ import type {
  *
  * Each run checks both receipts with `alcove record verify`: the CLI party's
  * from its own output folder and configuration, and the browser party's as
- * its holder would, from the receipt, record, keys, agreed terms and result
- * the completion screen offered, the input, the identity file that signed, and the partner
+ * its holder would, from the receipt, record, keys and result the completion
+ * screen offered, the input, the identity file that signed, and the partner
  * fingerprint the screen listed. Each receipt names both parties.
  *
  * The Node side -- the broker and the `alcove` process -- runs behind the
@@ -196,9 +196,8 @@ async function expectBothReceiptsVerify(params: {
   expect(receiptParties(receipt.text)).toEqual(parties);
   const verified = await commands.verifyBrowserReceipt({
     receipt,
-    record: await downloaded("Download record (safe to share)"),
+    record: await downloaded(RECORD_DOWNLOAD_LABEL),
     keys: await downloaded("Download verification keys"),
-    terms: await downloaded(AGREED_TERMS_DOWNLOAD_LABEL),
     result: await downloaded("Download result"),
     input: BROWSER_CSV,
     identityFile: browserIdentityFile,
@@ -206,7 +205,7 @@ async function expectBothReceiptsVerify(params: {
   });
   expect(verified.output).toContain(VERIFIED);
   // The record verifies too: its commitments open, and its agreed-terms hash
-  // is checked from the agreed-terms file saved beside it.
+  // is checked from the terms it holds.
   expect(
     verified.output
       .split("\n")

@@ -119,8 +119,8 @@ import {
   partnerReinviteFailedMessage,
   partnerReinviteTakenMessage,
 } from "../../../src/recurring/partnerReinviteModel";
+import { disclosureRecord, readEntry } from "../../utils/disclosureFixtures";
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
-import { disclosureRecord } from "../../utils/disclosureFixtures";
 
 import type {
   FakeIndexedDb,
@@ -796,7 +796,7 @@ describe("dropping the entry a run left before it sent", () => {
 
     await expect(readDisclosureAccounting(id)).resolves.toMatchObject({
       kind: "accounting",
-      accounting: { entries: [filed] },
+      accounting: { entries: [readEntry(filed)] },
     });
     expect(storedNote(id)).toEqual(before);
     expect(fake.openConnections()).toBe(0);

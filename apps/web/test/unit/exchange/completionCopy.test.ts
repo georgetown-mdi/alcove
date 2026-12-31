@@ -505,10 +505,4 @@ describe("leaving a browser run with downloads not taken", () => {
       "You have not downloaded the verification keys or the signed receipt.",
     );
   });
-
-  test("names the agreed terms not yet downloaded", () => {
-    expect(leftBehindConfirm(["keys", "terms"])?.body).toContain(
-      "You have not downloaded the verification keys or the agreed terms.",
-    );
-  });
 });

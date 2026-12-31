@@ -12,6 +12,7 @@ There is no L12: L11 covers its site, since one helper composes both messages.
 L59 was removed: `alcove accept` refuses the case it warned of ([Applied](#applied)).
 L118 and L119 were removed: no run moves a pin to a partner's new certificate, so there is no move to report.
 L122 was removed: a run saves no note before it sends.
+L74 was removed: a run writes no agreed-terms file, since the exchange record holds the terms.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -24,18 +25,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 58 |
+| keep | 57 |
 | shorten or reword, stays a warning | 12 |
 | information | 41 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 125 |
+| Total | 124 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 125 for 124 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 124 for 123 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 70 still raise a warning after the dispositions: the 58 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
+- 69 still raise a warning after the dispositions: the 57 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
 - **Rows the console relays.** A console run raises 26 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L33, L116, L120, L121, L124, L125, and L126.
   Of these, 17 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L33, L116, L120, L121, L124, and L126) and 9 become information (L1, L3, L5, L6, L8, L10, L14, L30, and L125).
   The console shows one of the 17, L22, as information all the same: it rebuilds that text as the list of columns the partner sent, and a run that finished asks nothing of the operator over it. The CLI's own line is unchanged.
@@ -52,7 +53,7 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 These rows are in effect as proposed, at every site the row lists:
 
-- Kept as warnings, unchanged: L24, L33, L34, L63, L65, L66, L67, L72, L74, L75, L96, L97, L104, L105, L106 and L107.
+- Kept as warnings, unchanged: L24, L33, L34, L63, L65, L66, L67, L72, L75, L96, L97, L104, L105, L106 and L107.
 - Shortened, still warnings: L79.
 - Information: L39, L73, L80, L81, L82, L85, L86, L91, L92, L94, L95, L98, L100 and L102.
 - Shortened, now information: L83 and L88.
@@ -277,7 +278,6 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 
 | # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| L74 | `recordFile.ts:109` | "the agreed terms could not be written to ... (...); the record is unaffected; ..." | The agreed-terms file beside the record failed | Take the remedy it names | Verification lacks the agreed terms | terminal | keep: what verification needs is not kept |
 | L75 | `recordFile.ts:204` | "the private verification keys were already written to ... before this failure; ... Delete them or keep them private" | A record write failed after the keys file | Delete or protect the keys file | A private file is left on disk | terminal | keep: a private file is left on disk |
 | L76 | `commands/verifyReceipt.ts:982`, `:1014` | `SEND_SET_UNKNOWN_WARNING`: "... the agreed-terms hash will not match; pass the exchange's input and result files ..." | `record verify` cannot know the stated send set | Pass the files, or add the metadata block | The verdict reports a hash mismatch that is not one | both, in the console's verify view | keep (close call): the verdict misreports |
 | L77 | `commands/verifyReceipt.ts:1039`, `:1059`, `:1069`, `:1085` | "the agreed-terms file ... is not a regular file / is larger than ... / could not be read / is not valid, so it supplies no terms" | The agreed-terms file is unusable | Supply a valid file | The verdict leaves that check open | both, in the console's verify view | ruled: keep: the console's verify view runs at `--log-level=warn`, so information would drop the line there |

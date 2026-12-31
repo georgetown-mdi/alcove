@@ -14,10 +14,8 @@ export function readJobFolderContents(workdir: string): JobFolderContents {
   const artifacts = runArtifactKindsIn(workdir);
   return {
     results: artifacts.has("result"),
-    record:
-      artifacts.has("record") ||
-      artifacts.has("keys") ||
-      artifacts.has("terms"),
+    record: artifacts.has("record") || artifacts.has("keys"),
+    terms: artifacts.has("terms"),
     sharedSecret: present(JOB_FILE_NAMES.key),
     receipt: artifacts.has("receipt"),
     log: present(JOB_FILE_NAMES.log),

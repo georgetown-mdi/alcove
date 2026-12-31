@@ -654,9 +654,9 @@ export function DeleteExchangeButton({
             <p>
               Remove {named}? This deletes its terms, shared secret, run
               history, accounting of disclosures, and the results, signed
-              receipts, records, their keys, and agreed terms kept in this
-              browser, and cannot be undone here. Download those files and
-              export the accounting first if you need them.
+              receipts, and record files kept in this browser, and cannot be
+              undone here. Download those files and export the accounting first
+              if you need them.
             </p>
           )}
           <RunUnderWayNote id={id} />

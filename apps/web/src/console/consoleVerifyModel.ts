@@ -19,7 +19,7 @@ const VERIFY_SLOT_TEXT: Readonly<
 > = {
   record: {
     name: "Exchange record or signed receipt",
-    hint: "The run's alcove-record-<time>.json, or its alcove-receipt-<time>.json when you have no record. The agreed-terms file is read from beside the record.",
+    hint: "The run's alcove-record-<time>.json, or its alcove-receipt-<time>.json when you have no record.",
   },
   signedRecord: {
     name: "Signed receipt",

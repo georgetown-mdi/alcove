@@ -6,10 +6,13 @@ import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_MIGRATIONS,
-  EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
+import {
+  FormatMigrationError,
+  readableFormatVersions,
+} from "@alcove/document-schema/formatMigration";
 import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
@@ -23,11 +26,11 @@ import {
 } from "@alcove/records/signedReceiptVerification";
 import {
   recordAlterationIsTheOnlyExplanation,
+  recordTermsDoNotGiveItsHash,
   recordedVersionMatches,
   recordedVersionReadable,
 } from "@alcove/records/recordVerification";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
-import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
@@ -35,7 +38,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type {
-  AgreedTermsFileDifference,
+  AgreedTermsDifference,
   VerificationTerms,
 } from "@alcove/records/verificationTerms";
 import type {
@@ -157,7 +160,7 @@ const MALFORMED_AGREED_TERMS_MESSAGE =
 
 const MALFORMED_RECORD_MESSAGE =
   "This is not a valid exchange record. Check that you loaded the " +
-  "alcove-record-<time>.json file (the shareable record), not the keys file " +
+  "alcove-record-<time>.json file (the run's record), not the keys file " +
   "or another document.";
 
 const MALFORMED_KEYS_MESSAGE =
@@ -183,7 +186,10 @@ export function unreadableFileMessage(fileName: string): string {
 }
 
 const RECOGNIZED_VERSIONS = {
-  record: { what: "record", version: EXCHANGE_RECORD_VERSION },
+  record: {
+    what: "record",
+    version: readableFormatVersions(EXCHANGE_RECORD_MIGRATIONS).join(" or "),
+  },
   keys: { what: "verification-keys", version: EXCHANGE_KEYS_VERSION },
   "signed-record": {
     what: "signed receipt",
@@ -262,7 +268,7 @@ export function parseKeysDocument(text: string): KeysParseResult {
   }
 }
 
-/** Parse the agreed-terms file written beside the record, with the same phased
+/** Parse the agreed-terms file kept beside a version 1 record, with the same phased
  * outcomes as {@link parseRecordDocument}. */
 export function parseAgreedTermsDocument(text: string): AgreedTermsParseResult {
   let raw: unknown;
@@ -368,9 +374,9 @@ export interface VerdictViewModel {
    * gap to show the reader). */
   resultSize?: VerdictRow;
   termsHash: VerdictRow;
-  /** One row per half the loaded agreed-terms file states differently from
+  /** One row per half the run's own copy of the terms states differently from
    * the source the hash was checked with; empty when there is none. */
-  agreedTermsFile: Array<VerdictRow>;
+  agreedTermsCopy: Array<VerdictRow>;
   /** Reconstruction caveats, each composed at the display boundary where it
    * was written. */
   warnings: Array<Displayable>;
@@ -383,8 +389,9 @@ export interface VerdictViewModel {
 // ambiguity the report's own type docs require (recordVerification.ts): a commitment
 // mismatch means the record was altered OR the keys/input/result do not belong to
 // this exchange -- cryptographically indistinguishable -- so it never asserts
-// "tampered" alone. A failure holding no commitment mismatch at all takes
-// RESULT_SIZE_ONLY_HEADLINE below, where there is nothing to be ambiguous about.
+// "tampered" alone. The two failures that the record alone explains take
+// RESULT_SIZE_ONLY_HEADLINE and RECORD_TERMS_HEADLINE below, where there is
+// nothing to be ambiguous about.
 const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
   {
     verified: {
@@ -393,8 +400,7 @@ const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
       detail:
         "Every commitment opened against the files you supplied, the result " +
         "size the record states matches its matched pairs where it states " +
-        "one, and the agreed-terms hash matches. The exchange record agrees " +
-        "with the files and terms you supplied.",
+        "one, and the agreed-terms hash matches.",
     },
     incomplete: {
       tone: "incomplete",
@@ -428,10 +434,24 @@ const RESULT_SIZE_ONLY_HEADLINE: VerdictHeadline = {
     "matches.",
 };
 
-function headlineFor(report: RecordVerificationReport): VerdictHeadline {
-  return report.outcome === "failed" &&
-    recordAlterationIsTheOnlyExplanation(report)
-    ? RESULT_SIZE_ONLY_HEADLINE
+// The failure where the record's own terms do not give its own hash: both come
+// from the record, so no file the reader chose can be the cause.
+const RECORD_TERMS_HEADLINE: VerdictHeadline = {
+  tone: "failed",
+  title: "Verification failed",
+  detail:
+    "The terms the exchange record holds do not give the agreed-terms hash it " +
+    "states, so the record was altered.",
+};
+
+function headlineFor(
+  report: RecordVerificationReport,
+  recordHoldsTerms: boolean,
+): VerdictHeadline {
+  if (recordAlterationIsTheOnlyExplanation(report))
+    return RESULT_SIZE_ONLY_HEADLINE;
+  return recordTermsDoNotGiveItsHash(recordHoldsTerms, report)
+    ? RECORD_TERMS_HEADLINE
     : HEADLINES[report.outcome];
 }
 
@@ -523,21 +543,36 @@ const TERMS_NOT_CHECKED =
   "it from your own copy of the signed receipt (--signed-record) and your " +
   "configuration (--config-file).";
 
-/** Why a loaded agreed-terms file fails a verdict: a half it states
+/** The document a run's own copy of the agreed terms is read from: the
+ * exchange record, or the file beside a version 1 record. */
+type AgreedTermsCopySource = "record" | "file";
+
+/** Where {@link verificationTerms} reads the run's own copy from: a loaded
+ * record that holds the terms is read in place of a loaded file. */
+export function agreedTermsCopySource(
+  record: Pick<ExchangeRecord, "agreedTerms"> | undefined,
+): AgreedTermsCopySource {
+  return record?.agreedTerms === undefined ? "file" : "record";
+}
+
+/** Why the run's own copy of the agreed terms fails a verdict: a half it states
  * differently from another source, or, as `record-hash`, terms that do not give
  * the agreed-terms hash in the loaded exchange record. */
-type AgreedTermsFileFailure =
-  AgreedTermsFileDifference | { source: "record-hash" };
+type AgreedTermsCopyFailure = AgreedTermsDifference | { source: "record-hash" };
 
-function agreedTermsFileExplanation(failure: AgreedTermsFileFailure): string {
+function agreedTermsCopyExplanation(
+  failure: AgreedTermsCopyFailure,
+  source: AgreedTermsCopySource,
+): string {
   if (failure.source === "record-hash")
-    return (
-      "Its terms do not give the agreed-terms hash in the exchange record " +
-      "you loaded."
-    );
+    return source === "record"
+      ? "The terms the record holds do not give the agreed-terms hash the " +
+          "record states."
+      : "Its terms do not give the agreed-terms hash in the exchange record " +
+          "you loaded.";
   if (failure.source === "named")
     throw new InternalConsistencyError(
-      "the agreed-terms file is reported as differing from terms the reader " +
+      "the agreed terms are reported as differing from terms the reader " +
         "named, which this page never takes",
     );
   return (
@@ -546,16 +581,20 @@ function agreedTermsFileExplanation(failure: AgreedTermsFileFailure): string {
   );
 }
 
-/** One failed row per way the agreed-terms file fails, the same in the record
+/** One failed row per way the run's own copy fails, the same in the record
  * verdict and the signed verdict. */
-function agreedTermsFileRows(
-  failures: ReadonlyArray<AgreedTermsFileFailure>,
+function agreedTermsCopyRows(
+  failures: ReadonlyArray<AgreedTermsCopyFailure>,
+  source: AgreedTermsCopySource,
 ): Array<VerdictRow> {
   return failures.map((failure) => ({
-    label: "The agreed-terms file",
+    label:
+      source === "record"
+        ? "The terms in the exchange record"
+        : "The agreed-terms file",
     status: "Does not match",
     tone: "failed",
-    explanation: agreedTermsFileExplanation(failure),
+    explanation: agreedTermsCopyExplanation(failure, source),
   }));
 }
 
@@ -632,7 +671,8 @@ export function receiptTermsCauses(
  * unsigned envelope holds no terms, so a not-checked agreed-terms hash names
  * that rather than the copy a receipt usually supplies, and
  * `receiptTermsSetAside` when the envelope held terms this version could not
- * read, which it names as the cause instead.
+ * read, which it names as the cause instead. `copySource` names the document
+ * whose terms a failed row is about ({@link agreedTermsCopySource}).
  */
 export function verdictViewModel(
   report: RecordVerificationReport,
@@ -640,6 +680,7 @@ export function verdictViewModel(
   signedRecordVerified = false,
   receiptHoldsNoPartnerTerms = false,
   receiptTermsSetAside = false,
+  copySource: AgreedTermsCopySource = "file",
 ): VerdictViewModel {
   const commitments: Array<VerdictRow> = [];
   for (const name of COMMITMENT_ORDER) {
@@ -667,7 +708,7 @@ export function verdictViewModel(
       ? undefined
       : RESULT_SIZE_ROWS[report.resultSize];
   return {
-    headline: headlineFor(report),
+    headline: headlineFor(report, copySource === "record"),
     commitments,
     ...(sizeRow !== undefined
       ? {
@@ -685,8 +726,9 @@ export function verdictViewModel(
       tone: termsRow.tone,
       explanation: termsExplanation,
     },
-    agreedTermsFile: agreedTermsFileRows(
-      report.agreedTermsFileDifferences ?? [],
+    agreedTermsCopy: agreedTermsCopyRows(
+      report.agreedTermsDifferences ?? [],
+      copySource,
     ),
     warnings: [...warnings],
     signatureNote: signedRecordVerified
@@ -855,11 +897,11 @@ export interface SignedVerdictViewModel {
   headline: VerdictHeadline;
   parties: Array<SignedPartyViewModel>;
   termsHash: VerdictRow;
-  /** One row per half the loaded agreed-terms file states differently from
+  /** One row per half the run's own copy of the terms states differently from
    * the source the hash was checked with, as the record verdict shows them, or
    * one row when its terms do not give the hash in a record loaded without its
    * keys; empty when there is none. */
-  agreedTermsFile: Array<VerdictRow>;
+  agreedTermsCopy: Array<VerdictRow>;
   /** Whether this receipt is the run whose exchange record was loaded beside it. */
   runBinding: VerdictRow;
   /** What to do about a slot nothing outside the record anchors, and what an
@@ -909,6 +951,15 @@ const SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE: VerdictHeadline = {
     "partner you are checking it against. This check cannot tell which.",
 };
 
+const SIGNED_RECORD_TERMS_FAILED_HEADLINE: VerdictHeadline = {
+  ...SIGNED_FAILED_HEADLINE,
+  detail:
+    "A check below did not match. Either the signed receipt or the exchange " +
+    "record you loaded was altered, or one of them is not from the exchange " +
+    "or the partner you are checking them against. This check cannot tell " +
+    "which.",
+};
+
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
   verified: {
     status: "Self-signature verifies",
@@ -950,11 +1001,9 @@ const SIGNATURE_ALGORITHMS_COPY: Record<SignatureAlgorithms, string> = {
 };
 
 // Where the two identities come from. The asserted-identity row is waiting on a
-// pair of names, which either document can be short of even when both are
-// loaded, so it offers both routes.
+// pair of names, which a loaded document can itself be short of.
 const EXPECTATIONS_REMEDIATION =
-  "Load the exchange record for this exchange, or its agreed-terms file, to " +
-  "supply it.";
+  "Load the exchange record for this exchange to supply it.";
 
 const ASSERTED_IDENTITY_COPY: Record<AssertedIdentityStatus, RowCopy> = {
   verified: { status: "Matches an identity expected for this exchange" },
@@ -990,12 +1039,12 @@ const SIGNED_TERMS_COPY: Record<TermsHashStatus, RowCopy> = {
 
 /**
  * Which terms a verification run held, as @alcove/records's `verificationTerms` resolved
- * them. This party's own come only from the agreed-terms file, which states
- * both halves, so a run short of terms holds the partner's half or neither.
+ * them. This party's own come only from the run's own copy, which states both
+ * halves, so a run short of terms holds the partner's half or neither.
  */
 export interface SignedVerdictTermsSupplied {
-  /** Whether the partner's terms were resolved, off the receipt or the
-   * agreed-terms file. */
+  /** Whether the partner's terms were resolved, off the receipt or the run's
+   * own copy. */
   partnerTerms: boolean;
   /** Whether the loaded receipt carried partner terms this version could not
    * read and set aside. */
@@ -1014,12 +1063,12 @@ function signedTermsNotCheckedExplanation(
   supplied: SignedVerdictTermsSupplied,
 ): string {
   const load =
-    `${LOAD_AGREED_TERMS_FILE}, or this exchange's record, to check the ` +
+    "Load this exchange's record, your copy or your partner's, to check the " +
     "agreed-terms hash.";
   if (supplied.partnerTerms)
     return (
       "The signed receipt you loaded holds one party's linkage terms, not " +
-      `both. ${load} With neither, alcove record verify can check it from ` +
+      `both. ${load} Without it, alcove record verify can check it from ` +
       "your own copy of the receipt and your configuration (--config-file)."
     );
   const cause =
@@ -1032,9 +1081,7 @@ function signedTermsNotCheckedExplanation(
 }
 
 // What pairing this receipt to one run says. Only the exchange record supplies the
-// pairing, so a remediation here names it alone -- unlike the rows above, which
-// offer the agreed-terms file as the other route: terms belong to a partnership and
-// repeat across every run of it.
+// pairing: terms belong to a partnership and repeat across every run of it.
 const RUN_BINDING_COPY: Record<RunBindingStatus, RowCopy> = {
   verified: {
     status: "This receipt and this exchange record are from the same run",
@@ -1328,9 +1375,9 @@ function guidanceLine(
  * `termsSupplied` states which terms the run held, so a not-checked agreed-terms
  * hash names what it is short of. The default stands for a run that held none.
  *
- * `agreedTermsFileFailures` are the ways a loaded agreed-terms file fails
- * ({@link pageSignedVerdict}); any one fails the verdict, whatever the
- * receipt's own checks say.
+ * `copyFailures` are the ways the run's own copy of the terms, read from
+ * `copySource`, fails ({@link pageSignedVerdict}); any one fails the verdict,
+ * whatever the receipt's own checks say.
  *
  * `partnerSource` is where the verification read the partner's values
  * ({@link partnerAnchorSource}), so each sentence names the value the
@@ -1339,8 +1386,9 @@ function guidanceLine(
 export function signedVerdictViewModel(
   report: DualSignedRecordVerificationReport,
   termsSupplied: SignedVerdictTermsSupplied = { partnerTerms: false },
-  agreedTermsFileFailures: ReadonlyArray<AgreedTermsFileFailure> = [],
+  copyFailures: ReadonlyArray<AgreedTermsCopyFailure> = [],
   partnerSource: PartnerAnchorSource = "entered",
+  copySource: AgreedTermsCopySource = "file",
 ): SignedVerdictViewModel {
   const verdict = decideSignedReceiptVerdict(report);
   const termsRow = verdictRow(
@@ -1350,11 +1398,13 @@ export function signedVerdictViewModel(
   );
   return {
     headline:
-      agreedTermsFileFailures.length > 0 ||
-      (termsSupplied.agreedTermsFileChecked === true &&
-        verdict.termsHash.status === "mismatch")
-        ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
-        : signedHeadline(verdict.headline, partnerSource),
+      copyFailures.length > 0 && copySource === "record"
+        ? SIGNED_RECORD_TERMS_FAILED_HEADLINE
+        : copyFailures.length > 0 ||
+            (termsSupplied.agreedTermsFileChecked === true &&
+              verdict.termsHash.status === "mismatch")
+          ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
+          : signedHeadline(verdict.headline, partnerSource),
     parties: verdict.parties.map((party) =>
       signedPartyViewModel(party, partnerSource),
     ),
@@ -1365,7 +1415,7 @@ export function signedVerdictViewModel(
             explanation: signedTermsNotCheckedExplanation(termsSupplied),
           }
         : termsRow,
-    agreedTermsFile: agreedTermsFileRows(agreedTermsFileFailures),
+    agreedTermsCopy: agreedTermsCopyRows(copyFailures, copySource),
     runBinding: runBindingRow(verdict.runBinding),
     guidance: verdict.guidance.map((line) => guidanceLine(line, partnerSource)),
     // Never recomputed: deriving the binder needs the exchange session key.
@@ -1381,8 +1431,8 @@ export function signedVerdictViewModel(
 /**
  * The signed verdict one verification on this page shows for a loaded receipt.
  * With no record verdict beside it, whether no record is loaded or its keys
- * are not, this verdict is the one that checks a loaded agreed-terms file: a
- * record's own hash is then compared with the file's terms here, apart from the
+ * are not, this verdict is the one that checks the run's own copy of the terms:
+ * a record's own hash is then compared with those terms here, apart from the
  * receipt's hash, so each mismatch is reported against its own document.
  */
 export async function pageSignedVerdict(sources: {
@@ -1396,18 +1446,19 @@ export async function pageSignedVerdict(sources: {
 }): Promise<SignedVerdictViewModel> {
   const { agreedTermsFile, anchors, record, recordReport, terms } = sources;
   const { localTerms, partnerTerms } = terms;
+  const copy = record?.agreedTerms ?? agreedTermsFile;
   const report = await verifySignedRecord(sources.receipt, anchors, {
     record,
     localTerms,
     partnerTerms,
   });
-  const agreedTermsFileFailures: Array<AgreedTermsFileFailure> =
-    recordReport === undefined ? [...terms.agreedTermsFileDifferences] : [];
+  const copyFailures: Array<AgreedTermsCopyFailure> =
+    recordReport === undefined ? [...terms.agreedTermsDifferences] : [];
   if (
-    agreedTermsFile !== undefined &&
+    copy !== undefined &&
     record !== undefined &&
     recordReport === undefined &&
-    agreedTermsFileFailures.length === 0
+    copyFailures.length === 0
   ) {
     // Without a record, `@alcove/records` answers with the hash of the terms
     // themselves, or one no record has where the canonical encoding refuses
@@ -1420,7 +1471,7 @@ export async function pageSignedVerdict(sources: {
       expectedTermsHash !== undefined &&
       expectedTermsHash !== record.termsHash
     )
-      agreedTermsFileFailures.push({ source: "record-hash" });
+      copyFailures.push({ source: "record-hash" });
   }
   return signedVerdictViewModel(
     report,
@@ -1430,7 +1481,8 @@ export async function pageSignedVerdict(sources: {
       agreedTermsFileChecked:
         agreedTermsFile !== undefined && record === undefined,
     },
-    agreedTermsFileFailures,
+    copyFailures,
     partnerAnchorSource(anchors),
+    agreedTermsCopySource(record),
   );
 }

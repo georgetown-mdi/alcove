@@ -44,8 +44,7 @@ import type { RunResultsFolderWrite } from "@psi/managed/managedWorkingDirectory
 // An attended run of a recurring exchange writes its results into the working
 // folder the operator granted, under the name a scheduled run would use, and
 // still offers the download, and writes its exchange record there with the
-// record's keys and agreed terms, as a run that stopped after it sent does. A
-// write that does not land is reported beside the download, which stays, or,
+// record's keys, as a run that stopped after it sent does. A write that does not land is reported beside the download, which stays, or,
 // where the page was left, at the next visit. An exchange holding no folder
 // grant writes nothing. A signed receipt goes with the results.
 
@@ -428,7 +427,6 @@ describe("the exchange record of an attended run holding a folder grant", () => 
   const RECORD_FILES = [
     `alcove-record-${STAMP}.json`,
     `alcove-record-${STAMP}.keys.json`,
-    `alcove-record-${STAMP}.terms.json`,
   ];
 
   async function renderWith(
@@ -457,7 +455,7 @@ describe("the exchange record of an attended run holding a folder grant", () => 
 
     await expect
       .element(
-        page.getByText("agreed terms were written to that folder", {
+        page.getByText("record and its keys were written to that folder", {
           exact: false,
         }),
       )
@@ -479,7 +477,7 @@ describe("the exchange record of an attended run holding a folder grant", () => 
     await expect
       .element(
         page.getByText(
-          "agreed terms were written to the folder you chose (attended-record-count-only)",
+          "record and its keys were written to the folder you chose (attended-record-count-only)",
           { exact: false },
         ),
       )
@@ -501,9 +499,12 @@ describe("the exchange record of an attended run holding a folder grant", () => 
 
     await expect
       .element(
-        page.getByText("agreed terms were written to the folder you chose", {
-          exact: false,
-        }),
+        page.getByText(
+          "record and its keys were written to the folder you chose",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     expect(await entryNames(folder)).toEqual(RECORD_FILES);
@@ -556,7 +557,7 @@ describe("the exchange record of an attended run holding a folder grant", () => 
     await runToFailure();
 
     await expect
-      .element(page.getByText("were not all written to", { exact: false }))
+      .element(page.getByText("were not both written to", { exact: false }))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
       "The accounting of disclosures shows what the run disclosed.",
@@ -688,7 +689,6 @@ describe("an attended run that completes after its page was left", () => {
     expect(await entryNames(folder)).toEqual([
       `${stem}.json`,
       `${stem}.keys.json`,
-      `${stem}.terms.json`,
       resultsFile,
     ]);
     const written = await (await folder.getFileHandle(resultsFile)).getFile();
@@ -1074,9 +1074,12 @@ describe("a backup offered while a run's disclosure is not in the accounting", (
 
     await expect
       .element(
-        page.getByText("agreed terms were written to the folder you chose", {
-          exact: false,
-        }),
+        page.getByText(
+          "record and its keys were written to the folder you chose",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     await expect.element(backup).toBeInTheDocument();

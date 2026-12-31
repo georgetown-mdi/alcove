@@ -48,8 +48,8 @@ describe("the note beside a completed attended run's downloads", () => {
       message:
         "The results were also written to " +
         "alcove-results-riverbend-2026-03-01.csv in the folder you chose " +
-        "(Riverbend exchange). The run's record, its keys, and the agreed " +
-        "terms were written to that folder.",
+        "(Riverbend exchange). The run's record and its keys " +
+        "were written to that folder.",
     });
   });
 
@@ -61,8 +61,8 @@ describe("the note beside a completed attended run's downloads", () => {
     expect(note).toEqual({
       failed: false,
       message:
-        "The run's record, its keys, and the agreed terms were written to the " +
-        "folder you chose (Riverbend exchange).",
+        "The run's record and its keys were written to the folder you chose " +
+        "(Riverbend exchange).",
     });
   });
 
@@ -74,7 +74,7 @@ describe("the note beside a completed attended run's downloads", () => {
     expect(message).toContain(
       "(Riverbend exchange). The signed receipt was also written to " +
         "alcove-receipt-riverbend-2026-03-01.json in that folder. The run's " +
-        "record, its keys, and the agreed terms were written to that folder.",
+        "record and its keys were written to that folder.",
     );
   });
 
@@ -86,8 +86,8 @@ describe("the note beside a completed attended run's downloads", () => {
     expect(message).toBe(
       "The signed receipt was also written to " +
         "alcove-receipt-riverbend-2026-03-01.json in the folder you chose " +
-        "(Riverbend exchange). The run's record, its keys, and the agreed " +
-        "terms were written to that folder.",
+        "(Riverbend exchange). The run's record and its keys " +
+        "were written to that folder.",
     );
   });
 
@@ -133,7 +133,7 @@ describe("the note beside a completed attended run's downloads", () => {
       expect(note.message).toContain(
         `The results were not written to the folder you chose (${directoryName}): ${cause}.`,
       );
-      expect(note.message).toContain("agreed terms were written");
+      expect(note.message).toContain("record and its keys were written");
       expect(note.message).toContain("Download what is missing on this page");
       expect(note.message).toContain(remedy);
     },
@@ -149,7 +149,7 @@ describe("the note beside a completed attended run's downloads", () => {
       expect(note.failed).toBe(true);
       expect(note.message).toContain(`also written to ${RESULTS.fileName}`);
       expect(note.message).toContain(
-        `were not all written to that folder: ${cause}.`,
+        `were not both written to that folder: ${cause}.`,
       );
       expect(note.message).toContain("Download what is missing on this page");
       expect(note.message).toContain(remedy);
@@ -246,8 +246,8 @@ describe("the note for a stopped attended run's record", () => {
     expect(stoppedRunRecordNote(directoryName, RECORD, true)).toEqual({
       failed: false,
       message:
-        "The run's record, its keys, and the agreed terms were written to the " +
-        "folder you chose (Riverbend exchange).",
+        "The run's record and its keys were written to the folder you chose " +
+        "(Riverbend exchange).",
     });
   });
 

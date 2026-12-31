@@ -15,14 +15,15 @@ const RUN_ARTIFACT_PATTERN = new RegExp(
   String.raw`^alcove-(results|record|receipt)-(${STAMP_SOURCE})(\.keys\.json|\.terms\.json|\.json|\.csv)$`,
 );
 
-/** One run's artifact kinds. */
+/** One run's artifact kinds. `terms` is the agreed-terms file an earlier
+ * version's run wrote beside its record. */
 export type RunArtifactKind =
   "result" | "record" | "keys" | "terms" | "receipt";
 
 /** Each of one run's artifact names, all sharing its stamp. */
 export type RunArtifactNames = Record<RunArtifactKind, string>;
 
-/** The artifact names a run with this stamp writes. */
+/** The artifact names a run with this stamp has. */
 export function runArtifactNames(stamp: string): RunArtifactNames {
   return {
     result: `alcove-results-${stamp}.csv`,
