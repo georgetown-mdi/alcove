@@ -254,8 +254,9 @@ sign-in** on the exchange's page.
   exchange's directories, as a one-off run does, whichever of you invited.
 - **The exchange files.** Every run uses the directory, or the two separate
   ones, that the exchange was saved or imported with, and keeps the exchange
-  files on the server where the first run did. Kept files are never deleted by
-  a run, so they add up; each run leaves the earlier ones alone.
+  files on the server where the first run did, until you
+  [change the folders](#changing-the-sftp-server-or-relay). Kept files are never
+  deleted by a run, so they add up; each run leaves the earlier ones alone.
 - **A run cut short while it waited.** With two separate directories, a run
   whose tab closed before your partner arrived leaves a file in the directory
   you write to. A run started before that file is old enough to be ignored,
@@ -316,8 +317,79 @@ settings it started with.
   Give the new account's under **SFTP sign-in**: a scheduled run needs it saved
   there. A key that an earlier version of Alcove made in the browser cannot be
   recovered then.
-- **One folder or two** stays as it is. To go from one shared folder to separate
-  ones, or back, set up the exchange again with your partner.
+- **One folder or two.** Choose **Use separate folders** to go from one shared
+  folder to two, or **Use one folder** to go back, then save. The folders must
+  already exist on the server. The save also sets how the exchange files are
+  handled: with separate folders, each run keeps its files on the server; with
+  one folder, a run deletes them as it goes, even if the exchange kept its files
+  before.
+  - **Choosing the other again before you save** brings back what the fields
+    held, unless you have typed in the first folder field since, or the fields
+    have taken folders saved in another tab.
+  - **Going back to one folder**, the **Folder** field starts empty. Enter an
+    empty folder that you can both use. Either of the two folders can hold files
+    of earlier runs, and a run stops if it finds any: to use one of them again,
+    delete those files first.
+  - **A fixed `peer_id`**, which an imported exchange can hold, gets the date and
+    time of each run when you go to separate folders: `site` becomes
+    `site-%Y%m%d%H%M%S`. Without them the second run would stop, because its
+    files would have the names of the first run's. Going back to one folder
+    leaves it so.
+
+Your partner has to change from one folder to two, or back, as well. Until you
+have both done it, a run fails. The folder you write to is the one they read
+from, and the folder they write to is the one you read from. If their account
+sees the same folders under other paths, they use those. After the save, the page
+shows these steps with your folders filled in, to copy and send:
+
+- **In the web app**, on the exchange's page under **Connection settings**, they
+  choose **Use separate folders** or **Use one folder**, enter the folders, and
+  choose **Save connection settings**.
+- **In the console**, they open the exchange's `alcove.yaml` and, on the review
+  step, choose **Edit connection**.
+  - For two folders, they choose **Use separate folders**, enter both, and choose
+    **Use this connection**. Under **How files are handled**, they set
+    **Timestamped filenames** and **Lockless rendezvous** to **Automatic** if either
+    is **Off**, then choose **Save changes to alcove.yaml**.
+  - For one folder, they choose **Use one folder**, enter it, and choose **Use
+    this connection**. Under **How files are handled**, they turn off **Keep every
+    exchange file** and set **Lockless rendezvous** to **Automatic**, then choose
+    **Save changes to alcove.yaml**.
+- **On the command line**, they run
+  [`alcove config set`](CLI.md#changing-your-own-settings) in the folder that
+  holds `alcove.yaml`. For two folders, which also turns on `retain_files`,
+  `lockless_rendezvous`, and `timestamp_in_filename`:
+
+  ```sh
+  alcove config set --unset connection.server.path \
+    connection.server.inbound_path=/folder/they/read \
+    connection.server.outbound_path=/folder/they/write \
+    connection.options.retain_files=true
+  ```
+
+  For one folder:
+
+  ```sh
+  alcove config set --unset connection.server.inbound_path \
+    --unset connection.server.outbound_path \
+    --unset connection.options.retain_files \
+    --unset connection.options.lockless_rendezvous \
+    connection.server.path=/shared/folder
+  ```
+
+The command in those steps quotes a folder that holds a space, or another
+character a shell reads, and the steps then say to run it in PowerShell on
+Windows. They give no command where a folder holds an apostrophe or a double
+quote, holds a space and ends in a backslash, or holds a character that cannot be
+seen, which the steps show as a code that starts with a backslash. They name the settings to change in `alcove.yaml` instead,
+and for two folders that includes `lockless_rendezvous` and
+`timestamp_in_filename`, which a file edited by hand must state. Your partner
+enters the character itself where a code stands.
+
+For two folders, a partner in the console or on the command line whose
+`alcove.yaml` sets a `peer_id` with no date and time fields also
+[adds them](EXCHANGE_REFERENCE.md#fields-in-peer_id) in the file, as in
+`site-%Y%m%d%H%M%S`. Without them, the second run stops.
 
 #### When the SFTP server's fingerprint changes
 

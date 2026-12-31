@@ -50,6 +50,13 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  OWN_FOLDER_LABEL,
+  PARTNER_FOLDER_LABEL,
+  SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
+  SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+} from "@psi/sftpServerFields";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
@@ -104,6 +111,7 @@ import type {
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
 import type { ComponentProps } from "react";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { SshKeyFile } from "../devServer/sshKeyFiles";
 
 /**
@@ -116,6 +124,12 @@ import type { SshKeyFile } from "../devServer/sshKeyFiles";
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
 );
+
+/** How long the browser party waits for its partner, where a test shortens
+ * it. */
+const waits = vi.hoisted(() => ({
+  peerTimeoutMs: undefined as number | undefined,
+}));
 
 // The browser party polls as fast as the CLI party does; a saved connection
 // keeps no poll interval.
@@ -130,7 +144,13 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
         ...options,
         connection: {
           ...options.connection,
-          options: { ...options.connection.options, pollIntervalMs: 200 },
+          options: {
+            ...options.connection.options,
+            pollIntervalMs: 200,
+            ...(waits.peerTimeoutMs !== undefined && {
+              peerTimeoutMs: waits.peerTimeoutMs,
+            }),
+          },
         },
       }),
   };
@@ -164,6 +184,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
+  waits.peerTimeoutMs = undefined;
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await clearManagedExchanges();
 });
@@ -208,10 +229,14 @@ function openWindow(): ManagedExchangeSchedule {
 }
 
 /** A saved exchange over `target`, and the invitation its partner accepts.
- * `pin` is the server key the record holds, the server's own by default. */
+ * `pin` is the server key the record holds, the server's own by default, and
+ * `options` its file handling, which only an imported record holds in full. */
 async function savedOver(
   target: SshTarget,
-  { pin = target.hostKeyFingerprints.ed25519 }: { pin?: string | null } = {},
+  {
+    pin = target.hostKeyFingerprints.ed25519,
+    options,
+  }: { pin?: string | null; options?: FileSyncOptions } = {},
 ): Promise<{ record: ManagedExchangeRecord; invitation: string }> {
   const endpoint = {
     host: target.serverHost,
@@ -229,21 +254,25 @@ async function savedOver(
       relayUrl: target.relayUrl,
     },
   });
+  const connection = {
+    channel: "sftp" as const,
+    server: {
+      ...endpoint,
+      username: target.username,
+      ...(pin !== null && { hostKeyFingerprint: pin }),
+    },
+  };
   const record = await createManagedExchange({
     label: "Riverbend over SFTP",
-    exchangeFile: composeManagedExchangeFile({
-      connection: {
-        channel: "sftp",
-        server: {
-          ...endpoint,
-          username: target.username,
-          ...(pin !== null && { hostKeyFingerprint: pin }),
-        },
-      },
-      linkageTerms: minted.linkageTerms,
-      metadata: minted.metadata,
-      standardization: minted.standardization,
-    }),
+    exchangeFile: {
+      ...composeManagedExchangeFile({
+        connection,
+        linkageTerms: minted.linkageTerms,
+        metadata: minted.metadata,
+        standardization: minted.standardization,
+      }),
+      ...(options && { connection: { ...connection, options } }),
+    },
     side: "inviter",
     sharedSecret: minted.sharedSecret,
     expires: minted.expires,
@@ -1139,7 +1168,8 @@ describe("a saved exchange whose server's key is not confirmed", () => {
     username: target.username,
   });
 
-  const settingsField = (name: string) => page.getByLabelText(name);
+  const settingsField = (name: string) =>
+    page.getByLabelText(name, { exact: true });
   const saveSettingsButton = () =>
     page.getByRole("button", { name: "Save connection settings" });
   const keyDialog = () =>
@@ -1779,5 +1809,543 @@ describe("a saved SFTP exchange's Connection settings", () => {
       .click();
     await expect.element(page.getByLabelText("SFTP relay url")).toHaveFocus();
     expect(await stored(record.id)).toEqual(record);
+  });
+});
+
+describe("a saved SFTP exchange's folders", () => {
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+  const PARTNER_CHANGE = /^Your partner is not told about this change/;
+  const SEND_STEPS =
+    "Connection settings saved. Send your partner these steps:";
+  const EARLIER_FILES =
+    "This folder can hold files from earlier runs, and a run stops if it finds any. Enter an empty folder, or delete those files first.";
+
+  const separateButton = () =>
+    page.getByRole("button", { name: "Use separate folders" });
+  const oneButton = () => page.getByRole("button", { name: "Use one folder" });
+  const oneFolder = () => page.getByLabelText("Folder", { exact: true });
+  const theirFolder = () => page.getByLabelText(PARTNER_FOLDER_LABEL);
+  const ownFolder = () => page.getByLabelText(OWN_FOLDER_LABEL);
+  const partnerSteps = () =>
+    page.getByRole("textbox", { name: "Steps for your partner" });
+
+  async function saveSettings(): Promise<void> {
+    await page
+      .getByRole("button", { name: "Save connection settings" })
+      .click();
+    await expect
+      .element(page.getByText("Connection settings saved."))
+      .toBeInTheDocument();
+    expect(page.getByText(PARTNER_CHANGE).query()).toBeNull();
+  }
+
+  /** At the page, change one folder to `theirs` and `ours`. */
+  async function toSeparate(
+    id: string,
+    theirs: string,
+    ours: string,
+  ): Promise<void> {
+    await openPage(id);
+    await separateButton().click();
+    await userEvent.fill(theirFolder(), theirs);
+    await userEvent.fill(ownFolder(), ours);
+    await expect
+      .element(page.getByText(PARTNER_CHANGE))
+      .toMatchTextContent(`reads from ${ours} and writes to ${theirs}`);
+    await saveSettings();
+    await expect.element(page.getByText(SEND_STEPS)).toBeVisible();
+  }
+
+  /** At the page, change two folders to `folder`. */
+  async function toOne(id: string, folder: string): Promise<void> {
+    await openPage(id);
+    await oneButton().click();
+    await userEvent.fill(oneFolder(), folder);
+    await expect.element(page.getByText(PARTNER_CHANGE)).toBeVisible();
+    await saveSettings();
+    await expect.element(page.getByText(SEND_STEPS)).toBeVisible();
+  }
+
+  /** Run the command of the steps the page shows for the partner, in the
+   * folder of the partner's alcove.yaml. */
+  async function partnerFollowsSteps(cliId: number): Promise<void> {
+    const steps = (partnerSteps().element() as HTMLTextAreaElement).value;
+    const command = steps
+      .split("\n")
+      .find((line) => line.startsWith("alcove config set "));
+    if (command === undefined) throw new Error("the steps hold no command");
+    expect(command).not.toContain("'");
+    await commands.runCliSftpPartyCommand(cliId, command.split(" ").slice(1));
+  }
+
+  /** Make the change to two folders in the partner's alcove.yaml, to folders
+   * other than the page's. */
+  const partnerToSeparate = (
+    cliId: number,
+    inbound: string,
+    outbound: string,
+  ) =>
+    commands.runCliSftpPartyCommand(cliId, [
+      "config",
+      "set",
+      "--unset",
+      "connection.server.path",
+      `connection.server.inbound_path=${inbound}`,
+      `connection.server.outbound_path=${outbound}`,
+      "connection.options.retain_files=true",
+    ]);
+
+  /** An exchange with a saved password in one shared folder, and folders for a
+   * change of it. */
+  async function oneFolderExchange(options?: FileSyncOptions) {
+    const target = await startTarget({ password: PASSWORD });
+    for (const name of ["to-us", "to-them", "next"])
+      await commands.makeFolder(target.id, name);
+    const { record, invitation } = await savedOver(target, { options });
+    await rememberManagedSftpCredential(record, { password: PASSWORD });
+    return {
+      target,
+      id: record.id,
+      invitation,
+      shared: target.remoteRoot,
+      toUs: `${target.remoteRoot}/to-us`,
+      toThem: `${target.remoteRoot}/to-them`,
+      next: `${target.remoteRoot}/next`,
+    };
+  }
+
+  const filesIn = async (target: SshTarget, folder: string) =>
+    Object.keys(await commands.sharedDirectoryFiles(target.id)).filter((name) =>
+      name.startsWith(`${folder}/`),
+    );
+
+  /** The page's saved connection, sign-in and schedule after a change to
+   * `folders`, whose other settings are `before`'s. */
+  async function expectOnlyFoldersChanged(
+    before: ManagedExchangeRecord,
+    folders: Record<string, string>,
+    options: Record<string, boolean> | undefined,
+  ): Promise<void> {
+    const { connection } = before.exchangeFile;
+    if (connection.channel !== "sftp") throw new Error("not over SFTP");
+    const {
+      path: _path,
+      inboundPath: _inboundPath,
+      outboundPath: _outboundPath,
+      ...server
+    } = connection.server;
+    expect(await stored(before.id)).toEqual({
+      ...before,
+      exchangeFile: {
+        ...before.exchangeFile,
+        connection: {
+          channel: "sftp",
+          server: { ...server, ...folders },
+          ...(options && { options }),
+        },
+      },
+    });
+    expect(await storedSignIn(before.id)).toEqual({
+      method: "password",
+      password: PASSWORD,
+    });
+  }
+
+  passwordTest(
+    "go from one to two and back at the page, and each run after that completes with a partner who made the change",
+    async () => {
+      const { target, id, invitation, toUs, toThem, next } =
+        await oneFolderExchange();
+      const cliId = await startPartner(target, invitation);
+      await openPage(id);
+      await completeAtPage(id, cliId);
+      await updateManagedExchangeLocalFields(id, {
+        schedule: {
+          ...openWindow(),
+          nextWindow: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      });
+
+      let before = await stored(id);
+      await toSeparate(id, toUs, toThem);
+      await expectOnlyFoldersChanged(
+        before,
+        { inboundPath: toUs, outboundPath: toThem },
+        RETAIN,
+      );
+      await partnerFollowsSteps(cliId);
+      await commands.rerunCliSftpParty(cliId);
+      await openPage(id);
+      await completeAtPage(id, cliId);
+      const kept = await filesIn(target, "to-us");
+      expect(kept.length).toBeGreaterThan(0);
+      expect((await filesIn(target, "to-them")).length).toBeGreaterThan(0);
+      await commands.rerunCliSftpParty(cliId);
+      await completeOnSchedule(id, cliId);
+      expect(await filesIn(target, "to-us")).toEqual(
+        expect.arrayContaining(kept),
+      );
+
+      before = await stored(id);
+      await toOne(id, next);
+      await expectOnlyFoldersChanged(before, { path: next }, undefined);
+      await partnerFollowsSteps(cliId);
+      await commands.rerunCliSftpParty(cliId);
+      await openPage(id);
+      await completeAtPage(id, cliId);
+      expect(await filesIn(target, "next")).toEqual([]);
+    },
+    4 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "gone to from one with a fixed peer_id, take a second run once each side's id holds the date and time",
+    async () => {
+      const { target, id, invitation, toUs, toThem } = await oneFolderExchange({
+        peerId: "site",
+        timestampInFilename: true,
+      });
+      const cliId = await startPartner(target, invitation);
+      await openPage(id);
+      await completeAtPage(id, cliId);
+
+      await openPage(id);
+      await separateButton().click();
+      await expect
+        .element(
+          page.getByText(
+            "Saving also changes this exchange's peer_id from site to site-%Y%m%d%H%M%S, so that each run writes new file names.",
+          ),
+        )
+        .toBeVisible();
+      await toSeparate(id, toUs, toThem);
+      expect((await stored(id)).exchangeFile.connection).toMatchObject({
+        options: { ...RETAIN, peerId: "site-%Y%m%d%H%M%S" },
+      });
+      await partnerFollowsSteps(cliId);
+      await commands.runCliSftpPartyCommand(cliId, [
+        "config",
+        "set",
+        "connection.options.peer_id=county-%Y%m%d%H%M%S",
+      ]);
+      for (let run = 0; run < 2; run += 1) {
+        await commands.rerunCliSftpParty(cliId);
+        await openPage(id);
+        await completeAtPage(id, cliId);
+      }
+    },
+    4 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "changed while a run is under way, leave that run in the folder it started in",
+    async () => {
+      const { target, id, invitation, toUs, toThem } =
+        await oneFolderExchange();
+      await openPage(id);
+      const since = Date.now();
+      await runButton().click();
+      await commands.waitForSharedDirectoryHello(target.id);
+      await separateButton().click();
+      await userEvent.fill(theirFolder(), toUs);
+      await userEvent.fill(ownFolder(), toThem);
+      await saveSettings();
+      expect((await stored(id)).lastRun).toBeUndefined();
+
+      const cliId = await startPartner(target, invitation);
+      const { outcome } = await recordedRun(id, since);
+      const partner = await commands.cliSftpPartyOutcome(cliId);
+      expect(outcome, partner.output).toBe("succeeded");
+      expect(partner, partner.output).toMatchObject({ exitCode: 0 });
+      expect(await commands.sharedDirectoryFiles(target.id)).toEqual({});
+      expect((await stored(id)).exchangeFile.connection).toMatchObject({
+        server: { inboundPath: toUs, outboundPath: toThem },
+        options: RETAIN,
+      });
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+
+  describe("changed by one party alone", () => {
+    const WAIT_MS = 8_000;
+    const PAGE_NO_PARTNER =
+      "Your partner did not connect, so nothing was exchanged and none of your records left this device. Agree on a time with your partner and run it again.";
+    const CLI_NO_PARTNER =
+      "Your partner did not arrive in the shared folder on the SFTP server within 8 seconds.\nCheck that you and your partner use the same server and folder, then run again; --peer-timeout sets how long to wait.";
+
+    /** Have each party wait {@link WAIT_MS} for the other. */
+    async function shortenWaits(cliId: number): Promise<void> {
+      await commands.runCliSftpPartyCommand(cliId, [
+        "config",
+        "set",
+        `connection.options.peer_timeout_ms=${WAIT_MS}`,
+      ]);
+      waits.peerTimeoutMs = WAIT_MS;
+    }
+
+    /** Run both parties, each to its own end, and expect the page to say
+     * `pageSays` and the command line `cliSays`. The page starts its run once
+     * `partnerWaits` resolves. */
+    async function expectTold(
+      id: string,
+      cliId: number,
+      pageSays: string | RegExp,
+      cliSays: string,
+      partnerWaits: () => Promise<unknown> = () => Promise.resolve(),
+    ): Promise<void> {
+      await openPage(id);
+      await commands.rerunCliSftpParty(cliId);
+      await partnerWaits();
+      const since = Date.now();
+      await runButton().click();
+      expect((await recordedRun(id, since)).outcome).not.toBe("succeeded");
+      const { exitCode, output } = await commands.cliSftpPartyOutcome(cliId);
+      expect(exitCode).not.toBe(0);
+      expect(output).toContain(cliSays);
+      await expect.poll(() => app.container.textContent).toMatch(pageSays);
+    }
+
+    passwordTest(
+      "from one to two, stop the run on both sides",
+      async () => {
+        const { target, id, invitation, shared, toUs, toThem, next } =
+          await oneFolderExchange();
+        const cliId = await startPartner(target, invitation);
+        await openPage(id);
+        await completeAtPage(id, cliId);
+        await shortenWaits(cliId);
+
+        await toSeparate(id, toUs, toThem);
+        await expectTold(id, cliId, PAGE_NO_PARTNER, CLI_NO_PARTNER);
+        await toOne(id, shared);
+        await toSeparate(id, shared, toThem);
+        await expectTold(
+          id,
+          cliId,
+          "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent. Ask your partner to run the exchange with the same file handling as this side, then try again.",
+          CLI_NO_PARTNER,
+        );
+        await toOne(id, shared);
+        await partnerToSeparate(cliId, next, shared);
+        await expectTold(
+          id,
+          cliId,
+          "Ask your partner to run the exchange with Alcove's default file handling, then try again",
+          CLI_NO_PARTNER,
+          () => commands.waitForSharedDirectoryHello(target.id),
+        );
+      },
+      2 * RUN_TEST_TIMEOUT_MS,
+    );
+
+    passwordTest(
+      "from two to one, stop the run on both sides",
+      async () => {
+        const { target, id, invitation, toUs, toThem, next } =
+          await oneFolderExchange();
+        const cliId = await startPartner(target, invitation);
+        await openPage(id);
+        await completeAtPage(id, cliId);
+        await toSeparate(id, toUs, toThem);
+        await partnerFollowsSteps(cliId);
+        await commands.rerunCliSftpParty(cliId);
+        await openPage(id);
+        await completeAtPage(id, cliId);
+        await shortenWaits(cliId);
+
+        await toOne(id, next);
+        await expectTold(id, cliId, PAGE_NO_PARTNER, CLI_NO_PARTNER);
+        await toSeparate(id, toUs, toThem);
+        await toOne(id, toUs);
+        await expectTold(
+          id,
+          cliId,
+          /Files from another run are still in the folder .*\/to-us on the server/,
+          CLI_NO_PARTNER,
+        );
+      },
+      3 * RUN_TEST_TIMEOUT_MS,
+    );
+  });
+
+  test("say what is wrong with two that cannot be saved, as the setup form does, and save nothing", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await openPage(record.id);
+    const save = () =>
+      page.getByRole("button", { name: "Save connection settings" }).click();
+    await separateButton().click();
+    await save();
+    await expect
+      .element(page.getByText(SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT))
+      .toBeVisible();
+    await expect.element(ownFolder()).toHaveFocus();
+    await userEvent.fill(ownFolder(), "/exchange/");
+    await save();
+    await expect
+      .element(page.getByText(SPLIT_DIRECTORY_DISTINCT_REQUIREMENT))
+      .toBeVisible();
+    await userEvent.fill(ownFolder(), "/ours");
+    await userEvent.fill(theirFolder(), "");
+    await save();
+    await expect
+      .element(page.getByText(SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT))
+      .toBeVisible();
+    await expect.element(theirFolder()).toHaveFocus();
+    expect(await stored(record.id)).toEqual(record);
+
+    await oneButton().click();
+    expect(
+      page.getByText(SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT).query(),
+    ).toBeNull();
+    await userEvent.fill(oneFolder(), "/exchange");
+    expect(page.getByText(PARTNER_CHANGE).query()).toBeNull();
+  });
+
+  test("switched and switched back at the page, are as they were, and the steps shown for the partner stay those of the last save", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await openPage(record.id);
+    const changeNote = () => page.getByText(PARTNER_CHANGE);
+    const spoken = () =>
+      page
+        .getByRole("status")
+        .getByText(/^(Separate folders|One folder) chosen/);
+
+    await separateButton().click();
+    await expect
+      .element(changeNote())
+      .toMatchTextContent(
+        "Your partner reads from the folder you write to, and writes to the folder you read from.",
+      );
+    await expect.element(spoken()).toMatchTextContent(/^Separate folders/);
+    await oneButton().click();
+    await expect.element(oneFolder()).toHaveValue("/exchange");
+    expect(changeNote().query()).toBeNull();
+    await expect.element(spoken()).not.toBeInTheDocument();
+    expect(partnerSteps().query()).toBeNull();
+    await toSeparate(record.id, "/theirs", "/ours");
+    const steps = (partnerSteps().element() as HTMLTextAreaElement).value;
+    expect(steps).toContain(
+      "Folder your partner writes to (you read from it): /ours\nFolder you write to: /theirs\n",
+    );
+    await expect
+      .element(page.getByRole("link", { name: /^How each of you changes/ }))
+      .toHaveAttribute(
+        "href",
+        expect.stringMatching(/#changing-the-sftp-server-or-relay$/),
+      );
+
+    await oneButton().click();
+    await expect.element(oneFolder()).toHaveValue("");
+    await expect.element(spoken()).toMatchTextContent(/^One folder/);
+    expect(page.getByText(EARLIER_FILES).query()).toBeNull();
+    await userEvent.fill(oneFolder(), "/ours/");
+    await expect.element(page.getByText(EARLIER_FILES)).toBeVisible();
+    await userEvent.fill(oneFolder(), "/next");
+    await expect.element(page.getByText(EARLIER_FILES)).not.toBeInTheDocument();
+    await expect.element(partnerSteps()).toHaveValue(steps);
+    await separateButton().click();
+    await expect.element(theirFolder()).toHaveValue("/theirs");
+    await expect.element(ownFolder()).toHaveValue("/ours");
+    expect(changeNote().query()).toBeNull();
+
+    await toOne(record.id, "/next");
+    await expect
+      .element(partnerSteps())
+      .toHaveValue(expect.stringContaining("\nFolder: /next\n"));
+  });
+
+  /** The section over `record` alone, shown again as another tab changes it. */
+  function showSettings(record: ManagedExchangeRecord): void {
+    app.render(
+      createElement(ManagedSftpConnectionSettings, {
+        record,
+        signInSaved: false,
+        browserKeySaved: false,
+        checkingKey: false,
+        runUnderWay: false,
+        onSave: () => Promise.reject(new Error("no save is expected")),
+        onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
+      }),
+    );
+  }
+
+  test("switched, typed in, and switched again, keep what was typed", async () => {
+    showSettings(buildManagedExchangeRecord(offlineExchange()));
+    await separateButton().click();
+    await oneButton().click();
+    await userEvent.fill(oneFolder(), "/new");
+    await separateButton().click();
+    await expect.element(theirFolder()).toHaveValue("/new");
+    await expect.element(ownFolder()).toHaveValue("");
+  });
+
+  test("bring back an unsaved folder after a second one was typed", async () => {
+    showSettings(buildManagedExchangeRecord(offlineExchange()));
+    await userEvent.fill(oneFolder(), "/new");
+    await separateButton().click();
+    await userEvent.fill(ownFolder(), "/ours");
+    await oneButton().click();
+    await expect.element(oneFolder()).toHaveValue("/new");
+    await separateButton().click();
+    await expect.element(theirFolder()).toHaveValue("/new");
+    await expect.element(ownFolder()).toHaveValue("/ours");
+  });
+
+  test.each(["before", "after"])(
+    "bring back nothing older than a folder another tab saved %s the switch back",
+    async (when) => {
+      const record = buildManagedExchangeRecord(offlineExchange());
+      const moved = applyManagedExchangeLocalEdits(record, {
+        sftpSettings: { path: "/moved" },
+      });
+      showSettings(record);
+      await separateButton().click();
+      if (when === "before") showSettings(moved);
+      await oneButton().click();
+      if (when === "after") showSettings(moved);
+      await expect.element(oneFolder()).toHaveValue("/moved");
+      await separateButton().click();
+      await expect.element(theirFolder()).toHaveValue("/moved");
+    },
+  );
+
+  test("keep a switch made while a save is under way", async () => {
+    const record = buildManagedExchangeRecord(offlineExchange());
+    let settle: (saved: ManagedExchangeRecord) => void = () => {};
+    const show = (shown: ManagedExchangeRecord) =>
+      app.render(
+        createElement(ManagedSftpConnectionSettings, {
+          record: shown,
+          signInSaved: false,
+          browserKeySaved: false,
+          checkingKey: false,
+          runUnderWay: false,
+          onSave: () =>
+            new Promise<ManagedExchangeRecord>((resolve) => (settle = resolve)),
+          onCheckServerKey: () =>
+            Promise.resolve({ kind: "declined" as const }),
+        }),
+      );
+    show(record);
+    await userEvent.fill(page.getByLabelText("Username"), "lakeside");
+    await page
+      .getByRole("button", { name: "Save connection settings" })
+      .click();
+    await separateButton().click();
+    await userEvent.fill(ownFolder(), "/ours");
+    const saved = applyManagedExchangeLocalEdits(record, {
+      sftpSettings: { username: "lakeside" },
+    });
+    settle(saved);
+    show(saved);
+    await expect
+      .element(page.getByText("Connection settings saved."))
+      .toBeInTheDocument();
+    await expect.element(ownFolder()).toHaveValue("/ours");
+    await expect.element(page.getByText(PARTNER_CHANGE)).toBeVisible();
   });
 });

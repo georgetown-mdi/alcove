@@ -1070,9 +1070,11 @@
 }
 
 /* A forwardable prose message shown in full: wrapped, readable multi-line text
-   (not the one-line nowrap secret preview), sized to its content by rows. */
+   (not the one-line nowrap secret preview), sized to its content, or by the
+   textarea's rows where field-sizing is unsupported. */
 .forwardableMessage {
   display: block;
+  field-sizing: content;
   width: 100%;
   overflow-y: auto;
   resize: vertical;

@@ -3,9 +3,14 @@
  * relay and host-key pins, its coordination server, and its allowed relays.
  */
 
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
+import {
+  HOST_KEY_FINGERPRINT_REGEX,
+  MAX_PEER_ID_BYTES,
+} from "@alcove/connection-settings/connection";
+import { RETAIN_MODE_OPTIONS } from "@alcove/exchange-file/invitationFileHandling";
 import { UsageError } from "@alcove/errors/errors";
 import { WebRTCEndpointSchema } from "@alcove/exchange-file/invitation";
+import { peerIdWithDateAndTime } from "@alcove/connection-settings/peerIdTemplate";
 import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
 
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
@@ -21,10 +26,13 @@ import {
   setOrDelete,
 } from "./managedExchangeRecord";
 
+import type {
+  FileSyncOptions,
+  SFTPConnectionConfig,
+} from "@alcove/connection-settings/connection";
 import type { BrowserHostKeyServer } from "../transport/browserSsh/browserHostKeyTrust";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
@@ -197,7 +205,8 @@ export function connectionWithSignalingServer(
 /**
  * New SFTP settings for a saved exchange, each absent where it stays as it is.
  * A `null` drops a setting: the port for the default one, the folder for the
- * account's home folder.
+ * account's home folder, and one form of the folders where the other takes its
+ * place.
  */
 export interface ManagedSftpSettings {
   relayUrl?: string;
@@ -206,9 +215,9 @@ export interface ManagedSftpSettings {
   /** The one folder both parties use. */
   path?: string | null;
   /** The folder this party reads, where the two are separate. */
-  inboundPath?: string;
+  inboundPath?: string | null;
   /** The folder this party writes, where the two are separate. */
-  outboundPath?: string;
+  outboundPath?: string | null;
   username?: string;
 }
 
@@ -223,10 +232,74 @@ const SFTP_SERVER_SETTINGS = [
   keyof ManagedSftpSettings & keyof SFTPConnectionConfig["server"]
 >;
 
+function hasSeparateFolders({
+  server,
+}: Pick<SFTPConnectionConfig, "server">): boolean {
+  return server.outboundPath !== undefined;
+}
+
+/** The change to the options' `peer_id` where the connection goes to separate
+ * folders. Undefined where there is none: no `peer_id`, or one with fields. */
+function peerIdForSeparateFolders(
+  options: FileSyncOptions | undefined,
+): { from: string; to: string } | undefined {
+  const from = options?.peerId;
+  if (from === undefined) return undefined;
+  const to = peerIdWithDateAndTime(from, MAX_PEER_ID_BYTES);
+  return to === undefined ? undefined : { from, to };
+}
+
+/** What a change of `record`, which runs over SFTP in one shared folder, to
+ * separate ones makes of its fixed `peer_id`; undefined where it changes
+ * none. */
+export function separateFoldersPeerIdChange(
+  record: ManagedExchangeRecord,
+): { from: string; to: string } | undefined {
+  return peerIdForSeparateFolders(
+    managedSftpRunTarget(record)?.connection.options,
+  );
+}
+
+/**
+ * The options of a connection that goes from one shared folder to `separate`
+ * ones, or back: retain mode's three for separate folders, which run in no
+ * other mode, and none of them for one. A `peer_id` keeps the timestamped file
+ * names it needs, and a fixed one takes the date and time of each run for
+ * separate folders, since a run is refused over kept files of the same names.
+ * Every other option stays.
+ */
+function optionsForFolders(
+  options: FileSyncOptions | undefined,
+  separate: boolean,
+): FileSyncOptions | undefined {
+  if (separate) {
+    const peerId = peerIdForSeparateFolders(options)?.to;
+    return {
+      ...options,
+      ...RETAIN_MODE_OPTIONS,
+      ...(peerId !== undefined && { peerId }),
+    };
+  }
+  if (options === undefined) return undefined;
+  const {
+    retainFiles: _retain,
+    locklessRendezvous: _lockless,
+    timestampInFilename,
+    ...rest
+  } = options;
+  const kept: FileSyncOptions =
+    rest.peerId !== undefined && timestampInFilename !== undefined
+      ? { ...rest, timestampInFilename }
+      : rest;
+  return Object.keys(kept).length === 0 ? undefined : kept;
+}
+
 /**
  * The record fields `settings` set on an exchange that runs over SFTP. A host
  * or port other than the record's drops the host-key pins, which are the old
- * server's; every other change keeps them.
+ * server's; every other change keeps them. A change between one folder and
+ * separate ones sets the file handling that goes with it
+ * ({@link optionsForFolders}).
  *
  * @throws {Error} where the record does not run over SFTP here, or a run would
  *   refuse a setting given.
@@ -243,7 +316,17 @@ export function recordWithSftpSettings(
     setOrDelete(server, field, settings[field]);
   if (!sameSftpServer(target.connection.server, server))
     delete server.hostKeyFingerprint;
-  const connection = { ...target.connection, server };
+  const { options, ...unchanged } = target.connection;
+  const separate = hasSeparateFolders({ server });
+  const nextOptions =
+    separate === hasSeparateFolders(target.connection)
+      ? options
+      : optionsForFolders(options, separate);
+  const connection: SFTPConnectionConfig = {
+    ...unchanged,
+    server,
+    ...(nextOptions !== undefined && { options: nextOptions }),
+  };
   const given = SFTP_SERVER_SETTINGS.filter(
     (field) => settings[field] !== undefined,
   );

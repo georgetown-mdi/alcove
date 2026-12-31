@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { Alert, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Stack, Text, TextInput, VisuallyHidden } from "@mantine/core";
 
 import {
   SftpFolderField,
-  SftpOwnFolderField,
   SftpPortField,
   SftpServerAddressField,
   SftpUsernameField,
+  SplitDirectoryField,
 } from "@components/SftpServerFields";
 import {
   managedSftpHostKeyPins,
@@ -15,26 +15,36 @@ import {
   sameSftpServer,
 } from "@psi/managed/managedExchangeRecord";
 import { BusyButton } from "@components/BusyButton";
+import { CHANGE_SFTP_SERVER_GUIDE_URL } from "@exchange/userGuide";
 import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
+import { ForwardableMessage } from "@components/ForwardableMessage";
 import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
+import { NewTabLink } from "@components/NewTabLink";
 import { StatusRegion } from "@components/StatusRegion";
 import { awaitsSftpServerKey } from "@psi/managed/managedRunHold";
 import { hostedSftpPasted } from "@exchange/hostedSftpConnection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { separateFoldersPeerIdChange } from "@psi/managed/managedRecordConnection";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
 
 import {
   SFTP_SETTINGS_FIELDS,
+  isFolderOfPair,
   serverKeyUnreadReason,
+  sftpFoldersChange,
+  sftpFoldersSwitched,
   sftpSettingsEdits,
   sftpSettingsErrors,
   sftpSettingsTextFrom,
 } from "./managedSftpConnectionSettingsModel";
+import { folderText, partnerFolderSteps } from "./partnerFolderSteps";
 import { useSeededForm } from "./useSeededForm";
 
 import type {
+  SftpFoldersText,
   SftpSettingsErrors,
   SftpSettingsText,
 } from "./managedSftpConnectionSettingsModel";
@@ -48,10 +58,80 @@ const SAVED_WITHOUT_SIGN_IN =
   "Connection settings saved. Give the new username's key or password under " +
   "SFTP sign-in.";
 
+const SEND_STEPS = "Send your partner these steps:";
+
+/** What a change of `record`'s one folder to separate ones, or back, asks of
+ * both parties before the save, with the folders of `text` as typed. */
+function FoldersChangeNotice({
+  to,
+  text,
+  stored,
+  record,
+}: {
+  to: "separate" | "one";
+  text: SftpSettingsText;
+  stored: SftpSettingsText;
+  record: ManagedExchangeRecord;
+}) {
+  const className = `${styles.small} ${styles.wrapLongText}`;
+  if (to === "one")
+    return (
+      <div>
+        <p className={className}>
+          Your partner is not told about this change, and runs fail until you
+          have both made it. Enter an empty folder that you can both use. It
+          must already exist on the server. With one folder, each run deletes
+          its files from the server as it goes.
+        </p>
+        <StatusRegion>
+          {isFolderOfPair(text, stored) && (
+            <p className={className}>
+              This folder can hold files from earlier runs, and a run stops if
+              it finds any. Enter an empty folder, or delete those files first.
+            </p>
+          )}
+        </StatusRegion>
+      </div>
+    );
+  const reads = text.outboundPath?.trim() ?? "";
+  const writes = text.path.trim();
+  const peerId = separateFoldersPeerIdChange(record);
+  return (
+    <div>
+      <p className={className}>
+        Your partner is not told about this change, and runs fail until you have
+        both made it. Both folders must already exist on the server.{" "}
+        {reads !== "" && writes !== ""
+          ? `Your partner reads from ${folderText(reads)} and writes to ${folderText(writes)}, or uses their own paths to the same folders.`
+          : "Your partner reads from the folder you write to, and writes to the folder you read from."}
+      </p>
+      {peerId !== undefined && (
+        <p className={className}>
+          Saving also changes this exchange&apos;s peer_id from{" "}
+          {sanitizeForDisplay(peerId.from)} to {sanitizeForDisplay(peerId.to)},
+          so that each run writes new file names.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What is said of a press of the folder switch, whose notice comes after it. */
+const FOLDERS_CHOSEN = {
+  separate:
+    "Separate folders chosen. Your partner has to make the same change. " +
+    "What to know before you save is after the folder fields.",
+  one:
+    "One folder chosen. Your partner has to make the same change. " +
+    "What to know before you save is after the folder field.",
+};
+
 /**
  * A saved SFTP exchange's Connection settings: its relay, server, port, folders
- * and username, each saved alone where it alone was typed. The folders are the
- * ones the exchange has, one or two. A save that names another server or port
+ * and username, each saved alone where it alone was typed. A change between one
+ * folder and separate ones is saved with both folders and the file handling
+ * that goes with it, and then shows the steps to send the partner until the
+ * page is left. A save that names another server or port
  * drops the key confirmed for the old one, and this then asks about the new
  * server's (`onCheckServerKey`). The button reads the server's key at any time
  * and asks only about one that is not saved.
@@ -90,6 +170,7 @@ export function ManagedSftpConnectionSettings({
   const errors = readErrors ?? sftpSettingsErrors(seedText);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string>();
+  const [partnerSteps, setPartnerSteps] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [check, setCheck] = useState<
     | ManagedSftpKeyCheck
@@ -99,6 +180,13 @@ export function ManagedSftpConnectionSettings({
   const inputs = useRef<
     Partial<Record<keyof SftpSettingsText, HTMLInputElement | null>>
   >({});
+  // The folders the last press of the folder switch took away, and the stored
+  // ones the form showed then. A folder typed since in the field both forms
+  // share drops them.
+  const foldersSetAside = useRef<{
+    folders: SftpFoldersText;
+    seed: SftpFoldersText;
+  }>(undefined);
   useAppShellUpdateHold(checkingKey, "edits");
   // Read once a save has settled, during which a run can have started.
   const runUnderWayNow = useRef(runUnderWay);
@@ -112,11 +200,17 @@ export function ManagedSftpConnectionSettings({
   const settingsChanged = check?.kind === "changed";
   const notSaved = check?.kind === "not-saved";
   const savedCount = managedSftpHostKeyPins(record).length;
+  const storedText = sftpSettingsTextFrom(record);
+  const foldersChange = sftpFoldersChange(values, seedText, storedText);
+  const spokenFoldersChange = useSpokenAfterOthers(
+    foldersChange === undefined ? "" : FOLDERS_CHOSEN[foldersChange],
+  );
   const removesSignIn =
     signInSaved && values.username.trim() !== seedText.username;
 
   function edit(fields: Partial<SftpSettingsText>) {
     form.edit(fields);
+    if ("path" in fields) foldersSetAside.current = undefined;
     setSaved(undefined);
     setCheck(undefined);
   }
@@ -129,6 +223,37 @@ export function ManagedSftpConnectionSettings({
       inputs.current[name] = node;
     },
   });
+
+  /** Take the folder field's text, or the press that opens or closes it. A
+   * press leaves no error on a folder, and the next one brings back the folders
+   * this one took away, unless a folder was typed in the field both forms share
+   * or the stored ones the form shows changed in between. */
+  function editOwnFolder(outboundPath: string | undefined) {
+    const pressed =
+      (outboundPath === undefined) !== (values.outboundPath === undefined);
+    if (!pressed) {
+      edit({ outboundPath });
+      return;
+    }
+    const { path: _path, outboundPath: _outboundPath, ...others } = errors;
+    setReadErrors(others);
+    const { path: shownPath, outboundPath: shownOutboundPath } = values;
+    const aside = foldersSetAside.current;
+    const current =
+      aside?.seed.path === seedText.path &&
+      aside.seed.outboundPath === seedText.outboundPath;
+    edit(
+      sftpFoldersSwitched(
+        values,
+        seedText,
+        current ? aside.folders : undefined,
+      ),
+    );
+    foldersSetAside.current = {
+      folders: { path: shownPath, outboundPath: shownOutboundPath },
+      seed: { path: seedText.path, outboundPath: seedText.outboundPath },
+    };
+  }
 
   async function checkKey() {
     setCheck(undefined);
@@ -151,7 +276,13 @@ export function ManagedSftpConnectionSettings({
       inputs.current[first]?.focus();
       return;
     }
-    const sftpSettings = sftpSettingsEdits(values, seedText);
+    const edits: ManagedExchangeLocalEditsSource = (current) => ({
+      sftpSettings: sftpSettingsEdits(
+        values,
+        seedText,
+        sftpSettingsTextFrom(current),
+      ),
+    });
     const before = managedSftpRunTarget(form.seed);
     setSaving(true);
     setSaved(undefined);
@@ -159,7 +290,7 @@ export function ManagedSftpConnectionSettings({
     setCheck(undefined);
     let stored: ManagedExchangeRecord | undefined;
     try {
-      await form.save(async () => (stored = await onSave({ sftpSettings })));
+      await form.save(async () => (stored = await onSave(edits)));
     } catch {
       setFailed(true);
       return;
@@ -167,7 +298,17 @@ export function ManagedSftpConnectionSettings({
       setSaving(false);
     }
     setReadErrors(undefined);
-    setSaved(removesSignIn ? SAVED_WITHOUT_SIGN_IN : SAVED);
+    foldersSetAside.current = undefined;
+    const savedLine = removesSignIn ? SAVED_WITHOUT_SIGN_IN : SAVED;
+    setSaved(
+      foldersChange === undefined ? savedLine : `${savedLine} ${SEND_STEPS}`,
+    );
+    if (stored !== undefined) {
+      const steps = partnerFolderSteps(sftpSettingsTextFrom(stored));
+      setPartnerSteps((shown) =>
+        foldersChange === undefined && shown === undefined ? undefined : steps,
+      );
+    }
     const after = stored && managedSftpRunTarget(stored);
     if (
       stored !== undefined &&
@@ -204,8 +345,19 @@ export function ManagedSftpConnectionSettings({
           separate={values.outboundPath !== undefined}
           {...field("path")}
         />
-        {values.outboundPath !== undefined && (
-          <SftpOwnFolderField {...field("outboundPath")} />
+        <SplitDirectoryField
+          {...field("outboundPath")}
+          value={values.outboundPath}
+          onChange={editOwnFolder}
+        />
+        <VisuallyHidden role="status">{spokenFoldersChange}</VisuallyHidden>
+        {foldersChange !== undefined && (
+          <FoldersChangeNotice
+            to={foldersChange}
+            text={values}
+            stored={storedText}
+            record={record}
+          />
         )}
         <SftpUsernameField {...field("username")} />
       </Stack>
@@ -254,6 +406,19 @@ export function ManagedSftpConnectionSettings({
           </p>
         )}
       </StatusRegion>
+      {partnerSteps !== undefined && (
+        <>
+          <ForwardableMessage
+            label="Steps for your partner"
+            value={partnerSteps}
+          />
+          <p className={styles.small}>
+            <NewTabLink href={CHANGE_SFTP_SERVER_GUIDE_URL} inherit>
+              How each of you changes the folders
+            </NewTabLink>
+          </p>
+        </>
+      )}
       <BusyButton
         mt="sm"
         onClick={() => void save()}

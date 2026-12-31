@@ -25,6 +25,9 @@ export const ALLOWED_RELAYS_GUIDE_URL = `${PROJECT_SITE_URL}/docs/WEB_APP#allowe
 /** What each field of an exchange's Connection settings does. */
 export const CONNECTION_SETTINGS_GUIDE_URL = `${PROJECT_SITE_URL}/docs/WEB_APP#connection-settings`;
 
+/** How each party changes a saved exchange's SFTP server, relay or folders. */
+export const CHANGE_SFTP_SERVER_GUIDE_URL = `${PROJECT_SITE_URL}/docs/MANAGED_EXCHANGE#changing-the-sftp-server-or-relay`;
+
 /** The `linkage_terms.algorithm` key the console writes the matching method
  * into. */
 export const CONSOLE_ALGORITHM_GUIDE_URL = `${PROJECT_SITE_URL}/docs/EXCHANGE_REFERENCE#linkage_termsalgorithm`;

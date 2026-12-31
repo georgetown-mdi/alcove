@@ -172,7 +172,8 @@ export function SftpOwnFolderField(field: SftpServerFieldProps) {
  *
  * Closing it CLEARS the value: a collapsed control never holds a folder the
  * operator can no longer see, and this field's blocking errors are only
- * reachable while it is open.
+ * reachable while it is open. A saved exchange's Connection settings show it
+ * too, and fill it with the stored folder when it is opened again.
  */
 export function SplitDirectoryField({
   value,
@@ -181,6 +182,7 @@ export function SplitDirectoryField({
   required = false,
   fixed = false,
   onChange,
+  ref,
 }: {
   /** The folder typed, blank included, while separate folders are chosen;
    * undefined for one shared folder. */
@@ -194,6 +196,8 @@ export function SplitDirectoryField({
    * and nothing is shown for a single folder. */
   fixed?: boolean;
   onChange: (value: string | undefined) => void;
+  /** The folder's input. */
+  ref?: Ref<HTMLInputElement> | undefined;
 }) {
   const open = value !== undefined;
   if (fixed && !open) return null;
@@ -220,6 +224,7 @@ export function SplitDirectoryField({
             liveError={liveError}
             readOnly={fixed}
             onChange={onChange}
+            ref={ref}
           />
         </Box>
       </Collapse>

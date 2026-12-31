@@ -1990,8 +1990,8 @@ The cells:
 | `connection.server.host` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on a saved exchange's page; read from an imported file, and carried in one imported without its key file) |
 | `connection.server.port` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on a saved exchange's page; read from an imported file, and carried in one imported without its key file) |
 | `connection.server.path` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on a saved exchange's page; read from an imported file, and carried in one imported without its key file) |
-| `connection.server.inbound_path` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on the page of a saved exchange with two folders; refused in a file imported with its key file, and carried in one imported without it) |
-| `connection.server.outbound_path` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on the page of a saved exchange with two folders; refused in a file imported with its key file, and carried in one imported without it) |
+| `connection.server.inbound_path` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on a saved exchange's page; refused in a file imported with its key file, and carried in one imported without it) |
+| `connection.server.outbound_path` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on a saved exchange's page; refused in a file imported with its key file, and carried in one imported without it) |
 | `connection.server.username` (sftp) | authored | authored (under **Edit connection** on the review step) | authored (under Connection settings on a saved exchange's page; read from an imported file, and carried in one imported without its key file) |
 | `connection.server.password` | authored | authored (under **Edit connection** on the review step, as its file's path; the value is never shown, and a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with the private key file or password you give on the exchange's page) |
 | `connection.server.private_key` | authored | authored (under **Edit connection** on the review step, as its file's path; the value is never shown, and a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with the private key file or password you give on the exchange's page) |
@@ -2019,11 +2019,11 @@ The cells:
 | `connection.options.server_connect_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
 | `connection.options.max_reconnect_attempts` | authored | authored | carried with a notice (a browser run uses it on `sftp`, after its first connection) |
 | `connection.options.poll_interval_ms` | authored | authored | carried with a notice |
-| `connection.options.retain_files` | authored | authored | carried with a notice |
+| `connection.options.retain_files` | authored | authored | carried with a notice; set or removed when a saved exchange's page changes one folder to two, or back |
 | `connection.options.ignore_files_older_than_ms` | authored | authored | carried with a notice |
-| `connection.options.timestamp_in_filename` | authored | authored | carried with a notice |
-| `connection.options.lockless_rendezvous` | authored | authored | carried with a notice |
-| `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice |
+| `connection.options.timestamp_in_filename` | authored | authored | as `connection.options.retain_files`, but kept with one folder where `peer_id` is set |
+| `connection.options.lockless_rendezvous` | authored | authored | as `connection.options.retain_files` |
+| `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice; one with no field takes the date and time when a saved exchange's page changes one folder to two |
 | `connection.options.connection_per_poll` | authored | authored | carried with a notice |
 | `connection.options.write_without_renaming` | authored | authored | carried with a notice |
 | `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | carried with a notice (a credential in it as an `@path` only; a browser run does not use it) |
