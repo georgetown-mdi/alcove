@@ -37,7 +37,7 @@ import {
   managedConfigurationExportState,
   stunExportLine,
 } from "./managedCronExportModel";
-import { ConfigRowList } from "./ManagedExchangeDetail";
+import { ConfigRowList } from "./ConfigRowList";
 import { DeleteExchangeButton } from "./SavedExchanges";
 import { LocalDocumentFields } from "./LocalDocumentFields";
 import { ScheduledRunLinesView } from "./ScheduledRunLinesView";

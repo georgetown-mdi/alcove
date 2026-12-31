@@ -176,7 +176,7 @@ test.each([
       )
       .toBeVisible();
     const sending = dialog.getByText(
-      "your partner also receives these columns from you: notes.",
+      'your partner also receives these columns from you: "notes".',
     );
     if (weighed === undefined)
       await expect.element(sending).not.toBeInTheDocument();

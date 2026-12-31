@@ -12,12 +12,26 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
-import { managedSendingChange } from "@psi/managed/managedTermsDecision";
 
 import type {
   ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
+
+/** The control that opens the new terms in full. */
+export const NEW_TERMS_LABEL = "The new terms in full";
+
+/** The heading and first line over the new terms in full, and the heading of a
+ * legal agreement among them. */
+export const NEW_TERMS_FRAMING = {
+  heading: "The new terms",
+  intro: "These are the terms this exchange would hold.",
+  agreementHeading: "These terms attach a legal agreement.",
+} as const;
+
+/** What a person does about a key marked less certain in a partner's terms. */
+export const NEW_TERMS_LESS_CERTAIN_REMEDY =
+  "To leave them out, ask your partner for terms without them.";
 
 /** Why the input file is asked for. */
 export const TERMS_INPUT_FILE_TEXT =
@@ -113,30 +127,6 @@ function renameColumnText(readsNamed: boolean): string {
       : "Check that this is the right file, or rename the column for each in " +
         "it to a name Alcove recognizes.") + " If that does not help,"
   );
-}
-
-/** What the review says where the terms start or stop sending the partner this
- * party's columns ({@link managedSendingChange}). */
-export function termsSendingNotes(
-  decision: ManagedTermsDecision,
-): Array<string> {
-  const { starts, stops } = managedSendingChange(decision);
-  const names = (columns: Array<string>) =>
-    columns.map((name) => sanitizeForDisplay(name)).join(", ");
-  return [
-    ...(starts.length > 0
-      ? [
-          "With these terms, your partner also receives these columns from " +
-            `you: ${names(starts)}.`,
-        ]
-      : []),
-    ...(stops.length > 0
-      ? [
-          "With these terms, your partner no longer receives these columns " +
-            `from you: ${names(stops)}.`,
-        ]
-      : []),
-  ];
 }
 
 /** What follows where the input file has no column for a field that only a

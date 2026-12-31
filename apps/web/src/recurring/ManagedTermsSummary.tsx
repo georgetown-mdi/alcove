@@ -1,0 +1,55 @@
+import { useState } from "react";
+
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
+
+import { DisclosureSection } from "@components/DisclosureSection";
+import { InvitationTerms } from "@components/InvitationTerms";
+
+import {
+  NEW_TERMS_FRAMING,
+  NEW_TERMS_LABEL,
+  NEW_TERMS_LESS_CERTAIN_REMEDY,
+} from "./managedTermsReviewModel";
+import {
+  termsChangeRows,
+  termsChangeSummary,
+} from "./managedTermsSummaryModel";
+import { ConfigRowList } from "./ConfigRowList";
+
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
+
+/** What a partner's changed terms change, a sentence for each difference. */
+export function ManagedTermsSummary({
+  decision,
+}: {
+  decision: ManagedTermsDecision;
+}) {
+  return <ConfigRowList rows={termsChangeRows(termsChangeSummary(decision))} />;
+}
+
+/** The new terms as this party would hold them, closed until asked for. */
+export function ManagedNewTerms({
+  decision: { exchangeFile },
+}: {
+  decision: ManagedTermsDecision;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <DisclosureSection label={NEW_TERMS_LABEL} open={open} onToggle={setOpen}>
+      {open && (
+        <InvitationTerms
+          linkageTerms={termsStatingDeclaredPayloadSend(
+            exchangeFile.linkageTerms,
+            exchangeFile.metadata ?? [],
+          )}
+          allowedRelays={undefined}
+          partnerDeclaresOwnDeduplicate
+          perspective="proposing"
+          headingOrder={3}
+          framing={NEW_TERMS_FRAMING}
+          lessCertainRemedy={NEW_TERMS_LESS_CERTAIN_REMEDY}
+        />
+      )}
+    </DisclosureSection>
+  );
+}

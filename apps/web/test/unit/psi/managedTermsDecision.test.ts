@@ -27,12 +27,12 @@ import {
 import {
   termsNoColumnNotes,
   termsNotAcceptableText,
-  termsSendingNotes,
   termsStopRunText,
 } from "@recurring/managedTermsReviewModel";
 import { assessManagedInputColumns } from "@psi/managed/managedInputGuard";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
+import { termsChangeSummary } from "@recurring/managedTermsSummaryModel";
 
 import type {
   LinkageField,
@@ -287,6 +287,8 @@ describe("a change that adds a field", () => {
 });
 
 describe("a change of who receives the result", () => {
+  const sentLines = (decision: ManagedTermsDecision) =>
+    termsChangeSummary(decision).sent;
   const giving = (expectsOutput: boolean): LinkageTerms => ({
     ...partnerBefore,
     output: { expectsOutput, shareWithPartner: true },
@@ -321,9 +323,9 @@ describe("a change of who receives the result", () => {
     const decision = deciding(false, true);
     expect(statedSend(decision.before)).toBeUndefined();
     expect(statedSend(decision.exchangeFile)).toEqual(["notes"]);
-    expect(termsSendingNotes(decision)).toEqual([
+    expect(sentLines(decision)).toEqual([
       "With these terms, your partner also receives these columns from you: " +
-        "notes.",
+        '"notes".',
     ]);
   });
 
@@ -331,22 +333,22 @@ describe("a change of who receives the result", () => {
     const decision = deciding(true, false);
     expect(statedSend(decision.before)).toEqual(["notes"]);
     expect(statedSend(decision.exchangeFile)).toBeUndefined();
-    expect(termsSendingNotes(decision)).toEqual([
+    expect(sentLines(decision)).toEqual([
       "With these terms, your partner no longer receives these columns from " +
-        "you: notes.",
+        'you: "notes".',
     ]);
   });
 
   test("says nothing where nothing changes, or no column is sent", () => {
-    expect(termsSendingNotes(deciding(true, true))).toEqual([]);
+    expect(sentLines(deciding(true, true))).toEqual([]);
     expect(
-      termsSendingNotes(deciding(false, true, PHONE_METADATA.slice(0, 4))),
+      sentLines(deciding(false, true, PHONE_METADATA.slice(0, 4))),
     ).toEqual([]);
     const inferred = decided(recordHolding({}), {
       ...adding([PHONE]),
       output: { expectsOutput: false, shareWithPartner: true },
     });
-    expect(termsSendingNotes(inferred)).toEqual([]);
+    expect(sentLines(inferred)).toEqual([]);
   });
 
   test("escapes the columns' names", () => {
@@ -354,8 +356,8 @@ describe("a change of who receives the result", () => {
       ...OWN_METADATA,
       { name: "n\u200bote", type: "other", role: "payload", isPayload: true },
     ];
-    expect(termsSendingNotes(deciding(false, true, named))[0]).toContain(
-      "notes, n\\u200bote.",
+    expect(sentLines(deciding(false, true, named))[0]).toContain(
+      '"notes", "n\\u200bote".',
     );
   });
 });

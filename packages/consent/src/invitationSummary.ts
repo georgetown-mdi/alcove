@@ -178,7 +178,7 @@ export function fieldLabelsByName(
  * Label per fuzzy-comparison expansion (a schema-validated enum). Each loosens
  * the match and, under `psi`, widens what is disclosed.
  */
-const FUZZY_COMPARISON_LABELS: Record<
+export const FUZZY_COMPARISON_LABELS: Record<
   NonNullable<LinkageKeyElement["generateFuzzyComparisons"]>,
   string
 > = {

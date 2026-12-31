@@ -12,7 +12,6 @@ import {
 
 import { UsageError } from "@alcove/errors/errors";
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
-import { termsDeltaIsEmpty } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
@@ -87,6 +86,7 @@ import {
   termsUpdateNotAppliedText,
 } from "./managedTermsUpdateModel";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
+import { termsChangeSummary } from "./managedTermsSummaryModel";
 import { useInputFileColumns } from "./useInputFileColumns";
 import { useManagedTermsReview } from "./useManagedTermsReview";
 
@@ -634,7 +634,9 @@ function TermsUpdateReview({
     <div>
       <p className={styles.small} ref={leadRef} tabIndex={-1}>
         {termsLead(
-          termsDeltaIsEmpty(update.delta) ? "update-unchanged" : "update",
+          termsChangeSummary(update.decision).differs
+            ? "update"
+            : "update-unchanged",
           offered !== undefined,
           update.matchingKeyTurnedOff,
         )}

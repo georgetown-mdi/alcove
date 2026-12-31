@@ -527,8 +527,8 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
  *
  * `perspective` selects the heading, intro, and viewer-centric framing for the
  * two contexts this renders in (`review`, `proposing`); `framing`
- * overrides only the heading/intro strings, for the console's direct-exchange
- * flow. All partner-controlled free text is sanitized via
+ * overrides only the heading/intro strings and the legal agreement's heading,
+ * for terms no invitation holds. All partner-controlled free text is sanitized via
  * {@link summarizeInvitation}, mirroring the CLI's `displayInvitation`.
  */
 export function InvitationTerms({
@@ -600,13 +600,13 @@ export function InvitationTerms({
   // tabIndex + ref so a screen the terms lead can move focus here when they
   // appear, announcing them to assistive tech.
   headingRef?: Ref<HTMLHeadingElement>;
-  /** A direct-exchange framing override: replaces ONLY the perspective-derived
-   * heading and intro copy, for a no-invitation direct exchange (the operator's own
-   * inferred terms, no partner review/consent). Passed only by the console direct
-   * flow, paired with `perspective="proposing"`, so every viewer-centric block still
-   * renders as the proposing preview does. Fixed, caller-supplied copy, never
-   * partner text. */
-  framing?: { heading: string; intro: string };
+  /** A framing override: replaces ONLY the perspective-derived heading and intro
+   * copy, and the legal agreement's heading where `agreementHeading` is given,
+   * for terms no invitation holds: the console's direct exchange, and the terms a
+   * saved exchange takes on from its partner. Paired with
+   * `perspective="proposing"`, so every viewer-centric block still renders as the
+   * proposing preview does. Fixed, caller-supplied copy, never partner text. */
+  framing?: { heading: string; intro: string; agreementHeading?: string };
   /** The relays an accepted invitation's run may use, marking each TURN and
    * WebSocket relay url of the invitation's relay kept or left out
    * (`turnUrlIsAllowed` and `webSocketRelayUrlIsAllowed` in @alcove/connection-settings). Unset
@@ -1333,7 +1333,10 @@ export function InvitationTerms({
           no "Other details" entry. Pre-sanitized by summarizeInvitation. */}
       {summary.legalAgreement !== undefined && (
         <TermsTier
-          heading="This invitation attaches a legal agreement."
+          heading={
+            framing?.agreementHeading ??
+            "This invitation attaches a legal agreement."
+          }
           headingOrder={tierHeadingOrder}
           accessibleName="Legal agreement"
         >

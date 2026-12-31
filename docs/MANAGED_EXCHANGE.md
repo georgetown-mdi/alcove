@@ -2018,8 +2018,12 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   changed. An update is refused, naming what is wrong, when it is incomplete,
   made for a different exchange or under a replaced secret, altered, made from
   your own terms, states terms the exchange cannot be saved with, or fails a
-  check `alcove terms apply` makes. An update that passes shows its change as a run shows it. **Accept** saves your partner's
-  terms, and the next run uses them; **Decline** leaves the exchange as it is.
+  check `alcove terms apply` makes. An update that passes shows what your
+  partner added, removed, and changed in what is matched on, whether what you
+  send, what you receive, and who gets the results change, and any other term
+  that differs. Open **The new terms in full** to read all of them. **Accept**
+  saves your partner's terms, and the next run uses them; **Decline** leaves the
+  exchange as it is.
   Where the new terms leave your result file no linkage key to name
   (count-only, single-pass, or no result for you), **Accept** also turns off
   `include_matching_key`, and the check says so.
@@ -2067,9 +2071,10 @@ next run (below). How each write is stored:
 
 A partner that changed its terms since your last run, most often by adding or
 dropping a payload column, just runs. Your run meets the change at the terms
-exchange, after the handshake and before any linkage key or payload moves, and
-shows it as the command line does ([When your partner's terms
-change](CLI.md#when-your-partners-terms-change)).
+exchange, after the handshake and before any linkage key or payload moves. A
+change the run can go on under is shown as the command line shows it ([When your
+partner's terms change](CLI.md#when-your-partners-terms-change)), and one that
+stops the run is shown as a terms update is.
 
 - **A run you started from this page** asks. **Accept** saves your partner's
   terms and the run continues under them, except that a change to the linkage

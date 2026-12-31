@@ -16,8 +16,8 @@ import {
   TERMS_INPUT_FILE_TEXT,
   termsNoColumnNotes,
   termsNotAcceptableText,
-  termsSendingNotes,
 } from "./managedTermsReviewModel";
+import { ManagedNewTerms, ManagedTermsSummary } from "./ManagedTermsSummary";
 import {
   NO_DECLARED_COLUMNS_TEXT,
   inputFileNewColumns,
@@ -27,11 +27,12 @@ import type { ManagedTermsReview } from "./useManagedTermsReview";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
- * A partner's changed terms under review: the differences, the columns of this
- * party's they start or stop sending, the input file they
- * are checked against, and why they cannot be accepted. The panel that shows it
- * offers Accept only where `review.offered`. The partner's names arrive raw and
- * are escaped where they are shown.
+ * A partner's changed terms under review: what they change, the new terms in
+ * full, the input file they are checked against, and why they cannot be
+ * accepted. Terms the exchange cannot take have no new document to compare, so
+ * the run's own list of differences stands in for the summary. The panel that
+ * shows it offers Accept only where `review.offered`. The partner's names
+ * arrive raw and are escaped where they are shown.
  */
 export function ManagedTermsReviewBody({
   delta,
@@ -52,15 +53,16 @@ export function ManagedTermsReviewBody({
     : termsNotAcceptableText(review);
   const notes =
     decision === undefined || wrongFile ? [] : termsNoColumnNotes(decision);
-  const sending = decision === undefined ? [] : termsSendingNotes(decision);
   return (
     <>
-      <TermsChangeDelta delta={delta} escaped={false} />
-      {sending.map((note) => (
-        <p key={note} className={styles.small}>
-          {note}
-        </p>
-      ))}
+      {decision === undefined ? (
+        <TermsChangeDelta delta={delta} escaped={false} />
+      ) : (
+        <>
+          <ManagedTermsSummary decision={decision} />
+          <ManagedNewTerms decision={decision} />
+        </>
+      )}
       {review.choose !== undefined && <TermsInputFile review={review} />}
       <StatusRegion>
         {reading && <p className={styles.small}>{READING_TERMS_INPUT_TEXT}</p>}
