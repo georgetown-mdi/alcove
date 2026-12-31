@@ -172,9 +172,9 @@ describe("a change that adds a field", () => {
     expect(() => prepare(decision.exchangeFile, columns)).toThrow(UsageError);
     expect(termsNotAcceptableText({ decision })).toBe(
       "Your input file has no column this exchange can use for: Phone " +
-        "number. Nothing was changed. To use these terms, set up a new " +
-        "exchange with your partner, where you choose the column for each. " +
-        "To keep this exchange, ask your partner for terms without them.",
+        "number. Nothing was changed. To use these terms, choose a column " +
+        'for each under "Check these columns". To go on without them, ask ' +
+        "your partner for terms that leave them out.",
     );
   });
 
@@ -208,36 +208,6 @@ describe("a change that adds a field", () => {
     expect(decision.acceptable).toBe(false);
   });
 
-  test.each([
-    [
-      "first says to check or rename where the exchange declares no columns",
-      {},
-      adding([PHONE]),
-      "Phone number. Nothing was changed. Check that this is the right file, " +
-        "or rename the column for each in it to a name Alcove recognizes. If " +
-        "that does not help, set up a new exchange with your partner, where " +
-        "you choose the column for each. To keep this exchange, ask your " +
-        "partner for terms without them.",
-    ],
-    [
-      "says so beside a column the stated cleaning reads",
-      { standardization: statedCleaning().standardization },
-      adding([PHONE], partnerBefore),
-      "Nothing was changed. Add each column named here back to the file, or " +
-        "check that this is the right file. Rename the column for each of " +
-        "the others to a name Alcove recognizes. If that does not help, set " +
-        "up a new exchange",
-    ],
-  ])("%s", (_, own, terms, said) => {
-    const decision = decided(recordHolding(own), terms, [
-      "first_name",
-      "last_name",
-      ...("standardization" in own ? [] : ["dob"]),
-      "ssn",
-    ]);
-    expect(termsNotAcceptableText({ decision })).toContain(said);
-  });
-
   test("names a column the exchange reads that the file no longer holds", () => {
     const decision = decided(
       recordHolding(statedCleaning(PHONE_METADATA)),
@@ -254,7 +224,7 @@ describe("a change that adds a field", () => {
     expect(text).toContain(
       "Date of birth (this exchange reads it from dob). Nothing was changed. Add each column",
     );
-    expect(text).not.toContain("new exchange");
+    expect(text).toContain("choose a column for each");
   });
 
   test("is not acceptable over a file without a column the exchange sends, and names it", () => {
@@ -556,7 +526,8 @@ describe("a date of birth that only a key's condition reads", () => {
     expect(termsNoColumnNotes(decision)).toEqual([
       "Your input file has no column for date of birth, so every record of " +
         "yours counts as having none, and a linkage key only for records " +
-        "without one can match any of them.",
+        "without one can match any of them. Such a key can then match two " +
+        "different people.",
     ]);
     expect(() => prepare(decision.exchangeFile, COLUMNS)).not.toThrow();
   });
@@ -637,7 +608,7 @@ describe("what a run in progress says", () => {
   ])("is where the terms are (kept: %s) and why it stops", (kept, where) => {
     const decision = decided(recordHolding(), adding([PHONE]));
     expect(termsStopRunText({ decision }, kept)).toBe(
-      `${where} ${termsNotAcceptableText({ decision })}`,
+      `${where} ${termsNotAcceptableText({ decision }, kept ? "run-kept" : "run")}`,
     );
   });
 });

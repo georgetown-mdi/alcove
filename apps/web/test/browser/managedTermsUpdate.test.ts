@@ -9,19 +9,14 @@ import {
 } from "@alcove/exchange-file/termsUpdate";
 import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
-import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { runExchange } from "@alcove/exchange/exchange";
 
 import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
-
-// @ts-ignore this is really there
-import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import "@mantine/core/styles.css";
 
@@ -37,7 +32,6 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms";
-import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
@@ -72,6 +66,12 @@ import {
   unnamedInputColumnText,
 } from "@recurring/managedTermsUpdateModel";
 import {
+  CHECK_COLUMNS_HEADING,
+  DATE_FORMAT_CHOICE_TEXT,
+  TERMS_COLUMNS_BY_NAME_TEXT,
+  UNCHANGED_COLUMNS_HEADING,
+} from "@recurring/managedTermsFieldListModel";
+import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
   NEW_TERMS_FRAMING,
   NEW_TERMS_LABEL,
@@ -91,9 +91,8 @@ import { expectConsole } from "./expectedConsole";
 import { expectNoAxeViolations } from "./axeScan";
 import { holdRunLockElsewhere } from "./runLockReadings";
 import { listenForStatus } from "./spokenStatus";
+import { pairsFound } from "./pairsFound";
 
-import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -946,53 +945,6 @@ describe("applying a partner's terms update", () => {
     ssn: "123456781",
   };
 
-  /** How many pairs a run of Agency B's `exchangeFile` over `row` finds against
-   * Agency A under `partnerTerms`, whose record is `partnerRow`. */
-  async function pairsFound(
-    exchangeFile: ExchangeSpec,
-    row: Record<string, string>,
-    partnerTerms: LinkageTerms,
-    partnerRow: Record<string, string>,
-  ): Promise<number> {
-    const sent = partnerTerms.payload?.send?.map(({ name }) => name) ?? [];
-    const partner = prepareManagedRerunExchange(
-      {
-        ...exchangeFile,
-        linkageTerms: partnerTerms,
-        expectedPartnerDeduplicate: undefined,
-        metadata: [
-          ...inferMetadata(Object.keys(partnerRow), []),
-          ...sent.map((name) => ({
-            name,
-            type: "other" as const,
-            role: "payload" as const,
-            isPayload: true,
-          })),
-        ],
-        standardization: undefined,
-      },
-      [
-        {
-          ...partnerRow,
-          ...Object.fromEntries(sent.map((name) => [name, "value"])),
-        },
-      ],
-      [...Object.keys(partnerRow), ...sent],
-    );
-    const own = prepareManagedRerunExchange(
-      exchangeFile,
-      [row],
-      Object.keys(row),
-    );
-    const psiLibrary = await PSI();
-    const [partnerEnd, ownEnd] = createMessagePipe();
-    const [, result] = await Promise.all([
-      runExchange(partnerEnd, "initiator", partner, { psiLibrary }),
-      runExchange(ownEnd, "responder", own, { psiLibrary }),
-    ]);
-    return result.associationTable?.[0].length ?? 0;
-  }
-
   test("with no folder, asks for the input file, saves a new field the file has on Accept, and a run matches on it", async () => {
     const columns = [...LINKAGE_COLUMNS, "phone"];
     const metadata = inferMetadata(columns, []);
@@ -1075,6 +1027,201 @@ describe("applying a partner's terms update", () => {
         PERSON,
       ),
     ).toBe(1);
+  });
+
+  const lineFor = (label: string) =>
+    page.getByRole("combobox", { name: label, exact: true });
+  const PHONE_LINE = "Phone number";
+  const DOB_LINE = "Date of birth";
+
+  test("a new field takes the column chosen for it by keyboard, and a run matches on it", async () => {
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const metadata = inferMetadata(LINKAGE_COLUMNS, []);
+    const standardization = getDefaultStandardization(metadata, linkageTerms, {
+      dateInputFormat: "YYYY-MM-DD",
+    });
+    const directory = await folder(
+      "terms-update-choose-column",
+      `${[...LINKAGE_COLUMNS, "daytime"].join(",")}\n` +
+        "Ada,Lovelace,1965-12-10,123456781,202-555-0143\n",
+    );
+    const record = await storedAgencyB(metadata, directory, standardization);
+    renderSection(record);
+    await checkUpdate(update);
+
+    await expect.element(noPhoneColumn()).toBeVisible();
+    const listed = (heading: string, line: string) =>
+      page
+        .getByRole("group", { name: heading, exact: true })
+        .getByRole("combobox", { name: line, exact: true });
+    await expect
+      .element(listed(CHECK_COLUMNS_HEADING, PHONE_LINE))
+      .toBeVisible();
+    await expect
+      .element(listed(UNCHANGED_COLUMNS_HEADING, DOB_LINE))
+      .toBeVisible();
+    await expect.element(lineFor(DOB_LINE)).toHaveValue("column:dob");
+    await expect
+      .element(page.getByText("Its dates are read as YYYY-MM-DD."))
+      .toBeVisible();
+    await expect.element(lineFor(PHONE_LINE)).toHaveValue("");
+    await expectNoAxeViolations(app.container);
+
+    (
+      page
+        .getByRole("button", { name: NEW_TERMS_LABEL })
+        .element() as HTMLElement
+    ).focus();
+    await userEvent.tab();
+    await expect.element(lineFor(PHONE_LINE)).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    await expect.element(lineFor(PHONE_LINE)).toHaveValue("column:daytime");
+    await expect.element(lineFor(PHONE_LINE)).toHaveFocus();
+    await expectLead(true);
+    await expectNoAxeViolations(app.container);
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(saved.metadata).toEqual([
+      ...metadata,
+      {
+        name: "daytime",
+        type: "phone_number",
+        role: "linkage",
+        isPayload: false,
+      },
+    ]);
+    expect(saved.standardization?.slice(0, -1)).toEqual(standardization);
+    expect(
+      await pairsFound(
+        saved,
+        { ...PERSON, daytime: "202-555-0143" },
+        linkageTerms,
+        {
+          first_name: "Grace",
+          last_name: "Hopper",
+          dob: "1966-12-09",
+          ssn: "123456782",
+          phone: "(202) 555-0143",
+        },
+      ),
+    ).toBe(1);
+  });
+
+  test("a date of birth takes another column, and the other of the two formats its dates fit", async () => {
+    const columns = [...LINKAGE_COLUMNS, "phone"];
+    const metadata = inferMetadata(columns, []);
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const record = await storedAgencyB(
+      metadata,
+      undefined,
+      getDefaultStandardization(metadata, linkageTerms, {
+        dateInputFormat: "YYYY-MM-DD",
+      }),
+    );
+    renderSection(record);
+    await checkUpdate(update);
+    await chooseTermsInputFile(
+      `${[...columns, "client_dob"].join(",")}\n` +
+        "Ada,Lovelace,1965-12-10,123456781,202-555-0143,10/12/1965\n",
+    );
+    await expectLead(true);
+
+    await userEvent.selectOptions(lineFor(DOB_LINE), "column:client_dob");
+    const format = lineFor(`${DOB_LINE}: date format`);
+    await expect.element(format).toHaveValue("MM/DD/YYYY");
+    await expect
+      .element(format)
+      .toHaveAccessibleDescription(DATE_FORMAT_CHOICE_TEXT);
+    await userEvent.selectOptions(format, "DD/MM/YYYY");
+    await expect.element(format).toHaveValue("DD/MM/YYYY");
+    await expectNoAxeViolations(app.container);
+    await expectLead(true);
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    const birth = saved.standardization?.find(
+      ({ input }) => input === "client_dob",
+    );
+    expect(JSON.stringify(birth?.steps)).toContain(
+      '"inputFormat":"DD/MM/YYYY"',
+    );
+    expect(
+      await pairsFound(
+        saved,
+        { ...PERSON, phone: "202-555-0143", client_dob: "10/12/1965" },
+        linkageTerms,
+        { ...PERSON, ssn: "123456782", phone: "202-555-0199" },
+      ),
+    ).toBe(1);
+  });
+
+  test("accepted with no line changed, a saved exchange keeps its columns and cleaning byte for byte", async () => {
+    const columns = [...LINKAGE_COLUMNS, "phone"];
+    const metadata = inferMetadata(columns, []);
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const standardization = getDefaultStandardization(metadata, linkageTerms);
+    const record = await storedAgencyB(metadata, undefined, standardization);
+    renderSection(record);
+    await checkUpdate(update);
+    await chooseTermsInputFile(
+      `${columns.join(",")}\nAda,Lovelace,10/12/1965,123456781,202-555-0143\n`,
+    );
+    await expect
+      .element(lineFor(`${DOB_LINE}: date format`))
+      .toHaveValue("MM/DD/YYYY");
+    // A column chosen and then put back is no change either.
+    await userEvent.selectOptions(lineFor(PHONE_LINE), "column:ssn");
+    await userEvent.selectOptions(lineFor(PHONE_LINE), "column:phone");
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(JSON.stringify(saved.metadata)).toBe(
+      JSON.stringify(record.exchangeFile.metadata),
+    );
+    expect(JSON.stringify(saved.standardization)).toBe(
+      JSON.stringify(record.exchangeFile.standardization),
+    );
+  });
+
+  test("an exchange that stores neither columns nor cleaning shows each line and offers no choice", async () => {
+    renderSection(await storedAgencyB("inferred"));
+    await checkUpdate(await updateAddingPhone());
+    await chooseTermsInputFile(
+      `${[...LINKAGE_COLUMNS, "daytime"].join(",")}\n`,
+    );
+    await expect.element(noPhoneColumn()).toBeVisible();
+    await expect
+      .element(page.getByText(TERMS_COLUMNS_BY_NAME_TEXT))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("No column", { exact: true }))
+      .toBeVisible();
+    await expect.element(lineFor(PHONE_LINE)).not.toBeInTheDocument();
+    await expectNoAxeViolations(app.container);
   });
 
   test.each([
@@ -1183,6 +1330,30 @@ describe("applying a partner's terms update", () => {
     );
     await expect.element(acceptButton()).not.toBeInTheDocument();
     await expect.element(noPhoneColumn()).toBeVisible();
+  });
+
+  test("saves nothing where the column chosen left the file before Accept", async () => {
+    expectConsole("error", /the terms change was not applied|input-changed/);
+    const directory = await folder(
+      "terms-update-chosen-column-gone",
+      `${[...LINKAGE_COLUMNS, "daytime"].join(",")}\n`,
+    );
+    const record = await storedAgencyB(undefined, directory);
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+    await userEvent.selectOptions(lineFor(PHONE_LINE), "column:daytime");
+    await expect.element(acceptButton()).toBeVisible();
+    await writeInput(directory, `${LINKAGE_COLUMNS.join(",")}\n`);
+    await userEvent.click(acceptButton());
+
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NOT_APPLIED_TEXT["input-changed"]))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
+    );
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+    await expect.element(lineFor(PHONE_LINE)).toHaveValue("");
   });
 
   test("shows the change an update from the command line makes and saves it on Accept", async () => {

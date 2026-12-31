@@ -36,6 +36,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount } from "./renderApp";
+import { pairsFound } from "./pairsFound";
 
 import type { ComponentProps } from "react";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -189,6 +190,64 @@ test("kept terms that add a field the file has no column for name it and are not
   expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
     record.exchangeFile,
   );
+});
+
+test("kept terms take the column chosen for a new field, and a run under them reads it", async () => {
+  const applied: Array<Promise<unknown>> = [];
+  const kept = await renderKept(ADDING_PHONE, (decision, source) => {
+    const { record, proposal } = kept;
+    const apply = applyManagedTermsProposal(
+      record.id,
+      proposal.proposedAt,
+      decision,
+      source,
+    );
+    applied.push(apply);
+    return apply.then(() => undefined);
+  });
+  await chooseFile(...COLUMNS, "daytime");
+  await userEvent.selectOptions(
+    page.getByRole("combobox", { name: "Phone number", exact: true }),
+    "column:daytime",
+  );
+  await expectLead(true);
+  await userEvent.click(applyButton());
+  await expect.poll(() => applied.length).toBe(1);
+  await applied[0];
+
+  const stored = (await getManagedExchange(kept.record.id))!.exchangeFile;
+  expect(stored.metadata).toEqual([
+    ...kept.record.exchangeFile.metadata!,
+    {
+      name: "daytime",
+      type: "phone_number",
+      role: "linkage",
+      isPayload: false,
+    },
+  ]);
+  expect(
+    await pairsFound(
+      stored,
+      {
+        first_name: "Ada",
+        last_name: "Lovelace",
+        dob: "12/10/1965",
+        ssn: "123456781",
+        daytime: "(202) 555-0143",
+      },
+      ADDING_PHONE,
+      {
+        first_name: "Grace",
+        last_name: "Hopper",
+        dob: "12/09/1966",
+        ssn: "123456782",
+        phone: "202-555-0143",
+      },
+    ),
+  ).toBe(1);
+  expect(
+    (await getManagedLocalState(kept.record.id))?.termsProposal,
+  ).toBeUndefined();
 });
 
 test("kept terms that stop giving the partner the result name the columns it no longer receives", async () => {

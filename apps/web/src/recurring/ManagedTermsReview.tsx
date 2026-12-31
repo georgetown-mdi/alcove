@@ -5,6 +5,7 @@ import { FileButton } from "@mantine/core";
 import { BusyButton } from "@components/BusyButton";
 import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
 import { noMatchingColumnIn } from "@psi/managed/managedTermsColumns";
 
 import styles from "@styles/app.module.css";
@@ -22,17 +23,18 @@ import {
   NO_DECLARED_COLUMNS_TEXT,
   inputFileNewColumns,
 } from "./managedTermsUpdateModel";
+import { ManagedTermsFieldList } from "./ManagedTermsFieldList";
 
 import type { ManagedTermsReview } from "./useManagedTermsReview";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
- * A partner's changed terms under review: what they change, the new terms,
- * the input file they are checked against, and why they cannot be accepted.
- * Terms the exchange cannot take have no new document to compare, so the run's
- * own list of differences stands in for the summary. The panel that shows it
- * offers Accept only where `review.offered`. The partner's names arrive raw and
- * are escaped where they are shown.
+ * A partner's changed terms under review: what they change, the new terms, the
+ * input file they are checked against, the column each field is read from, and
+ * why they cannot be accepted. Terms the exchange cannot take have no new
+ * document to compare, so the run's own list of differences stands in for the
+ * summary. The panel that shows it offers Accept only where `review.offered`.
+ * The partner's names arrive raw and are escaped where they are shown.
  */
 export function ManagedTermsReviewBody({
   delta,
@@ -64,6 +66,13 @@ export function ManagedTermsReviewBody({
         </>
       )}
       {review.choose !== undefined && <TermsInputFile review={review} />}
+      {decision !== undefined && !wrongFile && review.lines.length > 0 && (
+        <ManagedTermsFieldList
+          lines={review.lines}
+          choosable={managedColumnsChoosable(decision.before)}
+          onPick={review.pick}
+        />
+      )}
       <StatusRegion>
         {reading && <p className={styles.small}>{READING_TERMS_INPUT_TEXT}</p>}
         {offered !== undefined && header !== undefined && (

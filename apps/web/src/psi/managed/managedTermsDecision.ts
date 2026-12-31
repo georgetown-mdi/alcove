@@ -22,6 +22,7 @@ import {
   sameManagedInputHeader,
 } from "./managedTermsColumns";
 import { applyManagedExchangeTermsChange } from "./managedRecordTerms";
+import { managedDateReads } from "./managedTermsFieldChoices";
 import { persistManagedExchangeTermsChange } from "./managedExchangeStore";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { readManagedInputHeader } from "./managedInputHandle";
@@ -49,6 +50,8 @@ export interface ManagedTermsDecision {
   exchangeFile: ExchangeSpec;
   /** Whether the change cannot be decided on until the input file is read. */
   inputNeeded: boolean;
+  /** Whether the dates of a column the operator chose are still to be read. */
+  datesUnread: boolean;
   /** The fields a run would refuse the input file for, each beside the column
    * the exchange reads it from, where it names one. */
   missing: ReadonlyArray<UnsatisfiedFieldColumn>;
@@ -110,6 +113,7 @@ export function decideManagedTermsChange(
     before,
     exchangeFile,
     inputNeeded: matching && header === undefined,
+    datesUnread: false,
     missing: [],
     missingSent: [],
     withoutColumn: [],
@@ -128,7 +132,19 @@ export function decideManagedTermsChange(
     read.has(field.name),
   );
   const missingSent = missingDeclaredPayloadColumns(resolved, header.columns);
-  const acceptable = fullySatisfied && missingSent.length === 0;
+  const datesUnread = managedDateReads(
+    before,
+    linkageTerms,
+    header,
+    write.choices,
+  ).some(
+    ({ field, column }) =>
+      write.choices?.some((choice) => choice.field === field) === true &&
+      header.dates?.some(
+        (held) => held.field === field && held.column === column,
+      ) !== true,
+  );
+  const acceptable = fullySatisfied && missingSent.length === 0 && !datesUnread;
   if (acceptable)
     prepareManagedRerunExchange(
       { ...exchangeFile, allowedBlankColumns: [...header.columns] },
@@ -138,6 +154,7 @@ export function decideManagedTermsChange(
   const matched = matchedFieldColumns(resolved, linkageTerms, standardization);
   return {
     ...decision,
+    datesUnread,
     missing,
     missingSent,
     withoutColumn: linkageTerms.linkageFields.filter(
@@ -203,9 +220,9 @@ export function weighManagedTermsChange(
 }
 
 /**
- * Store the change `decision` shows, terms and cleaning in one write. Where the
- * decision was made over the input file, the file is read again through `source`
- * first. The write lands only while the stored record holds
+ * Store the change `decision` shows, terms, columns and cleaning in one write.
+ * Where the decision was made over the input file, the file is read again
+ * through `source` first. The write lands only while the stored record holds
  * `expectedSharedSecret` and the change to it is still the one shown, and, with
  * `proposedAt`, while the kept proposal it answers is still stored
  * ({@link persistManagedExchangeTermsChange}).
@@ -231,12 +248,15 @@ export async function applyManagedTermsDecision(
   if (write.header !== undefined) {
     if (source === undefined)
       throw new ManagedTermsDecisionRefusedError("input-changed");
-    const header = await readManagedInputHeader(source, before).catch(
-      (cause: unknown) => {
-        throw new ManagedTermsDecisionRefusedError("input-changed", { cause });
-      },
-    );
-    if (!sameManagedInputHeader(header, write.header))
+    const shown = write.header;
+    const header = await readManagedInputHeader(
+      source,
+      before,
+      () => shown.dates ?? [],
+    ).catch((cause: unknown) => {
+      throw new ManagedTermsDecisionRefusedError("input-changed", { cause });
+    });
+    if (!sameManagedInputHeader(header, shown))
       throw new ManagedTermsDecisionRefusedError("input-changed");
   }
   return persistManagedExchangeTermsChange(

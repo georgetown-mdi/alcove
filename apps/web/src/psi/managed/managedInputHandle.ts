@@ -40,13 +40,21 @@ import {
   ManagedInputFileTooLargeError,
   assessManagedInputColumns,
 } from "./managedInputGuard";
-import { managedDateColumn, managedInputHeaderOf } from "./managedTermsColumns";
+import {
+  managedDateColumn,
+  managedDateFormatsOf,
+  managedInputHeaderOf,
+} from "./managedTermsColumns";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import type { CSVParseRows } from "../workers/csvParseController";
 
-import type { ManagedInputHeader } from "./managedTermsColumns";
+import type {
+  ManagedDateFormats,
+  ManagedDateRead,
+  ManagedInputHeader,
+} from "./managedTermsColumns";
 
 /** The one name a run reads its input by, inside the exchange's working folder.
  * It is the name the command-line export's emitted command reads
@@ -371,25 +379,46 @@ export async function readManagedInputColumns(
 
 /**
  * What a terms change to `exchangeFile` reads of the input `source` names, by
- * the delimiter a run reads it by: the header, and the date layout of its date
- * of birth column over at most the first {@link INFER_DATE_SCAN_CAP} dates, as
- * a run infers one. The dates are dropped once it is inferred.
+ * the delimiter a run reads it by: the header, the date layout of its date of
+ * birth column, and the layouts of each date `datesToRead` asks for once the
+ * header is read. A layout is inferred as a run infers one, over at most the
+ * first {@link INFER_DATE_SCAN_CAP} dates, which are then dropped.
  *
  * @throws {Error} where the file cannot be opened or read that far.
  */
 export async function readManagedInputHeader(
   source: ManagedInputSource,
   exchangeFile: ExchangeSpec,
+  datesToRead: (
+    header: ManagedInputHeader,
+  ) => ReadonlyArray<ManagedDateRead> = () => [],
   permission: HandlePermissionQuery = browserHandlePermission,
 ): Promise<ManagedInputHeader> {
-  const { columns, sample } = await loadCSVColumnSample(
-    await openManagedInput(source, permission),
-    (header) => managedDateColumn(exchangeFile, header),
-    INFER_DATE_SCAN_CAP,
-    undefined,
-    exchangeFile.csvDelimiter,
+  const file = await openManagedInput(source, permission);
+  const sampleOf = (
+    selectColumn: (columns: Array<string>) => string | undefined,
+  ) =>
+    loadCSVColumnSample(
+      file,
+      selectColumn,
+      INFER_DATE_SCAN_CAP,
+      undefined,
+      exchangeFile.csvDelimiter,
+    );
+  const { columns, sample } = await sampleOf((names) =>
+    managedDateColumn(exchangeFile, names),
   );
-  return managedInputHeaderOf(exchangeFile, columns, () => sample);
+  const header = managedInputHeaderOf(exchangeFile, columns, () => sample);
+  const dates: Array<ManagedDateFormats> = [];
+  for (const { field, column, steps } of datesToRead(header)) {
+    const read = await sampleOf((names) =>
+      names.includes(column) ? column : undefined,
+    );
+    dates.push(
+      managedDateFormatsOf(exchangeFile, { field, column, steps }, read.sample),
+    );
+  }
+  return dates.length === 0 ? header : { ...header, dates };
 }
 
 /**

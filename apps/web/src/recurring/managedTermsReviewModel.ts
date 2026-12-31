@@ -12,6 +12,9 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
+import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
+
+import { CHECK_COLUMNS_HEADING } from "./managedTermsFieldListModel";
 
 import type {
   ManagedTermsDecision,
@@ -49,37 +52,39 @@ export const READING_TERMS_INPUT_TEXT = "Reading your input file.";
 export const TERMS_INPUT_COVERS_TEXT =
   "This exchange can use your input file with the new terms.";
 
+/** Where the reader is told why the terms cannot be accepted: at the list of
+ * columns, or in a run that stops, with the terms `kept` for that list or not. */
+type TermsReviewPlace = "list" | "run-kept" | "run";
+
 /**
  * Why the terms `weighed` is for cannot be accepted, and what to do, or
  * `undefined` where they can or the input file is not read yet.
  */
-export function termsNotAcceptableText({
-  decision,
-  error,
-}: ManagedTermsWeighed): string | undefined {
+export function termsNotAcceptableText(
+  { decision, error }: ManagedTermsWeighed,
+  place: TermsReviewPlace = "list",
+): string | undefined {
   if (decision === undefined)
     return (
       "A run under your partner's terms would stop before it sent anything. " +
       "Nothing was changed. Ask your partner about the change. The rule the " +
       `terms break: ${sanitizeErrorForDisplay(error)}`
     );
-  if (decision.acceptable || decision.inputNeeded) return undefined;
+  if (decision.acceptable || decision.inputNeeded || decision.datesUnread)
+    return undefined;
   return decision.missing.length + decision.missingSent.length > 0
-    ? missingColumnsText(decision)
+    ? missingColumnsText(decision, place)
     : "A linkage key in the new terms has a rule that drops every record, " +
         "so a run under them cannot start. Nothing was changed. Ask your " +
         "partner for corrected terms.";
 }
 
 /** Names each field with no column, beside the column the exchange reads it
- * from where it names one, and each column it sends that the file lacks. Only
- * the file can supply a column the exchange names. */
-function missingColumnsText({
-  before,
-  exchangeFile,
-  missing,
-  missingSent,
-}: ManagedTermsDecision): string {
+ * from where it names one, and each column it sends that the file lacks. */
+function missingColumnsText(
+  { before, exchangeFile, missing, missingSent }: ManagedTermsDecision,
+  place: TermsReviewPlace,
+): string {
   const labels = fieldLabels(exchangeFile.linkageTerms.linkageFields);
   const named = missing.map(({ field, column }) => {
     const label = labels.get(field.name) ?? sanitizeForDisplay(field.name);
@@ -105,29 +110,28 @@ function missingColumnsText({
             "is the right file.",
         ]
       : []),
-    ...(missing.some(({ column }) => column === undefined)
-      ? [
-          (before.metadata === undefined
-            ? renameColumnText(readsNamed)
-            : "To use these terms,") +
-            " set up a new exchange with your partner, where you choose the " +
-            "column for each. To keep this exchange, ask your partner for " +
-            "terms without them.",
-        ]
-      : []),
+    ...(missing.length === 0
+      ? []
+      : managedColumnsChoosable(before)
+        ? [CHOOSE_COLUMNS_REMEDY[place]]
+        : [
+            "Check that this is the right file, or rename the column for each " +
+              "in it to a name Alcove recognizes. If that does not help, ask " +
+              "your partner for terms without them.",
+          ]),
   ].join(" ");
 }
 
-/** What helps first where the exchange takes its columns from the file by
- * their names, up to the new exchange that is left after it. */
-function renameColumnText(readsNamed: boolean): string {
-  return (
-    (readsNamed
-      ? "Rename the column for each of the others to a name Alcove recognizes."
-      : "Check that this is the right file, or rename the column for each in " +
-        "it to a name Alcove recognizes.") + " If that does not help,"
-  );
-}
+/** What a person does about a field with no column. */
+const CHOOSE_COLUMNS_REMEDY: Record<TermsReviewPlace, string> = {
+  list:
+    `To use these terms, choose a column for each under "${CHECK_COLUMNS_HEADING}". ` +
+    "To go on without them, ask your partner for terms that leave them out.",
+  "run-kept":
+    "To use these terms, choose a column for each on this page. To go on " +
+    "without them, ask your partner for terms that leave them out.",
+  run: "To go on without them, ask your partner for terms that leave them out.",
+};
 
 /** What follows where the input file has no column for a field that only a
  * key's condition reads: every record then meets the condition. */
@@ -143,7 +147,7 @@ export function termsNoColumnNotes({
     (word) =>
       `Your input file has no column for ${word}, so every record of yours ` +
       "counts as having none, and a linkage key only for records without one " +
-      "can match any of them.",
+      "can match any of them. Such a key can then match two different people.",
   );
 }
 
@@ -157,6 +161,6 @@ export function termsStopRunText(
     ? "This run stops, and their terms wait on this page."
     : "This run stops. Their terms could not be kept for this page; your " +
       "next run shows them again.";
-  const reason = termsNotAcceptableText(weighed);
+  const reason = termsNotAcceptableText(weighed, kept ? "run-kept" : "run");
   return reason === undefined ? stops : `${stops} ${reason}`;
 }

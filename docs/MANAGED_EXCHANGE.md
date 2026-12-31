@@ -1996,7 +1996,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     `input.csv` in the exchange's folder. Where there is no folder, or its file
     cannot be read, choose **Check your file for new columns** and pick the
     file.
-  - **Sending only.** Matching on a new column takes a new exchange.
+  - **Sending only.** This list changes what you send, not what you match on.
+    You choose a column to match on when you apply your partner's new terms, or
+    in a new exchange.
 - **Send a terms update.** **Make a terms update** makes the update `alcove
   update` prints for a configuration holding these terms: your linkage terms and
   the names of the columns you send, authenticated under the shared secret, with
@@ -2032,30 +2034,40 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     first rows of `input.csv` in the exchange's folder, or, where there is no
     folder or its file cannot be read, of a file you pick with **Choose your
     input file**. The file is read in your browser and not saved.
+  - **Check the column of each line.** The page lists each thing the new terms
+    match on, with the column of your file it is read from. Lines that are new,
+    or have no column, come first under **Check these columns**, and the rest
+    are under **Unchanged**. Choose another column where one is wrong or
+    missing. One column can be used for two lines, such as a Social Security
+    number and its last four digits. A line you leave alone stays as it was
+    saved, and a choice does not change which columns you send. A column that
+    this exchange cannot use for a line is not listed for it.
+  - **The date format of a date of birth** is shown beside its column. Where the
+    dates fit more than one format, such as `03/04/1990`, choose the one they
+    are written in.
+  - **An exchange that finds its columns by their names** shows the lines without
+    a choice, because each run finds the columns in your file. If a line has no
+    column, check that you have the right file, or rename the column to a name
+    Alcove recognizes. An exchange that saved its columns but no cleaning steps
+    lets you choose a column, but not a date format.
   - **Accept is offered only where your columns cover the new terms.** Otherwise
     the page names each field with no column, and each column you send that the
-    file lacks, and nothing is changed. This page
-    has no way to choose a column for a new field, even where your file has the
-    data under a name Alcove does not recognize. Where the exchange names no
-    columns of its own, each run takes them from your file, so first check that
-    it is the right file, or rename the column to a name Alcove recognizes.
-    Where the exchange read the field from a column your file no longer has, add
-    the column back. Otherwise, to use the terms, set up a new exchange with
-    your partner, where you choose the columns. To keep this exchange, ask your
-    partner for terms without the field.
+    file lacks, and nothing is changed. To go on without a field, ask your
+    partner for terms that leave it out.
   - **A date of birth used only to find records that have none** can go without
-    a column. Every record of yours then counts as having none, and the page
-    says so.
+    a column. Every record of yours then counts as having none, and a linkage
+    key only for records without one can match two different people. The page
+    says so. Choose **Not in my file** where the page picked a column that is not
+    a date of birth.
   - **Your cleaning steps** follow the change: the steps of a field your partner
     dropped go, the steps of a field that stays are kept, and, where the
-    exchange states its cleaning, a new field gets the built-in steps, with the
-    date format your file uses. Your columns, and which of them you chose to
-    send, stay as they are.
+    exchange states its cleaning, a new field gets the built-in steps. Where you
+    choose another column for a line, its own cleaning steps move to that column.
   - **Whether your partner receives those columns** follows the terms: they are
     sent only where the terms give your partner the result. Where the new terms
     change that, the page names the columns your partner starts or stops
     receiving, before you accept.
-  - **Nothing is saved** where your file's columns or date format, or the
+  - **Nothing is saved** where your file's columns or date formats, or the
     exchange itself, changed between the check and **Accept**. The page says
     which.
 
