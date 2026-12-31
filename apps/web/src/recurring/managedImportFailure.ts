@@ -283,10 +283,12 @@ function signInChanges(
             : `"${label}"`;
       if (signInKeptForNewServerKey === "first")
         return (
-          ` Replacing ${named} takes the server key in ${source}, which you ` +
-          "have not checked, and keeps the SFTP sign-in saved for it. To " +
-          "check the key yourself first, keep the saved copy and choose " +
-          `${CHECK_SERVER_KEY_LABEL} on its page.`
+          ` Replacing ${named} takes the server key in ${source} and ` +
+          "keeps the SFTP sign-in saved for it. The saved copy trusts no key " +
+          "yet. To check the key yourself first, " +
+          (source === "the file" ? "keep the saved copy" : "cancel") +
+          `, choose ${CHECK_SERVER_KEY_LABEL} on its page, then import ` +
+          `${source} again.`
         );
       if (signInRemoved === undefined)
         return (

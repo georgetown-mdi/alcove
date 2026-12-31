@@ -627,7 +627,8 @@ it. What removes it differs between the two ways its server can change:
   file can come from someone else, who could name a server of their own.
 - **An edit on the page** removes it only where the username changes, since it
   is the old account's. Here the operator types the change, and the sign-in goes
-  to another server only once they have confirmed its key.
+  to another server only once they have confirmed its key or replaced the
+  exchange with an import that pins one.
 
 An exchange an earlier build saved
 may hold a key that build made for it, which its runs sign in with until the

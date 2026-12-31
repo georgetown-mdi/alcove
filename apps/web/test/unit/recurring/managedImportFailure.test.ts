@@ -703,7 +703,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
     (_name, reason, source) => {
       const signInKeptForNewServerKey = "first";
       const said = (named: string) =>
-        ` Replacing ${named} takes the server key in ${source}, which you have not checked, and keeps the SFTP sign-in saved for it. To check the key yourself first, keep the saved copy and choose Check the server's key on its page. `;
+        ` Replacing ${named} takes the server key in ${source} and keeps the SFTP sign-in saved for it. The saved copy trusts no key yet. To check the key yourself first, ${source === "the file" ? "keep the saved copy" : "cancel"}, choose Check the server's key on its page, then import ${source} again. `;
       const one = reason([{ ...copy, signInKeptForNewServerKey }]);
       expect(one).toContain(said("it"));
       const several = reason([

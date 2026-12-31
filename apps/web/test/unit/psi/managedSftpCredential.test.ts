@@ -654,6 +654,16 @@ test("an import that pins the first key of a server the copy was edited to says 
     { ...copy, signInKeptForNewServerKey: "first" },
   ]);
   expect(await asked({ hostKeyFingerprint: undefined })).toEqual([copy]);
+  const outcome = await replaceManagedExchangeFromImport(
+    created.id,
+    created.sharedSecret,
+    new Date().toISOString(),
+    runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(sftpExchange({ host })),
+    ),
+    "command-line",
+  );
+  expect(outcome.kind).toBe("replaced");
   expect(await storedSignIn(created.id)).toBeDefined();
 });
 

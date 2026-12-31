@@ -1127,7 +1127,7 @@ a key an earlier version made in the browser is named as one that cannot be
 recovered. Where a replace keeps the sign-in and the import pins an SFTP server
 key the saved copy does not, the question states that too, since later runs then
 sign in to a server with the new key: that the replace changes the key, where
-the copy pins another, or that it takes a key the operator has not checked,
+the copy pins another, or that the copy pins none and it takes the import's,
 where the copy pins none, as after an edit of its host or port. An import that pins no key, or fewer of
 the copy's own, is not stated: a run with no pin asks the operator, and is
 held on a schedule (`withSignInChanges`, `managedSftpCredential.ts`).

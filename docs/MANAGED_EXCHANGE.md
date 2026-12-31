@@ -1510,8 +1510,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   question says that the sign-in is kept. If you had trusted another key,
   replace the exchange only if the server's administrator confirms that the
   server's key has changed. If you had trusted none, as after you change the
-  server under **Connection settings**, you can keep the saved copy and choose
-  **Check the server's key** on its page first. Where the
+  server under **Connection settings**, you can cancel, choose
+  **Check the server's key** on its page, and then import the files again.
+  Where the
   files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
