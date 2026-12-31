@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { Alert, Stack, Text, TextInput, VisuallyHidden } from "@mantine/core";
+import { Stack, Text, TextInput, VisuallyHidden } from "@mantine/core";
 
 import {
   SftpFolderField,
@@ -450,14 +450,13 @@ export function ManagedSftpConnectionSettings({
         </SpokenAlert>
       )}
       {notSaved && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="The server's fingerprint was not saved"
           mt="sm"
         >
           Nothing was changed. Try again.
-        </Alert>
+        </SpokenAlert>
       )}
       {unread === undefined && !settingsChanged && !notSaved && (
         <Text mt="md" className={styles.small}>

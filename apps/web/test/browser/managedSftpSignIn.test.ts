@@ -1556,7 +1556,9 @@ describe("a saved exchange whose server's key is not confirmed", () => {
           .click();
         await expect
           .element(
-            page.getByText("The connection settings changed during the check"),
+            page.getByText("The connection settings changed during the check", {
+              exact: true,
+            }),
           )
           .toBeInTheDocument();
         expect(await stored(id)).toEqual(edited);
@@ -1750,10 +1752,30 @@ describe("a saved SFTP exchange's Connection settings", () => {
     );
     await checkKeyButton().click();
     await expect
-      .element(page.getByRole("alert"))
+      .element(page.getByRole("status").filter({ hasText: "was not saved" }))
       .toHaveTextContent(
-        "The server's fingerprint was not savedNothing was changed. Try again.",
+        "The server's fingerprint was not saved. Nothing was changed. Try again.",
       );
+    expect(page.getByRole("alert").query()).toBeNull();
+  });
+
+  test("says that the settings changed during a check, and what to do", async () => {
+    app.render(
+      settingsSection({
+        onCheckServerKey: () => Promise.resolve({ kind: "changed" }),
+      }),
+    );
+    await checkKeyButton().click();
+    await expect
+      .element(
+        page
+          .getByRole("status")
+          .filter({ hasText: "changed during the check" }),
+      )
+      .toHaveTextContent(
+        "The connection settings changed during the check. This exchange's server, SFTP relay or saved fingerprint was changed in another tab during the check. Look at the settings shown here, then check again.",
+      );
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 
   test("says that a key Alcove made goes with the old username for good", async () => {
