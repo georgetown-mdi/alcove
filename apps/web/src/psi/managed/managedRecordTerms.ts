@@ -377,9 +377,9 @@ export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
 /**
  * The disclosure a `stored` column whose choice is offered takes when it is or
  * is not chosen to send. A `linkage` column keeps its role, since a run counts
- * people from such a column whether or not a key reads it
- * (`personColumns`), and so does an `identifier` column; any other column is
- * sent as payload or ignored.
+ * people from a first name or date of birth column with that role whether or
+ * not a key reads it (`personColumns`), and so does an `identifier` column; any
+ * other column is sent as payload or ignored.
  */
 function sentColumnDisclosure(
   stored: ColumnMetadata,

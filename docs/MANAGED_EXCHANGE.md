@@ -2080,10 +2080,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
 - **Columns you send.** Where the terms send your partner columns for matched
   records, each of your payload columns and your record identifier has a
   checkbox. Unticking the record identifier stops sending it, and it stays your
-  record identifier. The checkbox of a column used to match cannot be changed,
-  since this page cannot change whether it is sent. Once no linkage key uses the
-  column, you can change it, and the column starts to be sent only if you tick
-  it.
+  record identifier. A column used to match has a checkbox that you cannot
+  change. Once no linkage key uses the column, you can change it, and the column
+  starts to be sent only if you tick it.
   **Save columns** changes the stored exchange: the next run sends the chosen
   columns and states them in its terms. A run already in progress keeps the
   columns it started with.

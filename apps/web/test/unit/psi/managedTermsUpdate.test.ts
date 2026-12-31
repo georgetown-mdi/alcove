@@ -398,6 +398,7 @@ describe("choosing the columns a saved exchange sends", () => {
       const unticked = changeSentColumns(await recordWith(true), {
         phone: false,
       });
+      expect(unticked.exchangeFile.metadata).toContainEqual(phone(false));
       expect(sentBy(unticked)).toEqual(["notes"]);
       expect(shownIn(unticked).isPayload).toBe(false);
     });
