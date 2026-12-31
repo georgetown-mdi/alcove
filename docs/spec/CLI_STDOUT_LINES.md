@@ -144,7 +144,6 @@ A stated limit: a run also refuses a folder holding the key file that it cannot 
 A file that holds no key a run reads, and a key whose shared secret has expired, which a run refuses, are problems.
 A key whose shared secret expires within the window in which a run warns, after it, that the secret expires soon is not a problem, since a run uses it.
 Where a `key_store` is set, a run does not read the key file, and it is not checked.
-Where none is set, the command also looks beside the key file for the note an earlier run left with no exchange record saved, and reports it [apart from the problems](#an-unfinished-run).
 
 The command then reports what a run refuses in the configuration itself: a `webrtc` connection with no `connection.role`, and terms every exchange is refused under, whose legal agreement has expired or under which neither party expects a result.
 
@@ -169,7 +168,6 @@ A fault in Alcove itself ends the command either way.
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
 | `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then the key file, then a missing `connection.role`, then the terms, then, with `--relay`, a failed enrollment at the invitation's registrar, the TURN relay, and each WebSocket relay, or, in place of these, that the relays were not asked. Empty where the check found none. |
 | `signing` | object | What the checked configuration asks for of signed receipts, [below](#the-signing-settings). Additive under the same schema version, so absent from the line of a version that does not state it. |
-| `unfinishedRun` | object | The note an earlier run left, [below](#an-unfinished-run). Absent where there is none. Additive under the same schema version. |
 | `warnings` | array of objects | One per [setting a run does not use](#a-setting-a-run-does-not-use). Absent where there is none. Additive under the same schema version. |
 
 ### The signing settings
@@ -180,17 +178,6 @@ A reader learns from it which signing identity the command judged: none where `m
 | ------ | ---- | ------- |
 | `mode` | string | `signing.mode`, `none` or `certificate`. `none` where the configuration states none. |
 | `identityFile` | string | `signing.identity_file` as the configuration writes it, whatever the mode. Absent where it names none. |
-
-### An unfinished run
-
-An earlier run may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
-It is not a problem and does not change the exit code.
-A run that is still going has such a note too.
-
-| Member | Type | Meaning |
-| ------ | ---- | ------- |
-| `path` | string | The absolute path of the note, which is beside the key file. |
-| `startedAt` | string | When that run was about to send, a UTC datetime ending in `Z`. Absent where the note no longer states it. |
 
 ### A setting a run does not use
 

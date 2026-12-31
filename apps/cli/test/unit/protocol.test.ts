@@ -13645,13 +13645,13 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
     ? [lines[2].message, lines[2].lostLines]
     : [(partyB[2].args[0] as MessageWithOperatorText).text, partyB[2].args[1]];
   expect(lostLines).toBe(3);
-  expect(message).toContain("3 diagnostic lines could not be written");
+  expect(message).toContain("3 diagnostic lines could not be saved");
   expect(message).toMatch(
-    /, and the file is missing them\. Check the disk or mount holding the file before the next run\.$/,
+    /, and the file may be missing them\. Check the disk or mount holding the file before the next run\.$/,
   );
   expect(stderrWrites.filter((w) => w.includes("write error"))).toHaveLength(1);
   expect(
-    stderrWrites.filter((w) => w.includes("could not be written to log file")),
+    stderrWrites.filter((w) => w.includes("could not be saved to log file")),
   ).toHaveLength(1);
   expect(process.exitCode).toBe(exitCodeBeforeTest);
 }, 20_000);

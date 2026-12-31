@@ -19,6 +19,7 @@ import {
 import {
   configureLogFile,
   logFileLinePattern,
+  logToDisk,
   readLogFileTail,
   takeLogFileLossReport,
 } from "../../../src/util/logging";
@@ -253,8 +254,8 @@ test("configureLogFile: lines lost after the run-end report are summarized once 
   expect(stderrWrites.filter((w) => w.includes("write error"))).toHaveLength(1);
   expect(stderrWrites.filter((w) => w.includes("log file"))).toEqual([
     expect.stringContaining("write error: EIO"),
-    expect.stringMatching(/^1 diagnostic line could not be written/),
-    expect.stringMatching(/^2 diagnostic lines could not be written/),
+    expect.stringMatching(/^1 diagnostic line could not be saved/),
+    expect.stringMatching(/^2 diagnostic lines could not be saved/),
   ]);
 });
 
@@ -288,8 +289,8 @@ test.skipIf(process.platform === "win32")(
       `log file ${shown} write error: EIO: i/o error, write. Lines that ` +
         "cannot be written to it are counted, and the count is reported " +
         "before the command ends.\n",
-      `1 diagnostic line could not be written to log file ${shown}, and the ` +
-        "file is missing them. Check the disk or mount holding the file " +
+      `1 diagnostic line could not be saved to log file ${shown}, and the ` +
+        "file may be missing them. Check the disk or mount holding the file " +
         "before the next run.\n",
     ]);
   },
@@ -497,3 +498,167 @@ test.skipIf(process.platform === "win32")(
     expect(readLogFileTail(fifo, 1024)).toBe(undefined);
   },
 );
+
+const flushError = (code: string): Error =>
+  Object.assign(new Error(`${code}: fsync`), { code });
+
+/**
+ * Write one line with `logToDisk` to the log at `logPath`, each flush answering
+ * as `flush` does, and return what it answered, what was lost and what reached
+ * stderr.
+ */
+function flushedLine(
+  logPath: string,
+  flush?: (fd: number) => void,
+  level: logLibrary.LogLevelNumbers = logLibrary.levels.INFO,
+): {
+  reached: boolean;
+  lost: number | undefined;
+  stderr: string;
+  flushes: number;
+} {
+  const sink = configureLogFile(logPath);
+  logLibrary.setDefaultLevel(logLibrary.levels.INFO);
+  const log = getLogger("logfile-test-flush");
+  log.setLevel(level);
+  const realFsync = fs.fsyncSync;
+  const spy = vi.spyOn(fs, "fsyncSync").mockImplementation(flush ?? realFsync);
+  const { stderrWrites, restore } = captureStdio();
+  try {
+    const reached = logToDisk(log, "logfile-test-flush", "flushed line");
+    const flushes = spy.mock.calls.length;
+    const lost = takeLogFileLossReport()?.lostLines;
+    return { reached, lost, stderr: stderrWrites.join(""), flushes };
+  } finally {
+    restore();
+    spy.mockRestore();
+    sink.close();
+  }
+}
+
+test("logToDisk: a regular file is flushed and nothing is counted lost", () => {
+  const logPath = path.join(tmpDir, "flushed.log");
+  const { reached, lost, stderr, flushes } = flushedLine(logPath);
+  expect(reached).toBe(true);
+  expect(flushes).toBeGreaterThan(0);
+  expect(lost).toBeUndefined();
+  expect(stderr).toBe("");
+  expect(fs.readFileSync(logPath, "utf8")).toContain("flushed line");
+});
+
+test.each(["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"])(
+  "logToDisk: a file system without the call (%s) loses no line",
+  (code) => {
+    const { reached, lost, stderr } = flushedLine(
+      path.join(tmpDir, "none.log"),
+      () => {
+        throw flushError(code);
+      },
+    );
+    expect(reached).toBe(true);
+    expect(lost).toBeUndefined();
+    expect(stderr).toBe("");
+  },
+);
+
+test.each(["EIO", "ENOSPC", "EDQUOT"])(
+  "logToDisk: a flush that fails (%s) is reported as a lost line",
+  (code) => {
+    const { reached, lost, stderr } = flushedLine(
+      path.join(tmpDir, "bad.log"),
+      () => {
+        throw flushError(code);
+      },
+    );
+    expect(reached).toBe(false);
+    expect(lost).toBe(1);
+    expect(stderr).toContain(`write error: ${code}: fsync`);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "logToDisk: a folder flush that fails is reported as a lost line",
+  () => {
+    const realFsync = fs.fsyncSync;
+    const { reached, lost } = flushedLine(
+      path.join(tmpDir, "dir.log"),
+      (fd) => {
+        if (fs.fstatSync(fd).isDirectory()) throw flushError("EIO");
+        realFsync(fd);
+      },
+    );
+    expect(reached).toBe(false);
+    expect(lost).toBe(1);
+  },
+);
+
+test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+  "logToDisk: a log in a folder that cannot be opened to flush loses no line",
+  () => {
+    const dir = path.join(tmpDir, "unreadable");
+    fs.mkdirSync(dir);
+    fs.chmodSync(dir, 0o300);
+    try {
+      const { reached, lost } = flushedLine(path.join(dir, "run.log"));
+      expect(reached).toBe(true);
+      expect(lost).toBeUndefined();
+    } finally {
+      fs.chmodSync(dir, 0o700);
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "logToDisk: a FIFO is not flushed",
+  () => {
+    const fifo = path.join(tmpDir, "log.fifo");
+    execFileSync("mkfifo", [fifo]);
+    // The reader that lets the writer's open return.
+    const reader = fs.openSync(
+      fifo,
+      fs.constants.O_RDONLY | fs.constants.O_NONBLOCK,
+    );
+    try {
+      const { reached, lost, flushes } = flushedLine(fifo);
+      expect(reached).toBe(true);
+      expect(flushes).toBe(0);
+      expect(lost).toBeUndefined();
+    } finally {
+      fs.closeSync(reader);
+    }
+  },
+);
+
+test("logToDisk: a line the write lost is counted once where the flush fails too", () => {
+  const openSpy = vi.spyOn(fs, "openSync");
+  const realWriteSync = fs.writeSync;
+  const writeSpy = vi.spyOn(fs, "writeSync").mockImplementation(((
+    fd: number,
+    ...args: never[]
+  ) => {
+    if (fd === openSpy.mock.results[0].value) throw flushError("ENOSPC");
+    return (realWriteSync as (...a: unknown[]) => number)(fd, ...args);
+  }) as typeof fs.writeSync);
+  try {
+    const { reached, lost } = flushedLine(path.join(tmpDir, "full.log"), () => {
+      throw flushError("ENOSPC");
+    });
+    expect(reached).toBe(false);
+    expect(lost).toBe(1);
+  } finally {
+    writeSpy.mockRestore();
+    openSpy.mockRestore();
+  }
+});
+
+test("logToDisk: nothing reaches the log at silent", () => {
+  const logPath = path.join(tmpDir, "silent.log");
+  const { reached, lost } = flushedLine(
+    logPath,
+    undefined,
+    logLibrary.levels.SILENT,
+  );
+  expect(reached).toBe(false);
+  expect(lost).toBeUndefined();
+  expect(fs.readFileSync(logPath, "utf8")).toBe("");
+});

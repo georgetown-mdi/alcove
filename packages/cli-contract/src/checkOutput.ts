@@ -195,17 +195,6 @@ export interface CheckProblem {
 }
 
 /**
- * A note an earlier run left beside the key file, where that run may have sent
- * its payload and no exchange record of it was saved: the absolute `path` of
- * the note, and in `startedAt` when that run was about to send, a UTC
- * datetime, absent where the note no longer states it.
- */
-export interface CheckUnfinishedRun {
-  path: string;
-  startedAt?: string;
-}
-
-/**
  * What the checked configuration asks for of signed receipts: its
  * `signing.mode`, `none` where it states none, and the `signing.identity_file`
  * it names, as it writes it, absent where it names none.
@@ -227,14 +216,12 @@ export interface CheckWarning {
 
 /**
  * The object `alcove check --json` prints as one JSON line. `signing` is absent
- * from a line an earlier version printed. `unfinishedRun` is present only where
- * such a note is there, and `warnings` only where there is one; neither is a
- * problem.
+ * from a line an earlier version printed. `warnings` is present only where there
+ * is one, and none is a problem.
  */
 export interface CheckOutput {
   version: typeof CHECK_OUTPUT_VERSION;
   problems: CheckProblem[];
   signing?: CheckSigning;
-  unfinishedRun?: CheckUnfinishedRun;
   warnings?: CheckWarning[];
 }

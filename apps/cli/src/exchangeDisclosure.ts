@@ -52,7 +52,11 @@ import {
   unsentListedColumns,
   type RunConfiguration,
 } from "./unsentColumns";
-import { logFileLinePattern, readLogFileTail } from "./util/logging";
+import {
+  LOG_FILE_SEARCH_BYTES,
+  logFileLinePattern,
+  readLogFileTail,
+} from "./util/logging";
 
 import type { ProtocolConnectionConfig } from "./protocol";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -514,12 +518,6 @@ function showDisclosure(params: {
 const DISCLOSURE_DIGEST_LABEL = "Disclosure digest: sha256:";
 
 /**
- * How far back from the end of a `--log-file` the last recorded digest is
- * looked for. A digest beyond it counts as absent, which prints the display.
- */
-const DISCLOSURE_DIGEST_SEARCH_BYTES = 8 * 1024 * 1024;
-
-/**
  * Where the connection points, with every credential removed: an sftp server's
  * scheme, host, port and path, a filedrop's path, a webrtc signaling endpoint.
  * Hashed but never displayed.
@@ -585,7 +583,7 @@ export function disclosureDigest(
 
 /**
  * The digest on the last line of `logFile` that records one, within its last
- * {@link DISCLOSURE_DIGEST_SEARCH_BYTES}; `undefined` when there is none or
+ * {@link LOG_FILE_SEARCH_BYTES}; `undefined` when there is none or
  * the file cannot be read.
  *
  * @internal exported for testing
@@ -593,7 +591,7 @@ export function disclosureDigest(
 export function lastRecordedDisclosureDigest(
   logFile: string,
 ): string | undefined {
-  const tail = readLogFileTail(logFile, DISCLOSURE_DIGEST_SEARCH_BYTES);
+  const tail = readLogFileTail(logFile, LOG_FILE_SEARCH_BYTES);
   if (tail === undefined) return undefined;
   const pattern = logFileLinePattern(
     "warn",

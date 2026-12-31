@@ -6,20 +6,14 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { PeerAbortError } from "@alcove/errors/errors";
-import { pathForSystem } from "@alcove/party-files/realPath";
 import type * as PayloadExchange from "@alcove/exchange/payloadExchange";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
-import { configurationProblems } from "../../../src/commands/check";
 import { saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { fileKeyStore } from "../../../src/keyStore";
 import { runProtocol } from "../../../src/protocol";
-import {
-  readUnfinishedRunNote,
-  unfinishedRunNoteBesideKeyFile,
-  unfinishedRunNoteText,
-} from "../../../src/unfinishedRunNote";
+import { unfinishedRunNotice } from "../../../src/unfinishedRun";
 import { describeCliRun, startCli } from "../../cliProcess";
 import type { FinishedCli } from "../../cliProcess";
 
@@ -83,6 +77,7 @@ let out: string;
 let config: string;
 let childKey: string;
 let partnerKey: string;
+let log: string;
 
 beforeEach(() => {
   work = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-killed-run-"));
@@ -94,6 +89,7 @@ beforeEach(() => {
   config = path.join(work, "alcove.yaml");
   childKey = path.join(work, "child.key");
   partnerKey = path.join(work, "partner.key");
+  log = path.join(work, "exchange.log");
   const prepared = prepareForExchange({}, "Child", ROWS, FIELDS);
   const spec: ExchangeSpec = {
     connection: {
@@ -115,16 +111,16 @@ afterEach(() => {
   fs.rmSync(work, { recursive: true, force: true });
 });
 
-const RECURRING = (): string[] => [
+const RECURRING = (keyFile = childKey): string[] => [
   "exchange",
   input,
   out,
   `--config-file=${config}`,
-  `--key-file=${childKey}`,
+  `--key-file=${keyFile}`,
 ];
 
-const ONE_OFF = (): string[] => [
-  pathToFileURL(dropDir).href,
+const ONE_OFF = (folder = dropDir): string[] => [
+  pathToFileURL(folder).href,
   input,
   out,
   "--identity=Child",
@@ -184,36 +180,64 @@ async function killAfterPayloadHandOff(
   return run;
 }
 
-/** When the note at `notePath` says its run started, its text checked whole. */
-function savedNote(notePath: string): string {
-  const { startedAt } = readUnfinishedRunNote(notePath) ?? {};
-  expect(startedAt).toBeDefined();
-  const text = fs.readFileSync(notePath, "utf8");
-  expect(text).toBe(unfinishedRunNoteText(startedAt!, "Partner"));
-  return startedAt!;
+/**
+ * The `unfinishedRun` warnings of a run of `args` that meets no partner; they
+ * come before it looks for one.
+ */
+async function nextRunWarnings(args: string[]): Promise<string[]> {
+  for (const name of fs.readdirSync(dropDir))
+    fs.rmSync(path.join(dropDir, name), { recursive: true, force: true });
+  const run = await startCli({
+    args: [...args, "--event-stream", "--peer-timeout=1s"],
+    cwd: work,
+    timeoutMs: RUN_BUDGET_MS,
+    eventStream: true,
+  }).finished;
+  expect(run.exitCode, describeCliRun("next run", run)).toBe(69);
+  return (run.fd3 ?? "")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as { source?: string; message: string })
+    .filter(({ source }) => source === "unfinishedRun")
+    .map(({ message }) => message);
 }
 
-test("a recurring run killed after its payload is sent leaves its note, which alcove check reports", async () => {
-  await killAfterPayloadHandOff(RECURRING(), true);
-  const notePath = unfinishedRunNoteBesideKeyFile(childKey);
-  const startedAt = savedNote(notePath);
-  expect(fs.readdirSync(out)).toEqual([]);
+test.each([
+  ["a recurring run", RECURRING, true, () => path.join(work, "other.key")],
+  ["a quick exchange", ONE_OFF, false, () => path.join(work, "other-drop")],
+] as const)(
+  "%s killed after its payload is sent is reported by the next run with the same log, and by no other",
+  async (_case, argsFor, authenticated, otherExchange) => {
+    const withLog = (args: string[]) => [
+      ...args,
+      `--log-file=${log}`,
+      "--log-level=error",
+    ];
+    await killAfterPayloadHandOff(withLog(argsFor()), authenticated);
+    expect(fs.readdirSync(out)).toEqual([]);
+    expect(
+      fs.readdirSync(work).filter((name) => name.includes("unfinished")),
+    ).toEqual([]);
+    const at = /about to send data to the partner at (\S+) \(exchange /.exec(
+      fs.readFileSync(log, "utf8"),
+    )?.[1];
+    expect(at).toBeDefined();
 
-  const { problems, unfinishedRun } = await configurationProblems(config, {
-    keyFile: childKey,
-  });
-  expect(problems).toEqual([]);
-  expect(unfinishedRun).toEqual({
-    path: pathForSystem(notePath),
-    startedAt,
-  });
-}, 90_000);
+    expect(await nextRunWarnings(argsFor())).toEqual([]);
 
-test("a quick exchange killed after its payload is sent leaves its note in the output folder", async () => {
-  await killAfterPayloadHandOff(ONE_OFF(), false);
-  const left = fs.readdirSync(out);
-  expect(left).toEqual([
-    expect.stringMatching(/^alcove-unfinished-run-[0-9a-f]{12}\.txt$/),
-  ]);
-  savedNote(path.join(out, left[0]));
-}, 90_000);
+    if (authenticated)
+      saveKeyFile(otherExchange(), { sharedSecret: INITIAL_SECRET });
+    else fs.mkdirSync(otherExchange());
+    expect(await nextRunWarnings(withLog(argsFor(otherExchange())))).toEqual(
+      [],
+    );
+
+    expect(await nextRunWarnings(withLog(argsFor()))).toEqual([
+      unfinishedRunNotice(at),
+    ]);
+
+    fs.renameSync(log, `${log}.1`);
+    expect(await nextRunWarnings(withLog(argsFor()))).toEqual([]);
+  },
+  120_000,
+);

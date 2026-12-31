@@ -137,7 +137,7 @@ export interface WarningEvent extends EventBase {
    * where one part is, on a source in `WARNING_SOURCES_WITH_OWN_TEXT`.
    */
   unescapedMessageSpans?: ReadonlyArray<DisplaySpan>;
-  /** Lines the `--log-file` could not take; `logFileLoss` only. */
+  /** Lines the `--log-file` could not save; `logFileLoss` only. */
   lostLines?: number;
   /**
    * Which secret's enrollment the warning is about, on a run that enrolls both

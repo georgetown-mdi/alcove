@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import {
   assertSharedSecretReadyForHandshake,
   offerablePrevious,
@@ -19,8 +21,10 @@ import { markOwnValue } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderWarning,
   redactPrivateKeyMaterial,
+  sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -72,11 +76,13 @@ import {
   runFilesInSharedFolderWarnings,
 } from "../resultFile";
 import {
-  readUnfinishedRunNote,
-  unfinishedRunNotePath,
+  earlierVersionNotePath,
+  exchangeLogId,
+  readEarlierVersionNote,
+  unfinishedRunInLog,
   unfinishedRunNotice,
-} from "../unfinishedRunNote";
-import { normalizeLogFilePath } from "../util/logging";
+} from "../unfinishedRun";
+import { logToDisk, normalizeLogFilePath } from "../util/logging";
 import {
   emitTo,
   openEventStream,
@@ -684,6 +690,50 @@ export async function preflightRun(options: {
 }
 
 /**
+ * Warn of an earlier run of this exchange that may have sent its payload with
+ * no record saved, from this run's `--log-file` or from the note an earlier
+ * version left. The warning is written at every `--log-level` but `silent`, and
+ * the note is removed once it was written or sent to an event stream.
+ */
+function warnOfUnfinishedRun(params: {
+  connection: ProtocolConnectionConfig;
+  keyStore: KeyStore | undefined;
+  output: string | undefined;
+  identity: string | undefined;
+  logFile: string | undefined;
+  log: ReturnType<typeof getLogger>;
+  loggerName: string;
+  emit: (fn: (e: EventStreamEmitter) => void) => void;
+  hasEventStream: boolean;
+}): void {
+  const { connection, keyStore, logFile, log, loggerName, emit } = params;
+  // Returns whether the warning went anywhere.
+  const warn = (startedAt: string | undefined): boolean => {
+    const notice = unfinishedRunNotice(startedAt);
+    const logged = logToDisk(log, loggerName, notice, "warn");
+    emit((e) => e.warning("unfinishedRun", notice));
+    return logged || params.hasEventStream;
+  };
+  const loggedAt =
+    logFile === undefined
+      ? undefined
+      : unfinishedRunInLog(logFile, exchangeLogId(keyStore, connection));
+  if (loggedAt !== undefined) warn(loggedAt);
+  const notePath = earlierVersionNotePath(params);
+  const note = readEarlierVersionNote(notePath);
+  if (note === undefined || !warn(note.startedAt)) return;
+  try {
+    fs.rmSync(notePath, { force: true });
+  } catch (err) {
+    log.warn(
+      `the note an earlier version of Alcove left at ${shownPath(notePath)} ` +
+        `could not be removed (${sanitizeErrorForDisplay(withOwnPathMarked(err))}). ` +
+        "Delete it, or the next run warns of the same earlier run again.",
+    );
+  }
+}
+
+/**
  * What the preparation stage builds: the transport pieces the run then opens
  * and exchanges over, plus the validated key store. Filled in place rather
  * than returned, so a throw partway through still leaves the caller holding
@@ -693,9 +743,6 @@ export async function preflightRun(options: {
 export interface PreparedTransport {
   /** Where the run keeps the rotated secret; set whenever the run authenticates. */
   keyStore?: KeyStore;
-  /** Where the run saves its {@link unfinishedRunNotePath} note; unset where
-   * it writes no record. */
-  unfinishedRunNotePath?: string;
   webRtcDial?: WebRtcDial;
   client?: LocalFSClient | SSH2SFTPClientAdapter;
   fileSync?: FileSyncConnection;
@@ -729,7 +776,9 @@ export async function prepareTransport(
     fileSyncRuntime: FileSyncRuntimeOptions;
     settingOptions: ReadonlySet<string> | undefined;
     log: ReturnType<typeof getLogger>;
+    loggerName: string;
     emit: (fn: (e: EventStreamEmitter) => void) => void;
+    hasEventStream: boolean;
   },
 ): Promise<void> {
   const {
@@ -750,7 +799,9 @@ export async function prepareTransport(
     fileSyncRuntime,
     settingOptions,
     log,
+    loggerName,
     emit,
+    hasEventStream,
   } = params;
   if (
     connection.channel !== "filedrop" &&
@@ -851,23 +902,18 @@ export async function prepareTransport(
     log.warn(redactAndRenderWarning(warning));
     emit((e) => e.warning("runFilesInSharedFolder", warning));
   }
-  if (writeRecord) {
-    build.unfinishedRunNotePath = unfinishedRunNotePath({
+  if (writeRecord)
+    warnOfUnfinishedRun({
+      connection,
       keyStore: checked.keyStore,
       output,
-      connection,
       identity: prepared.linkageTerms.identity,
+      logFile,
+      log,
+      loggerName,
+      emit,
+      hasEventStream,
     });
-    const left = readUnfinishedRunNote(build.unfinishedRunNotePath);
-    if (left !== undefined) {
-      const notice = markOwnValue(
-        unfinishedRunNotice(left, "run"),
-        shownPath(left.path),
-      );
-      log.warn(redactAndRenderWarning(notice));
-      emit((e) => e.warning("unfinishedRun", notice));
-    }
-  }
   if (connection.channel === "webrtc") {
     // The file-sync construction below has no webrtc counterpart: on this
     // channel there is no client to build.

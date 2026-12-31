@@ -139,10 +139,10 @@ export const NODE_CRYPTO_USES = [
     reason: "a unique name for a write probe file",
   },
   {
-    file: "apps/cli/src/unfinishedRunNote.ts",
+    file: "apps/cli/src/unfinishedRun.ts",
     members: ["createHash"],
     reason:
-      "names the note file of a run after its exchange, which is local state; the inventory's note on digests outside the library",
+      "tells the log lines of one exchange from another's, which is local state; the inventory's note on digests outside the library",
   },
   {
     file: "apps/console/src/jobs/heldInvitations.ts",

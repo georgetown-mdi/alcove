@@ -211,10 +211,7 @@ import {
   transportTeardownCeilingMs,
   type TeardownOutcome,
 } from "./transportTeardown";
-import {
-  ownUnfinishedRunNote,
-  type OwnUnfinishedRunNote,
-} from "./unfinishedRunNote";
+import { exchangeLogId, sendLog, type SendLog } from "./unfinishedRun";
 import {
   exitCodeForError,
   fixedNextStep,
@@ -223,7 +220,7 @@ import {
   withExitCode,
 } from "./util/exit";
 import { endProcess, noteSignalOwnsExit } from "./util/exitGate";
-import { runBeforeEachLogLine } from "./util/logging";
+import { logToDisk, runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
 import {
   emitTo,
@@ -577,7 +574,7 @@ async function runExchangeStage(params: {
     ((columns: string[]) => Promise<PayloadReceiveFillAnswer>) | undefined;
   onTermsChange: ((change: TermsChange) => Promise<void>) | undefined;
   onTermsExchanged: (() => Promise<void>) | undefined;
-  unfinishedRunNote: OwnUnfinishedRunNote | undefined;
+  sends: SendLog;
   writeRecord: boolean;
   stageTimer: { open: (id: string) => void; close: () => void };
   psiProgress: PsiProgressDisplay;
@@ -602,7 +599,7 @@ async function runExchangeStage(params: {
     onPayloadReceiveFill,
     onTermsChange,
     onTermsExchanged,
-    unfinishedRunNote,
+    sends,
     writeRecord,
     stageTimer,
     psiProgress,
@@ -643,7 +640,6 @@ async function runExchangeStage(params: {
   // starts.
   let psiWorkerHeapBytes: number | undefined;
   const psiFrameMemoryCheck = inboundFrameMemoryCheck();
-  let partnerIdentity: string | undefined;
   return runExchange(
     // Every authenticated run reaches here with `secure`, the AEAD
     // decorator over mc, since authenticateRun refuses a handshake that
@@ -722,9 +718,7 @@ async function runExchangeStage(params: {
       ...(onPayloadReceiveFill !== undefined ? { onPayloadReceiveFill } : {}),
       ...(onTermsChange !== undefined ? { onTermsChange } : {}),
       ...(onTermsExchanged !== undefined ? { onTermsExchanged } : {}),
-      ...(unfinishedRunNote !== undefined && {
-        beforePayloadSend: () => unfinishedRunNote.save(partnerIdentity),
-      }),
+      beforePayloadSend: () => sends.aboutToSend(),
       // Advertise the observed SFTP host key for cross-party
       // reconciliation only when the exchange runs over the
       // authenticated, AEAD-wrapped channel (`secure` set): the value is
@@ -852,7 +846,6 @@ async function runExchangeStage(params: {
       ...(channel === "webrtc" && { checkJoinedSet: joinedSetMemoryCheck() }),
       onProtocolConfirmed: (partnerTerms, resolvedRole, runShape) => {
         run.termsAgreed = true;
-        partnerIdentity = partnerTerms.identity;
         // identity is partner-controlled free text with no consistency
         // check (a mutually-distrusting party sets it), so escape it
         // before it reaches the operator's terminal/logs. A partner that
@@ -2231,8 +2224,8 @@ export interface RunProtocolOptions {
   /**
    * The `--log-file` path this run's diagnostics were redirected to (the value
    * the caller handed `configureLogging`), or `undefined` when they go to
-   * stderr. Read only by the PSI progress display, which draws its live line on
-   * a terminal whose diagnostics it shares and nowhere else.
+   * stderr. The PSI progress display draws its live line only where it is
+   * unset, and the run looks in it for an earlier run that did not finish.
    */
   logFile?: string;
   /**
@@ -2241,10 +2234,10 @@ export interface RunProtocolOptions {
    * ({@link writeExchangeRecord}); omit to skip recording. A record that could
    * not be produced never fails the exchange: it is reported as a `warning`
    * event and `PERSISTENCE_LOSS_EXIT_CODE`, so an unattended run is neither
-   * treated as a clean success nor retried as a transport failure. The run
-   * also saves a note just before its payload is sent and removes it once the
-   * record is written, or where it ends with none to write, so one killed in
-   * between leaves the note (unfinishedRunNote.ts).
+   * treated as a clean success nor retried as a transport failure. A run
+   * logs that it is about to send its payload, and with a record to write
+   * answers that line once the record is written or nothing was sent
+   * (unfinishedRun.ts).
    */
   writeRecord?: boolean;
   /**
@@ -2496,7 +2489,9 @@ export async function runProtocol(
       fileSyncRuntime,
       settingOptions,
       log,
+      loggerName,
       emit,
+      hasEventStream: eventStream !== undefined,
     });
   } catch (err) {
     emitMetrics();
@@ -2717,10 +2712,10 @@ export async function runProtocol(
   process.on("SIGTERM", onSigterm);
 
   const nextRunHeals = !beganWithEmptyKeyStore(auth);
-  const unfinishedRunNote =
-    build.unfinishedRunNotePath === undefined
-      ? undefined
-      : ownUnfinishedRunNote(build.unfinishedRunNotePath, log);
+  const sends = sendLog(
+    writeRecord ? exchangeLogId(build.keyStore, connection) : undefined,
+    (line) => logToDisk(log, loggerName, line),
+  );
   try {
     const role = await openRunTransport({
       build,
@@ -2823,7 +2818,7 @@ export async function runProtocol(
                 eventStream,
               })
           : undefined,
-      unfinishedRunNote,
+      sends,
       writeRecord,
       stageTimer,
       psiProgress,
@@ -2865,7 +2860,7 @@ export async function runProtocol(
       loggerName,
       log,
       eventStream,
-      onRecordWritten: () => unfinishedRunNote?.remove(),
+      onRecordWritten: () => sends.recordWritten(),
       onOutputComplete: fileSyncRuntime.onOutputComplete,
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });
@@ -3103,12 +3098,12 @@ export async function runProtocol(
         );
         if (written.kind === "failed")
           emit((e) => e.warning("terminatedRunRecord", written.message));
-        else unfinishedRunNote?.remove();
+        else sends.recordWritten();
       } else if (exchangeRecordOwedButUnbuilt(err)) {
         emit((e) =>
           e.warning("terminatedRunRecord", TERMINATED_RECORD_UNBUILT_WARNING),
         );
-      } else if (!run.exchangeComplete) unfinishedRunNote?.remove();
+      } else if (!run.exchangeComplete) sends.notSent();
     }
 
     run.rotation?.release();

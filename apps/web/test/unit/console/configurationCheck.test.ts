@@ -4,7 +4,6 @@ import {
   CONFIGURATION_CHECK_NOT_RUN,
   configurationCheckClean,
   configurationCheckNotRun,
-  configurationCheckUnfinishedRun,
   configurationCheckWarnings,
   shownConfigurationProblems,
 } from "@console/configurationCheck";
@@ -14,13 +13,10 @@ import {
   withReopenedFile,
   withRewrittenFile,
 } from "@console/mountedConfiguration";
-import {
-  signInToShareStep,
-  unfinishedRunSentences,
-} from "@alcove/failure-causes/checkProblem";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { signInToShareStep } from "@alcove/failure-causes/checkProblem";
 
 import type {
   ConfigurationCheck,
@@ -480,26 +476,6 @@ test("paths, settings and reasons are escaped", () => {
   });
   expect(`${text}${remedy}`).not.toMatch(/[\u202e\u200b]/);
   expect(text).toContain("the agreement");
-});
-
-test("an earlier run's note is reported in the CLI's words, escaped, and only where the check found one", () => {
-  const note = "/work/.alcove.key.unfinished-run.txt";
-  const startedAt = "2026-11-02T09:00:00Z";
-  const checked = { status: "checked", problems: [] } as const;
-  expect(
-    configurationCheckUnfinishedRun(
-      opened({ ...checked, unfinishedRun: { path: note, startedAt } }),
-    ),
-  ).toBe(unfinishedRunSentences(note, startedAt, "check"));
-  expect(
-    configurationCheckUnfinishedRun(
-      opened({
-        ...checked,
-        unfinishedRun: { path: "/a\u202e", startedAt: "now\u200b" },
-      }),
-    ),
-  ).not.toMatch(/[\u202e\u200b]/);
-  expect(configurationCheckUnfinishedRun(opened(checked))).toBeUndefined();
 });
 
 test("a problem of a kind the page has no words for is shown by its setting", () => {

@@ -28,6 +28,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
+  fsyncParentDir,
   restrictNewFileToOwnerOnWindows,
   stripExtendedAcls,
 } from "@alcove/party-files/fileUtils";
@@ -225,8 +226,9 @@ function openLogFileForAppend(logFilePath: string): {
  * `WriteStream`: a signal handler logs its last lines immediately before
  * `process.exit`, which would abandon a stream's unflushed buffer, losing
  * exactly the diagnostic an unattended operator opened the file to capture.
- * A synchronous write is durable before the call returns, so `process.exit`
- * cannot truncate it.
+ * A synchronous write is out of this process before the call returns, so
+ * `process.exit` cannot truncate it; {@link logToDisk} also survives a loss of
+ * power.
  *
  * {@link LogSink.close} restores the prior sink before closing the descriptor,
  * so a log emitted after `close()` routes to the restored sink -- stderr, when
@@ -295,10 +297,12 @@ export function configureLogFile(logFilePath: string): LogSink {
   }
 
   let isStderr: boolean;
+  let regular: boolean;
   try {
     const file = fs.fstatSync(fd);
     isStderr = isSameFileAsStderr(file);
-    if (file.isFile()) {
+    regular = file.isFile();
+    if (regular) {
       // The `chmod` child would resolve a descriptor path against its own
       // descriptors, not this process's, so it cannot reach this file.
       if (!namesDescriptorPath(normalized))
@@ -328,7 +332,7 @@ export function configureLogFile(logFilePath: string): LogSink {
   }
 
   const loss: LogFileLoss = { path: normalized, lost: 0, reported: 0 };
-  const active: ActiveLogFile = { loss, isStderr };
+  const active: ActiveLogFile = { loss, isStderr, regular, fd };
   activeLogFile = active;
   return installLogSink(
     (line, methodName) => {
@@ -338,19 +342,8 @@ export function configureLogFile(logFilePath: string): LogSink {
       } catch (err) {
         // loglevel is redirected into this descriptor, so a mid-run write failure
         // (e.g. the disk filling) cannot be reported through the logger, and must
-        // not throw out of a log call into the exchange. The first failure is
-        // reported on stderr as it happens; later ones are counted for the
-        // summary takeLogFileLossReport gives.
-        loss.lost++;
-        if (loss.lost === 1)
-          writeStderrLine(
-            redactAndRenderWarning(
-              messageWithOperatorText`log file ${operatorSuppliedText(normalized)} write error: `,
-            ) +
-              sanitizeErrorForDisplay(err) +
-              ". Lines that cannot be written to it are counted, and the " +
-              "count is reported before the command ends.\n",
-          );
+        // not throw out of a log call into the exchange.
+        countLostLine(loss, err);
       }
     },
     () => {
@@ -433,6 +426,12 @@ export function normalizeLogFilePath(logFilePath: string): string {
 }
 
 /**
+ * How far back from the end of a `--log-file` a run looks for a line an
+ * earlier run wrote. A line beyond it counts as absent.
+ */
+export const LOG_FILE_SEARCH_BYTES = 8 * 1024 * 1024;
+
+/**
  * The last `maxBytes` of the regular file at `logFilePath`, decoded as UTF-8
  * and starting at the first whole line inside that window; `undefined` when
  * the path is not a regular file or cannot be read. Opened non-blocking and
@@ -491,12 +490,14 @@ interface LogFileLoss {
 interface ActiveLogFile {
   loss: LogFileLoss;
   isStderr: boolean;
+  regular: boolean;
+  fd: number;
 }
 
 let activeLogFile: ActiveLogFile | undefined;
 
 /**
- * The lines the installed `--log-file` sink could not write since the last
+ * The lines the installed `--log-file` sink could not save since the last
  * report, summarized once on stderr by this call; `undefined`, writing
  * nothing, when there is no file sink or it lost nothing new. A run calls it
  * before its terminal event so the count also reaches the event stream
@@ -510,6 +511,21 @@ export function takeLogFileLossReport():
     : summarizeLogFileLoss(activeLogFile.loss);
 }
 
+// The first lost line is reported on stderr as it happens; later ones are
+// counted for the summary takeLogFileLossReport gives.
+function countLostLine(loss: LogFileLoss, err: unknown): void {
+  loss.lost++;
+  if (loss.lost === 1)
+    writeStderrLine(
+      redactAndRenderWarning(
+        messageWithOperatorText`log file ${operatorSuppliedText(loss.path)} write error: `,
+      ) +
+        sanitizeErrorForDisplay(err) +
+        ". Lines that cannot be written to it are counted, and the " +
+        "count is reported before the command ends.\n",
+    );
+}
+
 function summarizeLogFileLoss(
   loss: LogFileLoss,
 ): { notice: MessageWithOperatorText; lostLines: number } | undefined {
@@ -518,11 +534,62 @@ function summarizeLogFileLoss(
   loss.reported = loss.lost;
   const notice = messageWithOperatorText`${lostLines} diagnostic ${
     lostLines === 1 ? "line" : "lines"
-  } could not be written to log file ${operatorSuppliedText(
+  } could not be saved to log file ${operatorSuppliedText(
     loss.path,
-  )}, and the file is missing them. Check the disk or mount holding the file before the next run.`;
+  )}, and the file may be missing them. Check the disk or mount holding the file before the next run.`;
   writeStderrLine(`${redactAndRenderWarning(notice)}\n`);
   return { notice, lostLines };
+}
+
+/**
+ * Log `line` as `log` logs one at `level`, but at every `--log-level` except
+ * `silent`, and flush a `--log-file` to disk before returning. A flush that
+ * fails counts as a lost line.
+ *
+ * Returns whether the line reached the log: false at `silent`, where the write
+ * lost it and where the flush failed; true otherwise, for a log that is not a
+ * regular file and on a file system without the flush call too.
+ */
+export function logToDisk(
+  log: ReturnType<typeof getLogger>,
+  loggerName: string,
+  line: string,
+  level: "info" | "warn" = "info",
+): boolean {
+  if (log.getLevel() >= logLibrary.levels.SILENT) return false;
+  const prefix = formatLogPrefix(new Date().toISOString(), level, loggerName);
+  const file = activeLogFile;
+  const lostBefore = file?.loss.lost;
+  getDiagnosticSink()?.(level, prefix, [line]);
+  if (file === undefined) return true;
+  // A line the write lost is not flushed, so it is counted once.
+  if (file.loss.lost !== lostBefore) return false;
+  if (!file.regular) return true;
+  try {
+    flushIfSupported(() => fs.fsyncSync(file.fd));
+    // A folder this account cannot read cannot be opened to be flushed.
+    flushIfSupported(() => fsyncParentDir(file.loss.path), ["EACCES", "EPERM"]);
+  } catch (err) {
+    countLostLine(file.loss, err);
+    return false;
+  }
+  return true;
+}
+
+// What a flush answers on a file system that does not have the call.
+const UNSUPPORTED_FLUSH_CODES = ["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"];
+
+function flushIfSupported(
+  flush: () => void,
+  alsoIgnored: readonly string[] = [],
+): void {
+  try {
+    flush();
+  } catch (err) {
+    const { code = "" } = err as NodeJS.ErrnoException;
+    if (!UNSUPPORTED_FLUSH_CODES.includes(code) && !alsoIgnored.includes(code))
+      throw err;
+  }
 }
 
 /**

@@ -9,11 +9,7 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
-import type {
-  CheckSigning,
-  CheckUnfinishedRun,
-  CheckWarning,
-} from "@alcove/cli-contract";
+import type { CheckSigning, CheckWarning } from "@alcove/cli-contract";
 import type { LocalCheckCauseKind } from "@alcove/failure-causes/checkProblem";
 
 /**
@@ -43,15 +39,14 @@ export interface ConfigurationProblem {
 }
 
 /** How the check of the opened configuration ended. `signing` is what the file
- * it checked asks for of signed receipts, `unfinishedRun` the note an earlier
- * run left, and `warnings` the settings a run does not use; each is absent
- * where the answer states nothing this can read. */
+ * it checked asks for of signed receipts, and `warnings` the settings a run
+ * does not use; each is absent where the answer states nothing this can
+ * read. */
 export type ConfigurationCheck =
   | {
       status: "checked";
       problems: ReadonlyArray<ConfigurationProblem>;
       signing?: CheckSigning;
-      unfinishedRun?: CheckUnfinishedRun;
       warnings?: ReadonlyArray<CheckWarning>;
     }
   /** It did not run, or answered with nothing this can read. `cliMessage` is
@@ -113,12 +108,6 @@ function signingOf(value: unknown): CheckSigning | undefined {
   return typeof identityFile === "string" ? { mode, identityFile } : { mode };
 }
 
-function unfinishedRunOf(value: unknown): CheckUnfinishedRun | undefined {
-  if (!isRecord(value) || typeof value.path !== "string") return undefined;
-  const { path, startedAt } = value;
-  return typeof startedAt === "string" ? { path, startedAt } : { path };
-}
-
 /** The warnings where every one can be read, and none otherwise. */
 function warningsOf(value: unknown): Array<CheckWarning> | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -169,7 +158,6 @@ export async function fetchConfigurationCheck(
       return { status: "not-run" };
     const problems = body.problems.map(problemOf);
     const signing = signingOf(body.signing);
-    const unfinishedRun = unfinishedRunOf(body.unfinishedRun);
     const warnings = warningsOf(body.warnings);
     return problems.some((problem) => problem === undefined)
       ? { status: "not-run" }
@@ -177,7 +165,6 @@ export async function fetchConfigurationCheck(
           status: "checked",
           problems: problems as Array<ConfigurationProblem>,
           ...(signing !== undefined ? { signing } : {}),
-          ...(unfinishedRun !== undefined ? { unfinishedRun } : {}),
           ...(warnings !== undefined ? { warnings } : {}),
         };
   } catch {

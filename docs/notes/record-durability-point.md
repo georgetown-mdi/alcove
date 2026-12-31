@@ -47,11 +47,17 @@ A process that is killed has no way out, so a run ended by `SIGKILL`, a memory l
 
 Building the record before the send instead was not an option.
 A record states an outcome and commits to the partner's payload, and before the send neither has a value, so a file written then would attest something that had not happened.
-What is saved is a separate note that claims less: that data may have gone out, and when ([EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#a-run-that-is-killed)).
+What is written is a log line that claims less: that the run is about to send, and when ([EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#a-run-that-is-killed)).
 
 A field in the key file, beside the mark a rotation in flight leaves, was built and dropped.
 It moved the key file's format version, so an earlier build would refuse a file holding it, and a run with no key file needed a second mechanism anyway.
-One small text file serves every kind of run, and a person can read it where there is no next run to report it.
+
+A small text file beside the key file, saved before the send and removed once the record was written, was built, released in a beta, and replaced.
+It kept state on disk for every run, in a tool meant to leave as little trace as it can, and it told the operator nothing that a log does not.
+The log line serves every kind of run, and a person can read it where there is no next run to report it.
+Its cost is that a party with no log has nothing: whoever accounts for disclosures keeps one.
+The next run reports an unanswered line only from the `--log-file` it is given, which it already reads for the last disclosure digest.
+`alcove check` is not told where the runs' log is, and the console gives each run a log of its own, so neither reports it.
 
 A tab that closes is the web application's killed process, and a test that closes one there found nothing in the browser: no record, no note, no run history, and no rotation mark, since the rotation is saved before the payload goes.
 A recurring exchange's run therefore saves the same claim before it sends, as an entry of the note its accounting already had for runs with no record.
