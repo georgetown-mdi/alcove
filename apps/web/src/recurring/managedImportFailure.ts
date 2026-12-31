@@ -258,18 +258,26 @@ function listedOrders(
     .join("");
 }
 
-/** The sentence, for each of `copies` whose saved SFTP sign-in a replace
- * removes, that says so. Empty where none is removed. */
-function signInsRemoved(copies: ReadonlyArray<ManagedStoredCopy>): string {
+/** The sentences, for each of `copies` whose saved SFTP sign-in a replace
+ * removes, or keeps for a server key it changes, that say so. Empty where a
+ * replace does neither. */
+function signInChanges(copies: ReadonlyArray<ManagedStoredCopy>): string {
   return copies
-    .map(({ label, signInRemoved }, index) => {
-      if (signInRemoved === undefined) return "";
+    .map(({ label, signInRemoved, signInKeptForNewServerKey }, index) => {
+      if (signInRemoved === undefined && !signInKeptForNewServerKey) return "";
       const named =
         copies.length === 1
           ? "it"
           : label === ""
             ? `listed exchange ${index + 1}`
             : `"${label}"`;
+      if (signInRemoved === undefined)
+        return (
+          ` Replacing ${named} changes the server key its runs accept and ` +
+          "keeps the SFTP sign-in saved for it. Replace the exchange only if " +
+          "the SFTP server's administrator confirms that the server's key has " +
+          "changed."
+        );
       return (
         ` Replacing ${named} changes its server, user name or relay, so ` +
         (signInRemoved === "browser-key"
@@ -297,7 +305,7 @@ export function liveCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
   const lastSentences =
-    signInsRemoved(copies) +
+    signInChanges(copies) +
     " If it is a separate exchange, add it as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;
@@ -394,7 +402,7 @@ export function storedCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
   const lastSentences =
-    signInsRemoved(copies) +
+    signInChanges(copies) +
     " If they are a separate exchange, add them as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;

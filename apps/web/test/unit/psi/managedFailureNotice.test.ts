@@ -201,9 +201,9 @@ const TIERS: Record<
     ["Could not sign in to the SFTP server", "none"],
     ["failed", "missed"],
     "The SFTP server refused the sign-in, or the connection ended before the " +
-      "sign-in finished. Open this app and replace the key or password under " +
-      "SFTP sign-in on the exchange's page, or ask the SFTP server's " +
-      "administrator.",
+      "sign-in finished. Check the key or password. If it is wrong or this " +
+      "keeps happening, open this app and replace it under SFTP sign-in on " +
+      "the exchange's page, or ask the SFTP server's administrator.",
   ],
   "sftp-sign-in-key-unusable": [
     FIX_HERE,

@@ -850,16 +850,26 @@ choose to save it. The code is
   which keeps it non-extractable, and WebCrypto refuses `exportKey` and
   `wrapKey` on it. A stored private key that is extractable, or a value of
   another shape, is refused rather than used.
-- **When it is written.** By **Save sign-in** on the exchange's page, at once;
-  or, for one given to a run with the choice to save ticked or **Replace** open,
+- **When it is written.** By the save of a one-off run's exchange, by **Save
+  sign-in** on the exchange's page, at once; or, for one given there to a run
+  with the choice to save ticked or **Replace** open,
   when the server has accepted it (`onSignedIn` in `openSftpRunConnection`,
   called as the run's connection opens). A refused sign-in writes nothing, and a
   run that fails after that point leaves it saved. A server that accepts the
   sign-in and then starts no SFTP session does not count as having accepted it.
   `rememberManagedSftpCredential` writes only while the stored record still runs
   over SFTP and names the same host, port, username and relay as the record the
-  page showed when it was given (`sameSftpAccountAndRelay`). Saving an exchange
-  after a one-off run writes none, and neither does an import.
+  page showed when it was given (`sameSftpAccountAndRelay`). An import writes
+  none.
+- **Saving a one-off exchange.** With **Keep my SFTP sign-in for later runs**
+  ticked, as it is at first, the save writes what the run signed in with under
+  the new record's `id`, in the transaction that adds the record
+  (`depositOffer`, `createManagedExchange`). Where either write fails, neither
+  is stored, and the page still holds the sign-in for another try. Unticked,
+  nothing of it is written. The offer shows the choice only while the page holds
+  what the run signed in with, and `storableSftpCredential` gives the value, the
+  same as for a sign-in given on the exchange's page. `createManagedExchange`
+  refuses one for a record with no SFTP run here.
 - **When it is read.** `openManagedSftpRunConnection`
   (`apps/web/src/psi/managed/managedSftpRun.ts`) signs in with what the person
   gave for the run, or else with what is stored, read in one transaction with the
@@ -872,8 +882,10 @@ choose to save it. The code is
 - **Not in the record.** Neither the record, the export artifact nor the
   command-line export holds any of it
   ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
-- **What is not kept.** Given and not saved, a password or an opened key is in
-  the page's memory until the run takes it or the page closes.
+- **What is not kept.** Given on the exchange's page and not saved, a password
+  or an opened key is in the page's memory until the run takes it or the page
+  closes. How long a one-off run's is held is under
+  [Browser SFTP run password](#browser-sftp-run-password).
 - **Removal.** `forgetManagedSftpCredential` deletes it alone.
   `deleteManagedExchange` deletes it in the same transaction as the record, and
   `clearManagedExchanges` clears every one. An import that replaces a stored
@@ -891,7 +903,8 @@ choose to save it. The code is
 
 **Held by**: `apps/web/test/unit/psi/managedSftpCredential.test.ts` (each value
 stored and read back after the store module is loaded again, a value no run can
-use, the removals above, none written by a restore, and no run for another
+use, one saved with a new exchange stored in its transaction or not at all, the
+removals above, none written by a restore, and no run for another
 account); `apps/web/test/browser/managedSftpSignIn.test.ts` (against OpenSSH's
 sshd in Chromium: an exchange run to its end with a key saved from an encrypted
 file after the page is opened anew, with a password given for one run, and on a
@@ -1137,12 +1150,13 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from a run
   under way, on the invite or the accept screen, keeps the token in the
   page's memory: the next invitation created there, or the next Start, sends
-  it again without asking, and a save of that run stores it.
+  it again without asking, and a save of that run stores it. Resuming an earlier
+  invitation clears a token typed at the review step of a new one.
 - **A finished one-off exchange.** Once the run finishes, the screen keeps the
   token in memory while it shows the finished run with the offer to save it as
   recurring, before and after a save, and clears it when another step of the
   page is shown, by a browser Back included
-  (`apps/web/src/web/useFinishedRunTurnToken.ts`). Leaving the page
+  (`apps/web/src/web/useFinishedRunSecrets.ts`). Leaving the page
   discards it with the page's memory. It is cleared as the run finishes where
   no save is offered with it: a sample run, a run resumed after a reload, a
   run whose finished screen is not the step shown, and an exchange whose
@@ -1197,7 +1211,8 @@ request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
 from the invitation, both storages, every IndexedDB store, the address, the
 log, the failure copy, the saved record and its exports, dropped when the
 run fails or the operator leaves it by the page's own controls, kept by a
-browser Back from a run under way, and asked for only where the run mints;
+browser Back from a run under way, dropped when an earlier invitation is
+resumed, and asked for only where the run mints;
 after a finished run, written by a save to the token store alone, written
 nowhere without a save or by one that fails, dropped by a browser Back, the
 offer and the saved state stating what the save stores, and not saved where
@@ -1206,8 +1221,9 @@ the allowed relays leave the provider out).
 ## Browser SFTP run password
 
 A one-off browser SFTP run signs in with a password typed at the run, or with
-the person's own key file (below), and the web application writes neither
-anywhere.
+the person's own key file (below). The web application writes neither anywhere,
+unless the person saves the exchange and keeps the sign-in with it ([A saved
+exchange's SFTP sign-in](#a-saved-exchanges-sftp-sign-in)).
 
 - **Apart from the connection.** The typed password is never put in the SFTP
   connection (`SFTPConnectionConfig`), which a page may keep or save. It goes
@@ -1225,6 +1241,17 @@ anywhere.
   the person returns to the offer, creates an invitation that runs in this
   browser, or leaves the page. Resuming the invitation drops a password or key
   given at the review step of a new one.
+- **After the run.** The typed password or opened key is dropped when the run
+  completes or fails. What a completed run signed in with (`signedInWith`,
+  `apps/web/src/exchange/hostedSftpRun.ts`) stays in the page's memory only
+  while its screen offers the save. It is dropped once the exchange is saved,
+  with the choice to keep it ticked or not, when another step of the page is
+  shown, by a browser Back included, as another run starts, and at once where the
+  run fails or offers no save: a sample run, a run resumed after a reload, a run
+  whose finished screen is not the step shown, and a browser that cannot store
+  recurring exchanges (`apps/web/src/web/useFinishedRunSecrets.ts`). Leaving the
+  page discards it. Stated limit: dropping it drops the page's reference without
+  overwriting the memory.
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a
@@ -1240,6 +1267,12 @@ anywhere.
 sign-in, a refused password, and a key-only server, against OpenSSH's sshd);
 `apps/web/test/browser/hostedSftpConnection.test.ts` (the typed password absent
 from the connection, the URL, cookies, and both storages);
+`apps/web/test/browser/oneOffSftpSignIn.test.ts` (on both exchange pages, what a
+completed run signed in with saved beside the exchange by the ticked choice,
+stored nowhere unticked or by a save that fails, and held no longer after the
+save, a browser Back, a failed run or another run's start);
+`apps/web/test/browser/hostedSftpScreenExchange.test.ts` (against OpenSSH's sshd,
+an exchange saved with its password or key run again with nobody present);
 `apps/web/test/unit/exchange/pendingInvitation.test.ts` (every write of the
 entry kept for a reload identical whatever the password).
 
@@ -1257,7 +1290,9 @@ retry, and a saved SFTP exchange's page offers it for its runs
   and both are dropped once the file is open, or once the browser cannot read it.
   The opened key is held where a typed
   password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
-  dropped where a password is: when the run completes or fails, when the person
+  dropped where a password is: when the run fails, once a completed run's save is
+  done or not offered
+  ([After the run](#browser-sftp-run-password)), when the person
   starts over, when an invitation is created that this tab does not run over
   SFTP, and at the moments
   [the entry kept for a reload](#browser-sftp-run-password) states. Choosing
@@ -1265,10 +1300,11 @@ retry, and a saved SFTP exchange's page offers it for its runs
   way. The passphrase field is a password
   input with `autocomplete="new-password"`, in a form that Enter submits;
   whether a browser offers to save the passphrase is not measured.
-- **On a saved exchange's page.** The opened key is stored only where the person
-  chooses to save it ([A saved exchange's SFTP
-  sign-in](#a-saved-exchanges-sftp-sign-in)). Saving an exchange from a run with
-  a key file stores none, and the page that saves it says so.
+- **For a saved exchange.** The opened key is stored only where the choice to
+  keep it is ticked, on the exchange's page or as a one-off run's exchange is
+  saved, or where **Replace** is open on the exchange's page, which shows no box
+  ([A saved exchange's SFTP
+  sign-in](#a-saved-exchanges-sftp-sign-in)).
 
 - **What it reads.** Ed25519, RSA, and ECDSA over P-256, P-384 and P-521, in
   OpenSSH's format (`openssh-key-v1`), PKCS#8, and the older PEM forms, PKCS#1

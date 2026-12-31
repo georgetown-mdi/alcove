@@ -18,10 +18,26 @@ export type SftpSignIn =
       keyFile?: { name: string; key: KeyFileKeyPair };
     };
 
+/** Which of the two `credential` is. */
+export function sftpSignInMethod(
+  credential: PersonSshCredential,
+): SftpSignIn["method"] {
+  return credential.key === undefined ? "password" : "key-file";
+}
+
 /** The choice of `method` with nothing given for it. */
 export function emptySftpSignIn(method: SftpSignIn["method"]): SftpSignIn {
   return method === "password" ? { method, password: "" } : { method };
 }
+
+/** What keeping each in this browser means, beside the choice to keep it. */
+export const KEPT_SIGN_IN_NOTE: Readonly<Record<SftpSignIn["method"], string>> =
+  {
+    "key-file":
+      "Anyone who can open this browser profile can sign in with a saved key; the browser does not let it be exported, and the file and its passphrase are not saved.",
+    password:
+      "Anyone who can open this browser profile can read a saved password; a private key file is safer.",
+  };
 
 /** What a page starts with. */
 export const NO_SFTP_SIGN_IN: SftpSignIn = emptySftpSignIn("password");

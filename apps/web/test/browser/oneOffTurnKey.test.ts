@@ -51,7 +51,7 @@ import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderTok
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import { stagesFor } from "@exchange/exchangeRun";
-import { useFinishedRunTurnToken } from "@web/useFinishedRunTurnToken";
+import { useFinishedRunSecrets } from "@web/useFinishedRunSecrets";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { failureArea, failureBox } from "./failureArea";
@@ -59,10 +59,13 @@ import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { encodeAcceptToken } from "./acceptFixtures";
 import { setOwnRelay } from "./connectionSettings";
 
+import type * as BrowserRun from "@web/useBrowserRun";
+
 // A one-off exchange's Cloudflare TURN key: the key id goes to the invitation's
 // waiting record and the saved exchange, and the API token goes to Cloudflare
-// and, where the exchange is saved, to the saved exchange's token store. Each run is recorded rather than run; its own acquire is called to
-// reach the rendezvous, with Cloudflare's API stubbed.
+// and, where the exchange is saved, to the saved exchange's token store. Each
+// run is recorded rather than run; its own acquire is called to reach the
+// rendezvous, with Cloudflare's API stubbed.
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -75,6 +78,21 @@ vi.mock("@psi/transport/rendezvous", async () =>
 vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
   (await import("./moduleMocks")).exchangeLifecycleMock(importOriginal),
 );
+
+/** The token as the page last passed it to its own run's exchange, which alone
+ * says whether its screen offers a save. */
+const ownToken = vi.hoisted(() => ({ held: undefined as string | undefined }));
+vi.mock("@web/useBrowserRun", async (importOriginal) => {
+  const actual = await importOriginal<typeof BrowserRun>();
+  return {
+    ...actual,
+    useBrowserRun: (secrets: Parameters<typeof actual.useBrowserRun>[0]) => {
+      if (secrets.turnToken?.saveOffered !== undefined)
+        ownToken.held = secrets.turnToken.token;
+      return actual.useBrowserRun(secrets);
+    },
+  };
+});
 
 const KEY_ID = "0123456789abcdef0123456789abcdef";
 const TOKEN = "first-turn-key-api-token-for-tests";
@@ -245,12 +263,7 @@ function expireInvitations() {
 }
 
 async function uploadFile() {
-  await userEvent.upload(
-    page.elementLocator(
-      document.querySelector('input[type="file"]') as HTMLElement,
-    ),
-    csvFile(),
-  );
+  await userEvent.upload(page.getByLabelText("Your data file"), csvFile());
 }
 
 /** Walk the inviting seat to its review step. */
@@ -592,6 +605,25 @@ describe("an invitation waited on again after a reload", () => {
   });
 });
 
+test("a token typed at the review is dropped once an older invitation is resumed", async () => {
+  await openInviterReview();
+  await button("Create invitation").click();
+  await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+  app.unmount();
+  lifecycleCalls.length = 0;
+
+  await openInviterReview();
+  await setTurnKey();
+  await goBack(2);
+  expect(ownToken.held).toBe(TOKEN);
+  await userEvent.upload(
+    page.getByLabelText("Choose clients.csv again"),
+    csvFile(),
+  );
+  await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+  await vi.waitFor(() => expect(ownToken.held).toBe(""));
+});
+
 describe("an acceptor's Cloudflare TURN key", () => {
   test("holds Continue, saying why, until its token is typed", async () => {
     await openAcceptorReview();
@@ -868,18 +900,26 @@ describe("a typed token the saved exchange would not use", () => {
   });
 });
 
-describe("the token as a run finishes", () => {
+describe("the token and the SFTP sign-in as a run finishes", () => {
   const dropToken = vi.fn();
+  const dropSignedInWith = vi.fn();
   function Finishing(props: {
     finished: boolean;
     rotatedSecret?: string;
     saveOffered?: boolean;
   }) {
     const { finished, rotatedSecret, saveOffered } = props;
-    useFinishedRunTurnToken(finished, rotatedSecret, {
-      token: TOKEN,
-      dropToken,
-      ...(saveOffered !== undefined && { saveOffered }),
+    useFinishedRunSecrets(finished, rotatedSecret, {
+      turnToken: {
+        token: TOKEN,
+        dropToken,
+        ...(saveOffered !== undefined && { saveOffered }),
+      },
+      hostedSftp: {
+        signedInWith: { password: "example-test-password" },
+        dropSignedInWith,
+        ...(saveOffered !== undefined && { saveOffered }),
+      },
     });
     return createElement("p", null, "rendered");
   }
@@ -907,11 +947,13 @@ describe("the token as a run finishes", () => {
       { finished: true, saveOffered: true },
       true,
     ],
-  ] as const)("is %s", async (_outcome, props, dropped) => {
+  ] as const)("are %s", async (_outcome, props, dropped) => {
     dropToken.mockClear();
+    dropSignedInWith.mockClear();
     app.render(createElement(Finishing, props));
     await expect.element(page.getByText("rendered")).toBeInTheDocument();
     await flushPendingUpdates();
     expect(dropToken.mock.calls.length > 0).toBe(dropped);
+    expect(dropSignedInWith.mock.calls.length > 0).toBe(dropped);
   });
 });

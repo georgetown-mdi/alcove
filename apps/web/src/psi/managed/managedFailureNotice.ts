@@ -879,14 +879,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "The SFTP server refused the sign-in, or the connection ended before " +
         "the sign-in finished.",
       step:
-        "Before the next run, replace the key or password under SFTP sign-in " +
-        "on this page, or ask the SFTP server's administrator whether the " +
-        "account still accepts it: repeated failed sign-ins can lock the " +
-        "account.",
+        "Before the next run, check the key or password. If it is wrong or " +
+        "this keeps happening, replace it under SFTP sign-in on this page, or " +
+        "ask the SFTP server's administrator whether the account still " +
+        "accepts it: repeated failed sign-ins can lock the account.",
       notification: {
         step:
-          "Open this app and replace the key or password under SFTP sign-in " +
-          "on the exchange's page, or ask the SFTP server's administrator.",
+          "Check the key or password. If it is wrong or this keeps " +
+          "happening, open this app and replace it under SFTP sign-in on the " +
+          "exchange's page, or ask the SFTP server's administrator.",
       },
       // A sign-in cut by a lost network can succeed at the next run.
       recurs: false,

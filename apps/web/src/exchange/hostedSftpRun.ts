@@ -27,6 +27,7 @@ import { useServerRefusalNotice } from "./ServerRefusalNotice";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { OnServerRefusalWait } from "@psi/transport/serverRefusalRetry";
+import type { PersonSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
@@ -132,10 +133,22 @@ export interface HostedSftpRun {
   relayUrl: string;
   /** What this run signs in with, held in memory only. */
   signIn: SftpSignIn;
-  /** Drops the typed password or the opened key. Called beside the update that
-   * records the run's failure or its outputs, so the render that first shows
-   * either has neither left to retry with. */
+  /** Drops the typed password or the opened key, and {@link signedInWith}.
+   * Called beside the update that records the run's failure, so the render that
+   * first shows it has neither left to retry with. */
   dropSignIn: () => void;
+  /** Drops the typed password or the opened key alone. Called beside the update
+   * that records the run's outputs. */
+  dropTypedSignIn: () => void;
+  /** Drops {@link signedInWith} alone. Called as another run starts, and once
+   * a finished run's save is not offered. */
+  dropSignedInWith: () => void;
+  /** What the run signed in with, for the save to keep: a finished run holds it
+   * only while its screen offers the save (`useFinishedRunSecrets`). */
+  signedInWith?: PersonSshCredential | undefined;
+  /** Whether the page shows the run's own screen, which offers to save the
+   * exchange once the run finishes. Absent where it offers no save. */
+  saveOffered?: boolean;
   /** Asks the operator whether to trust a server key seen for the first
    * time. */
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
@@ -145,8 +158,11 @@ export interface HostedSftpRun {
   /** The server key confirmed in this page, if any. */
   confirmedKeys: ConfirmedHostKeyMemory;
   /** Takes the connection a run signed in over, pinned to the server key it
-   * checked, which a saved exchange keeps. */
-  onSignedIn?: (connection: SFTPConnectionConfig) => void;
+   * checked, and what it signed in with, which a saved exchange keeps. */
+  onSignedIn?: (
+    connection: SFTPConnectionConfig,
+    credential: PersonSshCredential,
+  ) => void;
 }
 
 /** The connection and relay a run is started on. */
@@ -159,8 +175,8 @@ export type CommittedHostedSftp = Pick<
 export interface HostedSftpRunState {
   signIn: SftpSignIn;
   setSignIn: (signIn: SftpSignIn) => void;
-  /** Drops the typed password or the opened key, and keeps the choice between
-   * the two. */
+  /** Drops the typed password or the opened key, and {@link signedInWith}, and
+   * keeps the choice between the two. */
   dropSignIn: () => void;
   /** This browser's own SFTP relay setting, followed as the page changes it. */
   ownRelay: SftpRelayRead;
@@ -173,6 +189,8 @@ export interface HostedSftpRunState {
   /** The connection the run signed in over, pinned to the key it checked, for
    * the save to keep. */
   signedIn: SFTPConnectionConfig | undefined;
+  /** What the run signed in with, until it is dropped. */
+  signedInWith: PersonSshCredential | undefined;
   hostKeyDialog: ReactElement;
   serverRefusalNotice: ReactElement;
 }
@@ -180,12 +198,20 @@ export interface HostedSftpRunState {
 /**
  * A page's hosted SFTP run: what it signs in with, this browser's SFTP relay
  * setting, and what the run was started on. The password or the key is kept only
- * in this state and dropped when the run ends, so a retry asks for it again;
- * the run reads it each time it starts.
+ * in this state. It is dropped when the run fails, so a retry asks for it again,
+ * and once the run finishes, but for what the offer to save the exchange can
+ * keep. The run reads it each time it starts.
  */
 export function useHostedSftpRun(): HostedSftpRunState {
   const [signIn, setSignIn] = useState(NO_SFTP_SIGN_IN);
-  const dropSignIn = () => setSignIn(({ method }) => emptySftpSignIn(method));
+  const [signedInWith, setSignedInWith] = useState<PersonSshCredential>();
+  const dropTypedSignIn = () =>
+    setSignIn(({ method }) => emptySftpSignIn(method));
+  const dropSignedInWith = () => setSignedInWith(undefined);
+  const dropSignIn = () => {
+    dropTypedSignIn();
+    dropSignedInWith();
+  };
   const [ownRelay, setOwnRelay] = useState(readSftpRelaySetting);
   const [committed, setCommitted] = useState<CommittedHostedSftp>();
   const [signedIn, setSignedIn] = useState<SFTPConnectionConfig>();
@@ -201,10 +227,16 @@ export function useHostedSftpRun(): HostedSftpRunState {
           ...committed,
           signIn,
           dropSignIn,
+          dropTypedSignIn,
+          dropSignedInWith,
+          signedInWith,
           confirmPresentedKey,
           onServerRefusalWait,
           confirmedKeys,
-          onSignedIn: setSignedIn,
+          onSignedIn: (connection, credential) => {
+            setSignedIn(connection);
+            setSignedInWith(credential);
+          },
         };
   return {
     signIn,
@@ -215,6 +247,7 @@ export function useHostedSftpRun(): HostedSftpRunState {
     commit: setCommitted,
     run,
     signedIn,
+    signedInWith,
     hostKeyDialog,
     serverRefusalNotice,
   };
@@ -319,6 +352,6 @@ export async function openHostedSftpRun(
       onPartnerRunEnded: () => onRunNotice(PARTNER_RUN_ENDED_RUN_NOTICE),
     });
   });
-  hosted.onSignedIn?.(connection);
+  if (!signal.aborted) hosted.onSignedIn?.(connection, credential);
   return opened;
 }

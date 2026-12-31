@@ -143,7 +143,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     [
       "sftp-sign-in",
       "Could not sign in to the SFTP server",
-      "replace the key or password under SFTP sign-in on this page",
+      "replace it under SFTP sign-in on this page",
     ],
     [
       "sftp-sign-in-key-unusable",

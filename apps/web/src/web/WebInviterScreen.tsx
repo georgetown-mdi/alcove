@@ -100,7 +100,7 @@ import {
   hostedSftpCreateHeld,
 } from "@exchange/hostedSftpConnection";
 
-import { sftpSignInStep } from "@exchange/sftpSignIn";
+import { sftpSignInMethod, sftpSignInStep } from "@exchange/sftpSignIn";
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
 import {
@@ -350,6 +350,7 @@ export function WebInviterScreen() {
     commit: commitHostedSftp,
     run: hostedSftpRun,
     signedIn: signedInSftp,
+    signedInWith: signedInWithSftp,
     hostKeyDialog,
     serverRefusalNotice,
   } = useHostedSftpRun();
@@ -399,7 +400,13 @@ export function WebInviterScreen() {
         !demoActive &&
         runNeedsTurnToken(invitationMinted),
     },
-    hostedSftp: hostedSftpRun,
+    hostedSftp: hostedSftpRun && {
+      ...hostedSftpRun,
+      saveOffered:
+        section === "share" &&
+        !demoActive &&
+        manageOffer.status !== "deposited",
+    },
   });
 
   const { coverage, coverageProblems, goTo } = useInviterSteps({
@@ -415,6 +422,11 @@ export function WebInviterScreen() {
 
   const runBlankColumns = useRunBlankColumns(failure, acquired);
 
+  function dropRunSecrets() {
+    dropSftpSignIn();
+    changeTurnKey({ token: "" });
+  }
+
   // The failure alerts' "start over with a fresh invitation" and the share
   // screen's "replace this invitation": the seal lifts with every input
   // intact, the invitation is discarded (the hook aborts a waiting run and
@@ -422,8 +434,7 @@ export function WebInviterScreen() {
   // where the next create mints a fresh secret.
   function startOver() {
     abandonRun();
-    dropSftpSignIn();
-    changeTurnKey({ token: "" });
+    dropRunSecrets();
     dispatch({ type: "started-over" });
     goTo("review");
   }
@@ -478,6 +489,7 @@ export function WebInviterScreen() {
       {
         runSettings: minted,
         typedToken: turnKeyText.token,
+        signedInWith: signedInWithSftp,
         invitation: minted,
         metadata: minted.metadata,
         compose: () => ({
@@ -520,7 +532,7 @@ export function WebInviterScreen() {
   const { resumeNotices, resumedRun } = useResumableInvitation({
     offered: true,
     invitation,
-    onResumed: dropSftpSignIn,
+    onResumed: dropRunSecrets,
     record: {
       invitation: keepsPendingInvitation ? invitationMinted : undefined,
       context: {
@@ -1119,6 +1131,11 @@ export function WebInviterScreen() {
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={transport === "sftp"}
+                  signedInWith={
+                    signedInWithSftp && sftpSignInMethod(signedInWithSftp)
+                  }
+                  signInSaved={manageOffer.signInSaved}
+                  onStoreUnavailable={dropSftpSignIn}
                   turnToken={
                     manageOffer.turnToken ??
                     turnTokenSave(invitationMinted, turnKeyText.token)

@@ -4,6 +4,7 @@ import {
   depositOffer,
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
+import { sftpSignInMethod } from "@exchange/sftpSignIn";
 import { turnTokenSave } from "@exchange/oneOffTurnKey";
 
 import {
@@ -21,8 +22,7 @@ import type {
   WebAcceptorScreenState,
 } from "./webAcceptorScreenModel";
 import type { Dispatch } from "react";
-import type { HostedSftpRun } from "@exchange/hostedSftpRun";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
 import type { WebAcceptorExchange } from "./useWebAcceptorExchange";
 
 /**
@@ -43,11 +43,11 @@ export function AcceptorSaveOffer({
   dispatch: Dispatch<WebAcceptorScreenAction>;
   exchange: WebAcceptorExchange;
   /** The SFTP connection the run signed in over, which the saved exchange
-   * keeps. */
-  hostedSftp: {
-    run?: HostedSftpRun | undefined;
-    signedIn?: SFTPConnectionConfig | undefined;
-  };
+   * keeps, and what it signed in with, which it can keep. */
+  hostedSftp: Pick<
+    HostedSftpRunState,
+    "run" | "signedIn" | "signedInWith" | "dropSignIn"
+  >;
   /** The API token typed for the exchange's TURN key. */
   turnToken: string;
 }) {
@@ -106,6 +106,7 @@ export function AcceptorSaveOffer({
       {
         runSettings: launched,
         typedToken: turnToken,
+        signedInWith: hostedSftp.signedInWith,
         invitation: invitationToken,
         metadata: launched.edits.metadata,
         compose: () => ({
@@ -157,6 +158,11 @@ export function AcceptorSaveOffer({
       status={manageOffer.status}
       refusal={manageOffer.refusal}
       sftp={channel === "sftp"}
+      signedInWith={
+        hostedSftp.signedInWith && sftpSignInMethod(hostedSftp.signedInWith)
+      }
+      signInSaved={manageOffer.signInSaved}
+      onStoreUnavailable={hostedSftp.dropSignIn}
       turnToken={manageOffer.turnToken ?? turnTokenSave(launched, turnToken)}
       signs={outputs.receipt !== undefined}
       onManage={(choices) => void manageExchange(choices)}

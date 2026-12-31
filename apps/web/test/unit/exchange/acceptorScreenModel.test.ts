@@ -1058,6 +1058,24 @@ describe("the review step's Connection settings", () => {
 });
 
 describe("the managed-exchange offer", () => {
+  test("a deposit says from its start to its end what it saves, and a failed one no longer", () => {
+    const saves = { turnToken: "stored", signInSaved: true } as const;
+    const depositing = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
+      type: "manage-offer-started",
+      ...saves,
+    });
+    expect(depositing.manageOffer).toEqual({ status: "depositing", ...saves });
+    const deposited = webAcceptorScreenReducer(depositing, {
+      type: "manage-offer-deposited",
+      ...saves,
+    });
+    expect(deposited.manageOffer).toEqual({ status: "deposited", ...saves });
+    const failed = webAcceptorScreenReducer(depositing, {
+      type: "manage-offer-failed",
+    });
+    expect(failed.manageOffer).toEqual({ status: "error" });
+  });
+
   test("a failed deposit holds the refusal beside the error", () => {
     const depositing = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "manage-offer-started",

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Group, Text } from "@mantine/core";
 
 import {
+  KEPT_SIGN_IN_NOTE,
   NO_SFTP_SIGN_IN,
   sftpCredential,
   sftpSignInError,
@@ -33,18 +34,8 @@ import type { SftpSignIn } from "@exchange/sftpSignIn";
 /** The section's heading, which the run's alerts send the operator to. */
 export const SFTP_SIGN_IN_HEADING = "SFTP sign-in";
 
-/** The choice to remember what is given, off at first. */
+/** The choice to remember what is given, on at first. */
 export const REMEMBER_SIGN_IN_LABEL = "Save in this browser for later runs";
-
-/** What remembering each means, beside the choice. */
-export const REMEMBER_SIGN_IN_NOTE: Readonly<
-  Record<SftpSignIn["method"], string>
-> = {
-  "key-file":
-    "Anyone who can open this browser profile can sign in with a saved key; the browser does not let it be exported, and the file and its passphrase are not saved.",
-  password:
-    "Anyone who can open this browser profile can read a saved password; a private key file is safer.",
-};
 
 /** What the section says of each kind of remembered sign-in. */
 export const SAVED_SIGN_IN_TEXT: Readonly<
@@ -78,6 +69,11 @@ const SAVE_FAILED_TEXT = "This browser could not save the sign-in. Try again.";
 const SAVE_AFTER_RUN_FAILED_TEXT =
   "The run signed in, but this browser could not save the sign-in. Give it " +
   "again under SFTP sign-in on the exchange's page.";
+const SAVED_TEXT = "The sign-in is saved.";
+/** Where no run has used what was saved. */
+const SAVED_UNTRIED_TEXT =
+  "The sign-in is saved. It has not been tried yet: run the exchange once to " +
+  "try it.";
 const FORGOTTEN_TEXT = "The saved sign-in is removed from this browser.";
 const FORGET_FAILED_TEXT =
   "This browser could not remove the saved sign-in. Try again.";
@@ -167,7 +163,7 @@ export function useManagedSftpSignIn(
   const [replacing, setReplacing] = useState(false);
   const [{ signIn: given, shown }, setGiven] =
     useState<GivenAtPage>(NOTHING_GIVEN);
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string>();
   const [writing, setWriting] = useState(false);
   const [writeFailure, setWriteFailure] = useState<string>();
@@ -222,9 +218,10 @@ export function useManagedSftpSignIn(
 
   async function saveGiven(
     { credential, givenFor }: GivenSftpSignIn,
+    success: string,
     failed: string,
   ): Promise<string | undefined> {
-    const refusal = await store(
+    return await store(
       async () => {
         const refused = await rememberManagedSftpCredential(
           givenFor,
@@ -242,11 +239,9 @@ export function useManagedSftpSignIn(
             return failed;
         }
       },
-      "The sign-in is saved.",
+      success,
       failed,
     );
-    if (refusal === undefined) setRemember(false);
-    return refusal;
   }
 
   function complete(): boolean {
@@ -272,7 +267,7 @@ export function useManagedSftpSignIn(
         ? {
             ...signIn,
             onAccepted: () =>
-              void saveGiven(signIn, SAVE_AFTER_RUN_FAILED_TEXT),
+              void saveGiven(signIn, SAVED_TEXT, SAVE_AFTER_RUN_FAILED_TEXT),
           }
         : signIn;
     },
@@ -320,13 +315,13 @@ export function useManagedSftpSignIn(
             },
             onKeep: () => {
               dropGiven();
-              setRemember(false);
               heading.current?.focus();
             },
             onSave: () => {
               if (!complete() || shown === undefined) return;
               void saveGiven(
                 { credential: sftpCredential(given), givenFor: shown },
+                SAVED_UNTRIED_TEXT,
                 SAVE_FAILED_TEXT,
               ).then((refusal) => {
                 if (refusal === SAVE_FAILED_TEXT) {
@@ -343,6 +338,7 @@ export function useManagedSftpSignIn(
               void store(
                 async () => {
                   await forgetManagedSftpCredential(sftp.id);
+                  setRemember(false);
                   return undefined;
                 },
                 sftp.schedule === undefined
@@ -409,7 +405,7 @@ export function ManagedSftpSignIn({
   onForget: () => void;
 }) {
   const held = running || writing;
-  const note = REMEMBER_SIGN_IN_NOTE[given.method];
+  const note = KEPT_SIGN_IN_NOTE[given.method];
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow} ref={headingRef} tabIndex={-1}>

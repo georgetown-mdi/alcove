@@ -653,8 +653,9 @@ const FAILURE_KIND_LABELS: Record<
     "the SFTP server was refusing connections from the SFTP relay's address " +
     "for a short time",
   "sftp-sign-in":
-    "the sign-in to the SFTP server did not succeed; replace the key or " +
-    "password under SFTP sign-in, or ask the server's administrator",
+    "the sign-in to the SFTP server did not succeed; check the key or " +
+    "password, and if it is wrong or this keeps happening, replace it under " +
+    "SFTP sign-in or ask the server's administrator",
   "sftp-sign-in-key-unusable":
     "this browser could not sign with the exchange's SFTP sign-in key; " +
     "replace it under SFTP sign-in",

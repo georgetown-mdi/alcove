@@ -20,6 +20,8 @@ import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import { workingDirectoryGrantSupported } from "@psi/managed/managedWorkingDirectory";
 
+import { KEPT_SIGN_IN_NOTE } from "@exchange/sftpSignIn";
+
 import styles from "@styles/app.module.css";
 
 import {
@@ -39,6 +41,7 @@ import type {
   TurnTokenSave,
 } from "@exchange/manageOfferModel";
 import type { AlertContent } from "@components/csvIntake";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /** What saving does with the API token of a run's Cloudflare TURN key, before
  * and after the save. */
@@ -53,10 +56,20 @@ export const SAVED_WITHOUT_TURN_TOKEN =
   "token. Enter the token on the exchange's page, under Connection settings, " +
   "before the next run.";
 
-/** What saving does with an SFTP run's sign-in, before and after the save. */
+/** The choice to keep what an SFTP run signed in with, on at first. */
+export const KEEP_SFTP_SIGN_IN_LABEL = "Keep my SFTP sign-in for later runs";
+
+/** What a save that keeps the sign-in did with it. */
+export const SAVED_WITH_SFTP_SIGN_IN =
+  "Your SFTP sign-in is saved with it in this browser, and its later runs " +
+  "use it.";
+
+/** What saving does with an SFTP run's sign-in where it is not kept, before and
+ * after the save. */
 export const SAVED_WITHOUT_SFTP_SIGN_IN =
-  "Your SFTP password or private key is not saved with it: each run asks for " +
-  "it, unless you save it on the exchange's page.";
+  "Your SFTP password or private key is not saved with the exchange. You " +
+  "give it at each run, and scheduled runs cannot sign in until you save it " +
+  "on the exchange's page.";
 
 const TURN_TOKEN_SAVE_TEXT: Readonly<Record<TurnTokenSave, string>> = {
   stored: SAVED_WITH_TURN_TOKEN,
@@ -96,7 +109,10 @@ export function ManageExchangeOffer({
   refusal,
   signs = false,
   sftp = false,
+  signedInWith,
+  signInSaved = false,
   turnToken,
+  onStoreUnavailable,
   onManage,
 }: {
   status: ManageOfferStatus;
@@ -108,11 +124,19 @@ export function ManageExchangeOffer({
   /** Whether the run signed a receipt, which the saved exchange keeps doing
    * with the same identity. */
   signs?: boolean;
-  /** Whether the run went over SFTP, whose sign-in the save does not keep. */
+  /** Whether the run went over SFTP. */
   sftp?: boolean;
+  /** What the SFTP run signed in with, where the page still holds it and the
+   * save can keep it. */
+  signedInWith?: SftpSignIn["method"] | undefined;
+  /** Whether the save under way, or landed, keeps it. */
+  signInSaved?: boolean | undefined;
   /** What the save does, or did, with the API token of the Cloudflare TURN key
    * the run used; absent where the saved exchange's runs use none. */
   turnToken?: TurnTokenSave;
+  /** Told once where this browser cannot store an exchange, so no save is
+   * offered. */
+  onStoreUnavailable?: () => void;
   onManage: (choices: ManageOfferChoices) => void;
 }) {
   const [label, setLabel] = useState("");
@@ -124,7 +148,12 @@ export function ManageExchangeOffer({
     OPT_IN_TOKEN_MAX_AGE_DAYS,
   );
   const [retentionNote, setRetentionNote] = useState("");
+  const [keepSignIn, setKeepSignIn] = useState(true);
   const storeAvailable = useManagedStoreAvailability();
+  useEffect(() => {
+    if (storeAvailable === false) onStoreUnavailable?.();
+    // On the probe's answer alone.
+  }, [storeAvailable]);
 
   // The save replaces the form, and the button that had focus with it, so focus
   // moves to the confirmation that stands in its place.
@@ -135,6 +164,10 @@ export function ManageExchangeOffer({
       confirmationRef.current?.focus();
     previousStatus.current = status;
   }, [status]);
+
+  const signInText = signInSaved
+    ? SAVED_WITH_SFTP_SIGN_IN
+    : SAVED_WITHOUT_SFTP_SIGN_IN;
 
   // A deposit only succeeds against a store this browser opened, so the
   // confirmation stands whatever the availability probe below reports.
@@ -160,7 +193,7 @@ export function ManageExchangeOffer({
         {turnToken !== undefined && (
           <p className={styles.small}>{TURN_TOKEN_SAVE_TEXT[turnToken]}</p>
         )}
-        {sftp && <p className={styles.small}>{SAVED_WITHOUT_SFTP_SIGN_IN}</p>}
+        {sftp && <p className={styles.small}>{signInText}</p>}
       </div>
     );
 
@@ -220,11 +253,6 @@ export function ManageExchangeOffer({
           ? `After saving, its page lets you choose a folder for each run's ${MANAGED_INPUT_FILE_NAME} and set a schedule.`
           : "You will choose your input file for each run. This browser cannot give a site a folder to read it from."}
       </p>
-      {sftp && (
-        <p className={`${styles.small} ${styles.sub}`}>
-          {SAVED_WITHOUT_SFTP_SIGN_IN}
-        </p>
-      )}
       {turnToken !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
           {TURN_TOKEN_SAVE_TEXT[turnToken]}
@@ -236,6 +264,19 @@ export function ManageExchangeOffer({
           your partner's certificate against the one they presented here. You
           can turn receipts off on its page.
         </p>
+      )}
+      {signedInWith !== undefined && (
+        <Checkbox
+          label={KEEP_SFTP_SIGN_IN_LABEL}
+          description={KEPT_SIGN_IN_NOTE[signedInWith]}
+          checked={keepSignIn}
+          disabled={depositing}
+          onChange={(event) => setKeepSignIn(event.currentTarget.checked)}
+          mt="sm"
+        />
+      )}
+      {sftp && !(signedInWith !== undefined && keepSignIn) && (
+        <p className={`${styles.small} ${styles.sub}`}>{signInText}</p>
       )}
       <TextInput
         label="Label"
@@ -308,6 +349,9 @@ export function ManageExchangeOffer({
             ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),
             ...(retentionDisposition !== undefined
               ? { retentionDisposition }
+              : {}),
+            ...(signedInWith !== undefined
+              ? { keepSftpSignIn: keepSignIn }
               : {}),
           })
         }

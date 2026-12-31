@@ -223,7 +223,7 @@ describe("savedExchangeRow", () => {
     [
       "sftp-sign-in",
       "the sign-in to the SFTP server did not succeed",
-      "replace the key or password on its page, or ask the server's administrator",
+      "check the key or password, and if it is wrong or this keeps happening, replace it on the exchange's page or ask the server's administrator",
     ],
     [
       "sftp-sign-in-key-unusable",

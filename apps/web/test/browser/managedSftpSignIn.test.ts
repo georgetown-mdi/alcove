@@ -285,6 +285,10 @@ async function openPage(id: string): Promise<void> {
 const BROWSER_KEY_REMOVED =
   /^The key an earlier version of Alcove made .* cannot be recovered\./;
 
+/** What is said of a sign-in no run has used. */
+const UNTRIED_TEXT =
+  "The sign-in is saved. It has not been tried yet: run the exchange once to try it.";
+
 const saveButton = () => page.getByRole("button", { name: "Save sign-in" });
 const replaceButton = () => page.getByRole("button", { name: "Replace" });
 const forgetButton = () => page.getByRole("button", { name: "Forget" });
@@ -394,10 +398,10 @@ describe("a saved exchange's SFTP sign-in", () => {
       await expect
         .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
         .toBeInTheDocument();
-      await expect.element(rememberChoice()).not.toBeChecked();
+      await expect.element(rememberChoice()).toBeChecked();
       await signInWithKeyFile(file.text, KEY_FILE_PASSPHRASE);
-      await rememberChoice().click();
       await saveButton().click();
+      await expect.element(page.getByText(UNTRIED_TEXT)).toBeInTheDocument();
       await expect
         .element(page.getByText(SAVED_SIGN_IN_TEXT["key-file"]))
         .toBeInTheDocument();
@@ -447,6 +451,7 @@ describe("a saved exchange's SFTP sign-in", () => {
       await expect.element(passwordField()).toHaveFocus();
       expect((await stored(record.id)).lastRun).toBeUndefined();
 
+      await rememberChoice().click();
       await userEvent.fill(passwordField(), PASSWORD);
       await completeAtPage(record.id, cliId);
       expect(await storedSignIn(record.id)).toBeUndefined();
@@ -468,7 +473,6 @@ describe("a saved exchange's SFTP sign-in", () => {
 
       await openPage(record.id);
       await userEvent.fill(passwordField(), PASSWORD);
-      await rememberChoice().click();
       await completeAtPage(record.id, cliId);
       expect(await storedSignIn(record.id)).toEqual({
         method: "password",
@@ -639,7 +643,6 @@ describe("a saved exchange's SFTP sign-in", () => {
     const record = await createManagedExchange(offlineExchange());
     await openPage(record.id);
     await userEvent.fill(passwordField(), PASSWORD);
-    await rememberChoice().click();
     await replaceFromImport(
       record,
       buildManagedExchangeRecord(offlineExchange("other.example.org")),
@@ -669,7 +672,6 @@ describe("a saved exchange's SFTP sign-in", () => {
     const record = await createManagedExchange(offlineExchange());
     await openPage(record.id);
     await userEvent.fill(passwordField(), PASSWORD);
-    await rememberChoice().click();
     await deleteManagedExchange(record.id);
     await saveButton().click();
     await expect
@@ -711,7 +713,6 @@ describe("a saved exchange's SFTP sign-in", () => {
       }
 
       await openPage(record.id);
-      await rememberChoice().click();
       await refusedAtPage();
       expect(await storedSignIn(record.id)).toBeUndefined();
       await expect.element(rememberChoice()).toBeChecked();
@@ -729,6 +730,10 @@ describe("a saved exchange's SFTP sign-in", () => {
       await expect
         .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
         .toBeInTheDocument();
+      await expect
+        .element(page.getByText("The sign-in is saved.", { exact: true }))
+        .toBeInTheDocument();
+      expect(page.getByText(UNTRIED_TEXT).query()).toBeNull();
 
       await replaceButton().click();
       await refusedAtPage();

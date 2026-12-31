@@ -35,6 +35,9 @@ export interface ManagedStoredCopy {
    * and replacing the exchange with the import removes it
    * ({@link ./managedSftpCredential.ts}). */
   signInRemoved?: ManagedSftpCredential["method"];
+  /** Set where a sign-in is saved, replacing the exchange with the import keeps
+   * it, and the import pins an SFTP server key the exchange does not. */
+  signInKeptForNewServerKey?: true;
 }
 
 /** What a pair import asks of the reconciliation beyond the pair itself: the

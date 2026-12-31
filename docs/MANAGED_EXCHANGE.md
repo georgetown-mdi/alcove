@@ -178,17 +178,20 @@ its `.alcove.key`, and a backup of an SFTP exchange, become one too (see
 back](#bringing-a-command-line-configuration-back)). Its runs, scheduled ones
 included, connect to the SFTP server through the exchange's SFTP relay: the
 one the completed run used, or the one you gave at the import. They sign in
-with your own private key file or password, which you give under **SFTP
+with your own private key file or password: the one the completed run signed in
+with, where you kept it as you saved the exchange, or one you give under **SFTP
 sign-in** on the exchange's page.
 
-- **Saving it is your choice, off at first.** Unless you tick **Save in this
-  browser for later runs**, each run you start asks for it and nothing of it is
-  kept. A scheduled run has nobody to ask, so it needs one saved.
-- **When it is saved.** With the box ticked, once the SFTP server accepts it
-  in the run you start, even if that run fails later. One the server refuses
-  is not saved and does not take the place of the one you have. **Save
-  sign-in** saves it at once, without a run, so a mistake in it shows only at
-  the next run.
+- **Saving it is your choice, on at first.** Untick **Keep my SFTP sign-in for
+  later runs** as you save the exchange, or **Save in this browser for later
+  runs** on its page, and nothing of it is kept: each run you start asks for it.
+  A scheduled run has nobody to ask, so it needs one saved.
+- **When it is saved.** As you save the exchange, what the completed run signed
+  in with. On the exchange's page, with the box ticked, once the SFTP server
+  accepts it in the run you start, even if that run fails later. One the server
+  refuses is not saved and does not take the place of the one you have. **Save
+  sign-in** saves it at once, without a run. The page then says that it has not
+  been tried yet: run the exchange once to try it.
 - **What is saved.** Of a private key file, the key alone, in a form the browser
   does not let any page export; the file and its passphrase are not saved. A
   password is saved as it is, and anyone who can open this browser profile can
@@ -197,12 +200,13 @@ sign-in** on the exchange's page.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
   does an import that changes the server, its port, the username or the SFTP
-  relay. If you import one in another tab after you type a password or open a
+  relay. An import that changes only the server's key keeps it, and where the
+  files pin a new one, the question before the import says so. If you import one
+  in another tab after you type a password or open a
   key file, the run stops before it signs in and says that an import replaced
   the exchange. Give the sign-in again if the import was yours. If it was not,
   remove the exchange and import your own backup.
-- **It stays in this browser.** Saving an exchange after a run does not save
-  what that run signed in with, and a backup and an export never hold it. An
+- **It stays in this browser.** A backup and an export never hold it. An
   imported exchange asks for it. An imported `alcove.yaml` that names its own
   credential keeps that for the command line, and this browser does not read it.
 - **An exchange with a key Alcove made.** An earlier version made a key in the
@@ -213,10 +217,10 @@ sign-in** on the exchange's page.
   the new sign-in only once the server accepts it.
 - **A sign-in that fails.** The run stops, and nothing is sent to your partner.
   The exchange's page, the list, the run history and the notification say so.
-  Replace the key or password under **SFTP sign-in**, or ask the server's
-  administrator whether the account still accepts it. Where the page says only
-  that the connection ended, run it again first. Repeated
-  failed sign-ins can lock the account, so while the app stays open a schedule
+  Check the key or password. If it is wrong or this keeps happening, replace it
+  under **SFTP sign-in**, or ask the server's administrator whether the account
+  still accepts it. Where the page says only that the connection ended, run it
+  again first. Repeated failed sign-ins can lock the account, so while the app stays open a schedule
   signs in once in its window where the server refused it or closed the
   connection, and at most twice in a row where the connection ended some other
   way. Restarting the app, changing the schedule during the window, or a second
@@ -721,8 +725,9 @@ A failed run's title is one of these:
 - **Could not sign in to the SFTP server.** The server refused the sign-in, the
   connection ended before the sign-in finished, a scheduled run found no key
   or password saved, or an import in another tab changed where the exchange
-  signs in. Give or replace it under **SFTP sign-in** on the exchange's
-  page, or ask the server's administrator.
+  signs in. Check the key or password, and give or replace it under **SFTP
+  sign-in** on the exchange's page where none is saved, it is wrong or this keeps
+  happening, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across
   runs](#what-the-setup-consent-covers-across-runs)); their set is [too large
@@ -1468,7 +1473,11 @@ copy that falls behind can no longer connect to your partner. The pair import:
   history, schedule, and accounting of disclosures as one entry; keep it; or
   add the files as a new exchange. Where replacing it changes its server, port,
   username or SFTP relay and an SFTP sign-in is saved for it, the question says
-  that the sign-in will be removed. Where the files do not list the columns you
+  that the sign-in will be removed. Where a sign-in is saved for it and the
+  files keep that account and relay but pin a server key it does not, the
+  question says that the sign-in is kept: replace the exchange only if the
+  server's administrator confirms that the server's key has changed. Where the
+  files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
   that the kept list leaves out, and the import names each one. Where the files

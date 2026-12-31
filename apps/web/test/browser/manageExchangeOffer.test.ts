@@ -9,10 +9,15 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  KEEP_SFTP_SIGN_IN_LABEL,
+  ManageExchangeOffer,
+  SAVED_WITHOUT_SFTP_SIGN_IN,
+} from "@web/ManageExchangeOffer";
+import {
   RETENTION_NOTE_NOTICE_WEB,
   RETENTION_NOTE_PLACEHOLDER,
 } from "@psi/receiptsModel";
-import { ManageExchangeOffer } from "@web/ManageExchangeOffer";
+import { KEPT_SIGN_IN_NOTE } from "@exchange/sftpSignIn";
 
 import { createAppMount } from "./renderApp";
 
@@ -213,4 +218,87 @@ describe("manage-exchange offer store gate", () => {
         .query(),
     ).toBeNull();
   });
+});
+
+describe("manage-exchange offer SFTP sign-in", () => {
+  const keepChoice = () =>
+    page.getByRole("checkbox", { name: KEEP_SFTP_SIGN_IN_LABEL });
+  const saveButton = () =>
+    page.getByRole("button", { name: "Save as a recurring exchange" });
+  const withoutIt = () => page.getByText(SAVED_WITHOUT_SFTP_SIGN_IN);
+
+  test.each(["password", "key-file"] as const)(
+    "a %s the page holds is kept unless the box is unticked, which says who could use it",
+    async (signedInWith) => {
+      probeStoreOpen.mockResolvedValue(true);
+      const onManage = vi.fn();
+      app.render(
+        createElement(ManageExchangeOffer, {
+          status: "idle",
+          sftp: true,
+          signedInWith,
+          onManage,
+        }),
+      );
+      await expect.element(keepChoice()).toBeChecked();
+      await expect
+        .element(keepChoice())
+        .toHaveAccessibleDescription(KEPT_SIGN_IN_NOTE[signedInWith]);
+      expect(withoutIt().query()).toBeNull();
+      await saveButton().click();
+      expect(onManage).toHaveBeenLastCalledWith({
+        label: "",
+        keepSftpSignIn: true,
+      });
+
+      await keepChoice().click();
+      await expect.element(withoutIt()).toBeInTheDocument();
+      await saveButton().click();
+      expect(onManage).toHaveBeenLastCalledWith({
+        label: "",
+        keepSftpSignIn: false,
+      });
+    },
+  );
+
+  test.each([
+    { run: "an SFTP run whose sign-in the page dropped", sftp: true },
+    { run: "a WebRTC run", sftp: false },
+  ])("$run is offered no box", async ({ sftp }) => {
+    probeStoreOpen.mockResolvedValue(true);
+    const onManage = vi.fn();
+    app.render(
+      createElement(ManageExchangeOffer, { status: "idle", sftp, onManage }),
+    );
+    await expect.element(saveButton()).toBeInTheDocument();
+    expect(keepChoice().query()).toBeNull();
+    expect(withoutIt().query() !== null).toBe(sftp);
+    await saveButton().click();
+    expect(onManage).toHaveBeenCalledWith({ label: "" });
+  });
+
+  test.each([true, false])(
+    "the page is told to drop it only where the store cannot be opened: %s",
+    async (storeOpens) => {
+      probeStoreOpen.mockResolvedValue(storeOpens);
+      const onStoreUnavailable = vi.fn();
+      app.render(
+        createElement(ManageExchangeOffer, {
+          status: "idle",
+          sftp: true,
+          signedInWith: "password",
+          onStoreUnavailable,
+          onManage: () => undefined,
+        }),
+      );
+      await expect
+        .element(
+          storeOpens
+            ? keepChoice()
+            : page.getByText(/This browser cannot store recurring exchanges/),
+        )
+        .toBeInTheDocument();
+      expect(onStoreUnavailable).toHaveBeenCalledTimes(storeOpens ? 0 : 1);
+    },
+  );
 });

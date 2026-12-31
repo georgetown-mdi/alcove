@@ -204,6 +204,8 @@ function openHosted(
       relayUrl: RELAY,
       signIn: { method: "password", password: PASSWORD },
       dropSignIn: () => {},
+      dropTypedSignIn: () => {},
+      dropSignedInWith: () => {},
       confirmPresentedKey,
       onServerRefusalWait,
       confirmedKeys: new ConfirmedHostKeyMemory(),

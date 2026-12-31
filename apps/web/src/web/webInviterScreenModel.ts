@@ -315,22 +315,17 @@ function applyAction(
         allowedRelaysEdited: true,
       };
     case "manage-offer-started":
-      return {
-        ...state,
-        manageOffer: {
-          status: "depositing",
-          ...(action.turnToken !== undefined && {
-            turnToken: action.turnToken,
-          }),
-        },
-      };
     case "manage-offer-deposited":
       return {
         ...state,
         manageOffer: {
-          status: "deposited",
+          status:
+            action.type === "manage-offer-started" ? "depositing" : "deposited",
           ...(action.turnToken !== undefined && {
             turnToken: action.turnToken,
+          }),
+          ...(action.signInSaved !== undefined && {
+            signInSaved: action.signInSaved,
           }),
         },
       };

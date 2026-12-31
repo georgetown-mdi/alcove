@@ -370,7 +370,13 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       saveOffered:
         step === "launched" && !sampleInUse && runNeedsTurnToken(launched),
     },
-    hostedSftp: hostedSftp.run,
+    hostedSftp: hostedSftp.run && {
+      ...hostedSftp.run,
+      saveOffered:
+        step === "launched" &&
+        !sampleInUse &&
+        state.manageOffer.status !== "deposited",
+    },
   });
 
   // The live exchange itself, armed exactly where the screen's own guard

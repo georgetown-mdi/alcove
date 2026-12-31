@@ -2,7 +2,7 @@ import { useAcceptorExchange } from "@exchange/useAcceptorExchange";
 
 import { browserAcceptorDriver } from "./browserAcceptorRun";
 import { useBrowserRun } from "./useBrowserRun";
-import { useFinishedRunTurnToken } from "./useFinishedRunTurnToken";
+import { useFinishedRunSecrets } from "./useFinishedRunSecrets";
 
 import type {
   AcceptorExchange,
@@ -39,10 +39,10 @@ export function useWebAcceptorExchange({
           }),
       }),
   });
-  useFinishedRunTurnToken(
+  useFinishedRunSecrets(
     exchange.outputs !== undefined,
     extras.rotatedSecret,
-    settings.turnToken,
+    settings,
   );
   return { ...exchange, ...extras };
 }

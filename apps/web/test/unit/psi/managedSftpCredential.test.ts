@@ -8,8 +8,10 @@ import {
   createManagedExchange,
   deleteManagedExchange,
   getManagedExchange,
+  listManagedExchanges,
   recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
+  runTransaction,
 } from "@psi/managed/managedExchangeStore";
 import {
   MANAGED_SFTP_RECORD_REFUSALS,
@@ -32,7 +34,8 @@ import {
   managedSshCredential,
   readManagedSftpCredential,
   rememberManagedSftpCredential,
-  withSignInsRemoved,
+  storableSftpCredential,
+  withSignInChanges,
 } from "@psi/managed/managedSftpCredential";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
@@ -291,6 +294,85 @@ describe("what this browser remembers for an exchange", () => {
   });
 });
 
+describe("a sign-in saved with a new exchange", () => {
+  const credential = storableSftpCredential({ password: PASSWORD });
+
+  test("is stored in the exchange's own transaction, as the page of a saved one stores it, and goes with the exchange", async () => {
+    const { key } = await openedKeyFile();
+    for (const given of [{ password: PASSWORD }, { key }]) {
+      const at = fake.transactions.length;
+      const record = await createManagedExchange(
+        sftpExchange(),
+        undefined,
+        storableSftpCredential(given),
+      );
+      expect(fake.transactions.slice(at)).toMatchObject([
+        {
+          storeNames: expect.arrayContaining([
+            MANAGED_EXCHANGE_STORE_NAME,
+            MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
+          ]) as unknown,
+          outcome: "complete",
+        },
+      ]);
+      const stored = await storedSignIn(record.id);
+      expect(stored).toBeDefined();
+      expect(await getManagedExchange(record.id)).toEqual(record);
+
+      await rememberManagedSftpCredential(record, given);
+      expect(stored).toEqual(await storedSignIn(record.id));
+      await deleteManagedExchange(record.id);
+      expect(await storedSignIn(record.id)).toBeUndefined();
+    }
+  });
+
+  test.each([
+    MANAGED_EXCHANGE_STORE_NAME,
+    MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
+  ])(
+    "is not stored, nor is the exchange, where writing %s fails",
+    async (failing) => {
+      // Opens the database, so what is stored can be read.
+      const kept = await createManagedExchange(sftpExchange());
+      let written: Array<string> = [];
+      fake.failRequests(
+        ({ store, operation }) => {
+          if (operation !== "add" && operation !== "put") return false;
+          written = [...written, store];
+          return store === failing;
+        },
+        new DOMException("full", "QuotaExceededError"),
+      );
+      await expect(
+        createManagedExchange(sftpExchange(), undefined, credential),
+      ).rejects.toThrow("full");
+      fake.failRequests(() => false, new DOMException("unused"));
+
+      expect(written).toContain(failing);
+      const failed = fake.transactions.at(-1);
+      expect(await listManagedExchanges()).toEqual([kept]);
+      expect(failed?.outcome).toBe("abort");
+      expect(
+        await runTransaction(
+          MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
+          "readonly",
+          ({ store }) => {
+            const all = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).getAll();
+            return (): unknown => all.result;
+          },
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  test("is refused for an exchange that does not run over SFTP, and neither is stored", async () => {
+    await expect(
+      createManagedExchange(webrtcExchange(), undefined, credential),
+    ).rejects.toThrow("no SFTP run");
+    expect(await listManagedExchanges()).toEqual([]);
+  });
+});
+
 describe("a stored value no run can use", () => {
   test.each([
     ["not an object", "spoiled"],
@@ -514,12 +596,16 @@ describe("removing what is remembered", () => {
           await readManagedSftpCredential(record),
         );
         const copy = managedStoredCopy(record);
-        const asked = withSignInsRemoved(
+        const asked = withSignInChanges(
           [copy],
           buildManagedExchangeRecord(imported),
         );
         expect(await asked).toEqual([
-          kept ? copy : { ...copy, signInRemoved: method },
+          !kept
+            ? { ...copy, signInRemoved: method }
+            : imported === OTHER_KEY
+              ? { ...copy, signInKeptForNewServerKey: true }
+              : copy,
         ]);
         const outcome = await replaceManagedExchangeFromImport(
           record.id,
