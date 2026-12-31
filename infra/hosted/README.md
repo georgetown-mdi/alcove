@@ -27,7 +27,7 @@ The headers the site sends, and what any host must do about caching and the fall
 
 ### What the deployment logs
 
-Each log the project's hosted deployment keeps, its fields, and how long it is kept are in [PRIVACY.md](../../PRIVACY.md#hosted-web-application); which service runs where is in [The project's hosted web deployment](#the-projects-hosted-web-deployment).
+Each log the project's hosted deployment keeps, its fields, and how long it is kept are in [Services we host](../../docs/SERVICE_FACT_SHEET.md#what-each-service-sees-and-keeps); the settings behind them are in [the broker's notes](../broker/README.md#logging) and [the relay's](../relay/README.md#what-a-relay-from-this-template-logs-keeps-and-does); which service runs where is in [The project's hosted web deployment](#the-projects-hosted-web-deployment).
 
 ### The demo site
 
@@ -201,7 +201,7 @@ A record id is the `id` of `GET https://api.cloudflare.com/client/v4/zones/<zone
 
 The project site's project, domain and record were not imported: the apply created them. Before an apply that creates the record, list what the zone already holds at the apex with the same request, `name` set to the site's name. A record there of type `A`, `AAAA` or `CNAME` collides with the one this root creates; delete it, or import it as `cloudflare_dns_record.site_name` when it is already the `CNAME` this root declares.
 
-The demo site's project, domain and record are created by an apply the same way, and the same request with `name` set to the demo site's name lists what would collide with its record. After that apply, check in the Cloudflare dashboard that Web Analytics is off for the demo project, as [PRIVACY.md](../../PRIVACY.md#hosted-web-application) records for the web application's project. Set the deploy variable `CLOUDFLARE_DEMO_PAGES_PROJECT` to the demo project's name only after both: the deploy workflow skips the demo upload while it is unset ([The demo site's upload](#the-demo-sites-upload)).
+The demo site's project, domain and record are created by an apply the same way, and the same request with `name` set to the demo site's name lists what would collide with its record. After that apply, check in the Cloudflare dashboard that Web Analytics is off for the demo project, as [Services we host](../../docs/SERVICE_FACT_SHEET.md#the-hosted-sites) records for the web application's project. Set the deploy variable `CLOUDFLARE_DEMO_PAGES_PROJECT` to the demo project's name only after both: the deploy workflow skips the demo upload while it is unset ([The demo site's upload](#the-demo-sites-upload)).
 
 The zone's records in `zone.tf` are created by an apply, except DNSSEC, which was already on (2026-10-26, below) and is imported. The id forms are the ones the provider's import names when given a wrong one (5.25.0, 2026-10-26):
 
@@ -301,7 +301,7 @@ The zone is held in another Cloudflare account until its registration moves to t
 5. **DNSSEC:** set `second_zone_dnssec` to true, store it and apply ([Changing a value](#changing-a-value)), so Cloudflare signs the zone.
 6. **The DS record:** Cloudflare Registrar adds the DS record itself, and its DNSSEC card offers no control to add it ("DNSSEC is pending while we automatically add the DS record on your domain.", 2026-12-11). Check that the registry publishes the one the resource shows (`ds`) with `dig DS alcoveproject.org`, then check it from a validating resolver: `dig @1.1.1.1 alcoveproject.org SOA +dnssec` answers with the `ad` flag. On the move, the DS record did not reach the registry for about two and a half days, until DNSSEC was turned off and on again; which of the two restarts published it is not known.
 
-Before any name in the zone serves, read its plan, its Logpush jobs and its Web Analytics in the project's account, and correct what [PRIVACY.md](../../PRIVACY.md#hosted-web-application) states for it. On 2026-12-14 the plan token was refused both the Logpush and the Web Analytics read (Cloudflare error `10000`), and the maintainer read them in the dashboard instead: no Logpush job, and Web Analytics real user measurements enabled, excluding visitor data in the EU, which the maintainer turned off.
+Before any name in the zone serves, read its plan, its Logpush jobs and its Web Analytics in the project's account, and correct what [Services we host](../../docs/SERVICE_FACT_SHEET.md#domains-and-certificates) and [PRIVACY.md](../../PRIVACY.md#hosted-web-application) state for it. On 2026-12-14 the plan token was refused both the Logpush and the Web Analytics read (Cloudflare error `10000`), and the maintainer read them in the dashboard instead: no Logpush job, and Web Analytics real user measurements enabled, excluding visitor data in the EU, which the maintainer turned off.
 
 ### Redirecting to the second zone
 

@@ -117,6 +117,9 @@ such as log forwarding or backups, is the operator's to state.
   [`scripts/relay-front.test.mjs`](../../scripts/relay-front.test.mjs).
 - **Every line is kept** in the host's journal and deleted about 90 days after
   the newest entry in its file, or sooner at journald's default size limits.
+  The active file is archived daily, but a file can span more than a day: on
+  the project's host, measured on 2026-10-09, the archived files each span 1
+  to 8 days. An archived file is deleted whole.
   Setting: [`journald-alcove-relay.conf`](journald-alcove-relay.conf),
   installed by `install.sh`. Check: `scripts/relay-logging-posture.test.mjs`.
 - **The relay refuses to reach private, loopback and link-local addresses**,

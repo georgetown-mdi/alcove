@@ -163,7 +163,7 @@ The services, and where each one's deploy path is documented:
 - **The redirects.** `data-bridge.org`, `www.data-bridge.org`, `psi.data-bridge.org`, `staging.data-bridge.org` and `demo.data-bridge.org` serve no page: a redirect rule in the `data-bridge.org` zone answers each with a permanent redirect to its `alcoveproject.org` counterpart. Both zones are in the project's Cloudflare account, and their settings, records and redirect rules are declared in [infra/hosted/README.md](../infra/hosted/README.md#redirecting-to-the-second-zone).
 - **The relay host.** One AWS instance in `us-west-2` runs the coordination server, the TURN relay, the WebSocket relay, the relay registrar, and the 443 front and TLS front before them ([infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment)). It takes each new commit of `main` through [the host pull](../infra/host-pull/README.md).
 
-What each service sees and keeps is stated in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
+What each service sees and keeps is stated in [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md#what-each-service-sees-and-keeps).
 
 A relay alarm, an AWS abuse notice, or heavy or unwanted use of the relay starts with [the relay playbook](../infra/relay/PLAYBOOK.md), not here. A compromised relay host stays on this path: [replace it](#stop-or-roll-back-the-relay-host).
 
@@ -171,7 +171,7 @@ A relay alarm, an AWS abuse notice, or heavy or unwanted use of the relay starts
 
 - **A compromised host or credential.** Someone else has run code on the relay host, or holds a credential that deploys or administers a service: the Pages deploy token, a secret the relay host holds, or an account that administers the Cloudflare account or the AWS account.
 - **A deploy that serves unintended code.** A service serves a build that no deploy workflow made from a commit on its branch: a served file that does not match its build's signed manifest ([VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#hosted-web-application)), or a Pages upload that no workflow run made.
-- **A service that logs or keeps more than documented.** It records something PRIVACY.md does not list for it, or keeps it longer than PRIVACY.md states.
+- **A service that logs or keeps more than documented.** It records something [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md#what-each-service-sees-and-keeps) does not list for it, or keeps it longer than that page or PRIVACY.md states.
 
 A flaw in the software these services run is a vulnerability, handled from [step 1](#1-receive-and-acknowledge). When a build serving it has to come down before the fix ships, the rollback below applies to it as well.
 
@@ -269,7 +269,7 @@ What each limit was measured with: [app-shell-service-worker.md](notes/app-shell
 
 ### Remove what a service kept
 
-For a service that kept more than documented, first stop it or roll back the build that added the record. Then delete from the host what it kept beyond what PRIVACY.md states, and state in PRIVACY.md what was kept, over which window, and when it was deleted, as its [Hosted web application](../PRIVACY.md#hosted-web-application) section does for earlier log lines.
+For a service that kept more than documented, first stop it or roll back the build that added the record. Then delete from the host what it kept beyond what SERVICE_FACT_SHEET.md states, and state in PRIVACY.md what was kept, over which window, and when it was deleted, as its [Hosted web application](../PRIVACY.md#hosted-web-application) section does for earlier log lines.
 
 ### Tell users
 

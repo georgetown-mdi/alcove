@@ -356,7 +356,7 @@ export default {
             "docs/ACCESSIBILITY_REPORT_WCAG.md",
           ),
           page("Accessibility evidence", "docs/ACCESSIBILITY.md"),
-          page("Service fact sheet", "docs/SERVICE_FACT_SHEET.md"),
+          page("Services we host", "docs/SERVICE_FACT_SHEET.md"),
           page("Privacy", "PRIVACY.md"),
           page("How an exchange communicates", "docs/COMMUNICATION.md"),
           page("Technical specifications", "docs/spec/README.md"),

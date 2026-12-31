@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drives each kind of failed request through the broker's TLS front and checks
-// what its two logs write, for PRIVACY.md's TLS front bullets and
-// infra/broker/README.md, Logging.
+// what its two logs write, for docs/SERVICE_FACT_SHEET.md, Coordination server,
+// and infra/broker/README.md, Logging.
 //
 //   node scripts/check-broker-front-logs.mjs
 //
