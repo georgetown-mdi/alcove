@@ -266,11 +266,15 @@ export interface PsiMemoryAssessment {
   matchingBytes: number;
   /** {@link inputMemoryNeedBytes} of this party's records and shared columns. */
   inputBytes: number;
+  /** Whether {@link inputBytes} counts columns this party shares. */
+  inputCountsSharedColumns: boolean;
   /**
    * What {@link availableBytes} is compared with: the matching and the input,
    * or the matching alone against the heap limit of a PSI worker.
    */
   needBytes: number;
+  /** Whether {@link needBytes} counts columns this party shares. */
+  countsSharedColumns: boolean;
   /** The least of the figures the need is held to. */
   availableBytes: number;
   /** Which figure {@link availableBytes} is. */
@@ -291,7 +295,7 @@ export function assessPsiMemory(
   {
     roundElements,
     inputRecords,
-    sharedColumns,
+    sharedColumns = NO_SHARED_COLUMNS,
   }: {
     roundElements: number;
     inputRecords: number;
@@ -301,7 +305,14 @@ export function assessPsiMemory(
 ): PsiMemoryAssessment {
   const matchingBytes = psiRoundMemoryNeedBytes(roundElements);
   const inputBytes = inputMemoryNeedBytes(inputRecords, sharedColumns);
-  const figures = { roundElements, matchingBytes, inputBytes, readings };
+  const inputCountsSharedColumns = sharedColumns.cells > 0;
+  const figures = {
+    roundElements,
+    matchingBytes,
+    inputBytes,
+    inputCountsSharedColumns,
+    readings,
+  };
   const wholeRunLimits: Array<[PsiMemoryAssessment["limitedBy"], number]> = [
     ["host", readings.hostBytes],
   ];
@@ -321,10 +332,17 @@ export function assessPsiMemory(
     return {
       ...figures,
       needBytes: matchingBytes,
+      countsSharedColumns: false,
       availableBytes: readings.engineHeapLimitBytes,
       limitedBy: "heap",
     };
-  return { ...figures, needBytes, availableBytes, limitedBy };
+  return {
+    ...figures,
+    needBytes,
+    countsSharedColumns: inputCountsSharedColumns,
+    availableBytes,
+    limitedBy,
+  };
 }
 
 function gigabytes(bytes: number): string {
@@ -429,7 +447,8 @@ export function psiMemoryStatement(assessment: PsiMemoryAssessment): string {
   return (
     `memory: ${limits}; matching this run's ` +
     `${formatCount(assessment.roundElements)} records needs about ` +
-    `${gigabytes(assessment.matchingBytes)} and holding them as its input ` +
+    `${gigabytes(assessment.matchingBytes)} and holding them as its input` +
+    `${assessment.inputCountsSharedColumns ? ", with the columns you share," : ""} ` +
     `about ${gigabytes(assessment.inputBytes)}, with host memory ` +
     `${gigabytes(readings.hostBytes)} and ${container}`
   );
@@ -614,20 +633,23 @@ export function partnerRoundShortfall(params: {
   sharedColumns?: SharedColumnsSize;
   readings: MemoryReadings;
 }): MemoryShortfall | undefined {
-  const { needBytes, availableBytes, limitedBy } = assessPsiMemory(
-    {
-      roundElements: params.partnerRoundValues,
-      inputRecords: params.inputRecords,
-      sharedColumns: params.sharedColumns,
-    },
-    params.readings,
-  );
+  const { needBytes, countsSharedColumns, availableBytes, limitedBy } =
+    assessPsiMemory(
+      {
+        roundElements: params.partnerRoundValues,
+        inputRecords: params.inputRecords,
+        sharedColumns: params.sharedColumns,
+      },
+      params.readings,
+    );
   if (needBytes <= availableBytes) return undefined;
   return {
     what:
       `matching the up to ${formatCount(params.partnerRoundValues)} values ` +
-      "your partner sends for a linkage key needs",
+      "your partner sends for a linkage key" +
+      `${countsSharedColumns ? ", with the columns you share," : ""} needs`,
     needBytes,
+    countsSharedColumns,
     availableBytes,
     limitedBy,
     split: "ask your partner to split their input into smaller files",

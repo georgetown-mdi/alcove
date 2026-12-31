@@ -166,31 +166,27 @@ export function ownInputShortfalls(
   }: InputMemoryOptions & { sharedColumns?: SharedColumnsSize },
 ): MemoryShortfall[] {
   if (!runsExchange) return [];
-  const countsSharedColumns = sharedColumns.cells > 0;
-  const input = {
-    what:
-      `your ${formatCount(records)} records ` +
-      `${countsSharedColumns ? "and the columns you share " : ""}need`,
-    ...(countsSharedColumns && { countsSharedColumns }),
-    split: "split the input into smaller files",
-  };
-  const needs: MemoryShortfall[] = [
+  const needs: Array<Omit<MemoryShortfall, "what" | "split">> = [
     {
-      ...input,
       needBytes: mainThreadHeapNeedBytes(records, sharedColumns),
+      countsSharedColumns: sharedColumns.cells > 0,
       availableBytes: readings.mainThreadHeapLimitBytes,
       limitedBy: "heap",
     },
-    {
-      ...input,
-      ...assessPsiMemory(
-        { roundElements: records, inputRecords: records, sharedColumns },
-        readings,
-      ),
-    },
+    assessPsiMemory(
+      { roundElements: records, inputRecords: records, sharedColumns },
+      readings,
+    ),
   ];
   return needs
     .filter(({ needBytes, availableBytes }) => needBytes > availableBytes)
+    .map((need) => ({
+      ...need,
+      what:
+        `your ${formatCount(records)} records ` +
+        `${need.countsSharedColumns ? "and the columns you share " : ""}need`,
+      split: "split the input into smaller files",
+    }))
     .sort((a, b) => b.needBytes - a.needBytes)
     .reduce<MemoryShortfall[]>(
       (stated, next) => [...stated, ...unstatedShortfalls([next], stated)],
@@ -201,8 +197,9 @@ export function ownInputShortfalls(
 /**
  * Stop, with a {@link UsageError}, a command whose `records` need more heap at
  * the least than this process's limit, and warn on stderr about a run that may
- * run out of memory. The machine-interface stream takes the same warning from
- * `reportRunMemory`, once the run has one.
+ * run out of memory, for its records alone. `reportRunMemory` gives the
+ * machine-interface stream its warning once the run has one, with the columns
+ * the run shares counted too, so it can state a larger need or be the only one.
  */
 export function checkInputRecords(
   records: number,

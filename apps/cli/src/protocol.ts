@@ -625,8 +625,8 @@ async function runExchangeStage(params: {
   // from here on is a "run" fault (until output, marked below).
   emit((e) => e.stages(stageDefinitions));
   onRunPhase();
-  // What the warning before contact stated, and each one since.
   const sharedColumns = sharedColumnsSize(prepared);
+  // What the warning before contact stated, and each one since.
   const statedShortfalls = ownInputShortfalls(prepared.rowCount, {
     runsExchange: true,
     sharedColumns,

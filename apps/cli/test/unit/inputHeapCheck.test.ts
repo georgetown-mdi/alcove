@@ -35,6 +35,7 @@ import { loadInputRows } from "../../src/inputRows";
 import {
   IMAGE_HEAP_LIMIT_MIB,
   inputMemoryNeedBytes,
+  memoryWarning,
   psiRoundMemoryNeedBytes,
   type MemoryReadings,
 } from "../../src/psiMemoryBudget";
@@ -384,6 +385,26 @@ describe("the columns a run shares", () => {
       );
     },
   );
+
+  it("names no shared columns where only a PSI worker's heap is short", () => {
+    const records = 1_000_000;
+    const shortfalls = ownInputShortfalls(records, {
+      runsExchange: true,
+      readings: readingsOf({
+        engineInWorker: true,
+        engineHeapLimitBytes: psiRoundMemoryNeedBytes(records) - 1,
+      }),
+      sharedColumns: sharing(records, 17, 200),
+    });
+    expect(shortfalls).toMatchObject([
+      {
+        what: "your 1,000,000 records need",
+        needBytes: psiRoundMemoryNeedBytes(records),
+        limitedBy: "heap",
+      },
+    ]);
+    expect(memoryWarning(shortfalls)).not.toContain("columns");
+  });
 });
 
 describe("the check of the input files before the read", () => {
