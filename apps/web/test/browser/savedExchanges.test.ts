@@ -46,10 +46,15 @@ import {
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import {
+  readManagedSftpCredential,
+  rememberManagedSftpCredential,
+} from "@psi/managed/managedSftpCredential";
+import {
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { markManagedExchangeBackedUp } from "@psi/managed/managedLocalState";
+import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import {
   ALREADY_HELD_IMPORT_TITLE,
@@ -493,6 +498,37 @@ describe("saved list route: the always-list surface", () => {
       .element(page.getByText("Remove this exchange?", { exact: false }))
       .toBeInTheDocument();
     expect((await getManagedExchange(stored.id))?.label).toBe("");
+  });
+
+  test("the removal's question says a run is under way while one is, and is the same without it", async () => {
+    const { id } = await createRunnableExchange(newExchange());
+    app.render(createElement(SavedExchanges));
+    await page.getByRole("button", { name: /^Remove: / }).click();
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText(/^Remove "/)).toBeInTheDocument();
+    const without = dialog.element().textContent;
+    const underWay = dialog.getByText("A run of this exchange is under way.", {
+      exact: false,
+    });
+
+    // Another tab's run, as far as this page can see: it holds the lock.
+    let endRun = (): void => undefined;
+    const run = withManagedExchangeLock(
+      id,
+      () => new Promise<void>((resolve) => (endRun = resolve)),
+    );
+    await expect
+      .element(underWay)
+      .toHaveTextContent(
+        "A run of this exchange is under way. It may still send data to " +
+          "your partner after you remove the exchange, and this browser " +
+          "will hold no record of that run.",
+      );
+    endRun();
+    await run;
+
+    await expect.element(underWay).not.toBeInTheDocument();
+    expect(dialog.element().textContent).toBe(without);
   });
 
   test("a partner's name equal to another exchange's label gives the two rows different control names", async () => {
@@ -1418,6 +1454,55 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     expect(await getManagedExchange(listed.id)).toEqual(edited);
 
     await chooseIn(LIST_IMPORT, backupOf(newer));
+    await replace.click();
+    await expect
+      .poll(async () => (await getManagedExchange(listed.id))?.sharedSecret)
+      .toBe(newer.sharedSecret);
+  });
+
+  test("a yes after another tab saved a password the import removes asks again, naming it", async () => {
+    const onServer = (host: string) =>
+      composeManagedExchangeFile({
+        connection: {
+          channel: "sftp",
+          server: { host, username: "riverbend" },
+        },
+        linkageTerms,
+      });
+    const listed = await createRunnableExchange(
+      newExchange({
+        exchangeFile: onServer("sftp.example.org"),
+        sftpRelayUrl: "wss://relay.example.org/sftp",
+      }),
+    );
+    const newer = runnableManagedExchangeOrRefuse({
+      ...listed,
+      exchangeFile: onServer("new.example.org"),
+      sharedSecret: generateSharedSecret(),
+    });
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const replace = page.getByRole("button", { name: "Replace saved copy" });
+    const removal = page.getByText("the SFTP sign-in saved for it", {
+      exact: false,
+    });
+
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await expect.element(replace).toBeInTheDocument();
+    expect(removal.query()).toBeNull();
+    await rememberManagedSftpCredential(listed, {
+      password: "hunter2 hunter2",
+    });
+    await replace.click();
+
+    await expect.element(removal).toBeInTheDocument();
+    expect(await getManagedExchange(listed.id)).toEqual(listed);
+    expect(await readManagedSftpCredential(listed)).toMatchObject({
+      kind: "held",
+    });
+
     await replace.click();
     await expect
       .poll(async () => (await getManagedExchange(listed.id))?.sharedSecret)

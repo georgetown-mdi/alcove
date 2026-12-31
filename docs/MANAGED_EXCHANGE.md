@@ -239,8 +239,7 @@ sign-in** on the exchange's page.
   server presents, as the exchange screen did, and saves it if you trust it.
   Scheduled runs are held until one is
   saved, and connect to nothing. A window that passes meanwhile is not counted
-  as missed if Alcove checks the schedule after it closes and before you trust
-  the fingerprint. If you trust it first, the window is counted.
+  as missed, whenever you trust the fingerprint.
 - **A connection that drops during a run.** The run connects again and the
   exchange goes on, whether you or the schedule started it. It checks the
   server's fingerprint again, and signs in with the key or password the run started
@@ -1209,8 +1208,9 @@ the exchange has no successful run, or where the exchange has no schedule.
 A saved exchange can hold a setting no run can use, such as a coordination
 server with a path written in its host, or a relay url with a port of 99999.
 The exchange still opens, but it does not run, on its schedule or from its
-page, and a scheduled window that passes meanwhile is not counted as missed. It
-can be backed up unless a setting may hold a credential, such as a relay url
+page, and a scheduled window that passes meanwhile is not counted as missed,
+whether Alcove next checks the schedule before or after you correct the
+setting. It can be backed up unless a setting may hold a credential, such as a relay url
 with a user name in it; the page then says what to do. Its page and its row in
 the list name the setting:
 
@@ -1563,6 +1563,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   server's fingerprint has changed. If you had trusted none, as after you change the
   server under **Connection settings**, you can cancel, choose
   **Check the server's fingerprint** on its page, and then import the files again.
+  If you save, change or forget its sign-in in another tab while the question is
+  open, and the question would then say something else of the sign-in, nothing is
+  imported on your answer: the question is asked again as things stand.
   Where the
   files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
@@ -1908,7 +1911,10 @@ invitation. The saved exchange keeps its terms, so a re-invite reuses them and
 creates only a new setup secret. Over WebRTC, its invitation names the
 coordination server in the exchange's Connection settings, so to move an
 exchange to another server, change it there and then re-invite. Over SFTP, it
-names the SFTP server, folder, and relay in the exchange's Connection settings. Where every exchange
+names the SFTP server, folder, and relay in the exchange's Connection settings.
+Where those settings are changed in another tab while the invitation is being
+made, the invitation is made again from the changed ones before it is shown, so
+it names what the exchange holds. Where every exchange
 under the saved terms would be refused, because the legal agreement has expired
 or neither party expects a result, no invitation is made and the page gives the
 reason: apply a terms update from your partner that corrects it, where the
@@ -2579,7 +2585,10 @@ with them. The confirmation says to download those results and files and export
 the accounting first if they must be kept. For an
 exchange whose page cannot open, because part of its saved state cannot be read,
 the confirmation says the accounting cannot be read and is removed with the
-exchange. Removal is local: it does not notify your partner, whose copy stands
+exchange. While a run of the exchange is under way, in this tab or another, the
+confirmation says so: removing the exchange does not stop the run, which may
+still send data to your partner, and this browser keeps no record of that run.
+Removal is local: it does not notify your partner, whose copy stands
 until they remove it or a re-invite replaces it. It is not secret expiry: it
 erases this party's stored information whatever the secret's state. Removal
 covers the browser's storage only, so a backup file stays where it is: one you

@@ -54,12 +54,17 @@ import {
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import {
+  managedReplaceTarget,
+  managedStoredCopy,
+} from "@psi/managed/managedPairRecognition";
+import {
   managedSftpHostKeyPins,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
   readManagedSftpCredential,
   rememberManagedSftpCredential,
+  withSignInChanges,
 } from "@psi/managed/managedSftpCredential";
 import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
@@ -73,7 +78,6 @@ import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { generateInvitation } from "@psi/invitation";
-import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
@@ -270,13 +274,17 @@ async function stored(id: string): Promise<ManagedExchangeRecord> {
 }
 
 /** Put `replacement` in the place of `record`, as an import in another tab
- * does. */
+ * does once its question is answered. */
 async function replaceFromImport(
   record: ManagedExchangeRecord,
   replacement: ManagedExchangeRecord,
 ): Promise<void> {
+  const [asked] = await withSignInChanges(
+    [managedStoredCopy(record)],
+    replacement,
+  );
   const { kind } = await replaceManagedExchangeFromImport(
-    managedReplaceTarget(record),
+    managedReplaceTarget(record, asked),
     new Date().toISOString(),
     runnableManagedExchangeOrRefuse({
       ...replacement,

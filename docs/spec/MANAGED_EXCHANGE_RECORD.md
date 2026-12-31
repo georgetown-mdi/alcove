@@ -627,7 +627,8 @@ it. What removes it differs between the two ways its server can change:
   the server's host, port and username and the SFTP relay stay the same. The
   file can come from someone else, who could name a server of their own. The
   replace is refused where any of these, or the host-key pins, changed after
-  the import's question was made ([Replacing a saved
+  the import's question was made, and the question is asked again where the
+  sign-in changed so that it would say something else ([Replacing a saved
   copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)).
 - **An edit on the page** removes it only where the username changes, since it
   is the old account's. Here the operator types the change, and the sign-in goes
@@ -735,7 +736,9 @@ re-invite stores names no coordination server, and
 `applyManagedExchangeReinviteRotation` refuses one on an sftp record and
 requires one on a webrtc record. The write keeps the document's connection
 and the relay, and takes the fresh secret under every rule of a webrtc
-re-invite: the secret compare and the run+rotate lock.
+re-invite: the secret compare, the run+rotate lock, and the [compare with the
+record the invitation was composed
+over](MANAGED_EXCHANGE_RUNS.md#a-re-invite-while-a-run-is-in-flight).
 
 **The partner's take.** An acceptor-side record that runs over SFTP here
 (`takesPartnerReinvite`) takes a fresh invitation from its partner in place.
@@ -896,7 +899,8 @@ validation a re-run applies; a saved address failing that validation refuses
 the re-invite before anything is minted. The write that stores the fresh
 secret writes that endpoint's `host`, `port` and `path` as the document's
 `server`, so the inviter's later runs register where the partner's accept of
-the re-invite dials.
+the re-invite dials. An address edited while the invitation is being composed is
+[composed into it again](MANAGED_EXCHANGE_RUNS.md#a-re-invite-while-a-run-is-in-flight).
 
 #### Versioning: a stored record is migrated on read
 

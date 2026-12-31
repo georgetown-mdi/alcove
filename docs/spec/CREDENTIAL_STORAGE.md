@@ -898,7 +898,11 @@ choose to save it. The code is
   import that keeps those and changes the pinned host key keeps it. The replace
   is refused, and the sign-in left as it is, where the stored record's account,
   relay or pinned host keys are not those the import's question was made over
-  (`sameSftpAccountRelayAndPins`). An edit on
+  (`sameSftpAccountRelayAndPins`), and where the import's question did not say
+  what the replace does to the sign-in stored by then, which [asks
+  again](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy). One left under the
+  id of a removed exchange is deleted [at app
+  start](MANAGED_EXCHANGE_RUNS.md#what-is-cleared-at-app-start). An edit on
   the exchange's page (`updateManagedExchangeLocalFields`) deletes it in the
   edit's transaction where the username changes, and keeps it where the relay,
   folder, host or port does. The two rules differ because a file can come from
@@ -919,8 +923,10 @@ on the page keeps and removes, and where a key check or a run beside one signs
 in); `apps/web/test/unit/psi/managedSftpCredential.test.ts` (each value
 stored and read back after the store module is loaded again, a value no run can
 use, one saved with a new exchange stored in its transaction or not at all, the
-removals above, none written by a restore, and no run for another
-account); `apps/web/test/browser/managedSftpSignIn.test.ts` (against OpenSSH's
+removals above, an import asking again over a sign-in saved, replaced or
+forgotten since its question, none written by a restore, and no run for another
+account); `apps/web/test/browser/removedExchangePrune.test.ts` (one left under a
+removed exchange's id deleted at app start); `apps/web/test/browser/managedSftpSignIn.test.ts` (against OpenSSH's
 sshd in Chromium: an exchange run to its end with a key saved from an encrypted
 file after the page is opened anew, with a password given for one run, and on a
 schedule with each saved kind; one given for a run saved once the server accepts

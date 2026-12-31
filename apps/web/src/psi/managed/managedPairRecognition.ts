@@ -23,15 +23,16 @@ import type {
   ManagedSftpRunTarget,
 } from "./managedExchangeRecord";
 import type { ManagedCopyOrder } from "./managedCopyOrder";
-import type { ManagedSftpCredential } from "./managedSftpCredential";
+import type { ManagedSignInChange } from "./managedSignInChange";
 
 /** What a stored record an import may land in holds: a configuration only, or
  * a secret of its own. */
 export type ManagedStoredCopyState = "configuration-only" | "runs-here";
 
 /** A stored record an import names for the operator to take the import into,
- * with its label (empty when the operator named nothing). */
-export interface ManagedStoredCopy {
+ * with its label (empty when the operator named nothing) and what the import
+ * does to the sign-in saved for it. */
+export interface ManagedStoredCopy extends ManagedSignInChange {
   id: string;
   label: string;
   state: ManagedStoredCopyState;
@@ -41,23 +42,18 @@ export interface ManagedStoredCopy {
   /** Which copy is newer, where the two rotation histories decide it
    * ({@link ./managedCopyOrder.ts}); absent where they do not. */
   order?: ManagedCopyOrder;
-  /** What the exchange signs in to its SFTP server with, where one is saved
-   * and replacing the exchange with the import removes it
-   * ({@link ./managedSftpCredential.ts}). */
-  signInRemoved?: ManagedSftpCredential["method"];
-  /** Set where a sign-in is saved, replacing the exchange with the import keeps
-   * it, and the import pins an SFTP server key the exchange does not: `changed`
-   * where the exchange trusts another key, `first` where it trusts none. */
-  signInKeptForNewServerKey?: "changed" | "first";
 }
 
-/** The stored record the operator chose, as the question named it. */
-export type ManagedChosenCopy = Pick<ManagedStoredCopy, "id" | "sftpTarget">;
+/** The stored record the operator chose, as the question named it, with what
+ * the question said of its saved sign-in. */
+export type ManagedChosenCopy = Pick<ManagedStoredCopy, "id" | "sftpTarget"> &
+  ManagedSignInChange;
 
 /** The stored record an import replaces, and what the reconciliation that
  * chose it read there: the write refuses where the record holds another secret
- * or SFTP account, relay or server key. */
-export interface ManagedReplaceTarget {
+ * or SFTP account, relay or server key, or where it does to the saved sign-in
+ * what the question did not say. */
+export interface ManagedReplaceTarget extends ManagedSignInChange {
   id: string;
   /** Absent where the record holds a configuration only. */
   sharedSecret?: string;
@@ -115,16 +111,23 @@ export function managedStoredCopy(
   };
 }
 
-/** `record` as the import replacing it reads it. */
+/** `record` as the import replacing it reads it, with what the question `said`
+ * of its saved sign-in: nothing, where it is absent. */
 export function managedReplaceTarget(
   record: ManagedExchangeRecord,
+  said: ManagedSignInChange = {},
 ): ManagedReplaceTarget {
   const { id, sharedSecret } = record;
+  const { signInRemoved, signInKeptForNewServerKey } = said;
   const sftpTarget = managedSftpRunTarget(record);
   return {
     id,
     ...(sharedSecret !== undefined ? { sharedSecret } : {}),
     ...(sftpTarget !== undefined ? { sftpTarget } : {}),
+    ...(signInRemoved !== undefined ? { signInRemoved } : {}),
+    ...(signInKeptForNewServerKey !== undefined
+      ? { signInKeptForNewServerKey }
+      : {}),
   };
 }
 
@@ -164,7 +167,7 @@ export function decideCommandLinePairTarget(
     const chosen = chosenStoredCopy(records, imported, options.into);
     if (chosen === undefined) return { kind: "chosen-copy-changed" };
     return runnableManagedExchange(chosen)
-      ? { kind: "replace", ...managedReplaceTarget(chosen) }
+      ? { kind: "replace", ...managedReplaceTarget(chosen, options.into) }
       : { kind: "complete", into: chosen };
   }
   const copies = findRecordsByTermsAndSide(

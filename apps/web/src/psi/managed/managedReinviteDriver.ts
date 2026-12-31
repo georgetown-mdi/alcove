@@ -25,6 +25,7 @@ import { ownRelayForInvitation } from "../transport/ownRelaySetting";
 import { reinviteLocation } from "../invitationLocation";
 
 import {
+  ManagedReinviteSourceChangedError,
   getManagedExchange,
   persistManagedExchangeReinvite,
 } from "./managedExchangeStore";
@@ -117,6 +118,10 @@ const defaultDeps: ManagedReinviteDriverDeps = {
   defaultRelay: (record) => managedReinviteDefaultRelay(record),
 };
 
+/** How many invitations one re-invite composes before it fails, each after an
+ * edit of the exchange landed while the one before it was being made. */
+const MAX_REINVITE_COMPOSITIONS = 5;
+
 /** A completed re-invite: the shareable artifacts the operator forwards out-of-band,
  * plus the record as it now stands in the store -- rotated to the fresh secret with the
  * consumed failure cleared. The caller adopts {@link record} so every subsequent action
@@ -145,9 +150,16 @@ interface ManagedReinviteResult {
  * cannot back. Only the inviter side reaches this; the composer throws for an
  * acceptor.
  *
+ * An edit of the exchange takes no lock, so one can land between the read and
+ * the write, which then refuses. The invitation is dropped, unseen, and another
+ * is composed over the edited record, up to
+ * {@link MAX_REINVITE_COMPOSITIONS} in all.
+ *
  * @throws {ManagedExchangeLockUnavailableError} if a run of the record holds the lock.
  * @throws {Error} if the record is gone, holds a configuration only, or is not
  *   the inviter side.
+ * @throws {ManagedReinviteSourceChangedError} if the record was edited during
+ *   every composition.
  * @throws {ZodError} if the assembled token fails validation at encode, or the
  *   rotation is invalid.
  */
@@ -159,25 +171,42 @@ export async function reinviteManagedExchange(
   return deps.withLock(
     id,
     async () => {
-      const stored = await deps.readRecord(id);
-      if (stored === undefined)
-        throw new Error(`no managed exchange with id ${id}`);
-      const record = runnableManagedExchangeOrRefuse(stored);
-      const reinvite = await composeManagedReinvite(record, deps.location(), {
-        generateSecret: deps.generateSecret,
-        encode: deps.encode,
-        now: deps.now,
-        ownRelay: deps.ownRelay(record),
-        defaultRelay: deps.defaultRelay(record),
-      });
-      const persisted = await deps.persistRotation(
-        record.id,
-        record.sharedSecret,
-        reinvite.rotation,
-        deps.registerRelayKey,
-      );
-      return { reinvite, record: persisted };
+      for (let composed = 1; ; composed += 1) {
+        try {
+          return await composeAndPersist(id, deps);
+        } catch (error) {
+          if (
+            !(error instanceof ManagedReinviteSourceChangedError) ||
+            composed === MAX_REINVITE_COMPOSITIONS
+          )
+            throw error;
+        }
+      }
     },
     lock,
   );
+}
+
+/** One composition over the record as stored, and its write. */
+async function composeAndPersist(
+  id: string,
+  deps: ManagedReinviteDriverDeps,
+): Promise<ManagedReinviteResult> {
+  const stored = await deps.readRecord(id);
+  if (stored === undefined)
+    throw new Error(`no managed exchange with id ${id}`);
+  const record = runnableManagedExchangeOrRefuse(stored);
+  const reinvite = await composeManagedReinvite(record, deps.location(), {
+    generateSecret: deps.generateSecret,
+    encode: deps.encode,
+    now: deps.now,
+    ownRelay: deps.ownRelay(record),
+    defaultRelay: deps.defaultRelay(record),
+  });
+  const persisted = await deps.persistRotation(
+    record,
+    reinvite.rotation,
+    deps.registerRelayKey,
+  );
+  return { reinvite, record: persisted };
 }

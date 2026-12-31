@@ -716,11 +716,7 @@ describe("the secret writes compare the secret they replace", () => {
   test("a rotation over a secret a re-invite replaced refuses and writes nothing", async () => {
     const created = await createRunnableExchange(newExchange());
     const reinvited = generateSharedSecret();
-    await persistManagedExchangeReinvite(
-      created.id,
-      created.sharedSecret,
-      reinviteRotation(reinvited),
-    );
+    await persistManagedExchangeReinvite(created, reinviteRotation(reinvited));
     const before = await getManagedExchange(created.id);
 
     await expect(
@@ -744,8 +740,7 @@ describe("the secret writes compare the secret they replace", () => {
 
     await expect(
       persistManagedExchangeReinvite(
-        created.id,
-        created.sharedSecret,
+        created,
         reinviteRotation(generateSharedSecret()),
       ),
     ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
@@ -761,8 +756,7 @@ describe("the secret writes compare the secret they replace", () => {
       expires: "2099-01-01T00:00:00.000Z",
     });
     await persistManagedExchangeReinvite(
-      created.id,
-      rotated,
+      runnableManagedExchangeOrRefuse((await getManagedExchange(created.id))!),
       reinviteRotation(generateSharedSecret()),
     );
     expect((await getManagedExchange(created.id))?.rotationHistory).toEqual([

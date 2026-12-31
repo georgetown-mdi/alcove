@@ -16,9 +16,13 @@ import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   clearUnfiledExchangeFlag,
   clearUnfiledExchangeFlags,
+  flaggedExchanges,
 } from "../unfiledDisclosureFlag";
+import {
+  unfiledDisclosureKey,
+  unfiledDisclosureKeyExchange,
+} from "../unfiledDisclosure";
 import { mergeIntoStoredDisclosureAccounting } from "../disclosureAccounting";
-import { unfiledDisclosureKey } from "../unfiledDisclosure";
 
 import {
   ManagedExchangeLockUnavailableError,
@@ -72,6 +76,10 @@ import {
   applyManagedExchangeRelayRegistrationConfirmed,
 } from "./managedRecordRelayRegistration";
 import {
+  applyManagedExchangeScheduleAdvance,
+  withHeldWindowsPassed,
+} from "./managedRecordSchedule";
+import {
   chosenStoredCopy,
   decideCommandLinePairTarget,
   managedReplaceTarget,
@@ -92,7 +100,7 @@ import {
   findRecordsByTermsAndSide,
   sameAgreedTermsAndSide,
 } from "./managedLiveCopyMatch";
-import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
+import { managedSignInChange, sameSignInChange } from "./managedSignInChange";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
@@ -974,7 +982,9 @@ interface UnwrittenRecord<TRecord extends ManagedExchangeRecord> {
  * validation is) or the transaction would auto-commit before the write is
  * issued; it throws to abort the transaction, leaving the stored record
  * unchanged. An `apply` returning {@link UnwrittenRecord} writes nothing and
- * resolves with the record it names.
+ * resolves with the record it names. The record written, and resolved with, is
+ * `apply`'s with the windows that passed under a hold the write lifts settled
+ * ({@link withHeldWindowsPassed}).
  *
  * @throws {Error} if no record with `id` exists, or, with `runnable`, if the
  *   stored record holds a configuration only.
@@ -1021,7 +1031,7 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
       if (stored === undefined) throw new ManagedExchangeNotStoredError(id);
       const existing = parseManagedExchangeRecord(stored);
       // The overloads hand an `apply` taking any record only without `runnable`.
-      const next =
+      const applied =
         options.runnable === true
           ? apply(runnableManagedExchangeOrRefuse(existing))
           : (
@@ -1029,10 +1039,11 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
                 existing: ManagedExchangeRecord,
               ) => TRecord | UnwrittenRecord<TRecord>
             )(existing);
-      if ("unwritten" in next) {
-        written = next.unwritten;
+      if ("unwritten" in applied) {
+        written = applied.unwritten;
         return;
       }
+      const next = withHeldWindowsPassed(existing, applied);
       written = next;
       records.put(next);
       // Nothing in the sibling entry is kept, so it is deleted unread: an
@@ -1088,17 +1099,18 @@ async function modifyRunRecordIfCurrent(
   expected: ManagedRunRecordExpectation,
   apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord | undefined,
 ): Promise<ManagedExchangeRecord | undefined> {
-  const outcome: { written?: ManagedExchangeRecord } = {};
-  await modifyStoredRecord(expected.id, (existing) => {
+  const outcome = { wrote: false };
+  const record = await modifyStoredRecord(expected.id, (existing) => {
     if (
       canonicalString(existing.exchangeFile.linkageTerms) !==
       canonicalString(expected.linkageTerms)
     )
       return { unwritten: existing };
-    outcome.written = apply(existing);
-    return outcome.written ?? { unwritten: existing };
+    const next = apply(existing);
+    outcome.wrote = next !== undefined;
+    return next ?? { unwritten: existing };
   });
-  return outcome.written;
+  return outcome.wrote ? record : undefined;
 }
 
 /**
@@ -1482,6 +1494,41 @@ export async function clearManagedExchangeRotationInFlight(
 }
 
 /**
+ * Raised when the stored record is not the one a re-invite was composed over:
+ * an edit, which takes no lock, landed between the read and the write, so
+ * nothing is written and the invitation must not be handed over.
+ */
+export class ManagedReinviteSourceChangedError extends Error {
+  constructor(id: string) {
+    super(
+      `managed exchange ${id} was edited while its re-invite was being made, so nothing was written`,
+    );
+    this.name = "ManagedReinviteSourceChangedError";
+  }
+}
+
+/** Whether `stored` holds everything a re-invite takes from the record it was
+ * composed over: the document with its connection and terms, the relays, the
+ * registrar, the signing identity, and the max-age policy its `expires` is
+ * stamped by. */
+function holdsReinviteSource(
+  stored: ManagedExchangeRecord,
+  composedOver: ManagedExchangeRecord,
+): boolean {
+  const source = (record: ManagedExchangeRecord): string =>
+    JSON.stringify([
+      record.exchangeFile,
+      record.ownRelay,
+      record.defaultRelayOn,
+      record.sftpRelayUrl,
+      record.relayRegistrar,
+      record.signingIdentity,
+      record.tokenMaxAgeDays,
+    ]);
+  return source(stored) === source(composedOver);
+}
+
+/**
  * Persist a re-invite's rotation to the stored record: advance the fresh setup
  * secret, re-derive the `expires` bound, and record the retired secret in the
  * rotation history exactly as
@@ -1506,34 +1553,42 @@ export async function clearManagedExchangeRotationInFlight(
  *
  * The caller holds the record's run+rotate lock ({@link ./managedExchangeLock.ts})
  * across the read the re-invite is composed over and this write, so no run's
- * rotation lands between them. The write replaces `expectedSharedSecret`, the
- * secret the re-invite was composed over, and refuses where the record read
+ * rotation lands between them. The write replaces the secret of `composedOver`,
+ * the record the re-invite was composed over, and refuses where the record read
  * inside the transaction holds another: a safety check, since the lock already
- * excludes every other secret write.
+ * excludes every other secret write. An edit takes no lock, so the write also
+ * refuses where the stored record no longer holds what the invitation states of
+ * `composedOver` ({@link holdsReinviteSource}): the invitation handed to the
+ * partner and the record name one connection.
  *
  * @throws {Error} if no record with `id` exists, or if the stored record holds a
  *   configuration only, narrowed inside the transaction exactly as
  *   {@link persistManagedExchangeRotation} narrows it.
- * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
- *   `expectedSharedSecret`; the transaction aborts and nothing is written.
+ * @throws {ManagedExchangeSecretChangedError} if the stored secret is not that
+ *   of `composedOver`; the transaction aborts and nothing is written.
+ * @throws {ManagedReinviteSourceChangedError} if the stored record was edited
+ *   since `composedOver` was read; the transaction aborts and nothing is
+ *   written.
  * @throws {ZodError} if the stored value is not a valid v4 record or the rotation
  *   produces an invalid one; the transaction aborts and nothing is written.
  */
 export async function persistManagedExchangeReinvite(
-  id: string,
-  expectedSharedSecret: string,
+  composedOver: RunnableManagedExchangeRecord,
   rotation: ManagedExchangeReinviteRotation,
   registerReinvitedKey?: (
     replaced: RunnableManagedExchangeRecord,
     written: RunnableManagedExchangeRecord,
   ) => Promise<RunnableManagedExchangeRecord>,
 ): Promise<RunnableManagedExchangeRecord> {
+  const { id, sharedSecret } = composedOver;
   const read: { replaced?: RunnableManagedExchangeRecord } = {};
-  const retired = await retiredSecret(expectedSharedSecret);
+  const retired = await retiredSecret(sharedSecret);
   const written = await modifyStoredRecord(
     id,
     (existing) => {
-      refuseChangedSecret(existing, expectedSharedSecret);
+      refuseChangedSecret(existing, sharedSecret);
+      if (!holdsReinviteSource(existing, composedOver))
+        throw new ManagedReinviteSourceChangedError(id);
       read.replaced = existing;
       return applyManagedExchangeReinviteRotation(
         existing,
@@ -1822,16 +1877,17 @@ export async function persistManagedExchangeHostKeyPin(
   fingerprint: string,
   readFrom: BrowserHostKeyServer,
 ): Promise<ManagedExchangeRecord | undefined> {
-  const outcome: { pinned?: ManagedExchangeRecord } = {};
-  await modifyStoredRecord(id, (existing) => {
-    outcome.pinned = applyManagedExchangeHostKeyPin(
+  const outcome = { sameServer: false };
+  const record = await modifyStoredRecord(id, (existing) => {
+    const pinned = applyManagedExchangeHostKeyPin(
       existing,
       fingerprint,
       readFrom,
     );
-    return outcome.pinned ?? { unwritten: existing };
+    outcome.sameServer = pinned !== undefined;
+    return pinned ?? { unwritten: existing };
   });
-  return outcome.pinned;
+  return outcome.sameServer ? record : undefined;
 }
 
 /**
@@ -1850,18 +1906,19 @@ export async function replaceManagedExchangeHostKeyPin(
   fingerprint: string,
   shown: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
 ): Promise<ManagedExchangeRecord | undefined> {
-  const outcome: { replaced?: ManagedExchangeRecord } = {};
-  await modifyStoredRecord(id, (existing) => {
-    outcome.replaced = applyManagedExchangeReplacedHostKeyPin(
+  const outcome = { asShown: false };
+  const record = await modifyStoredRecord(id, (existing) => {
+    const replaced = applyManagedExchangeReplacedHostKeyPin(
       existing,
       fingerprint,
       shown,
     );
-    return outcome.replaced === undefined || outcome.replaced === existing
+    outcome.asShown = replaced !== undefined;
+    return replaced === undefined || replaced === existing
       ? { unwritten: existing }
-      : outcome.replaced;
+      : replaced;
   });
-  return outcome.replaced;
+  return outcome.asShown ? record : undefined;
 }
 
 /**
@@ -2251,7 +2308,7 @@ function decideBackupTarget(
     const chosen = chosenStoredCopy(records, imported, options.into);
     return chosen === undefined
       ? { kind: "chosen-copy-changed" }
-      : { kind: "replace", ...managedReplaceTarget(chosen) };
+      : { kind: "replace", ...managedReplaceTarget(chosen, options.into) };
   }
   const liveCopies = findRecordsByTermsAndSide(
     records,
@@ -2297,6 +2354,9 @@ function siblingEntryUnreadable(raw: unknown, id: string): boolean {
  * - `"changed"` -- the record is gone, lacks the import's agreed terms
  *   and side, or holds another secret or SFTP account, relay or server key
  *   than the {@link ManagedReplaceTarget} names.
+ * - `"sign-in-changed"` -- the replace would do to the sign-in saved for the
+ *   record something else than the target says the import's question named, so
+ *   the question is asked again.
  */
 export type ManagedReplaceOutcome =
   | {
@@ -2307,7 +2367,8 @@ export type ManagedReplaceOutcome =
       accountingNotMerged?: true;
     }
   | { kind: "run-in-flight" }
-  | { kind: "changed" };
+  | { kind: "changed" }
+  | { kind: "sign-in-changed" };
 
 /**
  * Replace the stored record of `target`, which the operator chose, with an imported
@@ -2324,7 +2385,10 @@ export type ManagedReplaceOutcome =
  * kept; every other marker is dropped with the replaced secret, and an entry
  * this build cannot parse is dropped whole. What an SFTP exchange signs in with
  * is deleted in the same transaction, unless the imported record names the same
- * host, port, user name and relay ({@link sameSftpAccountAndRelay}).
+ * host, port, user name and relay ({@link sameSftpAccountAndRelay}). What the
+ * replace does to it is worked out in that transaction and compared with what
+ * the question said ({@link managedSignInChange}), so a sign-in saved or removed
+ * since refuses the replace.
  *
  * The step takes the record's run+rotate lock ({@link ./managedExchangeLock.ts})
  * with `ifAvailable` before its transaction opens, as the re-invite does, so a
@@ -2386,8 +2450,14 @@ async function replaceStoredCopy(
       const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
       const disclosures = store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME);
       let outcome: ManagedReplaceOutcome = { kind: "changed" };
-      const reads = [records.get(id), local.get(id), disclosures.get(id)];
-      readEach(reads, ([raw, sibling, storedAccounting]) => {
+      const signIns = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME);
+      const reads = [
+        records.get(id),
+        local.get(id),
+        disclosures.get(id),
+        signIns.get(id),
+      ];
+      readEach(reads, ([raw, sibling, storedAccounting, signIn]) => {
         if (raw === undefined) return;
         const stored = parseManagedExchangeRecord(raw);
         if (!sameAgreedTermsAndSide(stored, runnable)) return;
@@ -2396,11 +2466,19 @@ async function replaceStoredCopy(
           !sameSftpAccountRelayAndPins(managedSftpRunTarget(stored), sftpTarget)
         )
           return;
-        const replaced = applyManagedExchangeImportReplace(
+        const replaced = withHeldWindowsPassed(
           stored,
-          runnable,
-          source,
+          applyManagedExchangeImportReplace(stored, runnable, source),
         );
+        if (
+          !sameSignInChange(
+            managedSignInChange(stored, runnable, signIn),
+            target,
+          )
+        ) {
+          outcome = { kind: "sign-in-changed" };
+          return;
+        }
         const termsProposal = parsedSiblingEntry(
           sibling,
           stored.id,
@@ -2414,8 +2492,7 @@ async function replaceStoredCopy(
           }),
           id,
         );
-        if (!sameSftpAccountAndRelay(stored, replaced))
-          store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
+        if (!sameSftpAccountAndRelay(stored, replaced)) signIns.delete(id);
         keepTurnProviderTokenBeside(
           store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
           id,
@@ -2459,15 +2536,19 @@ function mergedAccounting(
   }
 }
 
-/** The six object stores a delete or a clear spans. */
-const EVERY_MANAGED_STORE = [
-  MANAGED_EXCHANGE_STORE_NAME,
+/** The five object stores holding entries kept beside an exchange's record,
+ * each under the exchange's id, the note of its unfiled runs under
+ * {@link unfiledDisclosureKey}. */
+const SIBLING_STORES = [
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
 ];
+
+/** The six object stores a delete, a clear or a prune spans. */
+const EVERY_MANAGED_STORE = [MANAGED_EXCHANGE_STORE_NAME, ...SIBLING_STORES];
 
 /**
  * Delete a managed exchange in one step, removing everything the browser holds
@@ -2521,4 +2602,59 @@ export async function clearManagedExchanges(): Promise<void> {
     return () => undefined;
   });
   await clearUnfiledExchangeFlags();
+}
+
+/**
+ * Remove every entry kept for an exchange this browser no longer holds: one in
+ * a sibling store under an id no record is stored under, the note of its
+ * unfiled runs, and its localStorage fallback flag. A build that did not look
+ * for the record before a run's write ({@link writeWhileStored}) could leave
+ * them behind a removal.
+ *
+ * The records and the entries are read, and the entries deleted, in one
+ * readwrite transaction over all six stores. An exchange and what is stored
+ * with it are saved in one transaction too, and every later write beside it
+ * looks for the record in its own, so none lands between the read and the
+ * delete. The records' keys are read and no value is parsed: an exchange this
+ * build cannot read keeps its entries. An entry under any other shape of key
+ * is left, as is the signing-identity store, which belongs to no exchange.
+ *
+ * The flags are read before the transaction, so one raised for an exchange
+ * saved after it is not among those compared, and dropped after it, so nothing
+ * is dropped for a read that failed.
+ *
+ * @throws if the database does not open, or a read or the transaction fails;
+ *   nothing is removed.
+ */
+export async function pruneRemovedExchangeEntries(): Promise<void> {
+  const flagged = flaggedExchanges();
+  const stored = await runTransaction(
+    EVERY_MANAGED_STORE,
+    "readwrite",
+    ({ store, readEach }) => {
+      const ids = new Set<IDBValidKey>();
+      const siblings = SIBLING_STORES.map(store);
+      readEach(
+        [
+          store(MANAGED_EXCHANGE_STORE_NAME).getAllKeys(),
+          ...siblings.map((sibling) => sibling.getAllKeys()),
+        ],
+        ([records, ...entries]) => {
+          for (const id of records) ids.add(id);
+          siblings.forEach((sibling, at) => {
+            for (const key of entries[at]) {
+              const id =
+                typeof key === "string"
+                  ? key
+                  : unfiledDisclosureKeyExchange(key);
+              if (id !== undefined && !ids.has(id)) sibling.delete(key);
+            }
+          });
+        },
+      );
+      return () => ids;
+    },
+  );
+  for (const id of flagged)
+    if (!stored.has(id)) await clearUnfiledExchangeFlag(id);
 }

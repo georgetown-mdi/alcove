@@ -13,8 +13,8 @@
  * "A run whose record was not filed").
  *
  * A flag is cleared where its alert has rendered, and where the exchange is
- * deleted or every exchange is cleared, so nothing keeps the id of an exchange
- * this browser no longer holds.
+ * deleted or every exchange is cleared, and at app start where the exchange is
+ * gone, so nothing keeps the id of an exchange this browser no longer holds.
  *
  * Every write here reads the whole value and writes it back, and a second tab
  * writing between the two would drop what the first stored -- an unrecorded run
@@ -101,7 +101,7 @@ async function underWriteLock<T>(write: () => T): Promise<T> {
 /** The flagged ids as the stored value holds them, oldest first, or an empty
  * list where nothing is stored, the value is not this version, or storage is
  * unavailable (server rendering, blocked quota). */
-function flaggedExchanges(): Array<string> {
+export function flaggedExchanges(): Array<string> {
   let raw: string | null;
   try {
     raw = globalThis.localStorage.getItem(STORAGE_KEY);

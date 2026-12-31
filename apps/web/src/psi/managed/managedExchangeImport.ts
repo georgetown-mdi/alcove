@@ -215,9 +215,15 @@ type ManagedInstall = (
   accounting?: StoredDisclosureAccounting,
 ) => Promise<ManagedExchangeRecord>;
 
-/** The replace that landed, or the refusal a replace that wrote nothing is. */
+/**
+ * The replace that landed, or the refusal a replace that wrote nothing is.
+ * Where the replace would do to a saved sign-in what the question did not say,
+ * the refusal is `questionAgain`: the question put over what is stored by then,
+ * or undefined where no stored record is left to ask about.
+ */
 async function replacedOrRefuse(
   replace: ManagedReplace,
+  questionAgain: () => Promise<Error | undefined>,
   target: ManagedReplaceTarget,
   at: string,
   imported: ManagedExchangeRecord,
@@ -226,6 +232,10 @@ async function replacedOrRefuse(
 ): Promise<Extract<ManagedReplaceOutcome, { kind: "replaced" }>> {
   const replaced = await replace(target, at, imported, source, accounting);
   if (replaced.kind === "replaced") return replaced;
+  if (replaced.kind === "sign-in-changed")
+    throw (
+      (await questionAgain()) ?? new ManagedImportChosenCopyError("changed")
+    );
   throw new ManagedImportChosenCopyError(replaced.kind);
 }
 
@@ -440,8 +450,8 @@ function grantsMissingHere(
  * @throws {ManagedImportAlreadyHeldError} if a stored record holds the artifact's
  *   secret; nothing is written.
  * @throws {ManagedImportLiveCopyError} if a stored record not in `besideIds` has
- *   the artifact's agreed terms and side, and `into` chose none; nothing is
- *   written.
+ *   the artifact's agreed terms and side, and `into` chose none, or chose one
+ *   whose saved sign-in changed after the question; nothing is written.
  * @throws {ManagedImportChosenCopyError} if the record `into` names can no
  *   longer take the backup; nothing is written.
  * @throws {ZodError} if the artifact or the reconstructed record is invalid, or the
@@ -459,25 +469,28 @@ export async function importManagedExchange(
   } = importManagedExchangeArtifact(source);
   const { accounting, notRestored } = accountingToStore(imported);
   const at = deps.now().toISOString();
+  const askAbout = async (copies: ReadonlyArray<ManagedStoredCopy>) =>
+    new ManagedImportLiveCopyError(
+      await describedCopies(copies, reconstructed, deps.describeCopies),
+    );
   const reconciled = await deps.reconcile(reconstructed, options);
   if (reconciled.kind === "held")
     throw new ManagedImportAlreadyHeldError(
       reconciled.label,
       reconciled.stateUnreadable === true,
     );
-  if (reconciled.kind === "live-copy")
-    throw new ManagedImportLiveCopyError(
-      await describedCopies(
-        reconciled.copies,
-        reconstructed,
-        deps.describeCopies,
-      ),
-    );
+  if (reconciled.kind === "live-copy") throw await askAbout(reconciled.copies);
   if (reconciled.kind === "chosen-copy-changed")
     throw new ManagedImportChosenCopyError("changed");
   if (reconciled.kind === "replace") {
     const replaced = await replacedOrRefuse(
       deps.replace,
+      async () => {
+        const again = await deps.reconcile(reconstructed);
+        return again.kind === "live-copy"
+          ? await askAbout(again.copies)
+          : undefined;
+      },
       reconciled,
       at,
       reconstructed,
@@ -767,7 +780,8 @@ async function chosenSigner(
  *   another party or cannot be read.
  * @throws {ManagedImportAlreadyHeldError} if a stored record holds the key
  *   file's secret.
- * @throws {ManagedImportStoredCopyError} if the import stops to ask.
+ * @throws {ManagedImportStoredCopyError} if the import stops to ask, or asks
+ *   again since the chosen record's saved sign-in changed after the question.
  * @throws {ManagedImportChosenCopyError} if the record `options.into` names
  *   can no longer take the pair.
  * @throws {ZodError} if the record, the completion, the replace, or the
@@ -811,11 +825,21 @@ export async function importManagedCommandLinePair(
     };
   };
   const at = deps.now().toISOString();
+  const askAbout = async (copies: ReadonlyArray<ManagedStoredCopy>) =>
+    new ManagedImportStoredCopyError(
+      await describedCopies(copies, imported, deps.describeCopies),
+    );
   const reconciled = await deps.reconcile(imported, at, options);
   if (reconciled.kind === "completed") return landed(reconciled.record);
   if (reconciled.kind === "replace") {
     const replaced = await replacedOrRefuse(
       deps.replace,
+      async () => {
+        const again = await deps.reconcile(imported, at);
+        return again.kind === "stored-copy"
+          ? await askAbout(again.copies)
+          : undefined;
+      },
       reconciled,
       at,
       imported,
@@ -824,9 +848,7 @@ export async function importManagedCommandLinePair(
     return landed(replaced.record);
   }
   if (reconciled.kind === "stored-copy")
-    throw new ManagedImportStoredCopyError(
-      await describedCopies(reconciled.copies, imported, deps.describeCopies),
-    );
+    throw await askAbout(reconciled.copies);
   if (reconciled.kind === "chosen-copy-changed")
     throw new ManagedImportChosenCopyError("changed");
   if (reconciled.kind === "held")
