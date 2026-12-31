@@ -10,11 +10,13 @@ import { RELAY_URL_FIELD_LABELS } from "../transport/ownRelaySetting";
 
 import type { HeldSftpField, ManagedRunHold } from "./managedRunHold";
 
+const SERVER_KEY_HOLD =
+  "Scheduled runs are held until you trust the SFTP server's key";
+
 /** The title of what a saved exchange shows, or notifies, while its runs are
  * held. */
 export function runHoldTitle(hold: ManagedRunHold): string {
-  if (hold.setting === "sftp-server-key")
-    return "Scheduled runs are held until you confirm the SFTP server's key";
+  if (hold.setting === "sftp-server-key") return SERVER_KEY_HOLD;
   return hold.setting === "coordination-server" ||
     hold.setting === "sftp-connection" ||
     hold.setting === "configuration"
@@ -37,7 +39,9 @@ const HELD_SFTP_FIELD_NAMES: Readonly<Record<HeldSftpField, string>> = {
 export function heldSftpFieldNames(
   fields: ReadonlyArray<HeldSftpField>,
 ): string {
-  return fields.map((field) => HELD_SFTP_FIELD_NAMES[field]).join(", and ");
+  return new Intl.ListFormat("en").format(
+    fields.map((field) => HELD_SFTP_FIELD_NAMES[field]),
+  );
 }
 
 /** The one line the exchange's row in the list and its notification say for
@@ -71,13 +75,10 @@ export function runHoldRowLine(hold: ManagedRunHold): string {
     case "sftp-connection":
       return held(
         heldSftpFieldNames(hold.fields),
-        `Correct it ${ON_ITS_PAGE}.`,
+        `Correct this ${ON_ITS_PAGE}.`,
       );
     case "sftp-server-key":
-      return (
-        "Scheduled runs are held: no key is confirmed for the SFTP server. " +
-        `Confirm it ${ON_ITS_PAGE}.`
-      );
+      return `${SERVER_KEY_HOLD}. Check it ${ON_ITS_PAGE}.`;
     case "configuration":
       return held(
         [

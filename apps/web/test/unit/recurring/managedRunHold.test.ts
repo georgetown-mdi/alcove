@@ -32,6 +32,7 @@ import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { HeldSftpField } from "@psi/managed/managedRunHold";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 // What holds a saved exchange's runs, what its page and its row say about it,
@@ -96,7 +97,7 @@ describe.each(HELD_RECORD_CASES)("$kind", ({ fields, names, remedy }) => {
     expect(line).toContain(`${names.row} cannot be used.`);
     expect(line).not.toMatch(/example\.org|:\/\/|99999|site\/one|substring/);
     expect(line).toMatch(
-      /Correct it under Connection settings on the exchange's page\.$|Set up this exchange again\.$|Ask your partner for a new invitation, and accept it\.$|Open the exchange to see how to correct it\.$/,
+      /Correct (it|this) under Connection settings on the exchange's page\.$|Set up this exchange again\.$|Ask your partner for a new invitation, and accept it\.$|Open the exchange to see how to correct it\.$/,
     );
   });
 });
@@ -373,6 +374,27 @@ describe("a corrected setting", () => {
   );
 });
 
+describe("several SFTP settings no run can use", () => {
+  test.each<[ReadonlyArray<HeldSftpField>, string]>([
+    [["path", "username"], "the SFTP folder and the SFTP username"],
+    [
+      ["host", "path", "username"],
+      "the SFTP server address, the SFTP folder, and the SFTP username",
+    ],
+  ])("are named together: %j", (fields, names) => {
+    const hold = { setting: "sftp-connection", fields: [...fields] } as const;
+    expect(runHoldMessage(hold, record())).toBe(
+      `Under Connection settings, ${names} cannot be used. This exchange does ` +
+        "not run, on its schedule or from this page, until you correct this " +
+        "there and save.",
+    );
+    expect(runHoldRowLine(hold)).toBe(
+      `Runs are held: ${names} cannot be used. Correct this under Connection ` +
+        "settings on the exchange's page.",
+    );
+  });
+});
+
 describe("an SFTP server with no confirmed key", () => {
   const schedule = {
     anchor: "2026-01-06T14:00:00.000Z",
@@ -387,7 +409,7 @@ describe("an SFTP server with no confirmed key", () => {
       { sftpSettings: { host: "sftp.example.net" } },
     );
 
-  test("holds the scheduled runs alone, and says where to confirm it", () => {
+  test("holds the scheduled runs alone, and says where to check it", () => {
     const stored = moved({ schedule });
     const hold = managedScheduledRunHold(stored);
 
@@ -395,11 +417,13 @@ describe("an SFTP server with no confirmed key", () => {
     expect(hold).toEqual({ setting: "sftp-server-key" });
     if (hold === undefined) return;
     expect(runHoldTitle(hold)).toBe(
-      "Scheduled runs are held until you confirm the SFTP server's key",
+      "Scheduled runs are held until you trust the SFTP server's key",
     );
-    expect(runHoldMessage(hold, stored)).toContain(CHECK_SERVER_KEY_LABEL);
+    expect(runHoldMessage(hold, stored)).toBe(
+      `Under Connection settings on this page, choose ${CHECK_SERVER_KEY_LABEL}.`,
+    );
     expect(savedExchangeRow(stored, undefined, NOW).runHoldLine).toBe(
-      "Scheduled runs are held: no key is confirmed for the SFTP server. Confirm it under Connection settings on the exchange's page.",
+      "Scheduled runs are held until you trust the SFTP server's key. Check it under Connection settings on the exchange's page.",
     );
   });
 

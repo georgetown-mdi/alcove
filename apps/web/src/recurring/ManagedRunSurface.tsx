@@ -766,6 +766,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               host={host}
               sftpSignInSaved={sftpSignIn.saved}
               sftpBrowserKeySaved={sftpSignIn.browserKeySaved}
+              runUnderWay={running || preparingRun}
               accountingRead={accountingRead}
               backupLeftOutAccounting={
                 load.backupMarker?.accountingLeftOut === true

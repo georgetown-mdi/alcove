@@ -164,6 +164,7 @@ function detail(
     onStopRunAndReinvite: () => undefined,
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
+    runUnderWay: false,
     host: {
       fileUnfiled: () => Promise.resolve(),
       dropUnrecordedRunFlag: () => undefined,

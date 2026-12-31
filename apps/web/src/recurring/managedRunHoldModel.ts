@@ -141,14 +141,12 @@ export function runHoldMessage(
     case "sftp-connection":
       return (
         `Under Connection settings, ${heldSftpFieldNames(hold.fields)} ` +
-        `cannot be used. ${HELD_RUNS} until you correct it there and save.`
+        `cannot be used. ${HELD_RUNS} until you correct this there and save.`
       );
     case "sftp-server-key":
       return (
-        "No key is confirmed for this exchange's SFTP server, so scheduled " +
-        "runs do not connect to it. Under Connection settings on this page, " +
-        `choose ${CHECK_SERVER_KEY_LABEL}, and trust the key if it matches ` +
-        "the one the server's administrator gives you."
+        "Under Connection settings on this page, choose " +
+        `${CHECK_SERVER_KEY_LABEL}.`
       );
     case "configuration": {
       const problems = hold.settings.map(({ name, message }) =>

@@ -57,27 +57,36 @@ export class ManagedSftpSignInMissingError extends UsageError {
   }
 }
 
-/** What changed under a sign-in given for a saved exchange, as the start of a
- * sentence. */
-export const SFTP_ACCOUNT_CHANGED_TEXT =
-  "This exchange's SFTP server, port, username or relay was changed, under " +
-  "Connection settings or by an import";
+const SFTP_ACCOUNT_CHANGED = "The SFTP server, username, or relay was changed";
 
-/** What to do about {@link SFTP_ACCOUNT_CHANGED_TEXT}. */
-export const SFTP_ACCOUNT_CHANGED_STEP =
-  "If the change was yours, give the sign-in again if the page asks for it. " +
-  "If it was not, remove the exchange and import your own backup.";
+const NOT_YOUR_CHANGE_STEP =
+  "If you did not make the change, remove the exchange and import your own " +
+  "backup.";
+
+/** Why a sign-in given for a saved exchange was not used for a run, or not
+ * saved: what it signs in to was changed since, by an import or an edit on the
+ * page. */
+export function givenSignInOutdatedText(refused: "used" | "saved"): string {
+  return (
+    `${SFTP_ACCOUNT_CHANGED} after you gave the sign-in, so it was not ` +
+    `${refused}. Give it again. ${NOT_YOUR_CHANGE_STEP}`
+  );
+}
 
 /** A run of a saved exchange was given a sign-in for another host, port, user
  * name or relay than its stored record names, or started from a record that
  * names another, refused before the relay is dialed. An import or the page's
  * Connection settings changed them on the stored record. It is recorded as a
  * run with nothing to sign in with; what this browser remembers since the
- * change is not used. */
+ * change is not used. `signIn` is what the run had to sign in with. */
 export class ManagedSftpAccountChangedError extends UsageError {
-  constructor() {
+  constructor(signIn: "given" | "remembered") {
     super(
-      `${SFTP_ACCOUNT_CHANGED_TEXT}, so the run did not sign in. ${SFTP_ACCOUNT_CHANGED_STEP}`,
+      signIn === "given"
+        ? givenSignInOutdatedText("used")
+        : `${SFTP_ACCOUNT_CHANGED} as the run started, so the run did not ` +
+            "sign in. Run the exchange again, and give the sign-in if the " +
+            `page asks for it. ${NOT_YOUR_CHANGE_STEP}`,
     );
     markStatesItsOwnNextStep(this);
   }

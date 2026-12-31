@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  serverKeyUnreadReason,
   sftpSettingsEdits,
   sftpSettingsErrors,
   sftpSettingsTextFrom,
 } from "@recurring/managedSftpConnectionSettingsModel";
+import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
@@ -94,6 +96,25 @@ describe("a save", () => {
       sftpSettings: edits,
     });
     expect(sftpSettingsTextFrom(saved)).toEqual({ ...seed, path: "/moved" });
+  });
+});
+
+describe("why the server's key was not read", () => {
+  test("names a server the relay cannot reach, and no step for a run", () => {
+    const closed = new BrowserSshRelayClosedError(4001, "", false);
+    expect(serverKeyUnreadReason(new Error("probe", { cause: closed }))).toBe(
+      "The SFTP relay could not reach the SFTP server.",
+    );
+    expect(serverKeyUnreadReason(closed)).toBe(
+      "The SFTP relay could not reach the SFTP server.",
+    );
+  });
+
+  test("is the cause's own words for any other close", () => {
+    const closed = new BrowserSshRelayClosedError(1006, "", false);
+    expect(serverKeyUnreadReason(new Error("probe", { cause: closed }))).toBe(
+      "The SFTP relay closed the connection (code 1006).",
+    );
   });
 });
 

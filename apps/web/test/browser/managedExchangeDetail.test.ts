@@ -203,6 +203,7 @@ function managedDetail({
     onStopRunAndReinvite: () => undefined,
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
+    runUnderWay: false,
     ...props,
     host: {
       fileUnfiled: () => Promise.resolve(),

@@ -1,7 +1,6 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Alert, Stack, Text, TextInput } from "@mantine/core";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   SftpFolderField,
@@ -24,6 +23,7 @@ import styles from "@styles/app.module.css";
 
 import {
   SFTP_SETTINGS_FIELDS,
+  serverKeyUnreadReason,
   sftpSettingsEdits,
   sftpSettingsErrors,
   sftpSettingsTextFrom,
@@ -42,8 +42,8 @@ import type { ManagedSftpKeyCheck } from "@psi/managed/managedSftpRun";
 /** What the last save did, as the status line says it. */
 const SAVED = "Connection settings saved.";
 const SAVED_WITHOUT_SIGN_IN =
-  "Connection settings saved. The sign-in for the old username is removed " +
-  "from this browser, so the next run asks for one.";
+  "Connection settings saved. Give the new username's key or password under " +
+  "SFTP sign-in.";
 
 /**
  * A saved SFTP exchange's Connection settings: its relay, server, port, folders
@@ -51,12 +51,15 @@ const SAVED_WITHOUT_SIGN_IN =
  * ones the exchange has, one or two. A save that names another server or port
  * drops the key confirmed for the old one, and this then asks about the new
  * server's (`onCheckServerKey`), as the button does while none is confirmed.
+ * Neither asks while a run of the page is under way, whose own question about a
+ * key a second one would answer.
  */
 export function ManagedSftpConnectionSettings({
   record,
   signInSaved,
   browserKeySaved,
   checkingKey,
+  runUnderWay,
   onSave,
   onCheckServerKey,
 }: {
@@ -67,6 +70,8 @@ export function ManagedSftpConnectionSettings({
   browserKeySaved: boolean;
   /** Whether the server's key is being read or asked about. */
   checkingKey: boolean;
+  /** Whether a run started on this page is under way. */
+  runUnderWay: boolean;
   onSave: (
     edits: ManagedExchangeLocalEditsSource,
   ) => Promise<ManagedExchangeRecord>;
@@ -89,6 +94,16 @@ export function ManagedSftpConnectionSettings({
     Partial<Record<keyof SftpSettingsText, HTMLInputElement | null>>
   >({});
   useAppShellUpdateHold(checkingKey, "edits");
+  // Read once a save has settled, during which a run can have started.
+  const runUnderWayNow = useRef(runUnderWay);
+  useLayoutEffect(() => {
+    runUnderWayNow.current = runUnderWay;
+  });
+  // The run asks about the key itself, so what the last check said is over.
+  if (runUnderWay && check !== undefined) setCheck(undefined);
+  const awaitsKey = awaitsSftpServerKey(record);
+  const unread = awaitsKey && check?.kind === "failed" ? check : undefined;
+  const serverChanged = awaitsKey && check?.kind === "changed";
   const removesSignIn =
     signInSaved && values.username.trim() !== seedText.username;
 
@@ -113,9 +128,7 @@ export function ManagedSftpConnectionSettings({
       const kind = await onCheckServerKey();
       setCheck(kind === "declined" ? undefined : { kind });
     } catch (error) {
-      // The probe's own error repeats its cause's words after its step.
-      const { cause = error } = error as { cause?: unknown };
-      setCheck({ kind: "failed", reason: sanitizeErrorForDisplay(cause) });
+      setCheck({ kind: "failed", reason: serverKeyUnreadReason(error) });
     }
   }
 
@@ -150,6 +163,7 @@ export function ManagedSftpConnectionSettings({
       before !== undefined &&
       after !== undefined &&
       awaitsSftpServerKey(stored) &&
+      !runUnderWayNow.current &&
       !sameSftpServer(before.connection.server, after.connection.server)
     )
       await checkKey();
@@ -159,8 +173,9 @@ export function ManagedSftpConnectionSettings({
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Connection settings</h2>
       <p className={styles.small}>
-        If the SFTP server or its relay moves, change it here. Your partner
-        changes their own copy.
+        If the SFTP server or its relay moves, change it here, and tell your
+        partner to change their copy. The relay leads to one server: ask whoever
+        runs it whether its url changes too.
       </p>
       <Stack gap="sm" mt="sm">
         <TextInput
@@ -185,12 +200,10 @@ export function ManagedSftpConnectionSettings({
       </Stack>
       {removesSignIn && (
         <p className={styles.small}>
-          {browserKeySaved
-            ? "Saving another username removes the key an earlier version of " +
-              "Alcove made in this browser, and it cannot be recovered. The " +
-              "next run asks for your own key file or password."
-            : "Saving another username removes the sign-in saved in this " +
-              "browser for the old one, so the next run asks for it."}
+          Saving another username removes the sign-in saved for the old one.
+          {browserKeySaved &&
+            " Alcove made that key, and it cannot be recovered."}{" "}
+          Give the new one under SFTP sign-in.
         </p>
       )}
       {failed && (
@@ -208,9 +221,9 @@ export function ManagedSftpConnectionSettings({
         {saved !== undefined && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>{saved}</p>
         )}
-        {check?.kind === "confirmed" && (
+        {!awaitsKey && check?.kind === "confirmed" && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>
-            The server&apos;s key is confirmed and saved with this exchange.
+            The server&apos;s key is saved.
           </p>
         )}
       </StatusRegion>
@@ -222,18 +235,18 @@ export function ManagedSftpConnectionSettings({
       >
         Save connection settings
       </BusyButton>
-      {check?.kind === "failed" && (
+      {unread !== undefined && (
         <Alert
           role="alert"
           color="error"
           title="The server's key could not be read"
           mt="sm"
         >
-          {check.reason} Check the SFTP relay url and the server here, then
-          choose {CHECK_SERVER_KEY_LABEL}.
+          {unread.reason} If the SFTP relay url or the server above is wrong,
+          correct it and save. Then choose {CHECK_SERVER_KEY_LABEL}.
         </Alert>
       )}
-      {check?.kind === "changed" && (
+      {serverChanged && (
         <Alert
           role="alert"
           color="warn"
@@ -244,17 +257,23 @@ export function ManagedSftpConnectionSettings({
           was checked. Check the key of the server shown here.
         </Alert>
       )}
-      {awaitsSftpServerKey(record) && (
+      {awaitsKey && (
         <>
-          <Text mt="md" className={styles.small}>
-            No key is confirmed for this server, so nothing is sent to it. Ask
-            its administrator for the key&apos;s fingerprint, then choose{" "}
-            {CHECK_SERVER_KEY_LABEL} and trust the key only if the two match.
-          </Text>
+          {unread === undefined && !serverChanged && (
+            <Text mt="md" className={styles.small}>
+              You have not trusted this server&apos;s key yet, so no run signs
+              in to it.{" "}
+              {runUnderWay
+                ? "You can check it here once the run on this page has ended."
+                : "Ask its administrator for the key's fingerprint, then " +
+                  `choose ${CHECK_SERVER_KEY_LABEL}.`}
+            </Text>
+          )}
           <BusyButton
             variant="default"
             mt="sm"
             busy={checkingKey}
+            disabled={runUnderWay}
             onClick={() => {
               setSaved(undefined);
               void checkKey();

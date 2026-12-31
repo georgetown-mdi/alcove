@@ -4,6 +4,14 @@
  * edits {@link ManagedSftpSettings} takes.
  */
 
+import { causeChainSome } from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
+import {
+  BrowserSshRelayClosedError,
+  RELAY_CLOSE_SERVER_UNREACHABLE,
+  RELAY_SERVER_UNREACHABLE_TEXT,
+} from "@psi/transport/browserSsh/browserSshErrors";
 import {
   managedSftpRunTarget,
   withoutUndefinedValues,
@@ -52,6 +60,23 @@ const INBOUND_FOLDER_REQUIRED = "Enter the folder your partner writes to.";
 const OUTBOUND_FOLDER_REQUIRED = "Enter the folder you write to.";
 const UNUSABLE_FOLDER =
   "This folder holds a character that no folder name can hold. Enter it again.";
+
+/** Why a check of the server's key read none, with no step to run the exchange,
+ * which is not what follows a check. */
+export function serverKeyUnreadReason(error: unknown): string {
+  if (
+    causeChainSome(
+      error,
+      (link) =>
+        link instanceof BrowserSshRelayClosedError &&
+        link.code === RELAY_CLOSE_SERVER_UNREACHABLE,
+    )
+  )
+    return RELAY_SERVER_UNREACHABLE_TEXT;
+  // The probe's own error repeats its cause's words after its step.
+  const { cause = error } = error as { cause?: unknown };
+  return sanitizeErrorForDisplay(cause);
+}
 
 /** The stored settings of `record`, an exchange that runs over SFTP, as its
  * page's fields show them. */

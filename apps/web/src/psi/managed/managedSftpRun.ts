@@ -113,7 +113,7 @@ async function runCredential(
   attended: boolean,
 ): Promise<BrowserSshCredential> {
   if (given !== undefined && !sameSftpAccountAndRelay(given.givenFor, record))
-    throw new ManagedSftpAccountChangedError();
+    throw new ManagedSftpAccountChangedError("given");
   const read = await readManagedSftpCredential(record);
   switch (read.kind) {
     case "held":
@@ -131,7 +131,9 @@ async function runCredential(
       // The run holds the lock an import takes, so the page's Connection
       // settings changed the record: the window's next attempt reads it.
       if (!attended) throw new ManagedRunStoppedError(record.id);
-      throw new ManagedSftpAccountChangedError();
+      throw new ManagedSftpAccountChangedError(
+        given === undefined ? "remembered" : "given",
+      );
     default:
       throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS[read.kind]);
   }

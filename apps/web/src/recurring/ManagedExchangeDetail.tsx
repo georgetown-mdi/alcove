@@ -183,6 +183,7 @@ export function ManagedExchangeDetail({
   host,
   sftpSignInSaved,
   sftpBrowserKeySaved,
+  runUnderWay,
   accountingRead,
   backupLeftOutAccounting = false,
   unfiledDisclosureRead,
@@ -224,6 +225,8 @@ export function ManagedExchangeDetail({
   sftpSignInSaved?: boolean | undefined;
   /** Whether that is a key made in this browser. */
   sftpBrowserKeySaved?: boolean;
+  /** Whether a run started on this page is under way, from the press on. */
+  runUnderWay: boolean;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
    * accounting beside flags, so a failed read can never render as "nothing was
@@ -359,6 +362,7 @@ export function ManagedExchangeDetail({
           signInSaved={sftpSignInSaved === true}
           browserKeySaved={sftpBrowserKeySaved === true}
           checkingKey={checkingSftpServerKey}
+          runUnderWay={runUnderWay}
           onSave={saveLocalFields}
           onCheckServerKey={checkSftpServerKey}
         />

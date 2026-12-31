@@ -501,8 +501,14 @@ describe("a run whose stored record has no SFTP run", () => {
         ),
         id: stored.id,
       };
-      expect(await runRefusal(earlier, true)).toBeInstanceOf(
-        ManagedSftpAccountChangedError,
+      const refusal = await runRefusal(earlier, true);
+      expect(refusal).toBeInstanceOf(ManagedSftpAccountChangedError);
+      // Nothing was given for this run, so there is nothing to give again.
+      expect((refusal as Error).message).toBe(
+        "The SFTP server, username, or relay was changed as the run started, " +
+          "so the run did not sign in. Run the exchange again, and give the " +
+          "sign-in if the page asks for it. If you did not make the change, " +
+          "remove the exchange and import your own backup.",
       );
       expect(await runRefusal(earlier)).toBeInstanceOf(ManagedRunStoppedError);
     },
@@ -529,6 +535,11 @@ describe("a run whose stored record has no SFTP run", () => {
         (caught: unknown) => caught,
       );
       expect(error).toBeInstanceOf(ManagedSftpAccountChangedError);
+      expect((error as Error).message).toBe(
+        "The SFTP server, username, or relay was changed after you gave the " +
+          "sign-in, so it was not used. Give it again. If you did not make " +
+          "the change, remove the exchange and import your own backup.",
+      );
       expect(browserSftpSignInFailure(error)).toBe("missing");
     },
   );

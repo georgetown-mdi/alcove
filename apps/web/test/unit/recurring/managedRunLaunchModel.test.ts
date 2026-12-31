@@ -794,6 +794,31 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
   });
 
+  test.each(["transport", "missed"] as const)(
+    "over SFTP, a failed connection beside a recorded %s names the server and relay, which a re-invite would keep",
+    (recorded) => {
+      const failure = classifyAgainstOneRecord(
+        new BrowserSshRelayClosedError(4001, "", false),
+        record({
+          ...SFTP_RECORD_FIELDS,
+          lastRun:
+            recorded === "missed"
+              ? { at: "2026-07-14T09:00:00.000Z", outcome: "missed" }
+              : failed("transport"),
+        }),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.kind).toBe("transport");
+      expect(failure.message).toBe(
+        "This is usually a temporary connection problem, not a problem with " +
+          "your data. Try again. If it keeps failing, check the SFTP server " +
+          "and relay under Connection settings on this page.",
+      );
+    },
+  );
+
   test("a live no-show against a standing missed outcome keeps the no-show state", () => {
     // The repeat case: the run before this one also ended with nobody there, so
     // the record has a missed outcome of its own and the live error agrees
@@ -1077,7 +1102,12 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
         NOW,
       ),
     ).toEqual(
-      managedRunTierFailure("transport", record(fields), undefined, NOW),
+      managedRunTierFailure(
+        "transport",
+        record({ ...SFTP_RECORD_FIELDS, ...fields }),
+        undefined,
+        NOW,
+      ),
     );
   });
 });
