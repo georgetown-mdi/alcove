@@ -11,7 +11,6 @@ import { matchingKeyTurnedOffBy } from "@psi/managed/managedRecordTerms";
 
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
-  APPLY_TERMS_PROPOSAL_LABEL,
   DECLINE_TERMS_CHANGE_LABEL,
   STOP_RUN_LABEL,
   TERMS_CHANGE_QUESTION_TITLE,
@@ -63,7 +62,8 @@ export function TermsChangeQuestion({
 }) {
   const offered = weighed === undefined || managedTermsAcceptable(weighed);
   const decision = weighed?.decision;
-  const notes = decision === undefined ? [] : termsNoColumnNotes(decision);
+  const notes =
+    decision === undefined ? [] : termsNoColumnNotes(decision, false);
   return (
     <QuestionDialog
       opened
@@ -116,7 +116,7 @@ export function TermsChangeQuestion({
 
 /**
  * The partner's terms a run refused and kept, reviewed over the input file,
- * with Apply and Decline, offered whether or not a run is in flight.
+ * with Accept and Decline, offered whether or not a run is in flight.
  */
 export function TermsProposalPanel({
   record,
@@ -129,10 +129,10 @@ export function TermsProposalPanel({
   record: RunnableManagedExchangeRecord;
   proposal: ManagedTermsProposal;
   busy: boolean;
-  /** What went wrong with the last Apply or Decline, when one did not
+  /** What went wrong with the last Accept or Decline, when one did not
    * complete. */
   failure: string | undefined;
-  /** Applies the proposal as `decision` shows it, over the input file `source`
+  /** Takes the proposal on as `decision` shows it, over the input file `source`
    * names. */
   onApply: (
     decision: ManagedTermsDecision,
@@ -169,7 +169,7 @@ export function TermsProposalPanel({
               void onApply(offered, source).then(() => review.reread())
             }
           >
-            {APPLY_TERMS_PROPOSAL_LABEL}
+            {ACCEPT_TERMS_CHANGE_LABEL}
           </BusyButton>
         )}
         <BusyButton variant="default" disabled={busy} onClick={onDecline}>

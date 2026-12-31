@@ -162,6 +162,7 @@ export async function applyManagedTermsProposal(
         scope: "apply",
         partnerTerms: stored.partnerTerms,
         header: decision.write.header,
+        choices: decision.write.choices,
       },
     },
     source,

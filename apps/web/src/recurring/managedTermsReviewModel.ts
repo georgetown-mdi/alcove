@@ -11,12 +11,16 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
+import { columnNamesFound, fieldsRead } from "@psi/managed/managedTermsColumns";
+import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
+
+import { fieldLineLabels } from "./managedTermsFieldListModel";
 
 import type {
   ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /** The control that opens the new terms. */
 export const NEW_TERMS_LABEL = "The new terms";
@@ -42,121 +46,197 @@ export const TERMS_INPUT_FILE_TEXT =
 /** The action that reads it. */
 export const CHOOSE_TERMS_INPUT_FILE_LABEL = "Choose your input file";
 
+/** The action that reads another file once one was read. */
+export const CHOOSE_OTHER_TERMS_INPUT_FILE_LABEL = "Choose a different file";
+
 /** What is said while the folder's file is read. */
 export const READING_TERMS_INPUT_TEXT = "Reading your input file.";
 
-/** What is said once the file is read and the terms can be accepted. */
+/** What is said below the list once the terms can be accepted. */
 export const TERMS_INPUT_COVERS_TEXT =
-  "This exchange can use your input file with the new terms.";
+  "You can accept these terms with this file. Check the columns above first.";
 
 /**
- * Why the terms `weighed` is for cannot be accepted, and what to do, or
- * `undefined` where they can or the input file is not read yet.
+ * Why the terms `weighed` is for cannot be accepted, and what to do, below the
+ * list of columns, or `undefined` where they can or the input file is not read
+ * yet.
  */
-export function termsNotAcceptableText({
+export function termsNotAcceptableText(
+  weighed: ManagedTermsWeighed,
+): string | undefined {
+  const { decision } = weighed;
+  if (decision === undefined || decision.missing.length === 0)
+    return otherReasonText(weighed);
+  if (decision.datesUnread) return undefined;
+  const labels = missingLabels(decision);
+  const one = labels.length === 1;
+  return [
+    managedColumnsChoosable(decision.before)
+      ? `To accept these terms, choose a column for: ${labels.join(", ")}. ` +
+        `If your file has no such column${one ? "" : "s"}, ask your partner ` +
+        `for terms without ${one ? "it" : "them"}.`
+      : renameColumnsText(decision),
+    ...missingSentTexts(decision),
+  ].join(" ");
+}
+
+/** What a run in progress says of a change it cannot take on: why, and what to
+ * do, by whether the partner's terms were `kept` for the exchange's page. */
+export function termsStopRunText(
+  weighed: ManagedTermsWeighed,
+  kept: boolean,
+): string {
+  const { decision } = weighed;
+  const where = kept
+    ? "Their terms wait on this exchange's page."
+    : "Their terms could not be kept for this exchange's page; your next run " +
+      "shows them again.";
+  if (decision === undefined || decision.missing.length === 0)
+    return ["This run cannot go on.", otherReasonText(weighed), where]
+      .filter((said) => said !== undefined)
+      .join(" ");
+  const labels = missingLabels(decision);
+  const one = labels.length === 1;
+  const choose = kept
+    ? `Stop this run, then choose ${one ? "the column" : "a column for each"} ` +
+      "on this exchange's page."
+    : "Ask your partner for a terms update, and apply it on this exchange's " +
+      `page to choose the column${one ? "" : "s"}.`;
+  return [
+    "This run cannot go on: no column of your file is in use for " +
+      `${labels.join(", ")}.`,
+    ...(managedColumnsChoosable(decision.before)
+      ? [choose]
+      : [renameColumnsText(decision), where]),
+    ...missingSentTexts(decision),
+  ].join(" ");
+}
+
+/** Why the terms cannot be accepted where every field has a column. */
+function otherReasonText({
   decision,
   error,
 }: ManagedTermsWeighed): string | undefined {
   if (decision === undefined)
     return (
       "A run under your partner's terms would stop before it sent anything. " +
-      "Nothing was changed. Ask your partner about the change. The rule the " +
-      `terms break: ${sanitizeErrorForDisplay(error)}`
+      "Ask your partner about the change. The rule the terms break: " +
+      sanitizeErrorForDisplay(error)
     );
-  if (decision.acceptable || decision.inputNeeded) return undefined;
-  return decision.missing.length + decision.missingSent.length > 0
-    ? missingColumnsText(decision)
+  if (decision.acceptable || decision.inputNeeded || decision.datesUnread)
+    return undefined;
+  return decision.missingSent.length > 0
+    ? missingSentTexts(decision).join(" ")
     : "A linkage key in the new terms has a rule that drops every record, " +
-        "so a run under them cannot start. Nothing was changed. Ask your " +
-        "partner for corrected terms.";
+        "so a run under them cannot start. Ask your partner for corrected " +
+        "terms.";
 }
 
-/** Names each field with no column, beside the column the exchange reads it
- * from where it names one, and each column it sends that the file lacks. Only
- * the file can supply a column the exchange names. */
-function missingColumnsText({
-  before,
-  exchangeFile,
-  missing,
-  missingSent,
-}: ManagedTermsDecision): string {
-  const labels = fieldLabels(exchangeFile.linkageTerms.linkageFields);
-  const named = missing.map(({ field, column }) => {
-    const label = labels.get(field.name) ?? sanitizeForDisplay(field.name);
-    return column === undefined
-      ? label
-      : `${label} (this exchange reads it from ${sanitizeForDisplay(column)})`;
-  });
-  named.push(
-    ...missingSent.map(
-      (column) =>
-        `${sanitizeForDisplay(column)} (this exchange sends it to your partner)`,
-    ),
+/** The fields a key of the new terms reads, a line of the list each. */
+function listedFields({
+  exchangeFile: { linkageTerms },
+}: ManagedTermsDecision): Array<LinkageField> {
+  const read = fieldsRead(linkageTerms);
+  return linkageTerms.linkageFields.filter(({ name }) => read.has(name));
+}
+
+/** `fields`, each as its line of the list names it. */
+function lineLabels(
+  decision: ManagedTermsDecision,
+  fields: ReadonlyArray<LinkageField>,
+): Array<string> {
+  const listed = listedFields(decision);
+  const labels = fieldLineLabels(listed);
+  return fields.map(
+    (field) => labels[listed.findIndex(({ name }) => name === field.name)],
   );
-  const readsNamed =
-    missingSent.length > 0 ||
-    missing.some(({ column }) => column !== undefined);
+}
+
+/** The fields a run refuses the file for, as their lines name them. */
+const missingLabels = (decision: ManagedTermsDecision): Array<string> =>
+  lineLabels(
+    decision,
+    decision.missing.map(({ field }) => field),
+  );
+
+/** What a person does about the fields with no column where the exchange finds
+ * its columns by their names: the name to give each, where there is one. */
+function renameColumnsText(decision: ManagedTermsDecision): string {
+  const { exchangeFile, missing, write } = decision;
+  const names = columnNamesFound(
+    exchangeFile.linkageTerms,
+    write.header?.columns ?? [],
+    missing.map(({ field }) => field),
+  );
+  const labels = missingLabels(decision);
+  const renamed = missing.flatMap(({ field }, index) => {
+    const name = names.get(field.name);
+    return name === undefined ? [] : [`${labels[index]} to "${name}"`];
+  });
+  const unnamed = missing.flatMap(({ field }, index) =>
+    names.has(field.name) ? [] : [labels[index]],
+  );
   return [
-    "Your input file has no column this exchange can use for: " +
-      `${[...new Set(named)].join(", ")}. Nothing was changed.`,
-    ...(readsNamed
-      ? [
-          "Add each column named here back to the file, or check that this " +
-            "is the right file.",
-        ]
-      : []),
-    ...(missing.some(({ column }) => column === undefined)
-      ? [
-          (before.metadata === undefined
-            ? renameColumnText(readsNamed)
-            : "To use these terms,") +
-            " set up a new exchange with your partner, where you choose the " +
-            "column for each. To keep this exchange, ask your partner for " +
-            "terms without them.",
-        ]
-      : []),
+    "Check that this is the right file.",
+    ...(renamed.length === 0
+      ? []
+      : [
+          `If it is, rename the column for ${renamed.join(", and the one for ")} ` +
+            `in the file. If your file ${renamed.length === 1 ? "has no such column" : "lacks one of them"}, ` +
+            "ask your partner for terms without it.",
+        ]),
+    ...(unnamed.length === 0
+      ? []
+      : [
+          "This exchange cannot tell by its name which column is right for: " +
+            `${unnamed.join(", ")}. Ask your partner for terms without ` +
+            `${unnamed.length === 1 ? "it" : "them"}.`,
+        ]),
   ].join(" ");
 }
 
-/** What helps first where the exchange takes its columns from the file by
- * their names, up to the new exchange that is left after it. */
-function renameColumnText(readsNamed: boolean): string {
-  return (
-    (readsNamed
-      ? "Rename the column for each of the others to a name Alcove recognizes."
-      : "Check that this is the right file, or rename the column for each in " +
-        "it to a name Alcove recognizes.") + " If that does not help,"
-  );
-}
-
-/** What follows where the input file has no column for a field that only a
- * key's condition reads: every record then meets the condition. */
-export function termsNoColumnNotes({
-  withoutColumn,
+/** The columns this party sends that the file lacks. */
+function missingSentTexts({
+  missingSent,
 }: ManagedTermsDecision): Array<string> {
-  const words = withoutColumn.flatMap(({ type }) =>
-    admitsMissingFieldConditionType(type)
-      ? [MISSING_FIELD_CONDITION_TYPE_WORDS[type]]
-      : [],
-  );
-  return [...new Set(words)].map(
-    (word) =>
-      `Your input file has no column for ${word}, so every record of yours ` +
-      "counts as having none, and a linkage key only for records without one " +
-      "can match any of them.",
-  );
+  if (missingSent.length === 0) return [];
+  const one = missingSent.length === 1;
+  return [
+    `Your file lacks ${one ? "a column" : "columns"} you send to your partner: ` +
+      `${missingSent.map((name) => sanitizeForDisplay(name)).join(", ")}. Add ` +
+      `${one ? "it" : "them"} back, or check that this is the right file.`,
+  ];
 }
 
-/** What a run in progress says of a change it cannot take on: where the
- * partner's terms are, by whether they were `kept` for the page, and why. */
-export function termsStopRunText(
-  weighed: ManagedTermsWeighed,
-  kept: boolean,
-): string {
-  const stops = kept
-    ? "This run stops, and their terms wait on this page."
-    : "This run stops. Their terms could not be kept for this page; your " +
-      "next run shows them again.";
-  const reason = termsNotAcceptableText(weighed);
-  return reason === undefined ? stops : `${stops} ${reason}`;
+/** What follows where no column is in use for a field that only a key's
+ * condition reads: every record then meets the condition. Where another field
+ * of its type is read too, the field is named as its line names it. `choosable`
+ * is whether the reader can choose its column in the list above. */
+export function termsNoColumnNotes(
+  decision: ManagedTermsDecision,
+  choosable: boolean,
+): Array<string> {
+  const { withoutColumn } = decision;
+  const listed = listedFields(decision);
+  const labels = lineLabels(decision, withoutColumn);
+  const notes = withoutColumn.flatMap(({ type }, index) => {
+    if (!admitsMissingFieldConditionType(type)) return [];
+    const alone = listed.filter((field) => field.type === type).length === 1;
+    return [
+      alone
+        ? `No column is in use for ${MISSING_FIELD_CONDITION_TYPE_WORDS[type]}, ` +
+          "so all your records count as having none. A linkage key for " +
+          "records without one can then match two different people."
+        : `No column is in use for ${labels[index]}, so all your records ` +
+          "count as having no value for it. A linkage key for records " +
+          "without it can then match two different people.",
+    ];
+  });
+  return [...new Set(notes)].map(
+    (note) =>
+      note +
+      (choosable
+        ? " If your file has the dates, choose their column above."
+        : ""),
+  );
 }

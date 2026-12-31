@@ -1040,9 +1040,9 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
 /**
  * What a run's own terms write compares the stored terms with: the terms the
  * run read when it took the lock, or the terms its own last terms write
- * stored. An Apply or a terms update takes no lock, so either can land while
- * the run is in flight; a run's write finding the stored terms moved past
- * these writes nothing, so the operator's write is the one kept.
+ * stored. Accepting a kept proposal or a terms update takes no lock, so either
+ * can land while the run is in flight; a run's write finding the stored terms
+ * moved past these writes nothing, so the operator's write is the one kept.
  */
 export interface ManagedRunRecordExpectation {
   id: string;

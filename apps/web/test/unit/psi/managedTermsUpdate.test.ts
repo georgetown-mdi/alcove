@@ -632,6 +632,7 @@ describe("applying a partner's terms update", () => {
         exchangeFile: inviterRecord(OWN_TERMS).exchangeFile,
         before: inviterRecord(OWN_TERMS).exchangeFile,
         inputNeeded: false,
+        datesUnread: false,
         missing: [],
         missingSent: [],
         withoutColumn: [],

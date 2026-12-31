@@ -3,6 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 
 import {
+  managedChoicesHeld,
+  managedDateReads,
+  managedFieldLines,
+  withManagedFieldChoice,
+} from "@psi/managed/managedTermsFieldChoices";
+import {
   managedTermsAcceptable,
   weighManagedTermsChange,
 } from "@psi/managed/managedTermsDecision";
@@ -17,11 +23,14 @@ import {
 } from "./managedTermsUpdateModel";
 
 import type {
+  ManagedFieldChoice,
+  ManagedFieldLine,
+} from "@psi/managed/managedTermsFieldChoices";
+import type {
   ManagedTermsApplyWrite,
   ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
-import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedInputHeader } from "@psi/managed/managedTermsColumns";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
@@ -36,12 +45,34 @@ interface InputRead {
   headerFault?: true;
 }
 
+/** Read the input for `write`, with the dates of each column its lines match
+ * dates of birth on. */
 async function readInput(
   source: ManagedInputSource,
-  exchangeFile: ExchangeSpec,
+  record: ManagedExchangeRecord,
+  write: ManagedTermsApplyWrite,
 ): Promise<InputRead> {
+  const { exchangeFile } = record;
   try {
-    const header = await readManagedInputHeader(source, exchangeFile);
+    const header = await readManagedInputHeader(
+      source,
+      exchangeFile,
+      (columnsRead) => {
+        const { decision } = weighManagedTermsChange(
+          record,
+          write,
+          columnsRead,
+        );
+        return decision === undefined
+          ? []
+          : managedDateReads(
+              exchangeFile,
+              decision.exchangeFile.linkageTerms,
+              columnsRead,
+              write.choices,
+            );
+      },
+    );
     // An exchange that declares no columns takes them from the header, where
     // each needs a name.
     const unnamed = emptyColumnPositions(header.columns).at(0);
@@ -79,9 +110,14 @@ export type ManagedTermsReview = ManagedTermsWeighed & {
   offered: ManagedTermsDecision | undefined;
   /** The input file's columns, where the change needs them and it was read. */
   header: ManagedInputHeader | undefined;
+  /** Each field the new keys read and its column, once the file is read. */
+  lines: ReadonlyArray<ManagedFieldLine>;
+  /** Choose the column or the date format of one line. */
+  pick: (choice: ManagedFieldChoice) => void;
   /** Where the header was read, for the read again at Accept. */
   source: ManagedInputSource | undefined;
-  /** Whether the folder's file is still being read. */
+  /** Whether the folder's file, or the dates of a chosen column, are still
+   * being read. */
   reading: boolean;
   /** Read a file the operator chose; absent where none is needed, while the
    * folder's file is being read, or where that file can be used. */
@@ -98,33 +134,71 @@ export type ManagedTermsReview = ManagedTermsWeighed & {
  * file where the change needs it: `input.csv` in the exchange's folder, or,
  * where that cannot be used, a file the operator chooses. The folder's file is
  * read again each time the window gains focus, and its grant is queried, never
- * asked for.
+ * asked for. A column chosen for a date of birth is read for its layouts before
+ * the change can be accepted: a read is started whenever the dates held lack
+ * one the choices need, and one that ends without the dates the choices then
+ * need is dropped and made again.
  */
 export function useManagedTermsReview(
   record: ManagedExchangeRecord,
   write: ManagedTermsApplyWrite,
 ): ManagedTermsReview {
-  const { exchangeFile } = record;
   const directory = record.workingDirectoryHandle;
   const [folderRead, setFolderRead] = useState<InputRead>();
   const [chosenRead, setChosenRead] = useState<InputRead>();
+  const [choices, setChoices] = useState<ReadonlyArray<ManagedFieldChoice>>([]);
+  // What a read under way is for: the last choices made, the last read, and
+  // the last file chosen.
+  const latestChoices = useRef(choices);
   const latest = useRef(0);
+  const latestChosen = useRef(0);
+  const chosenSource = useRef<ManagedInputSource>(undefined);
 
   const unread = useMemo(() => weigh(record, write), [record, write]);
   const needed = unread.decision?.inputNeeded === true;
   const folder =
     needed && storedWorkingDirectoryUsable(directory) ? directory : undefined;
 
+  /** Read `source` until the dates read are those the last choices need, or
+   * the read is `superseded`. */
+  const readForChoices = useCallback(
+    async (
+      source: ManagedInputSource,
+      superseded: () => boolean,
+    ): Promise<InputRead> => {
+      for (;;) {
+        const readFor = latestChoices.current;
+        const read = await readInput(source, record, {
+          ...write,
+          choices: readFor,
+        });
+        if (
+          superseded() ||
+          readFor === latestChoices.current ||
+          read.header === undefined ||
+          !datesLacking(
+            record,
+            { ...write, choices: latestChoices.current },
+            read.header,
+          )
+        )
+          return read;
+      }
+    },
+    [record, write],
+  );
+
   const readFolder = useCallback(async (): Promise<void> => {
     if (folder === undefined) return;
     latest.current += 1;
     const started = latest.current;
-    const read = await readInput(
+    const superseded = () => started !== latest.current;
+    const read = await readForChoices(
       { kind: "folder", directory: folder, attendance: "unattended" },
-      exchangeFile,
+      superseded,
     );
-    if (started === latest.current) setFolderRead(read);
-  }, [folder, exchangeFile]);
+    if (!superseded()) setFolderRead(read);
+  }, [folder, readForChoices]);
 
   useEffect(() => {
     if (folder === undefined) return;
@@ -141,33 +215,87 @@ export function useManagedTermsReview(
   const read = inFolder?.header !== undefined ? inFolder : chosenRead;
   const header = needed ? read?.header : undefined;
   const reviewed = useMemo(
-    () => (header === undefined ? unread : weigh(record, write, header)),
-    [unread, record, write, header],
+    () =>
+      header === undefined
+        ? unread
+        : weigh(record, { ...write, choices }, header),
+    [unread, record, write, choices, header],
   );
-  const reading = folder !== undefined && folderRead === undefined;
+  const { decision } = reviewed;
+  const lines = useMemo(
+    () =>
+      header === undefined || decision === undefined
+        ? []
+        : managedFieldLines(
+            decision.before,
+            decision.exchangeFile.linkageTerms,
+            header,
+            choices,
+          ),
+    [decision, header, choices],
+  );
+  const readChosen = async (source: ManagedInputSource): Promise<void> => {
+    latestChosen.current += 1;
+    chosenSource.current = source;
+    const started = latestChosen.current;
+    const superseded = () => started !== latestChosen.current;
+    const chosen = await readForChoices(source, superseded);
+    if (!superseded()) setChosenRead(chosen);
+  };
+  const reread = async (): Promise<void> => {
+    await readFolder();
+    if (chosenSource.current !== undefined)
+      await readChosen(chosenSource.current);
+  };
+  const datesUnread = decision?.datesUnread === true;
+  useEffect(() => {
+    if (datesUnread) void reread();
+  }, [datesUnread, choices, header]);
+  const folderUnread = folder !== undefined && folderRead === undefined;
   return {
     ...reviewed,
     offered: managedTermsAcceptable(reviewed) ? reviewed.decision : undefined,
     header,
+    lines,
+    pick: (choice) => {
+      if (decision === undefined || header === undefined) return;
+      const next = withManagedFieldChoice(
+        managedChoicesHeld(
+          decision.before,
+          decision.exchangeFile.linkageTerms,
+          header,
+          latestChoices.current,
+        ),
+        choice,
+      );
+      latestChoices.current = next;
+      setChoices(next);
+    },
     source: header === undefined ? undefined : read?.source,
-    reading,
+    reading: folderUnread || datesUnread,
     choose:
-      !needed || reading || inFolder?.header !== undefined
+      !needed || folderUnread || inFolder?.header !== undefined
         ? undefined
-        : async (file) =>
-            setChosenRead(
-              await readInput({ kind: "file", file }, exchangeFile),
-            ),
+        : (file) => readChosen({ kind: "file", file }),
     inputFailure:
       chosenRead === undefined && inFolder?.headerFault === true
         ? inFolder.failure
         : chosenRead?.failure,
-    reread: async () => {
-      await readFolder();
-      if (chosenRead !== undefined)
-        setChosenRead(await readInput(chosenRead.source, exchangeFile));
-    },
+    reread,
   };
+}
+
+/** Whether `header` lacks the dates of a column the choices of `write` match
+ * dates of birth on. */
+function datesLacking(
+  record: ManagedExchangeRecord,
+  write: ManagedTermsApplyWrite,
+  header: ManagedInputHeader,
+): boolean {
+  return (
+    weighManagedTermsChange(record, write, header).decision?.datesUnread ===
+    true
+  );
 }
 
 function weigh(

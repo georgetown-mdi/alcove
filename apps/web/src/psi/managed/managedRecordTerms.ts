@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { applyDisclosure } from "../metadataEditing";
 
-import { managedCleaningUnder } from "./managedTermsColumns";
+import { managedOwnSideUnder } from "./managedTermsFieldChoices";
 import { parseManagedExchangeRecord } from "./managedExchangeRecord";
 import { recentRunsOf } from "./managedRecordLastRun";
 
@@ -27,6 +27,7 @@ import type { DisclosureChoice } from "../metadataEditing";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { ManagedFieldChoice } from "./managedTermsFieldChoices";
 import type { ManagedInputHeader } from "./managedTermsColumns";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
@@ -94,8 +95,15 @@ export function applyManagedExchangePayloadReceiveFill(
  */
 export type ManagedTermsChangeWrite =
   | { scope: "run"; adoptedTerms: LinkageTerms; partnerTerms: LinkageTerms }
-  | { scope: "apply"; partnerTerms: LinkageTerms; header?: ManagedInputHeader }
-  | { scope: "update"; update: TermsUpdate; header?: ManagedInputHeader };
+  | ({ scope: "apply"; partnerTerms: LinkageTerms } & ManagedTermsOverInput)
+  | ({ scope: "update"; update: TermsUpdate } & ManagedTermsOverInput);
+
+/** What a write between runs is made over beside the partner's terms: what was
+ * read of the input file, and this party's own choices over it. */
+export interface ManagedTermsOverInput {
+  header?: ManagedInputHeader;
+  choices?: ReadonlyArray<ManagedFieldChoice>;
+}
 
 /**
  * Record a partner's changed linkage terms into the record's exchange file
@@ -130,15 +138,17 @@ export function applyManagedExchangeTermsChange(
       identity,
       current.linkageTerms.deduplicate,
     );
-    const standardization = managedCleaningUnder(
+    const { metadata, standardization } = managedOwnSideUnder(
       current,
       linkageTerms,
       write.header,
+      write.choices,
     );
     exchangeFile = {
       ...current,
       linkageTerms,
       expectedPartnerDeduplicate: partnerTerms.deduplicate,
+      ...(metadata !== undefined ? { metadata } : {}),
       ...(standardization !== undefined ? { standardization } : {}),
     };
   }

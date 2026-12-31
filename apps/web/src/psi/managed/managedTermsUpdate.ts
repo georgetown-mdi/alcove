@@ -300,6 +300,7 @@ export async function applyManagedTermsUpdate(
           scope: "update",
           update: current.update,
           header: decision.write.header,
+          choices: decision.write.choices,
         },
       },
       source,

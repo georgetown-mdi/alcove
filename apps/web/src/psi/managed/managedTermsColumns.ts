@@ -7,9 +7,10 @@
  */
 
 import {
-  DEFAULT_DATE_INPUT_FORMAT,
-  runPipeline,
-} from "@alcove/standardization/standardization";
+  bestDateInputFormats,
+  createDateFormatInferrer,
+  statedDateInputFormat,
+} from "@alcove/standardization/date";
 import {
   dateOfBirthParseSteps,
   getDefaultStandardization,
@@ -18,15 +19,39 @@ import {
   inferMetadata,
   linkageDateOfBirthColumn,
 } from "@alcove/linkage-terms/metadata";
+import {
+  matchedFieldColumns,
+  runPipeline,
+} from "@alcove/standardization/standardization";
 import { canonicalString } from "@alcove/document-schema/canonical";
-import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
+import type {
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  Standardization,
+  StandardizationStep,
+} from "@alcove/linkage-terms/standardizationSchema";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+
+/** A field whose dates a terms change matches on, the column it reads them
+ * from, and the cleaning that parses them there. */
+export interface ManagedDateRead {
+  field: string;
+  column: string;
+  steps: ReadonlyArray<StandardizationStep>;
+}
+
+/** The layouts that parse the most of a {@link ManagedDateRead}'s dates, the
+ * one its steps state first where it is among them; none where no layout
+ * parses any. */
+export interface ManagedDateFormats extends ManagedDateRead {
+  formats: ReadonlyArray<string>;
+}
 
 /** What a terms change reads of the input file: no value of it. */
 export interface ManagedInputHeader {
@@ -35,6 +60,9 @@ export interface ManagedInputHeader {
   /** The `parse_date` layout of the column dates of birth are matched on,
    * absent where there is none or its values show none. */
   dateInputFormat?: string;
+  /** The layouts each date the new terms match on can be read under, once the
+   * review reads them. */
+  dates?: ReadonlyArray<ManagedDateFormats>;
 }
 
 /**
@@ -100,7 +128,7 @@ export function managedInputHeaderOf(
       (value) => value.trim() !== "" && runPipeline(value, steps) !== null,
     ).length;
   };
-  const stated = statedDateInputFormat(exchangeFile.standardization, column);
+  const stated = layoutStatedFor(exchangeFile.standardization, column);
   const dateInputFormat =
     stated !== undefined &&
     (inferred === undefined || readUnder(stated) >= scanned - unparsed)
@@ -112,30 +140,41 @@ export function managedInputHeaderOf(
   };
 }
 
-/** The layout the first `parse_date` step `cleaning` states for `column`
- * reads. */
-function statedDateInputFormat(
+/** The layout the cleaning of `column` in `cleaning` first states. */
+function layoutStatedFor(
   cleaning: Standardization | undefined,
   column: string,
 ): string | undefined {
-  const step = cleaning
-    ?.filter(({ input }) => input === column)
-    .flatMap(({ steps }) => steps ?? [])
-    .find((candidate) => candidate.function === "parse_date");
-  if (step === undefined) return undefined;
-  const stated = step.params?.inputFormat;
-  return typeof stated === "string" ? stated : DEFAULT_DATE_INPUT_FORMAT;
+  return statedDateInputFormat(
+    (cleaning ?? [])
+      .filter(({ input }) => input === column)
+      .flatMap(({ steps }) => steps ?? []),
+  );
+}
+
+/** The {@link ManagedDateFormats} of `read` over the `values` of its column,
+ * among the usual layouts and those `exchangeFile` states for any field. */
+export function managedDateFormatsOf(
+  { standardization }: ExchangeSpec,
+  read: ManagedDateRead,
+  values: Iterable<string>,
+): ManagedDateFormats {
+  const stated = (standardization ?? []).flatMap(
+    ({ steps }) => statedDateInputFormat(steps ?? []) ?? [],
+  );
+  return { ...read, formats: bestDateInputFormats(read.steps, values, stated) };
 }
 
 /** Whether two reads of the input file found the same columns and the same
- * date layout. */
+ * date layouts. */
 export function sameManagedInputHeader(
   a: ManagedInputHeader,
   b: ManagedInputHeader,
 ): boolean {
   return (
     a.dateInputFormat === b.dateInputFormat &&
-    JSON.stringify(a.columns) === JSON.stringify(b.columns)
+    JSON.stringify([a.columns, a.dates ?? []]) ===
+      JSON.stringify([b.columns, b.dates ?? []])
   );
 }
 
@@ -190,6 +229,40 @@ export function managedCleaningUnder(
       !(sameField(output) && readBefore.has(output)),
   );
   return [...kept, ...added];
+}
+
+/**
+ * The column name each of `fields` is found by, in a file with `columns` and
+ * under `terms`, where a run takes its columns from the file. A field with no
+ * such name is left out, as is one whose type another field a key reads has
+ * too, since a name tells only the type.
+ */
+export function columnNamesFound(
+  terms: LinkageTerms,
+  columns: ReadonlyArray<string>,
+  fields: ReadonlyArray<LinkageField>,
+): Map<string, string> {
+  const read = fieldsRead(terms);
+  const alone = fields.filter(
+    ({ name, type }) =>
+      !terms.linkageFields.some(
+        (other) =>
+          other.name !== name && other.type === type && read.has(other.name),
+      ),
+  );
+  const found = matchedFieldColumns(
+    managedMetadataOver(undefined, [
+      ...columns,
+      ...alone.map(({ type }) => type),
+    ]),
+    terms,
+    undefined,
+  );
+  return new Map(
+    alone
+      .filter(({ name, type }) => found.get(name) === type)
+      .map(({ name, type }) => [name, type]),
+  );
 }
 
 function typesByField({ linkageFields }: LinkageTerms): Map<string, string> {

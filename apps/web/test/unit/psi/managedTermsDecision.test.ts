@@ -171,10 +171,8 @@ describe("a change that adds a field", () => {
     expect(decision.acceptable).toBe(false);
     expect(() => prepare(decision.exchangeFile, columns)).toThrow(UsageError);
     expect(termsNotAcceptableText({ decision })).toBe(
-      "Your input file has no column this exchange can use for: Phone " +
-        "number. Nothing was changed. To use these terms, set up a new " +
-        "exchange with your partner, where you choose the column for each. " +
-        "To keep this exchange, ask your partner for terms without them.",
+      "To accept these terms, choose a column for: Phone number. If your " +
+        "file has no such column, ask your partner for terms without it.",
     );
   });
 
@@ -208,36 +206,6 @@ describe("a change that adds a field", () => {
     expect(decision.acceptable).toBe(false);
   });
 
-  test.each([
-    [
-      "first says to check or rename where the exchange declares no columns",
-      {},
-      adding([PHONE]),
-      "Phone number. Nothing was changed. Check that this is the right file, " +
-        "or rename the column for each in it to a name Alcove recognizes. If " +
-        "that does not help, set up a new exchange with your partner, where " +
-        "you choose the column for each. To keep this exchange, ask your " +
-        "partner for terms without them.",
-    ],
-    [
-      "says so beside a column the stated cleaning reads",
-      { standardization: statedCleaning().standardization },
-      adding([PHONE], partnerBefore),
-      "Nothing was changed. Add each column named here back to the file, or " +
-        "check that this is the right file. Rename the column for each of " +
-        "the others to a name Alcove recognizes. If that does not help, set " +
-        "up a new exchange",
-    ],
-  ])("%s", (_, own, terms, said) => {
-    const decision = decided(recordHolding(own), terms, [
-      "first_name",
-      "last_name",
-      ...("standardization" in own ? [] : ["dob"]),
-      "ssn",
-    ]);
-    expect(termsNotAcceptableText({ decision })).toContain(said);
-  });
-
   test("names a column the exchange reads that the file no longer holds", () => {
     const decision = decided(
       recordHolding(statedCleaning(PHONE_METADATA)),
@@ -250,11 +218,9 @@ describe("a change that adds a field", () => {
         column: "dob",
       },
     ]);
-    const text = termsNotAcceptableText({ decision });
-    expect(text).toContain(
-      "Date of birth (this exchange reads it from dob). Nothing was changed. Add each column",
+    expect(termsNotAcceptableText({ decision })).toContain(
+      "choose a column for: Date of birth.",
     );
-    expect(text).not.toContain("new exchange");
   });
 
   test("is not acceptable over a file without a column the exchange sends, and names it", () => {
@@ -269,10 +235,8 @@ describe("a change that adds a field", () => {
     );
     expect(decision.acceptable).toBe(false);
     expect(termsNotAcceptableText({ decision })).toBe(
-      "Your input file has no column this exchange can use for: notes (this " +
-        "exchange sends it to your partner). Nothing was changed. Add each " +
-        "column named here back to the file, or check that this is the right " +
-        "file.",
+      "Your file lacks a column you send to your partner: notes. Add it " +
+        "back, or check that this is the right file.",
     );
   });
 
@@ -553,12 +517,53 @@ describe("a date of birth that only a key's condition reads", () => {
     expect(decision.missing).toEqual([]);
     expect(decision.withoutColumn.map(({ name }) => name)).toEqual([dob]);
     expect(termsNotAcceptableText({ decision })).toBeUndefined();
-    expect(termsNoColumnNotes(decision)).toEqual([
-      "Your input file has no column for date of birth, so every record of " +
-        "yours counts as having none, and a linkage key only for records " +
-        "without one can match any of them.",
+    const said =
+      "No column is in use for date of birth, so all your records count as " +
+      "having none. A linkage key for records without one can then match two " +
+      "different people.";
+    expect(termsNoColumnNotes(decision, false)).toEqual([said]);
+    expect(termsNoColumnNotes(decision, true)).toEqual([
+      `${said} If your file has the dates, choose their column above.`,
     ]);
     expect(() => prepare(decision.exchangeFile, COLUMNS)).not.toThrow();
+  });
+
+  test("is named as its line is where the terms read another date of birth, which has a column", () => {
+    const columns = [...COLUMNS, "birthday_x"];
+    const cleaning = getDefaultStandardization(OWN_METADATA, ownTerms, {
+      dateInputFormat: "MM/DD/YYYY",
+    }).map((entry) =>
+      entry.output === dob ? { ...entry, input: "birthday_x" } : entry,
+    );
+    const decision = decided(
+      recordHolding({ standardization: cleaning }),
+      {
+        ...partnerBefore,
+        linkageFields: [
+          ...partnerBefore.linkageFields,
+          { name: "birth2", type: "date_of_birth" },
+        ],
+        linkageKeys: [
+          ...partnerBefore.linkageKeys,
+          {
+            name: "last name, no second date",
+            elements: [{ field: fieldOfType("last_name") }],
+            condition: { missingField: "birth2" },
+          },
+        ],
+      },
+      columns,
+    );
+    expect(decision.acceptable).toBe(true);
+    expect(decision.withoutColumn.map(({ name }) => name)).toEqual(["birth2"]);
+    const said =
+      'No column is in use for Date of birth "birth2", so all your records ' +
+      "count as having no value for it. A linkage key for records without it " +
+      "can then match two different people.";
+    expect(termsNoColumnNotes(decision, false)).toEqual([said]);
+    expect(termsNoColumnNotes(decision, true)).toEqual([
+      `${said} If your file has the dates, choose their column above.`,
+    ]);
   });
 
   test("does not hide a field that needs a column, and is not stated where it has one", () => {
@@ -627,19 +632,58 @@ describe("terms no file can supply", () => {
 });
 
 describe("what a run in progress says", () => {
+  const WAIT = "Their terms wait on this exchange's page.";
+  const NOT_KEPT =
+    "Their terms could not be kept for this exchange's page; your next run " +
+    "shows them again.";
+  const NO_PHONE =
+    "This run cannot go on: no column of your file is in use for Phone number.";
+
   test.each([
-    [true, "This run stops, and their terms wait on this page."],
+    [
+      true,
+      "Stop this run, then choose the column on this exchange's page.",
+      WAIT,
+    ],
     [
       false,
-      "This run stops. Their terms could not be kept for this page; your " +
-        "next run shows them again.",
+      "Ask your partner for a terms update, and apply it on this exchange's " +
+        "page to choose the column.",
+      NOT_KEPT,
     ],
-  ])("is where the terms are (kept: %s) and why it stops", (kept, where) => {
-    const decision = decided(recordHolding(), adding([PHONE]));
-    expect(termsStopRunText({ decision }, kept)).toBe(
-      `${where} ${termsNotAcceptableText({ decision })}`,
+  ])("is where to choose the column (kept: %s)", (kept, choose, where) => {
+    expect(
+      termsStopRunText(
+        { decision: decided(recordHolding(), adding([PHONE])) },
+        kept,
+      ),
+    ).toBe(`${NO_PHONE} ${choose}`);
+    const byName = decided(recordHolding({}), adding([PHONE]));
+    expect(termsStopRunText({ decision: byName }, kept)).toBe(
+      `${NO_PHONE} ${termsNotAcceptableText({ decision: byName })} ${where}`,
     );
   });
+
+  test.each([
+    [true, WAIT],
+    [false, NOT_KEPT],
+  ])(
+    "is any other reason, and where the terms are (kept: %s)",
+    (kept, where) => {
+      const unsent = {
+        decision: decided(
+          recordHolding({ metadata: PHONE_METADATA }),
+          adding([PHONE]),
+          [...LINKAGE_COLUMNS, "phone"],
+        ),
+      };
+      const refused = { error: new UsageError("the rule") };
+      for (const weighed of [unsent, refused])
+        expect(termsStopRunText(weighed, kept)).toBe(
+          `This run cannot go on. ${termsNotAcceptableText(weighed)} ${where}`,
+        );
+    },
+  );
 });
 
 describe("a file none of the exchange's columns are in", () => {

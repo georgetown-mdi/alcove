@@ -885,6 +885,15 @@
   margin-bottom: 4px;
 }
 
+/* A field's column beside the format of its dates, one under the other where
+   the two do not fit. */
+.fieldLine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 0.5rem 1rem;
+  align-items: start;
+}
+
 .page .fieldset legend h2 {
   font-size: inherit;
   margin: 0;
@@ -1269,6 +1278,11 @@
    others do and stays apart from the next. */
 .termsSummary {
   margin-bottom: 12px;
+}
+
+.termsInputFile,
+.termsColumns {
+  margin-top: 16px;
 }
 
 .termsSummary .dlRow dd {
