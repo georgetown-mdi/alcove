@@ -637,11 +637,7 @@ export function formatVerificationReport(
       "INCOMPLETE: no check failed, but some could not run, so the exchange " +
         "record is not fully verified. The lines below say what is missing.",
     );
-  else
-    lines.push(
-      "VERIFIED: every check below passed, so the exchange record agrees " +
-        "with itself and with what you supplied.",
-    );
+  else lines.push("VERIFIED: every check below passed.");
 
   for (const [name, status] of Object.entries(report.commitments) as Array<
     [string, CommitmentStatus]

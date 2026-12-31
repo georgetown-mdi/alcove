@@ -955,12 +955,11 @@ export function VerifyReceiptScreen() {
         {signedVerdictAnnouncement}
       </VisuallyHidden>
       <p className={`${styles.small} ${styles.sub}`}>
-        Check that an exchange record you kept agrees with the exchange it
-        describes: it matches the input and result files you kept, the number of
-        matches it states is the number it holds, and the terms it holds give
-        the agreed-terms hash it states. If both parties signed the exchange,
-        check their signatures too. This is read-only and runs entirely in your
-        browser. Nothing is uploaded.
+        Check that an exchange record you kept matches the input and result
+        files you kept, that the number of matches it states is the number it
+        holds, and that the agreed terms give the agreed-terms hash it states.
+        If both parties signed the exchange, check their signatures too. This is
+        read-only and runs entirely in your browser. Nothing is uploaded.
       </p>
 
       <Stack gap="lg" mt="md">

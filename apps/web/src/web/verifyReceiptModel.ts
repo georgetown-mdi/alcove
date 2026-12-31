@@ -399,8 +399,7 @@ const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
       detail:
         "Every commitment opened against the files you supplied, the result " +
         "size the record states matches its matched pairs where it states " +
-        "one, and the agreed-terms hash matches. The exchange record agrees " +
-        "with itself and with the files you supplied.",
+        "one, and the agreed-terms hash matches.",
     },
     incomplete: {
       tone: "incomplete",
