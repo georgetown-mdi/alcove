@@ -22,6 +22,7 @@ import {
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import {
   unusableTransformSteps,
@@ -1097,11 +1098,13 @@ function keptDataBlocks(
 /**
  * This party's data spec for an acceptance, for the URL-driven and offline
  * forms alike: the kept configuration's own data blocks where it declares
- * either, its metadata resolved from `rows` as `alcove exchange` resolves it
- * where it declares none, else the spec {@link buildDataSpec} infers from
- * `rows` under the invitation's terms, listing every requested column. An
- * input is first graded against those terms on the verdict the run boundary
- * enforces, and a requested column it lacks is refused.
+ * either, with the columns a run finds in `rows` beside them
+ * ({@link columnSettingsForInput}), and its metadata resolved from `rows` as
+ * `alcove exchange` resolves it where it declares none, else the spec
+ * {@link buildDataSpec} infers from `rows` under the invitation's terms,
+ * listing every requested column. An input is first graded against those terms
+ * on the verdict the run boundary enforces, and a requested column it lacks is
+ * refused.
  *
  * Where a new configuration's input lacks only what the operator sets on its
  * columns, `columnSettingsToMake` names it and nothing is refused. The metadata
@@ -1136,9 +1139,19 @@ function acceptedDataSpec(params: {
     csvDelimiter,
     allowedBlankColumns,
   } = params;
+  const { metadata: keptMetadata, standardization: keptStandardization } =
+    keptBlocks !== undefined && rows !== undefined
+      ? columnSettingsForInput(myTerms, keptBlocks, rows.columns, rows.rawRows)
+      : (keptBlocks ?? {});
   const kept =
     keptBlocks !== undefined
-      ? { linkageTerms: myTerms, ...keptBlocks }
+      ? {
+          linkageTerms: myTerms,
+          ...(keptMetadata !== undefined && { metadata: keptMetadata }),
+          ...(keptStandardization !== undefined && {
+            standardization: keptStandardization,
+          }),
+        }
       : undefined;
   // Without the requested columns buildDataSpec lists: a listed column has
   // `role: payload`, which no standardization can bind to a linkage field.

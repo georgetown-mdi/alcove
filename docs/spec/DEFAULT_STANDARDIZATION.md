@@ -107,6 +107,8 @@ entirely: there is no per-field merge, no default step is appended to an
 authored pipeline, and a linkage field the block leaves uncovered falls back to
 the identity transformation over its bound column -- the raw value, unchanged --
 not to the pipeline below.
+The one field an authored block does not cover that takes the pipeline below is
+[a field no stated column serves](#a-field-no-stated-column-serves).
 
 Reconstruction produces one transformation per linkage field, in the order the
 terms declare the fields:
@@ -2075,6 +2077,9 @@ is read from the party's own column of that type, the first
 `role: linkage` column of the type in its metadata, declared or inferred,
 whether or not the terms declare a field of the type. A type with no such
 column takes no part in the count.
+For a field whose column the run found by name, the count also reads the columns
+the metadata does not list
+([A field no stated column serves](#a-field-no-stated-column-serves)).
 
 The column is cleaned by the party's own transformation for a linkage field of
 that type where its standardization has one reading that column, and otherwise
@@ -2524,6 +2529,54 @@ so a column inferred `identifier` never reaches a key however its type reads,
 and not even an explicit transform naming it can bind it, since a declared
 role wins over the transform (see
 [Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)).
+
+### A field no stated column serves
+
+An exchange specification can state its columns, its cleaning, or both, and its
+terms can name a linkage field they serve with no column, such as a field the
+parties agree on later.
+A command-line run, one the console starts included, then finds the field's
+column by name:
+
+1. A field is looked for when a linkage key reads it, as an element or in its
+   condition, no authored transformation names it as its `output`, and the
+   binding rule gives it no column
+   ([Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)).
+   A field bound to a column the input lacks is not looked for: it is reported
+   as unsatisfiable.
+2. The header is read by the declared-only rules above, every column taking
+   part, so a short name is still passed over beside a fuller one. The
+   candidates are the columns that infer `role: linkage` and have no entry in
+   the `metadata` block.
+3. The field binds to a column as it does under the defaults, over the block's
+   entries followed by the candidates. Only a candidate is taken: where the rule
+   gives a column the block lists, none is found. An `ssn4` field can so bind to
+   an `ssn` candidate, and of two candidates of one type the first is taken.
+4. A `common_id` field with two or more `common_id` columns, stated or
+   candidate, binds to none, and the run refuses it as undecided.
+
+The column found has the entry inference gives it, `role: linkage` and
+`is_payload: false`, and the field has the pipeline this document lists for its
+type, a date's format inferred from the column.
+Its shared-value screen and its rule for a listed last name read people and last
+names from the block's columns and then from every candidate, matched on or not,
+as a run with nothing stated reads them.
+Every other field is read as if nothing had been found: a first name or date of
+birth column found this way does not change what the screen of a field the block
+serves drops.
+
+A field with a stated column and no authored transformation, beside an authored
+`standardization`, is not covered by this rule and keeps the identity
+transformation.
+With `standardization` alone, every recognized column is already inferred, so
+the one field this rule adds is an `ssn4` read from an `ssn` column.
+
+The rule is local.
+It decides which of this party's columns is read, and changes neither the terms
+nor what is sent, so the partner's version need not have it.
+Nothing is written to the specification.
+The web application's runs do not apply it: a field with no column stops the run
+([Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)).
 
 ## See also
 

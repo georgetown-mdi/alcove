@@ -39,6 +39,7 @@ import {
   reportConnectionFlags,
 } from "../config/exchangeConfig";
 import { relayCredentialForRun } from "../connection/webrtc/weriftPeer";
+import { columnSettingsFor } from "../dataSpec";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
 import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
@@ -374,12 +375,14 @@ export function displayKeptRunNotices(
     flagIdentity ?? dataSpec.linkageTerms?.identity,
     rows.columns,
     rows.sanitizedColumnPositions,
+    undefined,
+    columnSettingsFor(spec, rows),
   );
   displayExchangeDisclosure({
     metadata: resolved.metadata,
     inputColumns: rows.columns,
     linkageTerms: resolved.linkageTerms,
-    standardization: spec.standardization,
+    standardization: resolved.standardization,
     connection,
     logFile: args.logFile,
     log,

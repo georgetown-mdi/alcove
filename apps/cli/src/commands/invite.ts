@@ -167,6 +167,7 @@ import {
 import { preflightOutputFolder } from "../resultFile";
 import {
   buildDataSpec,
+  columnSettingsFor,
   parseLinkageStrategyFlag,
   prepareForOnlineExchange,
   type ResolvedDataSpec,
@@ -1400,15 +1401,18 @@ async function validateInviteFromConfig(
         "--config-file pointing at a new path to infer terms from the input " +
         "instead.",
     );
-    // Before the mint, on the verdict the run boundary enforces: the config's own
-    // standardization and metadata resolve the columns to linkage fields as the
-    // exchange resolves them.
+    // Before the mint, on the verdict the run boundary enforces: the columns
+    // resolve to linkage fields as the exchange resolves them.
+    const columnSettings = columnSettingsFor(
+      { ...linkageSource, linkageTerms: configTerms },
+      rows,
+    );
     checkLinkageSatisfiability(
       rows.columns,
       configTerms,
       mintPreflightMessaging(options.configFile),
-      linkageSource.standardization,
-      linkageSource.metadata,
+      columnSettings?.standardization,
+      columnSettings?.metadata,
     );
   } else {
     log.info(

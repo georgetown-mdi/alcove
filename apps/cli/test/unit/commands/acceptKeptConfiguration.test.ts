@@ -34,6 +34,7 @@ import type {
   LinkageTerms,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -3862,6 +3863,45 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
           });
         },
       );
+    },
+  );
+
+  test.each([
+    { cleaning: "stated", standardization: true },
+    { cleaning: "unstated", standardization: false },
+  ])(
+    "a run takes the column its metadata does not name from the input, writing none of it: cleaning $cleaning",
+    async ({ standardization }) => {
+      const stated = columns.filter(({ name }) => name !== "dob");
+      const files = keptFiles({
+        extra: {
+          metadata: stated,
+          ...(standardization && {
+            standardization: getDefaultStandardization(
+              stated,
+              sampleTerms("Agency B"),
+            ),
+          }),
+        },
+      });
+      const input = path.join(dir, "input.csv");
+      fs.writeFileSync(
+        input,
+        `${LINKAGE_COLUMNS.join(",")}\n` +
+          `${LINKAGE_COLUMNS.map(fillerValue).join(",")}\n`,
+      );
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(stderr).toMatch(/matched on.*: .*date of birth \(dob\)/i);
+      const { metadata, standardization: cleaning } = YAML.parse(
+        files.config,
+      ) as Record<string, unknown>;
+      expect(keptConfig(files)).toMatchObject({ metadata });
+      expect(keptConfig(files).standardization).toEqual(cleaning);
     },
   );
 

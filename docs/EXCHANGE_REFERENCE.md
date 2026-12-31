@@ -1522,7 +1522,7 @@ Purely local, like [`retention_disposition`](#retention_disposition): not a link
 | Value | Columns written |
 |-------|-----------------|
 | `disclosed` | The columns you send to your partner: the ones your metadata marks `is_payload: true` with a role other than `ignored` |
-| `all` | With a `metadata` block, every column the block declares, matching, payload, and ignored alike, but not a column it leaves [undeclared](#input-metadata). With no `metadata` block, every column of your input file |
+| `all` | With a `metadata` block, every column the block declares, matching, payload, and ignored alike, and one the run [found by name](#a-field-no-listed-column-serves), but not a column it leaves [undeclared](#input-metadata). With no `metadata` block, every column of your input file |
 
 Your identifier column is left out of both, since the result's first column already holds it.
 
@@ -1670,7 +1670,7 @@ Optional field-level descriptions of the input dataset. If omitted, semantic typ
 
 What a party sends is exactly what its metadata declares:
 
-- A column the metadata does not name is undeclared. Where the block is inferred for a configuration or an invitation, that is every column inference does not recognize (see the table below); a [quick exchange](CLI.md#quick-exchange) declares every column. An undeclared column is never sent and never indexes a record, and is matched on only where a standardization transform names it as its `input`.
+- A column the metadata does not name is undeclared. Where the block is inferred for a configuration or an invitation, that is every column inference does not recognize (see the table below); a [quick exchange](CLI.md#quick-exchange) declares every column. An undeclared column is never sent and never indexes a record, and is matched on only where a standardization transform names it as its `input` or a run on the command line [finds it by name](#a-field-no-listed-column-serves).
 - Before it connects, a run names its undeclared columns: `alcove` logs a notice and, with `--event-stream`, emits a `warning` event with source `undeclaredColumns` ([CLI_EVENTS.md](spec/CLI_EVENTS.md#warning-sources)); the console and the web app show the same notice. To send one, declare it with `is_payload: true` (where the configuration has no `metadata` block, the CLI's notice gives the step that writes one first), or, for an exchange saved in the web app, tick it under **Columns you send** on the exchange's page ([Changing the terms of a saved exchange](MANAGED_EXCHANGE.md#changing-the-terms-of-a-saved-exchange)); to silence the notice, declare it `role: ignored`. When no column is the record identifier (**Identifiers**, below), the CLI's and the console's notice also name `role: identifier`.
 - A column declared as sent (`is_payload: true` with a role other than `ignored`) that the input file does not hold is refused before the run connects, naming the column (`alcove exchange` exits 64). Add the column to the file, or set `is_payload: false`.
 
@@ -1721,7 +1721,7 @@ metadata:
 | `is_payload` | boolean | yes | Whether this column is transmitted as payload data after the intersection is identified |
 | `description` | string | no | Your own note on the column. It stays in this party's file: the description your partner sees is the one in [`linkage_terms.payload.send`](#linkage_termspayload) |
 
-**A `metadata` block is all-or-nothing per column.** `type`, `role`, and `is_payload` are required on every column the block lists, and a column missing any of them is rejected when the configuration is read. Inference runs only when the whole `metadata` block is absent, over the input file's header row:
+**A `metadata` block is all-or-nothing per column.** `type`, `role`, and `is_payload` are required on every column the block lists, and a column missing any of them is rejected when the configuration is read. Beside a block, a run infers a column only for [a field no listed column serves](#a-field-no-listed-column-serves). When the whole `metadata` block is absent, every column is inferred, over the input file's header row:
 
 - **Configuration or invitation.** An `alcove exchange` configuration with no `metadata` block, and an invitation composed from an input file, infer only the columns they recognize and send none of them; every other column is undeclared and not sent.
 - **Quick exchange.** A run with no invitation and no configuration, on the command line or in the console, declares every column: each column whose name is neither a recognized linkage name nor an id column is sent, except a whole, middle, former, or other name, an address line, a mailing or physical city or ZIP code, a birth city, an unlisted linkage name after a word for the person, or a name ending in an SSN or date of birth name, such as `Full Name`, `Home Address`, `Employee SSN`, or `Mother DOB` ([held back names](spec/DEFAULT_STANDARDIZATION.md#held-back-names)), and one with the name of an identifier or a ZIP code behind a `#`, such as `#phone` or `#zip`. A linkage column under an unrecognized name, such as `Given`, is sent, and the pre-run display lists it.
@@ -1743,6 +1743,18 @@ The complete list of names that infer each type, with each one's role and payloa
 **`role: ignored`** declares a column used for nothing: never matched, never an identifier, never sent, even with `is_payload: true`. Unlike an undeclared column, a transform naming it binds nothing, and it is dropped from the run's notice. Inference assigns `ignored` only on a quick exchange: to an `identifier`-typed column that is not the record identifier, to a short name column beside a fuller one or `#ssn` beside `ssn`, to a column with a held back name, such as `Full Name` or `Home Address`, and to one with the name of another identifier or a ZIP code behind a `#`, such as `#phone` or `#zip`; the column settings list an undeclared column as ignored so it can be chosen.
 
 **What is matched on.** A column's standardized value enters a linkage key when it is roled `linkage` and its `type` matches a linkage field, or when a [data standardizing transformation](#data-standardizing-transformations) names it as `input` for that field. An undeclared column named by a transform is matched on as the transform states; a declared column so named binds only when it is roled `linkage`. A column roled `identifier`, `payload`, or `ignored` is never matched on. A linkage field with no column bound to it is reported as unsatisfiable before the exchange runs.
+
+### A field no listed column serves
+
+When you accept terms with a new linkage field, your `metadata` block may list no column for it. A run on the command line, including one the console starts, then looks for the field's column in the input file by name, as a run with no `metadata` block does, and matches on it:
+
+- It looks only among the columns the block does not list. A column the block lists keeps the use the block gives it, so one listed as `ignored` or `payload` is not matched on.
+- The column it finds is matched on and never sent, and gets the default cleaning of its type, whether or not the configuration has a `standardization` block. The display before the run names it on the `matched on` line.
+- Nothing is written to the configuration: each run looks again. To settle the choice, list the column in the `metadata` block with `role: linkage` and, where the configuration has a `standardization` block, add the field's entry there.
+
+The run stops before it connects (exit 64), naming the field and what to change, where the file has no such column, where the block lists the column for another use, or where two `common_id` columns could each be the field's. It also stops where the file lacks a column the block lists for a field, or the one a transformation names: it does not take another in its place.
+
+The web app does not look for a column this way: when a partner changes the terms of a saved exchange, you choose the column on its page ([Changing the terms of a saved exchange](MANAGED_EXCHANGE.md#changing-the-terms-of-a-saved-exchange)).
 
 ---
 
@@ -1785,7 +1797,7 @@ standardization:
           include_original: true  # keep "SMITH-JONES" as well as "SMITH", "JONES"
 ```
 
-Each linkage field may have at most one transformation. A field with none is given an identity transformation and bound to an input column by matching the field's semantic type against the column's metadata. A configuration that authors no `standardization` at all is cleaned by the per-type defaults, a cross-party contract specified in [DEFAULT_STANDARDIZATION.md](spec/DEFAULT_STANDARDIZATION.md).
+Each linkage field may have at most one transformation. A field with none is given an identity transformation and bound to an input column by matching the field's semantic type against the column's metadata, so its values are matched on uncleaned. The exception is a field whose column the run [found by name](#a-field-no-listed-column-serves), which gets the default cleaning of its type. A configuration that authors no `standardization` at all is cleaned by the per-type defaults, a cross-party contract specified in [DEFAULT_STANDARDIZATION.md](spec/DEFAULT_STANDARDIZATION.md).
 
 An authored `standardization` that contradicts the linkage terms - an `output` naming no declared linkage field, or a step naming an unknown `function` - fails closed (the CLI exits 64), naming the output or function. `alcove exchange`, and any run that creates no invitation, refuses during data preparation, before any credential, terms, or data are sent; on a quick exchange the first-use host-key probe of an unpinned SFTP server, which presents no credential, can precede it ([SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-host-key-verification)). A config-source `alcove invite` refuses before it creates the invitation.
 

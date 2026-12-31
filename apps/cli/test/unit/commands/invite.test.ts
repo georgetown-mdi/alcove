@@ -3023,6 +3023,30 @@ test("validateInvite: a config plus a disagreeing input is refused before mintin
   }
 });
 
+test("validateInvite: a config whose metadata lacks a field's column takes it from the input by name", async () => {
+  const terms = twoKeyTerms();
+  const { dir, configPath, keyPath } = withConfig(terms, undefined, [
+    { name: "dob", type: "date_of_birth", role: "linkage", isPayload: false },
+  ]);
+  const before = fs.readFileSync(configPath, "utf8");
+  try {
+    await expect(
+      validateInvite({
+        resolved: {
+          mode: "offline",
+          input: writeCsv(dir, "notes,memo,dob,ssn"),
+        },
+        options: testOptions({ configFile: configPath, keyFile: keyPath }),
+        acceptTimeout: 900,
+        log: silentLog,
+      }),
+    ).resolves.toBeDefined();
+    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("validateInvite: a config whose key cleaning drops every record is refused before minting", async () => {
   // The column the key needs is present, so the field-coverage verdict passes;
   // the key is still self-defeating, and an invitation holding it would mint,

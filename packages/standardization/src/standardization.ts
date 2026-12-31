@@ -2323,6 +2323,25 @@ export class StandardizedDataset {
       : values;
   }
 
+  /**
+   * This dataset with the fields in `names` as `other` serves them, for
+   * `linkageKeys`. Both are built over the same rows and terms.
+   */
+  withFieldsFrom(
+    other: StandardizedDataset,
+    names: ReadonlySet<string>,
+    linkageKeys: ReadonlyArray<LinkageKey>,
+  ): StandardizedDataset {
+    return new StandardizedDataset(
+      [
+        ...[...this.fieldMap.values()].filter(({ name }) => !names.has(name)),
+        ...[...other.fieldMap.values()].filter(({ name }) => names.has(name)),
+      ],
+      linkageKeys,
+      this.fillerMarkedFields,
+    );
+  }
+
   /** Names of the linkage fields this dataset provides. */
   get fieldNames(): ReadonlySet<string> {
     return new Set(this.fieldMap.keys());

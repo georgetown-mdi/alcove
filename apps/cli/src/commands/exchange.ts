@@ -85,6 +85,7 @@ import {
   loadCertificateModeIdentity,
   suppliedNameCheck,
 } from "../certificateModeIdentity";
+import { columnSettingsFor } from "../dataSpec";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import {
   payloadReceiveFillConfirmation,
@@ -484,6 +485,11 @@ export async function prepareDataset(
       runsExchange: true,
     }));
 
+  const columnSettings = columnSettingsFor(exchangeDataSpec, {
+    rawRows,
+    columns,
+  });
+
   // Resolve the metadata this run transmits, carrying the positions this read
   // removed direction characters from: a header the removal emptied is refused
   // here, naming the removal rather than the header-row causes, and ahead of the
@@ -496,6 +502,8 @@ export async function prepareDataset(
     identity,
     columns,
     sanitizedColumnPositions,
+    undefined,
+    columnSettings,
   );
 
   // Pre-flight this run's CSV against the committed linkage terms before any
@@ -503,8 +511,8 @@ export async function prepareDataset(
   // configuration-specific wording, ahead of the refusal prepareForExchange
   // raises from the same verdict below. Guards a recurring run whose CSV
   // has drifted from the terms the configuration committed to. Gated on
-  // explicit linkageTerms only; the config's standardization and metadata are
-  // passed so the verdict matches what prepareForExchange grades.
+  // explicit linkageTerms only; the blocks the run reads its input by are passed
+  // so the verdict matches what prepareForExchange grades.
   if (exchangeDataSpec.linkageTerms !== undefined)
     checkLinkageSatisfiability(
       columns,
@@ -516,8 +524,8 @@ export async function prepareDataset(
           "or re-establish the exchange with linkage terms the CSV satisfies.",
         termsStanding: "agreed",
       },
-      exchangeDataSpec.standardization,
-      exchangeDataSpec.metadata,
+      columnSettings?.standardization,
+      columnSettings?.metadata,
     );
 
   if (!disclosureShown)
@@ -525,7 +533,7 @@ export async function prepareDataset(
       metadata: resolved.metadata,
       inputColumns: columns,
       linkageTerms: resolved.linkageTerms,
-      standardization: exchangeDataSpec.standardization,
+      standardization: resolved.standardization,
       configuration:
         configFile === undefined
           ? undefined
@@ -555,6 +563,9 @@ export async function prepareDataset(
       rawRows,
       columns,
       sanitizedColumnPositions,
+      undefined,
+      undefined,
+      columnSettings,
     );
   } catch (error) {
     // A mistyped name in allowed_blank_columns can explain this refusal.

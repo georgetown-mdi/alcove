@@ -3,6 +3,7 @@ import {
   MAX_NAME_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
+  inferMetadata,
   inferMetadataForEveryColumn,
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
 } from "@alcove/linkage-terms/metadata";
@@ -27,7 +28,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type {
@@ -101,6 +102,23 @@ const BIND_FIELD_REMEDY =
   "entry whose output is the field's name and whose input is its column. That " +
   "block then lists every field the linkage keys read, each with its steps.";
 
+/**
+ * The remedy for a field whose column the configuration lists for another use
+ * ({@link columnsListedOtherwise}). `cleaningStated` is whether it states a
+ * standardization with no entry for such a field, which is then matched on
+ * uncleaned.
+ */
+function relistColumnRemedy(cleaningStated: boolean): string {
+  return (
+    "in the metadata block of the exchange's configuration, give each listed " +
+    "column named here the type of its linkage field and the role linkage" +
+    (cleaningStated
+      ? ", and add an entry for the field, with its steps, to the " +
+        "standardization block"
+      : "")
+  );
+}
+
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
   return clause.charAt(0).toUpperCase() + clause.slice(1);
@@ -142,19 +160,60 @@ const REFUSAL_DETAIL_LINK_BUDGET = MAX_ERROR_CAUSE_DEPTH - 1;
  * two long names leave its remedy inside the message's display budget. */
 const LEAD_NAME_BUDGET = 80;
 
+/**
+ * The column each field of `blocking` would read by its name, where `metadata`
+ * lists that column with another type or role and so keeps it from the field,
+ * by field name.
+ */
+function columnsListedOtherwise(
+  columns: string[],
+  terms: LinkageTerms,
+  metadata: Metadata | undefined,
+  blocking: LinkageTermsVerdict["unsatisfiedFieldColumns"],
+): Map<string, ColumnMetadata> {
+  const listed = new Map<string, ColumnMetadata>();
+  if (metadata === undefined) return listed;
+  const inferred = inferMetadata(
+    columns.filter((name) => name.length > 0),
+    [],
+  );
+  const byName = matchedFieldColumns(inferred, terms, undefined);
+  for (const { field, column, undecided } of blocking) {
+    if (column !== undefined || undecided) continue;
+    const name = byName.get(field.name);
+    const entry = metadata.find((candidate) => candidate.name === name);
+    const asInferred = inferred.find((candidate) => candidate.name === name);
+    if (
+      entry !== undefined &&
+      (entry.role !== "linkage" || entry.type !== asInferred?.type)
+    )
+      listed.set(field.name, entry);
+  }
+  return listed;
+}
+
 /** What this CSV lacks for one field a key reads, its names redacted and
- * passed through `name`. */
+ * passed through `name`. `listed` is the field's entry in
+ * {@link columnsListedOtherwise}. */
 function missingColumnDetail(
   {
     field,
     column,
     undecided,
   }: LinkageTermsVerdict["unsatisfiedFieldColumns"][number],
+  listed: ColumnMetadata | undefined,
   name: (redacted: string) => string = (redacted) => redacted,
 ): string {
   const fieldName = name(redactPrivateKeyMaterial(field.name));
   if (undecided)
     return `nothing states which column of this CSV linkage field ${fieldName} (${field.type}) reads`;
+  if (listed !== undefined)
+    return (
+      `linkage field ${fieldName} (${field.type}) has no column: the ` +
+      "configuration's metadata lists " +
+      `${name(redactPrivateKeyMaterial(listed.name))} with the type ` +
+      `${listed.type} and the role ${listed.role}`
+    );
   return column === undefined
     ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
     : `this CSV has no column ${name(redactPrivateKeyMaterial(column))}, which linkage field ${fieldName} (${field.type}) reads`;
@@ -407,14 +466,22 @@ export function checkLinkageSatisfiability(
   // name is redacted where it is interpolated, so a private-key marker in one
   // costs that name and not the first-party text composed after it.
   const blockingUnsatisfied = blockingFieldColumns(verdict);
+  const listedOtherwise = columnsListedOtherwise(
+    columns,
+    terms,
+    metadata,
+    blockingUnsatisfied,
+  );
   const missingColumns = blockingUnsatisfied.map((blocking) =>
-    missingColumnDetail(blocking),
+    missingColumnDetail(blocking, listedOtherwise.get(blocking.field.name)),
   );
   const lead =
     blockingUnsatisfied.length === 0
       ? undefined
-      : missingColumnDetail(blockingUnsatisfied[0], (name) =>
-          clipToRenderedCost(name, LEAD_NAME_BUDGET),
+      : missingColumnDetail(
+          blockingUnsatisfied[0],
+          listedOtherwise.get(blockingUnsatisfied[0].field.name),
+          (name) => clipToRenderedCost(name, LEAD_NAME_BUDGET),
         );
   const details = [
     ...(lead === missingColumns[0] ? missingColumns.slice(1) : missingColumns),
@@ -440,19 +507,41 @@ export function checkLinkageSatisfiability(
   const lacksDeclaredType = typesToDeclare.size > 0;
   const declareType =
     lacksDeclaredType && messaging.noConfigurationRemedy === undefined;
-  const csvStillCovers = !blockingUnsatisfied.every(needsDeclaredType);
+  const relisted = blockingUnsatisfied.filter(
+    (blocking) =>
+      listedOtherwise.has(blocking.field.name) && !needsDeclaredType(blocking),
+  );
+  const csvStillCovers = !blockingUnsatisfied.every(
+    (blocking) => needsDeclaredType(blocking) || relisted.includes(blocking),
+  );
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
   if (verdict.unsatisfiableKeys.length > 0) {
-    if (!lacksDeclaredType) remedies.push(COVER_REQUIRED_FIELD_TYPES);
-    else if (csvStillCovers)
+    if (relisted.length > 0)
+      remedies.push(
+        relistColumnRemedy(
+          standardization !== undefined &&
+            relisted.some(({ field }) =>
+              standardization.every(({ output }) => output !== field.name),
+            ),
+        ),
+      );
+    if (!lacksDeclaredType) {
+      if (csvStillCovers || relisted.length === 0)
+        remedies.push(
+          relisted.length > 0
+            ? "provide a CSV that covers the other required field types"
+            : COVER_REQUIRED_FIELD_TYPES,
+        );
+    } else if (csvStillCovers)
       remedies.push(
         declareType
           ? "provide a CSV that covers the other required field types"
           : `${COVER_REQUIRED_FIELD_TYPES} other than ` +
               [...typesToDeclare].join(" or "),
       );
-    else if (!declareType) remedies.push(COVER_REQUIRED_FIELD_TYPES);
+    else if (!declareType && relisted.length === 0)
+      remedies.push(COVER_REQUIRED_FIELD_TYPES);
   }
   if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
   const closing =

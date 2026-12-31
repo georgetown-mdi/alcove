@@ -36,6 +36,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import {
   loadSigningIdentity,
@@ -90,6 +91,7 @@ import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { renderConfigTemplate } from "../../../src/configTemplate";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
+import { captureStdio } from "../../loggingTestSupport";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import { nextStepBeneathFailure, withExitCode } from "../../../src/util/exit";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
@@ -5125,8 +5127,96 @@ test("prepareDataset: an explicit metadata type that retypes the column away blo
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
+  ).rejects.toThrow(
+    /^linkage field ssn \(ssn\) has no column: the configuration's metadata lists ssn with the type other and the role payload, so /,
+  );
 });
+
+test("prepareDataset: a field the configuration states no column for is read from the column its name gives", async () => {
+  const input = writeInput("ssn,E-mail,notes\n123456789, A@Example.org ,x\n");
+  const metadata: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+  ];
+  const terms: LinkageTerms = {
+    ...ssnOnlyTerms,
+    linkageFields: [
+      ...ssnOnlyTerms.linkageFields,
+      { name: "email", type: "email_address" },
+    ],
+    linkageKeys: [
+      ...ssnOnlyTerms.linkageKeys,
+      { name: "EMAIL", elements: [{ field: "email" }] },
+    ],
+  };
+  const spec = { linkageTerms: terms, metadata };
+  const stdio = captureStdio();
+  vi.mocked(prepareForExchange).mockClear();
+  try {
+    await prepareDataset(spec, "Test Party", input, undefined, TEST_CONNECTION);
+  } finally {
+    stdio.restore();
+  }
+  // The settings the display above was made from are the ones the run takes.
+  const [passed, , , , , , , columnSettings] =
+    vi.mocked(prepareForExchange).mock.calls[0];
+  expect(passed).toBe(spec);
+  expect(spec).toEqual({ linkageTerms: terms, metadata });
+  expect(columnSettings?.found.metadata).toEqual([
+    {
+      name: "E-mail",
+      type: "email_address",
+      role: "linkage",
+      isPayload: false,
+    },
+  ]);
+  const shown = stdio.stderrWrites.join("");
+  expect(shown).toMatch(/matched on.*: .*[Ee]mail/);
+  expect(shown).toMatch(/columns you will send.*: \(none\)/);
+});
+
+test.each([
+  {
+    outcome: "two common ID columns could each be the field's",
+    header: "ssn,cin,medicaid_id",
+    detail: "nothing states which column of this CSV linkage field member ",
+    remedy: "give each common_id field named here an entry",
+  },
+  {
+    outcome: "the file has no column for the field",
+    header: "ssn,notes,memo",
+    detail: "this CSV has no column of type common_id for linkage field member",
+    remedy: "give the column the type common_id and the role linkage",
+  },
+])(
+  "prepareDataset: stops, naming the field and the remedy, where $outcome",
+  async ({ header, detail, remedy }) => {
+    const refusal = await prepareDataset(
+      {
+        linkageTerms: {
+          ...ssnOnlyTerms,
+          linkageFields: [
+            ...ssnOnlyTerms.linkageFields,
+            { name: "member", type: "common_id" },
+          ],
+          linkageKeys: [
+            ...ssnOnlyTerms.linkageKeys,
+            { name: "MEMBER", elements: [{ field: "member" }] },
+          ],
+        },
+        metadata: [
+          { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+        ],
+      },
+      "Test Party",
+      writeInput(`${header}\n123456789,A1,B2\n`),
+      undefined,
+      TEST_CONNECTION,
+    ).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect((refusal as Error).message).toContain(detail);
+    expect((refusal as Error).message).toContain(remedy);
+  },
+);
 
 // --- prepareDataset: recurring terms commitment ------------------------------
 
