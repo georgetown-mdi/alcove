@@ -318,7 +318,9 @@ test("a sign-in the store refuses as the server accepts it is said beside the re
     page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     "example-test-password",
   );
-  await page.getByRole("checkbox", { name: REMEMBER_SIGN_IN_LABEL }).click();
+  await expect
+    .element(page.getByRole("checkbox", { name: REMEMBER_SIGN_IN_LABEL }))
+    .toBeChecked();
   await page.getByRole("button", { name: "Run exchange" }).click();
 
   await expect

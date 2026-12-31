@@ -320,6 +320,19 @@ describe.each([
     },
   );
 
+  test("is dropped where this browser cannot store recurring exchanges", async () => {
+    await start();
+    await signIn();
+    vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    finishRun();
+    await expect
+      .element(page.getByText(/This browser cannot store recurring exchanges/))
+      .toBeInTheDocument();
+    await expectHeldNoLonger();
+  });
+
   test("is dropped at once where the run fails after it signed in", async () => {
     expectConsole("error", /The SFTP session closed\./);
     await start();

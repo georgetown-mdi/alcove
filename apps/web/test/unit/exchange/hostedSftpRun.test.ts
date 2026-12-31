@@ -1,8 +1,23 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-import { ConfirmedHostKeyMemory } from "@exchange/hostedSftpRun";
+import {
+  ConfirmedHostKeyMemory,
+  openHostedSftpRun,
+} from "@exchange/hostedSftpRun";
 
 import type { ConfirmedHostKeyScope } from "@exchange/hostedSftpRun";
+
+const connecting = vi.hoisted(() => ({
+  whileConnecting: (): void => {},
+}));
+vi.mock("@psi/transport/sftpRunConnection", () => ({
+  browserSftpHostKeyProbe: () => () =>
+    Promise.reject(new Error("the fingerprint is pinned, so none is asked")),
+  openSftpRunConnection: () => {
+    connecting.whileConnecting();
+    return Promise.resolve({});
+  },
+}));
 
 const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
 const NOW = new Date("2026-12-04T12:00:00.000Z");
@@ -126,5 +141,48 @@ describe("ConfirmedHostKeyMemory", () => {
       "SHA256:other",
     );
     expect(memory.recall(scope(), NOW)).toBeUndefined();
+  });
+});
+
+describe("the credential openHostedSftpRun hands on", () => {
+  /** What a run hands on, its signal aborted during the connect or not. */
+  async function handedOn(abortWhileConnecting: boolean) {
+    const run = new AbortController();
+    connecting.whileConnecting = () => {
+      if (abortWhileConnecting) run.abort();
+    };
+    const onSignedIn = vi.fn();
+    await openHostedSftpRun(
+      {
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            username: "ana",
+            hostKeyFingerprint: FINGERPRINT,
+          },
+        },
+        relayUrl: "wss://relay.example.org/sftp",
+        signIn: { method: "password", password: "typed at the run" },
+        dropSignIn: () => {},
+        dropTypedSignIn: () => {},
+        dropSignedInWith: () => {},
+        confirmPresentedKey: () => Promise.resolve(false),
+        onServerRefusalWait: () => {},
+        confirmedKeys: new ConfirmedHostKeyMemory(),
+        onSignedIn,
+      },
+      { basis: {}, expires: undefined },
+      { signal: run.signal, onRunNotice: () => {} },
+    );
+    return onSignedIn.mock.calls.map(([, credential]) => credential as unknown);
+  }
+
+  test("is the one the run connected with", async () => {
+    expect(await handedOn(false)).toEqual([{ password: "typed at the run" }]);
+  });
+
+  test("is nothing where the run is aborted while it connects", async () => {
+    expect(await handedOn(true)).toEqual([]);
   });
 });
