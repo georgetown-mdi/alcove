@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { NativeSelect, Stack, VisuallyHidden } from "@mantine/core";
 
 import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
+import { BusyButton } from "@components/BusyButton";
+import { SpokenSpace } from "@components/SpokenSpace";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import styles from "@styles/app.module.css";
@@ -12,9 +14,9 @@ import {
   CHOOSE_COLUMN_LABEL,
   CHOOSE_DATE_FORMAT_LABEL,
   NOT_IN_FILE_LABEL,
-  OTHER_COLUMNS_HEADING,
+  PARTNER_FIELD_LIST_WORDS,
+  STOP_MATCHING_LABEL,
   TERMS_COLUMNS_BY_NAME_TEXT,
-  TERMS_COLUMNS_TEXT,
   dateFormatChoosable,
   dateFormatText,
   fieldCountText,
@@ -28,9 +30,12 @@ import type {
   ManagedFieldChoice,
   ManagedFieldLine,
 } from "@psi/managed/managedTermsFieldChoices";
+import type { FieldListWords } from "./managedTermsFieldListModel";
 import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 
 type Pick = (choice: ManagedFieldChoice) => void;
+
+type Stop = (field: string) => void;
 
 type Counts = ReadonlyMap<string, ManagedFieldCount>;
 
@@ -47,17 +52,23 @@ interface NamedLine {
  * The lines the change adds, or that had no column, come first, and keep their
  * place once one is chosen. `choosable` is whether the exchange stores a choice
  * at all. `counts` has the count of each field's usable values, by its name.
+ * `words` are a partner's change's unless given. With `onStop`, each line a key
+ * matches on has the button that stops it.
  */
 export function ManagedTermsFieldList({
   lines,
   counts,
   choosable,
   onPick,
+  words = PARTNER_FIELD_LIST_WORDS,
+  onStop,
 }: {
   lines: ReadonlyArray<ManagedFieldLine>;
   counts: Counts;
   choosable: boolean;
   onPick: Pick;
+  words?: FieldListWords;
+  onStop?: Stop;
 }) {
   const labels = fieldLineLabels(lines.map(({ field }) => field));
   const named = lines.map((line, index): NamedLine => ({
@@ -69,7 +80,7 @@ export function ManagedTermsFieldList({
   return (
     <div className={styles.termsColumns}>
       <p className={styles.small}>
-        {choosable ? TERMS_COLUMNS_TEXT : TERMS_COLUMNS_BY_NAME_TEXT}
+        {choosable ? words.lead : TERMS_COLUMNS_BY_NAME_TEXT}
       </p>
       {[
         {
@@ -77,7 +88,7 @@ export function ManagedTermsFieldList({
           held: named.filter(({ line }) => line.toCheck),
         },
         {
-          heading: OTHER_COLUMNS_HEADING,
+          heading: words.others,
           held: named.filter(({ line }) => !line.toCheck),
         },
       ]
@@ -94,20 +105,42 @@ export function ManagedTermsFieldList({
                     label={label}
                     count={count}
                     onPick={onPick}
+                    words={words}
+                    onStop={onStop}
                   />
                 ))}
               </Stack>
             ) : (
               <ConfigRowList
                 rows={held.map(({ line, label, count }) =>
-                  fieldLineRow(line, label, count),
+                  fieldLineRow(line, label, count, words),
                 )}
+                actionAt={(index) => stopButton(held[index], onStop)}
               />
             )}
           </fieldset>
         ))}
       <VisuallyHidden role="status">{spoken}</VisuallyHidden>
     </div>
+  );
+}
+
+/** The button that stops matching on a line, where a key matches on it. Its
+ * name says which. */
+function stopButton(
+  { line, label }: Omit<NamedLine, "count">,
+  onStop: Stop | undefined,
+) {
+  return onStop === undefined || line.conditionOnly ? undefined : (
+    <BusyButton
+      variant="subtle"
+      size="compact-sm"
+      onClick={() => onStop(line.field.name)}
+    >
+      {STOP_MATCHING_LABEL}
+      <SpokenSpace />
+      <VisuallyHidden>{`(${label})`}</VisuallyHidden>
+    </BusyButton>
   );
 }
 
@@ -162,14 +195,20 @@ function FieldLine({
   label,
   count,
   onPick,
-}: NamedLine & { onPick: Pick }) {
+  words,
+  onStop,
+}: NamedLine & {
+  onPick: Pick;
+  words: FieldListWords;
+  onStop: Stop | undefined;
+}) {
   const { field, chosen, column, inFile, columnChoices, dates, notInFile } =
     line;
   const noneOffered = notInFile !== undefined && "offered" in notInFile;
   const formatOffered = dates !== undefined && dateFormatChoosable(line);
   const counted = fieldCountText(line, count);
   const notes = joined([
-    ...fieldLineNotes(line),
+    ...fieldLineNotes(line, words),
     formatOffered ? undefined : counted,
   ]);
   const value = inFile
@@ -237,6 +276,7 @@ function FieldLine({
           }
         />
       )}
+      {stopButton({ line, label }, onStop)}
     </div>
   );
 }

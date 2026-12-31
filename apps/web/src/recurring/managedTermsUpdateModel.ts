@@ -38,7 +38,7 @@ export const SENT_COLUMNS_SAVED_TEXT =
 
 /** Why a column used to match offers no send choice. */
 export const MATCHING_COLUMN_NOTE =
-  "Used to match; changes with the linkage terms";
+  "Used to match. This page cannot change whether it is sent.";
 
 /** What the send choice of the record identifier controls. */
 export const IDENTIFIER_COLUMN_NOTE =
@@ -73,6 +73,12 @@ export const CHECK_FILE_FOR_NEW_COLUMNS_LABEL =
 export const NO_DECLARED_COLUMNS_TEXT =
   "None of this exchange's columns are in this file. Check that it is the " +
   'right file and that "How your file separates fields" matches it.';
+
+/** {@link NO_DECLARED_COLUMNS_TEXT} of the file in the exchange's folder. */
+export const NO_DECLARED_COLUMNS_IN_FOLDER_TEXT =
+  "None of this exchange's columns are in input.csv in this exchange's " +
+  "folder. Put the right file there, or check that " +
+  '"How your file separates fields" matches it.';
 
 /**
  * The new columns to list from an input file with the header `fileColumns`
@@ -128,8 +134,9 @@ export const SENT_COLUMNS_CHECK_TEXT = "Check the columns below.";
 export const SEND_TERMS_UPDATE_LABEL = "Send a terms update";
 
 export const SEND_TERMS_UPDATE_TEXT =
-  "A terms update lists the linkage terms and the columns you send, with no " +
-  "secret. Your partner applies it on this exchange's page or on the " +
+  "A terms update lists the linkage terms and the columns you send, as last " +
+  "saved, with no secret. Your partner applies it on this exchange's page or " +
+  "on the " +
   `command line. ${partnerCommandsSentence(partnerTermsApplyCommands("@<file>"))}`;
 
 /** What the make control says once an update is made. */

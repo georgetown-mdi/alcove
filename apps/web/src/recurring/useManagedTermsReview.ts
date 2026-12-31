@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 
@@ -111,8 +118,8 @@ async function readInput(
   }
 }
 
-/** A review of a partner's changed terms in progress: what accepting them does
- * as things stand, or why the exchange cannot take them. */
+/** A review of changed terms in progress: what taking them on does as things
+ * stand, or why the exchange cannot take them. */
 export type ManagedTermsReview = ManagedTermsWeighed & {
   /** The decision where it may be accepted: what decides both whether the
    * control taking the terms on is shown and whether the lead names it. */
@@ -150,24 +157,40 @@ export type ManagedTermsReview = ManagedTermsWeighed & {
  * the change can be accepted: a read is started whenever the dates held lack
  * one the choices need, and one that ends without the dates the choices then
  * need is dropped and made again.
+ *
+ * This party's `own` change needs the file whatever it changes, and is made
+ * again at each edit: its choices are held where the edits are, and set through
+ * `onChoices`. An edit makes no read of its own, but for the dates it lacks.
  */
 export function useManagedTermsReview(
   record: ManagedExchangeRecord,
   write: ManagedTermsApplyWrite,
+  onChoices?: (choices: ReadonlyArray<ManagedFieldChoice>) => void,
 ): ManagedTermsReview {
+  const { exchangeFile } = record;
+  const own = write.scope === "own" ? write : undefined;
   const directory = record.workingDirectoryHandle;
   const [folderRead, setFolderRead] = useState<InputRead>();
   const [chosenRead, setChosenRead] = useState<InputRead>();
-  const [choices, setChoices] = useState<ReadonlyArray<ManagedFieldChoice>>([]);
-  // What a read under way is for: the last choices made, the last read, and
-  // the last file chosen.
+  const [chosenHere, setChosenHere] = useState<
+    ReadonlyArray<ManagedFieldChoice>
+  >([]);
+  const choices = own === undefined ? chosenHere : (own.choices ?? NO_CHOICES);
+  // What a read under way is for: the last change and the last choices made,
+  // the last read, and the last file chosen.
+  const latestWrite = useRef(write);
   const latestChoices = useRef(choices);
+  useLayoutEffect(() => {
+    latestWrite.current = write;
+    latestChoices.current = choices;
+  }, [write, choices]);
+  const writeRead = own === undefined ? write : undefined;
   const latest = useRef(0);
   const latestChosen = useRef(0);
   const chosenSource = useRef<ManagedInputSource>(undefined);
 
   const unread = useMemo(() => weigh(record, write), [record, write]);
-  const needed = unread.decision?.inputNeeded === true;
+  const needed = own !== undefined || unread.decision?.inputNeeded === true;
   const folder =
     needed && storedWorkingDirectoryUsable(directory) ? directory : undefined;
 
@@ -178,26 +201,27 @@ export function useManagedTermsReview(
       source: ManagedInputSource,
       superseded: () => boolean,
     ): Promise<InputRead> => {
+      const lastMade = (): ManagedTermsApplyWrite => ({
+        ...(writeRead ?? latestWrite.current),
+        choices: latestChoices.current,
+      });
       for (;;) {
-        const readFor = latestChoices.current;
-        const read = await readInput(source, record, {
-          ...write,
-          choices: readFor,
-        });
+        const [writeFor, choicesFor] = [
+          latestWrite.current,
+          latestChoices.current,
+        ];
+        const read = await readInput(source, record, lastMade());
         if (
           superseded() ||
-          readFor === latestChoices.current ||
+          (writeFor === latestWrite.current &&
+            choicesFor === latestChoices.current) ||
           read.header === undefined ||
-          !datesLacking(
-            record,
-            { ...write, choices: latestChoices.current },
-            read.header,
-          )
+          !datesLacking(record, lastMade(), read.header)
         )
           return read;
       }
     },
-    [record, write],
+    [record, writeRead],
   );
 
   const readFolder = useCallback(async (): Promise<void> => {
@@ -235,17 +259,22 @@ export function useManagedTermsReview(
     [unread, record, write, choices, header],
   );
   const { decision } = reviewed;
+  // The keys being written may not be ones an exchange can hold yet, and their
+  // fields still have lines.
+  const matching = own?.matching;
+  const terms = useMemo(
+    () =>
+      matching === undefined
+        ? decision?.exchangeFile.linkageTerms
+        : { ...exchangeFile.linkageTerms, ...matching },
+    [matching, decision, exchangeFile],
+  );
   const lines = useMemo(
     () =>
-      header === undefined || decision === undefined
+      header === undefined || terms === undefined
         ? []
-        : managedFieldLines(
-            decision.before,
-            decision.exchangeFile.linkageTerms,
-            header,
-            choices,
-          ),
-    [decision, header, choices],
+        : linesOf(exchangeFile, terms, header, choices),
+    [exchangeFile, terms, header, choices],
   );
   const counts = useMemo(
     () =>
@@ -260,9 +289,10 @@ export function useManagedTermsReview(
               decision.exchangeFile.linkageTerms,
               header,
               choices,
+              matching === undefined,
             ),
           ),
-    [decision, header, records, choices],
+    [decision, header, records, choices, matching],
   );
   const readChosen = async (source: ManagedInputSource): Promise<void> => {
     latestChosen.current += 1;
@@ -289,18 +319,13 @@ export function useManagedTermsReview(
     lines,
     counts,
     pick: (choice) => {
-      if (decision === undefined || header === undefined) return;
+      if (terms === undefined || header === undefined) return;
       const next = withManagedFieldChoice(
-        managedChoicesHeld(
-          decision.before,
-          decision.exchangeFile.linkageTerms,
-          header,
-          latestChoices.current,
-        ),
+        managedChoicesHeld(exchangeFile, terms, header, latestChoices.current),
         choice,
       );
       latestChoices.current = next;
-      setChoices(next);
+      (onChoices ?? setChosenHere)(next);
     },
     source: header === undefined ? undefined : read?.source,
     reading: folderUnread || datesUnread,
@@ -315,6 +340,23 @@ export function useManagedTermsReview(
     reread,
   };
 }
+
+const NO_CHOICES: ReadonlyArray<ManagedFieldChoice> = [];
+
+/** The lines of `terms`; none while a key holds a value that cannot be
+ * compared with another. */
+function linesOf(
+  ...change: Parameters<typeof managedFieldLines>
+): Array<ManagedFieldLine> {
+  try {
+    return managedFieldLines(...change);
+  } catch (error) {
+    whenDiagnostic(() => console.error(error));
+    return NO_LINES;
+  }
+}
+
+const NO_LINES: Array<ManagedFieldLine> = [];
 
 /** Whether `header` lacks the dates of a column the choices of `write` match
  * dates of birth on. */

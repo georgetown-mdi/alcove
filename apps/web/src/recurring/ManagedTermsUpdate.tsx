@@ -27,7 +27,7 @@ import {
   saveManagedSentColumns,
 } from "@psi/managed/managedTermsUpdate";
 import {
-  managedMetadataLabelingRows,
+  managedMetadataForSending,
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -55,6 +55,7 @@ import {
   MATCHING_COLUMN_NOTE,
   NEW_COLUMNS_FILE_UNREADABLE_TEXT,
   NEW_COLUMN_NOTE,
+  NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
   NO_DECLARED_COLUMNS_TEXT,
   NO_NEW_COLUMNS_TEXT,
   OPEN_TERMS_UPDATE_FILE_LABEL,
@@ -85,6 +86,7 @@ import {
   termsUpdateFileName,
   termsUpdateNotAppliedText,
 } from "./managedTermsUpdateModel";
+import { ManagedMatchingChange } from "./ManagedMatchingChange";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
 import { termsChangeSummary } from "./managedTermsSummaryModel";
 import { useInputFileColumns } from "./useInputFileColumns";
@@ -103,7 +105,8 @@ type SentColumnsSave = "saved" | "refused" | "failed";
 
 /**
  * Changing a saved exchange's terms between runs: the columns this party
- * sends, the terms update that tells the partner, and applying the partner's.
+ * sends, what the exchange matches on, the terms update that tells the partner,
+ * and applying the partner's.
  * Each control stays offered while a run is in flight. `onChanged` is told
  * once the stored exchange changed, so the page reads it again.
  */
@@ -143,6 +146,7 @@ export function ManagedTermsUpdate({
         <p className={styles.small}>{TERMS_UPDATE_WITHHELD_TEXT[refusal]}</p>
       ) : (
         <>
+          <ManagedMatchingChange record={record} onChanged={onChanged} />
           <SendTermsUpdate record={record} />
           <ApplyTermsUpdate
             record={record}
@@ -159,8 +163,9 @@ export function ManagedTermsUpdate({
 
 /**
  * The column choice, held as the changes made to the stored one: a re-read
- * that changes the stored columns starts the choice again, and leaves the Save
- * button, its focus, and its status region in place. The input file's columns
+ * that changes the stored columns drops a choice they took on or that is not
+ * offered any more, and leaves the Save button, its focus, and its status
+ * region in place. The input file's columns
  * the exchange does not declare follow the declared ones, unticked. `lastSave`
  * is how the last save ended; `onSave` is told how one ended, or `undefined`
  * once a new choice or save replaces it.
@@ -183,7 +188,7 @@ function SentColumnsEditor({
     inputFile.columns,
   );
   const isNew = new Set(newColumns.map((column) => column.name));
-  const storedColumns = managedMetadataLabelingRows(record.exchangeFile);
+  const storedColumns = managedMetadataForSending(record.exchangeFile);
   const columns = [...storedColumns, ...newColumns];
   const listed = new Set(columns.map((column) => column.name));
   const [chosen, setChanges] = useState<ReadonlyMap<string, boolean>>(
@@ -193,7 +198,19 @@ function SentColumnsEditor({
   const [choiceOver, setChoiceOver] = useState(stored);
   if (choiceOver !== stored) {
     setChoiceOver(stored);
-    setChanges(new Map());
+    const held = new Map(columns.map((column) => [column.name, column]));
+    setChanges(
+      new Map(
+        [...chosen].filter(([name, sent]) => {
+          const column = held.get(name);
+          return (
+            column === undefined ||
+            (sentColumnChoiceOffered(column) &&
+              isDisclosedToPartner(column) !== sent)
+          );
+        }),
+      ),
+    );
   }
   // A choice for a column the file no longer lists is kept, and not saved.
   const changes = new Map([...chosen].filter(([name]) => listed.has(name)));
@@ -276,7 +293,7 @@ function SentColumnsEditor({
       ) : (
         <StatusRegion>
           {noneDeclared && (
-            <p className={styles.small}>{NO_DECLARED_COLUMNS_TEXT}</p>
+            <p className={styles.small}>{NO_DECLARED_COLUMNS_IN_FOLDER_TEXT}</p>
           )}
         </StatusRegion>
       )}
@@ -379,7 +396,7 @@ function SendTermsUpdate({
 
   return (
     <div>
-      <p className={styles.calloutLead}>{SEND_TERMS_UPDATE_LABEL}</p>
+      <h3>{SEND_TERMS_UPDATE_LABEL}</h3>
       <p className={styles.small}>{SEND_TERMS_UPDATE_TEXT}</p>
       <Button variant="default" onClick={() => void make()}>
         {MAKE_TERMS_UPDATE_LABEL}
@@ -440,7 +457,7 @@ function TermsUpdateFileDownload({ update, at }: { update: string; at: Date }) {
  * The partner's terms update: pasted or opened from a file, whose text then
  * goes to the box and the same check, against this exchange, its change shown,
  * and saved on Accept. A checked update's text takes the focus from the button
- * it replaces, and the section's first line takes it from Accept and Decline;
+ * it replaces, and the section's heading takes it from Accept and Decline;
  * a status region says every other outcome. A reading, and what a read or an
  * Accept reports, stand only while the text they were for is the text in the
  * box.
@@ -473,7 +490,7 @@ function ApplyTermsUpdate({
   const status = reported?.pasted === pasted ? reported.message : undefined;
 
   const resetFileChoice = useRef<() => void>(null);
-  const leadRef = useRef<HTMLParagraphElement>(null);
+  const leadRef = useRef<HTMLHeadingElement>(null);
   const readingRef = useRef<HTMLParagraphElement>(null);
   const isShown = shown !== undefined;
   const wasShown = useRef(isShown);
@@ -552,9 +569,9 @@ function ApplyTermsUpdate({
 
   return (
     <div>
-      <p className={styles.calloutLead} ref={leadRef} tabIndex={-1}>
+      <h3 ref={leadRef} tabIndex={-1}>
         {APPLY_TERMS_UPDATE_LABEL}
-      </p>
+      </h3>
       <p className={styles.small}>{APPLY_TERMS_UPDATE_TEXT}</p>
       <Textarea
         label={TERMS_UPDATE_INPUT_LABEL}

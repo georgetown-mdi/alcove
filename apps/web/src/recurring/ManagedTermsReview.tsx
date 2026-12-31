@@ -6,7 +6,6 @@ import { BusyButton } from "@components/BusyButton";
 import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
-import { noMatchingColumnIn } from "@psi/managed/managedTermsColumns";
 
 import styles from "@styles/app.module.css";
 
@@ -18,13 +17,11 @@ import {
   TERMS_INPUT_FILE_TEXT,
   termsNoColumnNotes,
   termsNotAcceptableText,
+  wrongInputFile,
 } from "./managedTermsReviewModel";
 import { ManagedNewTerms, ManagedTermsSummary } from "./ManagedTermsSummary";
-import {
-  NO_DECLARED_COLUMNS_TEXT,
-  inputFileNewColumns,
-} from "./managedTermsUpdateModel";
 import { ManagedTermsFieldList } from "./ManagedTermsFieldList";
+import { NO_DECLARED_COLUMNS_TEXT } from "./managedTermsUpdateModel";
 
 import type { ManagedTermsReview } from "./useManagedTermsReview";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
@@ -48,9 +45,7 @@ export function ManagedTermsReviewBody({
   const wrongFile =
     decision?.acceptable === false &&
     header !== undefined &&
-    (decision.before.metadata === undefined
-      ? noMatchingColumnIn(decision.before, header.columns)
-      : inputFileNewColumns(decision.before, header.columns).noneDeclared);
+    wrongInputFile(decision.before, header.columns);
   const blocked = wrongFile
     ? NO_DECLARED_COLUMNS_TEXT
     : termsNotAcceptableText(review);
@@ -93,16 +88,21 @@ export function ManagedTermsReviewBody({
   );
 }
 
-/** The control that takes the input file where the folder's cannot be used. */
-function TermsInputFile({ review }: { review: ManagedTermsReview }) {
+/** The control that takes the input file where the folder's cannot be used.
+ * `text` is what it is asked for. */
+export function TermsInputFile({
+  review,
+  text = TERMS_INPUT_FILE_TEXT,
+}: {
+  review: Pick<ManagedTermsReview, "choose" | "header" | "inputFailure">;
+  text?: string;
+}) {
   const [reading, setReading] = useState(false);
   const resetFileChoice = useRef<() => void>(null);
   const { choose, header, inputFailure } = review;
   return (
     <div className={styles.termsInputFile}>
-      {header === undefined && (
-        <p className={styles.small}>{TERMS_INPUT_FILE_TEXT}</p>
-      )}
+      {header === undefined && <p className={styles.small}>{text}</p>}
       <FileButton
         accept="text/csv,.csv"
         resetRef={resetFileChoice}

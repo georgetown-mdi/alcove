@@ -1,18 +1,23 @@
 /**
  * The changes to a saved exchange record's linkage terms: a partner's changed
- * terms, and the columns this party sends.
+ * terms, this party's own change to what is matched on, and the columns this
+ * party sends.
  */
 
 import {
   inferMetadataForEveryColumn,
+  isDisclosedToPartner,
   termsStatingDeclaredPayloadSend,
   undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
+import {
+  matchedFieldColumns,
+  withCommonIdAsRowLabel,
+} from "@alcove/standardization/standardization";
 import { UsageError } from "@alcove/errors/errors";
 import { canonicalString } from "@alcove/document-schema/canonical";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
 import { z } from "zod";
 
@@ -29,6 +34,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFieldChoice } from "./managedTermsFieldChoices";
 import type { ManagedInputHeader } from "./managedTermsColumns";
+import type { ManagedMatching } from "./managedMatchingEdit";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 
@@ -64,9 +70,9 @@ export function applyManagedExchangePayloadReceiveFill(
 }
 
 /**
- * How a record takes on a partner's changed linkage terms, mirroring the
- * writes the command line makes (docs/CLI.md, "When your partner's terms
- * change", and `alcove terms apply`):
+ * How a record takes on changed linkage terms. The first three are a partner's,
+ * mirroring the writes the command line makes (docs/CLI.md, "When your
+ * partner's terms change", and `alcove terms apply`):
  *
  * - `run`: an attended run took the change on at the terms exchange and
  *   continues under `adoptedTerms` (@alcove/exchange's `TermsChange.adoptedTerms`), whose
@@ -83,10 +89,13 @@ export function applyManagedExchangePayloadReceiveFill(
  *   later visit has nothing left to answer.
  * - `update`: the operator applied a partner's terms update, as `alcove
  *   apply` writes one: as `apply` with the update's `linkageTerms`.
+ * - `own`: this party changed what the exchange matches on. `matching` replaces
+ *   those parts of the terms `before` states. The `deduplicate` it holds the
+ *   partner to and a refused terms change stay, since neither is answered here.
  *
- * An `apply` or an `update` that changes what is matched on also sets this
+ * Every write but a `run`'s that changes what is matched on also sets this
  * party's own cleaning to the new terms, over the input file's `header`
- * ({@link managedCleaningUnder}).
+ * ({@link managedCleaningUnder}), and stores the columns chosen.
  *
  * In every scope, a stored `includeMatchingKey` the new terms do not admit
  * (`matchingKeyUnavailableReason`) is dropped with the terms change
@@ -96,9 +105,17 @@ export function applyManagedExchangePayloadReceiveFill(
 export type ManagedTermsChangeWrite =
   | { scope: "run"; adoptedTerms: LinkageTerms; partnerTerms: LinkageTerms }
   | ({ scope: "apply"; partnerTerms: LinkageTerms } & ManagedTermsOverInput)
-  | ({ scope: "update"; update: TermsUpdate } & ManagedTermsOverInput);
+  | ({ scope: "update"; update: TermsUpdate } & ManagedTermsOverInput)
+  | ManagedOwnTermsWrite;
 
-/** What a write between runs is made over beside the partner's terms: what was
+/** This party's own change, made to the document `before`. */
+export type ManagedOwnTermsWrite = {
+  scope: "own";
+  before: ExchangeSpec;
+  matching: ManagedMatching;
+} & ManagedTermsOverInput;
+
+/** What a write between runs is made over beside the new terms: what was
  * read of the input file, and this party's own choices over it. */
 export interface ManagedTermsOverInput {
   header?: ManagedInputHeader;
@@ -106,7 +123,7 @@ export interface ManagedTermsOverInput {
 }
 
 /**
- * Record a partner's changed linkage terms into the record's exchange file
+ * Record changed linkage terms into the record's exchange file
  * ({@link ManagedTermsChangeWrite}); the connection, secret, and bookkeeping
  * are untouched. The result is
  * re-validated through the schema, and the input record is not mutated.
@@ -121,35 +138,35 @@ export function applyManagedExchangeTermsChange(
   write: ManagedTermsChangeWrite,
 ): ManagedExchangeRecord {
   const current = record.exchangeFile;
-  const partnerTerms =
-    write.scope === "update" ? write.update.linkageTerms : write.partnerTerms;
   let exchangeFile: ExchangeSpec;
   if (write.scope === "run") {
     exchangeFile = { ...current, linkageTerms: write.adoptedTerms };
+  } else if (write.scope === "own") {
+    exchangeFile = withTermsOverInput(
+      current,
+      { ...current.linkageTerms, ...write.matching },
+      write,
+    );
   } else {
+    const partnerTerms =
+      write.scope === "update" ? write.update.linkageTerms : write.partnerTerms;
     const identity = current.linkageTerms.identity;
     if (identity === undefined)
       throw new UsageError(
         "this exchange's terms name no identity for this party, so your " +
           "partner's terms cannot be applied to it. Re-invite your partner.",
       );
-    const linkageTerms = deriveAcceptedLinkageTerms(
-      partnerTerms,
-      identity,
-      current.linkageTerms.deduplicate,
-    );
-    const { metadata, standardization } = managedOwnSideUnder(
-      current,
-      linkageTerms,
-      write.header,
-      write.choices,
-    );
     exchangeFile = {
-      ...current,
-      linkageTerms,
+      ...withTermsOverInput(
+        current,
+        deriveAcceptedLinkageTerms(
+          partnerTerms,
+          identity,
+          current.linkageTerms.deduplicate,
+        ),
+        write,
+      ),
       expectedPartnerDeduplicate: partnerTerms.deduplicate,
-      ...(metadata !== undefined ? { metadata } : {}),
-      ...(standardization !== undefined ? { standardization } : {}),
     };
   }
   if (
@@ -158,11 +175,35 @@ export function applyManagedExchangeTermsChange(
   )
     delete exchangeFile.includeMatchingKey;
   const next: ManagedExchangeRecord = { ...record, exchangeFile };
-  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change") {
+  if (
+    write.scope !== "run" &&
+    write.scope !== "own" &&
+    record.lastRun?.failureKind === "terms-change"
+  ) {
     next.recentRuns = [...recentRunsOf(record)];
     delete next.lastRun;
   }
   return parseManagedExchangeRecord(next);
+}
+
+/** `document` under `linkageTerms`, its columns and cleaning set to them. */
+function withTermsOverInput(
+  document: ExchangeSpec,
+  linkageTerms: LinkageTerms,
+  { header, choices }: ManagedTermsOverInput,
+): ExchangeSpec {
+  const { metadata, standardization } = managedOwnSideUnder(
+    document,
+    linkageTerms,
+    header,
+    choices,
+  );
+  return {
+    ...document,
+    linkageTerms,
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...(standardization !== undefined ? { standardization } : {}),
+  };
 }
 
 /**
@@ -182,20 +223,32 @@ export function sameManagedTermsDocument(
       expectedPartnerDeduplicate,
       includeMatchingKey,
     } = document;
-    // The store's own form: a member stated as undefined is one not stated.
-    // eslint-disable-next-line no-restricted-properties -- text this call serialized itself
-    const stored: unknown = JSON.parse(
-      JSON.stringify({
-        linkageTerms,
-        metadata,
-        standardization,
-        expectedPartnerDeduplicate,
-        includeMatchingKey,
-      }),
-    );
-    return canonicalString(stored);
+    return asStored({
+      linkageTerms,
+      metadata,
+      standardization,
+      expectedPartnerDeduplicate,
+      includeMatchingKey,
+    });
   };
   return comparable(a) === comparable(b);
+}
+
+/** Whether two sets of terms are the same but for the columns they send and
+ * receive, which a save of the columns sent and a run set too. */
+export function sameTermsBesideColumns(
+  { payload: _a, ...a }: LinkageTerms,
+  { payload: _b, ...b }: LinkageTerms,
+): boolean {
+  return asStored(a) === asStored(b);
+}
+
+/** One text for each value the store holds: a member stated as undefined is one
+ * not stated. */
+function asStored(value: object): string {
+  // eslint-disable-next-line no-restricted-properties -- text this call serialized itself
+  const stored: unknown = JSON.parse(JSON.stringify(value));
+  return canonicalString(stored);
 }
 
 /**
@@ -253,22 +306,33 @@ export function managedSentColumnsEditable(
 }
 
 /**
- * The document's columns as its run labels the result's rows: a common ID
- * column that is the only declared ID and that no linkage key reads is the
- * record identifier here, while the document keeps its `role: linkage`. An ID
- * column the document does not declare is not seen. Empty where the document
- * declares no columns.
+ * The document's columns as the choice of what is sent takes them, each with
+ * whether it is sent as stored. A column stored as `role: linkage` that no
+ * linkage key reads is, here only, the record identifier where the run labels
+ * the result's rows by it (a common ID that is the only declared ID), and else
+ * a payload or ignored column. An ID column the document does not declare is
+ * not seen. Empty where the document declares no columns.
  */
-export function managedMetadataLabelingRows(
+export function managedMetadataForSending(
   exchangeFile: ExchangeSpec,
 ): Metadata {
   const { metadata, linkageTerms, standardization } = exchangeFile;
   if (metadata === undefined) return [];
+  const matched = new Set(
+    matchedFieldColumns(metadata, linkageTerms, standardization).values(),
+  );
   return withCommonIdAsRowLabel(
     metadata,
     metadata.map((column) => column.name),
     linkageTerms,
     standardization,
+  ).map((column) =>
+    column.role === "linkage" && !matched.has(column.name)
+      ? applyDisclosure(
+          column,
+          isDisclosedToPartner(column) ? "payload" : "ignored",
+        )
+      : column,
   );
 }
 
@@ -299,9 +363,8 @@ export function managedNewFileColumns(
 
 /**
  * Whether a column's send choice is the operator's to change here: a payload,
- * ignored, or record identifier column, as {@link managedMetadataLabelingRows}
- * gives its role. A column used to match changes with the linkage terms, not
- * here.
+ * ignored, or record identifier column, as {@link managedMetadataForSending}
+ * gives its role. One used to match is sent or not as stored.
  */
 export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
   return (
@@ -312,10 +375,11 @@ export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
 }
 
 /**
- * The disclosure a stored column whose choice is offered takes when it is or
- * is not chosen to send: a record identifier keeps the role it is stored with,
- * `identifier` or a common ID's `linkage`, and any other column is sent as
- * payload or ignored.
+ * The disclosure a `stored` column whose choice is offered takes when it is or
+ * is not chosen to send. A `linkage` column keeps its role, since a run counts
+ * people from a first name or date of birth column with that role whether or
+ * not a key reads it (`personColumns`), and so does an `identifier` column; any
+ * other column is sent as payload or ignored.
  */
 function sentColumnDisclosure(
   stored: ColumnMetadata,
@@ -358,7 +422,7 @@ export function applyManagedExchangeSentColumns(
     (column) => changes.get(column.name) === true,
   );
   const offered = new Set(
-    [...managedMetadataLabelingRows(current), ...added]
+    [...managedMetadataForSending(current), ...added]
       .filter(sentColumnChoiceOffered)
       .map((column) => column.name),
   );

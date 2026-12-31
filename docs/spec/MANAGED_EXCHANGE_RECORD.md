@@ -1230,7 +1230,7 @@ What is written when a partner's changed linkage terms are met at the terms exch
 
 #### A terms update
 
-How a runnable record changes its own terms between runs, and how it makes a terms update and applies a partner's, is specified in [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#a-terms-update).
+How a runnable record changes the columns it sends between runs, and how it makes a terms update and applies a partner's, is specified in [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#a-terms-update); how it changes what it matches on, in [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#changing-what-an-exchange-matches-on). Neither moves `schemaVersion`.
 
 #### The standing condition
 

@@ -433,6 +433,30 @@ describe("what a terms change says", () => {
       [{ field: "ssn" }, { field: "ssn", name: "ssn" }],
       [{ field: "ssn" }, { field: "ssn", transform: [] }],
       [plain, { field: "ssn", transform: [{ ...step, params: {} }] }],
+      [
+        { field: "ssn", transform: [{ function: "phonetic" }] },
+        {
+          field: "ssn",
+          transform: [
+            { function: "phonetic", params: { algorithm: "soundex" } },
+          ],
+        },
+      ],
+      [
+        {
+          field: "ssn",
+          transform: [{ function: "split_on", params: { delimiter: "-" } }],
+        },
+        {
+          field: "ssn",
+          transform: [
+            {
+              function: "split_on",
+              params: { delimiter: "-", includeOriginal: false },
+            },
+          ],
+        },
+      ],
     ]) {
       expect(
         summaryOf(
@@ -550,6 +574,31 @@ describe("what a terms change says", () => {
     expect(summary.received[0]).toMatch(
       /: "\\": nothing.*" \(described as "\\": nothing.*"\)\.$/,
     );
+  });
+
+  test("the one sound-alike code there is is not named, and any other is", () => {
+    const { linkageKeys } = BASE;
+    const addedWith = (params: Record<string, unknown> | undefined) =>
+      summaryOf(BASE, {
+        ...BASE,
+        linkageKeys: [
+          ...linkageKeys,
+          {
+            name: "by sound",
+            elements: [
+              {
+                field: "last_name",
+                transform: [{ function: "phonetic", params }],
+              },
+            ],
+          },
+        ],
+      }).added.join(" ");
+    for (const params of [undefined, { algorithm: "soundex" }]) {
+      expect(addedWith(params)).toContain("sound-alike code");
+      expect(addedWith(params)).not.toContain("algorithm");
+    }
+    expect(addedWith({ algorithm: "other" })).toContain("algorithm: other");
   });
 
   test("every function of a key's rules has words, each its own", () => {

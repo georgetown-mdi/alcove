@@ -2,8 +2,6 @@ import { useEffect, useRef } from "react";
 
 import { VisuallyHidden } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-
 import {
   columnEditKeysAnnouncement,
   demotionNotice,
@@ -32,6 +30,7 @@ import {
   editorWithRecommendedCleaning,
   editorWithTransport,
   guidedKeysAnnouncement,
+  keyMovedAnnouncement,
   metadataLabelingRows,
   resetToRecommended,
   unusedCommonIds,
@@ -625,11 +624,13 @@ export function InviterSteps({
               onKeyMoved={(index, offset) => {
                 const moved = editorWithKeyMoved(editor, index, offset);
                 if (moved === editor) return;
-                const key = moved.draft.keys[index + offset];
                 dispatch({
                   type: "editor-replaced",
                   editor: moved,
-                  announcement: `Moved ${sanitizeForDisplay(key.key.name)} to position ${index + offset + 1} of ${moved.draft.keys.length}. Keys earlier in the list match first.`,
+                  announcement: keyMovedAnnouncement(
+                    moved.draft.keys,
+                    index + offset,
+                  ),
                 });
               }}
               onAuthoredDraft={(draft) =>

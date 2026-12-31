@@ -16,6 +16,7 @@ import {
   unusedCommonIdColumns,
   withCommonIdAsRowLabel,
 } from "@alcove/standardization/standardization";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -60,6 +61,7 @@ import type {
   AdvancedInviteSeed,
   AuthoredKeyGrade,
   CleaningNotLoaded,
+  DraftKey,
   DraftLegalAgreement,
   OutputDirection,
   ProfiledDateInputFormats,
@@ -476,6 +478,18 @@ export function editorWithKeyMoved(
   const keys = [...editor.draft.keys];
   [keys[index], keys[target]] = [keys[target], keys[index]];
   return { ...editor, draft: { ...editor.draft, keys } };
+}
+
+/** What a screen reader hears once the key at `index` of `keys` was moved
+ * there. */
+export function keyMovedAnnouncement(
+  keys: ReadonlyArray<DraftKey>,
+  index: number,
+): string {
+  return (
+    `Moved ${sanitizeForDisplay(keys[index].key.name)} to position ` +
+    `${index + 1} of ${keys.length}. Keys earlier in the list match first.`
+  );
 }
 
 /** Set how the agreed keys are exchanged (cascade or single-pass). */

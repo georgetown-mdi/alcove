@@ -270,6 +270,8 @@ function typesByField({ linkageFields }: LinkageTerms): Map<string, string> {
 }
 
 /** The fields a key of `terms` reads, for matching or in its condition. */
-export function fieldsRead({ linkageKeys }: LinkageTerms): Set<string> {
+export function fieldsRead({
+  linkageKeys,
+}: Pick<LinkageTerms, "linkageKeys">): Set<string> {
   return new Set(linkageKeys.flatMap(linkageKeyFieldNames));
 }

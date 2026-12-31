@@ -69,9 +69,16 @@ import styles from "@styles/app.module.css";
 
 import { BUILT_IN_RULES_GUIDE_URL } from "./userGuide";
 
-import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
+import type {
+  AcquiredCsv,
+  InviterEditor,
+  KeyVerdict,
+} from "@psi/inviterEditor";
+import type {
+  LinkageField,
+  LinkageStrategy,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
-import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 
 /** The types the guided list states the shared-value caveat beside. */
@@ -90,14 +97,56 @@ const SHARED_VALUE_CAVEAT =
   "street number, ZIP code, state, or county column must hold each person's " +
   "own, never that of a site that serves them.";
 
+interface MatchingKeysProps {
+  editor: InviterEditor;
+  expertMode: boolean;
+  onExpertMode: (on: boolean) => void;
+  /** Reseed the guided keys at a built-in rule choice. */
+  onPrecisionFloorSelection: (selection: PrecisionFloorSelection) => void;
+  /** Replace keys no floor selected by the built-in ones, once the operator
+   * confirms. */
+  onUseBuiltInRules: () => void;
+  /** Whether the keys are an opened configuration's, which the partner
+   * agreed to (`keysFromOpenedConfiguration`, `@console/consoleInviterScreenModel`):
+   * the floor is withheld over them. */
+  keysFromOpenedConfiguration?: boolean;
+  onKeyEnabled: (index: number, enabled: boolean) => void;
+  onKeyMoved: (index: number, offset: -1 | 1) => void;
+  onAuthoredDraft: (draft: AdvancedInviteDraft) => void;
+  /** The validation message for the key set, rendered inline beside the list
+   * it names (the work column's Problems block shows it too). */
+  keysError: string | undefined;
+  announce: (message: string) => void;
+}
+
+/** What the keys of a saved exchange are edited over, in the place of a draft's
+ * columns, and what differs in the editor's words there. */
+export interface SavedExchangeKeys {
+  /** Every field a key can read. */
+  fields: Array<LinkageField>;
+  /** What the exchange's input file makes of the key at an index. */
+  keyVerdict: (index: number) => KeyVerdict | undefined;
+  /** What the confirm before the built-in rules replace the keys states. */
+  useBuiltInRulesStatement: string;
+  /** The description of the Highest precision choice while it is disabled. */
+  highestPrecisionUnavailableReason: string;
+}
+
+const BUILT_IN_RULES_CHOICE_TEXT =
+  "Changing this lists the rules it selects that your file supplies, in the " +
+  "built-in order. Keys you turned off stay off, and keys it adds are turned " +
+  "on.";
+
+const SAVED_BUILT_IN_RULES_CHOICE_TEXT =
+  "Changing this lists the rules it selects. Keys you turned off stay off, " +
+  "and keys it adds are turned on.";
+
 /**
- * The Matching keys tab: the built-in rule choice the guided keys are drawn from
- * the built-in catalog with, the guided ordered key list (enable + reorder),
- * the expert switch that opens element-by-element authoring and terms
- * import/export, and the matching settings -- the linkage strategy and
- * deduplication controls, each live while the exchange applies what it writes.
- * On a count-only draft the strategy choice is disabled, its value kept, and
- * each option is described by the statement that it changes nothing.
+ * The keys an exchange matches on, for an invitation's Matching keys tab and,
+ * with `saved`, for a saved exchange's page: the built-in rule choice the guided
+ * keys are drawn from the built-in catalog with, the guided ordered key list
+ * (enable + reorder), and the expert switch that opens element-by-element
+ * authoring.
  *
  * The list holds the built-in keys the chosen floor selects for these
  * columns, each with a checkbox and the reorder pair, and a key the library
@@ -115,9 +164,8 @@ const SHARED_VALUE_CAVEAT =
  * the file supplies a built-in rule, an action replaces those keys, fields and
  * cleaning with a new invitation's (`editorOffersUseBuiltInRules`).
  */
-export function KeysTab({
+export function MatchingKeysEditor({
   editor,
-  csv,
   expertMode,
   onExpertMode,
   onPrecisionFloorSelection,
@@ -126,48 +174,17 @@ export function KeysTab({
   onKeyEnabled,
   onKeyMoved,
   onAuthoredDraft,
-  onStrategy,
-  onDeduplicate,
-  onImport,
   keysError,
   announce,
-  onBack,
-}: {
-  editor: InviterEditor;
-  csv: AcquiredCsv;
-  expertMode: boolean;
-  onExpertMode: (on: boolean) => void;
-  /** Reseed the guided keys at a built-in rule choice. */
-  onPrecisionFloorSelection: (selection: PrecisionFloorSelection) => void;
-  /** Replace keys no floor selected, with their fields and cleaning, by a new
-   * invitation's, once the operator confirms. */
-  onUseBuiltInRules: () => void;
-  /** Whether the keys are an opened configuration's, which the partner
-   * agreed to (`keysFromOpenedConfiguration`, `@console/consoleInviterScreenModel`):
-   * the floor is withheld over them. */
-  keysFromOpenedConfiguration?: boolean;
-  onKeyEnabled: (index: number, enabled: boolean) => void;
-  onKeyMoved: (index: number, offset: -1 | 1) => void;
-  onAuthoredDraft: (draft: AdvancedInviteDraft) => void;
-  onStrategy: (strategy: LinkageStrategy) => void;
-  onDeduplicate: (deduplicate: boolean) => void;
-  /** Put in place the editor imported terms and a pasted configuration's
-   * cleaning steps loaded to. */
-  onImport: (editor: InviterEditor) => void;
-  /** The validation message for the key set, rendered inline beside the list
-   * it names (the work column's Problems block shows it too). */
-  keysError: string | undefined;
-  announce: (message: string) => void;
-  onBack: () => void;
-}) {
-  const keyVerdict = useMemo(() => keySatisfiabilityFor(editor), [editor]);
-  const declaredFields = useMemo(
-    () => declaredFieldsFor(editor.draft),
-    [editor.draft],
+  saved,
+}: MatchingKeysProps & { saved?: SavedExchangeKeys }) {
+  const keyVerdict = useMemo(
+    () => saved?.keyVerdict ?? keySatisfiabilityFor(editor),
+    [saved, editor],
   );
-  const currentTerms = useMemo(
-    () => buildAdvancedTerms(editor.draft),
-    [editor.draft],
+  const declaredFields = useMemo(
+    () => saved?.fields ?? declaredFieldsFor(editor.draft),
+    [saved, editor.draft],
   );
   // Types a field as the built terms do, so for terms that can be generated
   // this list and the partner's acceptance screen agree. A field the terms
@@ -176,6 +193,7 @@ export function KeysTab({
   // document's, the order the terms' own reconciliation uses. A later entry
   // wins.
   const keyFields = useMemo(() => {
+    if (saved !== undefined) return saved.fields;
     // The draft's keys read a common ID by its own name, not the typed one.
     const { commonIdNames: _typed, ...draft } = editor.draft;
     return [
@@ -183,7 +201,7 @@ export function KeysTab({
       ...declaredFields,
       ...buildAdvancedTerms(draft).linkageFields,
     ];
-  }, [declaredFields, editor.draft]);
+  }, [saved, declaredFields, editor.draft]);
   const keysAuthored = editor.keysAuthored === true;
   const offersUseBuiltInRules = useMemo(
     () => editorOffersUseBuiltInRules(editor, keysFromOpenedConfiguration),
@@ -202,8 +220,6 @@ export function KeysTab({
   const builtInRulesLabelId = useId();
   const builtInRulesDescriptionId = useId();
   const builtInRulesName = useId();
-  const countOnly = editor.draft.algorithm === "psi-c";
-  const countOnlyStatementId = useId();
   const oneFieldIdPrefix = useId();
   const keyCount = editor.draft.keys.length;
   const showsSharedValueKey = useMemo(() => {
@@ -221,17 +237,14 @@ export function KeysTab({
   }, [editor.draft.keys, declaredFields]);
   return (
     <>
-      <button type="button" className={styles.backlink} onClick={onBack}>
-        {"\u2190"} Back to Review &amp; create
-      </button>
-      <p className={styles.eyebrow}>Customize</p>
-      <h1 tabIndex={-1}>Matching keys</h1>
       {offersUseBuiltInRules && (
         <Group my="sm">
           <ConfirmedActionButton
             label={USE_BUILT_IN_RULES_LABEL}
             variant="default"
-            statement={USE_BUILT_IN_RULES_STATEMENT}
+            statement={
+              saved?.useBuiltInRulesStatement ?? USE_BUILT_IN_RULES_STATEMENT
+            }
             onConfirm={onUseBuiltInRules}
           />
         </Group>
@@ -250,9 +263,9 @@ export function KeysTab({
           controls={(explanationId) => (
             <>
               <Input.Description id={builtInRulesDescriptionId}>
-                Changing this lists the rules it selects that your file
-                supplies, in the built-in order. Keys you turned off stay off,
-                and keys it adds are turned on.
+                {saved === undefined
+                  ? BUILT_IN_RULES_CHOICE_TEXT
+                  : SAVED_BUILT_IN_RULES_CHOICE_TEXT}
               </Input.Description>
               {/* Not Radio.Group: the button beside the label would sit inside
                   that label, and the group's name would take in the button's.
@@ -278,7 +291,8 @@ export function KeysTab({
                       disabled={unavailable}
                       description={
                         unavailable
-                          ? HIGHEST_PRECISION_UNAVAILABLE_REASON
+                          ? (saved?.highestPrecisionUnavailableReason ??
+                            HIGHEST_PRECISION_UNAVAILABLE_REASON)
                           : floor === DEFAULT_PRECISION_FLOOR_SELECTION.floor
                             ? DEFAULT_BUILT_IN_RULES_NOTE
                             : undefined
@@ -398,7 +412,11 @@ export function KeysTab({
       )}
       <Switch
         label="Expert authoring"
-        description="Build linkage keys element by element, edit transforms and swaps, and import or export the terms as JSON or YAML. Editing keys here replaces the choice of built-in rules above."
+        description={
+          saved === undefined
+            ? "Build linkage keys element by element, edit transforms and swaps, and import or export the terms as JSON or YAML. Editing keys here replaces the choice of built-in rules above."
+            : "Build linkage keys element by element, and edit transforms and swaps. Editing keys here replaces the choice of built-in rules above."
+        }
         checked={expertMode}
         onChange={(event) => onExpertMode(event.currentTarget.checked)}
         my="md"
@@ -413,15 +431,48 @@ export function KeysTab({
           announce={announce}
         />
       ) : (
-        <Alert variant="light" color="secondary" role="note">
-          Turn on expert authoring to edit keys element by element and to import
-          or export the terms.
-        </Alert>
+        saved === undefined && (
+          <Alert variant="light" color="secondary" role="note">
+            Turn on expert authoring to edit keys element by element and to
+            import or export the terms.
+          </Alert>
+        )
       )}
-      <h2>Matching settings</h2>
+    </>
+  );
+}
+
+/**
+ * The matching settings -- the linkage strategy and deduplication controls,
+ * each live while the exchange applies what it writes. On a count-only draft
+ * the strategy choice is disabled, its value kept, and each option is described
+ * by the statement that it changes nothing.
+ */
+export function MatchingSettings({
+  draft,
+  onStrategy,
+  onDeduplicate,
+  offersDeduplicate = true,
+  heading: Heading = "h2",
+}: {
+  draft: Pick<
+    AdvancedInviteDraft,
+    "algorithm" | "linkageStrategy" | "deduplicate"
+  >;
+  onStrategy: (strategy: LinkageStrategy) => void;
+  onDeduplicate: (deduplicate: boolean) => void;
+  offersDeduplicate?: boolean;
+  /** The heading's level, one below the page's own. */
+  heading?: "h2" | "h4";
+}) {
+  const countOnly = draft.algorithm === "psi-c";
+  const countOnlyStatementId = useId();
+  return (
+    <>
+      <Heading>Matching settings</Heading>
       <Radio.Group
         label={LINKAGE_STRATEGY_LABEL}
-        value={editor.draft.linkageStrategy}
+        value={draft.linkageStrategy}
         disabled={countOnly}
         // Parsed rather than trusted so a Radio value literal drifting from
         // the enum throws loudly instead of typechecking clean.
@@ -450,7 +501,7 @@ export function KeysTab({
           mt="xs"
         />
       </Radio.Group>
-      {runsSinglePassLink(editor.draft) && (
+      {runsSinglePassLink(draft) && (
         <Alert color="info" title={SINGLE_PASS_DISCLOSURE_TITLE} mt="sm">
           {SINGLE_PASS_TERMS_STATEMENT}
         </Alert>
@@ -469,11 +520,53 @@ export function KeysTab({
       {/* The accepting party's own side of the cardinality is not this control's
       to set: acceptance derives it as false, so what this authors is one-sided
       by construction. */}
-      <Checkbox
-        label="Allow several of your records to match one partner record"
-        checked={editor.draft.deduplicate}
-        onChange={(event) => onDeduplicate(event.currentTarget.checked)}
-        mt="md"
+      {offersDeduplicate && (
+        <Checkbox
+          label="Allow several of your records to match one partner record"
+          checked={draft.deduplicate}
+          onChange={(event) => onDeduplicate(event.currentTarget.checked)}
+          mt="md"
+        />
+      )}
+    </>
+  );
+}
+
+/** The Matching keys tab of an invitation: its keys, its matching settings, and
+ * in Expert authoring a terms import and export. */
+export function KeysTab({
+  csv,
+  onStrategy,
+  onDeduplicate,
+  onImport,
+  onBack,
+  ...keys
+}: MatchingKeysProps & {
+  csv: AcquiredCsv;
+  onStrategy: (strategy: LinkageStrategy) => void;
+  onDeduplicate: (deduplicate: boolean) => void;
+  /** Put in place the editor imported terms and a pasted configuration's
+   * cleaning steps loaded to. */
+  onImport: (editor: InviterEditor) => void;
+  onBack: () => void;
+}) {
+  const { editor, expertMode } = keys;
+  const currentTerms = useMemo(
+    () => buildAdvancedTerms(editor.draft),
+    [editor.draft],
+  );
+  return (
+    <>
+      <button type="button" className={styles.backlink} onClick={onBack}>
+        {"\u2190"} Back to Review &amp; create
+      </button>
+      <p className={styles.eyebrow}>Customize</p>
+      <h1 tabIndex={-1}>Matching keys</h1>
+      <MatchingKeysEditor {...keys} />
+      <MatchingSettings
+        draft={editor.draft}
+        onStrategy={onStrategy}
+        onDeduplicate={onDeduplicate}
       />
       {expertMode && (
         <>

@@ -1760,8 +1760,8 @@ export async function clearManagedExchangeRelayRegistrationPending(
 }
 
 /**
- * Record a partner's changed linkage terms into the stored record's exchange
- * file ({@link applyManagedExchangeTermsChange}), inside one strict-durability
+ * Record changed linkage terms into the stored record's exchange file
+ * ({@link applyManagedExchangeTermsChange}), inside one strict-durability
  * readwrite transaction, so the write lands on the freshest stored record and
  * cannot carry a stale secret back over a rotation. Takes no lock: a run in
  * flight runs the terms it read when it took the lock, whatever this writes,
@@ -1775,13 +1775,16 @@ export async function clearManagedExchangeRelayRegistrationPending(
  * the change to the record read there makes another one
  * ({@link sameManagedTermsDocument}). With `answeredProposal`, the `proposedAt`
  * of the kept terms proposal the change was reviewed from, it drops that
- * proposal with the write, and refuses where it is not the one stored.
+ * proposal with the write, and refuses where it is not the one stored. An `own`
+ * write also refuses where the stored document is not the one it was made to:
+ * its result can be the one shown though a partner's change came in between,
+ * which it would undo unseen.
  *
  * @throws {Error} if no record with `id` exists.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
  *   `expectedSharedSecret`; nothing is written.
- * @throws {ManagedExchangeTermsNotShownError} if the result is not `shown`;
- *   nothing is written.
+ * @throws {ManagedExchangeTermsNotShownError} if the result is not `shown`, or
+ *   an `own` write was made to another document; nothing is written.
  * @throws {ManagedTermsProposalNotStoredError} if the proposal stored is not
  *   the one of `answeredProposal`; nothing is written.
  * @throws {UsageError} for an `apply` or `update` the record's own identity
@@ -1798,6 +1801,11 @@ export async function persistManagedExchangeTermsChange(
   const change = (existing: ManagedExchangeRecord) => {
     if (expectedSharedSecret !== undefined)
       refuseChangedSecret(existing, expectedSharedSecret);
+    if (
+      write.scope === "own" &&
+      !sameManagedTermsDocument(existing.exchangeFile, write.before)
+    )
+      throw new ManagedExchangeTermsNotShownError(id);
     const changed = applyManagedExchangeTermsChange(existing, write);
     if (
       shown !== undefined &&

@@ -56,8 +56,9 @@ export function applyManagedExchangeWorkingDirectory(
  * coordination server, its own relays, and its use of this site's relay
  * server, or its SFTP relay and server. The agreed terms, the rest of the
  * connection, and the secret are not editable here: the columns this party
- * sends change in place through {@link applyManagedExchangeSentColumns}, while
- * a change to the match or identifier columns is a new exchange. */
+ * sends change in place through {@link applyManagedExchangeSentColumns} and
+ * what is matched on through {@link applyManagedExchangeTermsChange}, while a
+ * change of the identifier column is a new exchange. */
 export interface ManagedExchangeLocalEdits {
   /** A new display label (validated to {@link MAX_LABEL_LENGTH}). */
   label?: string;

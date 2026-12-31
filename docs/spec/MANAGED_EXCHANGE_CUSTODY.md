@@ -49,7 +49,8 @@ run of the exchange holds it in any context; the re-invite, take or enrollment t
 re-invite and the take are the writes that replace a runnable record's
 secret, so none lands inside a run's locked section. Both
 exports and the terms writes -- a terms update made or applied, a kept
-proposal applied or declined, and the columns this party sends -- take no lock
+proposal applied or declined, and the columns this party sends or matches on --
+take no lock
 and stay offered while an exchange is in flight.
 
 **Which writes compare the secret.** A write compares, inside its own
@@ -70,8 +71,12 @@ holds no secret to compare, so the failure stamp it writes after releasing the
 lock lands even over a re-invite made in that gap. The run's rotation and the
 re-invite's secret write compare too, each refusing without writing, though
 both hold the lock from their read to their write: a safety check. A terms
-update made writes nothing, and the columns choice holds no secret, so neither
-compares. A run's own terms writes, its `payload.receive` fill and an attended
+update made writes nothing, and the choice of columns sent holds no secret, so
+neither compares. A change to what this party matches on compares both the
+secret and the terms, columns, and cleaning it was made to
+([Changing what an exchange matches
+on](MANAGED_EXCHANGE_RUNS.md#changing-what-an-exchange-matches-on)). A run's own
+terms writes, its `payload.receive` fill and an attended
 run's take-on of a partner's changed terms, compare the terms instead: each
 writes nothing where an operator's terms write changed the terms the run read,
 so a terms write landing during a run is the one the record holds after it.

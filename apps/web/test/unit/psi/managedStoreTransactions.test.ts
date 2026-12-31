@@ -51,6 +51,11 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  ManagedTermsDecisionRefusedError,
+  applyManagedTermsDecision,
+  decideManagedTermsChange,
+} from "@psi/managed/managedTermsDecision";
+import {
   appendDisclosureRecordToStore,
   readDisclosureAccounting,
   resetDisclosureAccounting,
@@ -102,7 +107,7 @@ import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelay
 import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalStateShape";
 import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
-import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { managedDateReads } from "@psi/managed/managedTermsFieldChoices";
 import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
@@ -1170,6 +1175,167 @@ describe("the secret refusals are made inside the transaction, in their order", 
       shown,
     );
     expect(storedRecord(record.id)).toEqual(stored);
+  });
+
+  describe("this party's own change to what is matched on", () => {
+    const fileWith = (header: string) => ({
+      kind: "file" as const,
+      file: new File(
+        [`${header}\nAda,Lovelace,1965-12-10,123456781,2025550143\n`],
+        "input.csv",
+      ),
+    });
+    const INPUT = fileWith("first_name,last_name,dob,ssn,phone");
+
+    /** A saved exchange with a kept proposal, and its change to match on the
+     * first key alone, as the page decided it over `INPUT`. */
+    async function changeShown() {
+      const { id } = await createRunnable();
+      const { exchangeFile } = storedRecord(id) as ManagedExchangeRecord;
+      await putManagedExchange({
+        ...(storedRecord(id) as ManagedExchangeRecord),
+        exchangeFile: {
+          ...exchangeFile,
+          metadata: inferMetadata(
+            ["first_name", "last_name", "dob", "ssn"],
+            [],
+          ),
+        },
+      });
+      await recordManagedExchangeTermsProposal(id, {
+        proposedAt: AT,
+        partnerTerms: linkageTerms,
+        delta: { otherTerms: [] },
+      });
+      const record = runnableManagedExchangeOrRefuse(
+        (await getManagedExchange(id))!,
+      );
+      const { linkageTerms: terms } = record.exchangeFile;
+      const { linkageFields, linkageStrategy, deduplicate } = terms;
+      const decision = decideManagedTermsChange(
+        record,
+        {
+          scope: "own",
+          before: record.exchangeFile,
+          matching: {
+            linkageFields,
+            linkageStrategy,
+            deduplicate,
+            linkageKeys: terms.linkageKeys.slice(0, 1),
+          },
+        },
+        await readManagedInputHeader(INPUT, record.exchangeFile, (header) =>
+          managedDateReads(record.exchangeFile, terms, header),
+        ),
+      );
+      return { record, decision };
+    }
+
+    test("is stored with nothing else of the exchange changed", async () => {
+      const { record, decision } = await changeShown();
+      const local = await getManagedLocalState(record.id);
+
+      await applyManagedTermsDecision(
+        record.id,
+        decision,
+        INPUT,
+        record.sharedSecret,
+      );
+      const { linkageKeys } = record.exchangeFile.linkageTerms;
+      expect(storedRecord(record.id)).toEqual({
+        ...record,
+        exchangeFile: {
+          ...record.exchangeFile,
+          linkageTerms: {
+            ...record.exchangeFile.linkageTerms,
+            linkageKeys: linkageKeys.slice(0, 1),
+          },
+        },
+      });
+      expect(local?.termsProposal?.proposedAt).toBe(AT);
+      expect(await getManagedLocalState(record.id)).toEqual(local);
+    });
+
+    type Shown = Awaited<ReturnType<typeof changeShown>>;
+    test.each<
+      [
+        string,
+        new (...args: Array<never>) => Error,
+        {
+          meanwhile?: (shown: Shown) => ManagedExchangeRecord;
+          decision?: Partial<Shown["decision"]>;
+          source?: ReturnType<typeof fileWith>;
+        },
+      ]
+    >([
+      [
+        "it may not be taken on",
+        ManagedTermsDecisionRefusedError,
+        { decision: { acceptable: false } },
+      ],
+      [
+        "the input file has other columns",
+        ManagedTermsDecisionRefusedError,
+        { source: fileWith("first_name,last_name,dob,ssn,mobile") },
+      ],
+      [
+        "the secret changed",
+        ManagedExchangeSecretChangedError,
+        {
+          meanwhile: ({ record }) => ({
+            ...record,
+            sharedSecret: generateSharedSecret(),
+          }),
+        },
+      ],
+      [
+        "the stored terms changed, though it would store what the page showed",
+        ManagedExchangeTermsNotShownError,
+        {
+          meanwhile: ({ record, decision }) => ({
+            ...record,
+            exchangeFile: decision.exchangeFile,
+          }),
+        },
+      ],
+      [
+        "the stored columns changed",
+        ManagedExchangeTermsNotShownError,
+        {
+          meanwhile: ({ record }) => ({
+            ...record,
+            exchangeFile: {
+              ...record.exchangeFile,
+              metadata: record.exchangeFile.metadata!.map((column) =>
+                column.name === "ssn"
+                  ? { ...column, description: "SSN on file" }
+                  : column,
+              ),
+            },
+          }),
+        },
+      ],
+    ])(
+      "writes nothing where %s",
+      async (_why, refusal, { meanwhile, decision, source = INPUT }) => {
+        const shown = await changeShown();
+        if (meanwhile !== undefined) await putManagedExchange(meanwhile(shown));
+        const { id, sharedSecret } = shown.record;
+        const before = storedRecord(id);
+        const local = await getManagedLocalState(id);
+
+        await expect(
+          applyManagedTermsDecision(
+            id,
+            { ...shown.decision, ...decision },
+            source,
+            sharedSecret,
+          ),
+        ).rejects.toBeInstanceOf(refusal);
+        expect(storedRecord(id)).toEqual(before);
+        expect(await getManagedLocalState(id)).toEqual(local);
+      },
+    );
   });
 
   test("a run's own terms write that would store another document than the one shown writes nothing", async () => {

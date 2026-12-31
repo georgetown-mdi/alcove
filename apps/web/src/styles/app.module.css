@@ -894,6 +894,10 @@
   align-items: start;
 }
 
+.fieldLine > button {
+  justify-self: start;
+}
+
 .page .fieldset legend h2 {
   font-size: inherit;
   margin: 0;
@@ -1285,6 +1289,10 @@
 .termsInputFile,
 .termsColumns {
   margin-top: 16px;
+}
+
+.termsAddMatch > :first-child {
+  flex: 1 1 20rem;
 }
 
 .termsSummary .dlRow dd {
