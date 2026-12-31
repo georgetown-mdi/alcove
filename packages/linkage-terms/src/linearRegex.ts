@@ -242,10 +242,6 @@ class CountedRegex extends RE2JS {
         input.step(counted.emptyMatchAt);
       }
       counted.startSearch();
-      // The charge decides which rows both parties accept, and it is calibrated
-      // on a search that looks for the pattern's required literals itself, not
-      // one that reuses where an earlier search found them.
-      pfState?.reset();
       const match = re2.executeEngine(
         input,
         pos,
@@ -258,26 +254,6 @@ class CountedRegex extends RE2JS {
         match !== null && match[0] === match[1] ? (match[0] ?? -1) : -1;
       return match;
     };
-    // Likewise calibrated on a search for a match's groups that may read past
-    // the match's end, where re2js stops at it.
-    countedRe2.submatches = (
-      input,
-      start,
-      _end,
-      contextEnd,
-      anchor,
-      ngroup,
-      lbState,
-    ) =>
-      countedRe2.matchMachineInput(
-        input,
-        start,
-        contextEnd,
-        anchor,
-        ngroup,
-        lbState,
-        countedRe2.createPrefilterState(),
-      )[1];
     this.re2Input = countedRe2;
   }
 
