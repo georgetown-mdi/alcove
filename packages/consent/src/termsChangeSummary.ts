@@ -57,7 +57,7 @@ export interface ColumnSending {
 
 /** Two sets of terms to compare, each as this party holds them, and what the
  * terms do not state. */
-export interface TermsChange {
+export interface TermsToCompare {
   before: LinkageTerms;
   after: LinkageTerms;
   /** The partner's own duplicate setting with each, where it is known. */
@@ -1100,7 +1100,7 @@ function otherChanges(
  * `orderText`, where given, is what is said of the order of the keys in place
  * of both orders. */
 export function termsChangeSummary(
-  { before, after, partnerDeduplicate, sending }: TermsChange,
+  { before, after, partnerDeduplicate, sending }: TermsToCompare,
   orderText?: KeyOrderText,
 ): TermsChangeSummary {
   const compared: Compared = {
