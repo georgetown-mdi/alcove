@@ -6,24 +6,7 @@ import {
   recordSampleInvitation,
 } from "@web/sampleInvitationRecord";
 
-/** A localStorage stand-in for the node environment. */
-function memoryStorage(): Storage {
-  const entries = new Map<string, string>();
-  return {
-    get length() {
-      return entries.size;
-    },
-    clear: () => entries.clear(),
-    getItem: (key) => entries.get(key) ?? null,
-    key: (index) => Array.from(entries.keys())[index] ?? null,
-    removeItem: (key) => {
-      entries.delete(key);
-    },
-    setItem: (key, value) => {
-      entries.set(key, value);
-    },
-  };
-}
+import { memoryStorage } from "../../utils/memoryStorage";
 
 const NOW = new Date("2026-10-21T12:00:00.000Z");
 const IN_AN_HOUR = "2026-10-21T13:00:00.000Z";

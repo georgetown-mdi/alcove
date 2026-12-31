@@ -3246,8 +3246,8 @@ export async function runProtocol(
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified,
-          // Only a hosted inviter ends its partner's run this way. An `alcove
-          // exchange` does not know its side over SFTP, so it reports it too.
+          // An online invite makes a new invitation each time it runs, so it
+          // is not told to run again with the same one.
           partnerStoppedKeyExchange:
             connection.channel === "sftp" &&
             onlineSetup?.accepting !== false &&

@@ -31,7 +31,6 @@ import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { runRelayHosts } from "@psi/transport/runRelayPlan";
 
-import { keptSftpRunRecord } from "@exchange/pendingInvitation";
 import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 import { openHostedSftpRun } from "@exchange/hostedSftpRun";
 import { stagesFor } from "@exchange/exchangeRun";
@@ -301,7 +300,6 @@ export function browserInviterDriver({
         onWaitUntil: (until) => {
           if (!signal.aborted) onListeningUntil(until);
         },
-        runRecord: keptSftpRunRecord(token.encoded),
       },
     );
     return { ...opened, psi, prepared };

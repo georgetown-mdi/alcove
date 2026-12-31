@@ -16,7 +16,6 @@ import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   clearPendingInvitation,
-  keptSftpRunRecord,
   offerPendingInvitation,
   onInvitationExpiry,
   prunePendingInvitation,
@@ -29,6 +28,8 @@ import {
   generateInvitation,
 } from "../../../src/psi/invitation.js";
 
+import { memoryStorage } from "../../utils/memoryStorage.js";
+
 import type { CommittedHostedSftp } from "../../../src/exchange/hostedSftpRun.js";
 import type { InvitationLocation } from "../../../src/psi/invitation.js";
 
@@ -40,25 +41,6 @@ const location: InvitationLocation = {
 const CSV = "first_name,last_name,dob\nAlice,Smith,1990-01-02\n";
 
 const STORAGE_KEY = "alcove-pending-invitation";
-
-/** A sessionStorage stand-in for the node environment. */
-function memoryStorage(): Storage {
-  const entries = new Map<string, string>();
-  return {
-    get length() {
-      return entries.size;
-    },
-    clear: () => entries.clear(),
-    getItem: (key) => entries.get(key) ?? null,
-    key: (index) => Array.from(entries.keys())[index] ?? null,
-    removeItem: (key) => {
-      entries.delete(key);
-    },
-    setItem: (key, value) => {
-      entries.set(key, value);
-    },
-  };
-}
 
 let storage: Storage;
 beforeEach(() => {
@@ -619,7 +601,6 @@ describe("the invitation kept for a resume", () => {
 describe("an SFTP invitation kept for a resume", () => {
   const RELAY_URL = "wss://relay.example.org/sftp";
   const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
-  const RUN_ID = "3f0c2f0e-6c0b-4f43-9f0e-2d8c3c1f7a10";
   const RETAIN = {
     retainFiles: true,
     locklessRendezvous: true,
@@ -710,7 +691,6 @@ describe("an SFTP invitation kept for a resume", () => {
     };
     const minted = await mintOver(hostedSftp());
     const writesFor = async (password: string) => {
-      keptSftpRunRecord(minted.encoded).nothingLeft(RUN_ID);
       storage = watched();
       vi.stubGlobal("sessionStorage", storage);
       vi.stubGlobal("localStorage", watched());
@@ -725,62 +705,14 @@ describe("an SFTP invitation kept for a resume", () => {
         },
       };
       writePendingInvitation(minted, { ...context, hostedSftp: typed });
-      const record = keptSftpRunRecord(minted.encoded);
-      record.began(RUN_ID);
-      record.partnerMet(RUN_ID, "partner");
-      writePendingInvitation(minted, { ...context, hostedSftp: typed });
       await readPendingInvitation(new Date());
       return [...written];
     };
     const first = await writesFor("first-example-password");
-    expect(first).toHaveLength(8);
+    expect(first).toHaveLength(2);
     expect(first.join()).not.toContain("first-example-password");
     expect(await writesFor("another-example-password")).toEqual(first);
-    expect(Object.keys(entry().sftp).sort()).toEqual(["run", "username"]);
-  });
-
-  test("keeps the last run through a rewrite, for the run after a reload to clear", async () => {
-    const run = hostedSftp();
-    const minted = await keep(run);
-    const record = keptSftpRunRecord(minted.encoded);
-    expect(record.interrupted()).toBeUndefined();
-    record.began(RUN_ID);
-    expect(record.interrupted()).toEqual({ id: RUN_ID });
-    record.partnerMet(RUN_ID, "partner");
-    writePendingInvitation(minted, { ...context, hostedSftp: run });
-    expect(record.interrupted()).toEqual({ id: RUN_ID, partnerId: "partner" });
-    expect(entry().sftp.run).toEqual({ id: RUN_ID, partnerId: "partner" });
-    expect((await readPendingInvitation(new Date()))?.hostedSftp).toEqual(run);
-  });
-
-  test("drops a run only on word of that run", async () => {
-    const minted = await keep(hostedSftp());
-    const record = keptSftpRunRecord(minted.encoded);
-    record.began(RUN_ID);
-    record.nothingLeft("8e0c0b1e-6c0a-4f5e-9d43-0a5a3f0f8f10");
-    expect(record.interrupted()).toEqual({ id: RUN_ID });
-    record.nothingLeft(RUN_ID);
-    expect(record.interrupted()).toBeUndefined();
-    expect(entry().sftp).not.toHaveProperty("run");
-  });
-
-  test("holds the last run for a retry on the page where storage refuses the entry", async () => {
-    vi.stubGlobal("sessionStorage", {
-      ...memoryStorage(),
-      setItem: () => {
-        throw new Error("storage refused");
-      },
-    });
-    const { encoded } = await mintOver(hostedSftp());
-    keptSftpRunRecord(encoded).began(RUN_ID);
-    expect(keptSftpRunRecord(encoded).interrupted()).toEqual({ id: RUN_ID });
-  });
-
-  test("another invitation's run is neither read nor written over it", async () => {
-    await keep(hostedSftp());
-    const before = storage.getItem(STORAGE_KEY);
-    keptSftpRunRecord((await mint()).encoded).began(RUN_ID);
-    expect(storage.getItem(STORAGE_KEY)).toBe(before);
+    expect(Object.keys(entry().sftp).sort()).toEqual(["username"]);
   });
 
   test.each<[string, (sftp: Record<string, unknown>) => unknown]>([
@@ -803,12 +735,8 @@ describe("an SFTP invitation kept for a resume", () => {
     ["holds a password", (sftp) => ({ ...sftp, password: "typed" })],
     ["holds a server", (sftp) => ({ ...sftp, host: "elsewhere.example" })],
     [
-      "holds a run id this app does not write",
-      (sftp) => ({ ...sftp, run: { id: "../partner" } }),
-    ],
-    [
-      "holds a run with an extra member",
-      (sftp) => ({ ...sftp, run: { id: RUN_ID, path: "/elsewhere" } }),
+      "holds a member this app does not write",
+      (sftp) => ({ ...sftp, run: { id: "another" } }),
     ],
   ])("an entry that %s is not offered and is removed", async (_, damage) => {
     await keep(hostedSftp());

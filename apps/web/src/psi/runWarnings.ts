@@ -64,13 +64,15 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run again.";
 
 /** What a browser SFTP run states when it ended the partner's run: the partner
- * had met this side's last run, which ended without the partner being told.
+ * had met this side's last run in the folder, which ended without the partner
+ * being told, and which can have been on an earlier invitation.
  * A partner stopped after its key exchange refuses the stop message as
  * unencrypted, and its app can ask for a new invitation, which is not needed. */
 export const PARTNER_RUN_ENDED_RUN_NOTICE =
   "Your partner had already started this exchange with your last run, which " +
   "has ended, so their run was ended too. Ask your partner to start their run " +
-  "again with the same invitation, even if their app says to get a new one.";
+  "again with the invitation this page uses, even if their app says to get a " +
+  "new one.";
 
 /** What a WebRTC run states, once, when the coordination server first refuses
  * its registration because it still holds this side's id. The run withdraws it

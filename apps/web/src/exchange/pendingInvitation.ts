@@ -41,14 +41,13 @@ import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
-import type { StoredSftp, StoredSftpRun } from "./pendingInvitationSftp";
 import type { CommittedHostedSftp } from "./hostedSftpRun";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { StoredSftp } from "./pendingInvitationSftp";
 
 /**
  * The invitation a browser inviter is waiting on, kept in this tab's
@@ -173,7 +172,7 @@ export function writePendingInvitation(
       ? { signingFingerprint: context.signingFingerprint }
       : {}),
     ...(context.hostedSftp !== undefined
-      ? { sftp: sftpToWrite(invitation.encoded, context.hostedSftp) }
+      ? { sftp: sftpFieldsToKeep(context.hostedSftp.connection) }
       : {}),
   };
   try {
@@ -186,90 +185,6 @@ export function writePendingInvitation(
   // The result is not needed: no other tab holds a fresh invitation's claim,
   // and a resumed one's is already this tab's.
   void claimPendingInvitation(invitation.encoded);
-}
-
-/** An invitation waited on again is written over its own entry, whose last run
- * is still to be cleared from the server. */
-function sftpToWrite(
-  encoded: string,
-  hostedSftp: CommittedHostedSftp,
-): StoredSftp {
-  const run = lastSftpRun(encoded);
-  return {
-    ...sftpFieldsToKeep(hostedSftp.connection),
-    ...(run !== undefined ? { run } : {}),
-  };
-}
-
-/** The stored entry as it stands and its SFTP fields, where it keeps
- * `encoded` and those fields read. */
-function keptSftpEntry(
-  encoded: string,
-): { entry: Record<string, unknown>; sftp: StoredSftp } | undefined {
-  try {
-    const raw = storage()?.getItem(STORAGE_KEY) ?? null;
-    if (raw === null) return undefined;
-    const entry = parseBoundedJson(raw) as Record<string, unknown> | null;
-    if (entry?.encoded !== encoded) return undefined;
-    const sftp = storedSftpOf(entry.sftp);
-    return sftp === undefined ? undefined : { entry, sftp };
-  } catch {
-    return undefined;
-  }
-}
-
-/** The SFTP runs of this page that may have left something on the server, by
- * encoded invitation: what the next run clears where storage refused the
- * entry. */
-const runsOfThisPage = new Map<string, StoredSftpRun>();
-
-/** The close of the last SFTP connection this page opened on an invitation,
- * by encoded invitation, until it settles. */
-const closesOfThisPage = new Map<string, Promise<void>>();
-
-function lastSftpRun(encoded: string): StoredSftpRun | undefined {
-  return runsOfThisPage.get(encoded) ?? keptSftpEntry(encoded)?.sftp.run;
-}
-
-function keepSftpRun(encoded: string, run: StoredSftpRun | undefined): void {
-  if (run === undefined) runsOfThisPage.delete(encoded);
-  else runsOfThisPage.set(encoded, run);
-  const kept = keptSftpEntry(encoded);
-  if (kept === undefined) return;
-  const { run: _earlier, ...fields } = kept.sftp;
-  const sftp: StoredSftp = { ...fields, ...(run !== undefined ? { run } : {}) };
-  try {
-    storage()?.setItem(STORAGE_KEY, JSON.stringify({ ...kept.entry, sftp }));
-  } catch (error) {
-    whenDiagnostic(() => log.warn("pending invitation write failed:", error));
-  }
-}
-
-/**
- * The record of the last SFTP run on the invitation `encoded`, held in this
- * page and in the invitation's kept entry, so that the next run, on this page
- * or after a reload, can clear what it left on the server. A run is dropped
- * only once its own close found nothing left to clear; whatever else ended it,
- * it stays until a later run takes its place, having cleared it. The page also
- * holds the close under way, which a next run waits for.
- */
-export function keptSftpRunRecord(encoded: string): SftpRunRecord {
-  return {
-    interrupted: () => lastSftpRun(encoded),
-    began: (id) => keepSftpRun(encoded, { id }),
-    partnerMet: (id, partnerId) => keepSftpRun(encoded, { id, partnerId }),
-    nothingLeft: (id) => {
-      if (lastSftpRun(encoded)?.id === id) keepSftpRun(encoded, undefined);
-    },
-    opened: (closed) => {
-      closesOfThisPage.set(encoded, closed);
-      void closed.then(() => {
-        if (closesOfThisPage.get(encoded) === closed)
-          closesOfThisPage.delete(encoded);
-      });
-    },
-    earlierClosed: () => closesOfThisPage.get(encoded) ?? Promise.resolve(),
-  };
 }
 
 /** Remove the kept invitation, best-effort, and give up this tab's claim on

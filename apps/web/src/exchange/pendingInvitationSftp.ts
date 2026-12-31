@@ -1,14 +1,13 @@
 /**
  * What a kept invitation (`./pendingInvitation`) holds of an SFTP run beside
  * the invitation, which itself names the server, port, folders, relay and file
- * handling: the username, the server fingerprint where one was typed, and the
- * ids the last run and the partner it met named their files by. No password or
- * key is among the fields, and none is read from what they are built from.
+ * handling: the username, and the server fingerprint where one was typed. No
+ * password or key is among the fields, and none is read from what they are
+ * built from.
  */
 
 import { z } from "zod";
 
-import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { invitationRequiresRetainedFiles } from "@alcove/exchange-file/invitationFileHandling";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
@@ -27,25 +26,11 @@ const KeptFieldSchema = z
   .min(1)
   .check(maxCodeUnits(MAX_KEPT_FIELD_LENGTH));
 
-/** The last SFTP run started on a kept invitation. */
-const StoredSftpRunSchema = z.strictObject({
-  /** The id its files on the server are named by. */
-  id: z.uuidv4(),
-  /** The id the partner it met names its files by. */
-  partnerId: z
-    .string()
-    .min(1)
-    .check(maxCodeUnits(MAX_FILE_NAME_BYTES))
-    .optional(),
-});
-
 const StoredSftpSchema = z.strictObject({
   username: KeptFieldSchema,
   hostKeyFingerprint: KeptFieldSchema.optional(),
-  run: StoredSftpRunSchema.optional(),
 });
 
-export type StoredSftpRun = z.infer<typeof StoredSftpRunSchema>;
 export type StoredSftp = z.infer<typeof StoredSftpSchema>;
 
 /** The stored SFTP fields, or undefined where any is missing, malformed or not
@@ -56,9 +41,7 @@ export function storedSftpOf(value: unknown): StoredSftp | undefined {
 }
 
 /** The fields kept of `connection`, the one the invitation was created on. */
-export function sftpFieldsToKeep(
-  connection: SFTPConnectionConfig,
-): Pick<StoredSftp, "username" | "hostKeyFingerprint"> {
+export function sftpFieldsToKeep(connection: SFTPConnectionConfig): StoredSftp {
   const { username = "", hostKeyFingerprint } = connection.server;
   return {
     username,

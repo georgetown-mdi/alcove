@@ -33,7 +33,7 @@ type KeptRun = { id: string; partnerId?: string };
 /** A record as the page keeps it, over `kept`. */
 function recordOver(kept: { run?: KeptRun }): SftpRunRecord {
   return {
-    interrupted: () => kept.run,
+    interrupted: () => Promise.resolve(kept.run),
     began: (id) => (kept.run = { id }),
     partnerMet: (id, partnerId) => (kept.run = { id, partnerId }),
     nothingLeft: (id) => {

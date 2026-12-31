@@ -42,6 +42,8 @@ export interface RunConnection {
    * partner sets the same from its own channel, so the two agree.
    */
   readonly channel?: ConnectionConfig["channel"];
+  /** Called once the exchange has completed, before `connection` closes. */
+  readonly onExchangeCompleted?: () => void;
   /**
    * The SFTP server's host key as this party observed and checked it, which
    * the owner advertises in the authenticated terms exchange
