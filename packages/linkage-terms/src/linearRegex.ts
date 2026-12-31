@@ -1,4 +1,4 @@
-import { MatcherInputBase, RE2JS } from "re2js";
+import { Matcher, RE2JS } from "re2js";
 
 // Linear-time regex engine for every partner-supplied transform pattern: the
 // four `tier: "regex"` factories (replace_regex, extract_regex, filter_regex,
@@ -113,6 +113,8 @@ class ScanAllowanceExhausted extends Error {}
 // counts again while the engine's own re-reads within one search do not.
 class SpanCountingValue {
   readonly length: number;
+  /** Where the last search matched the empty string, or -1. */
+  emptyMatchAt = -1;
   private spanned = 0;
   private copied = 0;
   private readonly value: string;
@@ -133,15 +135,6 @@ class SpanCountingValue {
     this.weightedSize = weightedSize;
     this.countsCopies = countsCopies;
     this.allowance = allowance;
-  }
-
-  // re2js takes a UTF-16 value only where Object.prototype.toString reports a
-  // String. The tag passes that check without making this a String: a read
-  // through a String method not defined here fails, while a coercion reaches
-  // toString() uncharged. The already-spent budget cases in linearRegex.test.ts
-  // fail on a re2js release that coerces it.
-  get [Symbol.toStringTag](): string {
-    return "String";
   }
 
   searchCharged(): number {
@@ -185,10 +178,6 @@ class SpanCountingValue {
     return copy;
   }
 
-  toString(): string {
-    return this.value;
-  }
-
   private cover(first: number, last: number): void {
     if (this.high < this.low) {
       this.low = first;
@@ -212,38 +201,104 @@ class SpanCountingValue {
   }
 }
 
-// The value handed to the engine. re2js asks for the text once at the start of
-// every search (and once to copy out text, which reads nothing), which is where
-// a search's span starts over; packages/standardization/test/linearRegex.test.ts holds the charge
-// against searches whose span is known, so a release that asks less often fails
-// there rather than undercounting.
-class SpanCountingInput extends MatcherInputBase {
-  readonly counted: SpanCountingValue;
+// A matcher that copies text out of the counted value.
+class CountedMatcher extends Matcher {
+  private readonly counted: SpanCountingValue;
 
-  constructor(counted: SpanCountingValue) {
-    super();
+  constructor(re: CountedRegex, value: string, counted: SpanCountingValue) {
+    super(re, value);
     this.counted = counted;
   }
 
-  override isUTF16Encoding(): boolean {
-    return true;
+  override substring(start: number, end: number): string {
+    return this.counted.substring(start, end);
+  }
+}
+
+// `re` as an operation under a budget runs it. re2js searches nothing but a
+// plain string, so the value goes in as one and every search is pointed at the
+// counted value on its way to the engine. It shares the compiled program and
+// the engine's caches with `re`, which stays as it was. The charges the tests
+// and linear-regex-golden.jsonl hold fail on a release that reads another way.
+class CountedRegex extends RE2JS {
+  private counted: SpanCountingValue | undefined;
+
+  constructor(re: RE2JS) {
+    super(re.pattern(), re.flags());
+    const re2 = re.re2();
+    // A copy, not Object.create(re2): V8 slows every search of an object that is
+    // another's prototype.
+    const countedRe2 = Object.assign(
+      Object.create(Object.getPrototypeOf(re2) as object) as typeof re2,
+      re2,
+    );
+    countedRe2.executeEngine = (input, pos, anchor, ncap, lbState, pfState) => {
+      const counted = this.countedValue();
+      input.charSequence = counted;
+      // After an empty match the matcher steps over one character, which it
+      // reads from the plain string, to where this search starts.
+      if (counted.emptyMatchAt >= 0 && pos > counted.emptyMatchAt) {
+        counted.startSearch();
+        input.step(counted.emptyMatchAt);
+      }
+      counted.startSearch();
+      // The charge decides which rows both parties accept, and it is calibrated
+      // on a search that looks for the pattern's required literals itself, not
+      // one that reuses where an earlier search found them.
+      pfState?.reset();
+      const match = re2.executeEngine(
+        input,
+        pos,
+        anchor,
+        ncap,
+        lbState,
+        pfState,
+      );
+      counted.emptyMatchAt =
+        match !== null && match[0] === match[1] ? (match[0] ?? -1) : -1;
+      return match;
+    };
+    // Likewise calibrated on a search for a match's groups that may read past
+    // the match's end, where re2js stops at it.
+    countedRe2.submatches = (
+      input,
+      start,
+      _end,
+      contextEnd,
+      anchor,
+      ngroup,
+      lbState,
+    ) =>
+      countedRe2.matchMachineInput(
+        input,
+        start,
+        contextEnd,
+        anchor,
+        ngroup,
+        lbState,
+        countedRe2.createPrefilterState(),
+      )[1];
+    this.re2Input = countedRe2;
   }
 
-  override isUTF8Encoding(): boolean {
-    return false;
+  /** Run `operation` with every read and copy of `counted`'s value counted. */
+  count<T>(counted: SpanCountingValue, operation: () => T): T {
+    this.counted = counted;
+    try {
+      return operation();
+    } finally {
+      this.counted = undefined;
+    }
   }
 
-  override asCharSequence(): string {
-    this.counted.startSearch();
-    return this.counted as unknown as string;
+  override matcher(value: string): Matcher {
+    return new CountedMatcher(this, value, this.countedValue());
   }
 
-  override asBytes(): number[] {
-    throw new Error("a counted search reads its value as UTF-16 only");
-  }
-
-  override length(): number {
-    return this.counted.length;
+  private countedValue(): SpanCountingValue {
+    if (this.counted === undefined)
+      throw new Error("a counted regex ran outside a counted operation");
+    return this.counted;
   }
 }
 
@@ -254,11 +309,12 @@ class SpanCountingInput extends MatcherInputBase {
 // on the way is the operation's output, which the caller charges once it
 // returns, so on a return only the searches are charged here.
 function underScanBudget<T>(
+  re: CountedRegex,
   value: string,
   weightedSize: number,
   budget: ScanBudget,
   countsCopies: boolean,
-  operation: (input: SpanCountingInput) => T,
+  operation: (re: RE2JS) => T,
 ): T {
   const counted = new SpanCountingValue(
     value,
@@ -268,7 +324,7 @@ function underScanBudget<T>(
   );
   let result: T;
   try {
-    result = operation(new SpanCountingInput(counted));
+    result = re.count(counted, () => operation(re));
   } catch (err) {
     if (!(err instanceof ScanAllowanceExhausted)) throw err;
     budget.charge(counted.charged());
@@ -378,58 +434,59 @@ export interface CompiledLinearRegex {
 export function compileLinearRegex(pattern: string): CompiledLinearRegex {
   const re = compileCached(pattern);
   const weightedSize = compiledWeightedSize(re);
-  const extractFirst = (input: string | MatcherInputBase): string | null => {
-    const m = re.matcher(input);
-    if (!m.find()) return null;
-    // groupCount() is the pattern's static capturing-group count, so this
-    // asks "does the pattern have a group 1?" exactly as `m[1] !==
-    // undefined` does; group(1) is null for a group that did not
-    // participate, matching m[1]'s undefined, and "" for one that matched
-    // empty, matching m[1]'s "".
-    const group1 = m.groupCount() >= 1 ? m.group(1) : null;
-    return (group1 ?? m.group(0)) || null;
-  };
-  const matchGroups = (
-    input: string | MatcherInputBase,
-  ): (string | null)[] | null => {
-    const m = re.matcher(input);
-    if (!m.find()) return null;
-    const count = m.groupCount();
-    const groups: (string | null)[] = [m.group(0)];
-    for (let i = 1; i <= count; i++) groups.push(m.group(i));
-    return groups;
-  };
   const namedGroups = re.namedGroups();
+  const countedRe = new CountedRegex(re);
+  const run = <T>(
+    input: string,
+    budget: ScanBudget | undefined,
+    operation: (re: RE2JS) => T,
+    countsCopies = false,
+  ): T =>
+    budget === undefined
+      ? operation(re)
+      : underScanBudget(
+          countedRe,
+          input,
+          weightedSize,
+          budget,
+          countsCopies,
+          operation,
+        );
   return {
     replaceAll: (input, replacement, budget) => {
       const literalized = literalizeUnstableSequences(replacement, namedGroups);
-      return budget === undefined
-        ? re.matcher(input).replaceAll(literalized)
-        : underScanBudget(input, weightedSize, budget, true, (counted) =>
-            re.matcher(counted).replaceAll(literalized),
-          );
+      return run(
+        input,
+        budget,
+        (engine) => engine.matcher(input).replaceAll(literalized),
+        true,
+      );
     },
     extractFirst: (input, budget) =>
-      budget === undefined
-        ? extractFirst(input)
-        : underScanBudget(input, weightedSize, budget, false, extractFirst),
-    test: (input, budget) =>
-      budget === undefined
-        ? re.test(input)
-        : underScanBudget(input, weightedSize, budget, false, (counted) =>
-            re.test(counted.asCharSequence()),
-          ),
+      run(input, budget, (engine) => {
+        const m = engine.matcher(input);
+        if (!m.find()) return null;
+        // groupCount() is the pattern's static capturing-group count, so this
+        // asks "does the pattern have a group 1?" exactly as `m[1] !==
+        // undefined` does; group(1) is null for a group that did not
+        // participate, matching m[1]'s undefined, and "" for one that matched
+        // empty, matching m[1]'s "".
+        const group1 = m.groupCount() >= 1 ? m.group(1) : null;
+        return (group1 ?? m.group(0)) || null;
+      }),
+    test: (input, budget) => run(input, budget, (engine) => engine.test(input)),
     matches: (input) => re.matcher(input).matches(),
     split: (input, budget) =>
-      budget === undefined
-        ? re.split(input, -1)
-        : underScanBudget(input, weightedSize, budget, false, (counted) =>
-            re.split(counted as unknown as string, -1),
-          ),
+      run(input, budget, (engine) => engine.split(input, -1)),
     matchGroups: (input, budget) =>
-      budget === undefined
-        ? matchGroups(input)
-        : underScanBudget(input, weightedSize, budget, false, matchGroups),
+      run(input, budget, (engine) => {
+        const m = engine.matcher(input);
+        if (!m.find()) return null;
+        const count = m.groupCount();
+        const groups: (string | null)[] = [m.group(0)];
+        for (let i = 1; i <= count; i++) groups.push(m.group(i));
+        return groups;
+      }),
   };
 }
 
