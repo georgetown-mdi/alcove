@@ -1586,6 +1586,7 @@ async function authenticateRun(params: {
         },
       }),
       history: rotationHistory ?? [],
+      ...(invitationVerifier !== undefined && { invitationVerifier }),
     },
     await detectSupportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {

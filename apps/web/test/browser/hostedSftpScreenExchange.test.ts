@@ -1011,7 +1011,7 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
     );
 
   passwordTest(
-    "tells a command line partner stopped after it saved the next secret what to do if its next run cannot authenticate",
+    "tells a command line partner stopped after it saved the next secret what to do, and again when its next run meets the page still on the invitation",
     async () => {
       const target = await startTarget(undefined);
       reloadedPage.atWrite = 6;
@@ -1036,6 +1036,20 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
           "exchange with the same key file; if authentication fails on retry, " +
           "ask your partner for a new invitation.",
       );
+
+      await commands.rerunCliSftpParty(cli.id);
+      const next = await commands.cliSftpPartyOutcome(cli.id);
+      expect(next.exitCode, next.output).toBe(77);
+      expect(next.output).toContain(
+        "The other side used a shared secret your side has replaced. If your " +
+          "partner confirms they started again with the same invitation, you " +
+          "need a new one.",
+      );
+      await expect
+        .element(page.getByText(/This copy of the exchange is older/), {
+          timeout: 30_000,
+        })
+        .toBeInTheDocument();
     },
     3 * EXCHANGE_TEST_TIMEOUT_MS,
   );

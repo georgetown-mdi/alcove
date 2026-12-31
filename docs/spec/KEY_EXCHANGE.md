@@ -133,7 +133,7 @@ Each side so learns which secret each side used: the initiator from which of its
 
 **When no secret matches.** Where no tag verifies on the initiator, it sends an abort holding its history proof, and a behind notice where the responder's proof matched its history. A responder answers every abort holding a proof with an abort of its own, holding a behind notice where the initiator's proof matched its history; it does not answer an abort with no proof. Each side then fails:
 
-- A side whose history matched the peer's proof at position `k` fails with `PartnerCopyBehindError` (`packages/errors/src/errors.ts`), which states that the other side connected with a copy no more than `k` rotations behind and gives the confirm-with-your-partner and compromise steps. The initiator sends its abort and fails at once.
+- A side whose history matched the peer's proof at position `k` fails with `PartnerCopyBehindError` (`packages/errors/src/errors.ts`), which gives the confirm-with-your-partner and compromise steps in one of two texts ([What the current side says](SHARED_SECRET_ROTATION.md#what-the-current-side-says)). The initiator sends its abort and fails at once.
 - Otherwise, a side that reads a behind notice that verifies under its own current secret's verifier fails with `LocalCopyBehindError`, which states that this copy is older than the other side's and does not repeat the count. The initiator waits for the responder's reply within the per-message bound below; a reply that is missing, malformed or holds no notice that verifies leaves the generic failure.
 - Any other case is the generic failure.
 

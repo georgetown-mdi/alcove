@@ -101,6 +101,10 @@ export interface RotationState {
   previous?: { sharedSecret: string; expires?: string };
   /** The verifiers of the secrets this side retired, newest first. */
   history: ReadonlyArray<RotationHistoryEntry>;
+  /** The verifier of the secret of the invitation this side's key came from,
+   * where its store keeps one. Only the words of the failure on a partner's
+   * older copy depend on it. */
+  invitationVerifier?: string;
 }
 
 /**
@@ -332,6 +336,7 @@ export async function authenticateConnection(
         previous: fromBase64Url(offeredPrevious.sharedSecret),
       }),
       history,
+      newestMayBeInvitation: newestMayBeInvitation(rotationState),
     },
     supported,
   ).catch((error: unknown) => {
@@ -361,6 +366,17 @@ export async function authenticateConnection(
       partner: partnerUsedPrevious ? "previous" : "current",
     },
   };
+}
+
+/**
+ * Whether the newest secret this side retired can be its invitation's. With no
+ * invitation verifier, a history of one entry leaves that open, and an older
+ * entry beside the newest rules it out.
+ */
+function newestMayBeInvitation(state: RotationState): boolean {
+  return state.invitationVerifier === undefined
+    ? state.history.length === 1
+    : state.history[0]?.verifier === state.invitationVerifier;
 }
 
 /**

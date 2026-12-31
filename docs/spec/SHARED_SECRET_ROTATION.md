@@ -100,6 +100,15 @@ The key file's `rotationHistory` field holds the list ([EXCHANGE_FILE.md](EXCHAN
 
 The command line's key file also keeps the verifier of the invitation's secret its key was provisioned from, as `invitationVerifier` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-invitation-verifier)). It uses the same derivation, and the rotation write keeps it unchanged. Before the key's first rotation it is the verifier of the key's current secret, which keys the proof and the notice above, as no history entry does; it is stored only beside that secret, which derives it, so reading it gives nothing the secret does not.
 
+### What the current side says
+
+A match has several causes this side cannot tell apart: a partner that started again on the invitation, a restored or copied key file or saved exchange, a save the partner lost, and someone else holding an old copy. What this side does know is which secret it retired at the matched position, and that rules out the first cause in some cases. `PartnerCopyBehindError` has one text for each:
+
+- **The match is at position 1, and that secret may be the invitation's.** The text says that the other side used a shared secret this side has replaced. It names the partner that started again with the same invitation first, which needs a new one, then an older key file or saved exchange. A partner that confirms neither is to be treated as a compromise.
+- **Any other match.** The text says that the other side connected with an older copy, no more than `k` rotations behind, and gives the newest copy and then the compromise as the steps. It does not name a partner that started again: a partner on the invitation alone is at position 1, since a run it was cut from and heals adds no entry.
+
+The secret at position 1 may be the invitation's where its verifier is the `invitationVerifier` the caller passes in `RotationState`, and, where the caller passes none, where the history has that one entry. The command line passes the one its key file holds. Only the text depends on this: the frames sent, the error's class, the exit code and what is stored are the same (`packages/session/test/rotationHistory.test.ts`).
+
 ## `expires` enforcement and the 'expiring soon' advisory
 
 A `.alcove.key` token may hold an `expires` instant written by either of two mechanisms: an invitation setup lifetime or the `token_max_age_days` policy. Enforcement reads only the stored `expires`, never its origin, and the same recovery (re-invite) applies to both, so no consumer branches on origin and no provenance marker is stored ([shared-secret-expiry.md](../notes/shared-secret-expiry.md)). The operator-facing policy is in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#shared-secret-rotation-and-inactivity-limit).

@@ -1279,6 +1279,10 @@ retry of `exchange --invitation` can run from the key an earlier run stored.
   partner's refusal over unsent columns speaks of the invitation
   (`termsStandingOf` in `apps/cli/src/termsStanding.ts`). A key holding none is
   taken as a later run's. Only the wording depends on it.
+- **Read when the partner's copy is behind.** It decides whether that failure
+  names a partner that started again with the invitation
+  ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#what-the-current-side-says)).
+  Only the wording depends on it here too.
 
 A served build that reads only version 1 refuses a key file that holds the
 field, by its version, so a return to such a build needs a new invitation; it

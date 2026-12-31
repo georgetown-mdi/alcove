@@ -310,9 +310,6 @@ describe("the history proof and the behind notice", () => {
         expect(
           (onCurrent as PartnerCopyBehindError).rotationsBehindAtMost,
         ).toBe(behind);
-        expect((onCurrent as Error).message).toContain(
-          `no more than ${behind} rotation`,
-        );
         const onStale = reasonOf(staleOutcome);
         expect(onStale).toBeInstanceOf(LocalCopyBehindError);
         expect((onStale as Error).message).toMatch(
@@ -324,6 +321,89 @@ describe("the history proof and the behind notice", () => {
       });
     }
   }
+
+  const STARTED_AGAIN_FIRST =
+    "The other side used a shared secret your side has replaced. If your " +
+    "partner confirms they started again with the same invitation, you need " +
+    "a new one. If they ran an older key file or saved exchange, have them " +
+    "run the newest. If they confirm neither, treat this as a compromise and " +
+    "re-invite.";
+  const olderCopy = (bound: string): string =>
+    `The other side connected with an older copy of this exchange, no more ` +
+    `than ${bound} behind yours, such as an older copy of your partner's key ` +
+    "file or saved exchange. Ask your partner to run from their newest copy; " +
+    "if they did not restore or copy one, treat this as a compromise and " +
+    "re-invite.";
+
+  // A partner that starts again on the invitation holds the secret the newest
+  // entry was made from; nothing else this side holds tells it apart.
+  test.each([
+    {
+      name: "the invitation's secret, by the verifier the key keeps",
+      retired: 1,
+      invitation: 0,
+      partnerOn: 0,
+      message: STARTED_AGAIN_FIRST,
+    },
+    {
+      name: "the only secret retired, with no invitation verifier",
+      retired: 1,
+      invitation: undefined,
+      partnerOn: 0,
+      message: STARTED_AGAIN_FIRST,
+    },
+    {
+      name: "the only entry left, which is not the invitation's",
+      retired: 1,
+      invitation: "pruned",
+      partnerOn: 0,
+      message: olderCopy("1 rotation"),
+    },
+    {
+      name: "a later secret than the invitation's",
+      retired: 2,
+      invitation: 1,
+      partnerOn: 0,
+      message: olderCopy("1 rotation"),
+    },
+    {
+      name: "a later secret than the first, with no invitation verifier",
+      retired: 2,
+      invitation: undefined,
+      partnerOn: 0,
+      message: olderCopy("1 rotation"),
+    },
+    {
+      name: "the invitation's secret, replaced more than once since",
+      retired: 2,
+      invitation: 1,
+      partnerOn: 1,
+      message: olderCopy("2 rotations"),
+    },
+  ])(
+    "the current side's words for a partner on $name",
+    async ({ retired, invitation, partnerOn, message }) => {
+      const secrets = Array.from({ length: retired }, secret);
+      const history = await entriesFor(secrets);
+      const current: Side = {
+        current: secret(),
+        state: {
+          history,
+          ...(invitation !== undefined && {
+            invitationVerifier:
+              typeof invitation === "number"
+                ? history[invitation]!.verifier
+                : await deriveHistoryVerifier(secret()),
+          }),
+        },
+      };
+      const stale: Side = { current: secrets[partnerOn]! };
+      const [asInitiator] = await handshake(current, stale);
+      const [, asResponder] = await handshake(stale, current);
+      expect((reasonOf(asInitiator) as Error).message).toBe(message);
+      expect((reasonOf(asResponder) as Error).message).toBe(message);
+    },
+  );
 
   test("only a reply to a behind notice is marked unread, and the initiator that sent the notice reads nothing after it", async () => {
     const recording = (

@@ -546,7 +546,42 @@ test("a stale key file restored from backup is refused with exit 65 naming the r
   const current = (a as PromiseRejectedResult).reason as Error;
   expect(current).toBeInstanceOf(PartnerCopyBehindError);
   expect(exitCodeForError(current)).toBe(77);
+  expect(current.message).toContain("treat this as a compromise");
   // Neither side changed its key file.
   expect(loadKeyFile(keyFileA)?.sharedSecret).toBe(SECRET_Y);
   expect(loadKeyFile(keyFileB)?.sharedSecret).toBe(SECRET_X);
 }, 90_000);
+
+test.each([
+  {
+    name: "the invitation's secret, names a partner that started again first",
+    invitedWith: SECRET_X,
+    begins:
+      "The other side used a shared secret your side has replaced. If your " +
+      "partner confirms they started again with the same invitation, you need " +
+      "a new one.",
+  },
+  {
+    name: "a later secret than the invitation's, names an older copy",
+    invitedWith: SECRET_Y,
+    begins: "The other side connected with an older copy of this exchange,",
+  },
+])(
+  "a run whose key file replaced the secret its partner is on, $name",
+  async ({ invitedWith, begins }) => {
+    saveKeyFile(keyFileA, {
+      sharedSecret: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+      rotationHistory: [{ verifier: await deriveHistoryVerifier(SECRET_X) }],
+      invitationVerifier: await deriveHistoryVerifier(invitedWith),
+    });
+    saveKeyFile(keyFileB, { sharedSecret: SECRET_X });
+
+    const { a } = await runBoth("a");
+
+    const { reason } = a as PromiseRejectedResult;
+    expect(reason).toBeInstanceOf(PartnerCopyBehindError);
+    expect((reason as Error).message.startsWith(begins)).toBe(true);
+    expect(exitCodeForError(reason)).toBe(77);
+  },
+  30_000,
+);

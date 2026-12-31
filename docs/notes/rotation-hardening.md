@@ -414,7 +414,7 @@ The shares are fresh in every handshake, so a proof cannot be replayed into anot
 A match is a fact, not an explanation: someone holding a copy of this partnership's secrets no more than *k* rotations behind is on the other end.
 That is the partner's restored backup or second copy in the case the product guards first, and a stolen old copy otherwise, so the message keeps the confirm-with-your-partner step:
 
-- The current side fails with `PartnerCopyBehindError`, which states how many rotations behind the other copy is at most and gives the confirm-with-your-partner and compromise steps ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), When no secret matches).
+- The current side fails with `PartnerCopyBehindError`, which gives the confirm-with-your-partner and compromise steps, and names a partner that started again only where the matched secret may be the invitation's ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#what-the-current-side-says)).
 - The command line exits 77, the authentication failure code, as any failed key exchange does ([WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens)).
 
 ### Telling the stale side

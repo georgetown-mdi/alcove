@@ -780,15 +780,27 @@ export class PartnerCopyBehindError extends AuthenticationError {
    * many rotations behind this side's. */
   readonly rotationsBehindAtMost: number;
 
-  constructor(rotationsBehindAtMost: number) {
+  /**
+   * @param mayHaveStartedAgain whether the matched secret can be the one of the
+   *   invitation both sides began with, which a partner that starts again on
+   *   that invitation connects with. The message then names that partner
+   *   first; it is no proof that the partner did.
+   */
+  constructor(rotationsBehindAtMost: number, mayHaveStartedAgain = false) {
     super(
-      "The other side connected with an older copy of this exchange, no " +
-        `more than ${rotationsBehindAtMost} ` +
-        (rotationsBehindAtMost === 1 ? "rotation" : "rotations") +
-        " behind yours, such as an older copy of your partner's key file or " +
-        "saved exchange. Ask your partner to run from their newest copy; if " +
-        "they did not restore or copy one, treat this as a compromise and " +
-        "re-invite.",
+      mayHaveStartedAgain
+        ? "The other side used a shared secret your side has replaced. If " +
+            "your partner confirms they started again with the same " +
+            "invitation, you need a new one. If they ran an older key file or " +
+            "saved exchange, have them run the newest. If they confirm " +
+            "neither, treat this as a compromise and re-invite."
+        : "The other side connected with an older copy of this exchange, no " +
+            `more than ${rotationsBehindAtMost} ` +
+            (rotationsBehindAtMost === 1 ? "rotation" : "rotations") +
+            " behind yours, such as an older copy of your partner's key file " +
+            "or saved exchange. Ask your partner to run from their newest " +
+            "copy; if they did not restore or copy one, treat this as a " +
+            "compromise and re-invite.",
     );
     this.name = "PartnerCopyBehindError";
     this.rotationsBehindAtMost = rotationsBehindAtMost;
