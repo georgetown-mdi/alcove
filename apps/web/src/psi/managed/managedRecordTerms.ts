@@ -376,18 +376,19 @@ export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
 
 /**
  * The disclosure a `stored` column whose choice is offered takes when it is or
- * is not chosen to send: a record identifier, as `shown`, keeps the role it is
- * stored with, `identifier` or a common ID's `linkage`, and any other column is
+ * is not chosen to send. A `linkage` column keeps its role, since a run counts
+ * people from such a column whether or not a key reads it
+ * (`personColumns`), and so does an `identifier` column; any other column is
  * sent as payload or ignored.
  */
 function sentColumnDisclosure(
   stored: ColumnMetadata,
-  shown: ColumnMetadata,
   sent: boolean,
 ): DisclosureChoice {
-  if (shown.role !== "identifier") return sent ? "payload" : "ignored";
+  if (stored.role === "identifier")
+    return sent ? "identifier-sent" : "identifier";
   if (stored.role === "linkage") return sent ? "match-sent" : "match";
-  return sent ? "identifier-sent" : "identifier";
+  return sent ? "payload" : "ignored";
 }
 
 /**
@@ -420,10 +421,10 @@ export function applyManagedExchangeSentColumns(
   const added = managedNewFileColumns(current, newColumns).filter(
     (column) => changes.get(column.name) === true,
   );
-  const offered = new Map(
+  const offered = new Set(
     [...managedMetadataForSending(current), ...added]
       .filter(sentColumnChoiceOffered)
-      .map((column) => [column.name, column]),
+      .map((column) => column.name),
   );
   if ([...changes.keys()].some((name) => !offered.has(name)))
     throw new UsageError(
@@ -431,11 +432,10 @@ export function applyManagedExchangeSentColumns(
         "declare; reload the page and choose again",
     );
   const metadata = [...current.metadata, ...added].map((column) => {
-    const shown = offered.get(column.name);
     const sent = changes.get(column.name);
-    return shown === undefined || sent === undefined
+    return sent === undefined
       ? column
-      : applyDisclosure(column, sentColumnDisclosure(column, shown, sent));
+      : applyDisclosure(column, sentColumnDisclosure(column, sent));
   });
   return parseManagedExchangeRecord({
     ...record,

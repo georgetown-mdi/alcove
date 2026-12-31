@@ -433,6 +433,15 @@ describe("what a terms change says", () => {
       [{ field: "ssn" }, { field: "ssn", name: "ssn" }],
       [{ field: "ssn" }, { field: "ssn", transform: [] }],
       [plain, { field: "ssn", transform: [{ ...step, params: {} }] }],
+      [
+        { field: "ssn", transform: [{ function: "phonetic" }] },
+        {
+          field: "ssn",
+          transform: [
+            { function: "phonetic", params: { algorithm: "soundex" } },
+          ],
+        },
+      ],
     ]) {
       expect(
         summaryOf(

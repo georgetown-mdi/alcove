@@ -564,7 +564,8 @@ function keyText(
 }
 
 /** `key` without the members that change nothing it does: an element name that
- * is its field's, no transforms, and a step's empty parameters. */
+ * is its field's, no transforms, a step's empty parameters, and a phonetic
+ * step's default algorithm. */
 function keyAsRun({ elements, ...key }: LinkageKey): LinkageKey {
   return {
     ...key,
@@ -573,11 +574,18 @@ function keyAsRun({ elements, ...key }: LinkageKey): LinkageKey {
       ...(name !== undefined && name !== element.field && { name }),
       ...(transform !== undefined &&
         transform.length > 0 && {
-          transform: transform.map(({ params, ...step }) => ({
-            ...step,
-            ...(params !== undefined &&
-              Object.keys(params).length > 0 && { params }),
-          })),
+          transform: transform.map(({ params, ...step }) => {
+            const { algorithm, ...others } = params ?? {};
+            const stated =
+              step.function === "phonetic" && algorithm === "soundex"
+                ? others
+                : params;
+            return {
+              ...step,
+              ...(stated !== undefined &&
+                Object.keys(stated).length > 0 && { params: stated }),
+            };
+          }),
         }),
     })),
   };
