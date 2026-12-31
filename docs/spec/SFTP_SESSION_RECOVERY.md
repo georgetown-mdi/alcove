@@ -533,6 +533,7 @@ It counts sessions with `packages/file-sync/src/sftpSessionGenerations.ts` and r
 A drop is a session whose channel or relay socket closed, so that its requests reject with an `SftpSessionClosedError`.
 Everything else stays final: a stall, an oversized file or listing, and an SFTP reply this side refuses (an `SftpProtocolError`, an `SftpPacketTooLargeError`, a name count over the cap).
 The first two of those refusals are final at the start of SFTP on a reconnect too: the server had accepted the sign-in, so each further dial would sign in again.
+A refused `sftp` subsystem (`BrowserSshSubsystemRefusedError`) is not: the SSH library reports a refusal and a drop at that moment alike, so it is dialed again within [the limits](#its-limits), and a server that takes the sign-in and refuses SFTP can be signed in to up to `max_reconnect_attempts` + 1 times in one reconnect.
 A fault below SFTP, such as a corrupted SSH record or a text message from the relay, reaches the transport as a closed session, so it is a drop, and the next dial checks the host key again.
 A failure of the run's first connect is never tried again by the transport.
 
@@ -586,8 +587,9 @@ A run that ends on the refused key states it as its failure, and no warning is a
 The warning is not stored, and it has these limits:
 
 - **A run the person cancelled or left** shows none.
+- **A saved exchange run again** before the earlier run's close has ended does not show the earlier run's warning. The next run checks the server's key itself.
 - **A scheduled run** writes it to the diagnostic log alone.
 - **A close that reaches its time limit** can meet the key after the warning was due, and then none is shown.
 - **A failed run** keeps its own failure beside the warning, where the CLI ends such a run on the refused key.
 
-**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, and each limit); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close).
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, and each limit); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close); `apps/web/test/browser/managedRunFailureNotice.test.ts` (an earlier run's late warning).

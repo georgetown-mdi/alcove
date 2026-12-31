@@ -552,7 +552,7 @@ export async function runExchangeLifecycle<
     onResult(outputs, completion);
   });
   const emitError = ifLive(onError);
-  // Two gates guard emitWarning, the one callback that can still fire during
+  // Two gates guard emitWarning, the close's delivery warning, raised during
   // teardown: the live gate, which also silences a cancelled run's teardown
   // close (it ends without a delivery signal the same way a finished run's
   // can); and the reportedResult gate, since the notice claims the exchange
@@ -562,8 +562,8 @@ export async function runExchangeLifecycle<
   const emitWarning = ifLive((message: string) => {
     if (reportedResult) onWarning?.(message);
   });
-  // The mid-run notice sink, gated on `signal` alone. The reportedResult gate
-  // above is specific to the teardown close: a notice raised before the first
+  // The run notice sink, gated on `signal` alone. The reportedResult gate
+  // above is specific to the delivery warning: a notice raised before the first
   // round speaks for the run the operator is watching right now, so gating it
   // on a result not yet reached would hold it until after the exchange it
   // describes, or drop it entirely on a run that fails -- exactly the run
@@ -649,7 +649,7 @@ export async function runExchangeLifecycle<
       // matching operator warning through emitWarning (the acquire context's
       // onCloseOutcome), which is why teardown can emit after the run's
       // terminal event; a failed or cancelled run drains the same close
-      // silently.
+      // without that warning.
       await (secure ?? mc).close();
     } catch (err) {
       log.error("teardown: closing the connection failed:", err);

@@ -32,6 +32,12 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 // sending raises one when its disclosure could not be filed, so a failed run
 // that dropped it would leave the accounting's own promise unkept.
 
+interface RunCallbacks {
+  onWarning?: (message: string) => void;
+  onNotice?: (message: string) => void;
+  onWarningWithdrawn?: (message: string) => void;
+}
+
 const raised = vi.hoisted(() => ({
   notice: "",
   information: "",
@@ -41,6 +47,8 @@ const raised = vi.hoisted(() => ({
   meet: undefined as Promise<"meet" | "fail"> | undefined,
   /** Holds the run unsettled until the test ends it, where one is set. */
   hold: undefined as Promise<"complete" | "fail"> | undefined,
+  /** The callbacks of each run started, in order. */
+  runs: [] as Array<RunCallbacks>,
 }));
 
 vi.mock("@tanstack/react-router", async () =>
@@ -58,13 +66,13 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    runManagedExchangeInBrowser: async (config: {
-      options?: { onDataExchangeStart?: () => void };
-      onWarning?: (message: string) => void;
-      onNotice?: (message: string) => void;
-      onWarningWithdrawn?: (message: string) => void;
-      urls: { create: (blob: Blob) => string };
-    }) => {
+    runManagedExchangeInBrowser: async (
+      config: RunCallbacks & {
+        options?: { onDataExchangeStart?: () => void };
+        urls: { create: (blob: Blob) => string };
+      },
+    ) => {
+      raised.runs.push(config);
       if (raised.notice !== "") config.onWarning?.(raised.notice);
       if (raised.information !== "") config.onNotice?.(raised.information);
       void raised.withdraw?.then(() =>
@@ -168,6 +176,7 @@ beforeEach(async () => {
   raised.withdraw = undefined;
   raised.meet = undefined;
   raised.hold = undefined;
+  raised.runs = [];
   await clearManagedExchanges();
 });
 
@@ -246,6 +255,40 @@ describe("a notice raised by a run that then failed", () => {
     expect(app.container.textContent).not.toContain(
       "could not be saved to this exchange's accounting of disclosures",
     );
+  });
+});
+
+describe("a warning raised once its run has failed", () => {
+  test("shows beside the failure, and does not reach the next run", async () => {
+    expectConsole("error", "Error: the data channel closed");
+    await runUntilItFails();
+    const [earlier] = raised.runs;
+    earlier.onWarning?.("Raised as the first run closed.");
+    await expect
+      .element(page.getByText("Raised as the first run closed."))
+      .toBeVisible();
+
+    raised.notice = HELD_ID_RUN_NOTICE;
+    const moveOn = holdBeforeMeeting();
+    await page.getByRole("button", { name: "Run exchange" }).click();
+    await expect.element(page.getByText(HELD_ID_RUN_NOTICE)).toBeVisible();
+    earlier.onWarning?.("A late warning.");
+    earlier.onNotice?.("A late notice.");
+    earlier.onWarningWithdrawn?.(HELD_ID_RUN_NOTICE);
+    raised.runs[1].onWarning?.(PARTNER_FILE_TOO_OLD_RUN_NOTICE);
+    await expect
+      .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+      .toBeVisible();
+    expect(copiesOf("A late warning.")).toBe(0);
+    expect(copiesOf("A late notice.")).toBe(0);
+    expect(copiesOf(HELD_ID_RUN_NOTICE)).toBe(1);
+
+    moveOn("fail");
+    await expect
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
+      .toBeInTheDocument();
   });
 });
 

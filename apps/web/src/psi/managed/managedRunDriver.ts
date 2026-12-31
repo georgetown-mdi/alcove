@@ -387,8 +387,8 @@ export function runManagedExchangeInBrowser(
     onServerRefusalWait,
   } = config;
 
-  // Two gates on the notices this run's close can raise. This run's own outputs
-  // must be built: both notices speak for a completed exchange, and the failed
+  // Two gates on the delivery warnings of this run's close. This run's own
+  // outputs must be built: each speaks for a completed exchange, and the failed
   // handshake's teardown drains a close whose wait ends the same way, on a run
   // that has already shown something stronger. And the run must still be live:
   // a cancelled run's teardown ends its close the same way too, and a partner
@@ -400,8 +400,8 @@ export function runManagedExchangeInBrowser(
     onWarning?.(warning);
   };
 
-  // The pre-round notice sink, which takes the live gate alone. The outputs gate
-  // above belongs to the close: a notice raised before the first round speaks for
+  // The run notice sink, which takes the live gate alone. The outputs gate
+  // above belongs to the delivery warnings: a notice raised before the first round speaks for
   // the run itself, so holding it until the outputs exist would put it after the
   // exchange it describes, and dropping it on a run that failed would lose it on
   // exactly the run whose resolved shape has to be readable afterwards.
