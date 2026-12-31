@@ -38,6 +38,7 @@ import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { EXCHANGE_ALLOWED_RELAYS_SCOPE } from "@psi/transport/relayRestriction";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
@@ -473,14 +474,9 @@ function ConfigurationView({
       {canReinvite ? (
         <>
           {reinviteFailure !== undefined && (
-            <Alert
-              role="alert"
-              color="error"
-              title={reinviteFailure.title}
-              mb="sm"
-            >
+            <SpokenAlert color="error" title={reinviteFailure.title} mb="sm">
               {reinviteFailure.message}
-            </Alert>
+            </SpokenAlert>
           )}
           <p className={styles.small}>
             {record.exchangeFile.connection.channel === "sftp"
@@ -2097,11 +2093,7 @@ function UnreadableAccountingRecovery({
 
   return (
     <>
-      <Alert
-        role="alert"
-        color="error"
-        title="This accounting could not be read"
-      >
+      <SpokenAlert color="error" title="This accounting could not be read">
         {fromEarlierRelease ? (
           <p>
             The disclosure records stored for this exchange are from an earlier
@@ -2137,7 +2129,7 @@ function UnreadableAccountingRecovery({
             again.
           </p>
         )}
-      </Alert>
+      </SpokenAlert>
       {stored !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
           The downloaded file is the stored form of this accounting, for your

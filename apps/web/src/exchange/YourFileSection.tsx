@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Alert, Button, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
+import { FocusedAlert } from "@components/FocusedAlert";
 import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { focusIsOnCsvDelimiter } from "@components/CsvDelimiterField";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
@@ -102,19 +103,17 @@ export function YourFileSection({
       {intake}
       <p className={`${styles.small} ${styles.sub}`}>{assuranceLine}</p>
       {alert !== undefined && (
-        <Alert
-          role="alert"
+        <FocusedAlert
           color="error"
           title={alert.title}
           icon={<IconAlertCircle />}
           mt="md"
           ref={alertRef}
-          tabIndex={-1}
         >
           {/* sanitizeErrorForDisplay separates a cause chain with newlines;
               pre-line preserves them (its documented rendering contract). */}
           <span style={{ whiteSpace: "pre-line" }}>{alert.message}</span>
-        </Alert>
+        </FocusedAlert>
       )}
       {notice !== undefined && (
         <Alert

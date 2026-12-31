@@ -5,7 +5,7 @@ import { BusyButton } from "@components/BusyButton";
 import { CONTAINER_WORK_FOLDER } from "@alcove/printed-run-commands/containerMountPoints";
 import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
-import { alertRoleFor } from "@theme";
+import { SpokenAlert } from "@components/SpokenAlert";
 
 import styles from "@styles/app.module.css";
 
@@ -50,29 +50,35 @@ export function RefreshButton({
  * or fault (`error`, a transient error to retry) alert with a title and body, plus
  * an optional action row (typically a {@link RefreshButton}). Info names what to
  * set; error says to check the mount and retry -- the wording both pickers share.
+ * An error speaks for itself, so the picker's own status region leaves it out.
  */
 export function MountStateNotice({
   color,
   title,
   children,
   action,
+  refreshing = false,
 }: {
   color: "info" | "error";
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  /** Whether the folder is being read again under the notice. */
+  refreshing?: boolean;
 }) {
+  const shown = {
+    icon: <IconAlertCircle aria-hidden />,
+    title: <span {...STAGE_HEADING}>{title}</span>,
+    classNames: { body: styles.wrapLongText },
+    children,
+  };
   return (
     <Stack gap="sm">
-      <Alert
-        color={color}
-        role={alertRoleFor(color)}
-        icon={<IconAlertCircle aria-hidden />}
-        title={<span {...STAGE_HEADING}>{title}</span>}
-        classNames={{ body: styles.wrapLongText }}
-      >
-        {children}
-      </Alert>
+      {color === "error" ? (
+        <SpokenAlert {...shown} color={color} retrying={refreshing} />
+      ) : (
+        <Alert {...shown} color={color} />
+      )}
       {action}
     </Stack>
   );

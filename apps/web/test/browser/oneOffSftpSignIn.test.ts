@@ -307,7 +307,9 @@ describe.each([
         });
       await saveButton().click();
       await expect
-        .element(page.getByText("Could not save this recurring exchange"))
+        .element(
+          page.getByText("Could not save this recurring exchange").first(),
+        )
         .toBeInTheDocument();
       failed.mockRestore();
       expect(await listManagedExchanges()).toEqual([]);

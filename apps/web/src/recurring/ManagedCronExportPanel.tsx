@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 
-import { Alert } from "@mantine/core";
-
 import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import { RunCommandLines } from "@components/RunCommandLines";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import { exportManagedCronFiles } from "@psi/managed/managedExchangeExport";
@@ -149,8 +148,7 @@ export function ManagedCronExportPanel({
                   </p>
                 )}
                 {failed && (
-                  <Alert
-                    role="alert"
+                  <SpokenAlert
                     color="error"
                     title="Could not export the command-line files"
                     mb="sm"
@@ -158,7 +156,7 @@ export function ManagedCronExportPanel({
                     This export did not finish, so one or both files may be
                     missing. Check your browser&apos;s downloads and download
                     again.
-                  </Alert>
+                  </SpokenAlert>
                 )}
                 <BusyButton mt="sm" onClick={downloadFiles} busy={busy}>
                   Download {state.composed.config.fileName} and{" "}

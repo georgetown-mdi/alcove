@@ -3132,7 +3132,7 @@ describe("recovering an accounting this version cannot read", () => {
     // A destructive step that did not take must not be treated as one that did: the
     // confirm stands, so the operator retries rather than believing it is done.
     await expect
-      .element(page.getByText("That accounting could not be reset"))
+      .element(page.getByText("That accounting could not be reset").first())
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Remove these records" }))
@@ -4071,7 +4071,7 @@ describe("the results a scheduled run left for this visit", () => {
     await page.getByRole("button", { name: "Clear these results" }).click();
 
     await expect
-      .element(page.getByText("Nothing was cleared"))
+      .element(page.getByText("Nothing was cleared").first())
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Clear these results" }))

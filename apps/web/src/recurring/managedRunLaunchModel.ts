@@ -123,6 +123,10 @@ import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
 import type {
+  ManagedExchangeRecord,
+  ManagedExchangeSide,
+} from "@psi/managed/managedExchangeRecord";
+import type {
   ManagedFailedTier,
   ManagedFailureText,
   ManagedLiveFailureKind,
@@ -130,7 +134,6 @@ import type {
 } from "@psi/managed/managedFailureNotice";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
-import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
@@ -792,6 +795,7 @@ export function withShownCause(
   failure: ManagedRunFailure,
   error: unknown,
   placement: ManagedRunCausePlacement,
+  side?: ManagedExchangeSide,
 ): ManagedRunFailure {
   const reported =
     failure.kind === "message-write-unconfirmed"
@@ -801,7 +805,7 @@ export function withShownCause(
         : error;
   const cause: string =
     placement === "attributed" && reported instanceof Error
-      ? webFailureMessage(reported)
+      ? webFailureMessage(reported, side)
       : "";
   if (cause.trim() === "") return failure;
   return { ...failure, reportedCause: cause };
@@ -873,6 +877,7 @@ export function classifyManagedRunFailure(
       : { ...state, message: `${state.message} ${retriedNote}` },
     error,
     managedRunCausePlacement(state.kind),
+    records.afterRun.side,
   );
 }
 

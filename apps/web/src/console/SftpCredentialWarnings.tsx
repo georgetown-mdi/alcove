@@ -5,7 +5,6 @@ import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
 
-import type { AlertContent } from "@components/csvIntake";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /** The warning alert's title, and the whole of what its polite region announces
@@ -16,23 +15,16 @@ const CREDENTIAL_WARNING_TITLE = "Credential file location";
  * What a connection card says as its form closes on a saved connection. The
  * card keeps this mounted while the form is open, so the save is a change in a
  * region the page already has. `saved` is the connection just saved, undefined
- * before and once the form opens again. `refusal` is why the card's run cannot
- * use a connection saved before the card was shown: the alert that comes with a
- * save speaks for itself, and one the page arrives with does not.
+ * before and once the form opens again.
  */
 export function SavedConnectionAnnouncement({
   saved,
-  refusal,
 }: {
   saved: SftpConnectionProjection | undefined;
-  refusal?: AlertContent | undefined;
 }) {
   const announcement = useDeferredAnnouncement(
     [
       ...(saved !== undefined ? ["The connection was saved."] : []),
-      ...(refusal !== undefined
-        ? [`${refusal.title}. ${refusal.message}`]
-        : []),
       ...((saved?.credentialWarnings ?? []).length > 0
         ? [`Read the warning "${CREDENTIAL_WARNING_TITLE}" below.`]
         : []),

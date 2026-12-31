@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Alert, Stack, Switch, TextInput } from "@mantine/core";
+import { Stack, Switch, TextInput } from "@mantine/core";
 
 import {
   CLOUDFLARE_RELAY_NOT_CHECKED,
@@ -25,6 +25,7 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ExchangeRelayCheck } from "@web/ExchangeRelayCheck";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
@@ -215,15 +216,14 @@ export function ManagedConnectionSettings({
         />
       </Stack>
       {failed && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="That could not be saved"
           mt="sm"
           mb="sm"
         >
           These settings were not saved. Nothing changed; try again.
-        </Alert>
+        </SpokenAlert>
       )}
       <StatusRegion>
         {saved && !failed && (

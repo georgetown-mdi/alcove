@@ -58,6 +58,8 @@ import type {
 } from "@alcove/failure-causes/failureCause";
 import type { RelayFix } from "@psi/transport/relayStep";
 
+import type { ExchangeSeat } from "./exchangeRun";
+
 /** The title over a run whose partner's messages arrived faster than this
  * side read them; shared by the one-shot exchange and the console. */
 export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
@@ -181,6 +183,15 @@ const KEY_REFUSED_STEP =
   "Whoever creates the invitation can change the Coordination server under " +
   "Connection settings and send a new invitation.";
 
+const KEY_REFUSED_STEPS: Readonly<Record<ExchangeSeat, string>> = {
+  inviter:
+    "Change the Coordination server under Connection settings and send your " +
+    "partner a new invitation.",
+  acceptor:
+    "Ask your partner for a new invitation that uses another coordination " +
+    "server.",
+};
+
 /** The title over a run stopped before connecting because the relay registrar
  * did not confirm its relay key; shared by a saved exchange's run and the
  * console. */
@@ -247,7 +258,7 @@ const SFTP_CONNECT_TIMED_OUT_REMEDIES = {
 
 const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
-    ((cause: FailureCauseOfKind<K>) => string) | undefined;
+    ((cause: FailureCauseOfKind<K>, seat?: ExchangeSeat) => string) | undefined;
 } = {
   // A no-show is stated by this app's own copy, on a WebRTC run and on an
   // SFTP run alike (failureContentFor in runFailure.ts), one that found the
@@ -305,7 +316,8 @@ const WEB_FAILURE_REMEDIES: {
   "role-taken": () => SAME_ROLE_STEP,
   // Connection settings hold the coordination server's address and no API
   // key, and only the party creating the invitation sets that address.
-  "coordination-key-refused": () => KEY_REFUSED_STEP,
+  "coordination-key-refused": (_cause, seat) =>
+    seat === undefined ? KEY_REFUSED_STEP : KEY_REFUSED_STEPS[seat],
   // Not raised in a browser: it does not say why a WebSocket failed, so it
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
@@ -454,13 +466,17 @@ export function relayFailureTitle(cause: FailureCause): string | undefined {
   }
 }
 
-/** The web app's remedy for `cause`, else `undefined`. */
-export function webRemedyForCause(cause: FailureCause): string | undefined {
+/** The web app's remedy for `cause`, else `undefined`. `seat` is this party's
+ * side, where the run knows it. */
+export function webRemedyForCause(
+  cause: FailureCause,
+  seat?: ExchangeSeat,
+): string | undefined {
   const remedy = Object.hasOwn(WEB_FAILURE_REMEDIES, cause.kind)
     ? (WEB_FAILURE_REMEDIES[cause.kind] as
-        ((c: FailureCause) => string) | undefined)
+        ((c: FailureCause, s?: ExchangeSeat) => string) | undefined)
     : undefined;
-  return remedy?.(cause);
+  return remedy?.(cause, seat);
 }
 
 /**
@@ -468,9 +484,10 @@ export function webRemedyForCause(cause: FailureCause): string | undefined {
  * the catalog cause it holds after its own message and before its cause chain;
  * rendered alone where it holds none, or one this app binds no remedy for.
  */
-export function webFailureMessage(error: unknown): string {
+export function webFailureMessage(error: unknown, seat?: ExchangeSeat): string {
   const cause = failureCauseOf(error);
-  const remedy = cause === undefined ? undefined : webRemedyForCause(cause);
+  const remedy =
+    cause === undefined ? undefined : webRemedyForCause(cause, seat);
   return remedy === undefined
     ? sanitizeErrorForDisplay(error)
     : sanitizeErrorForDisplayWithStep(error, remedy);

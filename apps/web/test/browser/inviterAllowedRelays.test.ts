@@ -481,7 +481,7 @@ describe("InviterScreen: the review's Allowed relays from the press of Create", 
 
     await createButton().click();
     await expect
-      .element(page.getByText("Could not create the invitation"))
+      .element(page.getByText("Could not create the invitation").first())
       .toBeInTheDocument();
     await expect.element(allowedField()).toHaveValue("Relay.Example.org");
     await expect.element(allowedField()).toBeEnabled();
@@ -614,7 +614,7 @@ describe("InviterScreen: the review's Connection settings", () => {
 
     await createButton().click();
     await expect
-      .element(page.getByText("Could not create the invitation"))
+      .element(page.getByText("Could not create the invitation").first())
       .toBeInTheDocument();
     await expect.element(serverField()).not.toHaveAttribute("readonly");
     await expect.element(serverField()).toHaveValue(OTHER_SERVER());

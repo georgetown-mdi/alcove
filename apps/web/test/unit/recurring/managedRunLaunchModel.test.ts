@@ -3248,6 +3248,37 @@ describe("the launch error a classified state shows", () => {
     expect(withShownCause(bare, "not an error", "attributed")).toEqual(bare);
   });
 
+  test.each([
+    [
+      "inviter",
+      "Change the Coordination server under Connection settings and send " +
+        "your partner a new invitation.",
+    ],
+    [
+      "acceptor",
+      "Ask your partner for a new invitation that uses another " +
+        "coordination server.",
+    ],
+  ] as const)(
+    "a refused coordination key names the step of the %s's side",
+    (side, step) => {
+      const cause = { kind: "coordination-key-refused" } as const;
+      const failure = classifyAgainstOneRecord(
+        markFailureCause(
+          new ConnectionError(failureCauseSentence(cause), "usage"),
+          cause,
+        ),
+        record({ side, lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.reportedCause).toBe(
+        `${failureCauseSentence(cause)} ${step}`,
+      );
+    },
+  );
+
   test("a kind the table does not hold shows nothing", () => {
     // A placement reaching this function outside the two literals -- an
     // unmapped kind at runtime, past what the type checker can rule out --

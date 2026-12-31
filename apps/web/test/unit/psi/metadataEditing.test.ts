@@ -675,6 +675,7 @@ describe("the common ID column type", () => {
       "ignored",
     ]);
     expect(SEMANTIC_TYPE_LABELS.common_id).toBe("Common ID");
+    expect(SEMANTIC_TYPE_LABELS.identifier).toBe("Record identifier");
   });
 
   test("is worded as the record identifier where it labels the result's rows, its choices unchanged", () => {

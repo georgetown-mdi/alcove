@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Alert, Anchor, Checkbox, TextInput, Textarea } from "@mantine/core";
+import { Anchor, Checkbox, TextInput, Textarea } from "@mantine/core";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
@@ -18,6 +18,7 @@ import { probeManagedStoreOpen } from "@psi/managed/managedExchangeStore";
 import { BusyButton } from "@components/BusyButton";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { workingDirectoryGrantSupported } from "@psi/managed/managedWorkingDirectory";
 
 import { KEPT_SIGN_IN_NOTE } from "@exchange/sftpSignIn";
@@ -328,15 +329,14 @@ export function ManageExchangeOffer({
         mt="sm"
       />
       {status === "error" && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title={refusal?.title ?? "Could not save this recurring exchange"}
           mt="sm"
         >
           {refusal?.message ??
             "The exchange was not stored. Your one-off exchange is unaffected - try again."}
-        </Alert>
+        </SpokenAlert>
       )}
       <BusyButton
         mt="sm"

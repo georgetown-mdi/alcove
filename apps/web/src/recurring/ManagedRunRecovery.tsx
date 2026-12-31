@@ -1,9 +1,5 @@
 import { useId, useState } from "react";
 
-import { Alert } from "@mantine/core";
-
-import { alertRoleFor } from "@theme";
-
 import {
   COMPROMISE_RESPONSE_MESSAGE,
   COMPROMISE_RESPONSE_TITLE,
@@ -32,6 +28,7 @@ import { BusyButton } from "@components/BusyButton";
 import { CopyRow } from "@exchange/RunSurface";
 import { ForwardableMessage } from "@components/ForwardableMessage";
 import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
+import { SpokenAlert } from "@components/SpokenAlert";
 import styles from "@styles/app.module.css";
 
 import {
@@ -144,9 +141,9 @@ export function FailureRecovery({
  * refused the write, which leaves the condition standing. */
 function ClearFailureAlert() {
   return (
-    <Alert role="alert" color="error" title="Could not clear this" mt="sm">
+    <SpokenAlert color="error" title="Could not clear this" mt="sm">
       The warning on this exchange was not cleared. Try again.
-    </Alert>
+    </SpokenAlert>
   );
 }
 
@@ -167,28 +164,18 @@ export function CompromiseAdvice({
   return (
     <>
       {answer === "failed" && scheduleOn && (
-        <Alert
-          role="alert"
-          color="error"
-          title={SCHEDULE_STILL_ON_TITLE}
-          mb="md"
-        >
+        <SpokenAlert color="error" title={SCHEDULE_STILL_ON_TITLE} mb="md">
           {SCHEDULE_STILL_ON_REASON}
-        </Alert>
+        </SpokenAlert>
       )}
-      <Alert
-        role="alert"
-        color="error"
-        title={COMPROMISE_RESPONSE_TITLE}
-        mb="md"
-      >
+      <SpokenAlert color="error" title={COMPROMISE_RESPONSE_TITLE} mb="md">
         <p>{COMPROMISE_RESPONSE_MESSAGE}</p>
         {run === "stopped" && <p>{COMPROMISE_RUN_STOPPED_NOTE}</p>}
         {run === "exchanging" && runHolder === "here-exchanging" && (
           <p>{COMPROMISE_RUN_GOES_ON_NOTE}</p>
         )}
         {!scheduleOn && <p>{SCHEDULE_OFF_NOTE}</p>}
-      </Alert>
+      </SpokenAlert>
     </>
   );
 }
@@ -275,18 +262,13 @@ export function StandingConditionSection({
   const color = view.clearance === "confirmation" ? "error" : "warn";
   return (
     <>
-      <Alert
-        color={color}
-        role={alertRoleFor(color)}
-        title={view.title}
-        mb="md"
-      >
+      <SpokenAlert color={color} title={view.title} mb="md">
         {view.message}
         {scheduleOffNoted &&
           (view.tier === "unexplained" || view.tier === "imported") && (
             <p>{SCHEDULE_OFF_NOTE}</p>
           )}
-      </Alert>
+      </SpokenAlert>
       {view.clearance === "confirmation" ? (
         <>
           <ConfirmationPanel
@@ -384,24 +366,22 @@ export function PartnerCertificateTrustPanel({
         channel. Later runs then accept only the presented fingerprint.
       </p>
       {failure === "unwritten" && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="Could not trust the fingerprint"
           mb="sm"
         >
           The fingerprint on file is unchanged. Try again.
-        </Alert>
+        </SpokenAlert>
       )}
       {failure === "changed" && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title={REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE}
           mb="sm"
         >
           {REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP}
-        </Alert>
+        </SpokenAlert>
       )}
       <BusyButton
         mt="sm"
@@ -478,14 +458,9 @@ function ReinviteRecovery({
       {canReinviteFromRecord(record) && (
         <>
           {reinviteFailure !== undefined && (
-            <Alert
-              role="alert"
-              color="error"
-              title={reinviteFailure.title}
-              mb="sm"
-            >
+            <SpokenAlert color="error" title={reinviteFailure.title} mb="sm">
               {reinviteFailure.message}
-            </Alert>
+            </SpokenAlert>
           )}
           <BusyButton
             mt="sm"

@@ -678,7 +678,9 @@ describe("a new signing key", () => {
     full.catch(() => undefined);
     making.gate = full;
     await userEvent.click(makeButton("Dana Okafor"));
-    await expect.element(page.getByRole("alert")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("The signing key was not added", { exact: true }))
+      .toBeInTheDocument();
     await new Promise((resolve) =>
       setTimeout(resolve, 2 * AFTER_EVERY_LINE_MS),
     );

@@ -474,7 +474,7 @@ describe("the resume offer of an invitation created to sign", () => {
     onTestFinished(() => slow.mockRestore());
     await loadIdentityFile(other.contents);
     await expect
-      .element(page.getByText(RESUME_OTHER_IDENTITY_MESSAGE))
+      .element(page.getByText(RESUME_OTHER_IDENTITY_MESSAGE).first())
       .toBeInTheDocument();
     expect(document.activeElement).toBe(loadIdentityButton().element());
     expect(await storedFingerprints()).toEqual([]);
@@ -499,7 +499,7 @@ describe("the resume offer of an invitation created to sign", () => {
 
     await loadIdentityFile(JSON.stringify(mismatched));
     const refusal = page
-      .getByRole("alert")
+      .getByRole("status")
       .filter({ hasText: "The signing key was not added" });
     await expect
       .element(refusal)
@@ -522,7 +522,7 @@ describe("the resume offer of an invitation created to sign", () => {
     try {
       await loadIdentityFile(contents);
       const refusal = page
-        .getByRole("alert")
+        .getByRole("status")
         .filter({ hasText: "The signing key was not added" });
       await expect
         .element(refusal)

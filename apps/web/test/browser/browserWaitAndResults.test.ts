@@ -468,7 +468,7 @@ describe("waiting again on an invitation after a reload", () => {
       inviterFile("first_name,last_name\nAnn,Lee\n"),
     );
     await expect
-      .element(page.getByRole("alert"))
+      .element(page.getByRole("status").filter({ hasText: "does not match" }))
       .toMatchTextContent(
         containing("This file does not match the invitation"),
       );

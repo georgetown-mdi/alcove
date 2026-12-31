@@ -34,9 +34,9 @@ export function emptySftpSignIn(method: SftpSignIn["method"]): SftpSignIn {
 export const KEPT_SIGN_IN_NOTE: Readonly<Record<SftpSignIn["method"], string>> =
   {
     "key-file":
-      "Anyone who can open this browser profile can sign in with a saved key; the browser does not let it be exported, and the file and its passphrase are not saved.",
+      "Anyone who can open this browser profile, or copy its files, can sign in with a saved key. The file and its passphrase are not saved.",
     password:
-      "Anyone who can open this browser profile can read a saved password; a private key file is safer.",
+      "Anyone who can open this browser profile, or copy its files, can read a saved password; a private key file is safer.",
   };
 
 /** What a page starts with. */

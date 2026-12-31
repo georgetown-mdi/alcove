@@ -284,7 +284,9 @@ describe("a run that refused a partner certificate other than the pin", () => {
     await trustButton().click();
 
     await expect
-      .element(page.getByText(REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE))
+      .element(
+        page.getByText(REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE).first(),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText(replaced)).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(PRESENTED);

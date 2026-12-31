@@ -109,7 +109,7 @@ export function WorkingFolderFileChooser({
             text,
           )}
         </VisuallyHidden>
-        {renderListing(listing, text, chosen, onChoose, refresh)}
+        {renderListing(listing, refreshing, text, chosen, onChoose, refresh)}
       </Stack>
     </div>
   );
@@ -117,6 +117,7 @@ export function WorkingFolderFileChooser({
 
 function renderListing(
   listing: SecretsEntriesResult | "loading",
+  refreshing: boolean,
   text: WorkingFolderFileChooserText,
   chosen: string | undefined,
   onChoose: (name: string) => void,
@@ -132,7 +133,12 @@ function renderListing(
     color: "info" | "error",
     shown: { title: string; body: string },
   ) => (
-    <MountStateNotice color={color} title={shown.title} action={refresh}>
+    <MountStateNotice
+      color={color}
+      title={shown.title}
+      action={refresh}
+      refreshing={refreshing}
+    >
       {shown.body}
     </MountStateNotice>
   );

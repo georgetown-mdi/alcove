@@ -18,7 +18,7 @@ Alcove, in the version this report is published with. The first release to inclu
 
 ## Report Date
 
-December 29, 2026
+December 31, 2026
 
 ## Product Description
 
@@ -209,7 +209,7 @@ This is what the project holds for each of WCAG 2.0's five conformance requireme
 | 502.3.11 Actions on Objects | Partially Supports | Exchanges were completed with NVDA by keyboard. Whether assistive technology can press each control through the browser's accessibility interface, as speech input does, was not tried. |
 | 502.3.12 Focus Cursor | Partially Supports | NVDA followed the focus from control to control. Whether it can follow the text insertion point and selected text was not checked. The terminal, not Alcove, shows the command line application's cursor. |
 | 502.3.13 Modification of Focus Cursor | Partially Supports | Focus, the insertion point, and the selection can be moved from the keyboard. Moving them through the browser's accessibility interface was not tried. |
-| 502.3.14 Event Notification | Partially Supports | NVDA was notified of changes of focus and state, of failures, of progress, and of a finished run. VoiceOver did not speak many changes on screen; most of the fixes were heard with it, and the others were checked by tests only. It speaks the title of some error notices and not the reason, as 4.1.3 says. |
+| 502.3.14 Event Notification | Partially Supports | NVDA was notified of changes of focus and state, of failures, of progress, and of a finished run. VoiceOver did not speak many changes on screen; most of the fixes were heard with it, and the others were checked by tests only. It spoke the title of some error notices and not the reason; the change made for that has not been heard, as 4.1.3 says. |
 | 502.4 Platform Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 503 Applications | Heading cell - no response required | Heading cell - no response required |
 | 503.2 User Preferences | Supports | 503.2 excepts web applications, which the browser isolates from the platform, so it does not apply to the web application and the console. The command line application sets no colors or fonts, so the user's terminal settings apply. |

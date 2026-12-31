@@ -27,6 +27,7 @@ import {
 import { exportLinkageTerms, importLinkageTerms } from "@psi/linkageTermsIO";
 import { importedConstraintDivergenceMessage } from "@psi/authoring/advancedInvite";
 
+import { SpokenAlert } from "./SpokenAlert";
 import { triggerBlobDownload } from "./blobDownload";
 
 import type { CleaningNotLoaded } from "@psi/authoring/advancedInvite";
@@ -174,7 +175,7 @@ export function TermsImportExport({
   // alerts are missed by screen readers that only watch regions already in the DOM,
   // so the announcement lives in an always-present region whose content changes.
   const liveMessage =
-    error ?? (imported !== undefined ? importConfirmation(imported) : "");
+    imported !== undefined ? importConfirmation(imported) : "";
 
   return (
     <Stack gap="sm">
@@ -242,17 +243,14 @@ export function TermsImportExport({
         placeholder="{ ... }"
         styles={{ input: { fontFamily: "monospace" } }}
       />
-      {/* Visual-only status; the persistent live region holds the announcement
-          at the end so it is not missed when newly mounted. */}
       {error !== undefined && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title="Could not import these terms"
         >
           {error}
-        </Alert>
+        </SpokenAlert>
       )}
       {imported !== undefined && imported.length > 0 && (
         // A note, not a second live region: the persistent region below
@@ -283,8 +281,8 @@ export function TermsImportExport({
       </Group>
 
       {/* Persistent polite live region: always in the DOM, only its text changes,
-          so the import result is announced reliably (the visual alert/text above
-          mirror it). */}
+          so a finished import is announced reliably (the visual note or text
+          above mirrors it). */}
       <VisuallyHidden role="status" aria-live="polite">
         {liveMessage}
       </VisuallyHidden>

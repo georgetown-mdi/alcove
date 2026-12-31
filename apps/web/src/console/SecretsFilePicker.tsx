@@ -58,19 +58,16 @@ function folderCredentialNotice(onWindows: boolean): string {
   );
 }
 
-/** What the aria-live status region announces once a listing resolves. */
-function secretsLiveMessage(
-  listing: SecretsEntriesResult | "loading",
-  mount: CredentialMount,
-): string {
+/** What the aria-live status region announces once a listing resolves. A
+ * failure's notice speaks for itself. */
+function secretsLiveMessage(listing: SecretsEntriesResult | "loading"): string {
   if (listing === "loading") return "";
   if (listing.kind === "disabled")
     return "This console was started without a folder.";
-  if (listing.kind === "error")
-    return `${capitalized(MOUNT_NAMES[mount].phrase)} could not be read.`;
+  if (listing.kind === "error") return "";
   if (!listing.configured)
     return "No secrets folder is configured on this console.";
-  if (!listing.readable) return "This folder could not be read.";
+  if (!listing.readable) return "";
   if (listing.entries.length === 0) return "This folder is empty.";
   return `Loaded ${listing.entries.length} ${listing.entries.length === 1 ? "entry" : "entries"}.`;
 }
@@ -149,7 +146,7 @@ export function SecretsFilePicker({
   return (
     <Stack gap="sm" mt="sm">
       <VisuallyHidden role="status" aria-live="polite">
-        {secretsLiveMessage(refreshing ? "loading" : listing, mount)}
+        {secretsLiveMessage(refreshing ? "loading" : listing)}
       </VisuallyHidden>
       {mount === "folder" && purpose === "credential" && (
         <Text size="sm" c="dimmed">
@@ -167,11 +164,6 @@ export function SecretsFilePicker({
       </div>
     </Stack>
   );
-}
-
-/** `phrase` with its first letter in upper case. */
-function capitalized(phrase: string): string {
-  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
 function renderListing(
@@ -216,6 +208,7 @@ function renderListing(
         color="error"
         title={`Could not read ${names.phrase}`}
         action={refresh}
+        refreshing={actions.refreshing}
       >
         The console did not return a listing. Check that the job API is
         reachable, then try again.
@@ -299,6 +292,7 @@ function renderListing(
           color="error"
           title="Could not read this folder"
           action={refresh}
+          refreshing={actions.refreshing}
         >
           This folder in {names.phrase} could not be read. It may have been
           removed since the listing. Step back with the path above, or refresh.

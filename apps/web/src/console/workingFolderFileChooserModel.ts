@@ -31,8 +31,7 @@ export function workingFolderFileListingAnnouncement(
   if (listing === "loading") return "";
   if (listing.kind === "disabled")
     return "This console was started without a folder.";
-  if (listing.kind === "error") return text.listing.error.title;
-  if (!listing.readable) return text.listing.unreadable.title;
+  if (listing.kind === "error" || !listing.readable) return "";
   if (listing.entries.length === 0) return text.listing.empty.title;
   const count = listing.entries.length;
   return `Listed ${count} ${count === 1 ? "file" : "files"} in ${text.folderPhrase}.`;

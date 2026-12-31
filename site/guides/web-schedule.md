@@ -24,7 +24,7 @@ On the **Exchange complete** screen, under **Save as a recurring exchange**:
 
 - Enter a **Label**, such as "Quarterly match". Your partner never sees it; it names your results and backup files.
 - Leave **Shared secret expires after inactivity** unticked ([The shared secret's inactivity limit](./web-schedule.md#the-shared-secrets-inactivity-limit)).
-- Over SFTP, leave **Keep my SFTP sign-in for later runs** ticked: a scheduled run cannot ask you for it. Anyone who can open this browser profile can then use it.
+- Over SFTP, leave **Keep my SFTP sign-in for later runs** ticked: a scheduled run cannot ask you for it. Anyone who can open this browser profile, or copy its files, can then use it.
 - Add a **Retention note** if your records schedule needs one. It is never sent to your partner.
 
 Choose **Save as a recurring exchange**. Do not save a practice run, even where this is offered.

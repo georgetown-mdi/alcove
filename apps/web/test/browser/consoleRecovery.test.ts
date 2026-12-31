@@ -569,7 +569,9 @@ describe("console strand recovery panel", () => {
     await expect
       .element(page.getByText("An exchange started from this console stopped"))
       .toBeInTheDocument();
-    await expect.element(page.getByText("Exchange failed")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Exchange failed").first())
+      .toBeInTheDocument();
     expect(
       page.getByText("Download its results below", { exact: false }).query(),
     ).toBeNull();
@@ -607,9 +609,11 @@ describe("console strand recovery panel", () => {
     api.close();
     await expect
       .element(
-        page.getByText(
-          "correct its path in your working folder's alcove.yaml, then try again.",
-        ),
+        page
+          .getByText(
+            "correct its path in your working folder's alcove.yaml, then try again.",
+          )
+          .first(),
       )
       .toBeInTheDocument();
   });
@@ -707,16 +711,20 @@ describe("console strand recovery panel", () => {
       // The client reconnects for about eight seconds before it gives up.
       await expect
         .element(
-          panel.getByText("This page lost its connection to this exchange"),
+          panel
+            .getByText("This page lost its connection to this exchange")
+            .first(),
           { timeout: 12_000 },
         )
         .toBeInTheDocument();
       await expect
         .element(
-          panel.getByText(
-            "What it shows may be out of date. Reload the page to see where " +
-              "the exchange stands.",
-          ),
+          panel
+            .getByText(
+              "What it shows may be out of date. Reload the page to see where " +
+                "the exchange stands.",
+            )
+            .first(),
         )
         .toBeInTheDocument();
       await expect
@@ -1070,7 +1078,7 @@ describe("console strand recovery panel", () => {
         },
         configuration,
       );
-      await expect.element(page.getByText(step)).toBeInTheDocument();
+      await expect.element(page.getByText(step).first()).toBeInTheDocument();
     },
   );
 
@@ -1273,10 +1281,12 @@ describe("console strand recovery panel", () => {
       ).toBe(true),
     );
     await expect
-      .element(page.getByText("The folder was not deleted"))
+      .element(page.getByText("The folder was not deleted").first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("You can delete it yourself", { exact: false }))
+      .element(
+        page.getByText("You can delete it yourself", { exact: false }).first(),
+      )
       .toBeInTheDocument();
     expect(window.localStorage.getItem(ATTACHMENT_KEY)).not.toBeNull();
   });

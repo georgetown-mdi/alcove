@@ -209,7 +209,7 @@ export async function expectReattachedRunLeftForStartPage(
   api.emitEvent({ v: 1, type: "error", ...event });
   api.closeEvents();
   for (const text of advice)
-    await expect.element(page.getByText(text)).toBeInTheDocument();
+    await expect.element(page.getByText(text).first()).toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "Discard" }))
     .toBeInTheDocument();

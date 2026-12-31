@@ -1152,19 +1152,23 @@ export function ConsoleInviterScreen() {
             onClearConnection={clearSftpConnection}
           />
           {createAlert !== undefined && (
-            <CreateAlertNotice alert={createAlert}>
+            <CreateAlertNotice
+              alert={createAlert}
+              controls={
+                createAlert.reopensConfiguration === true && (
+                  <Group mt="sm">
+                    <ReopenConfigurationButton
+                      loading={reopening}
+                      onReopen={openConfiguration}
+                    />
+                  </Group>
+                )
+              }
+            >
               {notReopenedReason !== undefined && (
                 <Text size="sm" mt="xs" className={styles.wrapLongText}>
                   {notReopenedReason}
                 </Text>
-              )}
-              {createAlert.reopensConfiguration === true && (
-                <Group mt="sm">
-                  <ReopenConfigurationButton
-                    loading={reopening}
-                    onReopen={openConfiguration}
-                  />
-                </Group>
               )}
             </CreateAlertNotice>
           )}

@@ -20,7 +20,6 @@ import {
   SWEEP_CONFIRMATION_NOTICE,
   SWEEP_CONTROL_LABEL,
 } from "@psi/runDiagnosticsModel";
-import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { ConsoleLobby } from "@console/ConsoleLobby";
 import { CredentialSourceField } from "@console/CredentialSourceField";
@@ -130,17 +129,14 @@ test("clearing the exchange's files speaks what is deleted, before it is confirm
   );
   await openDisclosure(new RegExp(RUN_DIAGNOSTICS_HEADING));
   listening = listenForStatus();
-  let atAlert: string | undefined;
-  const alertShown = new MutationObserver(() => {
-    if (app.container.querySelector('[role="alert"]') !== null)
-      atAlert ??= heard().join("\n");
-  });
-  alertShown.observe(app.container, { childList: true, subtree: true });
   await page.getByRole("checkbox", { name: SWEEP_CONTROL_LABEL }).click();
   await expectHeard(SWEEP_CONFIRMATION_NOTICE);
-  alertShown.disconnect();
-  // The alert would cut the warning off if it came after it.
-  expect(atAlert).not.toContain(SWEEP_CONFIRMATION_NOTICE);
+  // The problem would cut the warning off if it came after it.
+  const problem = heard().findIndex((said) =>
+    said.startsWith("This run cannot start yet."),
+  );
+  expect(problem).toBeGreaterThanOrEqual(0);
+  expect(problem).toBeLessThan(heard().indexOf(SWEEP_CONFIRMATION_NOTICE));
 });
 
 test("each file-handling choice that asks something of the user speaks the title of its notice", async () => {
@@ -245,7 +241,7 @@ async function fillConnectionForm(): Promise<void> {
 }
 
 describe("a connection that could not be saved", () => {
-  const refusal = page.getByRole("alert", {
+  const refusal = page.getByRole("group", {
     name: "Could not save the connection",
   });
 
@@ -567,14 +563,10 @@ describe("a saved connection a quick exchange refuses", () => {
 
   test("is spoken as the step that shows it opens", openRefusedStep);
 
-  test("is left to its alert once the form has been opened and cancelled", async () => {
+  test("is spoken again once the form has been opened and cancelled", async () => {
     await openRefusedStep();
     await button("Edit connection").click();
     await button("Cancel").click();
-    await expect
-      .element(page.getByRole("alert").filter({ hasText: "cannot be used" }))
-      .toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, ARRIVAL_DELAY_MS));
-    await expectHeard(refusal);
+    await expectHeard(refusal, 2);
   });
 });

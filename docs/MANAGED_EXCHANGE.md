@@ -196,9 +196,9 @@ sign-in** on the exchange's page.
   been tried yet: run the exchange once to try it.
 - **What is saved.** Of a private key file, the key alone, in a form the browser
   does not let any page export; the file and its passphrase are not saved. A
-  password is saved as it is, and anyone who can open this browser profile can
-  read it, so a private key file is safer. Someone who can copy the profile's
-  files from the disk may be able to read a saved key too.
+  password is saved as it is. Anyone who can open this browser profile, or copy
+  its files, can sign in with a saved key or read a saved password; a private
+  key file is safer.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
   does saving another username under **Connection settings**, or an import that

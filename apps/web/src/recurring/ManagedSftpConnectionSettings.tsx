@@ -20,6 +20,7 @@ import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { ForwardableMessage } from "@components/ForwardableMessage";
 import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
 import { NewTabLink } from "@components/NewTabLink";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { awaitsSftpServerKey } from "@psi/managed/managedRunHold";
 import { hostedSftpPasted } from "@exchange/hostedSftpConnection";
@@ -370,15 +371,14 @@ export function ManagedSftpConnectionSettings({
         </p>
       )}
       {failed && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="That could not be saved"
           mt="sm"
           mb="sm"
         >
           These settings were not saved. Nothing changed; try again.
-        </Alert>
+        </SpokenAlert>
       )}
       <StatusRegion>
         {saved !== undefined && (
@@ -428,8 +428,7 @@ export function ManagedSftpConnectionSettings({
         Save connection settings
       </BusyButton>
       {unread !== undefined && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="The server's fingerprint could not be read"
           mt="sm"
@@ -437,11 +436,10 @@ export function ManagedSftpConnectionSettings({
           {unread.reason} Nothing was changed. If the SFTP relay url or the
           server above is wrong, correct it and save. Then choose{" "}
           {CHECK_SERVER_KEY_LABEL}.
-        </Alert>
+        </SpokenAlert>
       )}
       {settingsChanged && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="warn"
           title="The connection settings changed during the check"
           mt="sm"
@@ -449,7 +447,7 @@ export function ManagedSftpConnectionSettings({
           This exchange&apos;s server, SFTP relay or saved fingerprint was
           changed in another tab during the check. Look at the settings shown
           here, then check again.
-        </Alert>
+        </SpokenAlert>
       )}
       {notSaved && (
         <Alert

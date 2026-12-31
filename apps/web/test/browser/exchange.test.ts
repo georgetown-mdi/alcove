@@ -2503,7 +2503,7 @@ describe("inviter screen", () => {
     });
     await createButton.click();
     await expect
-      .element(page.getByText("Could not create the invitation"))
+      .element(page.getByText("Could not create the invitation").first())
       .toBeInTheDocument();
     expect(
       document.querySelector('nav[aria-label="Exchange setup"]'),
@@ -2519,7 +2519,7 @@ describe("inviter screen", () => {
     });
     await createButton.click();
     await expect
-      .element(page.getByText("Could not read your file"))
+      .element(page.getByText("Could not read your file").first())
       .toBeInTheDocument();
 
     // Clearing the failure retries cleanly: the terms were never sealed.
@@ -2542,11 +2542,13 @@ describe("inviter screen", () => {
     mintHarness.fail = transformCheckRefusal("uncompilable-step");
     await createButton.click();
     await expect
-      .element(page.getByText("A transform step cannot be built"))
+      .element(page.getByText("A transform step cannot be built").first())
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText('One transform step ("pad_left")', { exact: false }),
+        page
+          .getByText('One transform step ("pad_left")', { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
 
@@ -2554,23 +2556,29 @@ describe("inviter screen", () => {
     await createButton.click();
     await expect
       .element(
-        page.getByText(
-          "One transform step (a function this build does not recognize)",
-          { exact: false },
-        ),
+        page
+          .getByText(
+            "One transform step (a function this build does not recognize)",
+            { exact: false },
+          )
+          .first(),
       )
       .toBeInTheDocument();
 
     mintHarness.fail = transformCheckRefusal("too-many-steps");
     await createButton.click();
     await expect
-      .element(page.getByText("These terms declare too many transform steps"))
+      .element(
+        page.getByText("These terms declare too many transform steps").first(),
+      )
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("600 transform steps together, more than the limit", {
-          exact: false,
-        }),
+        page
+          .getByText("600 transform steps together, more than the limit", {
+            exact: false,
+          })
+          .first(),
       )
       .toBeInTheDocument();
 
@@ -2610,11 +2618,13 @@ describe("inviter screen", () => {
     mintHarness.fail = transformCheckRefusal("uncompilable-step");
     await save.click();
     await expect
-      .element(page.getByText("A transform step cannot be built"))
+      .element(page.getByText("A transform step cannot be built").first())
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText('One transform step ("pad_left")', { exact: false }),
+        page
+          .getByText('One transform step ("pad_left")', { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
 
@@ -2622,23 +2632,29 @@ describe("inviter screen", () => {
     await save.click();
     await expect
       .element(
-        page.getByText(
-          "One transform step (a function this build does not recognize)",
-          { exact: false },
-        ),
+        page
+          .getByText(
+            "One transform step (a function this build does not recognize)",
+            { exact: false },
+          )
+          .first(),
       )
       .toBeInTheDocument();
 
     mintHarness.fail = transformCheckRefusal("too-many-steps");
     await save.click();
     await expect
-      .element(page.getByText("These terms declare too many transform steps"))
+      .element(
+        page.getByText("These terms declare too many transform steps").first(),
+      )
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("600 transform steps together, more than the limit", {
-          exact: false,
-        }),
+        page
+          .getByText("600 transform steps together, more than the limit", {
+            exact: false,
+          })
+          .first(),
       )
       .toBeInTheDocument();
 
@@ -2684,20 +2700,26 @@ describe("inviter screen", () => {
       mintHarness.fail = failure;
       await createButton.click();
       await expect
-        .element(page.getByText("Could not create the invitation"))
+        .element(page.getByText("Could not create the invitation").first())
         .toBeInTheDocument();
       await expect
         .element(
-          page.getByText(
-            "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
-          ),
+          page
+            .getByText(
+              "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
+            )
+            .first(),
         )
         .toBeInTheDocument();
       await expect
         .element(page.getByText("A transform step cannot be built"))
         .not.toBeInTheDocument();
       await expect
-        .element(page.getByText("These terms declare too many transform steps"))
+        .element(
+          page
+            .getByText("These terms declare too many transform steps")
+            .first(),
+        )
         .not.toBeInTheDocument();
       expect(document.body.textContent, what).not.toContain(REFUSAL_MARKER);
       expect(document.body.innerHTML, what).not.toContain(REFUSAL_MARKER);
@@ -2730,20 +2752,26 @@ describe("inviter screen", () => {
       mintHarness.fail = failure;
       await save.click();
       await expect
-        .element(page.getByText("Could not save the exchange file"))
+        .element(page.getByText("Could not save the exchange file").first())
         .toBeInTheDocument();
       await expect
         .element(
-          page.getByText(
-            "Something went wrong while saving. Your terms are unchanged - try again.",
-          ),
+          page
+            .getByText(
+              "Something went wrong while saving. Your terms are unchanged - try again.",
+            )
+            .first(),
         )
         .toBeInTheDocument();
       await expect
         .element(page.getByText("A transform step cannot be built"))
         .not.toBeInTheDocument();
       await expect
-        .element(page.getByText("These terms declare too many transform steps"))
+        .element(
+          page
+            .getByText("These terms declare too many transform steps")
+            .first(),
+        )
         .not.toBeInTheDocument();
       expect(document.body.textContent, what).not.toContain(REFUSAL_MARKER);
       expect(document.body.innerHTML, what).not.toContain(REFUSAL_MARKER);
@@ -2886,7 +2914,11 @@ describe("inviter screen", () => {
       await separator.selectOptions(choice);
       expect(document.activeElement).toBe(separator.element());
       if (choice === "|")
-        await expect.element(page.getByRole("alert")).toBeInTheDocument();
+        await expect
+          .element(
+            page.getByRole("group", { name: "This file cannot be matched" }),
+          )
+          .toBeInTheDocument();
       else await expect.element(fileName).toBeInTheDocument();
       expect(document.activeElement).toBe(separator.element());
       expect(separator.element().hasAttribute("disabled")).toBe(false);

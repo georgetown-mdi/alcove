@@ -1,7 +1,8 @@
-import { Alert, Checkbox, TextInput } from "@mantine/core";
+import { Checkbox, TextInput } from "@mantine/core";
 
 import { BusyButton } from "@components/BusyButton";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { useHashTarget } from "@components/useHashTarget";
 
@@ -96,15 +97,14 @@ export function LocalFieldsSaveFoot({
   return (
     <>
       {draft.failed && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="That could not be saved"
           mt="sm"
           mb="sm"
         >
           These settings were not saved. Nothing changed; try again.
-        </Alert>
+        </SpokenAlert>
       )}
       <StatusRegion>
         {draft.saved && !draft.failed && (

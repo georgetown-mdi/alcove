@@ -1674,9 +1674,11 @@ describe("a saved SFTP exchange's Connection settings", () => {
     );
     await checkKeyButton().click();
     await expect
-      .element(page.getByRole("alert"))
+      .element(
+        page.getByRole("status").filter({ hasText: "could not be read" }),
+      )
       .toHaveTextContent(
-        "The server's fingerprint could not be readThe SFTP relay could not reach the SFTP server. Nothing was changed. If the SFTP relay url or the server above is wrong, correct it and save. Then choose Check the server's fingerprint.",
+        "The server's fingerprint could not be read. The SFTP relay could not reach the SFTP server. Nothing was changed. If the SFTP relay url or the server above is wrong, correct it and save. Then choose Check the server's fingerprint.",
       );
     expect(page.getByText(/You have not trusted/).query()).toBeNull();
   });

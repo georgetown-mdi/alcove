@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import {
-  Alert,
   Checkbox,
   Group,
   PasswordInput,
@@ -30,6 +29,7 @@ import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import { BusyButton } from "@components/BusyButton";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 
@@ -329,14 +329,13 @@ export function ManagedRelayRegistration({
         )}
       </StatusRegion>
       {outcome?.kind === "failed" && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title={FAILURE_TITLE[outcome.action]}
           mt="sm"
         >
           {outcome.message}
-        </Alert>
+        </SpokenAlert>
       )}
     </div>
   );

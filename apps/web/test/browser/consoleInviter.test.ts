@@ -2274,7 +2274,9 @@ describe("console inviter over WebRTC", () => {
       .getByRole("button", { name: "Create invitation", exact: true })
       .click();
     await expect
-      .element(page.getByText("The coordination server or relay changed"))
+      .element(
+        page.getByText("The coordination server or relay changed").first(),
+      )
       .toBeInTheDocument();
     // The review step shows the server the console now holds, and no run
     // started.
@@ -4681,7 +4683,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     await run().click();
 
     await expect
-      .element(page.getByText(/This CSV has no column member_id\./))
+      .element(page.getByText(/This CSV has no column member_id\./).first())
       .toMatchTextContent(
         "Follow the CLI's message, then choose Create invitation again.",
       );

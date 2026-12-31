@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
+import { Button, Group, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
@@ -27,6 +27,7 @@ import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettings
 import { AnswerInPlace } from "@components/AnswerInPlace";
 import { BusyButton } from "@components/BusyButton";
 import { QuestionDialog } from "@components/QuestionDialog";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { focusHeadingAbove } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
@@ -237,8 +238,7 @@ function LeftoverFolderNotice({
         </p>
       )}
       {discardFailed && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title="The folder was not deleted"
@@ -246,7 +246,7 @@ function LeftoverFolderNotice({
         >
           The console could not delete the folder <code>{folder.name}</code>.
           You can delete it yourself from the console&apos;s working directory.
-        </Alert>
+        </SpokenAlert>
       )}
       <Group mt="md">
         <Button variant="default" onClick={onKeep}>
@@ -693,8 +693,7 @@ export function RecoveredExchangePanel({
   const body = (
     <>
       {connectionLost ? (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title="This page lost its connection to this exchange"
@@ -702,7 +701,7 @@ export function RecoveredExchangePanel({
         >
           What it shows may be out of date. Reload the page to see where the
           exchange stands.
-        </Alert>
+        </SpokenAlert>
       ) : (
         <p className={styles.small}>
           {recoveryLead(
@@ -713,15 +712,14 @@ export function RecoveredExchangePanel({
         </p>
       )}
       {failure !== undefined && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title={failure.title}
           mb="md"
         >
           <FailureBody failure={failure} />
-        </Alert>
+        </SpokenAlert>
       )}
       {failure?.termsChange !== undefined && (
         <TermsChangeRecovery

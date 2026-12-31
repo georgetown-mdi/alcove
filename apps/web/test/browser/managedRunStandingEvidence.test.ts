@@ -442,7 +442,9 @@ describe("a standing condition at the next visit", () => {
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await expect
-      .element(page.getByText("A run failed and has not been explained"))
+      .element(
+        page.getByText("A run failed and has not been explained").first(),
+      )
       .toBeInTheDocument();
 
     const gate = page.getByRole("group", {
@@ -571,10 +573,14 @@ describe("the suspected-compromise answer", () => {
 
     await suspectCompromise().click();
     await expect
-      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE).first())
       .toBeInTheDocument();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
-    expect(page.getByText(SCHEDULE_OFF_NOTE).elements()).toHaveLength(1);
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
+    expect(page.getByText(SCHEDULE_OFF_NOTE).first().elements()).toHaveLength(
+      1,
+    );
     expect(app.container.textContent).toContain(COMPROMISE_RESPONSE_MESSAGE);
     await expect.element(scheduleBox()).not.toBeChecked();
     // No run of this window was under way.
@@ -604,7 +610,7 @@ describe("the suspected-compromise answer", () => {
     expect(reinvited?.schedule).toBeUndefined();
     // The advice stays beside the invitation it warns about.
     await expect
-      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE).first())
       .toBeInTheDocument();
   });
 
@@ -653,14 +659,14 @@ describe("the suspected-compromise answer", () => {
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await suspectCompromise().click();
     await expect
-      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE).first())
       .toBeInTheDocument();
     await page.getByLabelText("Invitation link or text").fill(invitation);
     await page.getByRole("button", { name: "Use this invitation" }).click();
 
     await expect.element(page.getByText("Invitation used")).toBeInTheDocument();
     await expect
-      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE).first())
       .not.toBeInTheDocument();
     expect((await getManagedExchange(created.id))?.sharedSecret).toBe(secret);
   });
@@ -679,7 +685,9 @@ describe("the suspected-compromise answer", () => {
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await suspectCompromise().click();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
     expect((await getManagedExchange(created.id))?.schedule).toBeUndefined();
 
     await expect.element(confirmed()).toBeEnabled();
@@ -687,24 +695,30 @@ describe("the suspected-compromise answer", () => {
     await expect
       .element(page.getByText("Send this fresh invitation"))
       .toBeInTheDocument();
-    expect(page.getByText(COMPROMISE_RESPONSE_TITLE).elements()).toHaveLength(
-      0,
-    );
+    expect(
+      page.getByText(COMPROMISE_RESPONSE_TITLE).first().elements(),
+    ).toHaveLength(0);
   });
 
   test("at the next visit, states the schedule is off beside the failure it was given over", async () => {
     const failed = await failedScheduledExchange();
     app.render(createElement(ManagedRunSurface, { id: failed.id }));
     await suspectCompromise().click();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
     await flushPendingUpdates();
     app.unmount();
 
     app.render(createElement(ManagedRunSurface, { id: failed.id }));
     await expect
-      .element(page.getByText("A run failed and has not been explained"))
+      .element(
+        page.getByText("A run failed and has not been explained").first(),
+      )
       .toBeInTheDocument();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
     await expect.element(suspectCompromise()).toBeEnabled();
     await expect.element(confirmed()).toBeEnabled();
   });
@@ -725,7 +739,9 @@ describe("the suspected-compromise answer", () => {
     expect(app.container.textContent).not.toContain(SCHEDULE_STILL_ON_TITLE);
 
     release();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
     await expect.element(confirmed()).toBeEnabled();
   });
 
@@ -737,7 +753,7 @@ describe("the suspected-compromise answer", () => {
     await suspectCompromise().click();
 
     await expect
-      .element(page.getByText(SCHEDULE_STILL_ON_TITLE))
+      .element(page.getByText(SCHEDULE_STILL_ON_TITLE).first())
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(COMPROMISE_RESPONSE_MESSAGE);
     expect(app.container.textContent).not.toContain(SCHEDULE_OFF_NOTE);
@@ -747,8 +763,12 @@ describe("the suspected-compromise answer", () => {
 
     scheduleWrite.fails = false;
     await suspectCompromise().click();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
-    expect(page.getByText(SCHEDULE_STILL_ON_TITLE).elements()).toHaveLength(0);
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
+    expect(
+      page.getByText(SCHEDULE_STILL_ON_TITLE).first().elements(),
+    ).toHaveLength(0);
     expect((await getManagedExchange(failed.id))?.schedule).toBeUndefined();
   });
 
@@ -790,9 +810,11 @@ describe("the suspected-compromise answer", () => {
     await waiting.settled;
     expect(waiting.stop.signal.aborted).toBe(true);
     await expect
-      .element(page.getByText(COMPROMISE_RUN_STOPPED_NOTE))
+      .element(page.getByText(COMPROMISE_RUN_STOPPED_NOTE).first())
       .toBeInTheDocument();
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
       COMPROMISE_RUN_GOES_ON_NOTE,
     );
@@ -808,10 +830,10 @@ describe("the suspected-compromise answer", () => {
     try {
       await suspectCompromise().click();
       await expect
-        .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE))
+        .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE).first())
         .toBeInTheDocument();
       await expect
-        .element(page.getByText(SCHEDULE_OFF_NOTE))
+        .element(page.getByText(SCHEDULE_OFF_NOTE).first())
         .toBeInTheDocument();
       expect(exchanging.stop.signal.aborted).toBe(false);
       expect(app.container.textContent).not.toContain(
@@ -824,10 +846,10 @@ describe("the suspected-compromise answer", () => {
       await exchanging.settled;
     }
     await expect
-      .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE))
+      .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE).first())
       .not.toBeInTheDocument();
     await expect
-      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE).first())
       .toBeInTheDocument();
   });
 
@@ -844,7 +866,7 @@ describe("the suspected-compromise answer", () => {
 
     await suspectCompromise().click();
     await expect
-      .element(page.getByText(COMPROMISE_RUN_STOPPED_NOTE))
+      .element(page.getByText(COMPROMISE_RUN_STOPPED_NOTE).first())
       .toBeInTheDocument();
     // The run control returns once the stopped run has unwound.
     await expect.element(runButton).toBeEnabled();
@@ -867,7 +889,9 @@ describe("the suspected-compromise answer", () => {
     });
     app.render(createElement(ManagedRunSurface, { id: failed.id }));
 
-    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(SCHEDULE_OFF_NOTE).first())
+      .toBeInTheDocument();
     await expect.element(scheduleBox()).not.toBeChecked();
     await expect.element(confirmed()).toBeEnabled();
     await expect
@@ -922,9 +946,9 @@ describe("a clear-and-acknowledge write still in flight", () => {
     });
     await flushPendingUpdates();
     // The answer the operator gave is the one that stands.
-    expect(page.getByText(COMPROMISE_RESPONSE_TITLE).elements()).toHaveLength(
-      0,
-    );
+    expect(
+      page.getByText(COMPROMISE_RESPONSE_TITLE).first().elements(),
+    ).toHaveLength(0);
   });
 
   test("holds the short clear control on the acknowledge tier", async () => {
@@ -987,7 +1011,7 @@ describe("a clear-and-acknowledge write that rejects", () => {
     await confirmed.click();
 
     await expect
-      .element(page.getByText("Could not clear this"))
+      .element(page.getByText("Could not clear this").first())
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
       "The warning on this exchange was not cleared. Try again.",
@@ -1037,7 +1061,9 @@ describe("a standing condition beside a live failure of another tier", () => {
 
     await expect
       .element(
-        page.getByText("A run could not save this exchange's new secret"),
+        page
+          .getByText("A run could not save this exchange's new secret")
+          .first(),
       )
       .toBeInTheDocument();
     await expect

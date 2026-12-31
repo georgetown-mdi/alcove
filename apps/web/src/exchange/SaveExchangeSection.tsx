@@ -15,6 +15,7 @@ import {
 } from "@components/SftpServerFields";
 import { BusyButton } from "@components/BusyButton";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
+import { SpokenAlert } from "@components/SpokenAlert";
 import styles from "@styles/app.module.css";
 
 import {
@@ -206,15 +207,14 @@ export function SaveExchangeSection({
       </div>
 
       {alert !== undefined && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title={alert.title}
           icon={<IconAlertCircle aria-hidden />}
           mt="md"
         >
           <span style={{ whiteSpace: "pre-line" }}>{alert.message}</span>
-        </Alert>
+        </SpokenAlert>
       )}
 
       {saved !== undefined && (

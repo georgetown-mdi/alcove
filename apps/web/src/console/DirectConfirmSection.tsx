@@ -20,6 +20,7 @@ import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { ColumnChips } from "@components/ColumnChips";
 import { InvitationTerms } from "@components/InvitationTerms";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 
@@ -316,14 +317,13 @@ export function DirectConfirmSection({
       </Stack>
 
       {overlongAlert !== undefined && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title={overlongAlert.title}
         >
           {overlongAlert.message}
-        </Alert>
+        </SpokenAlert>
       )}
 
       {sanitizedNotice !== undefined && (
@@ -354,14 +354,13 @@ export function DirectConfirmSection({
             lessCertainRemedy={DIRECT_LESS_CERTAIN_REMEDY}
           />
         ) : (
-          <Alert
-            role="alert"
+          <SpokenAlert
             color="error"
             icon={<IconAlertCircle aria-hidden />}
             title={unlinkable.title}
           >
             {unlinkable.message}
-          </Alert>
+          </SpokenAlert>
         )}
       </section>
 

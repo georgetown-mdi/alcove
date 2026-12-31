@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  KEPT_SIGN_IN_NOTE,
   emptySftpSignIn,
   sftpCredential,
   sftpSignInError,
@@ -16,6 +17,17 @@ const OPENED: SftpSignIn = {
   method: "key-file",
   keyFile: { name: "id_ed25519", key },
 };
+
+test("the note beside the box that keeps a sign-in says who can use it", () => {
+  expect(KEPT_SIGN_IN_NOTE).toEqual({
+    "key-file":
+      "Anyone who can open this browser profile, or copy its files, can sign " +
+      "in with a saved key. The file and its passphrase are not saved.",
+    password:
+      "Anyone who can open this browser profile, or copy its files, can read " +
+      "a saved password; a private key file is safer.",
+  });
+});
 
 describe("what a one-off SFTP run signs in with", () => {
   test("a password is asked for only when none is typed; a space is a password", () => {

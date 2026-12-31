@@ -31,6 +31,7 @@ import {
   SplitDirectoryField,
 } from "@components/SftpServerFields";
 import { BusyButton } from "@components/BusyButton";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
@@ -395,16 +396,14 @@ export function SftpAuthoringForm({
       </div>
 
       {submitError !== undefined && (
-        <Alert
+        <FocusedAlert
           ref={submitErrorRef}
-          tabIndex={-1}
-          role="alert"
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title="Could not save the connection"
         >
           {submitError}
-        </Alert>
+        </FocusedAlert>
       )}
 
       <Group gap="sm">

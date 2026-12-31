@@ -1955,7 +1955,7 @@ function connectionContent(
       category: "config",
       settingsCannotResolve: true,
       title: "The coordination server refused this connection",
-      message: webFailureMessage(error),
+      message: webFailureMessage(error, seat),
     };
   // This browser's connection to a WebSocket relay failed or was refused, or
   // its SFTP connect timed out or the server could not create the lock file or
