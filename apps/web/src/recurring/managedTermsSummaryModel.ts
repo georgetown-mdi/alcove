@@ -235,6 +235,12 @@ type AnyConstraints = {
   exclude?: Array<string>;
 };
 
+function firstOf(values: ReadonlyArray<string>): Shown {
+  const first = namesOf(values.slice(0, MAX_DECLARED_NAMES_SHOWN));
+  const more = values.length - MAX_DECLARED_NAMES_SHOWN;
+  return more > 0 ? shown`${first}, and ${more} more` : first;
+}
+
 /** The sentence each constraint's change gets, given both values. */
 const CONSTRAINT_CHANGES: {
   [Member in ConstraintMember]: (
@@ -286,17 +292,12 @@ const CONSTRAINT_CHANGES: {
       const known = new Set(except);
       return [...new Set(all)].filter((value) => !known.has(value));
     };
-    const some = (values: ReadonlyArray<string>) => {
-      const first = namesOf(values.slice(0, MAX_DECLARED_NAMES_SHOWN));
-      const more = values.length - MAX_DECLARED_NAMES_SHOWN;
-      return more > 0 ? shown`${first}, and ${more} more` : first;
-    };
     const added = only(after, before);
     const dropped = only(before, after);
     return added.length + dropped.length === 0
       ? displayText`The excluded values for ${field.words} are listed differently, but they are the same values.`
       : sentence(
-          shown`The excluded values for ${field} change. Added: ${some(added)}. Dropped: ${some(dropped)}.`,
+          shown`The excluded values for ${field} change. Added: ${firstOf(added)}. Dropped: ${firstOf(dropped)}.`,
         );
   },
 };
@@ -325,8 +326,8 @@ function constraintText({
     ...(exclude !== undefined && exclude.length > 0
       ? [
           exclude.length === 1
-            ? shown`1 excluded value`
-            : shown`${exclude.length} excluded values`,
+            ? shown`excluded value ${firstOf(exclude)}`
+            : shown`excluded values ${firstOf(exclude)}`,
         ]
       : []),
   ];

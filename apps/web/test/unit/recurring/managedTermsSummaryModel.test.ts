@@ -154,6 +154,67 @@ describe("what a terms change says", () => {
     expect(summary.changed.join(" ")).toMatch(/SSN.*common ID "ssn"/);
   });
 
+  const numbered = (prefix: string) =>
+    Array.from({ length: 12 }, (_, index) => `${prefix}${index}`);
+  const firstTen = (prefix: string) =>
+    `excluded values ${numbered(prefix)
+      .slice(0, 10)
+      .map((value) => `"${value}"`)
+      .join(", ")}, and 2 more`;
+  describe.each([
+    ["renamed", { name: "social", type: "ssn" }],
+    ["of another type", { name: "ssn", type: "common_id" }],
+  ] as const)("a field %s", (_how, replacement) => {
+    test.each([
+      [
+        "one excluded value",
+        ["111111111"],
+        ["222222222"],
+        'excluded value "111111111"',
+        'excluded value "222222222"',
+      ],
+      [
+        "more excluded values than are shown",
+        numbered("old"),
+        numbered("new"),
+        firstTen("old"),
+        firstTen("new"),
+      ],
+    ])("states %s of each side", (_size, was, is, removed, added) => {
+      const excluding = (
+        field: LinkageField,
+        exclude: Array<string>,
+      ): LinkageTerms => ({
+        ...BASE,
+        linkageFields: BASE.linkageFields.map((one) =>
+          one.name === "ssn" ? { ...field, constraints: { exclude } } : one,
+        ),
+        linkageKeys: BASE.linkageKeys.map((key) => ({
+          ...key,
+          elements: key.elements.map((element) =>
+            element.field === "ssn"
+              ? { ...element, field: field.name }
+              : element,
+          ),
+        })),
+      });
+      const summary = summaryOf(
+        excluding({ name: "ssn", type: "ssn" }, was),
+        excluding(replacement, is),
+      );
+      expect(summary.removed).toContainEqual(
+        expect.stringMatching(
+          new RegExp(`^Matching no longer uses .* Rules: ${removed}\\.$`),
+        ),
+      );
+      expect(summary.added).toContainEqual(
+        expect.stringMatching(
+          new RegExp(`^Matching now uses .* Rules: ${added}\\.$`),
+        ),
+      );
+    });
+  });
+
   test("says what the partner starts and stops receiving, and what their terms ask for", () => {
     const metadata: Metadata = [
       { name: "visits", type: "other", role: "payload", isPayload: true },
@@ -810,6 +871,13 @@ function expectedOf(
   const escaped = (value: string) =>
     value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const found: Array<[string, keyof TermsChangeSummary | "any", RegExp]> = [];
+  const excluded = ({ constraints }: LinkageField) => {
+    const { exclude = [] } = constraints ?? {};
+    const named = exclude.map((value) => `"${value}"`).join(", ");
+    return exclude.length === 0
+      ? ""
+      : `.* excluded value${exclude.length === 1 ? "" : "s"} ${escaped(named)}\\.`;
+  };
   const pairs = (from: LinkageTerms, to: LinkageTerms) =>
     from.linkageFields.map((field) => ({
       field,
@@ -823,7 +891,7 @@ function expectedOf(
         `field ${field.name}`,
         "added",
         new RegExp(
-          `^(Matching now (uses|checks for records without)|The terms now list) ${escaped(wordsFor(field))}(?!\\w)`,
+          `^(Matching now (uses|checks for records without)|The terms now list) ${escaped(wordsFor(field))}(?!\\w)${excluded(field)}`,
         ),
       ]);
   const leads: Record<string, string> = {
@@ -838,7 +906,7 @@ function expectedOf(
         `field ${field.name}`,
         "removed",
         new RegExp(
-          `^(Matching no longer (uses|checks for records without)|The terms no longer list) ${escaped(wordsFor(field))}(?!\\w)`,
+          `^(Matching no longer (uses|checks for records without)|The terms no longer list) ${escaped(wordsFor(field))}(?!\\w)${excluded(field)}`,
         ),
       ]);
       continue;
