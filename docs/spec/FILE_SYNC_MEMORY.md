@@ -429,7 +429,7 @@ What the figures mean for a host:
 
 - **The starter's host had no margin.** The container's cgroup memory peak was 30,859,788,288 bytes, 145 MB under its `memory.high` throttling threshold, so at that limit the starter placement had no margin.
 - **The joiner's figure is a floor.** macOS peak RSS does not count compressed pages, and the Mac had about 1 GB in swap before and after the run, so 22.45 GB is a lower bound on the joiner's true peak.
-- **The expected result leaves out nulled SSNs.** One shared row of the synthetic population holds 111-11-1111, which the built-in standardization nulls, so it matches on no key and the result holds 8,388,607 of the 8,388,608 shared rows.
+- **The expected result left out nulled SSNs.** On the build of that day, the built-in standardization nulled one shared row of the synthetic population, 111-11-1111, so it matched on no key and the result held 8,388,607 of the 8,388,608 shared rows.
 
 The modelled needs are each party's PSI round at the costs measured on the P-256 suite (20.2 GB for the joiner, 16.8 GB for the starter) beside its main thread's peak of 11.78 GiB ([Preparing the input at 2^24](#preparing-the-input-at-224)): about 32.8 GB for the joiner and 29.4 GB for the starter. That peak is of the build measured, which held the parsed records and their cleaned values as strings on the heap. The starter's measured peak is 0.5 GB over its model. Two parties on one host needed their sum, about 64 GB. No run at this size was measured on the P-384 suite.
 

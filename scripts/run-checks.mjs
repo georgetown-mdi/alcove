@@ -65,6 +65,13 @@ export const CHECKS = [
       "The vitest projects outside the workspaces: scripts/, .claude/scripts/, the hooks, and the harness.",
   },
   {
+    script: "test:repository",
+    group: INDEPENDENT,
+    expiresOn: "2027-06-30",
+    description:
+      "The library tests that read files outside their package (*.repository.test.ts), run whatever a change touches.",
+  },
+  {
     script: "check:config-integrity",
     group: INDEPENDENT,
     expiresOn: "2027-06-30",

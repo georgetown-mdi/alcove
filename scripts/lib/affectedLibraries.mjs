@@ -1,14 +1,9 @@
 // Which library packages' tests a pull request runs in CI: those of the
-// packages it changes and of the packages consuming them, and besides them the
-// tests that read files outside their package. How the two are told apart, and
-// what runs everything: docs/TESTING.md, "What a pull request runs of the
-// library".
-
-import { existsSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+// packages it changes and of the packages consuming them. What runs everything:
+// docs/TESTING.md, "What a pull request runs of the library".
 
 import { matchPaths, scopePathspecs } from "./changedPaths.mjs";
-import { OUTSIDE_TEST_SUFFIX, libraryPackageDirs } from "./libraryPackages.mjs";
+import { libraryPackageDirs } from "./libraryPackages.mjs";
 import { consumersOf, workspacePackages } from "./packageGraph.mjs";
 import { WORKFLOW_DIR, pathScope, workflowDocument } from "./workflows.mjs";
 
@@ -90,13 +85,4 @@ export function selectLibraries(root, changed) {
       everything: `the change could not be read: ${error.message}`,
     };
   }
-}
-
-/** Whether the package at `dir` has a test that reads outside it. */
-export function hasOutsideTests(root, dir) {
-  const tests = resolve(root, dir, "test");
-  return (
-    existsSync(tests) &&
-    readdirSync(tests).some((name) => name.endsWith(OUTSIDE_TEST_SUFFIX))
-  );
 }

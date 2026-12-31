@@ -292,8 +292,7 @@ jobs:
           # site bundles it. packages/exchange, whose tests drive whole
           # exchanges, is a leg of its own beside every other library package
           # (scripts/test-libraries.mjs). On a pull request the three library
-          # legs run the packages it reaches, and of the others only the unit tests
-          # that read outside their package (docs/TESTING.md, What a pull
+          # legs run the packages it reaches (docs/TESTING.md, What a pull
           # request runs of the library).
           - suite: exchange package
             command: npm run test:libraries -- exchange

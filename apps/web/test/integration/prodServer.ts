@@ -2,22 +2,21 @@ import { dirname, resolve } from "node:path";
 import { createServer } from "node:net";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
+import { spawnRunnerBound } from "../utils/runnerBoundProcess.ts";
 
 import type { ChildProcess } from "node:child_process";
 
 // Shared production-build harness for the integration suites that drive the
 // real built app: resolve and probe the built outputs, probe a free loopback
-// port, spawn the console server's `dist/console-server/main.mjs` as its own
-// process group, wait for it to answer HTTP, and tear the whole group down on
-// teardown. The hosted static site has no server of its own; the static-host
-// harness (test/staticHost/server.ts) serves it.
+// port, spawn the console server's `dist/console-server/main.mjs` through
+// `test/utils/runnerBoundProcess.ts`, and wait for it to answer HTTP. The
+// hosted static site has no server of its own; the static-host harness
+// (test/staticHost/server.ts) serves it.
 
 // The server is ready once it answers HTTP and has failed once it exits (see
 // waitForRoot); this bounds only one that does neither. A spawn is slow to
 // first answer on a loaded host.
 const READY_TIMEOUT_MS = 30_000;
-const STOP_TIMEOUT_MS = 5_000;
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -144,13 +143,15 @@ export async function waitForRoot(
   }
 }
 
-/** A spawned production server: the child process and a live view of any launch
- * error captured off its `error` event (persistent for the child's whole life,
- * so a post-launch spawn/exec failure is exposed and a stray error cannot crash the
- * worker as an unhandled EventEmitter `error`). */
+/** A spawned production server: the child process, `stop` to end it with every
+ * process it started, and a live view of any launch error captured off its
+ * `error` event (persistent for the child's whole life, so a post-launch
+ * spawn/exec failure is exposed and a stray error cannot crash the worker as an
+ * unhandled EventEmitter `error`). */
 export interface ProdServer {
   child: ChildProcess;
   getLaunchError: () => Error | undefined;
+  stop: () => Promise<void>;
 }
 
 /** Spawn the console server, {@link consoleEntry}, on `port` with the console
@@ -169,67 +170,26 @@ export function spawnConsoleServer(
   });
 }
 
-/** Spawn `node entry` with `env` as its own process group, so teardown can
- * signal the whole tree. Yields one tick so a spawn failure (e.g. a missing
- * node) is reported before returning. */
+/** Spawn `node entry` with `env`, ending with the test runner however that
+ * ends. Yields one tick so a spawn failure is reported before returning. */
 async function spawnServer(
   entry: string,
   env: NodeJS.ProcessEnv,
 ): Promise<ProdServer> {
-  const proc = spawn("node", [entry], {
+  const { child, stop } = spawnRunnerBound("node", [entry], {
     cwd: webRoot,
     env,
-    detached: true,
-    stdio: "ignore",
   });
-  proc.unref();
+  // Nothing reads the output, and a full pipe would stall the server.
+  child.stdout.resume();
+  child.stderr.resume();
 
   let launchError: Error | undefined;
-  proc.on("error", (err) => {
+  child.on("error", (err) => {
     launchError = err;
   });
   await new Promise<void>((r) => setImmediate(r));
   if (launchError) throw launchError;
 
-  return { child: proc, getLaunchError: () => launchError };
-}
-
-/** SIGTERM the spawned server's whole process group and await its exit,
- * escalating to SIGKILL after STOP_TIMEOUT_MS so teardown cannot hang. Re-refs
- * the child (unref'd at spawn) while awaiting, so the event loop cannot drain
- * mid-teardown and leave an orphaned server. No-op if it already exited. */
-export async function stopProdServer(
-  child: ChildProcess | undefined,
-): Promise<void> {
-  // Already gone if it exited (exitCode) or was signalled (signalCode); checking
-  // only exitCode would miss a SIGKILLed child and kill a dead group.
-  if (
-    !child ||
-    child.pid === undefined ||
-    child.exitCode !== null ||
-    child.signalCode !== null
-  )
-    return;
-  const pid = child.pid;
-  child.ref();
-  await new Promise<void>((resolveStop) => {
-    const timer = setTimeout(() => {
-      try {
-        process.kill(-pid, "SIGKILL");
-      } catch {
-        // already gone
-      }
-    }, STOP_TIMEOUT_MS);
-    timer.unref();
-    child.once("exit", () => {
-      clearTimeout(timer);
-      resolveStop();
-    });
-    try {
-      process.kill(-pid, "SIGTERM");
-    } catch {
-      clearTimeout(timer);
-      resolveStop();
-    }
-  });
+  return { child, getLaunchError: () => launchError, stop };
 }

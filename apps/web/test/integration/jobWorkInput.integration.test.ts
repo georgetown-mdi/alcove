@@ -12,11 +12,10 @@ import {
   getFreePort,
   hasConsoleBuild,
   spawnConsoleServer,
-  stopProdServer,
   waitForRoot,
 } from "./prodServer.js";
 
-import type { ChildProcess } from "node:child_process";
+import type { ProdServer } from "./prodServer.js";
 
 // The mounted-input drive path, against the real built server: a job can be
 // driven from an operator-mounted directory with no UI -- a single POST runs
@@ -36,7 +35,7 @@ const SOURCE_CSV =
 describe.skipIf(!hasConsoleBuild)(
   "a job is driven from a mounted work input with no UI",
   () => {
-    let child: ChildProcess | undefined;
+    let server: ProdServer | undefined;
     let dataRoot: string | undefined;
     let inputDir: string | undefined;
     let rendezvousDir: string | undefined;
@@ -53,7 +52,7 @@ describe.skipIf(!hasConsoleBuild)(
       writeFileSync(join(inputDir, "mounted.csv"), SOURCE_CSV);
 
       port = await getFreePort();
-      const { child: proc, getLaunchError } = await spawnConsoleServer(port, {
+      server = await spawnConsoleServer(port, {
         VITE_DEPLOYMENT_PROFILE: "console",
         JOB_DATA_ROOT: dataRoot,
         JOB_INPUT_DIR: inputDir,
@@ -61,12 +60,15 @@ describe.skipIf(!hasConsoleBuild)(
         JOB_SFTP_CREDENTIAL_DIR: scratchDir,
         JOB_CLI_BINARY: stubCli,
       });
-      child = proc;
-      await waitForRoot(`http://127.0.0.1:${port}/`, proc, getLaunchError);
+      await waitForRoot(
+        `http://127.0.0.1:${port}/`,
+        server.child,
+        server.getLaunchError,
+      );
     }, READY_TIMEOUT_MS + 10_000);
 
     afterAll(async () => {
-      await stopProdServer(child);
+      await server?.stop();
       if (dataRoot) rmSync(dataRoot, { recursive: true, force: true });
       if (inputDir) rmSync(inputDir, { recursive: true, force: true });
       if (rendezvousDir)

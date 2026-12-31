@@ -23,14 +23,13 @@ import {
   hasConsoleBuild,
   hasHostedBuild,
   spawnConsoleServer,
-  stopProdServer,
   waitForRoot,
 } from "./prodServer.ts";
 import { WarningRecorder } from "./warningDetector.ts";
 import { startHostedSite } from "./deployments.ts";
 
 import type { Browser, BrowserContext, Page } from "playwright";
-import type { ChildProcess } from "node:child_process";
+import type { ProdServer } from "./prodServer.ts";
 import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
 import type { StaticHost } from "../staticHost/server.ts";
 
@@ -399,7 +398,7 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
 });
 
 describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
-  const children: Array<ChildProcess> = [];
+  const servers: Array<ProdServer> = [];
   let root: string | undefined;
   let browser: Browser | undefined;
   let context: BrowserContext | undefined;
@@ -421,7 +420,7 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
   afterAll(async () => {
     await context?.close();
     await browser?.close();
-    for (const child of children) await stopProdServer(child);
+    for (const server of servers) await server.stop();
     if (root !== undefined) rmSync(root, { recursive: true, force: true });
   }, SETUP_TIMEOUT_MS);
 
@@ -446,7 +445,7 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
       // process cannot create.
       JOB_SFTP_CREDENTIAL_DIR: credentials,
     });
-    children.push(spawned.child);
+    servers.push(spawned);
     await waitForRoot(`${origin}/`, spawned.child, spawned.getLaunchError);
     return { origin, data };
   }

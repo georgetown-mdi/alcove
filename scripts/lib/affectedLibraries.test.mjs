@@ -14,10 +14,10 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { directImports, importClosure } from "../check-changed.mjs";
-import { PARTS, partCommands } from "../test-libraries.mjs";
+import { CHECKS, rootScripts } from "../run-checks.mjs";
+import { PARTS, outsideTestCommand, partCommands } from "../test-libraries.mjs";
 import {
   LIBRARY_WORKFLOW,
-  hasOutsideTests,
   pathsRunningEverything,
   selectLibraries,
 } from "./affectedLibraries.mjs";
@@ -267,28 +267,34 @@ describe("the library packages a change runs the tests of", () => {
 
 describe("the runs of a part", () => {
   const { packages, corpus } = PARTS;
-  const outside = (dir) => hasOutsideTests(ROOT, dir);
 
   it("are the whole part when every package is chosen", () => {
-    expect(partCommands("packages", libraryPackageDirs(), outside)).toEqual([
+    expect(partCommands("packages", libraryPackageDirs())).toEqual([
       ["run", "test:unit", ...packages.dirs.flatMap((dir) => ["-w", dir])],
     ]);
-    expect(partCommands("corpus", libraryPackageDirs(), outside)).toEqual([
+    expect(partCommands("corpus", libraryPackageDirs())).toEqual([
       ["run", "test:corpus", ...corpus.dirs.flatMap((dir) => ["-w", dir])],
     ]);
   });
 
-  it("add the tests reading outside their package of the packages not chosen", () => {
-    const reading = (dir) => ["packages/psi", "packages/webrtc"].includes(dir);
-    expect(partCommands("packages", ["packages/psi"], reading)).toEqual([
-      ["run", "test:unit", "-w", "packages/psi"],
-      ["run", "test:unit", "-w", "packages/webrtc", "--", OUTSIDE_TEST_SUFFIX],
-    ]);
-  });
-
   it("are none where the change reaches nothing", () => {
-    expect(partCommands("exchange", [], () => false)).toEqual([]);
-    expect(partCommands("corpus", [], () => true)).toEqual([]);
+    expect(partCommands("exchange", [])).toEqual([]);
+    expect(partCommands("corpus", [])).toEqual([]);
+  });
+});
+
+describe("the tests that read outside their package", () => {
+  it("are all run by test:repository, a check:all check", () => {
+    const command = outsideTestCommand();
+    const run = command.filter((_, index) => command[index - 1] === "-w");
+    const packages = trackedUnder(`:(glob)**/*${OUTSIDE_TEST_SUFFIX}`).map(
+      (test) => /^(packages\/[^/]+)\/test\/[^/]+$/.exec(test)?.[1] ?? test,
+    );
+    expect(run).toEqual([...new Set(packages)].sort());
+    expect(rootScripts(ROOT)["test:repository"]).toBe(
+      "node scripts/test-libraries.mjs repository",
+    );
+    expect(CHECKS.map(({ script }) => script)).toContain("test:repository");
   });
 });
 
