@@ -165,110 +165,39 @@ describe("every column of the input", () => {
 });
 
 describe("the cleaning of a date column", () => {
-  const BIRTHS_2001_TO_2012 = ["20080312", "20090704", "20101112"];
-  const LONG_MONTH_FIRST = Array.from({ length: 300 }, () => "01/25/1990");
-  const LONG_DAY_FIRST = Array.from({ length: 300 }, () => "25/01/1990");
+  const many = (count: number, value: string) =>
+    Array.from({ length: count }, () => value);
 
   test.each([
-    { shown: "a day above 12", values: ["01/02/1990", "01/25/1990"] },
-    { shown: "a day above 12, day first", values: ["25/01/1990"] },
-    { shown: "the year first", values: ["1990-01-02"] },
-    { shown: "no separators and a day above 12", values: ["01251990"] },
+    { saves: true, values: ["01/02/1990", "01/25/1990"] },
+    { saves: true, values: ["25/01/1990"] },
+    { saves: true, values: ["1990-01-02"] },
+    { saves: true, values: ["01251990"] },
+    { saves: true, values: ["20080312", "20090704", "20101112"] },
+    { saves: true, values: ["20080312", "20090704", "20101112", "20081503"] },
+    { saves: true, values: [...many(300, "01/25/1990"), "25/01/1990"] },
+    { saves: true, values: [...many(300, "25/01/1990"), "01/25/1990"] },
     {
-      shown: "the year first, no separators, in 2001 to 2012",
-      values: BIRTHS_2001_TO_2012,
+      saves: true,
+      values: [...many(55, "01/25/1990"), ...many(45, "25/01/1990")],
     },
-    {
-      shown: "the same, but for one invalid date",
-      values: [...BIRTHS_2001_TO_2012, "20081503"],
-    },
-    {
-      shown: "the month first, but for one of many",
-      values: [...LONG_MONTH_FIRST, "25/01/1990"],
-    },
-    {
-      shown: "the day first, but for one of many",
-      values: [...LONG_DAY_FIRST, "01/25/1990"],
-    },
-  ])("is saved where the values show $shown", ({ values }) => {
+    { saves: false, values: ["01/02/1990", "03/04/1985", ""] },
+    { saves: false, values: ["01/02/90"] },
+    { saves: false, values: ["01021990", "1021990"] },
+    { saves: false, values: ["01/02/90", "03/04/85", "25/01/90", "31/12/81"] },
+    { saves: false, values: ["25/12/1880", "01/02/1980"] },
+    { saves: false, values: ["12/25/1980", "25/12/1980", "01/02/1980"] },
+    { saves: false, values: ["01/25/1990", "1985-03-14"] },
+    { saves: false, values: ["25/01/1990", "1985-03-14"] },
+    { saves: false, values: many(50, "25/01/80") },
+    { saves: false, values: many(50, "25011980") },
+    { saves: false, values: ["unknown"] },
+    { saves: false, values: [""] },
+  ])("is saved: $saves for $values", ({ saves, values }) => {
     const { add, unsettledDates } = saved([BORN], {}, ["dob"], {
       rows: values.map((dob) => ({ dob })),
     });
-    expect(unsettledDates).toEqual([]);
-    expect(outputs(add.standardization)).toEqual(["born"]);
+    expect(unsettledDates).toHaveLength(saves ? 0 : 1);
+    expect(outputs(add.standardization)).toEqual(saves ? ["born"] : undefined);
   });
-
-  test.each([
-    {
-      shown: "no day above 12",
-      values: ["01/02/1990", "03/04/1985", ""],
-      readAs: "MM/DD/YYYY",
-      evidence: { shows: "either", other: "DD/MM/YYYY" },
-    },
-    {
-      shown: "no day above 12, two-digit years",
-      values: ["01/02/90"],
-      readAs: "MM/DD/YY",
-      evidence: { shows: "either", other: "DD/MM/YY" },
-    },
-    {
-      shown: "no day above 12, no separators",
-      values: ["01021990", "1021990"],
-      readAs: "MMDDYYYY",
-      evidence: { shows: "either", other: "DDMMYYYY" },
-    },
-    {
-      shown: "a day-first layout no run infers, by some of them",
-      values: ["01/02/90", "03/04/85", "05/06/72", "25/01/90", "31/12/81"],
-      readAs: "MM/DD/YY",
-      evidence: { shows: "other", other: "DD/MM/YY" },
-    },
-    {
-      shown: "a day above 12 only in a year the cleaning drops",
-      values: ["25/12/1880", "01/02/1980"],
-      readAs: "DD/MM/YYYY",
-      evidence: { shows: "either", other: "MM/DD/YYYY" },
-    },
-    {
-      shown: "the month first and the day first, one each",
-      values: ["12/25/1980", "25/12/1980", "01/02/1980"],
-      readAs: "MM/DD/YYYY",
-      evidence: { shows: "several" },
-    },
-    {
-      shown: "two layouts, half each",
-      values: ["01/25/1990", "1985-03-14"],
-      readAs: "MM/DD/YYYY",
-      evidence: { shows: "several" },
-    },
-    {
-      shown: "no dates",
-      values: ["unknown"],
-      readAs: "MM/DD/YYYY",
-      evidence: { shows: "none" },
-    },
-    {
-      shown: "no values",
-      values: [""],
-      readAs: "MM/DD/YYYY",
-      evidence: { shows: "none" },
-    },
-  ])(
-    "is not saved where they show $shown, and the columns are",
-    ({ values, readAs, evidence }) => {
-      const { add, unsettledDates, columnByField } = saved(
-        [SSN, BORN],
-        {},
-        ["ssn", "dob"],
-        { rows: values.map((dob) => ({ ssn: "531247869", dob })) },
-      );
-      expect(unsettledDates).toEqual([{ column: "dob", readAs, evidence }]);
-      expect(add).not.toHaveProperty("standardization");
-      expect(names(add.metadata)).toEqual(["ssn", "dob"]);
-      expect(Object.fromEntries(columnByField)).toEqual({
-        ssn: "ssn",
-        born: "dob",
-      });
-    },
-  );
 });

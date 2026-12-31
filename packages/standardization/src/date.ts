@@ -258,77 +258,37 @@ export function bestDateInputFormats(
   return scan.result().formats;
 }
 
-/** Each layout a run infers that starts with the day or the month, and the one
- * that swaps the two. */
-const DAY_AND_MONTH_SWAPPED: ReadonlyMap<string, string> = new Map(
-  [
-    ["MM/DD/YYYY", "DD/MM/YYYY"],
-    ["MM-DD-YYYY", "DD-MM-YYYY"],
-    ["MMDDYYYY", "DDMMYYYY"],
-    ["MM/DD/YY", "DD/MM/YY"],
-  ].flatMap(([a, b]): Array<[string, string]> => [
-    [a, b],
-    [b, a],
-  ]),
-);
-
-/** How a column's values bear out the layout they were read under. */
-export type DateLayoutEvidence =
-  /** They are in that layout, whatever a few of them show. */
-  | { shows: "layout" }
-  /** Every date reads as well under `other`. */
-  | { shows: "either"; other: string }
-  /** More of them read only under `other` than only as they were read. */
-  | { shows: "other"; other: string }
-  /** They are in more than one layout, and none is most of them. */
-  | { shows: "several" }
-  /** None is a date in that layout or the one it is compared with. */
-  | { shows: "none" };
-
 /**
- * Whether `values` are in the layout `read`, which the run inferred for `steps`,
- * the cleaning it read them by. It is compared only with the one that swaps its
- * day and month: any other that reads the same digits, such as `DDMMYYYY` for a
- * `YYYYMMDD` date, gives another year. The scan is bounded as
- * {@link inferDateFormatWithCounts} is.
+ * Whether `values` show that they are in the layout `read`, under which `steps`
+ * cleaned them: it is the one {@link inferDateFormatWithCounts} infers and,
+ * unless it starts with the year, more of them read under it than with its day
+ * and month swapped. The scan is bounded as that one is.
  */
-export function dateLayoutEvidence(
+export function datesShowLayout(
   read: string,
   steps: ReadonlyArray<StandardizationStep>,
   values: Iterable<string>,
-): DateLayoutEvidence {
+): boolean {
   const parsing = dateParsingStepIndex(steps);
-  const parserOf = (inputFormat: string) =>
-    formatParser(
-      inputFormat,
-      steps.map((step, at) =>
-        at === parsing
-          ? { ...step, params: { ...step.params, inputFormat } }
-          : step,
-      ),
-    )[1];
-  const other = DAY_AND_MONTH_SWAPPED.get(read);
-  const parsesAsRead = parserOf(read);
-  const parsesSwapped = other === undefined ? () => false : parserOf(other);
+  const [parsesAsRead, parsesSwapped] = [
+    read,
+    read.replace(/MM|DD/g, (part) => (part === "MM" ? "DD" : "MM")),
+  ].map((inputFormat) => {
+    const cleaning = [...steps];
+    const { params, ...step } = steps[parsing];
+    cleaning[parsing] = { ...step, params: { ...params, inputFormat } };
+    return formatParser(inputFormat, cleaning)[1];
+  });
   const inferrer = createDateFormatInferrer();
-  let both = 0;
-  let onlyAsRead = 0;
-  let onlySwapped = 0;
+  let moreAsRead = 0;
   for (const value of values) {
-    const asRead = parsesAsRead(value);
-    const swapped = parsesSwapped(value);
-    if (asRead && swapped) both += 1;
-    else if (asRead) onlyAsRead += 1;
-    else if (swapped) onlySwapped += 1;
+    moreAsRead += Number(parsesAsRead(value)) - Number(parsesSwapped(value));
     if (!inferrer.add(value)) break;
   }
-  if (both + onlyAsRead + onlySwapped === 0) return { shows: "none" };
-  if (other !== undefined && onlySwapped > onlyAsRead)
-    return { shows: "other", other };
-  if (inferrer.result().format === undefined) return { shows: "several" };
-  if (other === undefined || onlyAsRead > onlySwapped)
-    return { shows: "layout" };
-  return onlyAsRead === 0 ? { shows: "either", other } : { shows: "several" };
+  return (
+    inferrer.result().format === read &&
+    (read.startsWith("YYYY") || moreAsRead > 0)
+  );
 }
 
 /**

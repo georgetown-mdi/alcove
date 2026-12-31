@@ -12,10 +12,9 @@ import { columnSettingsForInput } from "./columnSettings.ts";
 import type { ColumnSettings, StatedColumnSettings } from "./columnSettings.ts";
 import {
   columnValues,
-  dateLayoutEvidence,
+  datesShowLayout,
   statedDateInputFormat,
 } from "./date.ts";
-import type { DateLayoutEvidence } from "./date.ts";
 import { matchedFieldColumns } from "./standardization.ts";
 
 /** The columns and cleaning a run read its input by. */
@@ -50,7 +49,6 @@ export interface ColumnSettingsToSave {
 export interface UnsettledDates {
   column: string;
   readAs: string;
-  evidence: Exclude<DateLayoutEvidence, { shows: "layout" }>;
 }
 
 /**
@@ -62,7 +60,7 @@ export interface UnsettledDates {
  *   finds it again. Where that would not give the same columns and cleaning,
  *   the columns are left out of `add`.
  * - The cleaning is left out where a date column's values do not show the
- *   layout the run took to be theirs ({@link dateLayoutEvidence}).
+ *   layout the run took to be theirs ({@link datesShowLayout}).
  * - A block that would list nothing is left out.
  * - `listEveryColumn` lists each input column inference leaves out, not sent,
  *   for a result that holds every column (`include_own_columns: all`), which
@@ -86,13 +84,8 @@ export function columnSettingsToSave(
     for (const { input: column, steps = [] } of cleaning) {
       const readAs = statedDateInputFormat(steps);
       if (readAs === undefined) continue;
-      const evidence = dateLayoutEvidence(
-        readAs,
-        steps,
-        columnValues(rawRows, column),
-      );
-      if (evidence.shows !== "layout")
-        unsettled.set(column, { column, readAs, evidence });
+      if (!datesShowLayout(readAs, steps, columnValues(rawRows, column)))
+        unsettled.set(column, { column, readAs });
     }
   const metadata =
     stated.metadata === undefined
