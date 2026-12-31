@@ -266,4 +266,89 @@ describe("a count is of the values a run finds", () => {
         ).length,
       );
   });
+
+  const DATES: Record<string, (day: string) => string> = {
+    "MM/DD/YYYY": (day) => `12/${day}/1965`,
+    "YYYY-MM-DD": (day) => `1965-12-${day}`,
+    "DD/MM/YYYY": (day) => `${day}/12/1965`,
+    "no one format": (day) =>
+      Number(day) % 2 === 0 ? `12/${day}/1965` : `1965-12-${day}`,
+  };
+  const FORMATS = Object.keys(DATES);
+  const STORED: ReadonlyArray<[string, boolean, boolean]> = [
+    ["columns and cleaning", true, true],
+    ["columns alone", true, false],
+    ["cleaning alone", false, true],
+    ["neither", false, false],
+  ];
+  test.each(
+    STORED.flatMap(([stored, columns, cleaned]) =>
+      FORMATS.flatMap((from) =>
+        FORMATS.filter((to) => to !== from).map((to) => ({
+          stored,
+          columns,
+          cleaned,
+          from,
+          to,
+        })),
+      ),
+    ),
+  )(
+    "where the exchange stores $stored and a date column in $to is chosen over one in $from",
+    async ({ columns, cleaned, from, to }) => {
+      const text =
+        [
+          HEADER.replace("daytime", "phone_number"),
+          ...Array.from({ length: 12 }, (_, index) => {
+            const day = String(index + 14);
+            return `Ada,Lovelace,${DATES[from](day)},${123456001 + index},202-555-0143,${DATES[to](day)}`;
+          }),
+        ].join("\n") + "\n";
+      const { counts, exchangeFile, header, lineOf, records } = await reviewing(
+        {
+          ...(columns && { metadata: METADATA }),
+          ...(cleaned && {
+            standardization: cleaning(
+              from === "no one format" ? "MM/DD/YYYY" : from,
+            ),
+          }),
+        },
+        text,
+        [
+          { field: DOB, column: "client_dob" },
+          ...(columns ? [{ field: "phone", column: "phone_number" }] : []),
+        ],
+      );
+      const { dataset } = prepareManagedRerunExchange(
+        { ...exchangeFile, allowedBlankColumns: [...header.columns] },
+        [...records!.rows],
+        [...header.columns],
+      );
+      const found = records!.rows.filter((_row, index) =>
+        dataset
+          .getField(DOB)!
+          .get(index)
+          .some((value) => value !== ""),
+      ).length;
+      const chosen = columns || cleaned;
+      expect(lineOf(DOB).column).toBe(chosen ? "client_dob" : "dob");
+      if ((chosen ? to : from) !== "no one format") expect(found).toBe(12);
+      expect(counts?.get(DOB)?.usable).toBe(found);
+    },
+  );
+
+  test("is left out where no cleaning is stored and the dates of the column were not read", async () => {
+    const { exchangeFile, header, records } = await reviewing(
+      { metadata: METADATA },
+      fileOf(3),
+      [{ field: DOB, column: "client_dob" }],
+    );
+    const counts = managedFieldCounts(
+      exchangeFile,
+      { ...header, dates: undefined },
+      records!,
+    );
+    expect(counts.has(DOB)).toBe(false);
+    expect(counts.get("ssn")?.usable).toBe(3);
+  });
 });

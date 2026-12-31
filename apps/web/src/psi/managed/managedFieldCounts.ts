@@ -9,6 +9,7 @@ import {
   producesNoValue,
 } from "@alcove/standardization/fieldCoverage";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { linkageDateOfBirthColumn } from "@alcove/linkage-terms/metadata";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 
 import { managedMetadataOver } from "./managedTermsColumns";
@@ -61,8 +62,9 @@ export function managedFirstRecordsOf({
  * cleaning steps. A `nullIfLastName` rule is not applied.
  *
  * A field in `datesUnread` has none, since the format its dates are read in may
- * still change, nor has one whose cleaning cannot be run. A file with no record
- * gives none.
+ * still change, nor has a date of birth where the document states no cleaning
+ * and `header` lacks the dates a run would infer their format from. Nor has one
+ * whose cleaning cannot be run. A file with no record gives none.
  */
 export function managedFieldCounts(
   { linkageTerms, metadata, standardization }: ExchangeSpec,
@@ -72,15 +74,25 @@ export function managedFieldCounts(
 ): Map<string, ManagedFieldCount> {
   if (rows.length === 0) return new Map();
   const resolved = managedMetadataOver(metadata, header.columns);
+  // `header.dateInputFormat` is of the stored document's column, which may not
+  // be the one `exchangeFile` reads.
+  const dateColumn = linkageDateOfBirthColumn(resolved)?.name;
+  const inferredFrom = header.dates?.find(
+    ({ column }) => column === dateColumn,
+  );
   const cleaning =
     standardization ??
-    getDefaultStandardization(resolved, linkageTerms, header);
+    getDefaultStandardization(resolved, linkageTerms, {
+      dateInputFormat: inferredFrom?.formats.at(0),
+    });
+  const unread = new Set(datesUnread);
+  if (standardization === undefined && inferredFrom === undefined)
+    for (const { name, type } of linkageTerms.linkageFields)
+      if (type === "date_of_birth") unread.add(name);
   const inFile = new Set(header.columns);
   const counter = createFieldCoverageAccumulator(
     [...matchedFieldColumns(resolved, linkageTerms, cleaning)]
-      .filter(
-        ([field, column]) => inFile.has(column) && !datesUnread.includes(field),
-      )
+      .filter(([field, column]) => inFile.has(column) && !unread.has(field))
       .map(
         ([field, column]) =>
           cleaning.find(({ output }) => output === field) ?? {

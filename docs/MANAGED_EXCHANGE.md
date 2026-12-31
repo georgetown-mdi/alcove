@@ -2060,9 +2060,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     it matches on has no usable value in the whole file ("A column with no
     values" under [The input file each run](#the-input-file-each-run)). Only the
     first 1,000 records are counted, so a column that is empty only later in the
-    file is not caught here, and a date that fits two formats counts under
-    either. The records are read in your browser, and neither they nor the
-    counts are saved.
+    file is not caught here, a date that fits two formats counts under either,
+    and a date of birth of 1 January counts although it is never matched on. The
+    records are read in your browser, and neither they nor the counts are saved.
   - **An exchange that finds its columns by their names** shows the lines without
     a choice, because each run finds the columns in your file. If a line has no
     column, check that you have the right file, or rename the column in it to
