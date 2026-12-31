@@ -141,7 +141,7 @@ const namesOf = (names: ReadonlyArray<string>): Shown =>
   listed(names.map((name) => quoted(name)));
 
 const REST_NOT_SHOWN = displayText`Part of this is not shown here.`;
-const NO_WAY_TO_SHOW = displayText`in a way this page cannot show.`;
+const NO_WAY_TO_SHOW = displayText`in a way that cannot be shown here.`;
 /** What each of these is followed by where the change is a partner's. */
 const ASK_FOR_THE_REST = displayText`Ask your partner for the rest.`;
 const ASK_WHAT_CHANGED = displayText`Ask your partner what changed.`;
@@ -988,8 +988,9 @@ const OTHER_TERMS: {
   output: () => [],
   payload: () => [],
   linkageFields: (before, after) => {
+    // By name alone: a field of a new type in its old place is said already.
     const names = ({ linkageFields }: LinkageTerms) =>
-      linkageFields.map(({ name, type }) => JSON.stringify([name, type]));
+      linkageFields.map(({ name }) => name);
     return sameOrder(names(before), names(after))
       ? []
       : [

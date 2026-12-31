@@ -52,7 +52,7 @@ const summaryOf = (
 const lines = ({ differs: _differs, ...parts }: TermsChangeSummary) =>
   Object.values(parts).flat();
 
-const CANNOT_SHOW = /this page cannot show/;
+const CANNOT_SHOW = /cannot be shown here/;
 
 describe("what a terms change says", () => {
   test("a field and a key added are each named, and nothing else is", () => {
@@ -134,6 +134,65 @@ describe("what a terms change says", () => {
       expect.stringMatching(/^Matching now uses Common ID "ssn"\./),
     ]);
     expect(summary.changed.join(" ")).toMatch(/SSN.*common ID "ssn"/);
+  });
+
+  test.each<[string, Array<string>, Array<string>, boolean]>([
+    ["of a new type in its old place", ["ssn"], ["ssn:ssn4"], false],
+    ["of a new type in another place", ["ssn"], ["", "ssn:ssn4"], true],
+    ["moved", ["ssn"], ["", "ssn"], true],
+    ["added at the end", [], ["", "", "phone:phone_number"], false],
+    ["added before another", [], ["phone:phone_number"], true],
+    ["removed", ["ssn"], [], false],
+  ])(
+    "a field %s: the order is said to differ only where it does",
+    (_how, first, now, said) => {
+      const others: Array<LinkageField> = [
+        { name: "first_name", type: "first_name" },
+        { name: "last_name", type: "last_name" },
+      ];
+      const terms = (places: Array<string>): LinkageTerms => {
+        const rest = [...others];
+        const placed = places.flatMap((place): Array<LinkageField> => {
+          if (place === "") return rest.splice(0, 1);
+          const [name, type = name] = place.split(":");
+          return [{ name, type: type as LinkageField["type"] }];
+        });
+        return {
+          ...BASE,
+          linkageFields: [...placed, ...rest],
+          linkageKeys: [
+            {
+              name: "names",
+              elements: others.map(({ name }) => ({ field: name })),
+            },
+          ],
+        };
+      };
+      const summary = summaryOf(terms(first), terms(now));
+      expect(summary.differs).toBe(true);
+      expect(summary.other).toEqual(
+        said
+          ? ["What the linkage keys use is listed in a different order."]
+          : [],
+      );
+    },
+  );
+
+  test("an SSN retyped as its last four digits is said by what it changes alone", () => {
+    const { other, ...rest } = summaryOf(BASE, {
+      ...BASE,
+      linkageFields: BASE.linkageFields.map((field) =>
+        field.name === "ssn" ? { name: "ssn", type: "ssn4" } : field,
+      ),
+    });
+    expect(other).toEqual([]);
+    expect(rest.removed).toEqual([
+      expect.stringMatching(
+        /^Matching no longer uses Social Security number\./,
+      ),
+    ]);
+    expect(rest.added).toHaveLength(1);
+    expect(rest.changed.length).toBeGreaterThan(0);
   });
 
   const numbered = (prefix: string) =>
@@ -531,8 +590,8 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(withKey("k", `${long}b`), withKey("k", `${long}c`)).changed,
     ).toEqual([
-      'The linkage key "k" changes in a way this page cannot show. Ask your ' +
-        "partner what changed.",
+      'The linkage key "k" changes in a way that cannot be shown here. Ask ' +
+        "your partner what changed.",
     ]);
     expect(summaryOf(withKey("k", "x"), withKey("k", long)).changed[0]).toMatch(
       /Part of this is not shown here\. Ask your partner/,
@@ -759,6 +818,16 @@ function pairFrom(
   );
   const deduplicate = pairOf(() => chance(0.3));
   const declared = pairOf(fields);
+  // The same names again: one of a new type in its old place, or all reversed.
+  const other = { given: "last_name", ssn: "phone_number" } as const;
+  if (seed % 5 === 1)
+    declared[1] = declared[0].map((field_) =>
+      (field_.name === "given" || field_.name === "ssn") &&
+      field_.type !== other[field_.name]
+        ? { name: field_.name, type: other[field_.name] }
+        : field_,
+    );
+  if (seed % 5 === 2) declared[1] = [...declared[0]].reverse();
   const keysBefore = some(["a", "b", "c", "d"], 0.7).map((name) =>
     key(name, declared[0]),
   );
@@ -893,6 +962,8 @@ function sendingFaults(
   return faults;
 }
 
+const FIELD_ORDER = /^What the linkage keys use is listed in a different/;
+
 /** Every part of `before` and `after` that differs, each with what the summary
  * must hold for it. Written over the terms alone, apart from the model. */
 function expectedOf(
@@ -994,6 +1065,14 @@ function expectedOf(
     text(names(before)) !== text(names(after))
   )
     found.push(["key order", "changed", /^The order of the linkage keys/]);
+  const fieldNames = (terms: LinkageTerms) =>
+    terms.linkageFields.map(({ name }) => name);
+  if (
+    text([...fieldNames(before)].sort()) ===
+      text([...fieldNames(after)].sort()) &&
+    text(fieldNames(before)) !== text(fieldNames(after))
+  )
+    found.push(["field order", "other", FIELD_ORDER]);
   const members: Array<
     [keyof LinkageTerms, keyof TermsChangeSummary | "any", RegExp]
   > = [
@@ -1043,6 +1122,8 @@ test("every difference between two sets of terms is said, and none is made up", 
   let compared = 0;
   let differing = 0;
   let turned = 0;
+  let retypedAlone = 0;
+  let reordered = 0;
   for (let seed = 0; seed < 8000; seed++) {
     const pair = pairFrom(seed);
     if (pair === undefined) continue;
@@ -1069,6 +1150,17 @@ test("every difference between two sets of terms is said, and none is made up", 
         )
       )
         missed.push(`${seed}: ${what} is not in ${part}`);
+    const orderSaid = all.some((said) => FIELD_ORDER.test(said));
+    if (orderSaid) reordered += 1;
+    const [namesBefore, namesAfter] = [before, after].map(({ linkageFields }) =>
+      text(linkageFields.map(({ name }) => name)),
+    );
+    if (namesBefore === namesAfter) {
+      if (orderSaid) missed.push(`${seed}: an order of fields that stays`);
+      const types = ({ linkageFields }: LinkageTerms) =>
+        text(linkageFields.map(({ type }) => type));
+      if (types(before) !== types(after)) retypedAlone += 1;
+    }
     const vague = all.find(
       (said) => CANNOT_SHOW.test(said) || said.includes("Part of this is"),
     );
@@ -1078,4 +1170,6 @@ test("every difference between two sets of terms is said, and none is made up", 
   expect(compared).toBeGreaterThan(500);
   expect(differing).toBeGreaterThan(400);
   expect(turned).toBeGreaterThan(50);
+  expect(retypedAlone).toBeGreaterThan(50);
+  expect(reordered).toBeGreaterThan(50);
 });
