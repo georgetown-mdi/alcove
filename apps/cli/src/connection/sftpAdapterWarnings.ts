@@ -1,6 +1,6 @@
 // The TEXT of the SFTP adapter's operator-facing warnings and typed errors: what
 // a killed session, an exhausted reconnection budget, a recovered drop, an idle
-// boundary, a declined transition, or an unsettled write is reported as.
+// boundary, or a declined transition is reported as.
 // Every export is a pure builder over its stated inputs -- it holds no adapter
 // state, takes no logger and no ledger, and issues no server round trip -- so
 // the adapter keeps every latch, every paced-warn call site, and every log call.
@@ -13,7 +13,6 @@
 // the call site that is its sink.
 import {
   TransportOperationStalledError,
-  TransportWriteIndeterminateError,
   UsageError,
 } from "@alcove/errors/errors";
 
@@ -468,46 +467,5 @@ export function cycleRedialDeclinedWarning(
     `(${count} ` +
     `${count === 1 ? "cycle" : "cycles"} skipped this way so far this ` +
     `exchange)`
-  );
-}
-
-/**
- * The rejection for a write whose fate the transport cannot settle: a
- * mid-operation drop tore the rename, and what the recovery could read of the
- * aftermath is the state a landed-then-consumed write and an unlanded one
- * share. It stays a rejection -- nothing here reports an unlanded write as
- * sent.
- *
- * Names the write rather than a message, and prescribes no next step:
- * rename() is shared machinery, and the four writes reaching it -- the
- * message loop's send(), its ack, the rendezvous joining->hello rename, and the
- * abort marker -- share no remedy, so this holds no recovery-hint mark either.
- * The one caller whose remedy is established re-raises this as its own marked
- * error holding this one as the `cause` (FileSyncMessageLoop's send()).
- *
- * Written to survive the display boundary, which caps each error in a rendered
- * cause chain at COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH: the sentence the operator
- * must act on leads, and the destination -- named because what this party
- * wrote may now be in the peer's hands under it -- comes last, where the
- * cap costs least.
- *
- * @param error - The re-issue's own error, held only as the `cause` so the
- * SFTP status it names is rendered on its own line under its own cap rather than
- * spending this message's.
- * @param toPath - The destination, partner-derived on the ack and rendezvous
- * rename paths and composed RAW like every other path this app puts in an error:
- * the display sink escapes the whole rendered chain once.
- */
-export function indeterminateWriteError(
-  error: unknown,
-  toPath: string,
-): TransportWriteIndeterminateError {
-  return new TransportWriteIndeterminateError(
-    `the file may or may not have reached the partner: the operation was ` +
-      `cut off before the server answered and could not be confirmed ` +
-      `afterwards. ` +
-      // eslint-disable-next-line no-restricted-syntax -- the destination is partner-derived on the ack and rendezvous paths, as the header states, so it keeps the escape.
-      `Destination: ${toPath}`,
-    { cause: error },
   );
 }

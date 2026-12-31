@@ -30,6 +30,7 @@ It unifies the adapter's own `!sftp` throw in `list()`/`createExclusive()` with 
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
 The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as do a host-key mismatch and a failed sign-in on the re-dial itself.
+Which errors are terminal over a session that is gone is decided in `packages/file-sync/src/sftpOperationRecovery.ts` (`failedByLosingItsSession`, `isReadSizeRefusal`); the readings of the session, its transport and the fatal error are the adapter's.
 
 **Where the lifecycle readings in this section are driven.**
 The trigger above and the three paragraphs below it rest on how the pinned ssh2 / ssh2-sftp-client deliver a drop, and each reading is driven against the in-process harness server (`apps/cli/test/sftpServer/`) rather than taken from the libraries' source: a clean drop tearing a high-level or a raw-wrapper operation, at a sweep of cut positions, by `apps/cli/test/integration/inflightDropRecovery.test.ts`; a drop with the close withheld by `heldSessionWithheldClose.test.ts`; a drop tearing several operations at once by `concurrentOpDropRecovery.test.ts`; and the socket every re-dial is issued over by `dialDeferral.test.ts`.
@@ -128,6 +129,7 @@ A session is a generation: established by a dial, ended by exactly one recorded 
 A drop tears every operation the adapter has on the wire, so a concurrent fan of them -- a `send()` resuming from the protocol continuation alongside the poll cycle's own operations, or the rendezvous sweep in `@alcove/file-sync` fanning the rejecting `delete` out -- all enter recovery together over the one session they lost.
 The transition queue serializes their re-dial requests: the first to reach the front finds that generation still live and charges it, the rest find it already ended and charge nothing, and the drop costs one handshake whichever of them dialed.
 The charge is made by the transition that ends a generation and never by an operation arm that merely observes one gone.
+The generations and their recorded causes are counted in `packages/file-sync/src/sftpSessionGenerations.ts`, which the adapter's ledger (`apps/cli/src/connection/sftpAdapterLedger.ts`) reads.
 This side's own ends -- the `connection_per_poll` idle release, the connection's terminal close, a fatal SFTP protocol error -- are each charged where they happen, and a generation still live when a recovery re-dial reaches its critical section is one the partner took.
 An accounting per arm would spend an operator's configured budget at N times the configured rate and report one survived drop as N; an accounting keyed to a high-water mark over the generations already charged would do the opposite and report two genuine losses of two sessions as one.
 
@@ -223,6 +225,9 @@ A forced release leaves the entry classification standing, because the forcing s
 Which release outcome each reading comes from, and what session each leaves behind, are in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary).
 
 ### Re-issuing an operation
+
+The rules of this section are functions of `packages/file-sync/src/sftpOperationRecovery.ts`, with no SFTP library in them, and the CLI's adapter calls them from its re-issue.
+Each case is held by `packages/file-sync/test/sftpOperationRecovery.test.ts`.
 
 **Per-operation idempotency, applied only on the re-issue.**
 The relaxations below never touch the first attempt, so genuine lock-conflict and absence detection are unchanged.

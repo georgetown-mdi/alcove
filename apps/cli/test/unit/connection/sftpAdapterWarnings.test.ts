@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import {
   TransportOperationStalledError,
-  TransportWriteIndeterminateError,
   UsageError,
 } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -14,7 +13,6 @@ import {
   forcedIdleReleaseWarning,
   idleReleaseDeclinedWarning,
   idleReleaseDidNotCloseWarning,
-  indeterminateWriteError,
   midExchangeReconnectBudgetExhaustedError,
   partnerDropAtIdleBoundaryWarning,
   remainingMidExchangeRedials,
@@ -406,40 +404,6 @@ describe("the declined cycle-start re-dial", () => {
     expect(cycleRedialDeclinedWarning(3, 10_000)).toContain(
       "(3 cycles skipped this way so far this exchange)",
     );
-  });
-});
-
-describe("the undetermined write", () => {
-  test("leads with the sentence to act on and trails the destination", () => {
-    const err = indeterminateWriteError(
-      new Error("_rename: No such file or directory"),
-      "/remote/id-hello-48.json",
-    );
-    expect(err).toBeInstanceOf(TransportWriteIndeterminateError);
-    expect(err.message).toBe(
-      "the file may or may not have reached the partner: the operation was " +
-        "cut off before the server answered and could not be confirmed " +
-        "afterwards. " +
-        "Destination: /remote/id-hello-48.json",
-    );
-  });
-
-  test("holds the re-issue's own error only as the cause", () => {
-    const cause = new Error("_rename: No such file or directory");
-    const err = indeterminateWriteError(cause, "/remote/id-hello-48.json");
-    expect(err.cause).toBe(cause);
-    expect(err.message).not.toContain("_rename");
-  });
-
-  test("composes the destination RAW, escaped once at the sink", () => {
-    // Altitude: an Error, so the partner-derived destination goes in unescaped
-    // and the display sink escapes the rendered chain once.
-    const err = indeterminateWriteError(new Error("torn"), HOSTILE_FRAGMENT);
-    expect(err.message).toContain(`Destination: ${HOSTILE_FRAGMENT}`);
-    const rendered = sanitizeErrorForDisplay(err);
-    expect(rendered).toContain(ESCAPED_ONCE);
-    expect(rendered).not.toContain(ESCAPED_TWICE);
-    expect(rendered).not.toContain("\u001b");
   });
 });
 

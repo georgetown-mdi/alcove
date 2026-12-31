@@ -9,7 +9,8 @@
  * rationale behind it.
  */
 
-import { InternalConsistencyError } from "@alcove/errors/errors";
+import { SftpSessionGenerations } from "@alcove/file-sync/sftpSessionGenerations";
+import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
 
 /**
  * Warn cadence for the adapter's repeating operator conditions: the first
@@ -23,19 +24,6 @@ const isPacedLineDue = (count: number, alsoDue: boolean): boolean =>
   alsoDue || count === 1 || count % SFTP_REDIAL_WARN_INTERVAL === 0;
 
 /**
- * Why a session generation ended. Every generation ends for exactly one of
- * these, and `partner` is the only one that is a LOSS in the operator's sense --
- * the other three are this side's own doing and so reach neither the reconnect
- * counters nor the cumulative mid-exchange budget.
- */
-export type LossCause = (typeof LOSS_CAUSES)[number];
-
-// The counter rows are built from this list, and the type is read off it, so a
-// cause cannot be added to one and missed by the other -- which would leave its
-// row absent and its count reading NaN.
-const LOSS_CAUSES = ["partner", "deliberate", "teardown", "fatal"] as const;
-
-/**
  * What one invocation of the connection-per-poll idle release did, drawn from a
  * total and mutually exclusive partition: the session reading the release
  * leaves behind and the counter it moves are both projections of it (see
@@ -45,8 +33,9 @@ const LOSS_CAUSES = ["partner", "deliberate", "teardown", "fatal"] as const;
  */
 export type IdleBoundaryOutcome = (typeof IDLE_BOUNDARY_OUTCOMES)[number];
 
-// The source of truth for the partition, on the same terms as the loss causes
-// above: the counter rows are built from this list and the type is read off it.
+// The counter rows are built from this list, and the type is read off it, so an
+// outcome cannot be added to one and missed by the other -- which would leave
+// its row absent and its count reading NaN.
 const IDLE_BOUNDARY_OUTCOMES = [
   "skipped",
   "held",
@@ -98,17 +87,7 @@ const zeroed = <K extends string>(keys: readonly K[]): Record<K, number> =>
 export class SftpAdapterLedger {
   private readonly warn: (message: string) => void;
   private readonly info: (message: string) => void;
-  // Sessions this adapter has established, counted so a loss can be attributed
-  // to the session that suffered it. Identity is what the accounting needs and
-  // neither the count of dials nor the count of recovery arms supplies it: one
-  // drop tears every operation on the wire, so a fan-out of them enters recovery
-  // together, and the session they lost is the one thing they have in common.
-  private generations = 0;
-  // The generation currently live, or undefined once it has ended. Cleared by
-  // the loss that ends it, which is what makes a second charge for the same
-  // generation impossible rather than merely unlikely.
-  private live: number | undefined;
-  private readonly losses = zeroed(LOSS_CAUSES);
+  private readonly sessions = new SftpSessionGenerations();
   private readonly boundaries = zeroed(IDLE_BOUNDARY_OUTCOMES);
   private connectRetries = 0;
   private transportRetries = 0;
@@ -143,39 +122,14 @@ export class SftpAdapterLedger {
     if (isPacedLineDue(count, false)) this.info(build());
   }
 
-  /**
-   * Record a dial that established a session, and report the generation it
-   * begins. A dial reaching here over a generation that is still live would be
-   * replacing a session whose end nothing recorded, which is the invariant this
-   * ledger exists to hold, so it raises rather than silently advancing.
-   */
+  /** {@link SftpSessionGenerations.dialSucceeded} */
   dialSucceeded(): number {
-    if (this.live !== undefined)
-      throw new InternalConsistencyError(
-        `an SFTP dial established session generation ${this.generations + 1} ` +
-          `while generation ${this.live} was still live, so that generation ` +
-          `ended with no recorded cause; every transition that ends a session ` +
-          `records the loss that ended it before the next dial runs`,
-      );
-    this.generations += 1;
-    this.live = this.generations;
-    return this.generations;
+    return this.sessions.dialSucceeded();
   }
 
-  /**
-   * Record that `generation` ended, for `cause`, and report whether this call is
-   * what recorded it. `false` means that generation had already ended -- a
-   * sibling recovery arm reached the same lost session first, or the transition
-   * that took it away charged it -- so the caller must not charge a budget or
-   * warn for it a second time.
-   *
-   * An undefined `generation` is the same answer: there is nothing live to end.
-   */
+  /** {@link SftpSessionGenerations.recordLoss} */
   recordLoss(generation: number | undefined, cause: LossCause): boolean {
-    if (generation === undefined || generation !== this.live) return false;
-    this.live = undefined;
-    this.losses[cause] += 1;
-    return true;
+    return this.sessions.recordLoss(generation, cause);
   }
 
   /**
@@ -238,7 +192,7 @@ export class SftpAdapterLedger {
 
   /** The generation currently live, or undefined when no session is. */
   get liveGeneration(): number | undefined {
-    return this.live;
+    return this.sessions.liveGeneration;
   }
 
   /**
@@ -254,12 +208,12 @@ export class SftpAdapterLedger {
    * first attempt, plus every session the partner took away.
    */
   get reconnectCount(): number {
-    return this.connectRetries + this.losses.partner;
+    return this.connectRetries + this.sessions.losses.partner;
   }
 
   /** The subset of {@link reconnectCount} that were sessions lost mid-exchange. */
   get midExchangeReconnectCount(): number {
-    return this.losses.partner;
+    return this.sessions.losses.partner;
   }
 
   /** The subset of {@link reconnectCount} that were dialing retries. */
@@ -312,11 +266,12 @@ export class SftpAdapterLedger {
 
   /** @internal */
   get accounting(): SftpSessionAccounting {
+    const { established, liveGeneration, losses } = this.sessions;
     return {
-      generations: this.generations,
-      liveGeneration: this.live,
-      generationsEnded: this.generations - (this.live === undefined ? 0 : 1),
-      losses: { ...this.losses },
+      generations: established,
+      liveGeneration,
+      generationsEnded: established - (liveGeneration === undefined ? 0 : 1),
+      losses: { ...losses },
       boundaries: { ...this.boundaries },
     };
   }
