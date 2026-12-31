@@ -107,8 +107,8 @@ import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelay
 import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalStateShape";
 import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
-import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { managedDateReads } from "@psi/managed/managedTermsFieldChoices";
+import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
