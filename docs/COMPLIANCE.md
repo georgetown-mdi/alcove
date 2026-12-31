@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-29"
+last_reviewed: "2026-12-30"
 ---
 
 # Alcove compliance
@@ -35,14 +35,18 @@ The split is stated area by area, for the container deployment and the hosted we
 
 | A reviewer asks | The short answer | Where it is set out |
 |-----------------|------------------|---------------------|
-| Is Alcove suitable for our data class? | Designed for PII. PHI under HIPAA and education records under FERPA are conditional and rest on your own determination. CJI under CJIS and FTI under IRS Publication 1075 have not been assessed: do not use Alcove for them without an independent assessment. Classified information is out of scope. | [Intended use and data classification](#intended-use-and-data-classification) |
+| Is Alcove suitable for our data class? | Designed for PII. PHI and education records are conditional. CJI and FTI have not been assessed: do not use Alcove for them without an independent assessment. Classified information is out of scope. | [Intended use and data classification](#intended-use-and-data-classification) |
 | What does Alcove send, store, and log, and to whom? | The partner receives the overlap, your record count, and the payload columns you designated for matched rows. Supporting services see connection metadata and, for a relay's registrar, a relay key; none sees exchange content except the administrator of a quick exchange's SFTP server or shared folder. Logs are designed to hold no PII. | [PRIVACY.md](../PRIVACY.md) |
+| Where is our data hosted? | Where you run Alcove. The web application reads and matches your file in the browser, and what leaves the browser for your partner is encrypted. | [The two deployments](SHARED_RESPONSIBILITY.md#the-two-deployments) and [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) |
+| Who at the project can access our data? | Nobody. The project never receives it in readable form, in either deployment. | [PRIVACY.md](../PRIVACY.md#the-projects-role) |
+| Who are your subprocessors? | None for a container exchange over SFTP or a shared folder. For the hosted web application, and a container WebRTC exchange that uses the project's coordination server or relays, two: Cloudflare, which serves the web pages, and Amazon Web Services (AWS), which provides the host those services run on. A WebRTC exchange that names no STUN server of its own can also ask Google's, which then learns the IP address that asks. | [Third parties](SERVICE_FACT_SHEET.md#third-parties) and [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe) |
+| What is your uptime commitment or disaster recovery plan? | None. The project runs its hosted services on a best-effort basis. A container exchange over SFTP or a shared folder depends on nothing the project operates; one over WebRTC does where it uses the project's coordination server or relays. | [Hosted web application](SHARED_RESPONSIBILITY.md#hosted-web-application) and [Traffic limits](SERVICE_FACT_SHEET.md#traffic-limits) |
 | Is our data encrypted at rest? | No. The software encrypts nothing on disk. The command line application writes its key file, signing key file, records, and result files owner-only, and at-rest confidentiality is your storage or full-disk encryption. | [SC-28](COMPLIANCE_CONTROLS.md#nist-sp-800-53), [Where an unqualified claim fails](COMPLIANCE_CRYPTOGRAPHY.md#where-an-unqualified-claim-fails), and [SECURITY_DESIGN.md](SECURITY_DESIGN.md#key-file-security) |
 | Is our data encrypted in transit? | On a recurring exchange and every WebRTC exchange, yes: the exchange is wrapped in AES-256-GCM on top of the channel's own encryption. A quick exchange relies on the channel alone. | [SC-8](COMPLIANCE_CONTROLS.md#sc-8-what-the-wrap-covers), [SECURITY_DESIGN.md](SECURITY_DESIGN.md#channel-security), and [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#which-channels-request-it) |
 | Which NIST SP 800-53 controls does it relate to? | The control mapping, with what each row does and does not claim. | [NIST SP 800-53](COMPLIANCE_CONTROLS.md#nist-sp-800-53) |
 | What happens if the shared secret leaks? | Treat it as invalid immediately, notify the partner, delete both key files, and re-invite over an uncompromised channel. | [SECURITY_DESIGN.md](SECURITY_DESIGN.md#compromise-response) |
 | Do you use FIPS 140-validated cryptography? | A scoped claim: the default container image, the [Windows install without a container](NATIVE_INSTALL.md), and the browser application embed no validated cryptographic module, and a separate `-fips` image embeds one, which is not the same as being one. | [FIPS 140](COMPLIANCE_CRYPTOGRAPHY.md#fips-140) |
-| What is your post-quantum and FIPS plan? | Key exchange adds ML-KEM-1024 where both runtimes support it, and signing adds ML-DSA-87 where the signer's runtime supports it. The `-fips` image has neither, because its module refuses the first and is not known to perform the second. Each planned step has a trigger and no date. | [The post-quantum and FIPS plan](COMPLIANCE_CRYPTOGRAPHY.md#the-post-quantum-and-fips-plan) |
+| What is your post-quantum and FIPS plan? | Key exchange and signing each add a post-quantum algorithm where the runtimes support it; the `-fips` image has neither. Each planned step has a trigger and no date. | [The post-quantum and FIPS plan](COMPLIANCE_CRYPTOGRAPHY.md#the-post-quantum-and-fips-plan) |
 | Which cryptographic algorithms does it use? | One table lists each primitive with its library, FIPS position, quantum exposure, and the check that pins it. | [Cryptographic algorithm inventory](COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory) |
 | Do you hold an ATO, or a FedRAMP authorization? | Neither. The services the project operates for its hosted sites hold no FedRAMP or StateRAMP authorization either. | [Authority to Operate](#authority-to-operate) and [FedRAMP and StateRAMP](COMPLIANCE_CONTROLS.md#fedramp-and-stateramp) |
 | Where do we report a gap this document does not address? | A public issue for a compliance gap, the private process for a security-sensitive one. | [Reporting compliance gaps](#reporting-compliance-gaps) |
@@ -110,4 +114,5 @@ If you find a compliance gap this document does not address:
 - [PRIVACY.md](../PRIVACY.md) - the project's privacy statement, by deployment
 - [SECURITY.md](../SECURITY.md) - vulnerability reporting and response
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - threat model, authentication design, channel security
+- [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) - the services the project hosts, what each one sees, and what it keeps
 - [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) - what the project and the agency each operate, per deployment

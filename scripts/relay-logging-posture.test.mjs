@@ -91,9 +91,13 @@ describe("journal retention", () => {
       "PRIVACY.md",
       "docs/SERVICE_FACT_SHEET.md",
     ]) {
-      expect(read(doc), doc).toContain(
-        `about ${retention} days after the newest entry in its file`,
-      );
+      const stated = [
+        ...read(doc).matchAll(
+          /about (\d+) days after the newest entry in its file/g,
+        ),
+      ].map((match) => Number(match[1]));
+      expect(stated, doc).not.toEqual([]);
+      expect([...new Set(stated)], doc).toEqual([retention]);
     }
   });
 });

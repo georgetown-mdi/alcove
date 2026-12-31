@@ -43,12 +43,12 @@ const UPSTREAM_LOG_VARIABLES = [
   "upstream_response_time",
 ];
 
-// The fields PRIVACY.md lists for the front's access log. A signaling URL's
-// query string contains the rendezvous identifier and the client token, so no
-// variable that includes it ($request, $request_uri, $args, $query_string,
-// $is_args, $arg_*) may join this list. PRIVACY.md says the access log records
-// no user agent and no Origin header, so neither $http_user_agent nor
-// $http_origin may join it.
+// The fields docs/SERVICE_FACT_SHEET.md lists for the front's access log. A
+// signaling URL's query string contains the rendezvous identifier and the
+// client token, so no variable that includes it ($request, $request_uri, $args,
+// $query_string, $is_args, $arg_*) may join this list. That page says the
+// access log records no user agent and no Origin header, so neither
+// $http_user_agent nor $http_origin may join it.
 const ALLOWED_LOG_VARIABLES = [
   "time_iso8601",
   "remote_addr",

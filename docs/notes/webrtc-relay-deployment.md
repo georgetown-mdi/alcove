@@ -388,7 +388,7 @@ front's configuration and the certificate renewal are tracked in
   tracked unit does not set it.
 - **Logging.** The front's access log records the request path without its
   query string from 2026-10-07 on
-  ([PRIVACY.md](../../PRIVACY.md#hosted-web-application)), and a test over the
+  ([SERVICE_FACT_SHEET.md](../SERVICE_FACT_SHEET.md#coordination-server)), and a test over the
   tracked configuration fails if it would log the query string again.
 
 The deployment did not measure a renewal fired by the timer that changes the

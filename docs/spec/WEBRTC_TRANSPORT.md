@@ -74,7 +74,7 @@ genuine id collision (two parties, two tokens, answered with `ID-TAKEN`) from a
 reconnect of the same client (same id and token, which the broker adopts
 silently and answers with no `OPEN`).
 
-The query string contains the rendezvous identifier. The standalone broker's TLS front writes each request's path but never its query string to its access log, and its error log, limited to critical errors, writes no line for a refused, reset, timed-out, too-large or buffered request, as [PRIVACY.md](../../PRIVACY.md) states. A stated limit remains: a critical error about a request can still write its request line, query string included.
+The query string contains the rendezvous identifier. The standalone broker's TLS front writes each request's path but never its query string to its access log, and its error log, limited to emergencies (nginx's `emerg` level), writes no line for a refused, reset, timed-out, too-large or buffered request, as [SERVICE_FACT_SHEET.md](../SERVICE_FACT_SHEET.md#coordination-server) states. A stated limit remains: an emergency error about a request can still write its request line, query string included.
 
 The CLI resolves the omitted parts of `connection.server` to the same defaults a
 PeerJS client applies, except `secure`, which a browser client takes from the
