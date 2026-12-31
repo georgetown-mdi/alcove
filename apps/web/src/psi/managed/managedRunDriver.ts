@@ -255,15 +255,14 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from ten sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
    * resolved to ({@link describeResolvedRunShape}); the receive list the run
    * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
    * of the partner's an SFTP run ignored for its age
-   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a dropped SFTP connection the
-   * run made again (`sftpReconnectNotices`); the clean
+   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); the clean
    * close ending on an exit with no delivery signal ({@link CLOSE_OUTCOME_WARNINGS});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
@@ -274,13 +273,13 @@ export interface ManagedRunDriverConfig {
    * surface omits it and all are dropped. Never a terminal -- the run still settles
    * exactly once, and a notice from the teardown's close can arrive after it. */
   onWarning?: (message: string) => void;
-  /** A notice raised through {@link onWarning} that no longer describes the
-   * run, such as a wait it has come out of. Optional: a caller with no notice
-   * surface omits it. */
+  /** A notice raised through {@link onWarning} or {@link onNotice} that no
+   * longer describes the run, such as a wait it has come out of. Optional: a
+   * caller with no notice surface omits it. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange. Optional: a caller that omits it gets the line through
-   * {@link onWarning}. */
+   * the exchange, or that the run is connecting again to an SFTP server.
+   * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
   /** The partner is online over WebRTC and no connection to it has opened
    * yet. Not called for a partner met only at a WebSocket relay or over SFTP.
@@ -510,6 +509,7 @@ export function runManagedExchangeInBrowser(
           ? await openManagedSftpRunConnection(current, {
               signal,
               onRunNotice: emitRunNotice,
+              onRunInformation: emitExchangePath,
               onRunNoticeWithdrawn: withdrawRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
               ...(sftpSignIn !== undefined && { given: sftpSignIn }),

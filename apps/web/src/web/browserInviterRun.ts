@@ -297,6 +297,7 @@ export function browserInviterDriver({
       {
         signal,
         onRunNotice,
+        onRunInformation: context.onExchangePath,
         onRunNoticeWithdrawn,
         onWaitUntil: (until) => {
           if (!signal.aborted) onListeningUntil(until);

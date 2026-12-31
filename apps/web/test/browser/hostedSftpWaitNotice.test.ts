@@ -12,16 +12,13 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import {
-  SFTP_RECONNECTED_RUN_NOTICE,
-  SFTP_RECONNECTING_RUN_NOTICE,
-} from "@psi/transport/sftpReconnectNotice";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { SERVER_REFUSAL_TEXT } from "@psi/transport/serverRefusalRetry";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
+import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
 import { STOP_TRYING_LABEL } from "@exchange/ServerRefusalNotice";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -266,24 +263,29 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     ["accept", startAcceptedRun],
     ["invite", startInvitedRun],
   ])(
-    "shows on the %s page that a dropped connection is made again, into the data exchange",
+    "shows on the %s page each time a dropped connection is being made again, as no warning",
     async (_page, startRun) => {
       await startRun();
       await expectNoticeOnceTrusted();
-      const connecting = page.getByText(SFTP_RECONNECTING_RUN_NOTICE);
-      const connected = page.getByText(SFTP_RECONNECTED_RUN_NOTICE);
+      const connecting = page
+        .getByTestId("run-notices")
+        .getByText(SFTP_RECONNECTING_RUN_NOTICE);
+      const connectsAgain = async () => {
+        wait.reconnect?.("started");
+        await expect.element(connecting).toBeVisible();
+        wait.reconnect?.("succeeded");
+        await expect
+          .element(page.getByText(SFTP_RECONNECTING_RUN_NOTICE))
+          .not.toBeInTheDocument();
+      };
 
-      wait.reconnect?.("started");
-      await expect.element(connecting).toBeVisible();
-      wait.reconnect?.("succeeded");
-      await expect.element(connected).toBeVisible();
-      await expect.element(connecting).not.toBeInTheDocument();
-
+      await connectsAgain();
       wait.stage?.(CONFIRMING_PROTOCOL_STAGE_ID);
       await expect
         .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
         .not.toBeInTheDocument();
-      await expect.element(connected).toBeVisible();
+      await connectsAgain();
+      expect(app.container.textContent).not.toContain("reported a warning");
       expect(failureBox().query()).toBeNull();
     },
   );

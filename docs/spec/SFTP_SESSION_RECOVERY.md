@@ -535,7 +535,7 @@ Everything else stays final: a stall, an oversized file or listing, and a sessio
 A failure of the run's first connect is never tried again by the transport.
 
 - **One reconnect at a time.** Every operation a drop cut off waits for the same reconnect, and each is then repeated once. An operation whose repeat is cut off too ends with that loss.
-- **An operation issued once the session is gone** sent nothing, so after the reconnect it runs as a first attempt, by none of the repeat rules.
+- **An operation issued once the session is gone** sent nothing, so after the reconnect it runs as a first attempt, by none of the repeat rules. Where a drop cuts that attempt off, it is repeated once, as any other is.
 - **What is never repeated:** a `put` from a stream, an append, and `safeDelete()`. None of the three connects again.
 - **A write whose outcome cannot be known** rejects with `TransportWriteIndeterminateError`, by [the shared rules](#re-issuing-an-operation).
 
@@ -562,18 +562,20 @@ The run's own host-key check, with the pins the first connect was checked agains
 
 At a limit the operation rejects with the `SftpSessionClosedError` of its own loss, and the run ends as a dropped connection.
 `end()` and an abort of the run stop a reconnect in progress, a dial or a pause, and nothing dials after either.
-While the run closes, each cleanup operation that finds the session gone can reconnect, under every limit but the count of lost sessions, inside `@alcove/file-sync`'s teardown budgets.
+While the run closes, an operation that finds the session gone can still reconnect, such as the write of the abort marker or a listing that waits for the partner to read the last file, under every limit but the count of lost sessions, inside `@alcove/file-sync`'s teardown budgets.
+The removal of this side's files at the close never does, since it uses `safeDelete()`.
 
 ### Where it differs from the CLI's adapter
 
 - **A delete cut off by a drop checks the file before it removes it.** Where the files are deleted as they are read, a message's name holds only its writer's id and its size, so two messages in a row of one size have one name. A delete that took effect, its reply lost, lets the partner write the next message under that name before this side is back, and removing the name again would lose it: the run would then end at the gap in the sequence numbers. So the transport holds the first 64 bytes of the file it last read, past the header that holds the sequence number, and once a delete of that file was cut off, removes the name only while it still starts with those bytes. The CLI's adapter repeats the delete without this check.
 - **A spent limit has no error of its own.** The CLI names `max_reconnect_attempts`, a setting the web app does not offer.
 - **No idle release.** The transport implements neither `releaseForIdle` nor `ensureConnected`, so `connection_per_poll` has no effect and the session is held between polls. It sends the CLI's heartbeat ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)), so a quiet session still sends an SFTP command once each heartbeat interval.
-- **No record of deletions still owed.** A `safeDelete()` issued with the session gone removes nothing and is not repeated, so a run whose session drops at that moment can leave one of its own temporary files in the folder. [The deferred cleanup-delete record](#the-deferred-cleanup-delete-record) covers that case on the CLI.
+- **No record of deletions still owed.** A `safeDelete()` issued with the session gone removes nothing and is not repeated, so a run whose session is gone at that moment can leave the file in the folder: a hello, a lock, an acknowledgement, a message, or a temporary file. The CLI's adapter can leave the same files, but for its own temporary files under `connection_per_poll`, which [the deferred cleanup-delete record](#the-deferred-cleanup-delete-record) covers.
 
 ### What the page shows
 
-The run's page says that the connection was lost and is being made again, and then that it was made again and the exchange went on (`apps/web/src/psi/transport/sftpReconnectNotice.ts`).
-Only a run's first reconnect shows either, and none is stored.
+While a reconnect is under way, the run's page says that the connection was lost and is being made again (`apps/web/src/psi/transport/sftpReconnectNotice.ts`).
+It is a line about the run, not a warning.
+It shows at every reconnect but those made while the run closes, goes when the reconnect ends, whether or not it succeeded, and is not stored.
 
-**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, and each limit); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notices).
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, and each limit); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice).

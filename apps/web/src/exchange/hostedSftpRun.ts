@@ -260,7 +260,9 @@ export interface HostedSftpRunOptions {
   signal: AbortSignal;
   /** Shows the person at the page a notice about the run. */
   onRunNotice: (message: string) => void;
-  /** Takes back a notice that no longer describes the run. */
+  /** Shows a line about the run that asks nothing of the person. */
+  onRunInformation?: (message: string) => void;
+  /** Takes back a notice or line that no longer describes the run. */
   onRunNoticeWithdrawn?: (message: string) => void;
   /** Takes the time the wait for the partner ends. */
   onWaitUntil?: (until: Date) => void;
@@ -290,6 +292,7 @@ export async function openHostedSftpRun(
   {
     signal,
     onRunNotice,
+    onRunInformation,
     onRunNoticeWithdrawn,
     onWaitUntil,
     accepting = false,
@@ -338,7 +341,10 @@ export async function openHostedSftpRun(
   );
   if (newPin !== undefined) hosted.confirmedKeys.keep(scope, newPin);
   signal.throwIfAborted();
-  const onReconnect = sftpReconnectNotices(onRunNotice, onRunNoticeWithdrawn);
+  const onReconnect = sftpReconnectNotices(
+    onRunInformation,
+    onRunNoticeWithdrawn,
+  );
   const opened = await dialing(() => {
     const waitUntil = Math.min(
       Date.now() + DEFAULT_PEER_TIMEOUT_MS,

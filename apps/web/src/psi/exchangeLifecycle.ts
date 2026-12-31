@@ -183,11 +183,12 @@ interface AcquireContext {
   /** Raise a notice on the run surface, such as the undeclared input columns
    * named after prepare and before the peer is drawn in. */
   onRunNotice: (message: string) => void;
-  /** Take back a notice {@link onRunNotice} raised that no longer describes the
-   * run. */
+  /** Take back a notice {@link onRunNotice} or {@link onExchangePath} raised
+   * that no longer describes the run. */
   onRunNoticeWithdrawn?: (message: string) => void;
-  /** State which path carries the exchange, shown as information rather than
-   * as a warning. */
+  /** State a line about the run, shown as information rather than as a
+   * warning: which path carries the exchange, or that the page is connecting
+   * again to an SFTP server. */
   onExchangePath: (message: string) => void;
   /** Report that the partner is online over WebRTC, before any connection to
    * it has opened. */
@@ -442,12 +443,13 @@ interface RunExchangeLifecycleOptions<
    * exactly one `onResult`/`onError`, and a notice raised during teardown
    * arrives after that one. */
   onWarning?: (message: string) => void;
-  /** A notice raised through {@link onWarning} that no longer describes the
-   * run, such as a wait it has come out of. Optional. */
+  /** A notice raised through {@link onWarning} or {@link onNotice} that no
+   * longer describes the run, such as a wait it has come out of. Optional. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange. Optional: an owner that omits it gets the line through
-   * {@link onWarning}, so it is never dropped. */
+   * the exchange, or that the page is connecting again to an SFTP server.
+   * Optional: an owner that omits it gets the line through {@link onWarning},
+   * so it is never dropped. */
   onNotice?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round -- the earliest point

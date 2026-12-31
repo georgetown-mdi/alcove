@@ -177,7 +177,7 @@ export class SftpSessionClosedError extends Error {
   override readonly name = "SftpSessionClosedError";
   constructor(options?: ErrorOptions) {
     super(
-      "The SFTP session has ended, so the request did not complete. Connect again to continue.",
+      "The SFTP session has ended, so the request did not complete.",
       options,
     );
   }

@@ -21,7 +21,7 @@ import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import { HOST_KEY_MISMATCH_TITLE, failureFor } from "@exchange/runFailure";
 import {
-  SFTP_RECONNECTED_RUN_NOTICE,
+  SFTP_RECONNECTING_RUN_NOTICE,
   sftpReconnectNotices,
 } from "@psi/transport/sftpReconnectNotice";
 import {
@@ -218,6 +218,8 @@ interface BrowserOutcome {
   rotatedSecret?: string;
   failure?: ExchangeFailure;
   warnings: Array<string>;
+  /** Every line raised about a reconnect, and those still shown at the end. */
+  reconnectNotices: { raised: Array<string>; shown: Array<string> };
   handshakeRole?: HandshakeRole;
   observedHostKey?: PresentedHostKey;
 }
@@ -236,9 +238,12 @@ async function runBrowserParty(
     transport?: (options: BrowserSftpTransportOptions) => BrowserSftpTransport;
   },
 ): Promise<BrowserOutcome> {
-  const outcome: BrowserOutcome = { warnings: [] };
+  const outcome: BrowserOutcome = {
+    warnings: [],
+    reconnectNotices: { raised: [], shown: [] },
+  };
+  const { reconnectNotices } = outcome;
   const connection = sftpConnection(party.target);
-  const onWarning = (message: string) => outcome.warnings.push(message);
   await runExchangeLifecycle({
     acquire: async ({ signal }) => {
       const run = await openSftpRunConnection({
@@ -246,9 +251,18 @@ async function runBrowserParty(
           ...connection,
           options: { ...connection.options, ...setup.fileOptions },
         },
-        onReconnect: sftpReconnectNotices(onWarning, (message) => {
-          outcome.warnings = withdrawRunWarning(outcome.warnings, message);
-        }),
+        onReconnect: sftpReconnectNotices(
+          (message) => {
+            reconnectNotices.raised.push(message);
+            reconnectNotices.shown.push(message);
+          },
+          (message) => {
+            reconnectNotices.shown = withdrawRunWarning(
+              reconnectNotices.shown,
+              message,
+            );
+          },
+        ),
         ...(setup.transport !== undefined && { transport: setup.transport }),
         relayUrl: party.target.relayUrl,
         ...(setup.password === undefined
@@ -279,7 +293,7 @@ async function runBrowserParty(
     onError: (failure) => {
       outcome.failure = failure;
     },
-    onWarning,
+    onWarning: (message) => outcome.warnings.push(message),
   });
   return outcome;
 }
@@ -367,7 +381,6 @@ function expectBothPartiesLinked(
   cli: CliSftpPartyOutcome,
   target: SshTarget,
   invitationSecret: string,
-  warnings: Array<string> = [],
 ): void {
   if (browser.failure !== undefined)
     throw new Error(
@@ -388,7 +401,7 @@ function expectBothPartiesLinked(
     fingerprint: serverFingerprint(target),
     keyType: "ssh-ed25519",
   });
-  expect(browser.warnings).toEqual(warnings);
+  expect(browser.warnings).toEqual([]);
 }
 
 describe("a browser party and the CLI complete one SFTP exchange", () => {
@@ -655,9 +668,12 @@ describe("an exchange whose connection drops during a run", () => {
           await commands.cliSftpPartyOutcome(cli.id),
           target,
           token.sharedSecret,
-          [SFTP_RECONNECTED_RUN_NOTICE],
         );
         expect(waiting, "the drops the run never reached").toEqual([]);
+        expect(browser.reconnectNotices.shown).toEqual([]);
+        expect(new Set(browser.reconnectNotices.raised)).toEqual(
+          new Set([SFTP_RECONNECTING_RUN_NOTICE]),
+        );
 
         const left = Object.keys(
           await commands.sharedDirectoryFiles(target.id),

@@ -37,6 +37,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { untilAborted } from "@psi/untilAborted";
+import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
   BrowserSftpPasswordMissingError,
@@ -832,14 +833,11 @@ export class BrowserSftpTransport implements FileTransportClient {
     operation: (sftp: SftpOperations) => Promise<T>,
     repeat: Repeat<T> = (run) => run(),
   ): Promise<T> {
-    const session = this.current();
+    let session = this.current();
     if (session.endedBy instanceof SftpSessionClosedError)
-      return this.tracked(
-        await this.reconnected(
-          session,
-          new SftpSessionClosedError({ cause: session.endedBy }),
-        ),
-        operation,
+      session = await this.reconnected(
+        session,
+        new SftpSessionClosedError({ cause: session.endedBy }),
       );
     try {
       return await this.tracked(session, operation);
@@ -924,7 +922,9 @@ export class BrowserSftpTransport implements FileTransportClient {
       } catch (error) {
         const refusal = await this.finalRefusal(settings, dialing, error);
         if (this.reconnectsMustStop()) return undefined;
-        log.warn("reconnecting to the SFTP server failed:", error);
+        whenDiagnostic(() =>
+          log.warn("reconnecting to the SFTP server failed:", error),
+        );
         if (refusal !== undefined) {
           markBrowserSftpRefusal(refusal);
           this.finalFailure = refusal;

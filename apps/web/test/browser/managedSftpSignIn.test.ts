@@ -733,11 +733,18 @@ describe("a saved exchange's SFTP sign-in", () => {
       await commands.waitForSharedDirectoryHello(target.id);
       await commands.dropRelayedSessions(target.id, true);
       await expect
-        .element(page.getByText(SFTP_RECONNECTING_RUN_NOTICE))
+        .element(
+          page
+            .getByTestId("run-notices")
+            .getByText(SFTP_RECONNECTING_RUN_NOTICE),
+        )
         .toBeVisible();
       expect((await recordedRun(record.id, since)).failureKind).toBe(
         "transport",
       );
+      await expect
+        .element(page.getByText(SFTP_RECONNECTING_RUN_NOTICE))
+        .not.toBeInTheDocument();
       await commands.restoreRelayedSessions(target.id);
       const kept = { method: "password", password: PASSWORD };
       expect(await storedSignIn(record.id)).toEqual(kept);
@@ -1255,7 +1262,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await expect.element(page.getByText(CHECK_AFTER_RUN)).toBeInTheDocument();
       await expect.element(checkKeyButton()).toBeDisabled();
 
-      await commands.dropRelayedSessions(from.id);
+      await commands.dropRelayedSessions(from.id, true);
       expect((await recordedRun(id, since)).outcome).toBe("failed");
       await expect.element(checkKeyButton()).toBeEnabled();
       expect(keyDialog().query()).toBeNull();

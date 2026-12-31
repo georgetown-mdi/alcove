@@ -105,7 +105,9 @@ export interface ManagedSftpRunOptions {
   onServerRefusalWait?: OnServerRefusalWait;
   /** Raises a notice on the run. */
   onRunNotice: (message: string) => void;
-  /** Takes back a notice that no longer describes the run. */
+  /** Shows a line about the run that asks nothing of the person. */
+  onRunInformation?: (message: string) => void;
+  /** Takes back a notice or line that no longer describes the run. */
   onRunNoticeWithdrawn?: (message: string) => void;
 }
 
@@ -262,7 +264,7 @@ export async function openManagedSftpRunConnection(
     );
   signal.throwIfAborted();
   const onReconnect = sftpReconnectNotices(
-    onRunNotice,
+    options.onRunInformation,
     options.onRunNoticeWithdrawn,
   );
   return dialing(() =>

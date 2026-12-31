@@ -15,6 +15,7 @@ import {
   SFTP_STALL_DEADLINE_MS,
 } from "@alcove/file-sync/transportOperationBounds";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import {
@@ -165,6 +166,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 type Transport = BrowserSftpTransport;
@@ -425,6 +429,30 @@ describe("one reconnect", () => {
     expect(server.dials).toBe(3);
   });
 
+  test("repeats once an operation that waited for it and was then cut off", async () => {
+    const cut = { operation: "opendir", effect: "none" } as const;
+    const server = await connected();
+    server.laterCuts = [cut];
+    await server.drop();
+    expect(await names(server.transport)).toEqual([]);
+    expect(server.dials).toBe(3);
+
+    const cutTwice = await connected();
+    cutTwice.laterCuts = [cut];
+    cutTwice.redials = [
+      () => Promise.resolve(),
+      () => {
+        cutTwice.laterCuts = [cut];
+        return Promise.resolve();
+      },
+    ];
+    await cutTwice.drop();
+    expect(await failure(cutTwice.transport.list(ROOT))).toBeInstanceOf(
+      SftpSessionClosedError,
+    );
+    expect(cutTwice.dials).toBe(3);
+  });
+
   test("dials again after a pause where a dial fails", async () => {
     const server = await connected();
     server.redials = [failing(RELAY_GONE), failing(RELAY_GONE)];
@@ -439,6 +467,25 @@ describe("one reconnect", () => {
     expect(server.states).toEqual(["started", "succeeded"]);
   });
 });
+
+test.each([
+  { build: "a production build", dev: false, logged: 0 },
+  { build: "a development build", dev: true, logged: 1 },
+])(
+  "$build logs a failed dial, which can hold the server's text, $logged times",
+  async ({ dev, logged }) => {
+    vi.stubEnv("DEV", dev);
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    const warned = vi
+      .spyOn(getLogger("browserSftpTransport"), "warn")
+      .mockImplementation(() => {});
+    const server = await connected();
+    server.redials = [failing(new Error("the server's own text"))];
+    await server.drop();
+    expect(await afterTheWaits(names(server.transport))).toEqual([]);
+    expect(warned).toHaveBeenCalledTimes(logged);
+  },
+);
 
 describe("what ends the run instead", () => {
   test("a changed host key, with the run's own refusal and no further dial", async () => {

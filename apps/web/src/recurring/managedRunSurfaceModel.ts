@@ -142,7 +142,8 @@ export type ManagedRunAction =
   /** Escaped by `appendSanitizedRunWarning` at the `onWarning` call, the one
    * display boundary every driver `onWarning` slot folds through. */
   | { type: "warning-raised"; escapedWarning: Displayable }
-  /** A raised notice that no longer describes the run, as it was composed. */
+  /** A raised warning or notice that no longer describes the run, as it was
+   * composed. */
   | { type: "warning-withdrawn"; message: string }
   /** Escaped as a warning is, at the `onNotice` call. */
   | { type: "notice-raised"; escapedNotice: Displayable }
@@ -202,6 +203,7 @@ export function managedRunReducer(
       return {
         ...state,
         warnings: withdrawRunWarning(state.warnings, action.message),
+        notices: withdrawRunWarning(state.notices, action.message),
       };
     case "partner-reached":
       return state.partnerReached ? state : { ...state, partnerReached: true };
