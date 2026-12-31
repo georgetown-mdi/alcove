@@ -699,7 +699,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
     ["backup", liveCopyImportReason, "the file"],
     ["pair", storedCopyImportReason, "these files"],
   ])(
-    "a %s says that a sign-in is kept for a first server key no one here has checked",
+    "a %s says that a sign-in is kept for the first server key of a copy that trusts none",
     (_name, reason, source) => {
       const signInKeptForNewServerKey = "first";
       const said = (named: string) =>
