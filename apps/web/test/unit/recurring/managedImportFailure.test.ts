@@ -161,7 +161,7 @@ describe("a backup file the artifact schema rejects", () => {
 
   test("says the same for an artifact version later than this build writes", () => {
     const document = artifactDocument();
-    document.artifactVersion = "alcove-managed-exchange-backup/v8";
+    document.artifactVersion = "alcove-managed-exchange-backup/v9";
 
     expect(reasonForImporting(serialize(document))).toBe(
       UNRECOGNIZED_IMPORT_REASON,
@@ -344,7 +344,7 @@ describe("a backup file at an earlier artifact version no migration leads from",
     expect(reason).toBe(
       "The backup file is format version alcove-managed-exchange-backup/v2, " +
         "and this version of Alcove could not move it to version " +
-        "alcove-managed-exchange-backup/v7: it has no migration from " +
+        "alcove-managed-exchange-backup/v8: it has no migration from " +
         "version alcove-managed-exchange-backup/v2. The file was not " +
         "changed. Export the backup again from the device that holds the " +
         "exchange, or set up a new exchange with your partner.",
@@ -703,7 +703,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
     (_name, reason, source) => {
       const signInKeptForNewServerKey = "first";
       const said = (named: string) =>
-        ` Replacing ${named} takes the server key in ${source} and keeps the SFTP sign-in saved for it. The saved copy trusts no key yet. To check the key yourself first, ${source === "the file" ? "keep the saved copy" : "cancel"}, choose Check the server's key on its page, then import ${source} again. `;
+        ` Replacing ${named} takes the server key in ${source} and keeps the SFTP sign-in saved for it. The saved copy trusts no key yet. To check the key yourself first, ${source === "the file" ? "keep the saved copy" : "cancel"}, choose Check the server's fingerprint on its page, then import ${source} again. `;
       const one = reason([{ ...copy, signInKeptForNewServerKey }]);
       expect(one).toContain(said("it"));
       const several = reason([

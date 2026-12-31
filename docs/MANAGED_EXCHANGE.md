@@ -306,9 +306,9 @@ settings it started with.
   page then reads the new server's key, without signing in, and asks whether to
   trust it. Ask the server's administrator for the key's fingerprint, and trust
   the key only if the two match. If you do not trust it, or leave the question,
-  choose **Check the server's key** when you are ready. While a run you started
-  on the page is under way, the page does not ask: check the key once the run has
-  ended. Until you trust a key, scheduled runs are held, and nothing you sign in
+  choose **Check the server's fingerprint** when you are ready. While a run you
+  started on the page is under way, the page does not ask: check it once the run
+  has ended. Until you trust a key, scheduled runs are held, and nothing you sign in
   with is sent to the server.
 - **Another relay, folder or username** keeps the server key.
 - **Your saved key file or password** stays, except when you change the
@@ -318,6 +318,37 @@ settings it started with.
   recovered then.
 - **One folder or two** stays as it is. To go from one shared folder to separate
   ones, or back, set up the exchange again with your partner.
+
+#### When the SFTP server's fingerprint changes
+
+Each run checks the server by the fingerprint saved with the exchange. Where the
+server at the same address presents another one, the run stops before it signs
+in, and no run offers to accept the new one. The exchange's page, its row in the
+list and the notification of a scheduled run name the server and show both
+fingerprints. Nothing was sent, unless the run met the new fingerprint as it
+connected again after its connection dropped: it may have sent data by then, and
+the message says so. The schedule stays on, and the window is not counted as one
+your partner missed.
+
+1. Ask the server's administrator for its current fingerprint.
+2. On the exchange's page, choose **Check the server's fingerprint** under
+   **Connection settings**. The page reads the server's fingerprint, without
+   signing in, and shows it beside the saved one.
+3. If the new one is the administrator's, choose **Use the new fingerprint**. It
+   takes the place of the saved one. Your sign-in, schedule and partnership
+   stay, and you can run the exchange again.
+4. If it is not, choose **Keep the saved fingerprint**. The SFTP relay may lead
+   to another server: ask whoever runs the relay.
+
+Nothing is replaced if the server, its port, the relay or the saved fingerprint
+was changed in another tab while the page asked.
+
+A server that presents several fingerprints in turn, as several machines behind
+one address can, needs all of them listed, and the page keeps only the one you
+chose last. This page does not edit the list. Export the exchange for the command
+line, list them under `host_key_fingerprint` in the `alcove.yaml`, remove the
+exchange here, and import the `alcove.yaml` and `alcove.key` together, as for
+[a setting this app does not edit](#when-a-setting-holds-the-runs).
 
 ## How a scheduled run happens
 
@@ -1185,8 +1216,8 @@ the list name the setting:
 - **What your partner's invitation set.** Ask your partner to invite you again,
   and accept the new invitation.
 - **The SFTP server's key, until you trust it.** Only scheduled runs are held.
-  Choose **Check the server's key** under **Connection settings**, or run the
-  exchange and answer the question.
+  Choose **Check the server's fingerprint** under **Connection settings**, or run
+  the exchange and answer the question.
 - **A setting this app does not edit**, such as this side's name in the SFTP
   exchange files or a cleaning step of your own. Export the exchange for the command line, correct
   the setting in the `alcove.yaml`, remove the exchange here, and import the
@@ -1527,7 +1558,7 @@ copy that falls behind can no longer connect to your partner. The pair import:
   replace the exchange only if the server's administrator confirms that the
   server's key has changed. If you had trusted none, as after you change the
   server under **Connection settings**, you can cancel, choose
-  **Check the server's key** on its page, and then import the files again.
+  **Check the server's fingerprint** on its page, and then import the files again.
   Where the
   files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same

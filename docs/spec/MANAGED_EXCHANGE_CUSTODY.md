@@ -488,7 +488,7 @@ record's `id` is likewise not included: it is a device-local record
 - **Top-level shape.** The artifact is a JSON document with an `artifactVersion`
 tag, three parts that keep the two CLI halves separable from the browser-only
 fields, and an optional `disclosureAccounting`. The tag is its own literal --
-`alcove-managed-exchange-backup/v7`, the one this build writes -- distinct from
+`alcove-managed-exchange-backup/v8`, the one this build writes -- distinct from
 the record's `schemaVersion`: the on-disk artifact format versions
 independently of the stored record. An import migrates an earlier version a
 step leads from into memory and refuses every other value (below).
@@ -549,9 +549,9 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
 - **A backup at an earlier version.** An import migrates a file at an earlier
   `artifactVersion` in memory through the steps of
   `MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS`. The file is never rewritten, and the
-  next export writes v7. The table has four steps, each moving the tag alone:
+  next export writes v8. The table has five steps, each moving the tag alone:
   from `alcove-managed-exchange-backup/v3`, whose exchange signs nothing, to
-  v4, from v4 to v5, from v5 to v6, and from v6 to v7. v5 holds v4's fields and `ownRelay`'s provider TURN
+  v4, from v4 to v5, from v5 to v6, from v6 to v7, and from v7 to v8. v5 holds v4's fields and `ownRelay`'s provider TURN
   key id, and is versioned again because production served v4 without the
   local block's SFTP relay. v6 admits `allowed_blank_columns` in the exchange
   document and the `matching-column-blank` failure kind with its `blankColumns`
@@ -559,7 +559,10 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
   reader refuses both. v7 admits `lastFourOnly` in an entry of `lastRun`'s
   `blankColumns`, and is versioned again because production served v6, whose
   reader refuses it. v7 admits `disclosureAccounting` under the same tag, since
-  production had not served v7 when it was added. Every tag before
+  production had not served v7 when it was added. v8 admits the
+  `sftp-server-key-changed` failure kind with its `changedServerKey` in
+  `lastRun`, and is versioned again because production served v7, whose reader
+  refuses both. Every tag before
   v3 is a development one. A file at an earlier tag no step leads from, or whose step
   fails, is refused naming the version found, the current version and the
   cause, never a value the file holds; the import surface shows the refusal in
@@ -682,8 +685,8 @@ Stated limits:
   entry is in no file until the next one is made.
 - An import refused because a stored record holds the artifact's secret merges
   no accounting.
-- A build that does not know `disclosureAccounting` refuses the file whole. One
-  production served reads v6 at most and refuses the v7 tag as a newer build's,
+- A build that does not know `disclosureAccounting` refuses the file whole. It
+  reads v6 at most and refuses a later tag as a newer build's,
   or refuses a file over 1,000,000 bytes on its own size bound first.
 
 ### The backup and import markers: local siblings, never in the artifact

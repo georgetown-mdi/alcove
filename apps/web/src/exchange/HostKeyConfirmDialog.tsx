@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Group, Text } from "@mantine/core";
 import { flushSync } from "react-dom";
@@ -16,6 +16,9 @@ import type { ReactElement } from "react";
 
 /** The question the dialog asks, as its title. */
 export const HOST_KEY_CONFIRM_TITLE = "Trust this SFTP server's key?";
+
+/** The question's title where a saved exchange holds another fingerprint. */
+export const HOST_KEY_REPLACE_TITLE = "Use the SFTP server's new fingerprint?";
 
 /**
  * What trusting the key does for a one-off run, whose page keeps the key in
@@ -39,6 +42,8 @@ export const SAVED_HOST_KEY_TRUST_EFFECT =
 interface Pending {
   presented: PresentedHostKey;
   server: BrowserHostKeyServer;
+  /** The fingerprints a yes replaces, none at first use. */
+  saved: ReadonlyArray<string>;
   answer: (trusted: boolean) => void;
 }
 
@@ -46,7 +51,9 @@ interface Pending {
  * The first-use check of an SFTP server, for a run through either party's
  * relay: `confirmPresentedKey` shows the server and the key it presented and
  * resolves true only on the operator's yes, for
- * `establishBrowserHostKeyTrust`. `trustEffect` says what a yes keeps: a
+ * `establishBrowserHostKeyTrust`. Given the fingerprints a saved exchange
+ * holds, it shows them too and asks which to keep
+ * (`checkManagedSftpServerKey`). `trustEffect` says what a yes keeps: a
  * one-off run's by default. The caller renders `dialog`. Closing the dialog
  * answers no, as do a newer request, for the one it replaces, and the holder
  * unmounting; a request after that is answered no unasked.
@@ -64,7 +71,11 @@ export function useHostKeyConfirmation(
   const mounted = useRef(false);
 
   const confirmPresentedKey = useCallback(
-    (presented: PresentedHostKey, server: BrowserHostKeyServer) =>
+    (
+      presented: PresentedHostKey,
+      server: BrowserHostKeyServer,
+      saved: ReadonlyArray<string> = [],
+    ) =>
       new Promise<boolean>((resolve) => {
         if (!mounted.current) {
           resolve(false);
@@ -74,6 +85,7 @@ export function useHostKeyConfirmation(
         const request: Pending = {
           presented,
           server,
+          saved,
           answer: (trusted) => {
             if (open.current !== request) return;
             open.current = undefined;
@@ -98,20 +110,31 @@ export function useHostKeyConfirmation(
     };
   }, []);
 
+  const replaces = pending !== undefined && pending.saved.length > 0;
   const dialog = (
     <QuestionDialog
       opened={pending !== undefined}
       onClose={() => pending?.answer(false)}
-      title={HOST_KEY_CONFIRM_TITLE}
+      title={replaces ? HOST_KEY_REPLACE_TITLE : HOST_KEY_CONFIRM_TITLE}
       says={
         pending !== undefined && (
           <>
             <Text size="sm">
-              No fingerprint is set for this server. Ask its administrator for
-              the fingerprint, and trust the key only if the two match.
+              {replaces
+                ? "The server presented a fingerprint other than the saved " +
+                  "one. Ask its administrator for the current fingerprint, " +
+                  "and use the new one only if the two match. If they do " +
+                  "not, the SFTP relay may lead to another server."
+                : "No fingerprint is set for this server. Ask its " +
+                  "administrator for the fingerprint, and trust the key " +
+                  "only if the two match."}
             </Text>
             <Text size="sm" mt="xs">
-              {trustEffect}
+              {replaces
+                ? "The new fingerprint takes the place of the saved one. " +
+                  "Later runs, scheduled ones too, check the server " +
+                  "against it."
+                : trustEffect}
             </Text>
             <dl>
               <dt>Server</dt>
@@ -128,7 +151,15 @@ export function useHostKeyConfirmation(
               <dd className={styles.mono}>
                 {sanitizeForDisplay(pending.presented.keyType)}
               </dd>
-              <dt>Fingerprint</dt>
+              {pending.saved.map((fingerprint) => (
+                <Fragment key={fingerprint}>
+                  <dt>Saved fingerprint</dt>
+                  <dd className={`${styles.mono} ${styles.wrapLongText}`}>
+                    {sanitizeForDisplay(fingerprint)}
+                  </dd>
+                </Fragment>
+              ))}
+              <dt>{replaces ? "New fingerprint" : "Fingerprint"}</dt>
               <dd className={`${styles.mono} ${styles.wrapLongText}`}>
                 {sanitizeForDisplay(pending.presented.fingerprint)}
               </dd>
@@ -139,9 +170,11 @@ export function useHostKeyConfirmation(
     >
       <Group mt="md">
         <Button variant="default" onClick={() => pending?.answer(false)}>
-          Do not trust it
+          {replaces ? "Keep the saved fingerprint" : "Do not trust it"}
         </Button>
-        <Button onClick={() => pending?.answer(true)}>Trust this key</Button>
+        <Button onClick={() => pending?.answer(true)}>
+          {replaces ? "Use the new fingerprint" : "Trust this key"}
+        </Button>
       </Group>
     </QuestionDialog>
   );

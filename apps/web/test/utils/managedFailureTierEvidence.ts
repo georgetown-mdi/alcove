@@ -1,3 +1,4 @@
+import { SFTP_RECORD_FIELDS, SFTP_RECORD_FINGERPRINT } from "./sftpNoShow";
 import { managedRecordFixture as record } from "./managedRecordFixture";
 
 import type {
@@ -8,6 +9,10 @@ import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
 
 const AT = "2026-07-14T09:00:00.000Z";
+
+/** The fingerprint a server presents in place of the saved one. */
+export const PRESENTED_FINGERPRINT =
+  "SHA256:0123456789abcdefghijklmnopqrstuvwxyzABCDEFA";
 
 type Evidence = [ManagedExchangeRecord, ManagedLocalState | undefined];
 
@@ -54,6 +59,21 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
   "sftp-sign-in": failed("sftp-sign-in"),
   "sftp-sign-in-key-unusable": failed("sftp-sign-in-key-unusable"),
   "sftp-sign-in-missing": failed("sftp-sign-in-missing"),
+  "sftp-server-key-changed": [
+    record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: {
+        at: AT,
+        outcome: "failed",
+        failureKind: "sftp-server-key-changed",
+        changedServerKey: {
+          saved: [SFTP_RECORD_FINGERPRINT],
+          presented: PRESENTED_FINGERPRINT,
+        },
+      },
+    }),
+    undefined,
+  ],
   "other-run-files": failed("other-run-files"),
   "no-direct-connection": failed("no-direct-connection"),
   "partner-data-unusable": failed("partner-data-unusable"),

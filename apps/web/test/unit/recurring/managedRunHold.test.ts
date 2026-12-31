@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  CHECK_SERVER_KEY_LABEL,
-  runHoldMessage,
-} from "@recurring/managedRunHoldModel";
-import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
 } from "@psi/managed/managedCronExport";
@@ -22,9 +18,11 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { runHoldRowLine, runHoldTitle } from "@psi/managed/managedRunHoldLine";
+import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
+import { runHoldMessage } from "@recurring/managedRunHoldModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";

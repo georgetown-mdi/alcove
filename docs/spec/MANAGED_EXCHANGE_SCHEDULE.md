@@ -513,6 +513,12 @@ desync/attack question rather than a coordination-drift one, so such a window
 records `"failed"` and counts nothing. A failure with no determinate cause
 proves nothing either way and leaves the fold to the absence above.
 
+A changed SFTP server key ends the window at once and makes it `"failed"`,
+whatever the attempts before it found: the window stopped short for a cause that
+is not the partner's, so it counts no miss. It is the one failure that sets
+aside an absence found earlier without proving that the partner was met. The
+schedule stays on, and the next window runs.
+
 The two sides' last attempts rarely end together, so a window whose networks let
 no direct connection open often ends on a no-show or a dropped connection, whose
 entry would hide that a relay is needed. Where the window's last attempt ended

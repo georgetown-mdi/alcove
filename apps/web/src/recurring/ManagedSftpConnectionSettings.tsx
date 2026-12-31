@@ -14,6 +14,7 @@ import {
   sameSftpServer,
 } from "@psi/managed/managedExchangeRecord";
 import { BusyButton } from "@components/BusyButton";
+import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { StatusRegion } from "@components/StatusRegion";
 import { awaitsSftpServerKey } from "@psi/managed/managedRunHold";
 import { hostedSftpPasted } from "@exchange/hostedSftpConnection";
@@ -28,7 +29,6 @@ import {
   sftpSettingsErrors,
   sftpSettingsTextFrom,
 } from "./managedSftpConnectionSettingsModel";
-import { CHECK_SERVER_KEY_LABEL } from "./managedRunHoldModel";
 import { useSeededForm } from "./useSeededForm";
 
 import type {
@@ -50,7 +50,8 @@ const SAVED_WITHOUT_SIGN_IN =
  * and username, each saved alone where it alone was typed. The folders are the
  * ones the exchange has, one or two. A save that names another server or port
  * drops the key confirmed for the old one, and this then asks about the new
- * server's (`onCheckServerKey`), as the button does while none is confirmed.
+ * server's (`onCheckServerKey`). The button reads the server's key at any time
+ * and asks only about one that is not saved.
  * Neither asks while a run of the page is under way, whose own question about a
  * key a second one would answer.
  */
@@ -88,7 +89,8 @@ export function ManagedSftpConnectionSettings({
   const [saved, setSaved] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [check, setCheck] = useState<
-    { kind: "confirmed" | "changed" } | { kind: "failed"; reason: string }
+    | { kind: "same" | "confirmed" | "changed" }
+    | { kind: "failed"; reason: string }
   >();
   const inputs = useRef<
     Partial<Record<keyof SftpSettingsText, HTMLInputElement | null>>
@@ -102,8 +104,8 @@ export function ManagedSftpConnectionSettings({
   // The run asks about the key itself, so what the last check said is over.
   if (runUnderWay && check !== undefined) setCheck(undefined);
   const awaitsKey = awaitsSftpServerKey(record);
-  const unread = awaitsKey && check?.kind === "failed" ? check : undefined;
-  const serverChanged = awaitsKey && check?.kind === "changed";
+  const unread = check?.kind === "failed" ? check : undefined;
+  const settingsChanged = check?.kind === "changed";
   const removesSignIn =
     signInSaved && values.username.trim() !== seedText.username;
 
@@ -221,9 +223,14 @@ export function ManagedSftpConnectionSettings({
         {saved !== undefined && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>{saved}</p>
         )}
-        {!awaitsKey && check?.kind === "confirmed" && (
+        {check?.kind === "confirmed" && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>
-            The server&apos;s key is saved.
+            The server&apos;s fingerprint is saved.
+          </p>
+        )}
+        {check?.kind === "same" && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            The server&apos;s fingerprint is the same as the saved one.
           </p>
         )}
       </StatusRegion>
@@ -239,50 +246,51 @@ export function ManagedSftpConnectionSettings({
         <Alert
           role="alert"
           color="error"
-          title="The server's key could not be read"
+          title="The server's fingerprint could not be read"
           mt="sm"
         >
-          {unread.reason} If the SFTP relay url or the server above is wrong,
-          correct it and save. Then choose {CHECK_SERVER_KEY_LABEL}.
+          {unread.reason} Nothing was changed. If the SFTP relay url or the
+          server above is wrong, correct it and save. Then choose{" "}
+          {CHECK_SERVER_KEY_LABEL}.
         </Alert>
       )}
-      {serverChanged && (
+      {settingsChanged && (
         <Alert
           role="alert"
           color="warn"
-          title="The server's key was not saved"
+          title="The server's fingerprint was not saved"
           mt="sm"
         >
-          This exchange&apos;s server was changed in another tab while its key
-          was checked. Check the key of the server shown here.
+          This exchange&apos;s server, SFTP relay or saved fingerprint was
+          changed in another tab during the check. Look at the settings shown
+          here, then check again.
         </Alert>
       )}
-      {awaitsKey && (
-        <>
-          {unread === undefined && !serverChanged && (
-            <Text mt="md" className={styles.small}>
-              You have not trusted this server&apos;s key yet, so no run signs
-              in to it.{" "}
-              {runUnderWay
-                ? "You can check it here once the run on this page has ended."
-                : "Ask its administrator for the key's fingerprint, then " +
-                  `choose ${CHECK_SERVER_KEY_LABEL}.`}
-            </Text>
-          )}
-          <BusyButton
-            variant="default"
-            mt="sm"
-            busy={checkingKey}
-            disabled={runUnderWay}
-            onClick={() => {
-              setSaved(undefined);
-              void checkKey();
-            }}
-          >
-            {CHECK_SERVER_KEY_LABEL}
-          </BusyButton>
-        </>
+      {unread === undefined && !settingsChanged && (
+        <Text mt="md" className={styles.small}>
+          {awaitsKey
+            ? "You have not trusted this server's fingerprint yet, so no run " +
+              "signs in to it. "
+            : "Each run checks the server against its saved fingerprint. "}
+          {runUnderWay
+            ? "You can check it here once the run on this page has ended."
+            : awaitsKey &&
+              "Ask its administrator for the fingerprint, then choose " +
+                `${CHECK_SERVER_KEY_LABEL}.`}
+        </Text>
       )}
+      <BusyButton
+        variant="default"
+        mt="sm"
+        busy={checkingKey}
+        disabled={runUnderWay}
+        onClick={() => {
+          setSaved(undefined);
+          void checkKey();
+        }}
+      >
+        {CHECK_SERVER_KEY_LABEL}
+      </BusyButton>
     </div>
   );
 }

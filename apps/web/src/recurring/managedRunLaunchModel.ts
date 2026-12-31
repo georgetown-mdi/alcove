@@ -57,6 +57,7 @@ import {
   ManagedRelayRegistrationError,
   RotationPersistError,
   benignRerunOutcome,
+  changedServerKeyOf,
 } from "@psi/managed/managedRun";
 import {
   ManagedInputFileMissingError,
@@ -72,13 +73,7 @@ import {
   turnKeyFailureText,
 } from "@psi/transport/providerTurn";
 import {
-  deriveManagedFailureTier,
-  importedSinceLastSuccess,
-  partnerStorageReach,
-  rotationInFlightUnansweredAtLaunch,
-  storageReach,
-} from "@psi/managed/managedFailureTiers";
-import {
+  changedServerKeyText,
   expiredText,
   managedFailureGroup,
   managedFailureNotice,
@@ -99,6 +94,13 @@ import {
   termsShortfallText,
   transportText,
 } from "@psi/managed/managedFailureNotice";
+import {
+  deriveManagedFailureTier,
+  importedSinceLastSuccess,
+  partnerStorageReach,
+  rotationInFlightUnansweredAtLaunch,
+  storageReach,
+} from "@psi/managed/managedFailureTiers";
 import { HandlePermissionError } from "@psi/managed/managedInputHandle";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -478,7 +480,8 @@ export function recordedPartnerCertificateRefusal(
  * recordedPartnerCertificateRefusal}), networks that let no direct connection
  * open, a connection that did not open with this build's relay left off, or an
  * SFTP run's shared name, unconfirmed message write, refused connection,
- * failed sign-in, unusable sign-in key, lack of anything to sign in with, or
+ * failed sign-in, unusable sign-in key, lack of anything to sign in with,
+ * changed server key, or
  * folder holding another run's files,
  * or a blank matching column. Unusable partner data has a warning of
  * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
@@ -506,6 +509,7 @@ export function recordedRunFailure(
     tier === "sftp-sign-in" ||
     tier === "sftp-sign-in-key-unusable" ||
     tier === "sftp-sign-in-missing" ||
+    tier === "sftp-server-key-changed" ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -720,6 +724,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "sftp-sign-in": "withheld",
   "sftp-sign-in-key-unusable": "withheld",
   "sftp-sign-in-missing": "withheld",
+  "sftp-server-key-changed": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
@@ -932,6 +937,14 @@ function classifyLaunchState(
             wholeMessage(fileTooOld.message),
           );
     }
+    case "sftp-server-key-changed":
+      return failureState(
+        benign,
+        changedServerKeyText(
+          afterRun,
+          changedServerKeyOf(error, dataExchangeStarted),
+        ),
+      );
     case "shared-name":
       return failureState(
         benign,

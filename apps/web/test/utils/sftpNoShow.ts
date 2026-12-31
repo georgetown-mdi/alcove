@@ -8,13 +8,17 @@ import type { SFTPConnectionConfig } from "@alcove/connection-settings/connectio
 
 const DIRECTORY = "/exchange";
 
+/** The one host key {@link SFTP_RECORD_FIELDS} pins. */
+export const SFTP_RECORD_FINGERPRINT =
+  "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+
 const CONNECTION: SFTPConnectionConfig = {
   channel: "sftp",
   server: {
     host: "sftp.example.org",
     path: DIRECTORY,
     username: "riverbend",
-    hostKeyFingerprint: ["SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s"],
+    hostKeyFingerprint: [SFTP_RECORD_FINGERPRINT],
   },
 };
 

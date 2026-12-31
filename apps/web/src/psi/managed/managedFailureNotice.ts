@@ -25,6 +25,7 @@ import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaul
 import { SPREADSHEET_OR_ZIP_FILE_STEP } from "@alcove/csv/spreadsheetFile";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/exchange/signingChecks";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   BLANK_COLUMN_LABEL,
@@ -44,6 +45,7 @@ import { dateTimeLabel } from "../formatting";
 import { turnKeyFailureText } from "../transport/providerTurn";
 
 import {
+  CHECK_SERVER_KEY_LABEL,
   CLEAR_EXCHANGE_FOLDER_STEP,
   OVERSIZED_INPUT_CLAUSE,
   OWN_LEFTOVER_FILE_STEP,
@@ -73,9 +75,11 @@ import {
   tooLargeSetProblem,
 } from "./managedFailureCopy";
 import {
+  managedSftpHostKeyPins,
   managedSftpRunTarget,
   managedSigningFingerprint,
   parseStoredInstant,
+  sameHostKeyPins,
 } from "./managedExchangeRecord";
 import { partnerStorageReach, storageReach } from "./managedFailureTiers";
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
@@ -89,6 +93,7 @@ import type {
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import type {
+  ManagedChangedServerKey,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "./managedExchangeRecord";
@@ -718,6 +723,87 @@ function otherRunFilesRecordedText(
   };
 }
 
+/** The most saved fingerprints a failure names; an import can hold more. */
+const MAX_NAMED_FINGERPRINTS = 3;
+
+function namedFingerprints(saved: ReadonlyArray<string>): string {
+  const named = saved.slice(0, MAX_NAMED_FINGERPRINTS);
+  const left = saved.length - named.length;
+  return new Intl.ListFormat("en").format(
+    left === 0 ? named : [...named, `${left} more`],
+  );
+}
+
+/** The SFTP server `record` names, whose host its partner may have
+ * supplied, as a sentence starts with it. */
+function sftpServerName(record: ManagedExchangeRecord): string {
+  const target = managedSftpRunTarget(record);
+  if (target === undefined) return "The SFTP server";
+  const { host, port } = target.connection.server;
+  return (
+    `The SFTP server ${sanitizeForDisplay(host)}` +
+    (port === undefined ? "" : ` (port ${port})`)
+  );
+}
+
+/**
+ * The SFTP server presented a key other than the saved ones. One text for the
+ * alert, the notification and the list. While `record` still holds the
+ * fingerprints `changed` was refused over, it shows both sides and names the
+ * control that replaces them; once it holds others, or `changed` is not known,
+ * the step is the next run. What was sent is stated only where the entry
+ * shows it.
+ */
+export function changedServerKeyText(
+  record: ManagedExchangeRecord,
+  changed: ManagedChangedServerKey | undefined,
+): ManagedFailureText {
+  const cause =
+    "The SFTP server presented a fingerprint other than the one saved with " +
+    "this exchange.";
+  if (changed === undefined)
+    return {
+      cause,
+      step: "Run this exchange again.",
+      group: "run-again",
+      sent: "unstated",
+    };
+  const sent =
+    changed.acceptedBefore === true
+      ? "This happened as the run connected again after its connection " +
+        "dropped. Alcove did not sign in again, but the run may already " +
+        "have sent data."
+      : "Alcove did not sign in, and nothing was sent.";
+  if (!sameHostKeyPins(managedSftpHostKeyPins(record), changed.saved))
+    return {
+      cause: `${cause} ${sent}`,
+      step:
+        "You have since changed this exchange's saved server or " +
+        "fingerprint, so run it again.",
+      group: "run-again",
+      sent: "unstated",
+    };
+  const saved =
+    changed.saved.length === 1
+      ? "the one saved with this exchange is"
+      : "the ones saved with this exchange are";
+  return {
+    title: "The SFTP server's fingerprint has changed",
+    cause:
+      `${sftpServerName(record)} presented the fingerprint ` +
+      `${changed.presented}, and ${saved} ` +
+      `${namedFingerprints(changed.saved)}. ${sent}`,
+    step:
+      "Ask the server's administrator for its current fingerprint. If it is " +
+      `the one presented, choose "${CHECK_SERVER_KEY_LABEL}" under ` +
+      "Connection settings on this exchange's page. If it is not, the SFTP " +
+      "relay may lead to another server: ask whoever runs the relay.",
+    sent: "unstated",
+    recurs: false,
+    tag: changed.presented,
+  };
+}
+
 const TEMPORARY_PROBLEM =
   "This is usually a temporary connection problem, not a problem with your " +
   "data.";
@@ -944,6 +1030,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       // One may be saved since an import replaced the exchange.
       recurs: false,
     }),
+  },
+  // Its text states what was sent: a reconnect can meet the key once data has
+  // gone.
+  "sftp-server-key-changed": {
+    group: "fix-here",
+    sent: "nothing-sent",
+    notified: "after-either",
+    describe: (record) =>
+      changedServerKeyText(record, record.lastRun?.changedServerKey),
   },
   // What this tier's run sent is left out: the terms exchange that meets the
   // change is past the boundary such a claim is gated on.

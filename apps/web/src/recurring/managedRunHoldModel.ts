@@ -14,6 +14,7 @@ import {
   CRON_EXPORT_KEY_FILE_NAME,
   SFTP_PRIVATE_KEY_PLACEHOLDER,
 } from "@psi/managed/managedCronExport";
+import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { defaultRelayUrlsLeftOut } from "@psi/managed/managedDefaultRelayExport";
 import { heldSftpFieldNames } from "@psi/managed/managedRunHoldLine";
@@ -26,9 +27,6 @@ import {
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedRunHold } from "@psi/managed/managedRunHold";
-
-/** The button that reads the SFTP server's key and asks about it. */
-export const CHECK_SERVER_KEY_LABEL = "Check the server's key";
 
 const SERVER_FIELD_PROBLEMS: Record<"host" | "port" | "path", string> = {
   host:

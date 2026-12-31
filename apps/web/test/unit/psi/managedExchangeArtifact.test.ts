@@ -508,7 +508,7 @@ describe("rejection of malformed or tampered imports", () => {
 
   test("an unrecognized artifactVersion is rejected", () => {
     const artifact = JSON.parse(goodBytes());
-    artifact.artifactVersion = "alcove-managed-exchange-backup/v8";
+    artifact.artifactVersion = "alcove-managed-exchange-backup/v9";
     expect(() =>
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow();
@@ -1273,7 +1273,7 @@ describe("the signing identity", () => {
 
   test("a backup names the identity by fingerprint, holds the pin in its document, and restores both", () => {
     const artifact = encodeManagedExchangeArtifact(signingRecord());
-    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v7");
+    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v8");
     expect(artifact.local.signingIdentity).toBe(OWN);
     expect(artifact.exchangeDocument).toContain(PARTNER);
 
@@ -1365,7 +1365,8 @@ describe("the signing identity", () => {
     "alcove-managed-exchange-backup/v4",
     "alcove-managed-exchange-backup/v5",
     "alcove-managed-exchange-backup/v6",
-  ])("a %s backup reads as v7 with every field kept", (artifactVersion) => {
+    "alcove-managed-exchange-backup/v7",
+  ])("a %s backup reads as v8 with every field kept", (artifactVersion) => {
     const written = JSON.parse(
       serializeManagedExchangeArtifact(
         encodeManagedExchangeArtifact({ ...signingRecord(), schedule }),
@@ -1376,10 +1377,29 @@ describe("the signing identity", () => {
 
     const read = parseManagedExchangeArtifact(JSON.stringify(earlier));
 
-    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v7");
+    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v8");
     expect(read).toEqual(written);
     expect(read.local.signingIdentity).toBe(OWN);
     expect(read.local.schedule).toEqual(schedule);
+  });
+
+  test("a backup holds the run that stopped on a changed server key, and restores it", () => {
+    const lastRun = {
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "sftp-server-key-changed",
+      changedServerKey: {
+        saved: [`SHA256:${"a".repeat(42)}A`],
+        presented: `SHA256:${"b".repeat(42)}E`,
+        acceptedBefore: true,
+      },
+    } as const;
+    const restored = importManagedExchangeArtifact(
+      serializeManagedExchangeArtifact(
+        encodeManagedExchangeArtifact(runnableRecord(newExchange({ lastRun }))),
+      ),
+    ).record;
+    expect(restored.lastRun).toEqual(lastRun);
   });
 
   test("a backup holds the columns allowed to be blank and the run that stopped on one, and restores both", () => {

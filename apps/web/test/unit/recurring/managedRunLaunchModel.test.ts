@@ -83,6 +83,8 @@ import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendez
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
+import { applyManagedExchangeReplacedHostKeyPin } from "@psi/managed/managedRecordConnection";
+import { changedServerKeyText } from "@psi/managed/managedFailureNotice";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
@@ -95,10 +97,13 @@ import {
 
 import {
   SFTP_RECORD_FIELDS,
+  SFTP_RECORD_FINGERPRINT,
   sftpNoShowError,
   sftpSharedNameAtEntryError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
+import { PRESENTED_FINGERPRINT } from "../../utils/managedFailureTierEvidence";
+import { changedHostKeyError } from "../../utils/changedHostKey";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 import { relayUnansweredError } from "../../utils/relayUnanswered";
 
@@ -1342,6 +1347,141 @@ describe("classifyManagedRunFailure: a coordination server still holding this si
       expect(managedRunReinvites(failure)).toBe(false);
     },
   );
+});
+
+describe("classifyManagedRunFailure: a changed SFTP server key", () => {
+  const PRESENTED_AND_SAVED =
+    `The SFTP server sftp.example.org presented the fingerprint ` +
+    `${PRESENTED_FINGERPRINT}, and the one saved with this exchange is ` +
+    `${SFTP_RECORD_FINGERPRINT}. `;
+  const STEP =
+    " Ask the server's administrator for its current fingerprint. If it is " +
+    'the one presented, choose "Check the server\'s fingerprint" under ' +
+    "Connection settings on this exchange's page. If it is not, the SFTP " +
+    "relay may lead to another server: ask whoever runs the relay.";
+  const stamped = (
+    acceptedBefore: boolean,
+    fields: Parameters<typeof record>[0] = SFTP_RECORD_FIELDS,
+  ) => {
+    const error = changedHostKeyError(acceptedBefore);
+    return {
+      error,
+      after: record({
+        ...fields,
+        lastRun: rerunFailureLastRun(error, NOW, false, false),
+      }),
+    };
+  };
+
+  test.each([
+    [
+      "at the run's first connection",
+      false,
+      "Alcove did not sign in, and nothing was sent.",
+    ],
+    [
+      "at a reconnect",
+      true,
+      "This happened as the run connected again after its connection " +
+        "dropped. Alcove did not sign in again, but the run may already have " +
+        "sent data.",
+    ],
+  ])(
+    "shows both fingerprints and the step, %s, live and at a later visit",
+    (_name, acceptedBefore, sent) => {
+      const { error, after } = stamped(acceptedBefore);
+      for (const dataExchangeStarted of [false, acceptedBefore]) {
+        const failure = classifyAgainstOneRecord(
+          error,
+          after,
+          undefined,
+          NOW,
+          dataExchangeStarted,
+        );
+        expect(failure).toEqual({
+          kind: "sftp-server-key-changed",
+          title: "The SFTP server's fingerprint has changed",
+          message: PRESENTED_AND_SAVED + sent + STEP,
+          recovery: "none",
+        });
+        expect(managedRunReinvites(failure)).toBe(false);
+        expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(
+          failure,
+        );
+      }
+    },
+  );
+
+  test("asks for another run once the saved fingerprint was replaced", () => {
+    const { after } = stamped(false);
+    const replaced = applyManagedExchangeReplacedHostKeyPin(
+      after,
+      PRESENTED_FINGERPRINT,
+      after,
+    );
+    if (replaced === undefined) throw new Error("the key was not replaced");
+    expect(recordedRunFailure(replaced, undefined, NOW, false)).toEqual({
+      kind: "sftp-server-key-changed",
+      title: "The run could not be completed",
+      message:
+        "The SFTP server presented a fingerprint other than the one saved " +
+        "with this exchange. Alcove did not sign in, and nothing was sent. " +
+        "You have since changed this exchange's saved server or " +
+        "fingerprint, so run it again.",
+      recovery: "retry",
+    });
+  });
+
+  test("shows a server name the partner supplied escaped and cut", () => {
+    const { connection } = SFTP_RECORD_FIELDS.exchangeFile;
+    if (connection.channel !== "sftp") throw new Error("not an SFTP exchange");
+    const shown = changedServerKeyText(
+      {
+        ...stamped(false).after,
+        exchangeFile: {
+          ...SFTP_RECORD_FIELDS.exchangeFile,
+          connection: {
+            ...connection,
+            server: {
+              ...connection.server,
+              host: `\u202Emoc.elpmaxe${"a".repeat(2000)}`,
+            },
+          },
+        },
+      },
+      {
+        saved: [SFTP_RECORD_FINGERPRINT],
+        presented: PRESENTED_FINGERPRINT,
+      },
+    ).cause;
+    expect(shown).not.toContain("\u202E");
+    expect(shown.length).toBeLessThan(1000);
+  });
+
+  test("names three of many saved fingerprints", () => {
+    const saved = ["A", "E", "I", "M", "Q"].map(
+      (last) => `SHA256:${"a".repeat(42)}${last}`,
+    );
+    const { connection } = SFTP_RECORD_FIELDS.exchangeFile;
+    if (connection.channel !== "sftp") throw new Error("not an SFTP exchange");
+    const { cause } = changedServerKeyText(
+      record({
+        ...SFTP_RECORD_FIELDS,
+        exchangeFile: {
+          ...SFTP_RECORD_FIELDS.exchangeFile,
+          connection: {
+            ...connection,
+            server: { ...connection.server, hostKeyFingerprint: saved },
+          },
+        },
+      }),
+      { saved, presented: PRESENTED_FINGERPRINT },
+    );
+    expect(cause).toContain(
+      "and the ones saved with this exchange are " +
+        `${saved[0]}, ${saved[1]}, ${saved[2]}, and 2 more. `,
+    );
+  });
 });
 
 describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () => {
@@ -2957,6 +3097,7 @@ describe("the launch error a classified state shows", () => {
     "other-run-files": "withheld",
     "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",
+    "sftp-server-key-changed": "withheld",
     "role-taken": "withheld",
     "sftp-sign-in": "withheld",
     "sftp-sign-in-key-unusable": "withheld",

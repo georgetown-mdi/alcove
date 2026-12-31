@@ -25,6 +25,7 @@ import {
   PeerAbortError,
   ReceiptVerificationError,
   RoundCapacityError,
+  changedHostKeyOf,
   isSetTooLargeError,
 } from "@alcove/errors/errors";
 import {
@@ -95,6 +96,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RoundSetLimitError } from "@alcove/errors/errors";
 
 import type {
+  ManagedChangedServerKey,
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
@@ -579,6 +581,9 @@ export class ManagedPartnerDataUnusableError extends Error {
  * - {@link ManagedPartnerDataUnusableError}: records `partner-data-unusable`,
  *   ahead of the `aborted` check: a teardown cannot raise it, and `cancelled`
  *   would lose the warning that a new run sends this party's records again.
+ * - A changed SFTP server key ({@link changedServerKeyOf}): records
+ *   `sftp-server-key-changed` wherever the run met it, ahead of the trust
+ *   boundary the refusal also is, since it says nothing of the partner.
  * - {@link ProviderTurnMintError} for no saved token or a refused token or
  *   key id: records `turn-provider-credential` with its
  *   {@link turnKeyFailureOf} -- the run stopped before connecting, and it
@@ -629,6 +634,12 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "signing-identity-missing");
   if (error instanceof ManagedPartnerDataUnusableError)
     return failedRun(at, "failed", "partner-data-unusable");
+  const changedServerKey = changedServerKeyOf(error, dataExchangeStarted);
+  if (changedServerKey !== undefined)
+    return {
+      ...failedRun(at, "failed", "sftp-server-key-changed"),
+      changedServerKey,
+    };
   if (error instanceof ProviderTurnMintError && !error.retryable) {
     const turnKeyFailure = turnKeyFailureOf(error);
     return {
@@ -729,6 +740,26 @@ export function rerunFailureLastRun(
   };
 }
 
+/**
+ * The changed SFTP server key `error` stopped a run over, as the record keeps
+ * it, or `undefined` for any other failure. A run that had connected under a
+ * saved key first, or whose data exchange had started, may have sent data.
+ */
+export function changedServerKeyOf(
+  error: unknown,
+  dataExchangeStarted: boolean,
+): ManagedChangedServerKey | undefined {
+  const changed = changedHostKeyOf(error);
+  if (changed === undefined) return undefined;
+  return {
+    saved: [...changed.pinned],
+    presented: changed.presented,
+    ...((changed.acceptedBefore || dataExchangeStarted) && {
+      acceptedBefore: true as const,
+    }),
+  };
+}
+
 /** The failure kind each way a sign-in fails is recorded as. */
 const SIGN_IN_FAILURE_KINDS: Readonly<
   Record<BrowserSftpSignInFailure, ManagedExchangeFailureKind>
@@ -755,6 +786,7 @@ export type BenignRerunOutcome =
   | "already-running"
   | "missed"
   | "shared-name"
+  | "sftp-server-key-changed"
   | "too-large"
   | "partner-set-too-large"
   | "partner-refused-set"
@@ -817,6 +849,7 @@ export function benignRerunOutcome(
   dataExchangeStarted: boolean,
 ): BenignRerunOutcome | undefined {
   if (error instanceof ManagedExchangeExpiredError) return "expired";
+  if (changedHostKeyOf(error) !== undefined) return "sftp-server-key-changed";
   if (error instanceof ManagedExchangeNotRunnableError && !dataExchangeStarted)
     return "custody-unreadable";
   if (error instanceof ManagedInputError && !dataExchangeStarted)

@@ -11,15 +11,12 @@
 import { UsageError } from "@alcove/errors/errors";
 
 import {
-  BrowserHostKeyFirstUseRefusedError,
-  establishBrowserHostKeyTrust,
-} from "../transport/browserSsh/browserHostKeyTrust";
-import {
   ManagedSftpAccountChangedError,
   ManagedSftpSignInMissingError,
 } from "../transport/browserSsh/browserSftpSignInRefusal";
 import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browserSshErrors";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "../runWarnings";
+import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { sftpReconnectNotices } from "../transport/sftpReconnectNotice";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
@@ -27,8 +24,10 @@ import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 import {
   getManagedExchange,
   persistManagedExchangeHostKeyPin,
+  replaceManagedExchangeHostKeyPin,
 } from "./managedExchangeStore";
 import {
+  managedSftpHostKeyPins,
   managedSftpRunTarget,
   sameSftpAccountAndRelay,
 } from "./managedExchangeRecord";
@@ -144,18 +143,19 @@ async function runCredential(
   }
 }
 
-/** How a check of a saved exchange's SFTP server key ended: `confirmed` where
- * the stored record holds a key, `declined` where the person did not trust the
- * one shown, and `changed` where the record named another server by the time
- * they did. */
+/** How a check of a saved exchange's SFTP server key ended: `same` where the
+ * server presented a saved key, `confirmed` where the person's yes made the
+ * presented key the saved one, `declined` where they said no, and `changed`
+ * where the record's server, port, relay or saved key was another by the time
+ * they said yes. */
 export type ManagedSftpKeyCheck =
-  | { kind: "confirmed"; record: ManagedExchangeRecord }
+  | { kind: "same" | "confirmed"; record: ManagedExchangeRecord }
   | { kind: "declined" | "changed" };
 
 /**
- * Read the key of the SFTP server the stored exchange `id` names, without
- * signing in, and pin it with the exchange on the person's yes. An exchange
- * whose server has a confirmed key asks nothing.
+ * Read the key the SFTP server of the stored exchange `id` presents, without
+ * signing in. One that matches no saved key is shown to the person, beside the
+ * saved ones where there are any, and replaces them on a yes.
  *
  * @throws {UsageError} where the exchange is no longer stored or no longer runs
  *   over SFTP.
@@ -173,29 +173,26 @@ export async function checkManagedSftpServerKey(
     throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
   const { browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
-  try {
-    const { newPin } = await establishBrowserHostKeyTrust(
-      target.connection,
-      { attended: true },
-      {
-        probe: browserSftpHostKeyProbe({ relayUrl: target.relayUrl }),
-        confirmPresentedKey,
-      },
-    );
-    if (newPin === undefined) return { kind: "confirmed", record };
-    const pinned = await persistManagedExchangeHostKeyPin(
-      id,
-      newPin,
-      target.connection.server,
-    );
-    return pinned === undefined
-      ? { kind: "changed" }
-      : { kind: "confirmed", record: pinned };
-  } catch (error) {
-    if (error instanceof BrowserHostKeyFirstUseRefusedError)
-      return { kind: "declined" };
-    throw error;
-  }
+  const presented = await browserSftpHostKeyProbe({
+    relayUrl: target.relayUrl,
+  })(target.connection);
+  const saved = managedSftpHostKeyPins(record);
+  if (saved.includes(presented.fingerprint)) return { kind: "same", record };
+  const { host, port } = target.connection.server;
+  const trusted = await confirmPresentedKey(
+    presented,
+    port === undefined ? { host } : { host, port },
+    saved,
+  );
+  if (!trusted) return { kind: "declined" };
+  const replaced = await replaceManagedExchangeHostKeyPin(
+    id,
+    presented.fingerprint,
+    record,
+  );
+  return replaced === undefined
+    ? { kind: "changed" }
+    : { kind: "confirmed", record: replaced };
 }
 
 /**

@@ -756,16 +756,44 @@ export class ReceiptVerificationError extends ConnectionError {
   }
 }
 
+/** A server's key that matches none of the pinned ones: the two sides of the
+ * comparison a {@link HostKeyRefusedError} refused over. */
+export interface ChangedHostKey {
+  /** The pinned fingerprints, at least one. */
+  pinned: ReadonlyArray<string>;
+  /** The fingerprint of the key the server presented. */
+  presented: string;
+  /** Whether the server had presented a pinned key on an earlier connection
+   * of the same run, so the run may have signed in and sent files. */
+  acceptedBefore: boolean;
+}
+
 /**
  * The SFTP server presented a host key this side's check refused, at a run's
  * first connection or later in it. A caller that retries or absorbs a failed
  * file operation ends the run on this one instead.
  */
 export class HostKeyRefusedError extends AuthenticationError {
-  constructor(message: string, options?: ErrorOptions) {
+  /** Set where the key was read and matched no pin; absent where nothing was
+   * pinned or the key could not be read. */
+  readonly changedKey?: ChangedHostKey;
+
+  constructor(
+    message: string,
+    options?: ErrorOptions & { changedKey?: ChangedHostKey },
+  ) {
     super(message, options);
     this.name = "HostKeyRefusedError";
+    if (options?.changedKey !== undefined) this.changedKey = options.changedKey;
   }
+}
+
+/** The changed server key `error` was refused over, wherever in its cause
+ * chain the refusal is; `undefined` for any other failure. */
+export function changedHostKeyOf(error: unknown): ChangedHostKey | undefined {
+  return findInCauseChain(error, (link) =>
+    link instanceof HostKeyRefusedError ? link.changedKey : undefined,
+  );
 }
 
 /**

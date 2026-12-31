@@ -84,11 +84,15 @@ const hostKey = (fill: number) =>
     sshString(Buffer.from("ssh-ed25519")),
     sshString(Buffer.alloc(32, fill)),
   ]);
-const HOST_KEYS: Record<string, Buffer<ArrayBuffer>> = {
-  [OLD]: hostKey(7),
-  [NEW]: hostKey(9),
+const SERVED = { [OLD]: hostKey(7), [NEW]: hostKey(9) };
+/** The key each server presents; {@link presents} changes one. */
+let hostKeys: Record<string, Buffer<ArrayBuffer>>;
+const CHANGED = hostKey(11);
+
+const presents = (host: string, key: Buffer<ArrayBuffer>) => {
+  hostKeys[host] = key;
 };
-const keyOf = (host: string) => computeHostKeyFingerprint(HOST_KEYS[host]);
+const keyOf = (host: string) => computeHostKeyFingerprint(hostKeys[host]);
 
 type HostVerifier = (blob: Buffer, verify: (ok: boolean) => void) => void;
 
@@ -103,7 +107,7 @@ function dialServer(): FileTransportClient {
       const dial = { host: options["host"] as string, signedIn: false };
       dials.push(dial);
       (options["hostVerifier"] as HostVerifier)(
-        HOST_KEYS[dial.host],
+        hostKeys[dial.host],
         (accepted) => {
           dial.signedIn = accepted;
           if (accepted) resolve();
@@ -123,6 +127,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   dials = [];
+  hostKeys = { ...SERVED };
   dialing.dial = dialServer;
   ended = new AbortController();
   fake = createFakeIndexedDb();
@@ -284,19 +289,121 @@ describe("a check of the server's key", () => {
     expect(await pinsOf(id)).toEqual([]);
   });
 
-  test("asks nothing where the key is confirmed", async () => {
-    const { id } = await saved(true);
+  test("reads the key, and asks nothing where it is the saved one", async () => {
+    const record = await saved(true);
     const { confirmPresentedKey } = question();
     expect(
-      (await checkManagedSftpServerKey(id, confirmPresentedKey)).kind,
-    ).toBe("confirmed");
+      await checkManagedSftpServerKey(record.id, confirmPresentedKey),
+    ).toEqual({ kind: "same", record: await stored(record.id) });
     expect(confirmPresentedKey).not.toHaveBeenCalled();
-    expect(dials).toEqual([]);
+    expect(await stored(record.id)).toEqual(record);
+    expect(dials).toEqual([{ host: OLD, signedIn: false }]);
+  });
+
+  test("shows a changed key beside the saved one, and replaces that one alone on a yes", async () => {
+    const before = await saved(true);
+    const savedKey = await keyOf(OLD);
+    presents(OLD, CHANGED);
+    const { confirmPresentedKey, asked, answer } = question();
+    const checked = checkManagedSftpServerKey(before.id, confirmPresentedKey);
+    await asked;
+    expect(confirmPresentedKey.mock.calls).toEqual([
+      [
+        expect.objectContaining({ fingerprint: await keyOf(OLD) }),
+        { host: OLD },
+        [savedKey],
+      ],
+    ]);
+    answer(true);
+
+    const outcome = await checked;
+    const after = await stored(before.id);
+    expect(outcome).toEqual({ kind: "confirmed", record: after });
+    expect(after).toEqual({
+      ...before,
+      exchangeFile: {
+        ...before.exchangeFile,
+        connection: {
+          ...before.exchangeFile.connection,
+          server: {
+            ...managedSftpRunTarget(before)?.connection.server,
+            hostKeyFingerprint: await keyOf(OLD),
+          },
+        },
+      },
+    });
+    expect(await storedSignIn(before.id)).toBeDefined();
+    expect(dials).toEqual([{ host: OLD, signedIn: false }]);
+  });
+
+  test("keeps the saved key on a no", async () => {
+    const before = await saved(true);
+    presents(OLD, CHANGED);
+    expect(
+      await checkManagedSftpServerKey(before.id, () => Promise.resolve(false)),
+    ).toEqual({ kind: "declined" });
+    expect(await stored(before.id)).toEqual(before);
+  });
+
+  test.each<[string, (id: string) => Promise<unknown>]>([
+    ["the server", (id) => edit(id, { host: NEW })],
+    ["the port", (id) => edit(id, { port: 2222 })],
+    [
+      "the relay",
+      (id) => edit(id, { relayUrl: "wss://relay.example.net/sftp" }),
+    ],
+    [
+      "the saved key",
+      async (id) => {
+        presents(OLD, hostKey(13));
+        await checkManagedSftpServerKey(id, yes);
+      },
+    ],
+  ])(
+    "replaces nothing where %s is changed before the yes",
+    async (_name, change) => {
+      const { id } = await saved(true);
+      presents(OLD, CHANGED);
+      const { confirmPresentedKey, asked, answer } = question();
+      const checked = checkManagedSftpServerKey(id, confirmPresentedKey);
+      await asked;
+      await change(id);
+      const changed = await stored(id);
+      answer(true);
+
+      expect(await checked).toEqual({ kind: "changed" });
+      expect(await stored(id)).toEqual(changed);
+      expect(await pinsOf(id)).not.toContain(
+        await computeHostKeyFingerprint(CHANGED),
+      );
+    },
+  );
+
+  test("stores the key once where two tabs replace it with the same one", async () => {
+    const { id } = await saved(true);
+    presents(OLD, CHANGED);
+    const { confirmPresentedKey, asked, answer } = question();
+    const earlier = checkManagedSftpServerKey(id, confirmPresentedKey);
+    await asked;
+    expect((await checkManagedSftpServerKey(id, yes)).kind).toBe("confirmed");
+    answer(true);
+    expect((await earlier).kind).toBe("confirmed");
+    expect(await pinsOf(id)).toEqual([await keyOf(OLD)]);
+  });
+
+  test("stores none where the server cannot be reached", async () => {
+    const before = await saved(true);
+    dialing.dial = () => {
+      throw new Error("the relay is closed");
+    };
+    await expect(checkManagedSftpServerKey(before.id, yes)).rejects.toThrow();
+    expect(await stored(before.id)).toEqual(before);
   });
 
   test.each([
     ["the server", { host: NEW }],
     ["the port", { port: 2222 }],
+    ["the relay", { relayUrl: "wss://relay.example.net/sftp" }],
   ])(
     "stores none where %s is changed before the yes",
     async (_name, settings) => {
@@ -312,21 +419,17 @@ describe("a check of the server's key", () => {
     },
   );
 
-  test("stores the key where the relay alone, or nothing in the end, changed before the yes", async () => {
-    for (const edits of [
-      [{ relayUrl: "wss://relay.example.net/sftp" }],
-      [{ host: NEW }, { host: OLD }],
-    ]) {
-      const { id } = await saved(false);
-      const { confirmPresentedKey, asked, answer } = question();
-      const checked = checkManagedSftpServerKey(id, confirmPresentedKey);
-      await asked;
-      for (const settings of edits) await edit(id, settings);
-      answer(true);
+  test("stores the key where nothing in the end changed before the yes", async () => {
+    const { id } = await saved(false);
+    const { confirmPresentedKey, asked, answer } = question();
+    const checked = checkManagedSftpServerKey(id, confirmPresentedKey);
+    await asked;
+    await edit(id, { host: NEW });
+    await edit(id, { host: OLD });
+    answer(true);
 
-      expect((await checked).kind).toBe("confirmed");
-      expect(await pinsOf(id)).toEqual([await keyOf(OLD)]);
-    }
+    expect((await checked).kind).toBe("confirmed");
+    expect(await pinsOf(id)).toEqual([await keyOf(OLD)]);
   });
 
   test.each([

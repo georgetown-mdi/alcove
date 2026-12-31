@@ -42,6 +42,7 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   ConnectionError,
+  changedHostKeyOf,
 } from "@alcove/errors/errors";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 
@@ -843,9 +844,13 @@ test("the refusal a transport reads off its dial options is the one its last che
   expect(failureCauseOf(refused)).toMatchObject({
     kind: "sftp-host-key-changed",
   });
+  expect(changedHostKeyOf(refused)?.acceptedBefore).toBe(false);
   expect(explain(refused)).toBe(refused);
   expect(await present(pinned)).toBe(true);
   expect(explain(new Error("connect ECONNREFUSED"))).toBeUndefined();
+  // A key that changes after a pinned one was accepted: the run had signed in.
+  expect(await present(ed25519Blob(2))).toBe(false);
+  expect(changedHostKeyOf(explain(dialFailure))?.acceptedBefore).toBe(true);
 });
 
 test("open (sftp) with no pin records no observed host key", async () => {
@@ -863,6 +868,7 @@ test("open (sftp) with no pin records no observed host key", async () => {
   expect(err).toBeInstanceOf(AuthenticationError);
   expect((err as ConnectionError).kind).toBe("security");
   expect((err as ConnectionError).cause).toBeInstanceOf(Error);
+  expect(changedHostKeyOf(err)).toBeUndefined();
   expect(conn.observedHostKey).toBeUndefined();
 });
 
@@ -894,6 +900,11 @@ test("open (sftp) with a mismatched pin fails closed and names the re-pin recove
   expect(err).toBeInstanceOf(AuthenticationError);
   expect((err as ConnectionError).kind).toBe("security");
   expect((err as ConnectionError).cause).toBeInstanceOf(Error);
+  expect(changedHostKeyOf(err)).toEqual({
+    pinned: [pin],
+    presented: await computeHostKeyFingerprint(new Uint8Array(ed25519Blob(2))),
+    acceptedBefore: false,
+  });
   await expect(
     conn.open({
       channel: "sftp",

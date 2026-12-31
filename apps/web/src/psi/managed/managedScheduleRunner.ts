@@ -47,10 +47,13 @@
  */
 
 import {
+  LinkageTermsUnsatisfiableError,
+  changedHostKeyOf,
+} from "@alcove/errors/errors";
+import {
   classifyFailure,
   isTrustBoundaryFailure,
 } from "@alcove/connection/failureClass";
-import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
@@ -879,17 +882,20 @@ async function occupyWindow(
           signInFailed = true;
           if (verdict.signIn === "failed") failedSignIns += 1;
         }
+        const settled = verdict.countsNoMiss
+          ? ended(verdict.disposition)
+          : folded(verdict.disposition);
         onSignInFailure(
           signInFailed
             ? {
-                ...folded(verdict.disposition),
+                ...settled,
                 ...(stamped !== undefined ? { lastRun: stamped } : {}),
                 runStartedAtMs: startedAtMs,
               }
             : undefined,
         );
         if (!verdict.retryable || failedSignIns >= MAX_WINDOW_FAILED_SIGN_INS)
-          return folded(verdict.disposition);
+          return settled;
         disposition = verdict.disposition;
         search = isManagedInputMissing(error) ? {} : undefined;
         if (search !== undefined && !inputMissingTold) {
@@ -1085,6 +1091,9 @@ interface ManagedScheduleWindowVerdict {
    * which is what keeps an earlier attempt's absence from folding the window to
    * `"missed"` (see {@link attemptProvesContact}). */
   provesContact: boolean;
+  /** Set where the window counts no miss whatever its earlier attempts
+   * found. */
+  countsNoMiss?: true;
   /** Set where the attempt ended at its SFTP sign-in: `"failed"` where the
    * credential may have been offered, which counts toward {@link
    * MAX_WINDOW_FAILED_SIGN_INS}. */
@@ -1175,6 +1184,10 @@ function attemptProvesContact(
  * on its own, but a window that already found the partner absent still folds to
  * `"missed"` (see {@link foldWindowDisposition}).
  *
+ * A changed SFTP server key ends it too, and as `"failed"` even after an
+ * attempt that found the partner absent: the window did not run to its end
+ * for a cause that is not the partner's.
+ *
  * An SFTP message write that was not confirmed ends the occupancy too: the
  * operator has to clear the exchange folder, and a later attempt's stamp would
  * replace the one that says so.
@@ -1192,6 +1205,15 @@ function managedScheduleWindowVerdict(
 ): ManagedScheduleWindowVerdict {
   const retryable = !dataExchangeStarted;
   const provesContact = attemptProvesContact(error, dataExchangeStarted);
+  // Read before the trust boundary, which this refusal is too: the server's
+  // key says nothing of the partner.
+  if (changedHostKeyOf(error) !== undefined)
+    return {
+      disposition: "failed",
+      retryable: false,
+      provesContact: dataExchangeStarted,
+      countsNoMiss: true,
+    };
   if (isPartnerNoShow(error))
     return { disposition: "missed", retryable, provesContact };
   if (error instanceof RotationPersistError)

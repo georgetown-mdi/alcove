@@ -155,7 +155,7 @@ are the standing definition of the managed exchange.
 
 | Field | Type | Notes |
 | ----- | ---- | ----- |
-| `schemaVersion` | string literal | The literal this build writes, `alcove-managed-exchange/v13`. A reader migrates an earlier version a step leads from (`MANAGED_EXCHANGE_MIGRATIONS`) and refuses any other value ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). One step leads from `alcove-managed-exchange/v4`, whose records sign nothing, and one each from `alcove-managed-exchange/v7`, `alcove-managed-exchange/v8`, `alcove-managed-exchange/v9`, `alcove-managed-exchange/v10`, `alcove-managed-exchange/v11`, and `alcove-managed-exchange/v12`, which production builds wrote; no step leads from the earlier development literals, `alcove-managed-exchange/v1` (whose records hold no `standingCondition`) and `alcove-managed-exchange/v2` (whose condition holds no operator response), or from `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6`, which staging builds wrote. |
+| `schemaVersion` | string literal | The literal this build writes, `alcove-managed-exchange/v14`. A reader migrates an earlier version a step leads from (`MANAGED_EXCHANGE_MIGRATIONS`) and refuses any other value ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). One step leads from `alcove-managed-exchange/v4`, whose records sign nothing, and one each from `alcove-managed-exchange/v7`, `alcove-managed-exchange/v8`, `alcove-managed-exchange/v9`, `alcove-managed-exchange/v10`, `alcove-managed-exchange/v11`, `alcove-managed-exchange/v12`, and `alcove-managed-exchange/v13`, which production builds wrote; no step leads from the earlier development literals, `alcove-managed-exchange/v1` (whose records hold no `standingCondition`) and `alcove-managed-exchange/v2` (whose condition holds no operator response), or from `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6`, which staging builds wrote. |
 | `id` | string (UUID) | A locally-generated identifier for this managed exchange, distinct from any rendezvous id. Used only to name the record in local UI; never sent on the wire. |
 | `label` | string, at most 120 UTF-16 code units (enforced at write; a character outside the Basic Multilingual Plane counts as two) | An operator-supplied display name for the partnership. Local only; never sent -- but disclosed to any reader of the store (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The length cap is enforced; what the label discloses is not checked and cannot be. The label field states where the label appears, in results and backup file names and in notifications, and the operator applies their own rules to what they write there: **operator cooperation**, exactly as export-source invalidation is. The field's only structural protections are the cap and its never-sent locality. |
 | `exchangeFile` | object | This party's exchange-file document, verbatim: the validated `ExchangeSpec` shape both applications share (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md), "The artifact is the CLI config schema") -- the linkage terms both parties validated (column **shape** and disclosed payload column **names**, never a row value), metadata, standardization, the acceptor's `expectedPartnerDeduplicate` -- the cardinality side the accepted invitation declared for the partner, which a re-run holds the partner to (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-binding-consent), "Terms-binding consent") -- this party's own `includeOwnColumns` output-composition choice, a closed two-value enum naming no column, this party's own `includeMatchingKey` choice, a boolean, this party's own `csvDelimiter` -- the field-delimiter choice its input file is read under and its result file written with, naming no column and holding no row value: one character, or the reserved word `detect` where the operator chose to have the delimiter taken from the file itself, a value distinct from the field being absent; an absent field is read and written with a comma, so every record stored without one keeps reading and no migration pass rewrites it -- and the connection block. A record stored before that rule holds no delimiter: it was read by detection and now reads as a comma, with no `schemaVersion` change, so a recurring exchange whose input is not comma-separated fails closed at its next window, with the single-column delimiter remedy stated at launch. It has **no `authentication` block** (the secret lives in `sharedSecret` below) and is composed exactly as the mint layer composes a downloadable file: assembled from a credential-free locator input, validated through the shared schema, with the **parse result** (never the raw input) persisted. The document's operator-authored free-text fields persist verbatim with it: each metadata column's optional `description` (no schema length bound), each standardization step's `params` (an open parameter map -- an authored cleaning step can embed a literal value, a pattern or a replacement string), and `retentionDisposition` (bounded at 1024 characters, the config schema's text bound), plus the terms' own 1024-bounded payload `description` and legal-agreement `purpose` strings. The retention note field states where the note is saved: with the exchange records, backup files, and configurations. The record stores the document as minted, or as the operator last edited its local settings, so what these fields disclose is the same **operator cooperation** the `label` row describes, and no additional bound or strip pass runs at persist time: the document is kept verbatim, and a document the mint layer accepts must remain saveable as managed (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The document's connection is fixed for the partnership but for its `allowedRelays` and the `server` an inviter's re-invite replaces ([Role: a local `side` field](#role-a-local-side-field-not-the-document)), and a re-invite otherwise re-issues the document verbatim with a fresh secret, a `signing` block's `partnerFingerprint` included, so the first run on the new invitation still refuses a partner certificate other than the pin on file. Its terms change only as a partner's terms change is taken on ([A refused terms change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)) or through [a terms update](MANAGED_EXCHANGE_RUNS.md#a-terms-update); exchanging with a different partner is a new exchange. Its five per-party settings -- `includeOwnColumns`, `includeMatchingKey`, `csvDelimiter`, `retentionDisposition`, and a webrtc connection's `allowedRelays` -- are local fields the operator edits in place (see [Local settings of the document](#local-settings-of-the-document)). |
@@ -668,7 +668,18 @@ is sent to the partner, who edits their own record.
   started on the page is under way, a save asks nothing and the control is
   withheld until the run has ended, since the run can have a question of its own
   about a key.
-- **A pin is written only for the server it was read from.**
+- **A changed key at the same server.** The control is on the page whether or not
+  the record holds a pin, and always reads the key the server presents, through
+  the relay and without signing in. Where that is one of the pins, it says so and
+  writes nothing. Otherwise it shows the pins beside the presented fingerprint,
+  and a yes makes that fingerprint the record's only pin
+  (`replaceManagedExchangeHostKeyPin`). Inside the store transaction it writes
+  nothing where the stored record no longer holds the host, port, relay and pins
+  the question showed, except where it already holds that one fingerprint alone.
+  The sign-in, schedule and secret are not touched. No run makes this write or
+  asks this question. A limit: a server that presents several keys in turn needs
+  all of them pinned, and only an import writes several pins.
+- **A run's pin is written only for the server it was read from.**
   `persistManagedExchangeHostKeyPin` takes the host and port the key was read
   from and writes nothing where the stored record names others, so a run or a
   question opened before the edit, in this tab or another, stores no key on the
@@ -909,16 +920,17 @@ invalidate it:
   read-failed surface names the record as a newer version's and states the
   reload, and offers no remove for it. It also states the case where a reload
   shows the same record: the record opens once the newer version is back.
-- **The table.** It has seven steps, each to `alcove-managed-exchange/v13`.
+- **The table.** It has eight steps, each to `alcove-managed-exchange/v14`.
   One, from `alcove-managed-exchange/v4`, adds `signingIdentity` in its none
   form, since a v4 record signs nothing. Production builds wrote
   `alcove-managed-exchange/v7`, `alcove-managed-exchange/v8`,
   `alcove-managed-exchange/v9`, `alcove-managed-exchange/v10`,
-  `alcove-managed-exchange/v11`, and then `alcove-managed-exchange/v12`, and
-  every record at any of them is a v13 record, so the other six steps, from v7,
-  v8, v9, v10, v11, and v12, move the version alone: such a record reads as the
-  same v13 record, one before v12 with no column allowed to be blank, and is
-  written at v13 by the next store write that changes it. v9 took a literal of its own because it admits
+  `alcove-managed-exchange/v11`, `alcove-managed-exchange/v12`, and then
+  `alcove-managed-exchange/v13`, and
+  every record at any of them is a v14 record, so the other seven steps, from v7,
+  v8, v9, v10, v11, v12, and v13, move the version alone: such a record reads as the
+  same v14 record, one before v12 with no column allowed to be blank, and is
+  written at v14 by the next store write that changes it. v9 took a literal of its own because it admits
   what a served reader refuses or drops: an SFTP record that runs here naming
   its credentials by `@` reference, which a v8 reader refuses, and the
   `sftpRelay` of a configuration-only SFTP record's connection, which a v7 or
@@ -943,7 +955,9 @@ invalidate it:
   `lastFourOnly` in an entry of `lastRun.blankColumns`, which a v12 reader
   refuses. v13 also takes the `sftp-sign-in`, `sftp-sign-in-key-unusable` and
   `sftp-sign-in-missing` values of `lastRun.failureKind`, with no literal of
-  their own. A served reader names a
+  their own. v14 takes a literal of its own because it admits the
+  `sftp-server-key-changed` value of `lastRun.failureKind`, which a v13 reader
+  refuses, with its `lastRun.changedServerKey`. A served reader names a
   record at a later version as a newer version's rather than an unreadable one.
   Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and
@@ -971,7 +985,7 @@ versions production has served. From that release on:
   only staging or a development build wrote takes them without a literal of
   its own.
 
-Production served v4 from that release, then v7, v8, v9, v10, v11 and v12.
+Production served v4 from that release, then v7, v8, v9, v10, v11, v12 and v13.
 A document stored at v9 or later can hold a
 `partnerPredecessor` in its signing block, which a reader ignores
 ([The partner's pin](#the-partners-pin)).

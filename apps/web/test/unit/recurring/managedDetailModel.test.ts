@@ -35,8 +35,10 @@ import { RAN_ELSEWHERE_IMPORT_REMEDY } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { changedHostKeyError } from "../../utils/changedHostKey";
 import { quotedKeyNames } from "../../utils/quotedKeyNames";
 import { repeatedMisses } from "../../utils/repeatedMisses";
 
@@ -1178,6 +1180,30 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
     for (const entry of entries)
       expect(entry.disclosure).toMatch(/^Nothing was disclosed/);
+  });
+
+  test("states a changed SFTP server key, and rules a send out only at the run's first connection", () => {
+    for (const acceptedBefore of [false, true]) {
+      const lastRun = rerunFailureLastRun(
+        changedHostKeyError(acceptedBefore),
+        Date.parse("2026-07-02T09:00:00.000Z"),
+        false,
+        false,
+      );
+      const stored = parseManagedExchangeRecord({
+        ...record("inviter"),
+        lastRun,
+      });
+      const [entry] = runHistoryEntries(stored);
+      expect(entry.failure).toBe(
+        "the SFTP server presented a fingerprint other than the one saved " +
+          "with this exchange",
+      );
+      if (acceptedBefore)
+        expect(entry.disclosure).toContain(DELIVERY_NOT_RECORDED);
+      else expect(entry.disclosure).toMatch(/^Nothing was disclosed/);
+      expect(lastRunMayHaveSentPayload(stored)).toBe(acceptedBefore);
+    }
   });
 
   test("states a refused SFTP connection and the step, and not on a transport failure", () => {

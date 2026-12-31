@@ -66,10 +66,13 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 
 import {
   SFTP_RECORD_FIELDS,
+  SFTP_RECORD_FINGERPRINT,
   sftpNoShowError,
   sftpSharedNameAtEntryError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
+import { PRESENTED_FINGERPRINT } from "../../utils/managedFailureTierEvidence";
+import { changedHostKeyError } from "../../utils/changedHostKey";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -541,6 +544,34 @@ describe("rerunFailureLastRun: an SFTP sign-in that did not succeed", () => {
           failureKind: "transport",
         });
       }
+    },
+  );
+});
+
+describe("rerunFailureLastRun: a changed SFTP server key", () => {
+  const at = Date.parse("2026-07-14T12:00:00.000Z");
+
+  test.each([
+    ["at the run's first connection", false, false, {}],
+    ["at a reconnect", true, false, { acceptedBefore: true }],
+    ["once data was exchanged", false, true, { acceptedBefore: true }],
+  ])(
+    "stores both fingerprints, %s, and no failed check of the partner",
+    (_name, acceptedBefore, dataExchangeStarted, sent) => {
+      const error = changedHostKeyError(acceptedBefore);
+      for (const aborted of [false, true])
+        expect(
+          rerunFailureLastRun(error, at, aborted, dataExchangeStarted),
+        ).toStrictEqual({
+          at: new Date(at).toISOString(),
+          outcome: "failed",
+          failureKind: "sftp-server-key-changed",
+          changedServerKey: {
+            saved: [SFTP_RECORD_FINGERPRINT],
+            presented: PRESENTED_FINGERPRINT,
+            ...sent,
+          },
+        });
     },
   );
 });

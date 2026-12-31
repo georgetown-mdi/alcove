@@ -44,8 +44,7 @@ import {
   ManagedImportBackupNotConfigurationError,
   ManagedImportChosenCopyError,
 } from "@psi/managed/managedExchangeImport";
-
-import { CHECK_SERVER_KEY_LABEL } from "./managedRunHoldModel";
+import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 
 import type { ManagedChosenCopyRefusal } from "@psi/managed/managedExchangeImport";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
@@ -7,7 +8,9 @@ import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
 import {
   MANAGED_FAILURE_TIER_EVIDENCE,
   TIER_EVIDENCE_NOW as NOW,
+  PRESENTED_FINGERPRINT,
 } from "../../utils/managedFailureTierEvidence";
+import { SFTP_RECORD_FINGERPRINT } from "../../utils/sftpNoShow";
 
 import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
 
@@ -221,6 +224,18 @@ const TIERS: Record<
       "SFTP server, so it did not connect. Open this app and save your " +
       "private key or password under SFTP sign-in on the exchange's page.",
   ],
+  "sftp-server-key-changed": [
+    ["The SFTP server's fingerprint has changed", "none"],
+    ["failed", "missed"],
+    "The SFTP server sftp.example.org presented the fingerprint " +
+      `${PRESENTED_FINGERPRINT}, and the one saved with this exchange is ` +
+      `${SFTP_RECORD_FINGERPRINT}. Alcove did not sign in, and nothing was ` +
+      "sent. Ask the server's administrator for its current fingerprint. " +
+      `If it is the one presented, choose "${CHECK_SERVER_KEY_LABEL}" ` +
+      "under Connection settings on this exchange's page. If it is not, " +
+      "the SFTP relay may lead to another server: ask whoever runs the " +
+      "relay.",
+  ],
   "other-run-files": [
     RUN_AGAIN,
     ["failed", "missed"],
@@ -295,7 +310,11 @@ describe("a failure's notice", () => {
         expect(notice.title).toBe(title);
         expect(notice.tag).toBe(
           `${record.id}|${tier}` +
-            (tier === "partner-data-unusable" ? `:${record.lastRun?.at}` : ""),
+            (tier === "partner-data-unusable"
+              ? `:${record.lastRun?.at}`
+              : tier === "sftp-server-key-changed"
+                ? `:${PRESENTED_FINGERPRINT}`
+                : ""),
         );
         expect(notice.body).toBe(`${record.label}: ${notification}`);
       }

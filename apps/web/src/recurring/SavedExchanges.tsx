@@ -337,7 +337,9 @@ function SavedExchangesList({
                 </p>
               )}
               <NameExchangeLink row={row} />
-              <p className={`${styles.small} ${styles.sub}`}>
+              <p
+                className={`${styles.small} ${styles.sub} ${styles.wrapLongText}`}
+              >
                 {row.sideLabel} - {row.status}
               </p>
               {row.partnerDataLine !== undefined && (

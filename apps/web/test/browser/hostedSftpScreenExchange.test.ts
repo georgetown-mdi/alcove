@@ -71,6 +71,7 @@ declare module "vitest/internal/browser" {
     ageSharedDirectoryHello: (targetId: number, ageMs: number) => Promise<void>;
     dropRelayedSessions: (targetId: number, down?: boolean) => Promise<void>;
     restoreRelayedSessions: (targetId: number) => Promise<void>;
+    leadRelayTo: (targetId: number, toTargetId: number) => Promise<void>;
     makeFolder: (targetId: number, name: string) => Promise<void>;
     sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }

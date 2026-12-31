@@ -44,6 +44,7 @@ import {
 } from "@alcove/connection-settings/sftpProviderOptions";
 import { hostKeyBlob, settleVerify } from "./sftpConnect.ts";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
+import type { ChangedHostKey } from "@alcove/errors/errors";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "../sshHostKey.ts";
 import type {
@@ -97,6 +98,9 @@ interface HostKeyRefusal {
   /** The catalog cause of a key that matches no pin; each app's remedy map
    * states its recovery step. */
   cause?: FailureCause;
+  /** The comparison a key that matches no pin was refused over, for a caller
+   * that shows or keeps the fingerprints. */
+  changedKey?: ChangedHostKey;
 }
 
 function hostKeyRefusedError(
@@ -105,7 +109,12 @@ function hostKeyRefusedError(
 ): HostKeyRefusedError {
   const refused = new HostKeyRefusedError(
     `SFTP host-key verification failed: ${refusal.summary}`,
-    { cause: chainDetailCauses(refusal.details, failure) },
+    {
+      cause: chainDetailCauses(refusal.details, failure),
+      ...(refusal.changedKey !== undefined && {
+        changedKey: refusal.changedKey,
+      }),
+    },
   );
   return refusal.cause === undefined
     ? refused
@@ -401,6 +410,11 @@ export class SftpSession {
                   `presented host key type: ${keyType}`,
                 ],
                 cause: { kind: "sftp-host-key-changed", presented },
+                changedKey: {
+                  pinned: [...pins],
+                  presented,
+                  acceptedBefore: this.observedHostKey !== undefined,
+                },
               };
               settleVerify(verify, false);
             }

@@ -57,11 +57,13 @@ export interface BrowserHostKeyTrustDeps {
   probe: (connection: SFTPConnectionConfig) => Promise<PresentedHostKey>;
   /**
    * Show the key `server` presented; resolves true only on the operator's
-   * yes.
+   * yes. `saved` holds the fingerprints a yes replaces, where a saved
+   * exchange has any; no run gives it.
    */
   confirmPresentedKey: (
     presented: PresentedHostKey,
     server: BrowserHostKeyServer,
+    saved?: ReadonlyArray<string>,
   ) => Promise<boolean>;
 }
 

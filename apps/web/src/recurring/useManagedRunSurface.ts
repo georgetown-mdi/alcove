@@ -1074,7 +1074,8 @@ export function useManagedRunSurface(
         id,
         confirmPresentedKey ?? (() => Promise.resolve(false)),
       );
-      if (checked.kind === "confirmed") adoptRecord(checked.record);
+      if (checked.kind === "same" || checked.kind === "confirmed")
+        adoptRecord(checked.record);
       if (checked.kind === "changed") refresh();
       return checked.kind;
     } finally {

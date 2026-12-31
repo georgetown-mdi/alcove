@@ -4589,7 +4589,7 @@ describe("an exchange's page beside records it does not read", () => {
       ...stored,
       id: "zzz-later-record",
       label: "Newer exchange",
-      schemaVersion: "alcove-managed-exchange/v14",
+      schemaVersion: "alcove-managed-exchange/v15",
     });
     await rawPut({
       ...stored,

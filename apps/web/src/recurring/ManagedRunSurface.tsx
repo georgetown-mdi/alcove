@@ -207,13 +207,16 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const finishedAt = runCompletion?.finishedAt;
   const runOutcomeUnsavedReason = runCompletion?.unsavedReason;
   const stopped = liveFailure?.alert;
-  // The settings saved since the stop decide what to do about a blank column.
+  // The settings saved since the stop decide what to do about a blank column
+  // or a changed server fingerprint.
   const stoppedAsSaved =
-    stopped?.kind === "matching-column-blank" && record !== undefined
+    (stopped?.kind === "matching-column-blank" ||
+      stopped?.kind === "sftp-server-key-changed") &&
+    record !== undefined
       ? recordedRunFailure(record, localState, Date.now(), false)
       : undefined;
   const failure =
-    stoppedAsSaved?.kind === "matching-column-blank" ? stoppedAsSaved : stopped;
+    stoppedAsSaved?.kind === stopped?.kind ? stoppedAsSaved : stopped;
   const {
     warnings: runWarnings,
     notices: runNotices,
@@ -536,6 +539,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   role="presentation"
                   color="error"
                   title={stopShown.title}
+                  classNames={{ body: styles.wrapLongText }}
                   mb="md"
                 >
                   <FailureBody failure={stopShown} />
@@ -547,6 +551,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   role="note"
                   color="warn"
                   title={failureShown.title}
+                  classNames={{ body: styles.wrapLongText }}
                   mb="md"
                 >
                   <FailureBody failure={failureShown} />
@@ -591,7 +596,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {reinvite === undefined && recordedFailure !== undefined && (
               <>
-                <Alert color="warn" title={recordedFailure.title} mb="md">
+                <Alert
+                  color="warn"
+                  title={recordedFailure.title}
+                  classNames={{ body: styles.wrapLongText }}
+                  mb="md"
+                >
                   {recordedFailure.message}
                 </Alert>
                 {recordedFailure.partnerCertificate !== undefined && (

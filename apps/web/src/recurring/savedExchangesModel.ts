@@ -15,6 +15,8 @@ import {
 import {
   BLANK_COLUMN_UNNAMED_CLAUSE,
   MISSING_INPUT_CLAUSE,
+  managedFailureNotice,
+  managedFailureText,
   recordedRelayStep,
   scheduledRunFollows,
 } from "@psi/managed/managedFailureNotice";
@@ -224,7 +226,7 @@ export function relayRegistrationPendingLine(
  * last run's relay needs, where its connection did not open for want of one;
  * `allowedBlankColumns` is the document's own. */
 function tierStatus(
-  tier: ManagedFailureTier,
+  tier: Exclude<ManagedFailureTier, "sftp-server-key-changed">,
   at: string,
   entry: Partial<ManagedExchangeLastRun>,
   termsProposalStored: boolean,
@@ -486,6 +488,13 @@ function lastRunStatus(
     record.lastRun !== undefined
       ? dateTimeLabel(new Date(record.lastRun.at))
       : "";
+  if (tier === "sftp-server-key-changed") {
+    const { title, message } = managedFailureNotice(
+      tier,
+      managedFailureText(tier, record, local, now),
+    );
+    return `${title} (${at}). ${message}`;
+  }
   return tierStatus(
     tier,
     at,
