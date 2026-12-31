@@ -18,7 +18,7 @@ import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { droppedSettingIssues } from "@alcove/document-schema/unreadKeys";
 
 import type { Algorithm } from "./algorithm.ts";
-import type { SemanticType } from "./semanticType.ts";
+import type { HeldBackType, SemanticType } from "./semanticType.ts";
 
 // --- Metadata ----------------------------------------------------------------
 /**
@@ -30,11 +30,11 @@ import type { SemanticType } from "./semanticType.ts";
  * - `ignored` -- never linked, never an identifier, never transmitted as
  *   payload, regardless of `isPayload`. {@link inferMetadata} assigns it only
  *   under the `direct` mode, to an identifier-typed column after the first,
- *   to a short name column beside a fuller one
- *   ({@link TypeMeta.shortAliases}), and to a person-identifying or address
- *   name behind a `#` ({@link typeMetaBehindNumberSign});
- *   {@link inferMetadataForEveryColumn} assigns it to the first two in both
- *   modes, to the third under `direct`, and to each column that inference
+ *   to a column that gives way to another of its type ({@link givesWay}), to
+ *   one of a {@link HeldBackType}, and to a person-identifying name behind a
+ *   `#` ({@link typeMetaBehindNumberSign});
+ *   {@link inferMetadataForEveryColumn} assigns it to the first three in both
+ *   modes, to the fourth under `direct`, and to each column that inference
  *   does not recognize outside the `direct` mode.
  *
  * Two independent axes, each checked explicitly rather than inferred from
@@ -166,6 +166,22 @@ export function inferredRecordIdentifierStatement(metadata: Metadata): string {
     "the first id column in your file" +
     (passedOver.length > 0 ? ` that is not ${passedOver.join(" or ")}` : "")
   );
+}
+
+/**
+ * What a person renaming a column to have it sent is told where the column
+ * `metadata` labels the result's rows by is one of `heldBack`, or `undefined`
+ * where it is not. The column name is redacted and escaped here.
+ */
+export function rowLabelRenameWarning(
+  metadata: Metadata,
+  heldBack: ReadonlyArray<string>,
+): string | undefined {
+  const label = metadata.find((column) => column.role === "identifier")?.name;
+  return label === undefined || !heldBack.includes(label)
+    ? undefined
+    : `Renaming ${redactAndSanitizeForDisplay(label)} also changes the ` +
+        "column that identifies your rows in the result.";
 }
 
 /**
@@ -358,6 +374,18 @@ export interface TypeMeta {
 }
 
 type TypeMetaMapped = Pick<TypeMeta, "type" | "role" | "isPayload">;
+
+/**
+ * The row of a held back type: its names are composed of
+ * {@link HELD_BACK_NAME_PARTS}, each of `orders` naming the parts of one form
+ * in order, with a `?` after a part a name can leave out.
+ *
+ * @internal
+ */
+export interface HeldBackTypeMeta {
+  type: HeldBackType;
+  orders: ReadonlyArray<string>;
+}
 
 /**
  * The key a column name is looked up by in {@link ALIAS_TYPE_META_MAP}: the
@@ -692,9 +720,137 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "preferred_phone",
 ];
 
+/** The parts of {@link HELD_BACK_NAME_PARTS} but `matched`. */
+const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  // The words after the spread are not in `PERSON_WORDS`, whose names are
+  // matched on: a file can hold an employee's name beside the person's.
+  person: [
+    ...PERSON_WORDS,
+    "pat",
+    "people",
+    "mbr",
+    "prsn",
+    "indv",
+    "indiv",
+    "ind",
+    "recip",
+    "bene",
+    "benef",
+    "beneficiary",
+    "beneficiaries",
+    "insured",
+    "claimant",
+    "stu",
+    "child",
+    "children",
+    "chld",
+    "kid",
+    "youth",
+    "minor",
+    "infant",
+    "baby",
+    "babies",
+    "newborn",
+    "juvenile",
+    "juv",
+    "arrestee",
+    "def",
+    "deft",
+    "respondent",
+    "petitioner",
+    "probationer",
+    "parolee",
+    "party",
+    "parties",
+    "victim",
+    "survivor",
+    "decedent",
+    "deceased",
+    "decd",
+    "tenant",
+    "guest",
+    "veteran",
+    "voter",
+    "contact",
+    "case",
+    "household",
+    "head_of_household",
+    "heads_of_household",
+    "hoh",
+    "payroll",
+    "emp",
+    "ee",
+    "employee",
+    "resident",
+  ],
+  time: [
+    "current",
+    "previous",
+    "prev",
+    "former",
+    "prior",
+    "permanent",
+    "primary",
+  ],
+  place: [
+    "home",
+    "street",
+    "mailing",
+    "mail",
+    "postal",
+    "residential",
+    "residence",
+    "res",
+    "physical",
+    "full",
+  ],
+  address: ["address", "addr", "street", "street_address", "street_addr"],
+  add: ["add"],
+  line: ["line", "ln"],
+  number: ["1", "2", "3", "4", "number_1", "number_2", "number_3", "number_4"],
+  area: ["city_state", "city_state_zip", "city_state_zip_code", "city_st_zip"],
+  whole: ["full", "complete", "legal", "current", "full_legal", "legal_full"],
+  name: ["name"],
+  nm: ["nm", "nam"],
+  last: ["last", "last_name", "lname", "surname", "lst", "srnm"],
+  first: ["first", "first_name", "fname", "fst", "frst", "1st"],
+  and: ["and"],
+  initial: ["mi", "m", "middle", "middle_name", "middle_initial"],
+  middle: [
+    "middle",
+    "middle_name",
+    "middle_names",
+    "middle_nm",
+    "mid_name",
+    "m_name",
+    "middle_initial",
+    "middle_init",
+  ],
+  mi: ["mi"],
+  maiden: ["maiden"],
+  former: ["maiden", "married", "former", "previous", "prev", "prior", "birth"],
+  part: ["name", "nm", "first_name", "middle_name", "last_name", "surname"],
+  at_birth: ["at_birth"],
+  alias: ["alias", "aliases", "aka", "akas", "nickname", "nick_name"],
+  preferred: ["preferred"],
+  mailing: ["mailing", "mail"],
+  physical: ["physical", "residential", "residence", "res", "home"],
+  city: ["city", "city_name"],
+  zip: ["zip", "zip_code", "zip_5", "postal_code", "post_code"],
+  birthplace: [
+    "birth_city",
+    "city_of_birth",
+    "birth_place",
+    "place_of_birth",
+    "brth_city",
+    "brth_place",
+  ],
+  birth_date: ["brth_dte", "date_of_brth", "dt_of_brth"],
+};
+
 // The lookup key joins words with `_`, so a no-separator spelling such as
 // `firstname` is a key of its own and is listed as an alias.
-const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
+const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
   {
     type: "ssn",
     aliases: aliasesOf("ssn", [
@@ -747,7 +903,7 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     isPayload: false,
   },
   // Not a maiden, former, birth, preferred or alias name, or a parent's: none
-  // is the person's own current name.
+  // is the person's own current name. `former_name` has the first three.
   {
     type: "first_name",
     aliases: aliasesOf("first_name", [
@@ -908,7 +1064,8 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     isPayload: false,
   },
   // Number-named columns only: an address-line column (`address`,
-  // `street_address`) is typed `street_number` explicitly by the operator.
+  // `street_address`) is an `address_line`, unless the operator types it
+  // `street_number`.
   {
     type: "street_number",
     aliases: aliasesOf(
@@ -960,8 +1117,8 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     role: "linkage",
     isPayload: false,
   },
-  // The address rows from here leave out a mailing, work or birth place, which
-  // is as often not where the person lives.
+  // The address rows from here to `county` leave out a mailing, work or birth
+  // place, which is as often not where the person lives.
   {
     type: "city",
     aliases: [
@@ -1056,6 +1213,82 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     role: "linkage",
     isPayload: false,
   },
+  // The rows from here are the held back types. Each leaves out another
+  // person's name or address (`provider_name`, `parent_address`) and a name
+  // that is as often no person's (`file_name`, `ip_address`). `add` alone is
+  // the verb, and `mi` alone also Michigan and miles.
+  {
+    type: "full_name",
+    orders: [
+      "person? whole? name",
+      "person whole? nm",
+      "whole nm",
+      "person? name whole",
+      "person? whole? name? last and? first initial? name?",
+      "person? whole? name? first initial? and? last name?",
+    ],
+  },
+  {
+    type: "middle_name",
+    orders: ["person? whole? middle", "person? name middle", "person mi"],
+  },
+  {
+    type: "former_name",
+    orders: [
+      "person? maiden",
+      "person? former part",
+      "person? part former",
+      "person? part at_birth",
+    ],
+  },
+  {
+    type: "other_name",
+    orders: [
+      "person? alias part?",
+      "person? preferred part",
+      "person? part preferred",
+    ],
+  },
+  {
+    type: "address_line",
+    orders: [
+      "person? time? place? address line? number?",
+      "person? address line? number? time? place?",
+      "person? address time? place? line? number?",
+      "person? place address line? number? time",
+      "person time? place? add line? number?",
+      "time place? add line? number?",
+      "place add line? number?",
+      "add line? number",
+      "person? time? place? area",
+    ],
+  },
+  {
+    type: "mailing_city",
+    orders: ["person? mailing address? city", "person? city mailing"],
+  },
+  {
+    type: "mailing_zip",
+    orders: ["person? mailing address? zip", "person? zip mailing"],
+  },
+  { type: "physical_city", orders: ["person? physical address? city"] },
+  { type: "physical_zip", orders: ["person? physical address? zip"] },
+  { type: "birth_city", orders: ["person? birthplace"] },
+  // The names the rows above do not list after a word for the person
+  // (`client_mobile`), with other punctuation (`Name (First)`), or abbreviated.
+  {
+    type: "person_detail",
+    orders: [
+      "person? matched",
+      "person? last nm",
+      "person? last name",
+      "person? first nm",
+      "person? first name",
+      "person last",
+      "person first",
+      "person? birth_date",
+    ],
+  },
 ];
 
 /**
@@ -1088,8 +1321,117 @@ export function buildAliasTypeMetaMap(
  * by {@link columnNameLookupKey}.
  */
 export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
-  DEFAULT_COLUMN_TYPES_AND_ALIASES,
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.filter((row) => "aliases" in row),
 );
+
+/** `name` with each run of characters that are not letters or digits as one
+ * `_`, the form {@link heldBackType} compares names in. */
+function punctuationAsUnderscore(name: string): string {
+  return name.replace(/[^\p{L}\p{N}]+/gu, "_");
+}
+
+/**
+ * The words each part of a held back name can be, in the form of a lookup key.
+ * `matched` is every name {@link ALIAS_TYPE_META_MAP} gives a matched type.
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_PARTS: Readonly<
+  Record<string, ReadonlyArray<string>>
+> = {
+  ...HELD_BACK_NAME_WORDS,
+  matched: [
+    ...new Set(
+      Object.entries(ALIAS_TYPE_META_MAP)
+        .filter(([, { role }]) => role === "linkage")
+        .map(([name]) => punctuationAsUnderscore(name)),
+    ),
+  ],
+};
+
+/**
+ * The rows of the held back types, whose names {@link heldBackType} reads.
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_ROWS: ReadonlyArray<HeldBackTypeMeta> =
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.filter((row) => "orders" in row);
+
+/** A pattern of any of `words`, each written together or apart. */
+function anyOf(words: ReadonlyArray<string>): string {
+  return `(?:${words.map((word) => word.replaceAll("_", "_?")).join("|")})`;
+}
+
+/** The pattern of one of {@link HeldBackTypeMeta.orders}, its words written
+ * together or apart and a word for the person also plural or possessive. */
+function heldBackNamePattern(order: string): RegExp {
+  const parts = order.split(" ").map((token) => {
+    const part = token.replace("?", "");
+    const words = anyOf(HELD_BACK_NAME_PARTS[part]);
+    const plural = part === "person" ? "(?:_?s)?" : "";
+    return `(?:${words}${plural}_?)${token.endsWith("?") ? "?" : ""}`;
+  });
+  return new RegExp(`^${parts.join("")}$`);
+}
+
+/**
+ * The names whose column is held back whatever stands before them: those
+ * {@link ALIAS_TYPE_META_MAP} gives an SSN or date of birth type, but `social`,
+ * which ends other words and phrases (`psychosocial`).
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_ENDINGS: ReadonlyArray<string> = Object.entries(
+  ALIAS_TYPE_META_MAP,
+)
+  .filter(([name, { type }]) => {
+    const isEnding =
+      type === "ssn" || type === "ssn4" || type === "date_of_birth";
+    return isEnding && name !== "social";
+  })
+  .map(([name]) => name);
+
+/**
+ * The endings found in one word with what stands before them (`motherssn`).
+ * Another short one is not: `jobdate` ends in `bdate`, and `classnum` in
+ * `ssnum`.
+ */
+const RUN_TOGETHER_ENDINGS = HELD_BACK_NAME_ENDINGS.filter((ending) => {
+  const joined = ending.replaceAll("_", "");
+  return ["ssn", "ssn4", "dob"].includes(joined) || joined.length >= 7;
+});
+
+const HELD_BACK_NAME_ENDING_PATTERN = new RegExp(
+  `(?:_${anyOf(HELD_BACK_NAME_ENDINGS)}|` + `${anyOf(RUN_TOGETHER_ENDINGS)})$`,
+);
+
+const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
+  type,
+  patterns: orders.map(heldBackNamePattern),
+}));
+
+/**
+ * The held back type a lookup key is a name of, or `undefined`. Punctuation
+ * inside the name parts its words as a space does (`Name (Last, First)`), and
+ * a last part in brackets is also read as left out (`DOB (mm/dd/yyyy)`). The
+ * lookup key has no closing bracket at its end.
+ *
+ * @internal
+ */
+export function heldBackType(lookupName: string): HeldBackType | undefined {
+  if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
+  const readings = [
+    lookupName,
+    lookupName.replace(/[^\p{L}\p{N}]*[([{][^()[\]{}]*$/u, ""),
+  ].map(punctuationAsUnderscore);
+  const row = HELD_BACK_NAME_PATTERNS.find(({ patterns }) =>
+    patterns.some((pattern) => readings.some((words) => pattern.test(words))),
+  );
+  if (row !== undefined) return row.type;
+  return readings.some((words) => HELD_BACK_NAME_ENDING_PATTERN.test(words))
+    ? "person_detail"
+    : undefined;
+}
 
 /**
  * The keys of {@link ALIAS_TYPE_META_MAP} that are
@@ -1098,9 +1440,9 @@ export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
  * @internal
  */
 export const SHORT_ALIAS_LOOKUP_KEYS: ReadonlySet<string> = new Set(
-  DEFAULT_COLUMN_TYPES_AND_ALIASES.flatMap(({ shortAliases = [] }) =>
-    shortAliases.map(columnNameLookupKey),
-  ),
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.flatMap((row) =>
+    "aliases" in row ? (row.shortAliases ?? []) : [],
+  ).map(columnNameLookupKey),
 );
 
 /**
@@ -1172,15 +1514,16 @@ function assertColumnNamesNonEmpty(
  *   identifier-typed column that is not the record identifier is declared
  *   `role: ignored`, so every column is declared and none is undeclared.
  *
- * A short name column beside a fuller one ({@link TypeMeta.shortAliases}) is
- * left out or declared as an identifier-typed column after the first is.
+ * A column that gives way to another of its type ({@link givesWay}) is left
+ * out or declared as an identifier-typed column after the first is.
  *
  * Under both, no identifier-typed column (`id`, `identifier`, or a name
  * {@link isUnlistedIdentifierColumn} accepts) is sent, and a linkage-key alias
  * is never sent and is matched on only where a linkage key reads it. Nor is an
- * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). Under `direct`,
- * another identifier's or an address name behind a `#` is neither sent nor
- * matched on ({@link typeMetaBehindNumberSign}).
+ * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). A name of a
+ * {@link HeldBackType} is neither sent nor matched on, nor, under `direct`, is
+ * one behind a `#` or another identifier's behind a `#`
+ * ({@link typeMetaBehindNumberSign}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -1207,9 +1550,9 @@ export interface InferMetadataOptions {
  * record number is often not unique to one record, so it never outranks a
  * column recognized as an id by name. Every other identifier-typed column is
  * left out under `declaredOnly` and declared `role: ignored` under `direct`.
- * A short name column (`First`) beside a fuller one of its type (`Given Name`)
- * is left out or ignored the same way, so the fuller one is matched on
- * whatever their order ({@link TypeMeta.shortAliases}).
+ * A short name column (`First`) beside a fuller one of its type (`Given Name`),
+ * or `#ssn` beside `ssn`, is left out or ignored the same way, so the other is
+ * matched on whatever their order ({@link givesWay}).
  * With no identifier-typed column, the run may index by a common ID, once its
  * terms are known (`withCommonIdAsRowLabel`).
  *
@@ -1247,9 +1590,10 @@ export function inferMetadata(
  * {@link inferMetadata} with an entry for every column, in header order: a
  * column that inference does not recognize gets `type: other`, `role:
  * ignored` and `isPayload: false` under the default `declaredOnly` mode, and
- * an identifier-typed column that is not the record identifier, or a short
- * name column beside a fuller one, gets `role: ignored` and `isPayload:
- * false` under both. For an editor that lists every
+ * an identifier-typed column that is not the record identifier, or one that
+ * gives way to another of its type, gets `role: ignored` and `isPayload:
+ * false` under both. A column of a {@link HeldBackType} gets the entry of an
+ * unrecognized one outside `direct`, under both. For an editor that lists every
  * input column so the operator can declare one; a run resolves its metadata
  * through {@link inferMetadata}.
  *
@@ -1283,25 +1627,32 @@ export function inferMetadataForEveryColumn(
     namedIdentifierIndex !== -1
       ? namedIdentifierIndex
       : result.findIndex((column) => column.type === "identifier");
-  const typesUnderFullerNames = new Set(
+  const typesNotGivingWay = new Set(
     result
-      .filter((column) => !hasShortAlias(column.name))
+      .filter((column) => !givesWay(column.name))
       .map((column) => column.type),
   );
   return result.map((column, index): ColumnMetadata => {
     const passedOver =
       column.type === "identifier"
         ? index !== identifierIndex
-        : hasShortAlias(column.name) && typesUnderFullerNames.has(column.type);
+        : givesWay(column.name) && typesNotGivingWay.has(column.type);
     return passedOver
       ? { ...column, role: "ignored", isPayload: false }
       : column;
   });
 }
 
-/** Whether a column name is one of the {@link TypeMeta.shortAliases}. */
-function hasShortAlias(name: string): boolean {
-  return SHORT_ALIAS_LOOKUP_KEYS.has(columnNameLookupKey(name));
+/**
+ * Whether a column is passed over where another of its type is not: its name is
+ * one of the {@link TypeMeta.shortAliases}, or an SSN name only once a `#`
+ * before it is left out.
+ */
+function givesWay(name: string): boolean {
+  const lookupName = columnNameLookupKey(name);
+  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)
+    ? SHORT_ALIAS_LOOKUP_KEYS.has(lookupName)
+    : ssnTypeMetaBehindNumberSign(name) !== undefined;
 }
 
 /**
@@ -1324,21 +1675,40 @@ function isRecordNumberOnly(name: string): boolean {
 /**
  * The type, role and payload default inference gives a column name, or
  * `undefined` for a name it does not recognize. An SSN name behind a `#` takes
- * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
- * the `identifier` row's.
+ * the `ssn` row's, an identifier name outside {@link ALIAS_TYPE_META_MAP} the
+ * `identifier` row's, and any other name of a {@link HeldBackType}
+ * {@link HELD_BACK}, so `pat_phone_number` stays a record number.
  */
 function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   const lookupName = columnNameLookupKey(name);
-  // An own-property test: `in` also matches inherited names such as
-  // `constructor` and `__proto__`, which have no entry.
-  if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName))
-    return ALIAS_TYPE_META_MAP[lookupName];
   return (
+    tableTypeMeta(lookupName) ??
     ssnTypeMetaBehindNumberSign(name) ??
     (isUnlistedIdentifierColumn(name, lookupName)
-      ? ALIAS_TYPE_META_MAP.identifier
-      : undefined)
+      ? tableTypeMeta("identifier")
+      : undefined) ??
+    (heldBackType(lookupName) === undefined ? undefined : HELD_BACK)
   );
+}
+
+/**
+ * What inference gives a column of a {@link HeldBackType}. The type itself
+ * stops here: no metadata names one, since a configuration that did would be
+ * refused.
+ */
+const HELD_BACK: TypeMetaMapped = {
+  type: "other",
+  role: "ignored",
+  isPayload: false,
+};
+
+/** The entry of {@link ALIAS_TYPE_META_MAP} for a lookup key, or `undefined`. */
+function tableTypeMeta(lookupName: string): TypeMetaMapped | undefined {
+  // An own-property test: `in` also matches inherited names such as
+  // `constructor` and `__proto__`, which have no entry.
+  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)
+    ? ALIAS_TYPE_META_MAP[lookupName]
+    : undefined;
 }
 
 /**
@@ -1348,11 +1718,8 @@ function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
 function ssnTypeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
-  const lookupName = columnNameLookupKey(bareName);
-  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
-    ALIAS_TYPE_META_MAP[lookupName].type === "ssn"
-    ? ALIAS_TYPE_META_MAP[lookupName]
-    : undefined;
+  const typeMeta = tableTypeMeta(columnNameLookupKey(bareName));
+  return typeMeta?.type === "ssn" ? typeMeta : undefined;
 }
 
 /**
@@ -1373,30 +1740,20 @@ const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
   ]);
 
 /**
- * Lookup keys of the whole-address names, which have no semantic type, that
- * `direct` inference holds back behind a `#` (`#address`).
- */
-const ADDRESS_LINE_LOOKUP_KEYS: ReadonlySet<string> = new Set(
-  wordSpellings(["address", "addr", "street_address"]),
-);
-
-/**
  * What `direct` inference gives a name it recognizes only once a `#` before it
  * is left out (`#phone`, `#RECORDNO`), or `undefined` where that name is sent.
  * An identifier-typed name takes its own type, so it can label the rows. One
- * of {@link PERSON_IDENTIFYING_TYPES} or {@link ADDRESS_LINE_LOOKUP_KEYS} is
- * held back and not matched on, so the linkage terms do not depend on the `#`.
+ * of a {@link HeldBackType} or {@link PERSON_IDENTIFYING_TYPES} is held back
+ * and not matched on, so the linkage terms do not depend on the `#`.
  */
 function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
   const typeMeta = recognizedTypeMeta(bareName);
-  if (typeMeta?.type === "identifier") return typeMeta;
-  const heldBack =
-    ADDRESS_LINE_LOOKUP_KEYS.has(columnNameLookupKey(bareName)) ||
-    (typeMeta !== undefined && PERSON_IDENTIFYING_TYPES.has(typeMeta.type));
-  return heldBack
-    ? { type: "other", role: "ignored", isPayload: false }
+  if (typeMeta === undefined) return undefined;
+  if (typeMeta.type === "identifier") return typeMeta;
+  return typeMeta === HELD_BACK || PERSON_IDENTIFYING_TYPES.has(typeMeta.type)
+    ? HELD_BACK
     : undefined;
 }
 

@@ -599,6 +599,8 @@ describe("an identifier's name behind a #", () => {
     "#street_address",
     "#Street Address",
     "#StreetAddress",
+    "#home_address",
+    "#Full Name",
     "#zip",
     "#ZIP",
     "#Zip Code",
@@ -667,7 +669,6 @@ describe("an identifier's name behind a #", () => {
     "#zip_area",
     "#address_changes",
     "#ssn_status",
-    "visits #ssn",
   ])("%j, which names no identifier, is still sent", (name) => {
     expect(directEntry(name)).toEqual({
       name,
@@ -680,7 +681,7 @@ describe("an identifier's name behind a #", () => {
   test("other than an ssn's infers nothing when declared-only", () => {
     expect(
       inferMetadata(
-        ["#RECORDNO", "#identifier", "#phone", "#address", "#zip"],
+        ["#RECORDNO", "#identifier", "#phone", "#address", "#name", "#zip"],
         [],
       ),
     ).toEqual([]);
@@ -1227,7 +1228,9 @@ test.each([
   "street",
 ])("an address-line column %s is not inferred as an address part", (name) => {
   expect(inferMetadata([name], [])).toEqual([]);
-  expect(inferMetadata([name], [], { mode: "direct" })[0].type).toBe("other");
+  expect(inferMetadata([name], [], { mode: "direct" })).toEqual([
+    { name, type: "other", role: "ignored", isPayload: false },
+  ]);
 });
 
 describe("the street address names leave every other type's names as they were", () => {

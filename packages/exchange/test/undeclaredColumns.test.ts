@@ -655,7 +655,7 @@ describe("direct-mode inference sends every column that is neither a linkage key
       ["notes"],
       ["constructor", "__proto__", "toString"],
       ["ID", "Identifier", "x_ID", "a", "a"],
-      ["first_name|last_name|dob"],
+      ["first_name|last_name|notes"],
     ];
     for (const header of headers) {
       expect(

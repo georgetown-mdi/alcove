@@ -1105,6 +1105,7 @@ test("a key splitting one value states what the run matches on", () => {
 function renderedForHeader(
   header: string[],
   standardization?: Standardization,
+  run: Parameters<typeof renderExchangeDisclosure>[5] = "configuredExchange",
 ): string[] {
   const lines: string[] = [];
   renderExchangeDisclosure(
@@ -1113,10 +1114,60 @@ function renderedForHeader(
     inferMetadata(header, [], { mode: "direct" }),
     header,
     standardization,
-    "configuredExchange",
+    run,
   );
   return lines;
 }
+
+describe("the way to send a held back column", () => {
+  const REMEDY = [
+    "    To send one anyway, rename it to a name Alcove does not recognize, " +
+      "such as address_text, and check that it is listed as sent.",
+    "    Or write a configuration with alcove init URL INPUT_FILE, uncomment " +
+      "the column's entry or set is_payload: true on the entry it has, and " +
+      "set the exchange up with alcove invite and alcove accept.",
+  ];
+
+  test("is stated beneath the held back line of a quick exchange", () => {
+    const header = ["first_name", "last_name", "Full Name", "#address"];
+    const lines = renderedForHeader(header, undefined, "quickExchange");
+    const at = lines.indexOf("  held back (enforced): Full Name, #address");
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at + 1, at + 3)).toEqual(REMEDY);
+    expect(lines.join("\n")).not.toContain("Renaming");
+    expect(renderedForHeader(header)).not.toContain(REMEDY[0]);
+    expect(
+      renderedForHeader(
+        ["first_name", "last_name", "address_text"],
+        undefined,
+        "quickExchange",
+      ),
+    ).toContain("    - address_text");
+  });
+
+  test("says what renaming the column that labels the rows does, escaped", () => {
+    expect(
+      renderedForHeader(
+        ["first_name", "last_name", "client\nid", "case_id"],
+        undefined,
+        "quickExchange",
+      ),
+    ).toContain(
+      "    Renaming client\\x0aid also changes the column that identifies " +
+        "your rows in the result.",
+    );
+  });
+
+  test("is not stated where nothing is held back", () => {
+    expect(
+      renderedForHeader(
+        ["first_name", "last_name", "notes"],
+        undefined,
+        "quickExchange",
+      ),
+    ).not.toContain(REMEDY[0]);
+  });
+});
 
 test("recognized columns no key uses are listed as held back", () => {
   // phone and email infer as linkage keys, so they are not sent, and no key of

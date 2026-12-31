@@ -1164,8 +1164,8 @@ The rules for the number:
 
 The type is inferred only from a number-named column
 ([Type inference from column names](#type-inference-from-column-names)). An
-address-line column such as `address`, `street_address` or `address1` infers
-nothing; typing it `street_number` in its metadata matches on the number it
+address-line column such as `address`, `street_address` or `address1` is not
+matched on; typing it `street_number` in its metadata matches on the number it
 starts with.
 
 | Input | Result |
@@ -1239,8 +1239,8 @@ a suffix, and it agrees only with a party whose column contains the same parts.
 The type is inferred from `street_name` and its short spellings, such as
 `street_nm`
 ([Type inference from column names](#type-inference-from-column-names)). A
-column named `street`, which often contains a whole address line, infers
-nothing.
+column named `street`, which often contains a whole address line, is not
+matched on.
 
 | Input | Result |
 | ----- | ------ |
@@ -2185,10 +2185,7 @@ header as its name in its metadata, its transform `input`, the run's display
 and the result. Every name in the tables is its own lookup key, and no two names
 in them share one.
 
-The fold has two limits. The console's quick-exchange confirm screen gives
-examples of the columns never sent and lists the columns sent; only the command line's pre-run display
-lists the names a quick exchange holds back.
-A header recognized after folding is shown as written, so on the display a
+The fold has one limit: a header recognized after folding is shown as written, so on the display a
 whitespace-padded name such as ` ssn` differs from the bare `ssn` only by that
 whitespace.
 
@@ -2266,10 +2263,117 @@ it.
 | `last_name` | `last`, `last_nm`, `lastnm`, `last_nme`, `lastnme`, `l_nm`, `lnm`, `nm_last`, `nmlast` | `last`, `last_nm` |
 | `date_of_birth` | `birthday`, `b_day`, `bday` | none |
 
+### Held back names
+
+A held back name is recognized only so that direct mode holds the column
+back: the column identifies the person, and Alcove does not match on it.
+The column infers `type: other`, `role: ignored`, `is_payload: false` in direct
+mode, and nothing when declared-only.
+The held back type is no value of `type`: no `metadata` block or linkage field
+can name one, and Alcove writes none, so a configuration written from such a
+file is read by a version that recognizes none of these names.
+Each party's own version decides which of its columns it recognizes, so in
+direct mode a partner on such a version sends these columns.
+
+This goes by the header alone.
+A header that is a code (`PID.5.1`), a question (`What is your name?`), or an
+ID name not recognized as one (`SSID`), and one with a word that is not listed
+(`DOB mm/dd/yyyy`), is sent in direct mode, whatever the column holds, unless
+its ending is that of an identifier name or one of the SSN and date of birth
+names below that are held back whatever stands before them.
+The list a run shows before it starts is where the person running it sees each
+column sent and each one held back.
+
+A held back name is composed of parts. The first table lists the words each part
+can be, and the second the forms of each type: the parts in order, where a `?`
+marks a part a name can leave out.
+The words are read together or apart, and with punctuation between them as with
+a space, so `PAT_NAME`, `HomeAddress1`, `Address (Mailing)`, and
+`Name (Last, First)` are held back names.
+A last part in brackets is also read as left out, so `DOB (mm/dd/yyyy)` and
+`Given Name(s)` are held back as `DOB` and `Given Name`, and `Address (Work)` as
+`Address`.
+A word for the person can take an `s`, plural or possessive, as in
+`Clients Last Name` or
+`Patient's Name`.
+A name in the tables above keeps its type there, and an identifier name
+([Names outside the tables](#names-outside-the-tables)), such as
+`PAT_PHONE_NUMBER` or `EmployeeID`, stays one.
+
+| Part | Words |
+| ---- | ----- |
+| `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `people`, `mbr`, `prsn`, `indv`, `indiv`, `ind`, `recip`, `bene`, `benef`, `beneficiary`, `beneficiaries`, `insured`, `claimant`, `stu`, `child`, `children`, `chld`, `kid`, `youth`, `minor`, `infant`, `baby`, `babies`, `newborn`, `juvenile`, `juv`, `arrestee`, `def`, `deft`, `respondent`, `petitioner`, `probationer`, `parolee`, `party`, `parties`, `victim`, `survivor`, `decedent`, `deceased`, `decd`, `tenant`, `guest`, `veteran`, `voter`, `contact`, `case`, `household`, `head_of_household`, `heads_of_household`, `hoh`, `payroll`, `emp`, `ee`, `employee`, `resident` |
+| `time` | `current`, `previous`, `prev`, `former`, `prior`, `permanent`, `primary` |
+| `place` | `home`, `street`, `mailing`, `mail`, `postal`, `residential`, `residence`, `res`, `physical`, `full` |
+| `address` | `address`, `addr`, `street`, `street_address`, `street_addr` |
+| `add` | `add` |
+| `line` | `line`, `ln` |
+| `number` | `1`, `2`, `3`, `4`, `number_1`, `number_2`, `number_3`, `number_4` |
+| `area` | `city_state`, `city_state_zip`, `city_state_zip_code`, `city_st_zip` |
+| `whole` | `full`, `complete`, `legal`, `current`, `full_legal`, `legal_full` |
+| `name` | `name` |
+| `nm` | `nm`, `nam` |
+| `last` | `last`, `last_name`, `lname`, `surname`, `lst`, `srnm` |
+| `first` | `first`, `first_name`, `fname`, `fst`, `frst`, `1st` |
+| `and` | `and` |
+| `initial` | `mi`, `m`, `middle`, `middle_name`, `middle_initial` |
+| `middle` | `middle`, `middle_name`, `middle_names`, `middle_nm`, `mid_name`, `m_name`, `middle_initial`, `middle_init` |
+| `mi` | `mi` |
+| `maiden` | `maiden` |
+| `former` | `maiden`, `married`, `former`, `previous`, `prev`, `prior`, `birth` |
+| `part` | `name`, `nm`, `first_name`, `middle_name`, `last_name`, `surname` |
+| `at_birth` | `at_birth` |
+| `alias` | `alias`, `aliases`, `aka`, `akas`, `nickname`, `nick_name` |
+| `preferred` | `preferred` |
+| `mailing` | `mailing`, `mail` |
+| `physical` | `physical`, `residential`, `residence`, `res`, `home` |
+| `city` | `city`, `city_name` |
+| `zip` | `zip`, `zip_code`, `zip_5`, `postal_code`, `post_code` |
+| `birthplace` | `birth_city`, `city_of_birth`, `birth_place`, `place_of_birth`, `brth_city`, `brth_place` |
+| `birth_date` | `brth_dte`, `date_of_brth`, `dt_of_brth` |
+| `matched` | each name the tables above list for a matched type |
+
+| Held back type | Forms |
+| -------------- | ----- |
+| `full_name` | `person? whole? name`, `person whole? nm`, `whole nm`, `person? name whole`, `person? whole? name? last and? first initial? name?`, `person? whole? name? first initial? and? last name?` |
+| `middle_name` | `person? whole? middle`, `person? name middle`, `person mi` |
+| `former_name` | `person? maiden`, `person? former part`, `person? part former`, `person? part at_birth` |
+| `other_name` | `person? alias part?`, `person? preferred part`, `person? part preferred` |
+| `address_line` | `person? time? place? address line? number?`, `person? address line? number? time? place?`, `person? address time? place? line? number?`, `person? place address line? number? time`, `person time? place? add line? number?`, `time place? add line? number?`, `place add line? number?`, `add line? number`, `person? time? place? area` |
+| `mailing_city` | `person? mailing address? city`, `person? city mailing` |
+| `mailing_zip` | `person? mailing address? zip`, `person? zip mailing` |
+| `physical_city` | `person? physical address? city` |
+| `physical_zip` | `person? physical address? zip` |
+| `birth_city` | `person? birthplace` |
+| `person_detail` | `person? matched`, `person? last nm`, `person? last name`, `person? first nm`, `person? first name`, `person last`, `person first`, `person? birth_date` |
+
+A name that ends in an `ssn`, `ssn4`, or `date_of_birth` name of the tables
+above is held back too, whatever stands before it, such as `MOTHER_DOB` or
+`Dependent SSN`.
+The ending is a word or words of its own, or is run together with the word
+before it where it is `ssn`, `ssn4`, `dob`, or has seven or more letters and
+digits, as in `motherssn` and `MotherDate of Birth`: `jobdate` is not a birth
+date, though it ends in `bdate`.
+The name `social` is left out, since it ends other words.
+
+Another person's name or address, such as `parent_name` or `provider_address`,
+is not held back, nor is a name that is as often no person's, such as
+`file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`,
+a work or billing address, or `add` or `mi` alone.
+In direct mode each is sent.
+Where the word for that person is one of the `person` words, or is in brackets
+at the end, the column is held back, as `Contact Name` and `Name (Parent)` are.
+The `person` part has more words than the
+[words for the person](#names-after-a-word-for-the-person) the tables match on.
+A name of a matched type after one of the others, such as `PAT_FIRST_NAME`, is
+held back and not matched on.
+
 ### Two columns of one type
 
-Except for a short name beside a fuller one
-([Short names](#short-names)), the first column of
+Beside `ssn` or another `ssn` name in the tables, one behind a `#`, such as
+`#ssn`, is passed over as a short name is beside a fuller one
+([Short names](#short-names)), whatever the order of the two.
+Otherwise the first column of
 a type in header order is the one matched on
 ([Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)).
 A later one is declared and neither matched on nor sent.
@@ -2282,18 +2386,14 @@ The tables leave out a name that is as likely to be something else, since
 inferring it would match on the wrong value or hold back a column meant to be
 sent:
 
-- Another name of the person, or another person's: `maiden_name`,
-  `former_last_name`, `birth_last_name`, `alias`, `preferred_name`,
-  `nickname`, `parent_last_name`, `mother_first_name`, `guardian_phone`,
-  `provider_last_name`, `subscriber_dob`.
-- A whole name or address: `name`, `full_name`, `address`, `street_address`,
-  `street`.
+- Another person's name or phone: `parent_last_name`, `mother_first_name`,
+  `mothers_maiden_name`, `guardian_phone`, `provider_last_name`.
 - Part of a value: `birth_day`, `birth_month`, `birth_year`, `last4`, `zip4`.
 - A word or abbreviation with other common meanings: `number`, `date`,
   `given`, `family`, `fn`, `ln`, `soc`, `ss`, `st`, `ph`, `mail`,
-  `county_code`, `contact_number`.
-- A place that may not be where the person lives: `mailing_city`,
-  `mailing_zip`, `work_zip`, `birth_state`.
+  `county_code`, `contact_number`, `mi`.
+- A place that may not be where the person lives: `work_zip`, `work_address`,
+  `mailing_state`, `birth_state`.
 
 ### Names outside the tables
 
@@ -2337,11 +2437,9 @@ block, and an invitation composed from an input file.
     `email_address`, or `zip_code`, such as `#phone` or `#zip`, the column infers `type: other`,
     `role: ignored`, `is_payload: false`: it is neither sent nor matched on, so
     it adds nothing to the linkage terms.
-  - Where the rest has the lookup key `address`, `addr`, `street_address`, or
-    `streetaddress`, the column infers the same.
-    Without the `#`, none of the four is in the tables, so each is sent in
-    direct mode.
-  - Any other address name is not read this way, since `# Unit` or
+  - Where the rest is a [held back name](#held-back-names), such as `#name` or
+    `#home_address`, the column infers the same, as it does without the `#`.
+  - A table name of any other type is not read this way, since `# Unit` or
     `#City` is as often a count.
 
   Declared-only inference infers nothing from these names, and sends none of
@@ -2411,10 +2509,10 @@ metadata has no entry for it, so the run does not index by it or send it, and
 matches on it only when a standardization transform names it as its `input`. What a party sends is exactly what its metadata declares.
 Declared-only, every inferred entry has `is_payload: false`, so the run sends no column until a `metadata` block declares one sent.
 In direct mode a column is sent when neither the tables, the `identifier` rule, nor either `#` rule above types it, and every other column infers `is_payload: false`.
-A column is a linkage key only when its lookup key is a name in the tables or
-it is an `ssn` name behind a `#`,
-so in direct mode a linkage column under any other name the `#` rules do not
-hold back, such as `Given` or `Mailing Zip`, infers `role: payload` and is sent. The
+A column is a linkage key only when its lookup key is a name in the tables
+other than a held back one, or it is an `ssn` name behind a `#`,
+so in direct mode a linkage column under a name that neither the tables nor the
+`#` rules hold back, such as `Given`, infers `role: payload` and is sent. The
 run names its undeclared columns before it connects; the operator-facing
 detail is in [Input metadata](../EXCHANGE_REFERENCE.md#input-metadata).
 

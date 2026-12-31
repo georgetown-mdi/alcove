@@ -6,6 +6,9 @@ import { parse as parseYaml } from "yaml";
 
 import {
   ALIAS_TYPE_META_MAP,
+  HELD_BACK_NAME_PARTS,
+  HELD_BACK_NAME_ROWS,
+  heldBackType,
   NAMED_IDENTIFIER_LOOKUP_KEYS,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   SHORT_ALIAS_LOOKUP_KEYS,
@@ -102,6 +105,8 @@ function parseDocument() {
   const aliasRows: string[][] = [];
   const personNameRows: string[][] = [];
   const shortNameRows: string[][] = [];
+  const heldBackPartRows: string[][] = [];
+  const heldBackFormRows: string[][] = [];
   const parameterRows: string[][] = [];
   const affixRows: string[][] = [];
   const stateCodeRows: string[][] = [];
@@ -195,6 +200,10 @@ function parseDocument() {
       personNameRows.push(...tableRows(i));
     if (/^\| Type \| Short names \|/.test(line))
       shortNameRows.push(...tableRows(i));
+    if (/^\| Part \| Words \|/.test(line))
+      heldBackPartRows.push(...tableRows(i));
+    if (/^\| Held back type \| Forms \|/.test(line))
+      heldBackFormRows.push(...tableRows(i));
     if (/^\| Parameter \| Value \|/.test(line))
       parameterRows.push(...tableRows(i));
     if (/^\| List \| Words \|/.test(line)) affixRows.push(...tableRows(i));
@@ -212,6 +221,8 @@ function parseDocument() {
     aliasRows,
     personNameRows,
     shortNameRows,
+    heldBackPartRows,
+    heldBackFormRows,
     parameterRows,
     affixRows,
     affixExamples,
@@ -228,6 +239,8 @@ const {
   aliasRows,
   personNameRows,
   shortNameRows,
+  heldBackPartRows,
+  heldBackFormRows,
   parameterRows,
   affixRows,
   affixExamples,
@@ -458,6 +471,29 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
       expect(documented.get(name), name).toEqual(ALIAS_TYPE_META_MAP[name]);
   });
 
+  test("list the parts of a held back name and the forms of each type", () => {
+    // The document states the `matched` part as the tables above it.
+    const { matched, ...parts } = HELD_BACK_NAME_PARTS;
+    expect(matched.length).toBeGreaterThan(0);
+    expect(heldBackPartRows.at(-1)).toEqual([
+      "`matched`",
+      "each name the tables above list for a matched type",
+    ]);
+    expect(
+      Object.fromEntries(
+        heldBackPartRows
+          .slice(0, -1)
+          .map(([part, words]) => [unwrapCodeSpan(part), namesIn(words)]),
+      ),
+    ).toEqual(parts);
+    expect(
+      heldBackFormRows.map(([type, forms]) => ({
+        type: unwrapCodeSpan(type),
+        orders: namesIn(forms),
+      })),
+    ).toEqual(HELD_BACK_NAME_ROWS);
+  });
+
   test("list the short names the code passes over beside a fuller one", () => {
     expect(
       new Set(documentedShortNames().flatMap(({ names }) => names)),
@@ -476,7 +512,11 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
     ].map((match) => match[1]);
     expect(leftOut.length).toBeGreaterThan(0);
     expect(
-      leftOut.filter((name) => Object.hasOwn(ALIAS_TYPE_META_MAP, name)),
+      leftOut.filter(
+        (name) =>
+          Object.hasOwn(ALIAS_TYPE_META_MAP, name) ||
+          heldBackType(name) !== undefined,
+      ),
     ).toEqual([]);
   });
 

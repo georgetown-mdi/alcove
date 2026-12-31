@@ -48,11 +48,11 @@ const profile: ProfiledJobInput = {
   ]),
 };
 
-test("the quick exchange confirm explains a key marked less certain with its own remedy", async () => {
+function mountConfirm(profileShown: ProfiledJobInput) {
   const noop = () => undefined;
   app.render(
     createElement(DirectConfirmSection, {
-      profile,
+      profile: profileShown,
       csvDelimiter: undefined,
       identity: "",
       onIdentity: noop,
@@ -67,6 +67,52 @@ test("the quick exchange confirm explains a key marked less certain with its own
       running: false,
     }),
   );
+}
+
+test("the quick exchange confirm names the columns held back", async () => {
+  mountConfirm({
+    ...profile,
+    columns: [...profile.columns, "Full Name", "Home Address", "notes"],
+  });
+  const list = page.getByRole("list", {
+    name: "Columns held back from your file",
+  });
+  await expect
+    .poll(() =>
+      list
+        .getByRole("listitem")
+        .elements()
+        .map((item) => item.textContent),
+    )
+    .toEqual(["client_id", "Full Name", "Home Address"]);
+  await expect
+    .element(
+      page.getByText(
+        "To send one, change its name in your file to one Alcove does not " +
+          "recognize, such as address_text, then go back to Your file and " +
+          "press 'Read again'. Or use the invitation flow and, under " +
+          "Matching & sharing, set the column to 'Sent to your partner'.",
+      ),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      page.getByText(
+        "Renaming client_id also changes the column that identifies your " +
+          "rows in the result.",
+      ),
+    )
+    .toBeVisible();
+});
+
+test("the quick exchange confirm lists no column held back where there is none", async () => {
+  mountConfirm({ ...profile, columns: profile.columns.slice(1) });
+  await expect.element(page.getByText(LESS_CERTAIN_TERMS_LINE)).toBeVisible();
+  expect(page.getByText("Columns held back from your file").query()).toBeNull();
+});
+
+test("the quick exchange confirm explains a key marked less certain with its own remedy", async () => {
+  mountConfirm(profile);
 
   await expect.element(page.getByText(LESS_CERTAIN_TERMS_LINE)).toBeVisible();
   const name = lessCertainInfoLabel();
