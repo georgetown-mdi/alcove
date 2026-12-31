@@ -385,7 +385,7 @@ describe("the artifacts one console run leaves in its folder", () => {
     expect(stamps.size).toBe(1);
     const [stamp] = [...stamps] as [string];
     expect(new Set(artifacts.map(({ kind }) => kind))).toEqual(
-      new Set(["result", "record", "keys", "terms", "receipt"]),
+      new Set(["result", "record", "keys", "receipt"]),
     );
 
     const { createdAt } = JSON.parse(
