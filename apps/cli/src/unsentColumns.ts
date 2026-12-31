@@ -179,8 +179,8 @@ function isWritten(write: () => void): boolean {
 const NAME_PLACEHOLDER = `${CONFIG_PLACEHOLDER_PREFIX}NAME`;
 
 /**
- * The entries `alcove init` would write for `unlisted`, each block's beneath a
- * comment saying where it goes, all in printable ASCII. A column has the role
+ * The entries `alcove init` would write for `unlisted`, in printable ASCII,
+ * each block's beneath a comment saying where it goes. A column has the role
  * the run gives it, so that the run goes on matching on the same columns. The
  * entries go last in the block, since the first column of a type is the one
  * matched on. Beside a `standardization` block, a field the run reads from such
