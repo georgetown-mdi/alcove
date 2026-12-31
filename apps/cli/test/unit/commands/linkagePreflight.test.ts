@@ -204,8 +204,8 @@ test("a column the configuration's metadata names and the CSV lacks is named, wi
   );
   expect(links[0]!.split("\n")).toHaveLength(2);
   expect(remedyOf(links)).toBe(
-    "To fix: rename the column in your file to DOB, or change DOB to the new " +
-      "name wherever the exchange's configuration lists it, under metadata.",
+    "To fix: rename the column in your file back to DOB, or change DOB to " +
+      "the new name wherever the exchange's configuration lists it, under metadata.",
   );
   expect(links.join("\n")).not.toContain("\\x0a");
 });
@@ -258,59 +258,68 @@ describe("a column the configuration names that the CSV lacks", () => {
 
   test.each([
     {
-      listed: "in both blocks, with one column that may be it",
+      listed: "in both blocks",
       columns: ["birth_date", "ssn"],
       standardization: cleaned("dob"),
       metadata: [dob, ssn],
-      expected:
-        "rename birth_date in your file to dob, or change dob to birth_date " +
-        "wherever /x/ours.yaml lists it, under metadata and standardization.",
+      blocks: "metadata and standardization",
     },
     {
-      listed: "in the cleaning alone, with two that may be it",
-      columns: ["birth_date", "date_of_birth"],
+      listed: "in the cleaning alone",
+      columns: ["birth_date"],
       standardization: cleaned("dob"),
       metadata: undefined,
-      expected:
-        "rename the column in your file to dob, or change dob to the new " +
-        "name wherever /x/ours.yaml lists it, under standardization.",
+      blocks: "standardization",
     },
     {
-      listed: "in the columns alone, with none that may be it",
+      listed: "in the columns alone",
       columns: ["notes"],
       standardization: undefined,
       metadata: [dob],
-      expected:
-        "rename the column in your file to dob, or change dob to the new " +
-        "name wherever /x/ours.yaml lists it, under metadata.",
+      blocks: "metadata",
     },
   ])(
     "is fixed by either name: listed $listed",
-    ({ columns, standardization, metadata, expected }) => {
+    ({ columns, standardization, metadata, blocks }) => {
       expect(remedy(columns, dobTerms(), standardization, metadata)).toBe(
-        `To fix: ${expected}`,
+        "To fix: rename the column in your file back to dob, or change dob " +
+          `to the new name wherever /x/ours.yaml lists it, under ${blocks}.`,
       );
     },
   );
 
-  test("is named with each other such column", () => {
-    expect(remedy(["notes"], both, cleaned("dob", "ssn"), [dob, ssn])).toBe(
-      "To fix: rename the columns in your file to dob and ssn, or change " +
-        "each to its new name wherever /x/ours.yaml lists it, under metadata " +
-        "and standardization.",
+  test("is named with each other such column, once each", () => {
+    const terms: LinkageTerms = {
+      ...both,
+      linkageFields: [...both.linkageFields, { name: "last4", type: "ssn4" }],
+      linkageKeys: [
+        ...both.linkageKeys,
+        { name: "LAST4", elements: [{ field: "last4" }] },
+      ],
+    };
+    expect(
+      remedy(["social_security_number", "ssn_last_4"], terms, undefined, [
+        dob,
+        ssn,
+      ]),
+    ).toBe(
+      "To fix: rename the columns in your file back to their old names (dob, " +
+        "ssn), or change each old name to the new one wherever /x/ours.yaml " +
+        "lists it, under metadata.",
     );
   });
 
-  test("leaves a field no column is named for its own remedy, and an invitation its last step", () => {
-    expect(remedy(["notes"], both, cleaned("dob"), [dob])).toBe(
-      "To fix: rename the column in your file to dob, or change dob to the " +
-        "new name wherever /x/ours.yaml lists it, under metadata and " +
-        "standardization and provide a CSV that covers the other required " +
-        `field types, ${messaging.blockRemedy}`,
+  test("is a sentence of its own before another remedy and an invitation's last step", () => {
+    const renamed =
+      "To fix: rename the column in your file back to dob, or change dob to " +
+      "the new name wherever /x/ours.yaml lists it, under metadata.";
+    expect(remedy(["notes"], both, undefined, [dob])).toBe(
+      `${renamed} Provide a CSV that covers the other required field types, ` +
+        messaging.blockRemedy,
     );
-    expect(
-      remedy(["notes"], dobTerms(), undefined, [dob], mintMessaging),
-    ).toMatch(/under metadata, then generate the invitation again\.$/);
+    expect(remedy(["notes"], dobTerms(), undefined, [dob], mintMessaging)).toBe(
+      `${renamed} Then generate the invitation again.`,
+    );
   });
 });
 
@@ -825,9 +834,9 @@ describe("a key over a type whose column is declared in metadata", () => {
         ],
       ),
     ).toBe(
-      `To fix: ${declareTypeStep} Rename the column in your file to DOB, or ` +
+      `To fix: ${declareTypeStep} Rename the column in your file back to DOB, or ` +
         "change DOB to the new name wherever the exchange's configuration " +
-        `lists it, under metadata, ${messaging.blockRemedy}`,
+        "lists it, under metadata. Request a fresh invitation.",
     );
   });
 
@@ -903,7 +912,7 @@ test("a private-key marker in a named column or field costs that name, not the t
       "dob[redacted private key] (date_of_birth) reads, so ",
   );
   expect(remedyOf(links)).toBe(
-    "To fix: rename the column in your file to DOB[redacted private key], or " +
+    "To fix: rename the column in your file back to DOB[redacted private key], or " +
       "change DOB[redacted private key] to the new name wherever the " +
       "exchange's configuration lists it, under metadata.",
   );

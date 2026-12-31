@@ -1068,12 +1068,12 @@ saved in ./alcove.yaml: the columns this run matched on and how it cleaned them.
 - **An ID column that labels your rows, renamed later,** does not stop the run: the result labels your rows by their position in the file instead. Change its name under `metadata`.
 - **A common ID that labels your rows** stops doing so once the file gains another ID column. To keep it, set `role: identifier` on its [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) entry.
 - **Dates whose layout is not clear.** The run saves the columns but not the cleaning, and says which of these it met:
-  - **The dates fit two layouts equally**, such as `02/03/1975` with no day above 12 anywhere in the column. The run names the layout it read them in and the other one. If it read them correctly, do nothing: a run whose dates include a day above 12 saves the cleaning. If not, [set the layout yourself](#setting-the-date-layout-yourself).
-  - **More of the dates fit another layout than the one the run used**, such as `25/01/80`, day first with a two-digit year, which no run chooses by itself. A warning names both layouts. Matches may be missing, so [set the layout](#setting-the-date-layout-yourself) and run again.
+  - **Every date reads as well with day and month swapped**, such as `02/03/1975` with no day above 12 anywhere in the column. The run names the layout it read them in and the other one. If it read them correctly, do nothing: a run whose dates include a day above 12 saves the cleaning. If not, [set the layout yourself](#setting-the-date-layout-yourself).
+  - **More of the dates fit the layout with day and month swapped**, such as `25/01/80`, day first with a two-digit year, which no run chooses by itself. A warning names both layouts. Matches may be missing, so [set the layout](#setting-the-date-layout-yourself) and run again.
   - **The dates are in more than one layout.** A warning says so, and only the dates in the layout it names were read. Write every date in the column in one layout.
   - **No value reads as a date**, in a column you allow to be blank. If the column does hold dates, [set their layout](#setting-the-date-layout-yourself).
 
-  A run that matched nothing saves nothing and writes none of these lines. Its `inferred date of birth format` line still names the layout it read.
+  A few mistyped dates in a long column do not keep the cleaning from being saved. A run that matched nothing saves nothing, and writes only the two warnings.
 - **A configuration that cannot be written**, because it is read-only or uses a YAML anchor, alias, or merge key where the blocks would go, does not change the run's result or its exit code. A warning names the file and what was not saved, and each later run tries again. To stop the warning on a file you keep read-only, [add the blocks to it](#adding-the-blocks-to-a-read-only-configuration).
 
 To match on another column, or clean one differently, edit the blocks, or remove both and run again.

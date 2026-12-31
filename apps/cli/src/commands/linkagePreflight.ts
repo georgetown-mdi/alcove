@@ -145,14 +145,6 @@ function relistColumnRemedy(
   );
 }
 
-/** A column of `blocking` that the configuration names and the CSV lacks. */
-interface RenamedColumn {
-  column: string;
-  /** The CSV's one column that its name gives the field's type and that the
-   * configuration does not name: likely the same column under a new name. */
-  likely: string | undefined;
-}
-
 /** The blocks of `metadata` and `standardization` that name `column`. */
 function blocksNaming(
   column: string,
@@ -172,26 +164,22 @@ function blocksNaming(
  * `configPath` name and the CSV lacks.
  */
 function renameColumnRemedy(
-  renamed: ReadonlyArray<RenamedColumn>,
-  blocks: ReadonlyArray<string>,
+  renamed: ReadonlySet<string>,
+  blocks: ReadonlySet<string>,
   configPath: string | undefined,
 ): string {
-  const shown = (column: string) =>
-    clipToRenderedCost(redactPrivateKeyMaterial(column), LEAD_NAME_BUDGET);
-  const where =
-    `wherever ${configPath ?? "the exchange's configuration"} lists it, ` +
-    `under ${blocks.join(" and ")}`;
-  if (renamed.length > 1)
-    return (
-      "rename the columns in your file to " +
-      `${renamed.map(({ column }) => shown(column)).join(" and ")}, or ` +
-      `change each to its new name ${where}`
-    );
-  const [{ column, likely }] = renamed;
+  const [column, ...others] = [...renamed].map((name) =>
+    clipToRenderedCost(redactPrivateKeyMaterial(name), LEAD_NAME_BUDGET),
+  );
   return (
-    `rename ${likely === undefined ? "the column" : shown(likely)} in your ` +
-    `file to ${shown(column)}, or change ${shown(column)} to ` +
-    `${likely === undefined ? "the new name" : shown(likely)} ${where}`
+    (others.length === 0
+      ? `rename the column in your file back to ${column}, or change ` +
+        `${column} to the new name`
+      : "rename the columns in your file back to their old names " +
+        `(${[column, ...others].join(", ")}), or change each old name to the ` +
+        "new one") +
+    ` wherever ${configPath ?? "the exchange's configuration"} lists it, ` +
+    `under ${[...blocks].join(" and ")}.`
   );
 }
 
@@ -594,25 +582,14 @@ export function checkLinkageSatisfiability(
     (blocking) =>
       listedOtherwise.has(blocking.field.name) && !needsDeclaredType(blocking),
   );
-  const renamed = new Map<string, RenamedColumn>();
+  const renamed = new Set<string>();
   const renamedIn = new Set<string>();
-  for (const { field, column } of blockingUnsatisfied) {
+  for (const { column } of blockingUnsatisfied) {
     if (column === undefined) continue;
-    const blocks = blocksNaming(column, metadata, standardization);
-    if (blocks.length === 0) continue;
-    const candidates = inferMetadata(
-      columns.filter((name) => name.length > 0),
-      [],
-    ).filter(
-      ({ name, type }) =>
-        type === field.type &&
-        blocksNaming(name, metadata, standardization).length === 0,
-    );
-    renamed.set(column, {
-      column,
-      likely: candidates.length === 1 ? candidates[0].name : undefined,
-    });
-    for (const block of blocks) renamedIn.add(block);
+    for (const block of blocksNaming(column, metadata, standardization)) {
+      renamed.add(column);
+      renamedIn.add(block);
+    }
   }
   const csvStillCovers = !blockingUnsatisfied.every(
     (blocking) =>
@@ -636,14 +613,6 @@ export function checkLinkageSatisfiability(
             ),
         ),
       );
-    if (renamed.size > 0)
-      remedies.push(
-        renameColumnRemedy(
-          [...renamed.values()],
-          [...renamedIn],
-          messaging.configPath,
-        ),
-      );
     if (!lacksDeclaredType) {
       if (csvStillCovers || !fixedInConfiguration)
         remedies.push(
@@ -665,27 +634,33 @@ export function checkLinkageSatisfiability(
   const closing =
     (lacksDeclaredType ? messaging.noConfigurationRemedy : undefined) ??
     messaging.blockRemedy;
-  const remedyLine = declareType
-    ? "To fix: " +
-      asClause(
-        [
-          DECLARE_COLUMN_TYPE_REMEDY,
-          ...(needBinding(terms, blockingUnsatisfied.filter(needsDeclaredType))
-            ? [BIND_FIELD_REMEDY]
-            : []),
-          asSentence(
-            remedies.length > 0
-              ? `${remedies.join(" and ")}, ${messaging.blockRemedy}`
-              : messaging.blockRemedy,
-          ),
-        ].join(" "),
-      )
-    : // A renamed column needs no new terms.
-      renamed.size > 0 &&
-        remedies.length === 1 &&
-        messaging.termsStanding === "agreed"
-      ? `To fix: ${remedies[0]}.`
-      : `To fix: ${remedies.join(" and ")}, ${closing}`;
+  // A renamed column alone needs no new terms.
+  const renameAlone =
+    renamed.size > 0 &&
+    remedies.length === 0 &&
+    !declareType &&
+    messaging.termsStanding === "agreed";
+  const remedyLine =
+    "To fix: " +
+    asClause(
+      [
+        ...(declareType ? [DECLARE_COLUMN_TYPE_REMEDY] : []),
+        ...(declareType &&
+        needBinding(terms, blockingUnsatisfied.filter(needsDeclaredType))
+          ? [BIND_FIELD_REMEDY]
+          : []),
+        ...(renamed.size > 0
+          ? [renameColumnRemedy(renamed, renamedIn, messaging.configPath)]
+          : []),
+        ...(remedies.length > 0
+          ? [`${remedies.join(" and ")}, ${closing}`]
+          : renameAlone
+            ? []
+            : [closing]),
+      ]
+        .map(asSentence)
+        .join(" "),
+    );
 
   const shortfall = summarizeLinkageShortfall(verdict, messaging.termsStanding);
   const lines = [

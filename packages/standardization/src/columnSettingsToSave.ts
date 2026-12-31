@@ -86,7 +86,11 @@ export function columnSettingsToSave(
     for (const { input: column, steps = [] } of cleaning) {
       const readAs = statedDateInputFormat(steps);
       if (readAs === undefined) continue;
-      const evidence = dateLayoutEvidence(steps, columnValues(rawRows, column));
+      const evidence = dateLayoutEvidence(
+        readAs,
+        steps,
+        columnValues(rawRows, column),
+      );
       if (evidence.shows !== "layout")
         unsettled.set(column, { column, readAs, evidence });
     }

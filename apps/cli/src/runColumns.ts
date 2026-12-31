@@ -29,8 +29,9 @@ type RunColumns = Pick<
  * configuration at `configPath` it ran from, where that states no `metadata`
  * or no `standardization` ({@link columnSettingsToSave}), and write through
  * `writeLine` which column each field is read from. Nothing is saved or
- * written where the configuration states both, or where `result` says that
- * nothing matched, which a wrong column can cause.
+ * written where the configuration states both. Where `result` says that nothing
+ * matched, which a wrong column can cause, nothing is saved and only the
+ * warnings on its dates are written.
  *
  * Never throws and leaves the exit code alone: the exchange is complete, and a
  * later run saves what this one could not, so a failure is a warning.
@@ -47,10 +48,10 @@ export function saveRunColumns(params: {
   if (
     used === undefined ||
     (used.stated.metadata !== undefined &&
-      used.stated.standardization !== undefined) ||
-    knownToMatchNothing(result)
+      used.stated.standardization !== undefined)
   )
     return;
+  const matchedNothing = knownToMatchNothing(result);
   let saves: ColumnSettingsToSave;
   try {
     saves = columnSettingsToSave(
@@ -60,12 +61,15 @@ export function saveRunColumns(params: {
       prepared.includeOwnColumns === "all",
     );
   } catch (err) {
-    log.warn(unsavedText({}, err));
+    if (!matchedNothing) log.warn(unsavedText({}, err));
     return;
   }
   const { add, columnByField, unsettledDates } = saves;
-  let writable = true;
-  if (add.metadata !== undefined || add.standardization !== undefined)
+  let warningsOnly = matchedNothing;
+  if (
+    !matchedNothing &&
+    (add.metadata !== undefined || add.standardization !== undefined)
+  )
     try {
       persistColumnSettings(configPath, add);
       const fields = matchedFieldsWithColumns(
@@ -82,11 +86,11 @@ export function saveRunColumns(params: {
       for (const { label, columns } of fields)
         writeLine(`  ${label}: ${columns.map(shownColumn).join(", ")}`);
     } catch (err) {
-      writable = false;
+      warningsOnly = true;
       log.warn(unsavedText(add, err));
     }
   for (const dates of unsettledDates)
-    reportUnsettledDates(dates, writable, writeLine, log);
+    reportUnsettledDates(dates, warningsOnly, writeLine, log);
 }
 
 const blockNames = (add: StatedColumnSettings): string[] =>
@@ -109,17 +113,17 @@ function savedText(add: StatedColumnSettings): string {
 
 /** Say how the dates of a column were read and why the cleaning is not saved:
  * a warning where that is likely to have cost matches, and otherwise a line,
- * left out where the file is not `writable`, whose own warning says what to do. */
+ * left out under `warningsOnly`. */
 function reportUnsettledDates(
   { column, readAs, evidence }: UnsettledDates,
-  writable: boolean,
+  warningsOnly: boolean,
   writeLine: (line: string) => void,
   log: { warn: (message: string) => void },
 ): void {
   const shown = shownColumn(column);
   switch (evidence.shows) {
     case "either":
-      if (!writable) return;
+      if (warningsOnly) return;
       writeLine(
         `the cleaning is not saved: the dates in ${shown} were read as ` +
           `${readAs}, but could also be ${evidence.other}. If ${readAs} is ` +
@@ -144,7 +148,7 @@ function reportUnsettledDates(
       );
       return;
     case "none":
-      if (!writable) return;
+      if (warningsOnly) return;
       writeLine(
         `the cleaning is not saved: ${shown} holds no value that reads as a ` +
           "date. If its dates are in another layout, set input_format: see " +

@@ -165,6 +165,10 @@ describe("every column of the input", () => {
 });
 
 describe("the cleaning of a date column", () => {
+  const BIRTHS_2001_TO_2012 = ["20080312", "20090704", "20101112"];
+  const LONG_MONTH_FIRST = Array.from({ length: 300 }, () => "01/25/1990");
+  const LONG_DAY_FIRST = Array.from({ length: 300 }, () => "25/01/1990");
+
   test.each([
     { shown: "a day above 12", values: ["01/02/1990", "01/25/1990"] },
     { shown: "a day above 12, day first", values: ["25/01/1990"] },
@@ -172,7 +176,19 @@ describe("the cleaning of a date column", () => {
     { shown: "no separators and a day above 12", values: ["01251990"] },
     {
       shown: "the year first, no separators, in 2001 to 2012",
-      values: ["20101112", "20030312", "20121225", "20080704"],
+      values: BIRTHS_2001_TO_2012,
+    },
+    {
+      shown: "the same, but for one invalid date",
+      values: [...BIRTHS_2001_TO_2012, "20081503"],
+    },
+    {
+      shown: "the month first, but for one of many",
+      values: [...LONG_MONTH_FIRST, "25/01/1990"],
+    },
+    {
+      shown: "the day first, but for one of many",
+      values: [...LONG_DAY_FIRST, "01/25/1990"],
     },
   ])("is saved where the values show $shown", ({ values }) => {
     const { add, unsettledDates } = saved([BORN], {}, ["dob"], {
@@ -197,7 +213,7 @@ describe("the cleaning of a date column", () => {
     },
     {
       shown: "no day above 12, no separators",
-      values: ["01021990"],
+      values: ["01021990", "1021990"],
       readAs: "MMDDYYYY",
       evidence: { shows: "either", other: "DDMMYYYY" },
     },
@@ -208,10 +224,16 @@ describe("the cleaning of a date column", () => {
       evidence: { shows: "other", other: "DD/MM/YY" },
     },
     {
-      shown: "a day-first layout no run infers, by all of them",
-      values: ["25011990"],
+      shown: "a day above 12 only in a year the cleaning drops",
+      values: ["25/12/1880", "01/02/1980"],
+      readAs: "DD/MM/YYYY",
+      evidence: { shows: "either", other: "MM/DD/YYYY" },
+    },
+    {
+      shown: "the month first and the day first, one each",
+      values: ["12/25/1980", "25/12/1980", "01/02/1980"],
       readAs: "MM/DD/YYYY",
-      evidence: { shows: "other", other: "DDMMYYYY" },
+      evidence: { shows: "several" },
     },
     {
       shown: "two layouts, half each",

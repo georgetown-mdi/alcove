@@ -255,6 +255,27 @@ describe("what a completed run saves and prints", () => {
     ]);
   });
 
+  test.each([
+    { dates: "another layout", dob: DAY_FIRST, warned: ["more of them fit"] },
+    {
+      dates: "two layouts",
+      dob: ["12/25/1980", "1975-02-14"],
+      warned: ["are in more than one layout"],
+    },
+    { dates: "either of two layouts", dob: "02/03/1980", warned: [] },
+  ])(
+    "after a run that matched nothing, only a warning: dates in $dates",
+    ({ dob, warned }) => {
+      const result: ResultDelivery = { kind: "stdout", matchedRows: 0 };
+      const { printed, warnings } = save({ dob, result });
+      expect(printed).toEqual([]);
+      expect(warnings).toEqual(
+        warned.map((text) => expect.stringContaining(text)),
+      );
+      expect(read()).toBe(TEMPLATE);
+    },
+  );
+
   test("a line that promises no save where no value reads as a date", () => {
     const { printed, warnings } = save({
       dob: "25.12.1980",

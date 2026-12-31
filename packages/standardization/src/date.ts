@@ -240,18 +240,8 @@ export function bestDateInputFormats(
   values: Iterable<string>,
   others: ReadonlyArray<string> = [],
 ): string[] {
-  return scanDateInputFormats(steps, values, others)?.formats ?? [];
-}
-
-/** The scan {@link bestDateInputFormats} makes; `undefined` where no step
- * parses a date or a step cannot be built. */
-function scanDateInputFormats(
-  steps: ReadonlyArray<StandardizationStep>,
-  values: Iterable<string>,
-  others: ReadonlyArray<string>,
-): { formats: string[]; parsed: number } | undefined {
   const stated = statedDateInputFormat(steps);
-  if (stated === undefined) return undefined;
+  if (stated === undefined) return [];
   const parsing = steps.slice(0, dateParsingStepIndex(steps) + 1);
   let parsers: Array<FormatParser<string>>;
   try {
@@ -259,60 +249,86 @@ function scanDateInputFormats(
       (format) => formatParser(format, withDateInputFormat(parsing, format)),
     );
   } catch {
-    return undefined;
+    return [];
   }
   const scan = createFormatScan(parsers);
   for (const value of values) {
     if (!scan.add(value)) break;
   }
-  return scan.result();
+  return scan.result().formats;
 }
 
-/** The layouts no run infers, each under the inferred one that differs from it
- * only in the order of day and month. */
-const DAY_FIRST_OF: ReadonlyMap<string, string> = new Map([
-  ["MMDDYYYY", "DDMMYYYY"],
-  ["MM/DD/YY", "DD/MM/YY"],
-]);
+/** Each layout a run infers that starts with the day or the month, and the one
+ * that swaps the two. */
+const DAY_AND_MONTH_SWAPPED: ReadonlyMap<string, string> = new Map(
+  [
+    ["MM/DD/YYYY", "DD/MM/YYYY"],
+    ["MM-DD-YYYY", "DD-MM-YYYY"],
+    ["MMDDYYYY", "DDMMYYYY"],
+    ["MM/DD/YY", "DD/MM/YY"],
+  ].flatMap(([a, b]): Array<[string, string]> => [
+    [a, b],
+    [b, a],
+  ]),
+);
 
 /** How a column's values bear out the layout they were read under. */
 export type DateLayoutEvidence =
-  /** No other layout parses as many of them. */
+  /** They are in that layout, whatever a few of them show. */
   | { shows: "layout" }
-  /** `other` parses as many, so either could be the layout. */
+  /** Every date reads as well under `other`. */
   | { shows: "either"; other: string }
-  /** `other` parses more. */
+  /** More of them read only under `other` than only as they were read. */
   | { shows: "other"; other: string }
-  /** No layout parses more than half of the values some layout parses. */
+  /** They are in more than one layout, and none is most of them. */
   | { shows: "several" }
-  /** No layout parses any. */
+  /** None is a date in that layout or the one it is compared with. */
   | { shows: "none" };
 
 /**
- * Whether `values` show that the layout the first `parse_date` of `steps`
- * reads them under is theirs. Every layout a run infers is compared, and so
- * are the day-first ones none does: one that parses more values always counts,
- * and one that parses as many only beside its month-first counterpart, since
- * a `YYYYMMDD` date from 2001 to 2012 also parses as `DDMMYYYY`.
+ * Whether `values` are in the layout `read`, which the run inferred for `steps`,
+ * the cleaning it read them by. It is compared only with the one that swaps its
+ * day and month: any other that reads the same digits, such as `DDMMYYYY` for a
+ * `YYYYMMDD` date, gives another year. The scan is bounded as
+ * {@link inferDateFormatWithCounts} is.
  */
 export function dateLayoutEvidence(
+  read: string,
   steps: ReadonlyArray<StandardizationStep>,
   values: Iterable<string>,
 ): DateLayoutEvidence {
-  const read = statedDateInputFormat(steps);
-  const scan = scanDateInputFormats(steps, values, [...DAY_FIRST_OF.values()]);
-  if (read === undefined || scan === undefined || scan.parsed === 0)
-    return { shows: "none" };
-  if (scan.formats.length === 0) return { shows: "several" };
-  if (!scan.formats.includes(read))
-    return { shows: "other", other: scan.formats[0] };
-  const inferred: ReadonlyArray<string> = CANDIDATE_DATE_FORMATS;
-  const other = scan.formats.find(
-    (format) =>
-      format !== read &&
-      (inferred.includes(format) || DAY_FIRST_OF.get(read) === format),
-  );
-  return other === undefined ? { shows: "layout" } : { shows: "either", other };
+  const parsing = dateParsingStepIndex(steps);
+  const parserOf = (inputFormat: string) =>
+    formatParser(
+      inputFormat,
+      steps.map((step, at) =>
+        at === parsing
+          ? { ...step, params: { ...step.params, inputFormat } }
+          : step,
+      ),
+    )[1];
+  const other = DAY_AND_MONTH_SWAPPED.get(read);
+  const parsesAsRead = parserOf(read);
+  const parsesSwapped = other === undefined ? () => false : parserOf(other);
+  const inferrer = createDateFormatInferrer();
+  let both = 0;
+  let onlyAsRead = 0;
+  let onlySwapped = 0;
+  for (const value of values) {
+    const asRead = parsesAsRead(value);
+    const swapped = parsesSwapped(value);
+    if (asRead && swapped) both += 1;
+    else if (asRead) onlyAsRead += 1;
+    else if (swapped) onlySwapped += 1;
+    if (!inferrer.add(value)) break;
+  }
+  if (both + onlyAsRead + onlySwapped === 0) return { shows: "none" };
+  if (other !== undefined && onlySwapped > onlyAsRead)
+    return { shows: "other", other };
+  if (inferrer.result().format === undefined) return { shows: "several" };
+  if (other === undefined || onlyAsRead > onlySwapped)
+    return { shows: "layout" };
+  return onlyAsRead === 0 ? { shows: "either", other } : { shows: "several" };
 }
 
 /**
