@@ -1178,7 +1178,7 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * Remove `path`; a missing file rejects with SFTP status 2. Once a removal of
-   * the file last read was cut off, that file alone is removed
+   * the file last read has failed, that file alone is removed
    * ({@link attemptDelete}).
    */
   delete(path: string): Promise<void> {

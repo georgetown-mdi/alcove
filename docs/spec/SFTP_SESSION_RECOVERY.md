@@ -245,7 +245,7 @@ In delete mode the partner's consume-delete removes exactly this party's own sel
 **A repeated delete removes only the file that was read.**
 Where the files are deleted as they are read, a message's name holds only its writer's id and its size, so two messages in a row of one size have one name.
 A delete that took effect, its reply lost, lets the partner write the next message under that name before this side is back, and deleting the name again would lose it: the run would then end at the gap in the sequence numbers.
-So each transport holds the first 64 bytes (`FILE_HEAD_BYTES`) of the file it last read, or all of a shorter file, past the header that holds the sequence number.
+So each transport holds the first 64 bytes (`FILE_HEAD_BYTES`) of the file it last read, or all of a shorter file; the sequence number is among them.
 One file is enough: the message loop deletes a message before it reads the next file.
 Once a delete of that file has failed, every later attempt at it (`attemptDelete`), the message loop's own second delete included, reads the same bytes of the file now under the name and goes by them (`reissueDelete`):
 
