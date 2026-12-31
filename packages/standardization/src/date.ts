@@ -260,9 +260,10 @@ export function bestDateInputFormats(
 
 /**
  * Whether `values` show that they are in the layout `read`, under which `steps`
- * cleaned them: it is the one {@link inferDateFormatWithCounts} infers and,
- * unless it starts with the year, more of them read under it than with its day
- * and month swapped. The scan is bounded as that one is.
+ * cleaned them: it is the one {@link inferDateFormatWithCounts} infers, it
+ * parses more than half of the non-empty values, and, unless it starts with the
+ * year, more of them read under it than with its day and month swapped. The
+ * scan is bounded as that one is.
  */
 export function datesShowLayout(
   read: string,
@@ -285,8 +286,10 @@ export function datesShowLayout(
     moreAsRead += Number(parsesAsRead(value)) - Number(parsesSwapped(value));
     if (!inferrer.add(value)) break;
   }
+  const { format, scanned, unparsed } = inferrer.result();
   return (
-    inferrer.result().format === read &&
+    format === read &&
+    unparsed * 2 < scanned &&
     (read.startsWith("YYYY") || moreAsRead > 0)
   );
 }

@@ -83,7 +83,6 @@ export function saveRunColumns(params: {
         writeLine(`  ${label}: ${columns.map(shownColumn).join(", ")}`);
     } catch (err) {
       log.warn(unsavedText(add, err));
-      return;
     }
   for (const { column, readAs } of unsettledDates)
     writeLine(

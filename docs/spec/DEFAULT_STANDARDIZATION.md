@@ -942,6 +942,22 @@ use the `MM/DD/YYYY` default.
 | `"1/1/1901"` | `null` |
 | `"01/01/1985"` | `"19850101"` |
 
+#### Saving the cleaning of dates
+
+A run adds a `standardization` block to a configuration that has none
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
+only where every date column the block would name shows that it is in the
+layout the run read it by. Otherwise no part of the block is added; a
+`metadata` block the configuration lacks is still added. A column shows its
+layout where all of these hold over the values inference scans:
+
+- Inference yields that layout.
+- The layout parses more than half of the scanned values, those no candidate
+  parses counted among them.
+- Unless the layout starts with the year, more values produce a date under it
+  than under the same layout with `MM` and `DD` swapped. This count applies the
+  pipeline's screens, which inference does not.
+
 ### `common_id`
 
 ```yaml

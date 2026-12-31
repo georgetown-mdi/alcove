@@ -193,6 +193,12 @@ describe("what a completed run saves and prints", () => {
     };
   }
 
+  const DATES_LINE =
+    "the cleaning is not saved: this run took the dates in dob to be " +
+    "MM/DD/YYYY, and they do not show that this is right. If it is, do " +
+    "nothing. If it is not, matches may be missing: set input_format, see " +
+    SAVED_COLUMNS_DOC_URL;
+
   test("both blocks, and the column of each field", () => {
     expect(save()).toEqual({
       printed: [
@@ -208,14 +214,9 @@ describe("what a completed run saves and prints", () => {
   });
 
   test("the columns alone where the dates do not show their layout, and after a run that matched nothing only the line on them", () => {
-    const line =
-      "the cleaning is not saved: this run took the dates in dob to be " +
-      "MM/DD/YYYY, and they do not show that this is right. If it is, do " +
-      "nothing. If it is not, matches may be missing: set input_format, see " +
-      SAVED_COLUMNS_DOC_URL;
     const dob = "02/03/1980";
     expect(save({ dob, result: { kind: "stdout", matchedRows: 0 } })).toEqual({
-      printed: [line],
+      printed: [DATES_LINE],
       warnings: [],
       blocks: { metadata: undefined, cleaning: undefined },
     });
@@ -226,7 +227,7 @@ describe("what a completed run saves and prints", () => {
           "file, under metadata.",
         "  SSN: ssn",
         "  date of birth: dob",
-        line,
+        DATES_LINE,
       ],
       warnings: [],
       blocks: { metadata: 3, cleaning: undefined },
@@ -366,10 +367,10 @@ describe("what a completed run saves and prints", () => {
         ]);
       });
 
-      test("prints no line on the dates", () => {
+      test("still prints the line on the dates", () => {
         fs.writeFileSync(configPath, TEMPLATE, { mode: 0o444 });
         const { printed, warnings } = save({ dob: "02/03/1980" });
-        expect(printed).toEqual([]);
+        expect(printed).toEqual([DATES_LINE]);
         expect(warnings).toEqual([
           expect.stringContaining(ways("metadata block")),
         ]);

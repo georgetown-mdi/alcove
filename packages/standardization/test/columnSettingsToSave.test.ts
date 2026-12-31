@@ -191,6 +191,13 @@ describe("the cleaning of a date column", () => {
     { saves: false, values: ["25/01/1990", "1985-03-14"] },
     { saves: false, values: many(50, "25/01/80") },
     { saves: false, values: many(50, "25011980") },
+    { saves: false, values: [...many(300, "25/01/80"), "1985-03-14"] },
+    { saves: false, values: [...many(300, "25.01.1980"), "1985-03-14"] },
+    { saves: false, values: [...many(300, "25011980"), "1985-03-14"] },
+    {
+      saves: true,
+      values: [...many(200, "01/25/1990"), ...many(100, "unknown")],
+    },
     { saves: false, values: ["unknown"] },
     { saves: false, values: [""] },
   ])("is saved: $saves for $values", ({ saves, values }) => {
