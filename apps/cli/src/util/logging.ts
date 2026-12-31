@@ -544,7 +544,11 @@ function summarizeLogFileLoss(
 /**
  * Log `line` as `log` logs one at `level`, but at every `--log-level` except
  * `silent`, and flush a `--log-file` to disk before returning. A flush that
- * fails counts as a lost line. Returns false where `silent` wrote nothing.
+ * fails counts as a lost line.
+ *
+ * Returns whether the line reached the log: false at `silent`, where the write
+ * lost it and where the flush failed; true otherwise, for a log that is not a
+ * regular file and on a file system without the flush call too.
  */
 export function logToDisk(
   log: ReturnType<typeof getLogger>,
@@ -557,14 +561,17 @@ export function logToDisk(
   const file = activeLogFile;
   const lostBefore = file?.loss.lost;
   getDiagnosticSink()?.(level, prefix, [line]);
-  // A line the write already lost is counted once.
-  if (file?.regular !== true || file.loss.lost !== lostBefore) return true;
+  if (file === undefined) return true;
+  // A line the write lost is not flushed, so it is counted once.
+  if (file.loss.lost !== lostBefore) return false;
+  if (!file.regular) return true;
   try {
     flushIfSupported(() => fs.fsyncSync(file.fd));
     // A folder this account cannot read cannot be opened to be flushed.
     flushIfSupported(() => fsyncParentDir(file.loss.path), ["EACCES", "EPERM"]);
   } catch (err) {
     countLostLine(file.loss, err);
+    return false;
   }
   return true;
 }

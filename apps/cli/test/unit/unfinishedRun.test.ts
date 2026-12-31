@@ -100,6 +100,7 @@ import {
   unfinishedRunNotice,
 } from "../../src/unfinishedRun";
 import { configureLogging, logToDisk } from "../../src/util/logging";
+import { captureStdio } from "../loggingTestSupport";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const BUDGET_MS = 15_000;
@@ -539,6 +540,31 @@ describe("a note an earlier version left", () => {
       expect(fs.existsSync(quickNoteA)).toBe(!removed);
     },
     TEST_MS,
+  );
+
+  test.skipIf(!fs.existsSync("/dev/full"))(
+    "stays where the log cannot be written, for the next run to report",
+    async () => {
+      fs.writeFileSync(quickNoteA, earlierNote());
+      const notice = unfinishedRunNotice(EARLIER);
+      const working = logFile;
+      logFile = "/dev/full";
+      const { stderrWrites, restore } = captureStdio();
+      try {
+        const full = await runA({ givesEventStream: false });
+        expect(full.status).toBe("fulfilled");
+      } finally {
+        restore();
+      }
+      expect(stderrWrites.join("")).toContain("write error: ENOSPC");
+      expect(fs.existsSync(quickNoteA)).toBe(true);
+
+      logFile = working;
+      await runA({ givesEventStream: false });
+      expect(logged()).toContain(notice);
+      expect(fs.existsSync(quickNoteA)).toBe(false);
+    },
+    TEST_MS * 2,
   );
 
   test(
