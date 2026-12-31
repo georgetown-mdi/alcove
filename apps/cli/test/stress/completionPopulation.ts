@@ -1,5 +1,8 @@
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { runPipeline } from "@alcove/standardization/standardization";
+
+import type { TransformStep } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The completion run's synthetic population and the result a run with no size
 // limit returns over it. A row's SSN serial and the first four letters of its
@@ -26,24 +29,18 @@ function blockOf(k: number): number {
   return Math.floor(k / SERIALS_PER_BLOCK);
 }
 
-/** The SSN of population row `k`, one distinct value a row. */
-export function populationSsn(k: number): string {
+function populationSsnDigits(k: number): string {
   const block = blockOf(k);
   const area = FIRST_AREA + Math.floor(block / GROUPS_PER_AREA);
-  const group = String(1 + (block % GROUPS_PER_AREA)).padStart(2, "0");
-  const serial = String(1 + (k % SERIALS_PER_BLOCK)).padStart(4, "0");
-  return `${area}-${group}-${serial}`;
+  const group = 1 + (block % GROUPS_PER_AREA);
+  const serial = 1 + (k % SERIALS_PER_BLOCK);
+  return String(area * 1_000_000 + group * 10_000 + serial);
 }
 
-/** The population row an SSN of nine digits is, or undefined if none is. */
-function populationRowOfSsn(digits: string): number | undefined {
-  const area = Number(digits.slice(0, 3));
-  const group = Number(digits.slice(3, 5));
-  const serial = Number(digits.slice(5));
-  if (area < FIRST_AREA || group < 1 || serial < 1) return undefined;
-  const block = (area - FIRST_AREA) * GROUPS_PER_AREA + group - 1;
-  const k = block * SERIALS_PER_BLOCK + serial - 1;
-  return k < POPULATION_SIZE ? k : undefined;
+/** The SSN of population row `k`, one distinct value a row. */
+export function populationSsn(k: number): string {
+  const digits = populationSsnDigits(k);
+  return `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
 }
 
 // Q followed by the block in three letters: no listed placeholder or affix.
@@ -67,40 +64,58 @@ export function populationRow(k: number): string {
   return `${populationSsn(k)},${populationLastName(k)},${populationDob(k)}`;
 }
 
-/**
- * The SSNs the built-in standardization nulls, read off its `null_if` steps
- * for the `ssn` field, so the population rows holding one match on no key.
- */
-export function builtInNulledSsns(): string[] {
-  const terms = getDefaultLinkageTerms(undefined);
-  const standardization = getDefaultStandardization(
+/** The steps the built-in standardization cleans an `ssn` column with. */
+function builtInSsnSteps(): TransformStep[] {
+  const steps = getDefaultStandardization(
     [{ name: "SSN", type: "ssn", role: "linkage", isPayload: false }],
-    terms,
-  );
-  const nulled: string[] = [];
-  for (const transformation of standardization) {
-    if (transformation.output !== "ssn") continue;
-    for (const step of transformation.steps ?? []) {
-      if (step.function !== "null_if") continue;
-      const { value, values } = step.params ?? {};
-      if (typeof value === "string") nulled.push(value);
-      if (Array.isArray(values))
-        for (const v of values) if (typeof v === "string") nulled.push(v);
+    getDefaultLinkageTerms(undefined),
+  ).find(({ output }) => output === "ssn")?.steps;
+  if (!steps) throw new Error("the built-in standardization cleans no ssn");
+  return steps;
+}
+
+/**
+ * A pattern matching every value of nine digits that one of `steps` changes or
+ * nulls. The pipeline takes about two minutes over the largest population and
+ * this a few seconds, so only the values it matches go through the pipeline.
+ */
+function nineDigitsChangedBy(steps: TransformStep[]): RegExp {
+  const changed = steps.flatMap(({ function: name, params = {} }) => {
+    // The steps write a code point as \x{...}, which JavaScript writes \u{...}.
+    const pattern = String(params.pattern).replaceAll("\\x{", "\\u{");
+    switch (name) {
+      case "trim_whitespace":
+      case "pad_left":
+        return [];
+      case "null_if":
+        return [params.value, params.values]
+          .flat()
+          .filter((value) => /^\d{9}$/.test(String(value)))
+          .map((value) => `^${String(value)}$`);
+      case "filter_regex":
+        return [`^(?!.*?(?:${pattern}))`];
+      case "replace_regex":
+        return [pattern];
+      default:
+        throw new Error(`nineDigitsChangedBy does not read the step ${name}`);
     }
-  }
-  return nulled;
+  });
+  return new RegExp(changed.join("|"), "u");
 }
 
 /**
  * The population rows below `populationSize` whose SSN the built-in
- * standardization nulls.
+ * standardization nulls, so that they match on no key.
  */
 export function nulledPopulationRows(populationSize: number): number[] {
-  return builtInNulledSsns()
-    .filter((ssn) => /^\d{9}$/.test(ssn))
-    .map(populationRowOfSsn)
-    .filter((k): k is number => k !== undefined && k < populationSize)
-    .sort((a, b) => a - b);
+  const steps = builtInSsnSteps();
+  const changed = nineDigitsChangedBy(steps);
+  const rows: number[] = [];
+  for (let k = 0; k < populationSize; k++) {
+    if (!changed.test(populationSsnDigits(k))) continue;
+    if (runPipeline(populationSsn(k), steps) === null) rows.push(k);
+  }
+  return rows;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { prepareForExchange } from "@alcove/exchange/exchange";
 import { StandardizedKeyIterable } from "@alcove/standardization/standardization";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   expectedResultCount,
@@ -59,13 +59,22 @@ function builtInKeyValues(rows: readonly number[]): {
 }
 
 describe("the completion run's expected result", () => {
+  // Reads every row of the population, which takes seconds.
+  let nulledRows: number[];
+  beforeAll(() => {
+    nulledRows = nulledPopulationRows(LARGEST_POPULATION);
+  }, 120_000);
+
   it("finds the population rows whose SSN the built-in standardization nulls", () => {
-    const rows = nulledPopulationRows(LARGEST_POPULATION);
-    expect(rows).toEqual([9_775_565, 10_990_011, 11_102_222, 23_214_467]);
-    expect(rows.map(populationSsn)).toEqual([
+    expect(nulledRows).toEqual([
+      9_775_565, 9_899_009, 10_990_011, 11_102_222, 19_798_019, 23_214_467,
+    ]);
+    expect(nulledRows.map(populationSsn)).toEqual([
       "109-87-6543",
+      "109-99-9999",
       "111-11-1111",
       "111-22-3333",
+      "119-99-9999",
       "123-45-6789",
     ]);
   });
@@ -73,15 +82,15 @@ describe("the completion run's expected result", () => {
   it("leaves a nulled shared row out of each party's result", () => {
     // Ten rows a side, five shared: population rows 5 to 9 are shared, row 7
     // is nulled, and row 12 is nulled in the joiner's own half only.
-    const nulledRows = [7, 12];
-    expect(expectedResultCount(10, 5, nulledRows)).toBe(4);
-    expect([...expectedResultPairs(10, 5, "starter", nulledRows)]).toEqual([
+    const nulled = [7, 12];
+    expect(expectedResultCount(10, 5, nulled)).toBe(4);
+    expect([...expectedResultPairs(10, 5, "starter", nulled)]).toEqual([
       [6, 0],
       [7, 1],
       [9, 3],
       [10, 4],
     ]);
-    expect([...expectedResultPairs(10, 5, "joiner", nulledRows)]).toEqual([
+    expect([...expectedResultPairs(10, 5, "joiner", nulled)]).toEqual([
       [1, 5],
       [2, 6],
       [4, 8],
@@ -101,7 +110,7 @@ describe("the completion run's expected result", () => {
     const sampled = new Set<number>();
     for (let k = 0; k < 30_000; k++) sampled.add(k);
     for (let k = 30_000; k < LARGEST_POPULATION; k += 1_999) sampled.add(k);
-    for (const k of nulledPopulationRows(LARGEST_POPULATION)) sampled.add(k);
+    for (const k of nulledRows) sampled.add(k);
     const rows = [...sampled];
 
     const { keyNames, values } = builtInKeyValues(rows);
@@ -112,8 +121,6 @@ describe("the completion run's expected result", () => {
       expect.soft(new Set(built).size, name).toBe(built.length);
     });
     const withoutFirstKey = rows.filter((_, i) => values[0][i] === undefined);
-    expect(withoutFirstKey.sort((a, b) => a - b)).toEqual(
-      nulledPopulationRows(LARGEST_POPULATION),
-    );
+    expect(withoutFirstKey.sort((a, b) => a - b)).toEqual(nulledRows);
   });
 });
