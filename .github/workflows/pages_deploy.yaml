@@ -464,26 +464,18 @@ jobs:
 
   # Starts served_assets_check.yaml, which asks for every file the deployed
   # pages name, wherever the site was uploaded, also when the demo site's upload
-  # failed. That check is not a job here, and a refused start is a warning,
+  # failed. That check is not a job here, and a refused start fails nothing,
   # because a failed job of this run holds the relay host's daily update
-  # (infra/host-pull/README.md). Runs no repository code.
+  # (infra/host-pull/README.md).
   start-served-assets-check:
-    name: Start the check of the files the site's pages name
+    name: Start the site check
     needs: deploy
     if: ${{ !cancelled() && needs.deploy.outputs.siteUrl != '' }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
     permissions:
       actions: write
-    steps:
-      - name: Start the check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SITE_URL: ${{ needs.deploy.outputs.siteUrl }}
-          DEMO_URL: ${{ needs.deploy.outputs.demoOutcome == 'success' && needs.deploy.outputs.demoUrl || '' }}
-        run: |
-          if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
-            -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
-            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
-          fi
+      issues: write
+    uses: ./.github/workflows/start_served_assets_check.yaml
+    with:
+      commit: ${{ github.sha }}
+      site_url: ${{ needs.deploy.outputs.siteUrl }}
+      demo_url: ${{ needs.deploy.outputs.demoOutcome == 'success' && needs.deploy.outputs.demoUrl || '' }}

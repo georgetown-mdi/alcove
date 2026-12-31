@@ -96,7 +96,7 @@
     "hosted-manifest": "contents: read",
     "hosted-manifest-publish": "contents: write",
     "hosted-manifest-sign": "attestations: write, contents: read, id-token: write",
-    "start-served-assets-check": "actions: write"
+    "start-served-assets-check": "actions: write, issues: write"
   },
   "pr_checklist.yaml": {
     "pr-checklist": "contents: read, pull-requests: read"
@@ -157,7 +157,7 @@
     "sbom": "contents: read",
     "scan": "contents: read",
     "setup-scripts": "contents: write",
-    "start-served-assets-check": "actions: write",
+    "start-served-assets-check": "actions: write, issues: write",
     "test": "none",
     "verify-tag": "contents: read",
     "web": "contents: read",
@@ -178,6 +178,10 @@
     "check-security-txt": "contents: read",
     "deploy": "contents: read",
     "tag": "contents: write"
+  },
+  "start_served_assets_check.yaml": {
+    "report": "issues: write",
+    "start": "actions: write"
   },
   "static_checks.yaml": {
     "repo-guards": "contents: read",

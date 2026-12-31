@@ -1,0 +1,100 @@
+name: Start the Check of the Deployed Web App
+
+# Starts served_assets_check.yaml, which asks for every file the deployed pages
+# name, and, when GitHub refuses to start it after a production deploy, opens an
+# issue or comments on the open one. Called by pages_deploy.yaml and
+# release.yaml. Runs no repository code.
+#
+# The calling run passes whether or not the check starts and the issue is
+# written, because a failed deploy or release run holds the relay host's daily
+# update (infra/host-pull/README.md).
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: "The deployed commit"
+        required: true
+        type: string
+      site_url:
+        description: "The site's deployment address"
+        required: true
+        type: string
+      demo_url:
+        description: "The demo site's deployment address, empty when it was not deployed"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  # The condition is explicit because a caller runs this also when the demo
+  # site's upload, and so the deploying job, failed.
+  start:
+    name: Start the check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    outputs:
+      report: ${{ steps.start.outputs.report }}
+    steps:
+      - name: Start the check
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit }}
+          SITE_URL: ${{ inputs.site_url }}
+          DEMO_URL: ${{ inputs.demo_url }}
+        run: |
+          if ! timeout 180 gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
+            -f commit="${COMMIT}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
+            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Unless a newer deploy has replaced this one, re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+            if [ "${GITHUB_REF_NAME}" != "staging" ]; then
+              echo "report=true" >>"$GITHUB_OUTPUT"
+            fi
+          fi
+
+  report:
+    name: Open an issue when the check did not start
+    needs: start
+    if: ${{ !cancelled() && needs.start.outputs.report == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # The step's own limit covers a gh that hangs, since a job that reaches
+      # its limit fails the run.
+      - name: Open or update the issue
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          export title="The check of the deployed web app did not start"
+          body="GitHub did not start the check of the web app after a production deploy. Nothing checked that every file its pages name can be loaded, on the site or on the demo site.
+
+          - Deployed commit: ${COMMIT}, from ${GITHUB_REF_NAME}
+          - The run that deployed it: ${RUN_URL}
+
+          What to do:
+
+          - Start the check of the newest production deploy only. If a newer deploy has replaced this one, do not start this one's check: it would ask the site for files it no longer serves.
+          - If the check of the newest deploy has not started, open the run that made that deploy and re-run its job \"Start the site check / Start the check\", or start the check by hand. Both are described in infra/hosted/README.md, Deploying to Cloudflare Pages.
+          - Close this issue once the check of the newest production deploy passes."
+          open_or_comment() {
+            existing="$(gh issue list --state open --author app/github-actions --search "\"${title}\" in:title" --json number,title --jq '[.[] | select(.title == $ENV.title)] | .[0].number // empty')" || return 1
+            if [ -n "${existing}" ]; then
+              gh issue comment "${existing}" --body "${body}"
+            else
+              gh issue create --title "${title}" --body "${body}"
+            fi
+          }
+          if ! open_or_comment; then
+            echo "::warning::GitHub did not start the check of the deployed web app, and the issue that reports it could not be written. Unless a newer deploy has replaced this one, re-run the job \"Start the site check / Start the check\" to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+          fi
