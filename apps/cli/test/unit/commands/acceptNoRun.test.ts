@@ -1407,7 +1407,8 @@ describe("handler: an acceptance that stops", () => {
       "run writes the lines to add";
     const STOP_STEP =
       ", then goes on without waiting: stop it, add the lines, and run it " +
-      "again. Your partner's run refuses an exchange without them.\n";
+      "again. Your partner's run refuses an exchange that does not send " +
+      "the columns it requests.\n";
 
     /** Accept an invitation that requests REQUEST into a webrtc configuration
      * whose metadata block lists the columns `lists` keeps, or that has none. */

@@ -1048,7 +1048,7 @@ The lines are the column's `metadata` entry and, where the configuration has a `
 
 **With no `metadata` block in the configuration**, the lines are a whole block that lists every column of your input file, since a block turns inference off for every column it does not list. A column Alcove does not recognize, that you do not send and no `standardization` entry reads, has `role: ignored`: it is not sent or matched on, and [`include_own_columns: all`](EXCHANGE_REFERENCE.md#include_own_columns) still writes it to your result.
 
-**Without an `INPUT_FILE`**, `alcove accept` names a column the `metadata` block does not list and writes no lines. The next `alcove exchange` with your input file writes them before it connects, then goes on without waiting: stop that run, add the lines, and run it again, since your partner's run refuses one without them.
+**Without an `INPUT_FILE`**, `alcove accept` names a column the `metadata` block does not list and writes no lines. The next `alcove exchange` with your input file writes them before it connects, then goes on without waiting: stop that run, add the lines, and run it again, since your partner's run refuses an exchange that does not send the columns it requests.
 
 Where the file cannot be written, such as in a folder mounted read-only, the message holds the lines instead.
 

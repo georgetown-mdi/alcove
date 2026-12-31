@@ -3567,7 +3567,7 @@ function editForRequestedColumns(
       "with your input file. Before it connects, that run writes the lines " +
       `to add${edit === "" ? "" : " for the others"}, then goes on without ` +
       "waiting: stop it, add the lines, and run it again. Your partner's run " +
-      "refuses an exchange without them",
+      "refuses an exchange that does not send the columns it requests",
     lines: undefined,
     runStated: true,
   };
