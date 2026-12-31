@@ -679,7 +679,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
   });
 
   test("says that a sign-in is kept for a server key the import changes", () => {
-    const signInKeptForNewServerKey = true;
+    const signInKeptForNewServerKey = "changed";
     for (const reason of [liveCopyImportReason, storedCopyImportReason]) {
       expect(reason([{ ...copy, signInKeptForNewServerKey }])).toContain(
         " Replacing it changes the server key its runs accept and keeps the SFTP sign-in saved for it. Replace the exchange only if the SFTP server's administrator confirms that the server's key has changed. ",
@@ -694,6 +694,28 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
       expect(several).not.toContain("Replacing listed exchange 1 changes");
     }
   });
+
+  test.each([
+    ["backup", liveCopyImportReason, "the file"],
+    ["pair", storedCopyImportReason, "these files"],
+  ])(
+    "a %s says that a sign-in is kept for the first server key of a copy that trusts none",
+    (_name, reason, source) => {
+      const signInKeptForNewServerKey = "first";
+      const said = (named: string) =>
+        ` Replacing ${named} takes the server key in ${source} and keeps the SFTP sign-in saved for it. The saved copy trusts no key yet. To check the key yourself first, ${source === "the file" ? "keep the saved copy" : "cancel"}, choose Check the server's key on its page, then import ${source} again. `;
+      const one = reason([{ ...copy, signInKeptForNewServerKey }]);
+      expect(one).toContain(said("it"));
+      const several = reason([
+        copy,
+        { ...copy, id: "b", label: "Riverbend", signInKeptForNewServerKey },
+      ]);
+      expect(several).toContain(said('"Riverbend"'));
+      expect(several).not.toContain("Replacing listed exchange 1 takes");
+      for (const text of [one, several])
+        expect(text).not.toMatch(/its runs accept|has changed/);
+    },
+  );
 });
 
 describe("what a pair import says about a stored exchange it may belong to", () => {
@@ -762,10 +784,10 @@ describe("what a pair import says about a stored exchange it may belong to", () 
 
   test("a chosen exchange that could not take the import says what to do", () => {
     expect(chosenCopyImportReason("changed", "files")).toMatch(
-      /changed since you chose it.*Import the files again/,
+      /deleted or changed after you were asked.*Choose the files again/,
     );
     expect(chosenCopyImportReason("changed", "backup")).toMatch(
-      /Import the backup again/,
+      /Choose the backup file again/,
     );
     expect(chosenCopyImportReason("run-in-flight", "backup")).toMatch(
       /running right now.*When the run finishes, import the backup again/,

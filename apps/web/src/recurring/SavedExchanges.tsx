@@ -1311,11 +1311,11 @@ function ImportOutcomeAlerts({
             {storedCopyImportReason(storedCopy.copies)}
           </p>
           <div className={styles.savedRowActions}>
-            {storedCopy.copies.map(({ id }, index) => (
+            {storedCopy.copies.map((copy, index) => (
               <BusyButton
-                key={id}
+                key={copy.id}
                 variant="default"
-                onClick={() => onAnswerStoredCopy({ into: id })}
+                onClick={() => onAnswerStoredCopy({ into: copy })}
               >
                 {storedCopyTakeLabel(storedCopy.copies, index)}
               </BusyButton>
@@ -1347,11 +1347,11 @@ function ImportOutcomeAlerts({
             {liveCopyImportReason(liveCopy.copies)}
           </p>
           <div className={styles.savedRowActions}>
-            {liveCopy.copies.map(({ id }, index) => (
+            {liveCopy.copies.map((copy, index) => (
               <BusyButton
-                key={id}
+                key={copy.id}
                 variant="default"
-                onClick={() => onAnswerLiveCopy({ into: id })}
+                onClick={() => onAnswerLiveCopy({ into: copy })}
               >
                 {liveCopyReplaceLabel(liveCopyLabels, index)}
               </BusyButton>

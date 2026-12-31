@@ -67,7 +67,9 @@ site's relay server** switch. Its runs use these. An exchange saved from a
 run in this browser starts with the Connection settings that run used
 ([WEB_APP.md](WEB_APP.md#connection-settings)). **Check relays**, below
 them, checks the relays its runs list with the settings as last saved
-([WEB_APP.md](WEB_APP.md#checking-the-relays)).
+([WEB_APP.md](WEB_APP.md#checking-the-relays)). An exchange over SFTP has other
+settings there ([Changing the SFTP server or
+relay](#changing-the-sftp-server-or-relay)).
 
 #### A Cloudflare TURN key
 
@@ -199,13 +201,13 @@ sign-in** on the exchange's page.
   files from the disk may be able to read a saved key too.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
-  does an import that changes the server, its port, the username or the SFTP
-  relay. An import that changes only the server's key keeps it, and where the
-  files pin a new one, the question before the import says so. If you import one
-  in another tab after you type a password or open a
-  key file, the run stops before it signs in and says that an import replaced
-  the exchange. Give the sign-in again if the import was yours. If it was not,
-  remove the exchange and import your own backup.
+  does saving another username under **Connection settings**, or an import that
+  changes the server, its port, the username or the SFTP relay. An import that changes only the server's key keeps it, and where the
+  files pin a new one, the question before the import says so. If the server,
+  its port, the username, or the relay is changed after you type a password or
+  open a key file, on this page or in another tab, what you gave is not used,
+  and the page says so. Give it again. If you did not make the change, remove
+  the exchange and import your own backup.
 - **It stays in this browser.** A backup and an export never hold it. An
   imported exchange asks for it. An imported `alcove.yaml` that names its own
   credential keeps that for the command line, and this browser does not read it.
@@ -234,8 +236,10 @@ sign-in** on the exchange's page.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
-  screen did, and saves the key you trust; a scheduled run stops before
-  connecting until one is saved.
+  screen did, and saves the key you trust. Scheduled runs are held until one is
+  saved, and connect to nothing. A window that passes meanwhile is not counted
+  as missed if Alcove checks the schedule after it closes and before you trust
+  the key. If you trust the key first, it is counted.
 - **A server that refuses for a short time.** A server can refuse the relay's
   connections for a short time, usually after failed sign-ins. A run you start
   on the exchange's page says so, and waits and connects again a few times
@@ -273,8 +277,7 @@ current limit, and its page says what to do instead:
   first contact with the message that the two handle the exchange files
   differently, and has to set it in the command-line tool's configuration and
   run the exchange there.
-- **No Connection settings or Allowed relays on its page.** Its runs use the
-  SFTP relay they were saved with.
+- **No Allowed relays on its page.** Its runs use its one SFTP relay.
 
 Its backup and its export to the command line carry the SFTP relay; the
 export writes it as `connection.sftp_relay`, which Alcove keeps and does not
@@ -283,6 +286,33 @@ exchange saved from a run here exports with `private_key:
 REPLACE_WITH_SSH_PRIVATE_KEY`, which Alcove refuses until you write `@` and
 the path of a key file the account accepts there. An imported `alcove.yaml`
 exports with the credential it named.
+
+#### Changing the SFTP server or relay
+
+When the SFTP server or its relay moves, change it under **Connection settings**
+on the exchange's page: the relay's url, the server's address and port, the
+folder or the two folders, and the username. Each can be changed alone. Your
+partner is not told: tell them to change their own copy. A relay leads to one
+server, so a new server needs a relay that leads to it: ask whoever runs the
+relay whether its url changes too. A run already under way goes on with the
+settings it started with.
+
+- **Another server or port** removes the server key saved for the old one. The
+  page then reads the new server's key, without signing in, and asks whether to
+  trust it. Ask the server's administrator for the key's fingerprint, and trust
+  the key only if the two match. If you do not trust it, or leave the question,
+  choose **Check the server's key** when you are ready. While a run you started
+  on the page is under way, the page does not ask: check the key once the run has
+  ended. Until you trust a key, scheduled runs are held, and nothing you sign in
+  with is sent to the server.
+- **Another relay, folder or username** keeps the server key.
+- **Your saved key file or password** stays, except when you change the
+  username: it belongs to the old account, so it is removed from this browser.
+  Give the new account's under **SFTP sign-in**: a scheduled run needs it saved
+  there. A key that an earlier version of Alcove made in the browser cannot be
+  recovered then.
+- **One folder or two** stays as it is. To go from one shared folder to separate
+  ones, or back, set up the exchange again with your partner.
 
 ## How a scheduled run happens
 
@@ -733,8 +763,8 @@ A failed run's title is one of these:
   under **SFTP sign-in**.
 - **Could not sign in to the SFTP server.** The server refused the sign-in, the
   connection ended before the sign-in finished, a scheduled run found no key
-  or password saved, or an import in another tab changed where the exchange
-  signs in. Check the key or password, and give or replace it under **SFTP
+  or password saved, or the server, username, or relay was changed after you
+  gave the sign-in. Check the key or password, and give or replace it under **SFTP
   sign-in** on the exchange's page where none is saved, it is wrong or this keeps
   happening, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
@@ -1144,13 +1174,16 @@ can be backed up unless a setting may hold a credential, such as a relay url
 with a user name in it; the page then says what to do. Its page and its row in
 the list name the setting:
 
-- **Your own relay url, or the coordination server of an exchange you invited
-  your partner to.** Correct it under **Connection settings** on the exchange's
+- **Your own relay url, the coordination server of an exchange you invited your
+  partner to, or the SFTP server's address, folder or username.** Correct it under **Connection settings** on the exchange's
   page and save.
 - **What your partner's invitation set.** Ask your partner to invite you again,
   and accept the new invitation.
-- **A setting this app does not edit**, such as the SFTP host or username or a
-  cleaning step of your own. Export the exchange for the command line, correct
+- **The SFTP server's key, until you trust it.** Only scheduled runs are held.
+  Choose **Check the server's key** under **Connection settings**, or run the
+  exchange and answer the question.
+- **A setting this app does not edit**, such as this side's name in the SFTP
+  exchange files or a cleaning step of your own. Export the exchange for the command line, correct
   the setting in the `alcove.yaml`, remove the exchange here, and import the
   `alcove.yaml` and `alcove.key` together. Or set up the exchange again with
   your partner. For an SFTP exchange saved from a run here, also write `@` and a
@@ -1485,8 +1518,12 @@ copy that falls behind can no longer connect to your partner. The pair import:
   username or SFTP relay and an SFTP sign-in is saved for it, the question says
   that the sign-in will be removed. Where a sign-in is saved for it and the
   files keep that account and relay but pin a server key it does not, the
-  question says that the sign-in is kept: replace the exchange only if the
-  server's administrator confirms that the server's key has changed. Where the
+  question says that the sign-in is kept. If you had trusted another key,
+  replace the exchange only if the server's administrator confirms that the
+  server's key has changed. If you had trusted none, as after you change the
+  server under **Connection settings**, you can cancel, choose
+  **Check the server's key** on its page, and then import the files again.
+  Where the
   files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
@@ -1831,7 +1868,7 @@ invitation. The saved exchange keeps its terms, so a re-invite reuses them and
 creates only a new setup secret. Over WebRTC, its invitation names the
 coordination server in the exchange's Connection settings, so to move an
 exchange to another server, change it there and then re-invite. Over SFTP, it
-names the exchange's own SFTP server, folder, and relay. Where every exchange
+names the SFTP server, folder, and relay in the exchange's Connection settings. Where every exchange
 under the saved terms would be refused, because the legal agreement has expired
 or neither party expects a result, no invitation is made and the page gives the
 reason: apply a terms update from your partner that corrects it, where the

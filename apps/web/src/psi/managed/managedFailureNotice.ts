@@ -73,6 +73,7 @@ import {
   tooLargeSetProblem,
 } from "./managedFailureCopy";
 import {
+  managedSftpRunTarget,
   managedSigningFingerprint,
   parseStoredInstant,
 } from "./managedExchangeRecord";
@@ -720,15 +721,29 @@ function otherRunFilesRecordedText(
 const TEMPORARY_PROBLEM =
   "This is usually a temporary connection problem, not a problem with your " +
   "data.";
-const TRY_AGAIN = "try again. If it keeps failing, re-invite your partner.";
+
+/** The step after a failed connection. A re-invite over SFTP names the server
+ * and relay the exchange has, so there the step names their settings. */
+function tryAgain(record: ManagedExchangeRecord): string {
+  return (
+    "try again. If it keeps failing, " +
+    (managedSftpRunTarget(record) === undefined
+      ? "re-invite your partner."
+      : "check the SFTP server and relay under Connection settings on this " +
+        "page.")
+  );
+}
 
 /** A failed connection with no cause this browser can name. `siteRelayOff` says
  * it did not open, and that the run left out the relay server this build
  * offers. */
-export function transportText(siteRelayOff: boolean): ManagedFailureText {
+export function transportText(
+  record: ManagedExchangeRecord,
+  siteRelayOff: boolean,
+): ManagedFailureText {
   return {
     cause: TEMPORARY_PROBLEM,
-    step: capitalized(TRY_AGAIN),
+    step: capitalized(tryAgain(record)),
     ...(siteRelayOff
       ? {
           onPage: `${DIRECT_CONNECTION_MAY_BE_BLOCKED} ${savedRelayStep("site-relay-off")}`,
@@ -1167,8 +1182,8 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "run-again",
     sent: "unstated",
     notified: "no",
-    describe: ({ lastRun }) =>
-      transportText(recordedFix(lastRun) !== undefined),
+    describe: (record) =>
+      transportText(record, recordedFix(record.lastRun) !== undefined),
   },
   "no-direct-connection": {
     group: "run-again",
@@ -1189,8 +1204,8 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     describe: (record) => ({
       cause: TEMPORARY_PROBLEM,
       step: meetingPointFromSecret(record)
-        ? `${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise ${TRY_AGAIN}`
-        : capitalized(TRY_AGAIN),
+        ? `${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise ${tryAgain(record)}`
+        : capitalized(tryAgain(record)),
     }),
   },
   expired: {

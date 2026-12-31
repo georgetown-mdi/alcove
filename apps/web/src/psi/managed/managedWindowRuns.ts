@@ -14,12 +14,13 @@
  * check ends the run and one asked after it is refused.
  */
 
-/** Raised by a run a stop ended before it started its key exchange: nothing
+/** Raised by a run a stop ended before it started its key exchange, or a
+ * scheduled run whose SFTP settings were edited before it signed in: nothing
  * was rotated, and the partner saw no key exchange. */
 export class ManagedRunStoppedError extends Error {
   constructor(id: string) {
     super(
-      `the run of managed exchange ${id} was stopped while it waited for its partner`,
+      `the run of managed exchange ${id} was stopped before it met its partner`,
     );
     this.name = "ManagedRunStoppedError";
   }

@@ -5,6 +5,9 @@
  * (`@alcove/exchange-file`'s `unusableSettings`), over the parts of the
  * document a run in this browser reads. The hold is read from the stored values
  * at each read and never stored, so the write that corrects the value lifts it.
+ * Scheduled runs alone are also held while no key is confirmed for the
+ * exchange's SFTP server, which only a person at the page can confirm
+ * ({@link managedScheduledRunHold}).
  *
  * The linkage terms are not read: both parties agreed on them, and an exchange
  * running on a step they hold keeps running.
@@ -13,7 +16,11 @@
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
 
-import { managedRelayUrlHold } from "./managedExchangeRecord";
+import {
+  managedRelayUrlHold,
+  managedSftpHostKeyPins,
+  managedSftpRunTarget,
+} from "./managedExchangeRecord";
 
 import type {
   ManagedExchangeRecord,
@@ -42,6 +49,13 @@ export type ManagedRunHold =
       field: "host" | "port" | "path";
       side: ManagedExchangeSide | undefined;
     }
+  /** SFTP settings that Connection settings on the exchange's page edits. */
+  | {
+      setting: "sftp-connection";
+      fields: ReadonlyArray<HeldSftpField>;
+    }
+  /** No key is confirmed for the SFTP server. */
+  | { setting: "sftp-server-key" }
   | {
       setting: "configuration";
       settings: ReadonlyArray<UneditableSetting>;
@@ -63,6 +77,19 @@ const NOT_JUDGED: ReadonlySet<string> = new Set([
   "connection.stun",
 ]);
 
+// The fields of `connection.server` the exchange's page edits and a run can
+// refuse.
+const SFTP_FIELDS_ON_THE_PAGE = [
+  "host",
+  "path",
+  "inboundPath",
+  "outboundPath",
+  "username",
+] as const;
+
+/** A field of the SFTP server a run here refuses and the page edits. */
+export type HeldSftpField = (typeof SFTP_FIELDS_ON_THE_PAGE)[number];
+
 function settingName(
   { path }: UnusableSetting,
   { standardization = [] }: ManagedExchangeRecord["exchangeFile"],
@@ -77,10 +104,14 @@ function settingName(
 }
 
 /** What holds `record`'s runs, or undefined where nothing does: a relay url
- * first, then its coordination server, then every setting only its
- * `alcove.yaml` can correct. */
+ * first, then its coordination server, then its SFTP connection where the
+ * exchange's page can correct every setting, then every setting where only its
+ * `alcove.yaml` can. */
 export function managedRunHold(
-  record: Pick<ManagedExchangeRecord, "ownRelay" | "exchangeFile" | "side">,
+  record: Pick<
+    ManagedExchangeRecord,
+    "ownRelay" | "exchangeFile" | "side" | "sftpRelayUrl"
+  >,
 ): ManagedRunHold | undefined {
   const { exchangeFile, side } = record;
   const relayUrl = managedRelayUrlHold(record);
@@ -94,6 +125,14 @@ export function managedRunHold(
         return { setting: "coordination-server", field, side };
   if (unusable.length === 0) return undefined;
   const { connection } = exchangeFile;
+  const fields = SFTP_FIELDS_ON_THE_PAGE.filter((field) =>
+    unusable.some(({ path }) => path[1] === "server" && path[2] === field),
+  );
+  if (
+    managedSftpRunTarget(record) !== undefined &&
+    fields.length === unusable.length
+  )
+    return { setting: "sftp-connection", fields };
   return {
     setting: "configuration",
     keyPlaceholder:
@@ -106,4 +145,30 @@ export function managedRunHold(
       message: each.message,
     })),
   };
+}
+
+/** What holds `record`'s scheduled runs: {@link managedRunHold}, else an SFTP
+ * server with no confirmed key. Undefined for a record with no schedule that
+ * nothing else holds: its runs have a person at the page, who is asked about
+ * the key first. */
+export function managedScheduledRunHold(
+  record: Parameters<typeof managedRunHold>[0] &
+    Pick<ManagedExchangeRecord, "schedule">,
+): ManagedRunHold | undefined {
+  return (
+    managedRunHold(record) ??
+    (record.schedule !== undefined && awaitsSftpServerKey(record)
+      ? { setting: "sftp-server-key" }
+      : undefined)
+  );
+}
+
+/** Whether `record` runs over SFTP and no key is confirmed for its server. */
+export function awaitsSftpServerKey(
+  record: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): boolean {
+  return (
+    managedSftpRunTarget(record) !== undefined &&
+    managedSftpHostKeyPins(record).length === 0
+  );
 }

@@ -26,9 +26,12 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
+import {
+  managedRunHold,
+  managedScheduledRunHold,
+} from "@psi/managed/managedRunHold";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
-import { managedRunHold } from "@psi/managed/managedRunHold";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
@@ -324,7 +327,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
       ? undefined
       : unusablePartnerDataWarning(record, Date.now());
 
-  const runHold = record !== undefined ? managedRunHold(record) : undefined;
+  // Shown whichever runs it holds; Run waits for managedRunHold alone.
+  const runHold =
+    record !== undefined ? managedScheduledRunHold(record) : undefined;
   const refusedBackup = useMemo(
     () => (record !== undefined ? backupRefusal(record) : undefined),
     [record],
@@ -706,7 +711,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 disabled={
                   runInputSource === undefined ||
                   !online ||
-                  runHold !== undefined ||
+                  managedRunHold(load.record) !== undefined ||
+                  host.checkingSftpServerKey ||
                   sftpSignIn.reading
                 }
               >
@@ -759,6 +765,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
               record={load.record}
               host={host}
               sftpSignInSaved={sftpSignIn.saved}
+              sftpBrowserKeySaved={sftpSignIn.browserKeySaved}
+              runUnderWay={running || preparingRun}
               accountingRead={accountingRead}
               backupLeftOutAccounting={
                 load.backupMarker?.accountingLeftOut === true

@@ -832,7 +832,8 @@ async function occupyWindow(
         // before it met the partner, and queued for the lock: the next
         // attempt runs once that lands, over the record it leaves. The
         // suspected-compromise answer queues nothing; the loop head's read
-        // finds its schedule off.
+        // finds its schedule off. An edit of the SFTP settings queues nothing
+        // either; that read finds them.
         disposition ??= "unattempted";
         search = undefined;
         // Enrolling again at the stored registrar replaces the relay's key and

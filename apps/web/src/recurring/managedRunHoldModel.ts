@@ -16,6 +16,7 @@ import {
 } from "@psi/managed/managedCronExport";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { defaultRelayUrlsLeftOut } from "@psi/managed/managedDefaultRelayExport";
+import { heldSftpFieldNames } from "@psi/managed/managedRunHoldLine";
 
 import {
   HELD_RUNS,
@@ -25,6 +26,9 @@ import {
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedRunHold } from "@psi/managed/managedRunHold";
+
+/** The button that reads the SFTP server's key and asks about it. */
+export const CHECK_SERVER_KEY_LABEL = "Check the server's key";
 
 const SERVER_FIELD_PROBLEMS: Record<"host" | "port" | "path", string> = {
   host:
@@ -134,6 +138,16 @@ export function runHoldMessage(
         : `The Coordination server under Connection settings cannot be used: ${problem}. ` +
             `${HELD_RUNS} until you correct it there and save.`;
     }
+    case "sftp-connection":
+      return (
+        `Under Connection settings, ${heldSftpFieldNames(hold.fields)} ` +
+        `cannot be used. ${HELD_RUNS} until you correct this there and save.`
+      );
+    case "sftp-server-key":
+      return (
+        "Under Connection settings on this page, choose " +
+        `${CHECK_SERVER_KEY_LABEL}.`
+      );
     case "configuration": {
       const problems = hold.settings.map(({ name, message }) =>
         redactAndSanitizeForDisplay(

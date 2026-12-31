@@ -364,7 +364,7 @@ describe("a stored record of the pair's terms and side that its secret misses", 
       configuration,
       key,
       undefined,
-      { into: configured.id },
+      { into: { id: configured.id } },
     );
 
     expect(record.id).toBe(configured.id);
@@ -388,7 +388,7 @@ describe("a stored record of the pair's terms and side that its secret misses", 
       configuration,
       key,
       undefined,
-      { into: configured.id },
+      { into: { id: configured.id } },
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ManagedImportChosenCopyError);
@@ -406,7 +406,7 @@ describe("a stored record of the pair's terms and side that its secret misses", 
       configuration,
       key,
       undefined,
-      { into: live.id },
+      { into: { id: live.id } },
     );
 
     expect(record.id).toBe(live.id);
@@ -441,7 +441,7 @@ describe("a stored record of the pair's terms and side that its secret misses", 
         configuration,
         key,
         undefined,
-        { into: live.id },
+        { into: { id: live.id } },
       ).catch((caught: unknown) => caught);
     });
 

@@ -22,6 +22,7 @@ import { BusyButton } from "@components/BusyButton";
 import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 import { SftpSignInFields } from "@web/SftpSignInFields";
 import { StatusRegion } from "@components/StatusRegion";
+import { givenSignInOutdatedText } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import styles from "@styles/app.module.css";
@@ -80,11 +81,6 @@ const FORGET_FAILED_TEXT =
 const NO_LONGER_SAVED_TEXT =
   "This exchange is no longer saved in this browser, so the sign-in was not " +
   "saved.";
-const ACCOUNT_CHANGED_TEXT =
-  "An import replaced this exchange with one for another server, user name " +
-  "or relay, so the sign-in was not saved. If the import was yours, give the " +
-  "sign-in again. If it was not, remove the exchange and import your own " +
-  "backup.";
 
 /** The title over a change to what is remembered that did not take. */
 export const SIGN_IN_NOT_CHANGED_TITLE = "The saved sign-in did not change";
@@ -141,6 +137,9 @@ export interface ManagedSftpSignInHost {
   /** Whether something is remembered, absent while that is not known and for
    * an exchange that does not run over SFTP here. */
   saved: boolean | undefined;
+  /** Whether what is remembered is a key made in this browser, of which the
+   * person has no copy. */
+  browserKeySaved: boolean;
   /** Why the last change to what is remembered did not take. */
   writeFailure: string | undefined;
 }
@@ -234,7 +233,7 @@ export function useManagedSftpSignIn(
             return NO_LONGER_SAVED_TEXT;
           case "account-changed":
           case "not-sftp":
-            return ACCOUNT_CHANGED_TEXT;
+            return givenSignInOutdatedText("saved");
           default:
             return failed;
         }
@@ -277,6 +276,7 @@ export function useManagedSftpSignIn(
       saved.kind === "read-failed"
         ? undefined
         : saved.kind === "held",
+    browserKeySaved: holdsBrowserKey(saved),
     writeFailure,
     section:
       sftp === undefined || saved.kind === "reading"

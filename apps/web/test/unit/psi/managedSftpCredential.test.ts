@@ -9,9 +9,13 @@ import {
   deleteManagedExchange,
   getManagedExchange,
   listManagedExchanges,
+  persistManagedExchangeHostKeyPin,
+  reconcileManagedBackupImport,
+  reconcileManagedCommandLinePair,
   recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
   runTransaction,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
   MANAGED_SFTP_RECORD_REFUSALS,
@@ -37,6 +41,11 @@ import {
   storableSftpCredential,
   withSignInChanges,
 } from "@psi/managed/managedSftpCredential";
+import {
+  managedReplaceTarget,
+  managedStoredCopy,
+} from "@psi/managed/managedPairRecognition";
+import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { failedRun } from "@psi/managed/managedRunRotate";
@@ -44,7 +53,6 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { importManagedExchangeFile } from "@psi/managed/managedExchangeImport";
-import { managedStoredCopy } from "@psi/managed/managedPairRecognition";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedRunFailure } from "@recurring/managedRunLaunchModel";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -63,6 +71,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedImportLiveCopyError } from "@psi/managed/managedExchangeImport";
 import type { ManagedSftpCredentialRead } from "@psi/managed/managedSftpCredential";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -74,9 +83,11 @@ const SERVER: SFTPConnectionConfig["server"] = {
   host: "sftp.example.org",
   path: "/exchange",
   username: "riverbend",
+  hostKeyFingerprint: `SHA256:${"k".repeat(42)}A`,
 };
 
 const OTHER_RELAY = "wss://relay.example.net/sftp";
+const OTHER_PIN = `SHA256:${"w".repeat(42)}A`;
 
 function sftpExchange(
   server: Partial<SFTPConnectionConfig["server"]> = {},
@@ -132,12 +143,15 @@ function heldCredential(read: ManagedSftpCredentialRead) {
   return read.credential;
 }
 
-/** Open `record`'s run with nobody at the page, and return what it ended with. */
+/** Open `record`'s run, with somebody at the page only where `attended`, and
+ * return what it ended with. */
 async function runRefusal(
   record: RunnableManagedExchangeRecord,
+  attended = false,
 ): Promise<unknown> {
   return await openManagedSftpRunConnection(record, {
     signal: new AbortController().signal,
+    ...(attended && { confirmPresentedKey: () => Promise.resolve(false) }),
     onRunNotice: () => {},
   }).then(
     () => undefined,
@@ -496,9 +510,16 @@ describe("a run whose stored record has no SFTP run", () => {
         ),
         id: stored.id,
       };
-      expect(await runRefusal(earlier)).toBeInstanceOf(
-        ManagedSftpAccountChangedError,
+      const refusal = await runRefusal(earlier, true);
+      expect(refusal).toBeInstanceOf(ManagedSftpAccountChangedError);
+      // Nothing was given for this run, so there is nothing to give again.
+      expect((refusal as Error).message).toBe(
+        "The SFTP server, username, or relay was changed as the run started, " +
+          "so the run did not sign in. Run the exchange again, and give the " +
+          "sign-in if the page asks for it. If you did not make the change, " +
+          "remove the exchange and import your own backup.",
       );
+      expect(await runRefusal(earlier)).toBeInstanceOf(ManagedRunStoppedError);
     },
   );
 
@@ -523,15 +544,18 @@ describe("a run whose stored record has no SFTP run", () => {
         (caught: unknown) => caught,
       );
       expect(error).toBeInstanceOf(ManagedSftpAccountChangedError);
+      expect((error as Error).message).toBe(
+        "The SFTP server, username, or relay was changed after you gave the " +
+          "sign-in, so it was not used. Give it again. If you did not make " +
+          "the change, remove the exchange and import your own backup.",
+      );
       expect(browserSftpSignInFailure(error)).toBe("missing");
     },
   );
 });
 
 describe("removing what is remembered", () => {
-  const OTHER_KEY = sftpExchange({
-    hostKeyFingerprint: `SHA256:${"w".repeat(43)}`,
-  });
+  const OTHER_KEY = sftpExchange({ hostKeyFingerprint: OTHER_PIN });
 
   async function remembered(): Promise<ManagedExchangeRecord> {
     const record = await createManagedExchange(sftpExchange());
@@ -588,9 +612,7 @@ describe("removing what is remembered", () => {
           rememberManagedSftpCredential(record, { password: PASSWORD }),
         (record: ManagedExchangeRecord) => storeBrowserMadeKey(record.id),
       ]) {
-        const record = await createManagedExchange(
-          sftpExchange({ hostKeyFingerprint: `SHA256:${"k".repeat(43)}` }),
-        );
+        const record = await createManagedExchange(sftpExchange());
         await store(record);
         const { method } = heldCredential(
           await readManagedSftpCredential(record),
@@ -604,12 +626,11 @@ describe("removing what is remembered", () => {
           !kept
             ? { ...copy, signInRemoved: method }
             : imported === OTHER_KEY
-              ? { ...copy, signInKeptForNewServerKey: true }
+              ? { ...copy, signInKeptForNewServerKey: "changed" }
               : copy,
         ]);
         const outcome = await replaceManagedExchangeFromImport(
-          record.id,
-          record.sharedSecret,
+          managedReplaceTarget(record),
           new Date().toISOString(),
           runnableManagedExchangeOrRefuse(buildManagedExchangeRecord(imported)),
           "command-line",
@@ -620,6 +641,181 @@ describe("removing what is remembered", () => {
     },
   );
 });
+
+test("an import that pins the first key of a server the copy was edited to says so, and keeps the sign-in", async () => {
+  const created = await createManagedExchange(sftpExchange());
+  await rememberManagedSftpCredential(created, { password: PASSWORD });
+  const host = "new.example.org";
+  const edited = await updateManagedExchangeLocalFields(created.id, {
+    sftpSettings: { host },
+  });
+  const copy = managedStoredCopy(edited);
+  const asked = (server: Partial<SFTPConnectionConfig["server"]>) =>
+    withSignInChanges(
+      [copy],
+      buildManagedExchangeRecord(sftpExchange({ host, ...server })),
+    );
+  expect(await asked({})).toEqual([
+    { ...copy, signInKeptForNewServerKey: "first" },
+  ]);
+  expect(await asked({ hostKeyFingerprint: undefined })).toEqual([copy]);
+  const outcome = await replaceManagedExchangeFromImport(
+    managedReplaceTarget(edited),
+    new Date().toISOString(),
+    runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(sftpExchange({ host })),
+    ),
+    "command-line",
+  );
+  expect(outcome.kind).toBe("replaced");
+  expect(await storedSignIn(created.id)).toBeDefined();
+});
+
+/** A backup of `imported`, and the one stored copy its import asks about. */
+async function askedAboutBackup(imported: NewManagedExchange) {
+  const backup = serializeManagedExchangeArtifact(
+    encodeManagedExchangeArtifact(
+      runnableManagedExchangeOrRefuse(buildManagedExchangeRecord(imported)),
+    ),
+  );
+  const error: unknown = await importManagedExchangeFile(backup).then(
+    () => undefined,
+    (refused: unknown) => refused,
+  );
+  const [copy] = (error as ManagedImportLiveCopyError).copies;
+  return { backup, copy };
+}
+
+test("a yes to an import whose question was asked before the server was edited changes nothing", async () => {
+  const saved = await savedAs(sftpExchange());
+  await rememberManagedSftpCredential(saved, { password: PASSWORD });
+  const host = "new.example.org";
+  const { backup, copy } = await askedAboutBackup(
+    sftpExchange({ host, hostKeyFingerprint: OTHER_PIN }),
+  );
+  expect(copy).toMatchObject({ id: saved.id, signInRemoved: "password" });
+
+  const edited = await updateManagedExchangeLocalFields(saved.id, {
+    sftpSettings: { host },
+  });
+
+  await expect(
+    importManagedExchangeFile(backup, undefined, { into: copy }),
+  ).rejects.toMatchObject({
+    name: "ManagedImportChosenCopyError",
+    reason: "changed",
+  });
+  expect(await getManagedExchange(saved.id)).toEqual(edited);
+  expect(await storedSignIn(saved.id)).toBeDefined();
+
+  const again = await askedAboutBackup(
+    sftpExchange({ host, hostKeyFingerprint: OTHER_PIN }),
+  );
+  expect(again.copy).toMatchObject({ signInKeptForNewServerKey: "first" });
+  await importManagedExchangeFile(again.backup, undefined, {
+    into: again.copy,
+  });
+  expect(await storedSignIn(saved.id)).toBeDefined();
+});
+
+test.each<[string, (id: string) => Promise<unknown>]>([
+  ...(
+    [
+      ["host", { host: "new.example.org" }],
+      ["port", { port: 2222 }],
+      ["user name", { username: "lakeside" }],
+      ["relay", { relayUrl: OTHER_RELAY }],
+    ] as const
+  ).map(([name, sftpSettings]): [string, (id: string) => Promise<unknown>] => [
+    `${name} was edited`,
+    (id) => updateManagedExchangeLocalFields(id, { sftpSettings }),
+  ]),
+  [
+    "server key was added to",
+    (id) => persistManagedExchangeHostKeyPin(id, OTHER_PIN, SERVER),
+  ],
+])(
+  "no import replaces a copy whose %s after the question or the reconciliation",
+  async (_name, change) => {
+    for (const pair of [false, true]) {
+      const saved = await savedAs(sftpExchange());
+      const imported = runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(sftpExchange()),
+      );
+      const reconcile = async () => {
+        const into = managedStoredCopy(saved);
+        return pair
+          ? await reconcileManagedCommandLinePair(
+              imported,
+              new Date().toISOString(),
+              { into },
+            )
+          : await reconcileManagedBackupImport(imported, { into });
+      };
+      const target = await reconcile();
+      if (target.kind !== "replace") throw new Error(target.kind);
+
+      await change(saved.id);
+      const changed = await getManagedExchange(saved.id);
+
+      expect(await reconcile()).toEqual({ kind: "chosen-copy-changed" });
+      expect(
+        await replaceManagedExchangeFromImport(
+          target,
+          new Date().toISOString(),
+          imported,
+          pair ? "command-line" : "backup",
+        ),
+      ).toEqual({ kind: "changed" });
+      expect(await getManagedExchange(saved.id)).toEqual(changed);
+    }
+  },
+);
+
+test.each<[string, NewManagedExchange, ManagedExchangeLocalEdits]>([
+  ["folder", sftpExchange(), { sftpSettings: { path: "/other" } }],
+  [
+    "port, named as the default,",
+    sftpExchange(),
+    { sftpSettings: { port: 22 } },
+  ],
+  ["label", sftpExchange(), { label: "Riverbend" }],
+  [
+    "schedule",
+    sftpExchange(),
+    {
+      schedule: {
+        anchor: "2026-01-06T14:00:00.000Z",
+        intervalDays: 7,
+        windowSeconds: 10_800,
+        nextWindow: "2026-01-13T14:00:00.000Z",
+        consecutiveMisses: 0,
+      },
+    },
+  ],
+  ["column setting", sftpExchange(), { allowedBlankColumns: ["ssn"] }],
+  [
+    "coordination server",
+    webrtcExchange(),
+    { signalingServer: { host: "other.example.org" } },
+  ],
+])(
+  "an import replaces a copy whose %s alone was edited after the question",
+  async (_name, exchange, edits) => {
+    const saved = await savedAs(exchange);
+    const { backup, copy } = await askedAboutBackup({
+      ...exchange,
+      sharedSecret: generateSharedSecret(),
+    });
+    expect(copy.id).toBe(saved.id);
+    await updateManagedExchangeLocalFields(saved.id, edits);
+    const { record } = await importManagedExchangeFile(backup, undefined, {
+      into: copy,
+    });
+    expect(record.id).toBe(saved.id);
+    expect(record.sharedSecret).not.toBe(saved.sharedSecret);
+  },
+);
 
 test("an import of a backup from another relay says which saved sign-in it removes, and nothing where none is saved", async () => {
   const saved = await savedAs(sftpExchange());

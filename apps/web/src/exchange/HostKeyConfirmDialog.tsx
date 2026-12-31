@@ -49,7 +49,7 @@ interface Pending {
  * `establishBrowserHostKeyTrust`. `trustEffect` says what a yes keeps: a
  * one-off run's by default. The caller renders `dialog`. Closing the dialog
  * answers no, as do a newer request, for the one it replaces, and the holder
- * unmounting.
+ * unmounting; a request after that is answered no unasked.
  */
 export function useHostKeyConfirmation(
   trustEffect: string = HOST_KEY_TRUST_EFFECT,
@@ -61,10 +61,15 @@ export function useHostKeyConfirmation(
   // Kept apart from the state so a request answered no by its replacement or
   // by the unmount is found even before a render shows it.
   const open = useRef<Pending | undefined>(undefined);
+  const mounted = useRef(false);
 
   const confirmPresentedKey = useCallback(
     (presented: PresentedHostKey, server: BrowserHostKeyServer) =>
       new Promise<boolean>((resolve) => {
+        if (!mounted.current) {
+          resolve(false);
+          return;
+        }
         open.current?.answer(false);
         const request: Pending = {
           presented,
@@ -85,12 +90,13 @@ export function useHostKeyConfirmation(
     [],
   );
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       open.current?.answer(false);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const dialog = (
     <QuestionDialog

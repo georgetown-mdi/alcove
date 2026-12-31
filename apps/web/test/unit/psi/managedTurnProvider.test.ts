@@ -55,6 +55,7 @@ import { buildIceServers } from "@psi/transport/rendezvous";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { managedReinviteOwnRelay } from "@psi/managed/managedReinviteDriver";
+import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
@@ -219,10 +220,10 @@ describe("the token store", () => {
       .filter(({ mode }) => mode === "readwrite");
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({
-      storeNames: [
+      storeNames: expect.arrayContaining([
         MANAGED_EXCHANGE_STORE_NAME,
         MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
-      ],
+      ]) as unknown,
       outcome: "complete",
     });
     expect(storedToken(record.id)).toBe(TOKEN);
@@ -302,8 +303,7 @@ describe("the token store", () => {
     const record = runnableManagedExchangeOrRefuse(await savedWithToken());
 
     const same = await replaceManagedExchangeFromImport(
-      record.id,
-      record.sharedSecret,
+      managedReplaceTarget(record),
       new Date().toISOString(),
       record,
       "backup",
@@ -313,8 +313,7 @@ describe("the token store", () => {
 
     const { ownRelay: _ownRelay, ...withoutRelay } = record;
     await replaceManagedExchangeFromImport(
-      record.id,
-      record.sharedSecret,
+      managedReplaceTarget(record),
       new Date().toISOString(),
       withoutRelay,
       "backup",

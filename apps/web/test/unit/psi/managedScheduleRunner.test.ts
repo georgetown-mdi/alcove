@@ -70,6 +70,7 @@ import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningI
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { RotationPersistError } from "@psi/managed/managedRunRotate";
+import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
@@ -2539,6 +2540,33 @@ describe("an attempt this window's re-invite stopped", () => {
     expect(runner.attempts[1].record.sharedSecret).toBe(reinvited);
   });
 
+  test("ends the attempt alone where the page changed the SFTP username as it started", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        { kind: "fail", error: new ManagedRunStoppedError(record.id) },
+        { kind: "succeed" },
+      ],
+      writeDuringAttempt: (held) =>
+        applyManagedExchangeLocalEdits(held, {
+          sftpSettings: { username: "lakeside" },
+        }),
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
+    expect(
+      runner.attempts.map(({ record: { exchangeFile } }) =>
+        exchangeFile.connection.channel === "sftp"
+          ? exchangeFile.connection.server.username
+          : undefined,
+      ),
+    ).toEqual(["riverbend", "lakeside"]);
+  });
+
   test("counts no miss for a window whose every attempt was stopped", async () => {
     const record = recordWith({
       schedule: { ...weekly, consecutiveMisses: 1 },
@@ -3436,6 +3464,60 @@ describe("records the tick leaves alone", () => {
       expect(ran.disposition).toBe("succeeded");
     },
   );
+
+  test("a record whose changed SFTP server has no confirmed key, counting no miss, until the key is confirmed", async () => {
+    const changed = applyManagedExchangeLocalEdits(
+      recordWith({
+        ...SFTP_RECORD_FIELDS,
+        schedule: { ...weekly, consecutiveMisses: 1 },
+      }),
+      { sftpSettings: { host: "sftp.example.net" } },
+    );
+    const waiting = harness({
+      records: [changed],
+      startAt: "2026-01-07T09:00:00.000Z",
+    });
+
+    const [passedOver] = await tickManagedSchedules(waiting.seams);
+
+    expect(passedOver).toEqual({
+      id: changed.id,
+      caughtUpMisses: 0,
+      attempts: 0,
+      skipped: "setting-held",
+      heldWindows: 1,
+    });
+    const stored = waiting.stored.get(changed.id);
+    expect(stored).toEqual({
+      ...changed,
+      schedule: {
+        ...weekly,
+        consecutiveMisses: 1,
+        nextWindow: "2026-01-13T14:00:00.000Z",
+      },
+    });
+    const notice = betweenVisitNotice({
+      record: changed,
+      local: undefined,
+      caughtUpMisses: 0,
+      heldWindows: 1,
+      now: Date.parse("2026-01-07T09:00:00.000Z"),
+    });
+    expect(notice).toMatchObject({
+      kind: "setting-held",
+      title: "Scheduled runs are held until you trust the SFTP server's key",
+      tag: `${changed.id}|setting-held:sftp-server-key`,
+    });
+
+    const confirmed = applyManagedExchangeHostKeyPin(
+      changed,
+      `SHA256:${"C".repeat(42)}A`,
+      { host: "sftp.example.net" },
+    );
+    if (confirmed === undefined) throw new Error("the key was not pinned");
+    const { entry } = await tickOne(confirmed);
+    expect(entry.disposition).toBe("succeeded");
+  });
 
   test("a held record, over a window a recorded run already met", async () => {
     const held = recordWith({

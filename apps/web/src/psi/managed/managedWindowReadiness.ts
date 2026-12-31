@@ -4,7 +4,7 @@
  * a scheduled run follows.
  */
 
-import { managedRunHold } from "./managedRunHold";
+import { managedScheduledRunHold } from "./managedRunHold";
 import { runnableManagedExchange } from "./managedExchangeRecord";
 
 import type {
@@ -28,16 +28,17 @@ export type ManagedWindowReadiness =
  * What keeps `record` from running a window unattended, in this order: no
  * shared secret, since such a record runs from the command line and nowhere
  * else (the record schema keeps a schedule and a handle off one, so this
- * reports a store hand-edited past that rule); a setting no run can use ({@link managedRunHold}),
- * which holds every run; and no working folder, without which the input cannot
- * be read with nobody present (re-selecting it needs an operator).
+ * reports a store hand-edited past that rule); what holds its scheduled runs
+ * ({@link managedScheduledRunHold}); and no working folder, without which the
+ * input cannot be read with nobody present (re-selecting it needs an operator).
  */
 export function managedWindowReadiness(
   record: ManagedExchangeRecord,
 ): ManagedWindowReadiness {
   if (!runnableManagedExchange(record))
     return { blocker: "configuration-only" };
-  if (managedRunHold(record) !== undefined) return { blocker: "setting-held" };
+  if (managedScheduledRunHold(record) !== undefined)
+    return { blocker: "setting-held" };
   const directory = record.workingDirectoryHandle;
   if (directory === undefined) return { blocker: "no-working-folder" };
   return { record, directory };

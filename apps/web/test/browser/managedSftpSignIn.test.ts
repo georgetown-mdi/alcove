@@ -37,6 +37,7 @@ import {
   createManagedExchange,
   deleteManagedExchange,
   getManagedExchange,
+  persistManagedExchangeHostKeyPin,
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -45,19 +46,27 @@ import {
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import {
+  managedSftpHostKeyPins,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import {
   readManagedSftpCredential,
   rememberManagedSftpCredential,
 } from "@psi/managed/managedSftpCredential";
+import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { CHECK_SERVER_KEY_LABEL } from "@recurring/managedRunHoldModel";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { ManagedSftpConnectionSettings } from "@recurring/ManagedSftpConnectionSettings";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { generateInvitation } from "@psi/invitation";
+import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
-import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
 import { BROWSER_CSV, BROWSER_IDENTITY } from "../liveWebrtc/browserPeer";
@@ -82,6 +91,7 @@ import type {
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
+import type { ComponentProps } from "react";
 import type { SshKeyFile } from "../devServer/sshKeyFiles";
 
 /**
@@ -254,12 +264,11 @@ async function stored(id: string): Promise<ManagedExchangeRecord> {
 /** Put `replacement` in the place of `record`, as an import in another tab
  * does. */
 async function replaceFromImport(
-  { id, sharedSecret }: ManagedExchangeRecord,
+  record: ManagedExchangeRecord,
   replacement: ManagedExchangeRecord,
 ): Promise<void> {
   const { kind } = await replaceManagedExchangeFromImport(
-    id,
-    sharedSecret,
+    managedReplaceTarget(record),
     new Date().toISOString(),
     runnableManagedExchangeOrRefuse({
       ...replacement,
@@ -624,7 +633,7 @@ describe("a saved exchange's SFTP sign-in", () => {
           page
             .getByLabelText(SFTP_SIGN_IN_REFUSED_TITLE)
             .getByText(
-              "An import replaced this exchange with one for another server, user name or relay, so the run did not sign in. If the import was yours, give the sign-in again. If it was not, remove the exchange and import your own backup.",
+              "The SFTP server, username, or relay was changed after you gave the sign-in, so it was not used. Give it again. If you did not make the change, remove the exchange and import your own backup.",
             ),
           { timeout: 30_000 },
         )
@@ -651,7 +660,7 @@ describe("a saved exchange's SFTP sign-in", () => {
     await expect
       .element(
         page.getByText(
-          "An import replaced this exchange with one for another server, user name or relay, so the sign-in was not saved. If the import was yours, give the sign-in again. If it was not, remove the exchange and import your own backup.",
+          "The SFTP server, username, or relay was changed after you gave the sign-in, so it was not saved. Give it again. If you did not make the change, remove the exchange and import your own backup.",
         ),
       )
       .toBeInTheDocument();
@@ -967,6 +976,11 @@ async function encryptedPackets(
   });
 }
 
+const KEY_SAVED = "The server's key is saved.";
+const CHECK_AFTER_RUN = /You can check it here once the run on this page has/;
+const checkKeyButton = () =>
+  page.getByRole("button", { name: CHECK_SERVER_KEY_LABEL });
+
 describe("a saved exchange whose server's key is not confirmed", () => {
   const OTHER_KEY = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
 
@@ -1087,4 +1101,337 @@ describe("a saved exchange whose server's key is not confirmed", () => {
     },
     RUN_TEST_TIMEOUT_MS,
   );
+
+  /** The settings that name `target`, as the page's fields and the store take
+   * them. */
+  const settingsOf = (target: SshTarget) => ({
+    relayUrl: target.relayUrl,
+    host: target.serverHost,
+    port: target.serverPort,
+    path: target.remoteRoot,
+    username: target.username,
+  });
+
+  const settingsField = (name: string) => page.getByLabelText(name);
+  const saveSettingsButton = () =>
+    page.getByRole("button", { name: "Save connection settings" });
+  const keyDialog = () =>
+    page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+
+  /** An exchange with a saved password, its key confirmed where `pin` is not
+   * null, over `from`, whose partner waits at `to`. */
+  async function movingExchange(
+    from: SshTarget,
+    to: SshTarget,
+    pin: string | null | undefined = from.hostKeyFingerprints.ed25519,
+  ) {
+    const { record, invitation } = await savedOver(to, { pin: null });
+    await updateManagedExchangeLocalFields(record.id, {
+      sftpSettings: settingsOf(from),
+    });
+    if (typeof pin === "string")
+      await persistManagedExchangeHostKeyPin(record.id, pin, {
+        host: from.serverHost,
+        port: from.serverPort,
+      });
+    await rememberManagedSftpCredential(await stored(record.id), {
+      password: PASSWORD,
+    });
+    return { id: record.id, invitation };
+  }
+
+  passwordTest(
+    "is changed at the page, asked about before anything is sent there, held on the schedule until confirmed, and then runs to its end",
+    async () => {
+      const options = { password: PASSWORD, captureRelayBytes: true };
+      const from = await startTarget(options);
+      const to = await startTarget(options);
+      const toKey = to.hostKeyFingerprints.ed25519 ?? "no ed25519 key";
+      const { id, invitation } = await movingExchange(from, to);
+      await openPage(id);
+
+      const settings = settingsOf(to);
+      await userEvent.fill(settingsField("SFTP relay url"), settings.relayUrl);
+      await userEvent.fill(settingsField("Port"), String(settings.port));
+      await userEvent.fill(settingsField("Folder"), settings.path);
+      await saveSettingsButton().click();
+      await expect
+        .element(keyDialog().getByText(toKey, { exact: false }), {
+          timeout: 30_000,
+        })
+        .toBeInTheDocument();
+      expect((await stored(id)).exchangeFile.connection).toMatchObject({
+        server: { port: to.serverPort, path: to.remoteRoot },
+      });
+      expect(managedSftpHostKeyPins(await stored(id))).toEqual([]);
+      await expectNoSignIn(to, 1);
+      await keyDialog()
+        .getByRole("button", { name: "Do not trust it" })
+        .click();
+      await expect
+        .element(page.getByText(/You have not trusted this server's key yet/))
+        .toBeInTheDocument();
+
+      expect(await runOnSchedule(id)).toMatchObject([
+        { id, attempts: 0, skipped: "setting-held" },
+      ]);
+      await expectNoSignIn(to, 1);
+      expect((await stored(id)).lastRun).toBeUndefined();
+      await openPage(id);
+      await expect
+        .element(
+          page.getByText(
+            "Scheduled runs are held until you trust the SFTP server's key",
+          ),
+        )
+        .toBeInTheDocument();
+
+      await page.getByRole("button", { name: CHECK_SERVER_KEY_LABEL }).click();
+      await expect
+        .element(keyDialog(), { timeout: 30_000 })
+        .toBeInTheDocument();
+      await keyDialog()
+        .getByRole("button", { name: /^Trust/ })
+        .click();
+      await expect.element(page.getByText(KEY_SAVED)).toBeInTheDocument();
+      expect(managedSftpHostKeyPins(await stored(id))).toEqual([toKey]);
+      await expectNoSignIn(to, 2);
+      expect(await storedSignIn(id)).toEqual({
+        method: "password",
+        password: PASSWORD,
+      });
+
+      const cliId = await startPartner(to, invitation);
+      await completeAtPage(id, cliId);
+      await commands.rerunCliSftpParty(cliId);
+      await completeOnSchedule(id, cliId);
+      expect((await commands.relayForwardedBytes(from.id)).towardServer).toBe(
+        "",
+      );
+    },
+    3 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "is asked about by the page only once its own run, which asked about another server's, has ended",
+    async () => {
+      const options = { password: PASSWORD, captureRelayBytes: true };
+      const from = await startTarget(options);
+      const to = await startTarget(options);
+      const { id } = await movingExchange(from, to, null);
+      await openPage(id);
+      const since = Date.now();
+      await runButton().click();
+      await expect
+        .element(keyDialog(), { timeout: 30_000 })
+        .toBeInTheDocument();
+      // The open question hides the page behind it from a role query.
+      expect(
+        [...app.container.querySelectorAll("button")].find((button) =>
+          button.textContent.startsWith(CHECK_SERVER_KEY_LABEL),
+        )?.disabled,
+      ).toBe(true);
+      await keyDialog()
+        .getByRole("button", { name: /^Trust/ })
+        .click();
+      await commands.waitForSharedDirectoryHello(from.id);
+      expect(managedSftpHostKeyPins(await stored(id))).toEqual([
+        from.hostKeyFingerprints.ed25519,
+      ]);
+
+      const settings = settingsOf(to);
+      await userEvent.fill(settingsField("SFTP relay url"), settings.relayUrl);
+      await userEvent.fill(settingsField("Port"), String(settings.port));
+      await userEvent.fill(settingsField("Folder"), settings.path);
+      await saveSettingsButton().click();
+      await expect
+        .element(page.getByText("Connection settings saved."))
+        .toBeInTheDocument();
+      await expect.element(page.getByText(CHECK_AFTER_RUN)).toBeInTheDocument();
+      await expect.element(checkKeyButton()).toBeDisabled();
+
+      await commands.dropRelayedSessions(from.id);
+      expect((await recordedRun(id, since)).outcome).toBe("failed");
+      await expect.element(checkKeyButton()).toBeEnabled();
+      expect(keyDialog().query()).toBeNull();
+      expect((await commands.relayForwardedBytes(to.id)).towardServer).toBe("");
+      expect(managedSftpHostKeyPins(await stored(id))).toEqual([]);
+
+      await checkKeyButton().click();
+      await expect
+        .element(keyDialog(), { timeout: 30_000 })
+        .toBeInTheDocument();
+      await keyDialog()
+        .getByRole("button", { name: /^Trust/ })
+        .click();
+      await expect.element(page.getByText(KEY_SAVED)).toBeInTheDocument();
+      expect(managedSftpHostKeyPins(await stored(id))).toEqual([
+        to.hostKeyFingerprints.ed25519,
+      ]);
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "is not stored on an exchange another tab moved to another server while the run asked",
+    async () => {
+      const options = { password: PASSWORD, captureRelayBytes: true };
+      const from = await startTarget(options);
+      const to = await startTarget(options);
+      const { id } = await movingExchange(from, to, null);
+      await openPage(id);
+      await runButton().click();
+      await expect
+        .element(keyDialog(), { timeout: 30_000 })
+        .toBeInTheDocument();
+      await updateManagedExchangeLocalFields(id, {
+        sftpSettings: settingsOf(to),
+      });
+      await keyDialog()
+        .getByRole("button", { name: /^Trust/ })
+        .click();
+      await commands.waitForSharedDirectoryHello(from.id);
+
+      expect(managedSftpHostKeyPins(await stored(id))).toEqual([]);
+      expect(await commands.relayForwardedBytes(to.id)).toEqual({
+        towardServer: "",
+        fromServer: "",
+      });
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+});
+
+describe("a saved SFTP exchange's Connection settings", () => {
+  type SettingsProps = ComponentProps<typeof ManagedSftpConnectionSettings>;
+
+  /** The section over a moved exchange whose new server's key is not trusted,
+   * and what a test changes of it. */
+  function settingsSection(overrides: Partial<SettingsProps> = {}) {
+    return createElement(ManagedSftpConnectionSettings, {
+      record: buildManagedExchangeRecord(offlineExchange()),
+      signInSaved: false,
+      browserKeySaved: false,
+      checkingKey: false,
+      runUnderWay: false,
+      onSave: () => Promise.reject(new Error("no save is expected")),
+      onCheckServerKey: () => Promise.resolve("declined" as const),
+      ...overrides,
+    });
+  }
+
+  test("asks nothing of a server saved as a run starts, until the run has ended", async () => {
+    const before = buildManagedExchangeRecord(offlineExchange());
+    const onCheckServerKey = vi.fn(() => Promise.resolve("declined" as const));
+    let settle: (saved: ManagedExchangeRecord) => void = () => {};
+    const onSave = vi.fn(
+      () => new Promise<ManagedExchangeRecord>((resolve) => (settle = resolve)),
+    );
+    const show = (record: ManagedExchangeRecord, runUnderWay: boolean) =>
+      app.render(
+        settingsSection({ record, runUnderWay, onSave, onCheckServerKey }),
+      );
+    show(before, false);
+    await userEvent.fill(
+      page.getByLabelText("SFTP server address"),
+      "moved.example.org",
+    );
+    await page
+      .getByRole("button", { name: "Save connection settings" })
+      .click();
+    expect(onSave).toHaveBeenCalledOnce();
+    show(before, true);
+    await expect.element(checkKeyButton()).toBeDisabled();
+
+    const after = applyManagedExchangeLocalEdits(before, {
+      sftpSettings: { host: "moved.example.org" },
+    });
+    settle(after);
+    show(after, true);
+    await expect
+      .element(page.getByText("Connection settings saved."))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(CHECK_AFTER_RUN)).toBeInTheDocument();
+    await expect.element(checkKeyButton()).toBeDisabled();
+    expect(onCheckServerKey).not.toHaveBeenCalled();
+
+    show(after, false);
+    await expect.element(checkKeyButton()).toBeEnabled();
+    expect(page.getByText(CHECK_AFTER_RUN).query()).toBeNull();
+    await checkKeyButton().click();
+    expect(onCheckServerKey).toHaveBeenCalledOnce();
+  });
+
+  test("says once what to do after a check that read no key", async () => {
+    app.render(
+      settingsSection({
+        onCheckServerKey: () =>
+          Promise.reject(new BrowserSshRelayClosedError(4001, "", false)),
+      }),
+    );
+    await checkKeyButton().click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        "The server's key could not be readThe SFTP relay could not reach the SFTP server. If the SFTP relay url or the server above is wrong, correct it and save. Then choose Check the server's key.",
+      );
+    expect(page.getByText(/You have not trusted/).query()).toBeNull();
+  });
+
+  test("says that a key Alcove made goes with the old username for good", async () => {
+    app.render(settingsSection({ signInSaved: true, browserKeySaved: true }));
+    await userEvent.fill(page.getByLabelText("Username"), "lakeside");
+    await expect
+      .element(
+        page.getByText(
+          "Saving another username removes the sign-in saved for the old one. Alcove made that key, and it cannot be recovered. Give the new one under SFTP sign-in.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("says that another username removes the saved sign-in, removes it, and the page asks for one", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await rememberManagedSftpCredential(record, { password: PASSWORD });
+    await openPage(record.id);
+    await expect
+      .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/tell your partner to change their copy\./))
+      .toBeInTheDocument();
+
+    await userEvent.fill(page.getByLabelText("Username"), "lakeside");
+    await expect
+      .element(page.getByText(/^Saving another username removes the sign-in/))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Save connection settings" })
+      .click();
+
+    await expect
+      .element(
+        page.getByText(
+          /^Connection settings saved\. Give the new username's key/,
+        ),
+      )
+      .toBeInTheDocument();
+    await expect.element(passwordField()).toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toBeUndefined();
+    expect((await stored(record.id)).exchangeFile.connection).toMatchObject({
+      server: { username: "lakeside" },
+    });
+  });
+
+  test("moves to the first field that cannot be saved, and saves nothing", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await openPage(record.id);
+    await userEvent.fill(page.getByLabelText("SFTP relay url"), "relay");
+    await userEvent.fill(page.getByLabelText("Port"), "0");
+    await page
+      .getByRole("button", { name: "Save connection settings" })
+      .click();
+    await expect.element(page.getByLabelText("SFTP relay url")).toHaveFocus();
+    expect(await stored(record.id)).toEqual(record);
+  });
 });

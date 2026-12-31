@@ -1106,7 +1106,7 @@ function classifyLaunchState(
     );
   return shownTier === "missed" && !switchedOff
     ? recorded(shownTier)
-    : failureState("transport", transportText(switchedOff));
+    : failureState("transport", transportText(afterRun, switchedOff));
 }
 
 /**

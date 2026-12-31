@@ -72,7 +72,9 @@ describe("a pair whose secret no stored record holds", () => {
       copies: [{ id: stored.id, label: "", state: "configuration-only" }],
     });
     expect(
-      decideCommandLinePairTarget([stored], imported, { into: stored.id }),
+      decideCommandLinePairTarget([stored], imported, {
+        into: { id: stored.id },
+      }),
     ).toEqual({ kind: "complete", into: stored });
   });
 
@@ -107,7 +109,9 @@ describe("a pair whose secret no stored record holds", () => {
       ],
     });
     expect(
-      decideCommandLinePairTarget([stored], runnable(), { into: stored.id }),
+      decideCommandLinePairTarget([stored], runnable(), {
+        into: { id: stored.id },
+      }),
     ).toEqual({
       kind: "replace",
       id: stored.id,
@@ -145,7 +149,9 @@ describe("a pair whose secret no stored record holds", () => {
       [{ ...onOtherTerms(configurationOnly()), id: stored.id }],
     ])
       expect(
-        decideCommandLinePairTarget(records, runnable(), { into: stored.id }),
+        decideCommandLinePairTarget(records, runnable(), {
+          into: { id: stored.id },
+        }),
       ).toEqual({ kind: "chosen-copy-changed" });
   });
 });

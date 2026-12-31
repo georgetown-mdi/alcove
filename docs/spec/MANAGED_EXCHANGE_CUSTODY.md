@@ -1100,13 +1100,24 @@ that lock in any context the replace refuses and nothing is written. Under
 the lock, one strict-durability transaction over the record, sibling and
 disclosure stores
 reads the stored record, refuses where it is gone, no longer has the import's
-agreed terms and side, or no longer holds the secret the reconciliation that
-chose it read, and writes the record, its sibling entry, and the merged
-accounting a backup brings. That
+agreed terms and side, or no longer holds what the reconciliation that chose it
+read (`ManagedReplaceTarget`): the secret, and for a record that runs over SFTP
+the host, port, username, relay and host-key pins. Otherwise it writes the
+record, its sibling entry, and the merged accounting a backup brings. That
 reconciliation is the one the resubmitted import runs once the operator has
-answered, so the compare refuses a re-invite landing between that
-reconciliation and the replace taking the lock.
+answered, so the compare refuses a re-invite, or an edit of the server, landing
+between that reconciliation and the write.
 Completing a configuration-only record takes no lock, since no run holds one.
+
+**The question's own SFTP settings are compared too.** An edit on the
+exchange's page takes no lock and leaves the secret, so it can land while the
+question is open. The operator's answer therefore carries the SFTP connection
+the saved copy held when the question was made (`sftpTarget`), and the
+reconciliation refuses as `chosen-copy-changed` where the stored record's host,
+port, username, relay or pins differ from it, or where only one of the two runs
+over SFTP here (`chosenStoredCopy`, `managedPairRecognition.ts`). The folder is
+not compared, nor is any setting outside the SFTP connection. The page says the
+exchange was deleted or changed and to choose the file again, which asks afresh.
 
 **Which copy is the newer is the operator's call, and the question states
 what the rotation histories show.** A copy whose `rotationHistory` holds the
@@ -1128,9 +1139,11 @@ where one is saved and the import names another host, port, username or relay;
 a key an earlier version made in the browser is named as one that cannot be
 recovered. Where a replace keeps the sign-in and the import pins an SFTP server
 key the saved copy does not, the question states that too, since later runs then
-sign in to a server with the new key. An import that pins no key, or fewer of
+sign in to a server with the new key: that the replace changes the key, where
+the copy pins another, or that it takes the import's key, where the copy pins none, as after an edit
+of its host or port. An import that pins no key, or fewer of
 the copy's own, is not stated: a run with no pin asks the operator, and is
-refused on a schedule (`withSignInChanges`, `managedSftpCredential.ts`).
+held on a schedule (`withSignInChanges`, `managedSftpCredential.ts`).
 Replacing a copy with an older import leaves it holding a secret the partner
 has rotated past: its next run fails to connect, as any stale copy does, and
 the remedy is the newer import or a re-invite.

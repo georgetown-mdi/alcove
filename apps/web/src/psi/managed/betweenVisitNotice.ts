@@ -35,7 +35,7 @@ import { partnerStorageReach, readManagedFailure } from "./managedFailureTiers";
 import { runHoldRowLine, runHoldTitle } from "./managedRunHoldLine";
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 import { deriveManagedBackupState } from "./managedBackupState";
-import { managedRunHold } from "./managedRunHold";
+import { managedScheduledRunHold } from "./managedRunHold";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { parseStoredInstant } from "./managedExchangeRecord";
 import { unusablePartnerDataRun } from "./managedRecordLastRun";
@@ -197,7 +197,7 @@ function heldNotice(
   record: ManagedExchangeRecord,
   name: string,
 ): BetweenVisitNotice | undefined {
-  const hold = managedRunHold(record);
+  const hold = managedScheduledRunHold(record);
   if (hold === undefined) return undefined;
   return {
     kind: "setting-held",
@@ -223,6 +223,10 @@ function heldPlace(hold: ManagedRunHold): string {
     }
     case "coordination-server":
       return `${hold.setting}:${hold.field}`;
+    case "sftp-server-key":
+      return hold.setting;
+    case "sftp-connection":
+      return `${hold.setting}:${hold.fields.join(",")}`;
     case "configuration":
       return `${hold.setting}:${hold.settings
         .map(({ path }) => path.join("."))

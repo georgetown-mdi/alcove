@@ -164,6 +164,7 @@ function detail(
     onStopRunAndReinvite: () => undefined,
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
+    runUnderWay: false,
     host: {
       fileUnfiled: () => Promise.resolve(),
       dropUnrecordedRunFlag: () => undefined,
@@ -173,6 +174,8 @@ function detail(
       removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
       saveLocalFields,
+      checkingSftpServerKey: false,
+      checkSftpServerKey: () => Promise.resolve("declined"),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,

@@ -46,6 +46,7 @@ import {
 import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArtifact";
 import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
+import { checkManagedSftpServerKey } from "@psi/managed/managedSftpRun";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
@@ -110,13 +111,16 @@ import type {
   LeftPageRun,
 } from "./attendedFolderWriteModel";
 import type {
+  GivenSftpSignIn,
+  ManagedSftpKeyCheck,
+} from "@psi/managed/managedSftpRun";
+import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
-import type { GivenSftpSignIn } from "@psi/managed/managedSftpRun";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
@@ -212,6 +216,12 @@ export interface ManagedRunSurfaceHost {
     edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
   ) => Promise<ManagedExchangeRecord>;
+  /** Whether the SFTP server's key is being read or asked about, apart from a
+   * run. */
+  checkingSftpServerKey: boolean;
+  /** Read the key of the stored exchange's SFTP server and ask the operator
+   * whether to trust it; rejects where it was not read. */
+  checkSftpServerKey: () => Promise<ManagedSftpKeyCheck["kind"]>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
    * without an intervening await: the browser grants a folder only under the
    * operator's own gesture. Resolves unchanged where they dismissed the picker,
@@ -264,6 +274,7 @@ export function useManagedRunSurface(
   onServerRefusalWait?: OnServerRefusalWait,
 ): ManagedRunSurfaceHost {
   const [reselected, setReselected] = useState<File>();
+  const [checkingSftpServerKey, setCheckingSftpServerKey] = useState(false);
   const [surfaceState, dispatchSurface] = useReducer(
     managedRunSurfaceReducer,
     MANAGED_RUN_SURFACE_INITIAL,
@@ -1049,6 +1060,21 @@ export function useManagedRunSurface(
     return updated;
   }
 
+  async function checkSftpServerKey(): Promise<ManagedSftpKeyCheck["kind"]> {
+    setCheckingSftpServerKey(true);
+    try {
+      const checked = await checkManagedSftpServerKey(
+        id,
+        confirmPresentedKey ?? (() => Promise.resolve(false)),
+      );
+      if (checked.kind === "confirmed") adoptRecord(checked.record);
+      if (checked.kind === "changed") refresh();
+      return checked.kind;
+    } finally {
+      setCheckingSftpServerKey(false);
+    }
+  }
+
   // The picker is reached with no awaited work in front of it: a browser hands a
   // site a folder only under the operator's own gesture, and an await before the
   // call spends it. A dismissed picker yields no handle and changes nothing.
@@ -1196,6 +1222,8 @@ export function useManagedRunSurface(
     resolveStanding,
     trustPartnerCertificate,
     saveLocalFields,
+    checkingSftpServerKey,
+    checkSftpServerKey,
     grantWorkingFolder,
     stopUsingWorkingFolder,
     fileUnfiled,

@@ -68,7 +68,9 @@ import {
   applyManagedExchangeRelayRegistrationConfirmed,
 } from "./managedRecordRelayRegistration";
 import {
+  chosenStoredCopy,
   decideCommandLinePairTarget,
+  managedReplaceTarget,
   managedStoredCopy,
 } from "./managedPairRecognition";
 import {
@@ -79,6 +81,7 @@ import {
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
   sameSftpAccountAndRelay,
+  sameSftpAccountRelayAndPins,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
 import {
@@ -90,6 +93,7 @@ import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
+import type { BrowserHostKeyServer } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -100,6 +104,13 @@ import type {
   ManagedBackupMarker,
   ManagedFolderBackupLocation,
 } from "./managedBackupState";
+import type {
+  ManagedChosenCopy,
+  ManagedPairImportOptions,
+  ManagedPairTarget,
+  ManagedReplaceTarget,
+  ManagedStoredCopy,
+} from "./managedPairRecognition";
 import type {
   ManagedExchangeAcceptedReinviteRotation,
   ManagedExchangeReinviteRotation,
@@ -115,11 +126,6 @@ import type {
   ManagedExchangeRunRotation,
   RetiredSecret,
 } from "./managedRecordRotation";
-import type {
-  ManagedPairImportOptions,
-  ManagedPairTarget,
-  ManagedStoredCopy,
-} from "./managedPairRecognition";
 import type { ManagedExchangeLocalEditsSource } from "./managedRecordLocalEdits";
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedImportSource } from "./managedRecordImport";
@@ -888,6 +894,9 @@ interface StoredRecordModification {
   /** Span the TURN token store and keep its entry beside the record written
    * ({@link keepTurnProviderTokenBeside}), setting `token` where given. */
   turnProviderToken?: { token?: string };
+  /** Span the SFTP sign-in store and drop its entry where the record written
+   * names another user name: the sign-in is the old account's. */
+  sftpSignIn?: boolean;
   /** The `proposedAt` of the kept terms proposal the write answers, dropped in
    * the same transaction ({@link dropAnsweredProposal}). */
   answeredProposal?: string;
@@ -938,6 +947,13 @@ function keepTurnProviderTokenBeside(
   const held = before.ownRelay?.provider;
   if (held?.provider !== named.provider || held.keyId !== named.keyId)
     tokens.delete(id);
+}
+
+/** The user name `record` signs in to its SFTP server with. */
+function sftpUsername({
+  exchangeFile: { connection },
+}: ManagedExchangeRecord): string | undefined {
+  return connection.channel === "sftp" ? connection.server.username : undefined;
 }
 
 /** What a {@link modifyStoredRecord} `apply` returns to write nothing: the
@@ -991,6 +1007,9 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
     ...(options.turnProviderToken !== undefined
       ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
       : []),
+    ...(options.sftpSignIn === true
+      ? [MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME]
+      : []),
   ];
   return runTransaction(storeNames, "readwrite", ({ store, readEach }) => {
     const records = store(MANAGED_EXCHANGE_STORE_NAME);
@@ -1026,6 +1045,11 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
           next,
           options.turnProviderToken.token,
         );
+      if (
+        options.sftpSignIn === true &&
+        sftpUsername(existing) !== sftpUsername(next)
+      )
+        store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
       if (answeredProposal !== undefined) {
         const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
         readEach([local.get(id)], ([sibling]) =>
@@ -1249,7 +1273,11 @@ function markBackupOnLocalStore(
  * The same transaction keeps the API token of the relay provider's TURN key
  * beside the record ({@link keepTurnProviderTokenBeside}): `turnProviderToken`
  * is stored where the edited record's own relay names a provider, and the
- * stored one is deleted where it names none or names another key.
+ * stored one is deleted where it names none or names another key. It also
+ * deletes the exchange's saved SFTP sign-in where the edit changes the user
+ * name, and keeps it over any other change to the SFTP settings, unlike an
+ * import ({@link replaceManagedExchangeFromImport}): there the settings can
+ * come from someone else.
  *
  * @throws {Error} if no record with `id` exists.
  * @throws {ZodError} if the stored value is not a valid v4 record or the edit
@@ -1272,6 +1300,7 @@ export async function updateManagedExchangeLocalFields(
     {
       turnProviderToken:
         turnProviderToken !== undefined ? { token: turnProviderToken } : {},
+      sftpSignIn: true,
     },
   );
 }
@@ -1775,8 +1804,11 @@ export async function persistManagedExchangeSentColumns(
  * Pin a host key with the stored SFTP exchange
  * ({@link applyManagedExchangeHostKeyPin}) inside one strict-durability
  * readwrite transaction, so a first use's pin, or a rotated key staged beside
- * it, is what every later run checks the server against.
+ * it, is what every later run checks the server against. `readFrom` is the
+ * server the key was read from.
  *
+ * @returns the record as stored, or `undefined`, with nothing written, where it
+ *   names another server than `readFrom`.
  * @throws {Error} if no record with `id` exists.
  * @throws {UsageError} where the exchange is not SFTP or `fingerprint` is not
  *   a host-key fingerprint.
@@ -1785,10 +1817,18 @@ export async function persistManagedExchangeSentColumns(
 export async function persistManagedExchangeHostKeyPin(
   id: string,
   fingerprint: string,
-): Promise<ManagedExchangeRecord> {
-  return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeHostKeyPin(existing, fingerprint),
-  );
+  readFrom: BrowserHostKeyServer,
+): Promise<ManagedExchangeRecord | undefined> {
+  const outcome: { pinned?: ManagedExchangeRecord } = {};
+  await modifyStoredRecord(id, (existing) => {
+    outcome.pinned = applyManagedExchangeHostKeyPin(
+      existing,
+      fingerprint,
+      readFrom,
+    );
+    return outcome.pinned ?? { unwritten: existing };
+  });
+  return outcome.pinned;
 }
 
 /**
@@ -1986,20 +2026,19 @@ export async function persistManagedExchangeWorkingDirectory(
  * - `"live-copy"` -- no stored record holds the artifact's secret, and one or
  *   more have its agreed terms and side not yet acknowledged
  *   ({@link findRecordsByTermsAndSide}), listed in `copies`. The caller names
- *   them all and imports only on the operator's word: one `id` back as `into`
+ *   them all and imports only on the operator's word: one copy back as `into`
  *   to replace it, or every `id` in `besideIds` to install beside them.
- * - `"replace"` -- the record `into` names still has the artifact's agreed
- *   terms and side, so the caller replaces it
- *   ({@link replaceManagedExchangeFromImport}), over the `sharedSecret` it
- *   held at this read, absent where it held a configuration only.
- * - `"chosen-copy-changed"` -- the record `into` names is gone or no longer has
- *   the artifact's agreed terms and side.
+ * - `"replace"` -- the record `into` names still matches the question
+ *   ({@link chosenStoredCopy}), so the caller replaces it
+ *   ({@link replaceManagedExchangeFromImport}), over what it held at this read.
+ * - `"chosen-copy-changed"` -- the record `into` names is gone or no longer
+ *   matches the question.
  * - `"no-match"` -- nothing above applies, so the caller installs a fresh record.
  */
 export type ManagedBackupReconcileOutcome =
   | { kind: "held"; label: string; stateUnreadable?: true }
   | { kind: "live-copy"; copies: ReadonlyArray<ManagedStoredCopy> }
-  | { kind: "replace"; id: string; sharedSecret?: string }
+  | ({ kind: "replace" } & ManagedReplaceTarget)
   | { kind: "chosen-copy-changed" }
   | { kind: "no-match" };
 
@@ -2007,7 +2046,7 @@ export type ManagedBackupReconcileOutcome =
  * the operator's answer to a `"live-copy"` outcome. */
 export interface ManagedBackupImportOptions {
   /** The stored record the operator chose to replace with the backup. */
-  into?: string;
+  into?: ManagedChosenCopy;
   /** The stored records the operator confirmed installing beside, which the
    * terms-and-side rule then passes over. */
   besideIds?: ReadonlyArray<string>;
@@ -2022,8 +2061,8 @@ export interface ManagedBackupImportOptions {
  * side makes. Otherwise the stored records with the artifact's agreed terms and
  * side, other than those in `besideIds`, are named together for the operator to
  * decide on ({@link findRecordsByTermsAndSide}): either secret may have rotated
- * past the other. An `into` answer is checked against the same rule here, and
- * nothing is written: the replace is its own write.
+ * past the other. An `into` answer is checked here ({@link chosenStoredCopy}),
+ * and nothing is written: the replace is its own write.
  *
  * Each stored record is parsed on its own, and an entry this build cannot parse is
  * SKIPPED rather than failing the reconciliation: one invalid record must not block
@@ -2168,8 +2207,7 @@ async function reconcileImportedSecret(
 }
 
 /** Where a backup lands once no stored record holds its secret: the record
- * `options.into` chose, provided it still has the backup's agreed terms and
- * side, or else the question naming every such record not in
+ * `options.into` chose, provided the answer still holds, or else the question naming every such record not in
  * `options.besideIds`. */
 function decideBackupTarget(
   records: ReadonlyArray<ManagedExchangeRecord>,
@@ -2177,18 +2215,10 @@ function decideBackupTarget(
   options: ManagedBackupImportOptions,
 ): ManagedBackupReconcileOutcome {
   if (options.into !== undefined) {
-    const chosen = findRecordsByTermsAndSide(records, imported).find(
-      ({ id }) => id === options.into,
-    );
+    const chosen = chosenStoredCopy(records, imported, options.into);
     return chosen === undefined
       ? { kind: "chosen-copy-changed" }
-      : {
-          kind: "replace",
-          id: chosen.id,
-          ...(chosen.sharedSecret !== undefined
-            ? { sharedSecret: chosen.sharedSecret }
-            : {}),
-        };
+      : { kind: "replace", ...managedReplaceTarget(chosen) };
   }
   const liveCopies = findRecordsByTermsAndSide(
     records,
@@ -2232,7 +2262,8 @@ function siblingEntryUnreadable(raw: unknown, id: string): boolean {
  * - `"run-in-flight"` -- a run of the record holds its run+rotate lock, so a
  *   replace landing beside it would overwrite the secret it rotates.
  * - `"changed"` -- the record is gone, lacks the import's agreed terms
- *   and side, or holds another secret, since the operator chose it.
+ *   and side, or holds another secret or SFTP account, relay or server key
+ *   than the {@link ManagedReplaceTarget} names.
  */
 export type ManagedReplaceOutcome =
   | {
@@ -2246,7 +2277,7 @@ export type ManagedReplaceOutcome =
   | { kind: "changed" };
 
 /**
- * Replace the stored record `id`, which the operator chose, with an imported
+ * Replace the stored record of `target`, which the operator chose, with an imported
  * one ({@link applyManagedExchangeImportReplace}), keeping its `id`, so its
  * accounting of disclosures, any parked results, and any unfiled-run note --
  * all kept under that id -- stay with it. `accounting`, the one a backup holds,
@@ -2266,10 +2297,10 @@ export type ManagedReplaceOutcome =
  * with `ifAvailable` before its transaction opens, as the re-invite does, so a
  * run holding it refuses the replace rather than having its secret replaced
  * mid-exchange. The read, the check that the record still has the import's
- * agreed terms and side, the check that it still holds `expectedSharedSecret`
- * -- the secret the reconciliation that chose it read, absent for a
- * configuration-only record -- and both writes are one transaction, so a
- * re-invite or a run landing between that reconciliation and the lock refuses
+ * agreed terms and side, the check that it still holds the secret and the SFTP
+ * account, relay and server keys of `target`, and both writes are one
+ * transaction, so a re-invite, a run, or an edit of the server, which takes no
+ * lock, landing between the reconciliation that chose it and this write refuses
  * the replace. An import holds no TURN token, so the stored one stays only
  * where the replaced record names the same provider key
  * ({@link keepTurnProviderTokenBeside}).
@@ -2279,8 +2310,7 @@ export type ManagedReplaceOutcome =
  *   transaction aborts and nothing is written.
  */
 export async function replaceManagedExchangeFromImport(
-  id: string,
-  expectedSharedSecret: string | undefined,
+  target: ManagedReplaceTarget,
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
@@ -2288,16 +2318,8 @@ export async function replaceManagedExchangeFromImport(
 ): Promise<ManagedReplaceOutcome> {
   try {
     return await withManagedExchangeLock(
-      id,
-      () =>
-        replaceStoredCopy(
-          id,
-          expectedSharedSecret,
-          at,
-          imported,
-          source,
-          accounting,
-        ),
+      target.id,
+      () => replaceStoredCopy(target, at, imported, source, accounting),
       { ifAvailable: true },
     );
   } catch (error) {
@@ -2309,13 +2331,13 @@ export async function replaceManagedExchangeFromImport(
 
 /** The replace itself, run under the record's run+rotate lock. */
 async function replaceStoredCopy(
-  id: string,
-  expectedSharedSecret: string | undefined,
+  target: ManagedReplaceTarget,
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
   accounting: StoredDisclosureAccounting | undefined,
 ): Promise<ManagedReplaceOutcome> {
+  const { id, sharedSecret, sftpTarget } = target;
   const runnable = runnableManagedExchangeOrRefuse(imported);
   return runTransaction(
     [
@@ -2336,7 +2358,11 @@ async function replaceStoredCopy(
         if (raw === undefined) return;
         const stored = parseManagedExchangeRecord(raw);
         if (!sameAgreedTermsAndSide(stored, runnable)) return;
-        if (stored.sharedSecret !== expectedSharedSecret) return;
+        if (stored.sharedSecret !== sharedSecret) return;
+        if (
+          !sameSftpAccountRelayAndPins(managedSftpRunTarget(stored), sftpTarget)
+        )
+          return;
         const replaced = applyManagedExchangeImportReplace(
           stored,
           runnable,
