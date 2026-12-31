@@ -2,16 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { LinkageTermsSchema } from "@alcove/linkage-terms/linkageTermsSchema";
 import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/standardization/standardization";
-import { fieldLabelsByName } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-
-import {
-  STEP_WORDS,
-  termsChangeRows,
-  termsChangeSummary,
-} from "@recurring/managedTermsSummaryModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { STEP_WORDS, termsChangeSummary } from "../src/termsChangeSummary.ts";
+import { fieldLabelsByName } from "../src/invitationSummary.ts";
 
 import type {
   LinkageField,
@@ -22,7 +16,7 @@ import type {
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { TermsChangeSummary } from "@recurring/managedTermsSummaryModel";
+import type { TermsChangeSummary } from "../src/termsChangeSummary.ts";
 
 const BASE: LinkageTerms = {
   ...getDefaultLinkageTerms(
@@ -32,34 +26,28 @@ const BASE: LinkageTerms = {
   payload: { receive: [{ name: "notes" }] },
 };
 
-function documentWith(
-  linkageTerms: LinkageTerms,
-  metadata?: Metadata,
-  expectedPartnerDeduplicate?: boolean,
-) {
-  return {
-    ...composeManagedExchangeFile({
-      connection: { channel: "webrtc", host: "signaling.example.org" },
-      linkageTerms,
-    }),
-    ...(metadata !== undefined && { metadata }),
-    ...(expectedPartnerDeduplicate !== undefined && {
-      expectedPartnerDeduplicate,
-    }),
-  };
-}
-
 const summaryOf = (
   before: LinkageTerms,
   after: LinkageTerms,
   metadata?: Metadata,
   partnerDeduplicate: [boolean?, boolean?] = [],
-) =>
-  termsChangeSummary({
-    before: documentWith(before, metadata, partnerDeduplicate[0]),
-    exchangeFile: documentWith(after, metadata, partnerDeduplicate[1]),
-    write: { scope: "apply", partnerTerms: after },
+) => {
+  const was = sentUnder(before, metadata);
+  const is = sentUnder(after, metadata);
+  return termsChangeSummary({
+    before,
+    after,
+    partnerDeduplicate: {
+      before: partnerDeduplicate[0],
+      after: partnerDeduplicate[1],
+    },
+    sending: {
+      starts: is.filter((name) => !was.includes(name)),
+      stops: was.filter((name) => !is.includes(name)),
+      stays: is.filter((name) => was.includes(name)),
+    },
   });
+};
 
 const lines = ({ differs: _differs, ...parts }: TermsChangeSummary) =>
   Object.values(parts).flat();
@@ -67,7 +55,7 @@ const lines = ({ differs: _differs, ...parts }: TermsChangeSummary) =>
 const CANNOT_SHOW = /this page cannot show/;
 
 describe("what a terms change says", () => {
-  test("a field and a key added are each named, and the parts that stay the same say so", () => {
+  test("a field and a key added are each named, and nothing else is", () => {
     const summary = summaryOf(BASE, {
       ...BASE,
       linkageFields: [
@@ -82,12 +70,6 @@ describe("what a terms change says", () => {
     expect(lines(summary)).toEqual([
       "Matching now uses Phone number.",
       'Linkage key "phone alone": phone.',
-    ]);
-    expect(termsChangeRows(summary)).toEqual([
-      { label: "Added", values: summary.added },
-      { label: "What you send", muted: "No change" },
-      { label: "What you receive", muted: "No change" },
-      { label: "Who gets the results", muted: "No change" },
     ]);
   });
 

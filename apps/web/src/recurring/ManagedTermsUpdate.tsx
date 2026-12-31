@@ -88,7 +88,7 @@ import {
 } from "./managedTermsUpdateModel";
 import { ManagedMatchingChange } from "./ManagedMatchingChange";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
-import { termsChangeSummary } from "./managedTermsSummaryModel";
+import { managedTermsChangeSummary } from "./managedTermsSummaryRows";
 import { useInputFileColumns } from "./useInputFileColumns";
 import { useManagedTermsReview } from "./useManagedTermsReview";
 
@@ -651,7 +651,7 @@ function TermsUpdateReview({
     <div>
       <p className={styles.small} ref={leadRef} tabIndex={-1}>
         {termsLead(
-          termsChangeSummary(update.decision).differs
+          managedTermsChangeSummary(update.decision).differs
             ? "update"
             : "update-unchanged",
           offered !== undefined,

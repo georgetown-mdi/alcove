@@ -23,6 +23,7 @@ import {
   LESS_CERTAIN_KEY_COPY,
   ONE_FIELD_KEY_COPY,
 } from "@alcove/consent/consentFacts";
+import { LINKAGE_STRATEGY_OPTION_COPY } from "@alcove/consent/termsSettingLabels";
 import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema";
 import { linkageKeyIsLessCertain } from "@alcove/consent/lessCertainKey";
 import { linkageKeyOneFieldMark } from "@alcove/consent/oneFieldKey";
@@ -31,7 +32,6 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   LINKAGE_STRATEGY_LABEL,
-  LINKAGE_STRATEGY_OPTION_COPY,
   SINGLE_PASS_DISCLOSURE_TITLE,
   SINGLE_PASS_TERMS_STATEMENT,
 } from "@psi/linkageStrategyChoice";

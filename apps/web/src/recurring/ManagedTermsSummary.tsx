@@ -13,9 +13,9 @@ import {
   NEW_TERMS_LESS_CERTAIN_REMEDY,
 } from "./managedTermsReviewModel";
 import {
+  managedTermsChangeSummary,
   termsChangeRows,
-  termsChangeSummary,
-} from "./managedTermsSummaryModel";
+} from "./managedTermsSummaryRows";
 import { ConfigRowList } from "./ConfigRowList";
 
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
@@ -28,7 +28,9 @@ export function ManagedTermsSummary({
 }) {
   return (
     <div className={styles.termsSummary}>
-      <ConfigRowList rows={termsChangeRows(termsChangeSummary(decision))} />
+      <ConfigRowList
+        rows={termsChangeRows(managedTermsChangeSummary(decision))}
+      />
     </div>
   );
 }

@@ -30,9 +30,9 @@ import {
   termsStopRunText,
 } from "@recurring/managedTermsReviewModel";
 import { assessManagedInputColumns } from "@psi/managed/managedInputGuard";
+import { managedTermsChangeSummary } from "@recurring/managedTermsSummaryRows";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
-import { termsChangeSummary } from "@recurring/managedTermsSummaryModel";
 
 import type {
   LinkageField,
@@ -252,7 +252,7 @@ describe("a change that adds a field", () => {
 
 describe("a change of who receives the result", () => {
   const sentLines = (decision: ManagedTermsDecision) =>
-    termsChangeSummary(decision).sent;
+    managedTermsChangeSummary(decision).sent;
   const giving = (expectsOutput: boolean): LinkageTerms => ({
     ...partnerBefore,
     output: { expectsOutput, shareWithPartner: true },

@@ -9,30 +9,11 @@
  * the terms panel -- so both surfaces must state it in the same words.
  */
 
-import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
+export { LINKAGE_STRATEGY_OPTION_COPY } from "@alcove/consent/termsSettingLabels";
 
 /** The label the choice is offered under, matching the caption the terms panel
  * shows the selected value beside. */
 export const LINKAGE_STRATEGY_LABEL = "Linkage strategy";
-
-/** What each strategy does, as the option's own description. Keyed by the schema
- * enum so a strategy added to the library leaves this incomplete at the type
- * level. */
-export const LINKAGE_STRATEGY_OPTION_COPY: Record<
-  LinkageStrategy,
-  { label: string; description: string }
-> = {
-  cascade: {
-    label: "Cascade",
-    description:
-      "Keys run in order; a record matched by an earlier key is settled and " +
-      "never re-exposed to later, broader keys.",
-  },
-  "single-pass": {
-    label: "Single-pass",
-    description: "All keys run over all records at once.",
-  },
-};
 
 /** The disclosure note's heading, shown when single-pass is selected. */
 export const SINGLE_PASS_DISCLOSURE_TITLE =

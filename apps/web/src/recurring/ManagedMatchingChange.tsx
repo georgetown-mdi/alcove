@@ -75,7 +75,7 @@ import {
   READING_TERMS_INPUT_TEXT,
   wrongInputFile,
 } from "./managedTermsReviewModel";
-import { ownChangeRows, ownChangeSummary } from "./managedTermsSummaryModel";
+import { ownChangeRows, ownChangeSummary } from "./managedTermsSummaryRows";
 import { ConfigRowList } from "./ConfigRowList";
 import { ManagedTermsFieldList } from "./ManagedTermsFieldList";
 import { OWN_FIELD_LIST_WORDS } from "./managedTermsFieldListModel";

@@ -20,10 +20,10 @@ import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
+import { keyAsRun } from "@alcove/standardization/linkageKeyEffect";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { encodeKeyForComparison } from "../linkageComparison";
-import { keyAsRun } from "../linkageKeyEffect";
 
 import { fieldsRead, managedMetadataOver } from "./managedTermsColumns";
 import {

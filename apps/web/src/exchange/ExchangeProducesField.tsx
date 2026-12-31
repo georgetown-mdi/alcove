@@ -1,5 +1,9 @@
 import { NativeSelect, Radio } from "@mantine/core";
 
+import {
+  MATCHING_METHOD_LABELS,
+  RESULTS_DIRECTION_LABELS,
+} from "@alcove/consent/termsSettingLabels";
 import { AlgorithmSchema } from "@alcove/linkage-terms/algorithm";
 
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -9,8 +13,6 @@ import { NewTabLink } from "@components/NewTabLink";
 import {
   COUNT_ONLY_CHOICE_CAVEAT,
   MATCHING_METHOD_LABEL,
-  MATCHING_METHOD_LABELS,
-  RESULTS_DIRECTION_LABELS,
 } from "@psi/formatting";
 
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "./userGuide";

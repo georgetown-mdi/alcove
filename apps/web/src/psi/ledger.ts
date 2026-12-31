@@ -5,6 +5,7 @@
  * drop one from that trust surface.
  */
 
+import { RESULTS_DIRECTION_LABELS } from "@alcove/consent/termsSettingLabels";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
@@ -15,11 +16,7 @@ import { transportLedgerLabel } from "./transportChooser";
 import { directionForOutput } from "./authoring/advancedInviteTypes";
 import { enabledKeys } from "./inviterEditor";
 
-import {
-  RESULTS_DIRECTION_LABELS,
-  dateTimeLabel,
-  lifetimeLabel,
-} from "./formatting";
+import { dateTimeLabel, lifetimeLabel } from "./formatting";
 import type { InviterEditor } from "./inviterEditor";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OutputDirection } from "./authoring/advancedInviteTypes";

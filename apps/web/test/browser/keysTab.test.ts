@@ -41,10 +41,10 @@ import {
   LESS_CERTAIN_KEY_COPY,
   ONE_FIELD_KEY_COPY,
 } from "@alcove/consent/consentFacts";
+import { LINKAGE_STRATEGY_OPTION_COPY } from "@alcove/consent/termsSettingLabels";
 import { linkageKeyIsLessCertain } from "@alcove/consent/lessCertainKey";
 
 import {
-  LINKAGE_STRATEGY_OPTION_COPY,
   SINGLE_PASS_DISCLOSURE_TITLE,
   SINGLE_PASS_TERMS_STATEMENT,
 } from "@psi/linkageStrategyChoice";
