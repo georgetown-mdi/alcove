@@ -30,7 +30,7 @@ const HELD_BACK_NAMES = HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
   orders.map((order) =>
     order
       .split(" ")
-      .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")][0])
+      .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")].at(-1))
       .join("_"),
   ),
 );

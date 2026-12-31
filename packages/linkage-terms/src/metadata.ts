@@ -720,18 +720,20 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "preferred_phone",
 ];
 
-/**
- * The words each part of a held back name can be, in the form of a lookup key.
- *
- * @internal
- */
-export const HELD_BACK_NAME_PARTS: Readonly<
-  Record<string, ReadonlyArray<string>>
-> = {
+/** The parts of {@link HELD_BACK_NAME_PARTS} but `matched`. */
+const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   // The three words after the spread are not in `PERSON_WORDS`, whose names are
   // matched on: a file can hold an employee's name beside the person's.
   person: [...PERSON_WORDS, "pat", "employee", "resident"],
-  time: ["current", "previous", "former", "prior", "permanent", "primary"],
+  time: [
+    "current",
+    "previous",
+    "prev",
+    "former",
+    "prior",
+    "permanent",
+    "primary",
+  ],
   place: [
     "home",
     "street",
@@ -768,10 +770,12 @@ export const HELD_BACK_NAME_PARTS: Readonly<
   ],
   mi: ["mi"],
   maiden: ["maiden"],
-  former: ["maiden", "married", "former", "previous", "prior", "birth"],
+  former: ["maiden", "married", "former", "previous", "prev", "prior", "birth"],
   part: ["name", "nm", "first_name", "middle_name", "last_name", "surname"],
   at_birth: ["at_birth"],
   mailing: ["mailing", "mail"],
+  // Not with a state: `current_state` is as often a status.
+  physical: ["physical", "residential", "residence", "res"],
   city: ["city", "city_name"],
   zip: ["zip", "zip_code", "zip_5", "postal_code", "post_code"],
   birthplace: ["birth_city", "city_of_birth", "birth_place", "place_of_birth"],
@@ -1192,7 +1196,12 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
     type: "mailing_zip",
     orders: ["person? mailing address? zip", "person? zip mailing"],
   },
+  { type: "physical_city", orders: ["person? physical city"] },
+  { type: "physical_zip", orders: ["person? physical zip"] },
   { type: "birth_city", orders: ["person? birthplace"] },
+  // The names after `pat`, `employee`, or `resident`, and those the rows above
+  // do not list after another word for the person (`client_mobile`).
+  { type: "person_detail", orders: ["person matched"] },
 ];
 
 /**
@@ -1228,6 +1237,31 @@ export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
   DEFAULT_COLUMN_TYPES_AND_ALIASES.filter((row) => "aliases" in row),
 );
 
+/** `name` with each run of characters that are not letters or digits as one
+ * `_`, the form {@link heldBackType} compares names in. */
+function punctuationAsUnderscore(name: string): string {
+  return name.replace(/[^\p{L}\p{N}]+/gu, "_");
+}
+
+/**
+ * The words each part of a held back name can be, in the form of a lookup key.
+ * `matched` is every name {@link ALIAS_TYPE_META_MAP} gives a matched type.
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_PARTS: Readonly<
+  Record<string, ReadonlyArray<string>>
+> = {
+  ...HELD_BACK_NAME_WORDS,
+  matched: [
+    ...new Set(
+      Object.entries(ALIAS_TYPE_META_MAP)
+        .filter(([, { role }]) => role === "linkage")
+        .map(([name]) => punctuationAsUnderscore(name)),
+    ),
+  ],
+};
+
 /**
  * The rows of the held back types, whose names {@link heldBackType} reads.
  *
@@ -1261,7 +1295,7 @@ const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
  */
 export function heldBackType(lookupName: string): HeldBackType | undefined {
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
-  const words = lookupName.replace(/[^\p{L}\p{N}]+/gu, "_");
+  const words = punctuationAsUnderscore(lookupName);
   return HELD_BACK_NAME_PATTERNS.find(({ patterns }) =>
     patterns.some((pattern) => pattern.test(words)),
   )?.type;
@@ -1508,20 +1542,20 @@ function isRecordNumberOnly(name: string): boolean {
 
 /**
  * The type, role and payload default inference gives a column name, or
- * `undefined` for a name it does not recognize. A name of a
- * {@link HeldBackType} takes {@link HELD_BACK}, an SSN name behind a `#`
- * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
- * the `identifier` row's.
+ * `undefined` for a name it does not recognize. An SSN name behind a `#` takes
+ * the `ssn` row's, an identifier name outside {@link ALIAS_TYPE_META_MAP} the
+ * `identifier` row's, and any other name of a {@link HeldBackType}
+ * {@link HELD_BACK}, so `pat_phone_number` stays a record number.
  */
 function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   const lookupName = columnNameLookupKey(name);
   return (
     tableTypeMeta(lookupName) ??
-    (heldBackType(lookupName) === undefined ? undefined : HELD_BACK) ??
     ssnTypeMetaBehindNumberSign(name) ??
     (isUnlistedIdentifierColumn(name, lookupName)
       ? tableTypeMeta("identifier")
-      : undefined)
+      : undefined) ??
+    (heldBackType(lookupName) === undefined ? undefined : HELD_BACK)
   );
 }
 

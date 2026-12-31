@@ -54,16 +54,17 @@ const namesOf = (order: string): string[] =>
     [""],
   );
 
-// One name of each form with every part, and one with the fewest, plain and as
-// the types themselves are named.
+// One name of each form with every part, and one with the fewest, and the types'
+// own names. The last word of each part, since the tables match on the first
+// words for the person.
 const HELD_BACK_NAMES = [
-  ...HELD_BACK_TYPES,
+  ...HELD_BACK_TYPES.filter((type) => type !== "person_detail"),
   ...HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
     orders.flatMap((order) => {
       const tokens = order.split(" ");
       const joined = (chosen: string[]) =>
         chosen
-          .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")][0])
+          .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")].at(-1))
           .join("_");
       return [
         joined(tokens),
@@ -102,10 +103,11 @@ describe("a held back type", () => {
     expect(HELD_BACK_NAME_ROWS.filter((row) => row.type === type)).toHaveLength(
       1,
     );
-    expect(heldBackType(type)).toBe(type);
+    // `person_detail` is no name a column has.
+    if (type !== "person_detail") expect(heldBackType(type)).toBe(type);
   });
 
-  test("has every combination of its parts as a name, joined or apart", () => {
+  test("has every combination of its parts the table does not match on as a name, joined or apart", () => {
     for (const { orders } of HELD_BACK_NAME_ROWS)
       for (const order of orders) {
         const names = namesOf(order);
@@ -113,18 +115,61 @@ describe("a held back type", () => {
         expect(
           names
             .flatMap((name) => [name, name.replaceAll("_", "")])
-            .filter((name) => heldBackType(name) === undefined),
+            .filter(
+              (name) =>
+                heldBackType(name) === undefined &&
+                !(
+                  /matched|physical/.test(order) &&
+                  Object.hasOwn(ALIAS_TYPE_META_MAP, name)
+                ),
+            ),
           order,
         ).toEqual([]);
       }
   }, 60_000);
 
+  test("keeps every matched name after a word for the person from being sent", () => {
+    const names = namesOf("person matched").flatMap((name) => [
+      name,
+      name.replaceAll("_", ""),
+    ]);
+    const direct = names.map(directEntry);
+    expect(
+      direct.filter(({ role, isPayload }) => role === "payload" || isPayload),
+    ).toEqual([]);
+    // Only the tables' own names and the identifier names infer a type.
+    expect(
+      direct
+        .filter(({ name, type }) =>
+          Object.hasOwn(ALIAS_TYPE_META_MAP, name)
+            ? type !== ALIAS_TYPE_META_MAP[name].type
+            : type !== "other" && type !== "identifier",
+        )
+        .map(({ name }) => name),
+    ).toEqual([]);
+  }, 60_000);
+
   test("takes no name from the rest of the table", () => {
     const names = new Set(
-      HELD_BACK_NAME_ROWS.flatMap(({ orders }) => orders.flatMap(namesOf)),
+      HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
+        orders.filter((order) => order !== "person matched").flatMap(namesOf),
+      ),
     );
+    // A name in the table keeps its type there.
     expect(
       Object.keys(ALIAS_TYPE_META_MAP).filter((name) => names.has(name)),
+    ).toEqual([
+      "residence_city",
+      "residential_city",
+      "residence_zip",
+      "residence_zip_code",
+      "residential_zip",
+      "residential_zip_code",
+    ]);
+    expect(
+      Object.keys(ALIAS_TYPE_META_MAP).filter(
+        (name) => heldBackType(name) !== undefined,
+      ),
     ).toEqual([]);
   }, 60_000);
 
@@ -212,6 +257,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Last Name at Birth",
     "Married Name",
     "Last Name (Maiden)",
+    "prev_last_name",
   ],
   address_line: [
     "Address",
@@ -235,6 +281,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Mailing Street 1",
     "Home Street 1",
     "Home Street 2",
+    "prev_address",
     "Home Address Line",
     "Mailing Address Line",
     "res_street_address",
@@ -247,7 +294,19 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
   ],
   mailing_city: ["Mailing City", "mail_city", "Mailing Address City"],
   mailing_zip: ["Mailing Zip", "Mailing Zip Code"],
+  physical_city: ["Physical City", "res_city", "PAT_RES_CITY"],
+  physical_zip: ["Physical Zip", "RES_ZIP", "Res Zip Code"],
   birth_city: ["Birth City", "City of Birth", "Place of Birth"],
+  person_detail: [
+    "PAT_FIRST_NAME",
+    "PAT_SSN",
+    "EMPLOYEE_LAST_NAME",
+    "RESIDENT_DOB",
+    "employee ssn",
+    "EmployeeSSN",
+    "Pat Apt/Unit",
+    "Client Mobile",
+  ],
 };
 
 test.each(
@@ -288,7 +347,8 @@ test.each<[string, SemanticType]>([
   ["mother_name", "other"],
   ["preferred_name", "other"],
   ["alias", "other"],
-  ["PAT_FIRST_NAME", "other"],
+  ["current_state", "other"],
+  ["res_state", "other"],
   ["name_suffix", "other"],
   ["name_type", "other"],
   ["names", "other"],
@@ -304,6 +364,11 @@ test.each<[string, SemanticType]>([
   ["address_city", "city"],
   ["city_name", "city"],
   ["address_id", "identifier"],
+  ["pat_phone_number", "identifier"],
+  ["employee_id", "identifier"],
+  ["residential_zip", "zip_code"],
+  ["residence_city", "city"],
+  ["patient_ssn", "ssn"],
 ])("%j infers %s and is sent only where that is other", (name, type) => {
   const metadata = inferMetadata([name], [], { mode: "direct" });
   expect(metadata[0].type).toBe(type);

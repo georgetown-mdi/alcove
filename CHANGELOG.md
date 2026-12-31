@@ -22,7 +22,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - A quick exchange sends fewer columns: id columns written as one word, such as `CaseID` or `StudentID`, are held back. Any run that infers your columns from the file can label your rows with one. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 - Recurring exchanges in the web app: each run writes its exchange record, the record's verification keys and the agreed terms into the exchange's folder, where it has one. Protect that folder as you protect the results. A backup now holds the accounting of disclosures. See `docs/MANAGED_EXCHANGE.md`.
 - A column named `#ssn` is matched on, as `SSN #` is, and a quick exchange no longer sends `#ssn` or a ZIP code column such as `#zip`. Beside a column named `ssn`, `#ssn` is not matched on. If a file has a `#ssn` column, both parties update: an earlier version does not match on it and reads it as a column to send in a quick exchange. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
-- A quick exchange no longer sends columns that hold a person's whole, middle, or former name, a street or mailing address, a mailing city or ZIP code, or a birth city, such as `Full Name` or `Home Address`. The run lists the columns it holds back and how to send one. An earlier version still sends its own. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
+- A quick exchange no longer sends columns named for a person's whole, middle, or former name, a street or mailing address, a mailing city or ZIP code, or a birth city, such as `Full Name` or `Home Address`. The run lists the columns it holds back and how to send one. An earlier version still sends its own. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 
 ### Fixed
 

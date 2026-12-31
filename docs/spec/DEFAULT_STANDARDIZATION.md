@@ -2281,12 +2281,14 @@ marks a part a name can leave out.
 The words are read together or apart, and with punctuation between them as with
 a space, so `PAT_NAME`, `HomeAddress1`, `Address (Mailing)`, and
 `Name (Last, First)` are held back names.
-A name in the tables above keeps its type there.
+A name in the tables above keeps its type there, and an identifier name
+([Names outside the tables](#names-outside-the-tables)), such as
+`PAT_PHONE_NUMBER` or `EmployeeID`, stays one.
 
 | Part | Words |
 | ---- | ----- |
 | `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `employee`, `resident` |
-| `time` | `current`, `previous`, `former`, `prior`, `permanent`, `primary` |
+| `time` | `current`, `previous`, `prev`, `former`, `prior`, `permanent`, `primary` |
 | `place` | `home`, `street`, `mailing`, `mail`, `postal`, `residential`, `residence`, `res`, `physical`, `full` |
 | `address` | `address`, `addr`, `street`, `street_address`, `street_addr` |
 | `add` | `add` |
@@ -2303,13 +2305,15 @@ A name in the tables above keeps its type there.
 | `middle` | `middle`, `middle_name`, `middle_names`, `middle_nm`, `mid_name`, `m_name`, `middle_initial`, `middle_init` |
 | `mi` | `mi` |
 | `maiden` | `maiden` |
-| `former` | `maiden`, `married`, `former`, `previous`, `prior`, `birth` |
+| `former` | `maiden`, `married`, `former`, `previous`, `prev`, `prior`, `birth` |
 | `part` | `name`, `nm`, `first_name`, `middle_name`, `last_name`, `surname` |
 | `at_birth` | `at_birth` |
 | `mailing` | `mailing`, `mail` |
+| `physical` | `physical`, `residential`, `residence`, `res` |
 | `city` | `city`, `city_name` |
 | `zip` | `zip`, `zip_code`, `zip_5`, `postal_code`, `post_code` |
 | `birthplace` | `birth_city`, `city_of_birth`, `birth_place`, `place_of_birth` |
+| `matched` | each name the tables above list for a matched type |
 
 | Held back type | Forms |
 | -------------- | ----- |
@@ -2319,7 +2323,10 @@ A name in the tables above keeps its type there.
 | `address_line` | `person? time? place? address line? number?`, `person? address line? number? time? place?`, `person? address time? place? line? number?`, `person? place address line? number? time`, `person time? place? add line? number?`, `time place? add line? number?`, `place add line? number?`, `add line? number`, `person? time? place? area` |
 | `mailing_city` | `person? mailing address? city`, `person? city mailing` |
 | `mailing_zip` | `person? mailing address? zip`, `person? zip mailing` |
+| `physical_city` | `person? physical city` |
+| `physical_zip` | `person? physical zip` |
 | `birth_city` | `person? birthplace` |
+| `person_detail` | `person matched` |
 
 The parts leave out another person's name or address, such as `parent_name` or
 `provider_address`, and a name that is as often no person's, such as
@@ -2329,7 +2336,7 @@ In direct mode each is sent.
 The `person` part has three words the
 [words for the person](#names-after-a-word-for-the-person) do not: `pat`,
 `employee`, and `resident`. A name of a matched type after one of them, such as
-`PAT_FIRST_NAME`, is not recognized, so it is sent in direct mode.
+`PAT_FIRST_NAME`, is held back and not matched on.
 
 ### Two columns of one type
 

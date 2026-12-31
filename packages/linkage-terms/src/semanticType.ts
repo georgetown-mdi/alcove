@@ -34,7 +34,10 @@ export const HELD_BACK_TYPES = [
   "address_line",
   "mailing_city",
   "mailing_zip",
+  "physical_city",
+  "physical_zip",
   "birth_city",
+  "person_detail",
 ] as const;
 
 export type HeldBackType = (typeof HELD_BACK_TYPES)[number];
