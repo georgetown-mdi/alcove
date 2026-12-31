@@ -1044,7 +1044,9 @@ The lines are the column's `metadata` entry and, where the configuration has a `
 
 **A shared value can be dropped that was matched on before.** Alcove drops a value that too many people in your file share, such as one SSN on several rows, and tells people apart by first name and date of birth ([`max_people_per_value`](EXCHANGE_REFERENCE.md#transformation-fields)). A first name or date of birth column the run found by name does not count for the other fields; once it is listed, it does.
 
-**With no `metadata` block in the configuration**, the lines are a whole block that lists every column of your input file, since a block turns inference off for every column it does not list. A column Alcove does not recognize has `role: ignored`: it is not sent or matched on, and [`include_own_columns: all`](EXCHANGE_REFERENCE.md#include_own_columns) still writes it to your result.
+**A first name can be dropped that was matched on before.** Where the run found your last name column by name, a first name column your configuration lists is not compared with it ([`null_if_last_name`](EXCHANGE_REFERENCE.md#transformation-fields)). Once the last name column is listed, it is, so a first name such as `JOHN` beside the last name `DOE` is dropped.
+
+**With no `metadata` block in the configuration**, the lines are a whole block that lists every column of your input file, since a block turns inference off for every column it does not list. A column Alcove does not recognize, that you do not send and no `standardization` entry reads, has `role: ignored`: it is not sent or matched on, and [`include_own_columns: all`](EXCHANGE_REFERENCE.md#include_own_columns) still writes it to your result.
 
 **Without an `INPUT_FILE`**, `alcove accept` looks for columns only among the names in your `metadata` block and the ones your partner requests. Your input file can have another column for the same field, or have the columns in another order, so a comment above such an entry says what to change. A date of birth's lines have a placeholder for the date format.
 

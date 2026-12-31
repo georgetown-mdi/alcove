@@ -677,6 +677,35 @@ test.each([{ standardization: false }, { standardization: true }])(
   },
 );
 
+test.each([{ standardization: false }, { standardization: true }])(
+  "a last name the run found is read by the first name rule once listed (standardization block: $standardization)",
+  async ({ standardization }) => {
+    const metadata = INFERRED.filter(({ name }) => name !== "last_name");
+    writeConfig({
+      linkageTerms: { ...TERMS, payload: { send: [{ name: "last_name" }] } },
+      metadata,
+      ...(standardization && {
+        standardization: getDefaultStandardization(metadata, TERMS),
+      }),
+    });
+    writeInput(COLUMNS);
+    const before = await run();
+    fs.writeFileSync(
+      config,
+      withProposalPasted(
+        fs.readFileSync(config, "utf8"),
+        fs.readFileSync(proposal, "utf8"),
+      ),
+    );
+    const after = await run();
+    expect(boundFields(after)).toEqual(boundFields(before));
+    expect(before.prepared.dataset.keyValues("first_name", 7)).toEqual([
+      "JOHN",
+    ]);
+    expect(after.prepared.dataset.keyValues("first_name", 7)).toEqual([]);
+  },
+);
+
 test("a column with an empty name beside a metadata block does not stop the lines", async () => {
   writeConfig(listing(["notes"]));
   const [header, ...rows] = fs.readFileSync(input, "utf8").trim().split("\n");
@@ -688,19 +717,24 @@ test("a column with an empty name beside a metadata block does not stop the line
   expect(fs.readFileSync(proposal, "utf8")).toContain("- name: notes\n");
 });
 
-test("a whole block leaves out a column whose name no configuration loads", async () => {
-  writeConfig({ linkageTerms: TERMS });
-  const long = "x".repeat(MAX_NAME_LENGTH + 1);
-  const [header, ...rows] = fs.readFileSync(input, "utf8").trim().split("\n");
-  fs.writeFileSync(
-    input,
-    [`${header},${long}`, ...rows.map((row) => `${row},x`)].join("\n"),
-  );
-  await run();
-  const written = fs.readFileSync(proposal, "utf8");
-  expect(written).toContain("- name: notes\n");
-  expect(written).not.toContain("xx");
-});
+test.each([
+  { kind: "unrecognized", long: "x".repeat(MAX_NAME_LENGTH + 1) },
+  { kind: "recognized", long: `${"x".repeat(MAX_NAME_LENGTH)}_id` },
+])(
+  "a whole block leaves out a $kind column whose name no configuration loads",
+  async ({ long }) => {
+    writeConfig({ linkageTerms: TERMS });
+    const [header, ...rows] = fs.readFileSync(input, "utf8").trim().split("\n");
+    fs.writeFileSync(
+      input,
+      [`${header},${long}`, ...rows.map((row) => `${row},x`)].join("\n"),
+    );
+    await run();
+    const written = fs.readFileSync(proposal, "utf8");
+    expect(written).toContain("- name: notes\n");
+    expect(written).not.toContain("xx");
+  },
+);
 
 const listing = (names: string[]) => ({
   linkageTerms: {

@@ -217,12 +217,15 @@ function linesToAdd(
     ]),
   );
   const undeclared = (): [string, ColumnMetadata][] =>
-    (run.undeclaredColumns ?? [])
-      .filter((name) => name.length <= MAX_NAME_LENGTH)
-      .map((name) => [name, entryOfUnnamed(name, read.has(name), "ignored")]);
+    (run.undeclaredColumns ?? []).map((name) => [
+      name,
+      entryOfUnnamed(name, read.has(name), "ignored"),
+    ]);
   const columns =
     metadataBlock === undefined
-      ? [...new Map([...inRun, ...undeclared(), ...sent]).values()]
+      ? [...new Map([...inRun, ...undeclared(), ...sent]).values()].filter(
+          ({ name }) => name.length <= MAX_NAME_LENGTH,
+        )
       : [
           ...(standardizationBlock === undefined
             ? foundBesideTheirSource(run.metadata, metadataBlock, sent)
