@@ -26,7 +26,7 @@ See [docs/notes/README.md](README.md)._
 ## The problem
 
 A browser cannot open a raw TCP connection, so a browser party that wants to reach an SFTP server needs a WebSocket-to-TCP proxy between them
-([COMMUNICATION.md](../COMMUNICATION.md#websocket-to-tcp-proxy)).
+([DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
 The browser SFTP client is built, and the hosted web app loads it on its first SFTP run, as inviter or acceptor.
 The proxy is, as the first-party SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)):
 
@@ -145,7 +145,7 @@ What the operator chooses for themselves -- which proxy, one run by another orga
 - **A hosted service the project runs.**
   - It is the only shape that lets a hosted-app party use SFTP with nothing to deploy.
   - It puts the project in the path of every browser SFTP exchange: client addresses, which SFTP server each party uses, timing and volume.
-    The project runs peer coordination, the TURN and WebSocket relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([COMMUNICATION.md](../COMMUNICATION.md#supporting-services)).
+    The project runs peer coordination, the TURN and WebSocket relays and the relay registrar for the hosted web application, and no instance of any other supporting service ([SHARED_RESPONSIBILITY.md](../SHARED_RESPONSIBILITY.md#third-party-supporting-services)).
   - Shared by every party, it cannot have a fixed target, so it needs the allowlist shape, and an open list makes it a TCP relay for anyone.
 - **Operator-run.**
   The party that runs the SFTP server, or the browser party's own organization, runs a fixed-target proxy at its network edge.
@@ -159,7 +159,7 @@ The recommendation, if the public application gets the path, is operator-run wit
 
 Only a browser SFTP client needs a proxy; the CLI and the console's CLI subprocess connect natively.
 The proxy is a property of where a party's client runs, not of the exchange, so two parties' settings differ even for one shared server
-([COMMUNICATION.md](../COMMUNICATION.md#websocket-to-tcp-proxy)).
+([DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
 
 - **A `connection.proxy` field in the exchange file**, read by the web application's SFTP driver.
   - A CLI that silently ignored it would leave a field that appears to work and does nothing, so the CLI would need to refuse a configuration naming one, saying the field applies to a browser party only.

@@ -7,6 +7,8 @@ title: "WebRTC Transport"
 The `webrtc` channel's wire: how the two parties find each other through the
 PeerJS broker, the signaling envelopes they exchange, the framing on the data
 channel, and what a clean close has to do before it tears the channel down.
+Also the [delivery contract and terminal errors](#message-delivery-and-teardown)
+of every channel.
 
 Two implementations speak this wire and must agree on every line of it: the web
 app, which runs the PeerJS client in the browser (`apps/web/src/psi/`), and the
@@ -17,6 +19,8 @@ the werift socket and the broker client stay with the CLI transport
 (`apps/cli/src/connection/webrtc/`). None of it is
 Alcove's own protocol to define -- it is PeerJS 1.5.5's, measured on the wire
 and recorded here because a second implementation has to match it exactly. The
+same protocol also frames the chunked data transfer over the established
+connection, so signaling and data transport are not independently separable. The
 library choice and the alternatives weighed are in
 [cli-webrtc-stack.md](../notes/cli-webrtc-stack.md); the internal assumptions that
 pin the libraries are in [WEBRTC_STACK.md](WEBRTC_STACK.md).
@@ -25,9 +29,7 @@ It does not cover the rendezvous peer-id derivation (see
 [KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), which is
 normative for it), the inbound reassembly bound (see
 [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)) and the AEAD envelope (see
-[CHANNEL_SECURITY.md](CHANNEL_SECURITY.md)), the delivery contract every channel
-owes (see [COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown)),
-or the operator-facing configuration (see
+[CHANNEL_SECURITY.md](CHANNEL_SECURITY.md)), or the operator-facing configuration (see
 [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#connectionserver) and
 [CLI.md](../CLI.md#webrtc-exchanges)).
 
@@ -847,6 +849,72 @@ Measured at 4,000,000 records a side on the host above, with the acceptor
 killed 2 s after the inviter's `linking key 1 / 4`, during its set build: the
 inviter exited 69 1.7 s later.
 
+## Message delivery and teardown
+
+Each channel passes messages through a common transport contract, stated here
+for every channel. A completed send does not mean the peer has received the
+message; there is no end-to-end delivery acknowledgement at this layer. Every
+channel must guarantee that the final frame of an exchange survives a clean
+connection close, in one of two ways:
+
+- **A durable send with a draining close.** The file-based channels, SFTP and
+  shared folder, work this way
+  ([FILE_SYNC.md](FILE_SYNC.md#message-delivery-and-teardown)).
+- **A delivering close.** WebRTC works this way ([The clean
+  close](#the-clean-close)), and so does the [WebSocket
+  relay](WEBSOCKET_RELAY.md#close). A send hands the message to the data channel
+  and returns before it is on the wire, so the final frame is protected by the
+  close: a clean close must not tear the connection down until what was handed
+  to the channel has reached the peer. A close caused by an error discards
+  buffered outbound writes.
+
+A clean WebRTC close must not be replaced by an abrupt teardown that bypasses
+it.
+
+Any new channel added to the project must provide one of these two: a durable
+send with a draining close, or a clean close that delivers. A transport that
+does neither silently drops the final frame of an exchange. The same rule is
+recorded for implementors in the `Connection` and `TransportHooks` interface
+documentation in the library.
+
+Inbound, a frame that has already arrived and been buffered is handed to a
+waiting `receive()` before any terminal error is reported, whether the
+connection ended in a clean half-close or an abnormal drop. An errored close
+discards pending outbound writes, never a received frame in the inbound queue.
+This is behavior of the shared message queue above every channel, recorded in
+the `TransportControls` interface documentation.
+
+Each transport wires its own terminal events to the queue's controls. WebRTC and
+the [WebSocket relay](WEBSOCKET_RELAY.md#the-client) are the close-capable
+channels, WebRTC in an implementation for each application
+(`apps/web/src/psi/transport/peerMessageConnection.ts` and
+`apps/cli/src/connection/webrtc/webrtcMessageConnection.ts`) and the relay in
+one for both (`packages/relay/src/websocketRelayClient.ts`): each maps the
+peer's clean close to `finish()` (the clean half-close, which drains a queued
+final frame before the close is reported) and an error to `fail()` (the abnormal
+drop). The file-based channels report only `fail()`. Teardown stays driven
+through the queue's `finish()`/`fail()` controls, not a shared
+`Connection.close` event: a broadcast event reaches only a listener already
+attached, so a close with no listener would drop a frame.
+
+### Error handling
+
+As the communication channels in use guarantee message correctness, any message
+that fails to validate indicates a deviation from the protocol and results in
+program termination.
+
+Terminal failures are tagged with a `ConnectionErrorKind` (the kinds and their
+meanings are documented on that type in the library) so a consumer can branch on
+the cause. An intentional local close is reported as `"closed"` (nothing went
+wrong on this side), while a clean remote close, a dropped link, and a peer
+timeout are all reported as `"transport"` (the link ended; a retry is
+reasonable). A partner that deviates from the protocol is reported as
+`"protocol"` -- a message that fails to validate, a value outside the range the
+agreed terms fix, or a payload disclosure other than the one consented to --
+which is terminal. The rationale for that taxonomy is in [the
+`ConnectionErrorKind` taxonomy
+note](../notes/connection-error-kind-taxonomy.md).
+
 ## The clean close
 
 The close sentinel is a `__peerData` close object sent through the same
@@ -922,7 +990,7 @@ it loses them -- measured at roughly one frame in three over a loopback channel
 with no packet loss at all. This is the acknowledgement the flushing-close half
 of the delivery contract requires; "flush the local buffer" is not sufficient on
 this transport (see
-[COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown)).
+[Message delivery and teardown](#message-delivery-and-teardown)).
 
 Every wait above also ends when there is nothing live left to deliver over, so a
 partner that crashed produces a teardown rather than a wait as long as the
@@ -1356,8 +1424,8 @@ What ends the wait on a partner that has gone is whichever comes first:
 - [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound) -
   the inbound reassembly bound.
 - [CHANNEL_SECURITY.md](CHANNEL_SECURITY.md) - the AEAD envelope.
-- [COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown) - the
-  delivery contract every channel owes.
+- [FILE_SYNC.md](FILE_SYNC.md#message-delivery-and-teardown) - how the
+  file-based channels meet the delivery contract.
 - [WEBRTC_STACK.md](WEBRTC_STACK.md) and
   [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md#how-these-packages-are-versioned) - how `peerjs` and `werift` are
   versioned and upgraded, the behavioural assumptions they rest on, and how to re-verify them.

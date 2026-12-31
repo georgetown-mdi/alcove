@@ -358,7 +358,6 @@ export default {
           page("Accessibility evidence", "docs/ACCESSIBILITY.md"),
           page("Services we host", "docs/SERVICE_FACT_SHEET.md"),
           page("Privacy", "PRIVACY.md"),
-          page("How an exchange communicates", "docs/COMMUNICATION.md"),
           page("Technical specifications", "docs/spec/README.md"),
           {
             text: `Design notes on GitHub${NEW_TAB_NOTE}`,

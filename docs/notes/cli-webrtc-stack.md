@@ -12,7 +12,7 @@ the wire the transport speaks is specified in
 [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md), the rendezvous derivation in
 [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), and the
 delivery guarantee its close must honor in
-[COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown). See
+[WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown). See
 [docs/notes/README.md](README.md).*
 
 The web application conducts peer-to-peer WebRTC exchanges through PeerJS.
@@ -347,7 +347,7 @@ certificate handling drags in, not by media.
 - [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md) -- the normative wire the
   transport speaks: signaling envelopes, framing, the close obligation, and the
   budgets.
-- [COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown) -- the
+- [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown) -- the
   message-delivery contract the transport must honor.
 - [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation) -- the
   normative rendezvous peer-id derivation the CLI must reproduce to meet a web

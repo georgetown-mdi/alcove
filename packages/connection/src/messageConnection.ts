@@ -345,7 +345,7 @@ interface TransportHooks extends Pick<
    * not infer peer receipt from this resolving; final-frame delivery is
    * guaranteed by the {@link TransportHooks.close} contract below - a durable
    * `send` or a flushing clean close, depending on the transport. See
-   * docs/COMMUNICATION.md ("Message delivery and teardown").
+   * docs/spec/WEBRTC_TRANSPORT.md ("Message delivery and teardown").
    */
   send: (data: unknown) => void | Promise<void>;
   /**
@@ -362,7 +362,7 @@ interface TransportHooks extends Pick<
    * guaranteed only by the flush on a clean close. A transport whose `send` is
    * durable (its write outlives the connection) has nothing in flight and may
    * ignore `flush`. Every transport must satisfy one of these two; see
-   * docs/COMMUNICATION.md ("Message delivery and teardown").
+   * docs/spec/WEBRTC_TRANSPORT.md ("Message delivery and teardown").
    */
   close: (options?: { flush?: boolean }) => void | Promise<void>;
   /**

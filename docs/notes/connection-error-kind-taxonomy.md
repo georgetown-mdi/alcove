@@ -8,7 +8,7 @@ _Status: both classifications below are decided and built, each stating the
 condition that would reopen it. Non-normative: the kinds and their meanings are
 documented on `ConnectionErrorKind` in the library, and the reader-facing
 account of the taxonomy is in
-[COMMUNICATION.md](../COMMUNICATION.md#error-handling). See
+[WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#error-handling). See
 [docs/notes/README.md](README.md)._
 
 This note records the implementation-level classification decisions behind the
@@ -27,7 +27,9 @@ transport bound, a payload disclosure other than the one consented to -- each
 specified where its own control is, so nothing about the kind is open here.
 
 It does not cover the channels, synchronization, message-delivery contract, or
-supporting services (see [COMMUNICATION.md](../COMMUNICATION.md)), the
+supporting services (see [DESIGN.md](../DESIGN.md#channels),
+[WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown) and
+[DEPLOYMENT.md](../DEPLOYMENT.md)), the
 channel-security construction (see
 [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md)), the file-sync state machine
 and its `UsageError` -> exit-code mapping (see
@@ -46,7 +48,7 @@ A failure to encrypt our *own* outbound data - or any comparable local crypto/ru
 
 ## See also
 
-- [COMMUNICATION.md](../COMMUNICATION.md) - the channels, synchronization, message-delivery contract, error-handling overview, and supporting services this document complements
+- [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown) - the message-delivery contract and error-handling overview this document complements
 - [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md) - the application-layer AEAD
 - [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md) - the transport memory and liveness bounds, whose terminal errors use this taxonomy
 - [FILE_SYNC.md](../spec/FILE_SYNC.md) - the file-sync transport state machine

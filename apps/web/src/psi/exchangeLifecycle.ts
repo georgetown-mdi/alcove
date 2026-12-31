@@ -650,9 +650,9 @@ export async function runExchangeLifecycle<
     }
     // Released after the close, which may still have the final frame in
     // flight on its ceiling path (the send/close delivery contract; see
-    // docs/COMMUNICATION.md and the Connection interface in the library): the
-    // PeerJS release frees the broker id and leaves the data channel alive,
-    // never destroying the peer.
+    // docs/spec/WEBRTC_TRANSPORT.md and the Connection interface in the
+    // library): the PeerJS release frees the broker id and leaves the data
+    // channel alive, never destroying the peer.
     try {
       release();
     } catch (err) {

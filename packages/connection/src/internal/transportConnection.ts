@@ -34,7 +34,7 @@ export type Connection = {
   // Resolving means only that the transport accepted the message locally, not
   // that the peer received it. The final frame survives teardown through the
   // `close` contract below. See
-  // docs/COMMUNICATION.md#message-delivery-and-teardown.
+  // docs/spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown.
   send: (data: unknown, chunked?: boolean) => void | Promise<void>;
   // Callers that need to wait for teardown MUST await the result. A clean
   // close guarantees the last frame `send` accepted reaches the peer, either

@@ -643,7 +643,7 @@ were then adversarially verified against the tree as it stood.
 - [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md) and
   [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md) -- the transport memory
   and liveness bounds this mode reconnects around.
-- [COMMUNICATION.md](../COMMUNICATION.md) -- the connection-lifecycle contract.
+- [FILE_SYNC.md](../spec/FILE_SYNC.md#message-delivery-and-teardown) -- the connection-lifecycle contract.
 - [connection-error-kind-taxonomy.md](connection-error-kind-taxonomy.md) -- the
   clean-close versus local-close classification.
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) -- the operator-facing

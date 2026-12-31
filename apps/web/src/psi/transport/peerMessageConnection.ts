@@ -167,7 +167,7 @@ export async function openPeerMessageConnection(
       // counterpart; receive() still drains an already-queued frame ahead of
       // the error, but fail() holds no clean-close semantics. The kind stays
       // `transport` (not a dedicated peer-closed kind) by decision; see
-      // docs/COMMUNICATION.md ("Error handling").
+      // docs/notes/connection-error-kind-taxonomy.md.
       const onClose = () =>
         controls.finish(
           new ConnectionError("peer connection closed", "transport"),

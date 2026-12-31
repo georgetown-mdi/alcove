@@ -136,7 +136,7 @@ The relay forwards each message unread, applying a per-message size cap a little
 The few messages already read when the pause lands are still emitted, and the relay forwards them.
 A browser at either end takes part the same way, measured on Chromium: a page's send window waited on the relay's pause, and a page that fell behind stopped Chromium reading its socket, so the relay's buffer for it filled and the relay paused the sender ([S3](#the-spikes)).
 
-**Delivery.** The transport is a delivering close in the terms of [COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown): a WebSocket send buffers locally, so the close must wait.
+**Delivery.** The transport is a delivering close in the terms of [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown): a WebSocket send buffers locally, so the close must wait.
 Each side sends the sentinel and waits for the peer's close to reach it through the relay, bounded by the close drain budget; the relay forwards a close frame only after every message queued ahead of it, and closes the other socket when one closes.
 That is the browser's WebRTC reading of the peer's close applied to a relayed socket, and the CLI's acknowledgement drain has no counterpart here: TCP acknowledges to the relay, not to the peer, so the peer's close is the one signal either side has.
 A sender whose process or tab ends the instant its close returns keeps its final frame only if the close waited: a close that returned once the sentinel was queued lost the frame in 8 of 10 runs from a Node process and in 6 and 8 of 10 from a closed Chromium tab, and the wait for the relayed peer close lost it in none of 10 from either ([S5](#the-spikes)).
@@ -158,7 +158,7 @@ Two steps, the second designed with the first so the first does not foreclose it
 2. **Automatic fallback.** Each party opens its relay socket as it starts the WebRTC rendezvous and sends its hello; the relay pairs the two sockets and forwards nothing until both have sent a start frame.
    A party sends start when its data channel fails to open within the channel-open budget; a party that receives the partner's start abandons its WebRTC attempt and sends its own.
    A data channel that opens closes both relay sockets.
-   The relay then learns of every exchange that names it, whether or not it carries one, which is what a TURN allocation already discloses ([COMMUNICATION.md](../COMMUNICATION.md#stunturn), "What a relay's operator learns"), and a party behind a network that blocks the broker outright still reaches its partner.
+   The relay then learns of every exchange that names it, whether or not it carries one, which is what a TURN allocation already discloses ([PRIVACY.md](../../PRIVACY.md#what-supporting-services-can-observe)), and a party behind a network that blocks the broker outright still reaches its partner.
 
 Step 1 is the smaller change and gives a party that has no path today a working one.
 Step 2 is the better experience -- nothing to set, no second wait -- and about twice the protocol work; it is the recommended end state, and the hello frame carries a start message from the first cut so step 2 adds behaviour rather than a new wire.

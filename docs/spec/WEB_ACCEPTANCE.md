@@ -5,8 +5,8 @@ title: "Web Acceptance and Consent"
 # Web acceptance and consent
 
 This document specifies what the web application shows and enforces for the party that accepts an invitation, from opening the link to launching the exchange: the consent review, the consent gate, the confirm-your-columns step and its launch checks, the terms the exchange runs, and the progress shown while one matching step runs.
-It is the implementation-level complement to the summary in [COMMUNICATION.md](../COMMUNICATION.md#web-acceptance-and-consent).
-It does not cover how the inviting party composes an invitation (see [Web invitation](../COMMUNICATION.md#web-invitation)), the token's encoding and decode checks (see [INVITATION_TOKEN.md](INVITATION_TOKEN.md)), or the command line tool's accept (see [CLI.md](../CLI.md)).
+It also specifies how the inviting party composes an invitation ([Web invitation](#web-invitation)).
+It does not cover the token's encoding and decode checks (see [INVITATION_TOKEN.md](INVITATION_TOKEN.md)), or the command line tool's accept (see [CLI.md](../CLI.md)).
 Intended readers are developers and security auditors.
 
 The acceptor opens the invitation deep link, or pastes the link or the invitation text into the start page's "Review invitation" box; either way the token is in the URL fragment, which never reaches the server.
@@ -57,7 +57,7 @@ The heading ("Invitation from &lt;name&gt;") has a fixed-copy note marking the c
 
 ## Confirm your columns
 
-Once consent commits and the file parses, the acceptor confirms its columns through the same column metadata grid the inviter uses (see [Customizing the terms](../COMMUNICATION.md#customizing-the-terms)), with a running summary of which columns will be sent and a live count of how many agreed linkage keys the current mapping satisfies. A file whose columns fall short of the terms lands here, where the operator remaps columns in place. No column starts sent: a record identifier column, whatever its name ([inference rules](../EXCHANGE_REFERENCE.md#input-metadata)), starts not sent, and the operator can set it sent. A column that inference does not recognize is listed as ignored until the operator marks it sent.
+Once consent commits and the file parses, the acceptor confirms its columns through the same column metadata grid the inviter uses (see [Customizing the terms](#customizing-the-terms)), with a running summary of which columns will be sent and a live count of how many agreed linkage keys the current mapping satisfies. A file whose columns fall short of the terms lands here, where the operator remaps columns in place. No column starts sent: a record identifier column, whatever its name ([inference rules](../EXCHANGE_REFERENCE.md#input-metadata)), starts not sent, and the operator can set it sent. A column that inference does not recognize is listed as ignored until the operator marks it sent.
 
 Every pre-launch check in the browser applies the rule the run itself enforces: an exchange is refused unless the input satisfies **every** agreed linkage key and none of them declares cleaning that drops every record. Missing coverage is remapped in the quick-fix mapper above the launch button. A key whose cleaning drops every record came with the invitation, so its remedy is a corrected invitation from the partner.
 
@@ -107,3 +107,43 @@ The rendezvous peer-id derivation that places the two parties on the connection 
 On a large file one matching operation can run for minutes with nothing sent or received. A browser party conducting the exchange shows, beneath the current stage, the step's name where the stage does not give it, how many values the step covers, how many it has processed and their share once the step reports a count, and how long it has been running, updated each second. While this party waits on its partner's step, the line shows the partner's percentage when the partner states one. Otherwise, between steps and on an exchange the console conducts through the command-line tool, only the stage is shown. The command line reports the same figures its own way: [CLI.md](../CLI.md#progress-while-a-long-run-works).
 
 Under count-only terms the figure is the values the round masks, and the count the run reports is at most that figure.
+
+## Web invitation
+
+On the web, the inviting party composes an invitation from its own data file. The browser reads the file locally and derives the invitation's linkage terms from the file's columns: the default terms, narrowed to the keys those columns can satisfy. The acceptor reviews and consents to those derived terms, and the inviter's own half of the exchange runs on the same terms and the same parsed rows.
+
+### Quick path
+
+The inviter chooses a CSV and enters its name, then follows a short required sequence -- choose the file, confirm what it discloses, review and create -- with the default terms filled in from the file.
+
+- Composing fails closed before any setup secret is created: a file that cannot be read, or that cannot satisfy every linkage key the terms would declare, produces no invitation. This is the rule the run itself enforces.
+- Once the invitation is created, the share step shows the invitation as a link to send out of band, its expiry, and the proposed terms summary, and waits for the acceptor to connect. The bare code is offered as well only when the partner will accept through the command-line tool, whose accept takes the code alone; a browser partner pastes the whole link into the accept form.
+- The interface previews only the leading and trailing characters of a copy-only value; the full value goes to the clipboard and is shown behind an explicit reveal. On connect the share block gives way to the run status.
+
+Once a file is chosen, the sequence also shows which columns will be sent to the partner for matched rows, adjustable before creating. This informs and does not gate: the displayed set is derived from the same predicate the exchange transmits on, and when no column would be sent it says so. Those columns are also declared in the invitation's payload data dictionary, so the partner's consent screen lists them as columns it will receive.
+
+The names shown are the inviter's own file's headers. Each is shown inside a bidi isolate rather than escaped, as on the acceptor's [Confirm your columns](#confirm-your-columns) step. Text-direction control characters are removed from headers when the file is read, and a notice beside the file names the column positions that changed (see [CSV header sanitation](PARSED_INPUT_BOUNDS.md#csv-header-sanitation-at-ingestion)). A name that reaches a screen through the invitation summary, such as the consent preview of the send this invitation declares, is escaped, as everything from that summary is.
+
+### Customizing the terms
+
+Every part of the default terms is adjustable in place; there is no separate advanced screen. Customization starts from the file's derived values, so it needs the CSV first, and previews the terms with the same component the acceptor's consent screen uses. Validation runs through the linkage-terms schema the exchange enforces; creating is blocked until the terms are valid, every enabled key is satisfiable by the inviter's columns, and no key declares cleaning that drops every record. The inviter can set:
+
+- its name, on the file step, and the invitation duration, on the review-and-create step;
+- what the exchange produces -- the matching method, then who receives the matched results: both parties, only the inviter, or only the partner ("neither receives" is not offered) -- at the top of the confirm-disclosure step, grouped as the consent review groups them, ahead of the column choices both constrain;
+- a column metadata grid mapping each column to a semantic type and one disclosure choice (used to match, record identifier, sent to your partner, or ignored), and naming each Common ID, which the partner sees beside its type, on the confirm-disclosure step;
+- which linkage keys are active and in what order, with a per-key indicator of whether the inviter's columns satisfy it, plus the linkage strategy, in the Matching keys tab. Choosing `single-pass` over the default `cascade` shows its disclosure tradeoff (fewer round trips over a high-latency channel in exchange for disclosing more) and writes terms stating that choice, which both parties must agree on or the exchange aborts. The disclosure mechanics are in [PROTOCOL.md](PROTOCOL.md);
+- an optional legal agreement -- a reference, with a purpose and an expiration date where the agreement states them -- shown to the partner before they accept, in an Agreement tab.
+
+Per-field data cleaning is set in a Cleaning tab: the inviter authors each field's cleaning steps, raw regular-expression steps included (each marked "advanced"), and chooses which column feeds it. A whole-file coverage warning is shown, and a malformed step blocks creation, as in the acceptor's cleaning editor (see [Confirm your columns](#confirm-your-columns)).
+
+The matching algorithm is selectable, `psi` or count-only `psi-c`; a count-only draft that deduplicates, sends columns, or splits a value in the inviter's own cleaning blocks generation and names what to change, and the count-only choice states that it is intended only for research. Deduplication is selectable and declares the inviting party's own side alone; generation is blocked only under the linkage strategy that cannot match it. Fuzzy comparison is chosen per element in an expert key (below).
+
+### Expert authoring and import/export
+
+Expert mode adds building linkage keys element by element (each element's field chosen from the declared columns, with a typed-parameter transform pipeline and a two-of-N "match in either order" swap), adding a second field of one semantic type bound to a different column (for example a maiden and a current name), and a JSON/YAML import/export of the whole terms document, validated the same way.
+
+Import refuses a document whose keys use a custom per-field constraint. The check runs on the keys as the inviter's columns build them, so a key that loads disabled is not checked. The rest of an imported declaration is re-emitted as declared, including field order, unreferenced fields, and an empty constraints object. An imported key that references a field the inviter's columns cannot supply loads disabled but visible, so the remaining keys still generate.
+
+### Per-party disclosure
+
+Column disclosure and cleaning are per-party and local: they are threaded into the inviter's own half of the exchange, never embedded in the invitation, so they change only what the inviter discloses and its own match rate, not the agreed terms the acceptor consents to. See [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#invitation-contents-and-confidentiality) for how the derived terms disclose column shape (never row values) to the recipient.

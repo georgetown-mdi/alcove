@@ -9,7 +9,7 @@ The goal of this project is to facilitate secure inter-agency data sharing of ad
 
 Alcove works in a browser without additional software, and data flows only through the channel the exchange uses. A command line application performs the same functions and integrates with an organization's own infrastructure.
 
-This document covers the project overview, architecture, exchange specification summary, and high-level user journey. It does not cover the PSI protocol details (see [PROTOCOL.md](spec/PROTOCOL.md)), the threat model and authentication design (see [SECURITY_DESIGN.md](SECURITY_DESIGN.md)), network communication and supporting services (see [COMMUNICATION.md](COMMUNICATION.md)), or the CLI command reference (see [CLI.md](CLI.md)). Intended readers are program officers, evaluators, and new contributors.
+This document covers the project overview, architecture, the channels an exchange runs over, exchange specification summary, and high-level user journey. It does not cover the PSI protocol details (see [PROTOCOL.md](spec/PROTOCOL.md)), the threat model and authentication design (see [SECURITY_DESIGN.md](SECURITY_DESIGN.md)), running the supporting services (see [DEPLOYMENT.md](DEPLOYMENT.md)), or the CLI command reference (see [CLI.md](CLI.md)). Intended readers are program officers, evaluators, and new contributors.
 
 # Exchange specification
 
@@ -27,7 +27,7 @@ The library is divided among the packages under `packages/`, one subject to a pa
 
 ## Command line application
 
-The command line application enables the automation of all exchange operations and can be integrated into data transformations. Recurring exchanges are run by external schedulers or orchestrators ([Scheduling the run](CLI.md#scheduling-the-run)). The application is distributed as a Docker image, the recommended default, with a default working directory of `/work`; users mount their exchange directory there so that configuration, credentials, and data files are all accessible within the container. For a Windows computer with no container engine there is an install without one, which gives up the container's confinement ([NATIVE_INSTALL.md](NATIVE_INSTALL.md)). A CLI party and a browser party exchange over WebRTC through the shared peer-coordination server (`alcove exchange` on a `channel: webrtc` configuration). No WebSocket-to-TCP proxy is involved: that prerequisite is for a browser reaching a TCP service such as an SFTP server, and the command line application opens its sockets itself ([COMMUNICATION.md](COMMUNICATION.md#websocket-to-tcp-proxy)).
+The command line application enables the automation of all exchange operations and can be integrated into data transformations. Recurring exchanges are run by external schedulers or orchestrators ([Scheduling the run](CLI.md#scheduling-the-run)). The application is distributed as a Docker image, the recommended default, with a default working directory of `/work`; users mount their exchange directory there so that configuration, credentials, and data files are all accessible within the container. For a Windows computer with no container engine there is an install without one, which gives up the container's confinement ([NATIVE_INSTALL.md](NATIVE_INSTALL.md)). A CLI party and a browser party exchange over WebRTC through the shared peer-coordination server (`alcove exchange` on a `channel: webrtc` configuration). No WebSocket-to-TCP proxy is involved: that prerequisite is for a browser reaching a TCP service such as an SFTP server, and the command line application opens its sockets itself ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy)).
 
 ## Web application
 
@@ -39,7 +39,7 @@ The exception is decided, not interim: the web application does not run a shared
 
 The public web application is a static site: its server only delivers the code. The peer-coordination server is a service of its own and stays apart from it ([DEPLOYMENT.md](DEPLOYMENT.md#coordination-server)).
 
-Starting an exchange walks the inviter through a short flow: choose your data file, decide how records are matched and which columns are shared, then review and create the invitation. Data cleaning, the matching keys, and an optional legal agreement can be set within the flow; their defaults are derived from the chosen file. Creating the invitation produces a single-use deep link to send to the partner out of band; the inviter then waits for the partner to connect and watches the exchange run. For WebRTC the exchange runs between the two browsers over a peer-to-peer connection. For SFTP it runs in the browser too, as either party, one-off or recurring, through an SFTP relay the SFTP server's operator runs, since a browser cannot open a TCP connection ([COMMUNICATION.md](COMMUNICATION.md#websocket-to-tcp-proxy)). The browser does not run a shared-folder exchange: for one, or for an SFTP exchange the operator prefers to run from the command line, the flow produces a downloadable exchange file that the command line application runs.
+Starting an exchange walks the inviter through a short flow: choose your data file, decide how records are matched and which columns are shared, then review and create the invitation. Data cleaning, the matching keys, and an optional legal agreement can be set within the flow; their defaults are derived from the chosen file. Creating the invitation produces a single-use deep link to send to the partner out of band; the inviter then waits for the partner to connect and watches the exchange run. For WebRTC the exchange runs between the two browsers over a peer-to-peer connection. For SFTP it runs in the browser too, as either party, one-off or recurring, through an SFTP relay the SFTP server's operator runs, since a browser cannot open a TCP connection ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy)). The browser does not run a shared-folder exchange: for one, or for an SFTP exchange the operator prefers to run from the command line, the flow produces a downloadable exchange file that the command line application runs.
 
 Accepting an invitation opens the partner's deep link and walks the acceptor through reviewing the invitation's terms, consenting to them (an explicit acknowledgement and a typed name, with the inviter's legal agreement shown when one is attached), confirming which of the acceptor's own columns take part, and running the exchange. The invitation's secret travels in the link's URL fragment and is never sent to a server; the two parties meet through the PeerJS coordination server the web application is built to use, deriving their peer identifiers from that shared secret.
 
@@ -49,6 +49,22 @@ Verifying a receipt checks a completed exchange's self-attested record against i
 
 The web console is a browser-based management interface for the command line application, served on the operator's own machine and not shared beyond that host. It writes the configuration and supplies the arguments, and conducts a single SFTP, shared-folder, or WebRTC exchange by invoking the CLI as a subprocess: from an invitation the operator authors or accepts, or, when both parties already agreed on a server out of band, from a "Quick exchange" with no invitation and terms inferred from each party's own file (see [CONSOLE.md](CONSOLE.md)).
 The console works on one working directory at a time, a mount in the container or a folder the operator picks in the Windows install without one, holding that one exchange's configuration, secret, input, and results. It is not a directory of saved connections, a scheduler or recurring-exchange manager (recurring exchanges live in the web application, and the command line application is scheduled from the command line), a manager of many exchanges at once, or a network service that fronts the operator behind an access-control perimeter. The published Docker image and the Windows install run the console when started with `serve`. How it is enabled and deployed is in [CONSOLE.md](CONSOLE.md), the single-operator trust invariant and what violates it in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary), and the server-side job API's wire contract in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md), [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md), [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md), and [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md).
+
+## Channels
+
+Three communication channels are supported:
+
+* Peer-to-peer using WebRTC - a protocol primarily used by browsers to communicate with each other, for example in video calls. Behind corporate firewalls and Network Address Translation (NAT), a connection usually needs a supporting server to help establish it or to relay its traffic (see [STUN/TURN](DEPLOYMENT.md#stunturn)).
+* SFTP - an SFTP server one partner already runs is used as a message-passing channel, through polling and a synchronization protocol, with a short delay for each message. The number of messages does not depend on the size of the datasets, so the delay is a fixed cost.
+* Shared-folder - a directory both parties can access, for example an NFS or SMB network share provisioned by IT, or a folder backed by an SFTP server and mounted locally. The same file-based polling and synchronization protocol used for SFTP is applied directly to the mounted path. No supporting service is required beyond read/write access to the shared folder. One party can use a shared folder synchronized to a directory served by an SFTP server to which the other party connects.
+
+The configuration block each channel takes, one runnable example apiece, is in [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connection-blocks-by-channel).
+
+## Synchronization
+
+The protocol requires both parties to execute it at the same time. For a new exchange where one party may "invite" the other, the inviter can listen for the other partner to respond. For scheduled exchanges, which party shows up first is arbitrary and in order to execute the protocol there needs to be a way of resolving who will "speak" first and who will "listen".
+
+For WebRTC, this is solved by the role each party has from the invitation: the inviter listens and the acceptor dials, whichever starts first ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#roles)). For SFTP, an implementation has been written that utilizes the uniqueness of file handles and catching server errors to handle rare race conditions ([FILE_SYNC_RUN.md](spec/FILE_SYNC_RUN.md#phase-1----rendezvous-lock-path)).
 
 # User journey
 
@@ -87,13 +103,16 @@ Threshold and weighted scoring approaches could be supported without this privac
 
 ## SSH as a replacement for SFTP
 
-Communication over SFTP requires polling for messages, which adds latency. Where both parties can reach a shared SSH server, SSH channels - bidirectional byte streams that need no polling - could replace it: the parties would establish order through the server's SFTP subsystem, or through a shell primitive such as `mkdir` where remote commands are permitted, then pass messages over SSH channels. Such a transport must satisfy the message-delivery contract in [COMMUNICATION.md](COMMUNICATION.md#message-delivery-and-teardown).
+Communication over SFTP requires polling for messages, which adds latency. Where both parties can reach a shared SSH server, SSH channels - bidirectional byte streams that need no polling - could replace it: the parties would establish order through the server's SFTP subsystem, or through a shell primitive such as `mkdir` where remote commands are permitted, then pass messages over SSH channels. Such a transport must satisfy the message-delivery contract in [WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#message-delivery-and-teardown).
 
 This is not pursued: on real data sets latency is not the bulk of the time, and polling faster trips servers' attack prevention. A CLI exchange that needs no polling runs over WebRTC.
 
 ## WebSocket relay
 
-A WebSocket relay is built. It carries a WebRTC exchange for two parties whose network blocks the WebRTC connection and TURN but passes a WebSocket on port 443: each party opens one `wss://` connection to the relay, which pairs the two connections of one exchange and forwards their messages. The relay terminates TLS and reads the WebSocket frames; the application-layer encryption both applications apply keeps the exchange's contents from it, apart from the key-exchange handshake frames that set that encryption up. When a run uses the relay and what admits a party are in [COMMUNICATION.md](COMMUNICATION.md#websocket-relay), and what its operator can observe in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
+A WebSocket relay is built. It carries a WebRTC exchange for two parties whose network blocks the WebRTC connection and TURN but passes a WebSocket on port 443: each party opens one `wss://` connection to the relay, which pairs the two connections of one exchange and forwards their messages. The relay terminates TLS and reads the WebSocket frames; the application-layer encryption both applications apply keeps the exchange's contents from it, apart from the key-exchange handshake frames that set that encryption up. What its operator can observe is in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
+
+- **When a run uses it.** A run connects to each WebSocket relay it lists as it starts waiting for its partner, and moves the exchange onto one only when no WebRTC path opens or the relay reports that the partner has already moved there ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#falling-back-to-the-websocket-relay)). Nothing checks that report, so a relay can move an exchange onto itself ([WEBSOCKET_RELAY.md](spec/WEBSOCKET_RELAY.md#pairing-and-the-start)).
+- **What admits a party.** A proof made from the exchange's shared secret, checked against the relay key the relay's registrar or its owner enrolled for the exchange, as for the TURN relay ([RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#the-websocket-relay-proof)).
 
 ## Other applications
 
@@ -110,7 +129,7 @@ Agencies evaluating Alcove for operational use are responsible for their own ris
 - [PROTOCOL.md](spec/PROTOCOL.md) - PSI algorithm details and post-linkage steps
 - [PSI_C.md](spec/PSI_C.md) - PSI-C algorithm details
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - threat model, authentication design, and channel security
-- [COMMUNICATION.md](COMMUNICATION.md) - communication channels and supporting services
+- [DEPLOYMENT.md](DEPLOYMENT.md) - operating the supporting services
 - [CLI.md](CLI.md) - full CLI command reference and configuration guide
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - complete exchange reference
 - [COMPLIANCE.md](COMPLIANCE.md) - data classification, and where each compliance question is answered
