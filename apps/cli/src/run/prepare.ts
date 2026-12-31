@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import {
   assertSharedSecretReadyForHandshake,
   offerablePrevious,
@@ -19,8 +21,10 @@ import { markOwnValue } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderWarning,
   redactPrivateKeyMaterial,
+  sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -72,10 +76,12 @@ import {
   runFilesInSharedFolderWarnings,
 } from "../resultFile";
 import {
-  readUnfinishedRunNote,
-  unfinishedRunNotePath,
+  earlierVersionNotePath,
+  exchangeLogId,
+  readEarlierVersionNote,
+  unfinishedRunInLog,
   unfinishedRunNotice,
-} from "../unfinishedRunNote";
+} from "../unfinishedRun";
 import { normalizeLogFilePath } from "../util/logging";
 import {
   emitTo,
@@ -684,6 +690,46 @@ export async function preflightRun(options: {
 }
 
 /**
+ * Warn of an earlier run of this exchange that may have sent its payload with
+ * no record saved, from this run's `--log-file` or from the note an earlier
+ * version left, which is then removed.
+ */
+function warnOfUnfinishedRun(params: {
+  connection: ProtocolConnectionConfig;
+  keyStore: KeyStore | undefined;
+  output: string | undefined;
+  identity: string | undefined;
+  logFile: string | undefined;
+  log: ReturnType<typeof getLogger>;
+  emit: (fn: (e: EventStreamEmitter) => void) => void;
+}): void {
+  const { connection, keyStore, logFile, log, emit } = params;
+  const warn = (startedAt: string | undefined): void => {
+    const notice = unfinishedRunNotice(startedAt);
+    log.warn(notice);
+    emit((e) => e.warning("unfinishedRun", notice));
+  };
+  const loggedAt =
+    logFile === undefined
+      ? undefined
+      : unfinishedRunInLog(logFile, exchangeLogId(keyStore, connection));
+  if (loggedAt !== undefined) warn(loggedAt);
+  const notePath = earlierVersionNotePath(params);
+  const note = readEarlierVersionNote(notePath);
+  if (note === undefined) return;
+  warn(note.startedAt);
+  try {
+    fs.rmSync(notePath, { force: true });
+  } catch (err) {
+    log.warn(
+      `the note an earlier version of Alcove left at ${shownPath(notePath)} ` +
+        `could not be removed (${sanitizeErrorForDisplay(withOwnPathMarked(err))}). ` +
+        "Delete it, or the next run warns of the same earlier run again.",
+    );
+  }
+}
+
+/**
  * What the preparation stage builds: the transport pieces the run then opens
  * and exchanges over, plus the validated key store. Filled in place rather
  * than returned, so a throw partway through still leaves the caller holding
@@ -693,9 +739,6 @@ export async function preflightRun(options: {
 export interface PreparedTransport {
   /** Where the run keeps the rotated secret; set whenever the run authenticates. */
   keyStore?: KeyStore;
-  /** Where the run saves its {@link unfinishedRunNotePath} note; unset where
-   * it writes no record. */
-  unfinishedRunNotePath?: string;
   webRtcDial?: WebRtcDial;
   client?: LocalFSClient | SSH2SFTPClientAdapter;
   fileSync?: FileSyncConnection;
@@ -851,23 +894,16 @@ export async function prepareTransport(
     log.warn(redactAndRenderWarning(warning));
     emit((e) => e.warning("runFilesInSharedFolder", warning));
   }
-  if (writeRecord) {
-    build.unfinishedRunNotePath = unfinishedRunNotePath({
+  if (writeRecord)
+    warnOfUnfinishedRun({
+      connection,
       keyStore: checked.keyStore,
       output,
-      connection,
       identity: prepared.linkageTerms.identity,
+      logFile,
+      log,
+      emit,
     });
-    const left = readUnfinishedRunNote(build.unfinishedRunNotePath);
-    if (left !== undefined) {
-      const notice = markOwnValue(
-        unfinishedRunNotice(left, "run"),
-        shownPath(left.path),
-      );
-      log.warn(redactAndRenderWarning(notice));
-      emit((e) => e.warning("unfinishedRun", notice));
-    }
-  }
   if (connection.channel === "webrtc") {
     // The file-sync construction below has no webrtc counterpart: on this
     // channel there is no client to build.

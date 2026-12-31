@@ -561,13 +561,14 @@ export interface WriteFileOwnerOnlyOptions {
   exclusive?: boolean;
 }
 
-// Flush the parent directory so a rename/link's new directory entry is
-// durable too, not just the (already fsync'd) file data -- the entry is
-// separate metadata a crash could lose independently. POSIX only: Node's fs
-// cannot open a directory handle on Windows, so NTFS journaling governs there
-// instead. Shared by the write path and the result stream. See
-// docs/spec/CREDENTIAL_STORAGE.md#posix-write-discipline.
-function fsyncParentDir(filePath: string): void {
+/**
+ * Flush the parent directory so a rename/link's new directory entry is
+ * durable too, not just the (already fsync'd) file data -- the entry is
+ * separate metadata a crash could lose independently. POSIX only: Node's fs
+ * cannot open a directory handle on Windows, so NTFS journaling governs there
+ * instead. See docs/spec/CREDENTIAL_STORAGE.md#posix-write-discipline.
+ */
+export function fsyncParentDir(filePath: string): void {
   if (process.platform === "win32") return;
   const dirFd = fs.openSync(path.dirname(filePath), "r");
   try {

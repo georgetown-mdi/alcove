@@ -13,7 +13,6 @@ import {
   type CheckRelayCauseKind,
   type CheckRemedy,
   type CheckSigning,
-  type CheckUnfinishedRun,
   type CheckWarning,
 } from "@alcove/cli-contract";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
@@ -150,11 +149,6 @@ import {
   TRUST_THE_NETWORK_CA,
 } from "../outboundAccess";
 import { divergesFromAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
-import {
-  readUnfinishedRunNote,
-  unfinishedRunNoteBesideKeyFile,
-  unfinishedRunNotice,
-} from "../unfinishedRunNote";
 import { settleWithinCeiling } from "../util/ceiling";
 import { renderFailureForOperator, runOrExit } from "../util/exit";
 import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
@@ -1113,7 +1107,6 @@ export async function configurationProblems(
   relays?: RelayFindings;
   unusedCommonIds: string[];
   signedReceipts?: SignedReceipts;
-  unfinishedRun?: CheckUnfinishedRun;
   warnings: CheckWarning[];
 }> {
   const asWritten = readConfigAsWritten(configFile);
@@ -1154,12 +1147,6 @@ export async function configurationProblems(
       `The channel is ${spec.connection.channel}, which uses no relay, so --relay has nothing to check.`,
     );
   const key = await keyFileProblem(spec, keyFile, timeoutMs);
-  const unfinishedRun =
-    spec.keyStore !== undefined || key.abandoned
-      ? undefined
-      : readUnfinishedRunNote(
-          unfinishedRunNoteBesideKeyFile(pathForSystem(keyFile)),
-        );
   let relays: RelayFindings | undefined;
   if (key.found !== undefined) problems.push(key.found);
   problems.push(...statedProblems({ spec, document }));
@@ -1211,7 +1198,6 @@ export async function configurationProblems(
     ...(relays !== undefined && { relays }),
     unusedCommonIds: commonIdsInNoKey(spec),
     ...(signedReceipts !== undefined && { signedReceipts }),
-    ...(unfinishedRun !== undefined && { unfinishedRun }),
     warnings: unusedSettings(asWritten),
   };
 }
@@ -1488,9 +1474,7 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * for off the command that turns them on; for a key missing from a named
  * path, how to make one goes under that problem. `given` holds the files the
  * command line named, for the
- * `alcove relay` commands this report words itself. The note
- * `unfinishedRun` an earlier run left then gets a line. The report
- * ends with the
+ * `alcove relay` commands this report words itself. The report ends with the
  * note for each of `unusedCommonIds`, and how a key added for one reaches a
  * partner who has the terms, unless a problem found is remedied by a new
  * invitation, which gives the partner the terms.
@@ -1502,7 +1486,6 @@ export function problemsReport(
   given: Partial<RelayCheckFiles> = {},
   unusedCommonIds: readonly string[] = [],
   signedReceipts?: SignedReceipts,
-  unfinishedRun?: CheckUnfinishedRun,
   warnings: readonly CheckWarning[] = [],
 ): string {
   const file = shownPath(configFile);
@@ -1561,8 +1544,6 @@ export function problemsReport(
     );
   lines.push(...warnings.map(({ message }) => shownWarning(message)));
   lines.push(...signedReceiptsLines(signedReceipts, configFile));
-  if (unfinishedRun !== undefined)
-    lines.push(unfinishedRunNotice(unfinishedRun, "check"));
   lines.push(
     ...unusedCommonIds.map((column) =>
       unusedCommonIdNote(
@@ -1594,13 +1575,11 @@ export function builder(cmd: Argv): Argv {
           "with no role, a setting whose value no run can use, and terms\n" +
           "every exchange is refused under: an expired legal agreement, or\n" +
           "no result for either party. On Windows, write access to folders\n" +
-          "is not checked. Also say where an earlier run left a note that\n" +
-          "it may have sent data and saved no exchange record, and name each\n" +
-          "setting a run does not use. Neither is a problem. With --relay,\n" +
-          "also ask each relay a run uses whether it answers, as alcove\n" +
-          "relay check does. Each problem is printed with its setting, its\n" +
-          "cause, and what to do, and the command then exits 78. Runs no\n" +
-          "exchange and writes no file.\n" +
+          "is not checked. Also name each setting a run does not use, which\n" +
+          "is not a problem. With --relay, also ask each relay a run uses\n" +
+          "whether it answers, as alcove relay check does. Each problem is\n" +
+          "printed with its setting, its cause, and what to do, and the\n" +
+          "command then exits 78. Runs no exchange and writes no file.\n" +
           "--relay can enroll the exchange's relay key at the registrar\n" +
           "your partner's invitation names, as a run does; without it, the\n" +
           "command contacts no host, and reads no credential file's\n" +
@@ -1665,7 +1644,6 @@ export async function handler(argv: Arguments): Promise<void> {
         relays,
         unusedCommonIds,
         signedReceipts,
-        unfinishedRun,
         warnings,
       } = await configurationProblems(configPath, {
         keyFile,
@@ -1685,7 +1663,6 @@ export async function handler(argv: Arguments): Promise<void> {
         version: CHECK_OUTPUT_VERSION,
         problems,
         signing,
-        ...(unfinishedRun !== undefined && { unfinishedRun }),
         ...(warnings.length > 0 && { warnings }),
       };
       const unchecked =
@@ -1705,7 +1682,6 @@ export async function handler(argv: Arguments): Promise<void> {
               },
               unusedCommonIds,
               signedReceipts,
-              unfinishedRun,
               warnings,
             )}\n${unchecked}`,
       );

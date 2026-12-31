@@ -35,7 +35,6 @@ import {
 } from "./mountedConfiguration";
 import {
   configurationCheckNotRun,
-  configurationCheckUnfinishedRun,
   configurationCheckWarnings,
   configurationProblemsTitle,
   shownConfigurationProblems,
@@ -73,8 +72,6 @@ import type { TermsSaveAndMakeState } from "./termsUpdateModel";
 const OPENED_TITLE = "Configuration opened";
 const NOTICES_TITLE = "What this configuration needs from you";
 const REFUSED_TITLE = "This configuration cannot be opened";
-const UNFINISHED_RUN_TITLE =
-  "An earlier run may have sent your data, and no exchange record of it was saved";
 
 /** Why the console refused the file, for display. */
 function refusalReason(error: string): string {
@@ -97,9 +94,6 @@ function announcementFor(
         keyFileNotice(state)?.title,
         problems.length > 0
           ? configurationProblemsTitle(problems.length)
-          : undefined,
-        configurationCheckUnfinishedRun(state) !== undefined
-          ? UNFINISHED_RUN_TITLE
           : undefined,
         needsSomething ? NOTICES_TITLE : undefined,
       ].filter((title) => title !== undefined);

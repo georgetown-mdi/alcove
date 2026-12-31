@@ -28,6 +28,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
+  fsyncParentDir,
   restrictNewFileToOwnerOnWindows,
   stripExtendedAcls,
 } from "@alcove/party-files/fileUtils";
@@ -225,8 +226,9 @@ function openLogFileForAppend(logFilePath: string): {
  * `WriteStream`: a signal handler logs its last lines immediately before
  * `process.exit`, which would abandon a stream's unflushed buffer, losing
  * exactly the diagnostic an unattended operator opened the file to capture.
- * A synchronous write is durable before the call returns, so `process.exit`
- * cannot truncate it.
+ * A synchronous write is out of this process before the call returns, so
+ * `process.exit` cannot truncate it; {@link logToDisk} also survives a loss of
+ * power.
  *
  * {@link LogSink.close} restores the prior sink before closing the descriptor,
  * so a log emitted after `close()` routes to the restored sink -- stderr, when
@@ -328,7 +330,7 @@ export function configureLogFile(logFilePath: string): LogSink {
   }
 
   const loss: LogFileLoss = { path: normalized, lost: 0, reported: 0 };
-  const active: ActiveLogFile = { loss, isStderr };
+  const active: ActiveLogFile = { loss, isStderr, fd };
   activeLogFile = active;
   return installLogSink(
     (line, methodName) => {
@@ -433,6 +435,12 @@ export function normalizeLogFilePath(logFilePath: string): string {
 }
 
 /**
+ * How far back from the end of a `--log-file` a run looks for a line an
+ * earlier run wrote. A line beyond it counts as absent.
+ */
+export const LOG_FILE_SEARCH_BYTES = 8 * 1024 * 1024;
+
+/**
  * The last `maxBytes` of the regular file at `logFilePath`, decoded as UTF-8
  * and starting at the first whole line inside that window; `undefined` when
  * the path is not a regular file or cannot be read. Opened non-blocking and
@@ -491,6 +499,7 @@ interface LogFileLoss {
 interface ActiveLogFile {
   loss: LogFileLoss;
   isStderr: boolean;
+  fd: number;
 }
 
 let activeLogFile: ActiveLogFile | undefined;
@@ -523,6 +532,28 @@ function summarizeLogFileLoss(
   )}, and the file is missing them. Check the disk or mount holding the file before the next run.`;
   writeStderrLine(`${redactAndRenderWarning(notice)}\n`);
   return { notice, lostLines };
+}
+
+/**
+ * Log `line` as `log` logs one at `info`, but at every `--log-level` except
+ * `silent`, and flush a `--log-file` to disk before returning.
+ */
+export function logToDisk(
+  log: ReturnType<typeof getLogger>,
+  loggerName: string,
+  line: string,
+): void {
+  if (log.getLevel() >= logLibrary.levels.SILENT) return;
+  const prefix = formatLogPrefix(new Date().toISOString(), "info", loggerName);
+  getDiagnosticSink()?.("info", prefix, [line]);
+  if (activeLogFile === undefined) return;
+  try {
+    fs.fsyncSync(activeLogFile.fd);
+    fsyncParentDir(activeLogFile.loss.path);
+  } catch {
+    // Best-effort: a pipe or a terminal cannot be flushed, and a failed write
+    // is reported by the sink.
+  }
 }
 
 /**

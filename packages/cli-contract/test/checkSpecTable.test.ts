@@ -17,7 +17,6 @@ import {
   type CheckRelayCauseKind,
   type CheckRemedy,
   type CheckSigning,
-  type CheckUnfinishedRun,
   type CheckWarning,
 } from "../src/checkOutput.ts";
 import { expectSpecTableLists, specTableRows } from "../src/testSupport.ts";
@@ -30,18 +29,12 @@ const OUTPUT_FIELDS: Record<keyof CheckOutput, true> = {
   version: true,
   problems: true,
   signing: true,
-  unfinishedRun: true,
   warnings: true,
 };
 
 const SIGNING_MEMBERS: Record<keyof CheckSigning, true> = {
   mode: true,
   identityFile: true,
-};
-
-const UNFINISHED_RUN_MEMBERS: Record<keyof CheckUnfinishedRun, true> = {
-  path: true,
-  startedAt: true,
 };
 
 const WARNING_MEMBERS: Record<keyof CheckWarning, true> = {
@@ -132,14 +125,6 @@ describe("the CLI_STDOUT_LINES.md configuration check tables", () => {
       SPEC_PATH,
       "### The signing settings",
       Object.keys(SIGNING_MEMBERS),
-    );
-  });
-
-  it("lists exactly the members CheckUnfinishedRun declares", () => {
-    expectSpecTableLists(
-      SPEC_PATH,
-      "### An unfinished run",
-      Object.keys(UNFINISHED_RUN_MEMBERS),
     );
   });
 
