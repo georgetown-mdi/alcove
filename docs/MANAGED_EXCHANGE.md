@@ -324,8 +324,8 @@ settings it started with.
   one folder, a run deletes them as it goes, even if the exchange kept its files
   before.
   - **Choosing the other again before you save** brings back what the fields
-    held, unless you have typed a folder since, or the fields have taken folders
-    saved in another tab.
+    held, unless you have typed in the first folder field since, or the fields
+    have taken folders saved in another tab.
   - **Going back to one folder**, the **Folder** field starts empty. Enter an
     empty folder that you can both use. Either of the two folders can hold files
     of earlier runs, and a run stops if it finds any: to use one of them again,
@@ -380,11 +380,11 @@ shows these steps with your folders filled in, to copy and send:
 The command in those steps quotes a folder that holds a space, or another
 character a shell reads, and the steps then say to run it in PowerShell on
 Windows. They give no command where a folder holds an apostrophe or a double
-quote, holds a space and ends in a backslash, or is shown with hidden
-characters escaped. They name the settings to change in `alcove.yaml` instead,
+quote, holds a space and ends in a backslash, or holds a character that cannot be
+seen, which the steps show as a code that starts with a backslash. They name the settings to change in `alcove.yaml` instead,
 and for two folders that includes `lockless_rendezvous` and
 `timestamp_in_filename`, which a file edited by hand must state. Your partner
-types a folder shown escaped by hand.
+enters the character itself where a code stands.
 
 For two folders, a partner in the console or on the command line whose
 `alcove.yaml` sets a `peer_id` with no date and time fields also

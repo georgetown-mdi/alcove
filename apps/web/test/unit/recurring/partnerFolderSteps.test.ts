@@ -55,7 +55,7 @@ test("a folder is sent as it is, but for control and invisible characters", () =
 const POWERSHELL = "\nOn Windows, run it in PowerShell.";
 const BY_HAND = "On the command line: edit alcove.yaml in a text editor. ";
 const ESCAPED =
-  "folder above is shown with its hidden characters escaped, so it has to be typed by hand.";
+  "folder above holds characters that cannot be seen, shown as codes that start with a backslash. Enter the character itself where a code stands.";
 const SET_TWO =
   "Remove connection.server.path. Set connection.server.inbound_path to the folder you read from and connection.server.outbound_path to the folder you write to, both as listed above. Set connection.options.retain_files, connection.options.lockless_rendezvous and connection.options.timestamp_in_filename to true.";
 const SET_ONE =
@@ -69,7 +69,7 @@ test.each<[string, string, "bare" | "powershell" | "by hand" | "escaped"]>([
   ["a folder with an apostrophe", "/county's", "by hand"],
   ["a folder with a typographic apostrophe", "/county\u2019s", "by hand"],
   ["a folder with a double quote", '/the "next"', "by hand"],
-  ["a folder with a zero-width character", "/ne\u200bxt", "escaped"],
+  ["a folder with a zero-width character", "/n\u00e9\u200bxt", "escaped"],
 ])(
   "for %s, give the command or say what to set, going to two folders or to one",
   (_name, folder, form) => {
@@ -94,7 +94,7 @@ test.each<[string, string, "bare" | "powershell" | "by hand" | "escaped"]>([
         expect(steps).not.toContain("PowerShell");
       }
       if (form === "escaped") {
-        expect(steps).toContain("/ne\\u200bxt\n");
+        expect(steps).toContain("/n\u00e9\\u200bxt\n");
         expect(steps).toContain(`\n${count} ${ESCAPED}\n`);
       } else {
         expect(steps).toContain(folder);

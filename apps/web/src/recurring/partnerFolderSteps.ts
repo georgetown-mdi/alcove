@@ -16,16 +16,13 @@ import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuotin
 
 import type { SftpFoldersText } from "./managedSftpConnectionSettingsModel";
 
-/** Longer than any path a server takes, so that no folder is cut. */
-const MAX_FOLDER_LENGTH = 16_384;
-
 /** `folder` as the message and the notice before the save show it: as it is,
- * since the partner uses it, unless it holds a control or invisible character,
- * which is escaped. */
+ * since the partner uses it, with each control or invisible character
+ * escaped. */
 export function folderText(folder: string): string {
-  return /[\p{C}\p{Zl}\p{Zp}]/u.test(folder)
-    ? sanitizeForDisplay(folder, { maxLength: MAX_FOLDER_LENGTH })
-    : folder;
+  return folder.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (character) =>
+    sanitizeForDisplay(character),
+  );
 }
 
 /** Whether PowerShell passes `folder`, single-quoted, to the program as it is.
@@ -80,8 +77,9 @@ function commandLineStep(
 function escapedFolderNote(folders: ReadonlyArray<string>): string {
   if (folders.every((folder) => folderText(folder) === folder)) return "";
   return (
-    `${folders.length === 1 ? "The" : "A"} folder above is shown with its ` +
-    "hidden characters escaped, so it has to be typed by hand.\n"
+    `${folders.length === 1 ? "The" : "A"} folder above holds characters that ` +
+    "cannot be seen, shown as codes that start with a backslash. Enter the " +
+    "character itself where a code stands.\n"
   );
 }
 

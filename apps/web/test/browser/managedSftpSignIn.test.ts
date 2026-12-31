@@ -2283,6 +2283,18 @@ describe("a saved SFTP exchange's folders", () => {
     await expect.element(ownFolder()).toHaveValue("");
   });
 
+  test("bring back an unsaved folder after a second one was typed", async () => {
+    showSettings(buildManagedExchangeRecord(offlineExchange()));
+    await userEvent.fill(oneFolder(), "/new");
+    await separateButton().click();
+    await userEvent.fill(ownFolder(), "/ours");
+    await oneButton().click();
+    await expect.element(oneFolder()).toHaveValue("/new");
+    await separateButton().click();
+    await expect.element(theirFolder()).toHaveValue("/new");
+    await expect.element(ownFolder()).toHaveValue("/ours");
+  });
+
   test.each(["before", "after"])(
     "bring back nothing older than a folder another tab saved %s the switch back",
     async (when) => {

@@ -181,7 +181,8 @@ export function ManagedSftpConnectionSettings({
     Partial<Record<keyof SftpSettingsText, HTMLInputElement | null>>
   >({});
   // The folders the last press of the folder switch took away, and the stored
-  // ones the form showed then. A folder typed since drops them.
+  // ones the form showed then. A folder typed since in the field both forms
+  // share drops them.
   const foldersSetAside = useRef<{
     folders: SftpFoldersText;
     seed: SftpFoldersText;
@@ -209,8 +210,7 @@ export function ManagedSftpConnectionSettings({
 
   function edit(fields: Partial<SftpSettingsText>) {
     form.edit(fields);
-    if ("path" in fields || "outboundPath" in fields)
-      foldersSetAside.current = undefined;
+    if ("path" in fields) foldersSetAside.current = undefined;
     setSaved(undefined);
     setCheck(undefined);
   }
@@ -226,8 +226,8 @@ export function ManagedSftpConnectionSettings({
 
   /** Take the folder field's text, or the press that opens or closes it. A
    * press leaves no error on a folder, and the next one brings back the folders
-   * this one took away, unless a folder was typed or the stored ones the form
-   * shows changed in between. */
+   * this one took away, unless a folder was typed in the field both forms share
+   * or the stored ones the form shows changed in between. */
   function editOwnFolder(outboundPath: string | undefined) {
     const pressed =
       (outboundPath === undefined) !== (values.outboundPath === undefined);
