@@ -1292,11 +1292,10 @@ function logKeptRunWriteLines(
   if (writes?.savesCleaning === true)
     emit(
       writes.savesColumns
-        ? "  standardization: how it cleans those columns, added at the same " +
-            "time if the layout of any dates is clear"
+        ? "  standardization: how it cleans those columns, usually added at " +
+            "the same time"
         : "  standardization: how the exchange cleans the columns it matches " +
-            `on, ${saved}${writes.learnsMatches ? " and" : ", if"} the layout ` +
-            "of any dates is clear, so later runs clean them the same way",
+            `on, usually ${saved}, so later runs clean them the same way`,
     );
 }
 

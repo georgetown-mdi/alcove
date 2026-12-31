@@ -2391,7 +2391,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       {
         writes: "the cleaning",
         signs: false,
-        line: "standardization: how it cleans those columns, added at the same time if the layout of any dates is clear",
+        line: "standardization: how it cleans those columns, usually added at the same time",
       },
     ])(
       "the run's write of $writes is named before consent",
@@ -2421,13 +2421,13 @@ describe("alcove accept over a kept configuration and its key file", () => {
         when: "the file has its columns",
         receives: true,
         listed: true,
-        line: "standardization: how the exchange cleans the columns it matches on, added if it finds matches and the layout of any dates is clear, so later runs clean them the same way",
+        line: "standardization: how the exchange cleans the columns it matches on, usually added if it finds matches, so later runs clean them the same way",
       },
       {
         when: "the file has its columns and this party receives no result",
         receives: false,
         listed: true,
-        line: "standardization: how the exchange cleans the columns it matches on, added once it completes, if the layout of any dates is clear, so later runs clean them the same way",
+        line: "standardization: how the exchange cleans the columns it matches on, usually added once it completes, so later runs clean them the same way",
       },
       {
         when: "this party receives no result",
@@ -2485,7 +2485,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
       {
         writes: "the cleaning",
-        line: "standardization: how it cleans those columns, added at the same time if the layout of any dates is clear",
+        line: "standardization: how it cleans those columns, usually added at the same time",
       },
     ])(
       "a webrtc run with no key to take names the run's write of $writes before consent",
@@ -2528,8 +2528,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
         cleaned: false,
         lines: [
           SAVED_COLUMNS_LINE,
-          "  standardization: how it cleans those columns, added at the same " +
-            "time if the layout of any dates is clear",
+          "  standardization: how it cleans those columns, usually added at " +
+            "the same time",
         ],
       },
       {
@@ -2538,8 +2538,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
         cleaned: false,
         lines: [
           "  standardization: how the exchange cleans the columns it matches " +
-            "on, added if it finds matches and the layout of any dates is " +
-            "clear, so later runs clean them the same way",
+            "on, usually added if it finds matches, so later runs clean " +
+            "them the same way",
         ],
       },
       {
