@@ -73,7 +73,8 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
 export const PARKED_RESULTS_SCHEDULE_NOTE =
   "When your folder cannot be written to, a scheduled run keeps its results " +
   `in this browser for at least ${RETENTION_PHRASE}: the unencrypted matched rows, ` +
-  "readable by any script on this site and anyone who can read this disk.";
+  "with the run's record, its keys, and the agreed terms, readable by any " +
+  "script on this site and anyone who can read this disk.";
 
 /** The title over {@link PARKED_RESULTS_SCHEDULE_NOTE}. */
 export const PARKED_RESULTS_SCHEDULE_TITLE =
@@ -83,7 +84,8 @@ export const PARKED_RESULTS_SCHEDULE_TITLE =
  * unencrypted, which this section states even with the schedule off, how long
  * they stay, and the control that removes them sooner. */
 export const PARKED_RESULTS_RETENTION_NOTE =
-  `Results kept here are unencrypted. They stay at least ${RETENTION_PHRASE}, ` +
+  `Results kept here, and any record, keys, and agreed terms kept with them, ` +
+  `are unencrypted. They stay at least ${RETENTION_PHRASE}, ` +
   `then go at your next visit or the next run that keeps results. Clear them ` +
   `to remove them now.`;
 
@@ -297,21 +299,29 @@ function filesNotKeptSummary(entry: RunFilesNotKept): string {
   ].join(" ");
 }
 
-/** What a row says about a run whose record the folder did not take whole: what
- * that costs, for a run whose record could be checked at all; where else the
- * disclosure is shown, where the accounting took it; and the remedy, unless the
- * results met the same folder outcome and the row already states it. */
+/** What a row says about a run whose record the folder did not take whole: that
+ * its files are kept with the results, or else what that costs, for a run whose
+ * record could be checked at all, and where else the disclosure is shown, where
+ * the accounting took it; and the remedy, unless the results met the same folder
+ * outcome and the row already states it. */
 function recordNotWrittenSummary(
   entry: ParkedResultsEntry,
   cause: ParkedResultsFallback,
 ): string {
   const stopped = entry.kind === "record-not-written" && entry.stopped === true;
   const remedyStated = "fallback" in entry && entry.fallback === cause;
+  const kept = entry.kind === "results" && entry.recordFiles !== undefined;
+  const consequence = kept
+    ? ", so they were kept here too."
+    : stopped
+      ? "."
+      : ", so you may be unable to check this run later.";
   return [
     "Its record, the record's keys, and the agreed terms were not all written " +
-      "to the folder you chose" +
-      (stopped ? "." : ", so you may be unable to check this run later."),
-    ...(entry.disclosureNotFiled === true ? [] : [ACCOUNTING_SHOWS_DISCLOSURE]),
+      `to the folder you chose${consequence}`,
+    ...(kept || entry.disclosureNotFiled === true
+      ? []
+      : [ACCOUNTING_SHOWS_DISCLOSURE]),
     ...(remedyStated ? [] : [RECORD_FOLDER_REMEDY[cause]]),
   ].join(" ");
 }
@@ -389,9 +399,10 @@ export function projectedResultSizeWarning(
  * it. It says everything goes, because a note of a result written to the
  * granted folder goes with the rows it is not holding. */
 export const CLEAR_PARKED_RESULTS_NOTE =
-  "This clears everything earlier runs left here, including results and " +
-  "signed receipts kept in this browser. Files in your folder and the " +
-  "accounting of disclosures stay. It cannot be undone.";
+  "This clears everything earlier runs left here, including results, signed " +
+  "receipts, records, their keys, and agreed terms kept in this browser. " +
+  "Files in your folder and the accounting of disclosures stay. It cannot be " +
+  "undone.";
 
 /**
  * The parked runs as rows, newest run first -- the order a returning operator

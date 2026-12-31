@@ -26,7 +26,7 @@
  *   ignorable by the CLI toolchain;
  * - `disclosureAccounting` is the exchange's accounting of disclosures as the
  *   browser stores it: its runs' exchange records, and never the verification
- *   keys, which no browser store holds.
+ *   keys, which only a parked results entry can hold.
  *
  * `recentRuns` is left out: it is the list of earlier outcomes this device's
  * page shows, and an imported record starts it again from the `lastRun` the

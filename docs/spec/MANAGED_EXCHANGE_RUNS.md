@@ -715,10 +715,11 @@ without, and one that stopped after it sent, whose record states that in its
   writes leaves what had landed, with no entry to say so.
 - **The keys are written beside the record**, as the command line writes them. With
   the record and the input they can show which rows matched, whether or not the
-  folder holds the results, so they are to be protected like results. They are
-  never parked here, so a run whose
-  folder refused them has lost them, unless it is an attended run that completed
-  and whose page still offers them to download.
+  folder holds the results, so they are to be protected like results. Where the
+  folder refused them they are parked only with a scheduled run's results, as
+  `recordFiles` below. Any other run whose folder refused them has lost them,
+  unless it is an attended run that completed and whose page still offers them to
+  download.
 
 **What an entry holds.** One entry per run, in run order, as one of seven shapes.
 Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp) and an
@@ -731,7 +732,7 @@ projects and what it keeps" below:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
-| Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held |
+| Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt`, optional `recordFiles` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held. `recordFiles` is present where the folder did not take the run's record files either and this browser stored them |
 | Written | `kind: "written"`, `fileName`, `directoryName` (the granted folder's own name, the leaf a handle reports -- no path is disclosed to the app), optional `matchedRecordCount`, optional `receipt` | The run's results are in the granted folder; this entry is the note saying where, and holds no rows |
 | Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
@@ -764,12 +765,27 @@ agreed-terms hash, session-keyed payload MACs, the binder, and the partner's
 linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file),
 "Contents and custody").
 
-The results CSV and the run's signed receipt are the whole of what is parked. The
-run's exchange record, its verification keys, and its agreed terms are not: they go
-to the folder alone, and the record is already
-filed to [the accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures), and
-parking a second copy of it beside the rows would put the same artifact in two
-stores with two lifetimes. A run that produced no result table -- a count-only
+**The record files are parked only on a results entry.** `recordFiles` is
+`{record, keys, terms}`, each `{fileName, content}`: the name the folder would
+have given the file, and its whole text. It is written where the folder took
+neither the results nor all three files, and always holds all three. No other
+shape has the field, so the files are kept only while the rows are:
+
+- **Nothing is kept** where no folder was granted, where the folder took the
+  results but not the record, where the results were above the bound or this
+  browser would not store them, for a run with no results file, and for a run that
+  failed.
+- **The rows come first.** Where the store refuses the entry with `recordFiles`,
+  the run writes it once more without. The entry then has `recordNotWritten` and
+  no `recordFiles`, and the next visit says that the run may not be checkable.
+- **They go with the entry**: at the retention, by the clear, and with the
+  exchange. No export reads this store.
+- **What they disclose.** With the input, the keys can show which rows matched.
+
+The results CSV, the run's signed receipt, and these three files are the whole of
+what is parked. The record is also filed to [the accounting of
+disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures), which
+never holds the keys. A run that produced no result table -- a count-only
 run, or one whose agreed terms give this party no output -- parks nothing but its
 signed receipt, where it signed one, and the state of its record, where the folder
 did not take it.
@@ -783,7 +799,8 @@ did not take it.
   is not one it holds at rest for the operator, so raising the intake cap raises
   this bound in the same edit. A unit test pins the derivation. The bound is
   weighed against the built file's own bytes, and only on the parking route --
-  the granted folder takes a result of any size.
+  the granted folder takes a result of any size. `recordFiles` is not weighed: its
+  files grow with the columns and the terms, not with the rows.
 - **The projection.** The results file holds one row per matched pair, so a
   projected pair count converts to a file size through the writer's bytes per
   pair -- the arithmetic behind the pair-table advisory
@@ -872,8 +889,9 @@ value.
 
 **What the format literal does and does not decide.** An optional field added to
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
-the written and storage-refused shapes, `receiptNotKept` on the storage-refused
-shape, `recordNotWritten` and `disclosureNotFiled` on every shape -- or a shape added beside them, as the
+the written and storage-refused shapes, `recordFiles` on the results shape,
+`receiptNotKept` on the storage-refused shape, `recordNotWritten` and
+`disclosureNotFiled` on every shape -- or a shape added beside them, as the
 receipt, record-not-written, and files-not-kept shapes are, leaves
 `alcove-parked-results/v2` where it is. Moving it would refuse every entry an
 operator has not collected yet, which is the loss the reader-rejects-unknown rule

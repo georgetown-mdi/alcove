@@ -146,6 +146,13 @@ const LATER_RUN_AT = new Date(Date.now() - DAY_MS).toISOString();
 /** The bytes a parked run's results hold, asserted back out of the store. */
 const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
 
+/** The files of a run's record, kept with the results a folder refused. */
+const RECORD_FILES = {
+  record: { fileName: "alcove-record-a.json", content: '{"a":1}\n' },
+  keys: { fileName: "alcove-record-a.keys.json", content: '{"k":1}\n' },
+  terms: { fileName: "alcove-record-a.terms.json", content: '{"t":1}\n' },
+};
+
 /** One scheduled run's results, as the unattended runner hands them over. */
 function parkedRun(runAt = RUN_AT) {
   return {
@@ -154,6 +161,8 @@ function parkedRun(runAt = RUN_AT) {
     fileName: runResultsFileName(RESULTS_LABEL, runAt),
     csv: new Blob([RESULTS_CSV], { type: "text/csv" }),
     matchedRecordCount: 1,
+    recordNotWritten: "ungranted" as const,
+    recordFiles: RECORD_FILES,
   };
 }
 
@@ -1636,6 +1645,19 @@ describe("a scheduled run's results wait for the next visit", () => {
     // The bytes themselves, not a reference to a blob URL the run's runtime
     // revoked as it settled.
     expect(await entry.csv.text()).toBe(RESULTS_CSV);
+    expect(entry.recordFiles).toEqual(RECORD_FILES);
+  });
+
+  test("an entry stored without the record files opens as it was stored", async () => {
+    const created = await createRunnableExchange(newExchange());
+    const { recordFiles: _files, ...entry } = parkedRun();
+    await putRawParkedStored(created.id, {
+      version: "alcove-parked-results/v2",
+      entries: [entry],
+    });
+
+    const read = await readParkedResults(created.id);
+    expect(read.kind === "parked" && read.results.entries).toEqual([entry]);
   });
 
   test("a second run parks beside the first, oldest run first", async () => {

@@ -576,9 +576,10 @@ Results kept in the browser:
   keeps results. There is no timer, so an exchange nobody opens and that never
   runs again keeps them past 30 days.
 - **Are removed at once** by removing the exchange, or by the page's clear
-  control, which removes the kept results and the notes about where results went
-  without removing the exchange, files already in a folder, or the accounting
-  of disclosures. Downloading them does not remove them.
+  control, which removes the kept results, any record files kept with them, and
+  the notes about where results went without removing the exchange, files
+  already in a folder, or the accounting of disclosures. Downloading them does
+  not remove them.
 - **Are at most 200 MiB**, the same cap as the input file. A larger result is not
   kept at all, and the next visit states its size and what to do about the
   working folder, which takes a result of any size: choose one, grant it again,
@@ -625,11 +626,19 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
   start says so when it ends, or at your next visit where you had left its page.
   A folder that already holds a file under one of the three names takes none of
   them.
+- **Where this browser keeps the three files.** Where the folder took neither a
+  scheduled run's results nor all three files, this browser keeps the files with
+  the results. The exchange's page offers each to download, and they go when the
+  results go. They are in no backup. Protect the keys here too: with your input,
+  they can show which rows matched.
 - **When the keys are lost.** The keys are written first, so they are in the
   folder where only the record or the terms failed. Where the keys did not reach
-  the folder, they are lost for a scheduled run, for a run you started that
-  stopped after sending, and for one whose page you left before downloading
-  them: this browser keeps no copy, so the run's record cannot be checked
+  the folder, a scheduled run loses them unless this browser keeps them with its
+  results: it keeps none where you chose no folder, where the folder took the
+  results, where the run left no results file or failed, or where the results
+  were too large or this browser had no room. A run you
+  started loses them where it stopped after sending, or where you left its page
+  before downloading them. Without the keys, the run's record cannot be checked
   against its files. A completed run whose page is still open offers them to
   download.
 - **An app or browser closed while the files are being written** can leave only
@@ -1156,9 +1165,10 @@ hold. Note these first, and set them again after the import:
 - the SFTP private key file or password, which you give again on the
   exchange's page
 
-The run history, the accounting of disclosures, and any results kept here are
-deleted with the exchange and do not come back, so export the accounting and
-download the results first. The import asks again for your signing key, and for
+The run history, the accounting of disclosures, and any results and record files
+kept here are deleted with the exchange and do not come back, so export the
+accounting and download the results and those files first. The import asks again
+for your signing key, and for
 the relay and your side of an SFTP exchange. Your partner has nothing to do,
 unless they administer the SFTP server: the files hold the current shared
 secret. Turn on the same schedule you agreed with them.
@@ -2474,8 +2484,9 @@ Removing a managed exchange is always available, and it removes **everything the
 browser holds for it in one step**: the record, the secret, the working-folder
 grant, the schedule, the run history, its [accounting of
 disclosures](#the-accounting-of-disclosures), and any [results a scheduled run
-kept](#where-a-scheduled-runs-results-go). The confirmation says to download
-those results and export the accounting first if they must be kept. For an
+kept](#where-a-scheduled-runs-results-go), with any record files and keys kept
+with them. The confirmation says to download those results and files and export
+the accounting first if they must be kept. For an
 exchange whose page cannot open, because part of its saved state cannot be read,
 the confirmation says the accounting cannot be read and is removed with the
 exchange. Removal is local: it does not notify your partner, whose copy stands

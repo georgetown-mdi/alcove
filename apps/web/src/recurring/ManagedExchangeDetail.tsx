@@ -48,6 +48,13 @@ import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { dateTimeLabel } from "@psi/formatting";
 
+import {
+  AGREED_TERMS_DOWNLOAD_LABEL,
+  KEYS_DOWNLOAD_CAVEAT,
+  KEYS_DOWNLOAD_LABEL,
+  RECORD_DOWNLOAD_LABEL,
+  RecordPurposeNote,
+} from "@exchange/RunSurface";
 import { maxAgeCadenceNote } from "@exchange/manageOfferModel";
 import styles from "@styles/app.module.css";
 
@@ -149,6 +156,7 @@ import type {
 import type { ConfigRow } from "./managedDetailModel";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
+import type { ExchangeRecordFiles } from "@psi/exchangeRecordFiles";
 import type { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -1162,6 +1170,9 @@ export function ParkedResultsView({
     !scheduled && (read === undefined || read.kind === "none");
   if (emptyForNow && !shownBefore.current) return null;
   shownBefore.current = true;
+  const offersRecordFiles = rows.some(
+    (row) => row.entry.kind === "results" && row.entry.recordFiles,
+  );
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Results from earlier runs</h2>
@@ -1217,6 +1228,9 @@ export function ParkedResultsView({
                   Download result
                 </Button>
               )}
+              {parked?.recordFiles !== undefined && (
+                <KeptRecordDownloads files={parked.recordFiles} />
+              )}
               {receipt !== undefined && (
                 <Button
                   variant="light"
@@ -1237,6 +1251,7 @@ export function ParkedResultsView({
           );
         })
       )}
+      {offersRecordFiles && <RecordPurposeNote withTerms />}
       {/* Offered for anything this exchange has here, including a value this
           build cannot read -- the delete needs no parse, and it is the only way
           out of that state short of removing the exchange. Withheld only where
@@ -1247,6 +1262,31 @@ export function ParkedResultsView({
       )}
     </div>
   );
+}
+
+/** The files of a run's record kept with its results, under the labels a
+ * completed run offers them by. */
+function KeptRecordDownloads({ files }: { files: ExchangeRecordFiles }) {
+  return [
+    { label: RECORD_DOWNLOAD_LABEL, file: files.record },
+    {
+      label: `${KEYS_DOWNLOAD_LABEL} (${KEYS_DOWNLOAD_CAVEAT})`,
+      file: files.keys,
+    },
+    { label: AGREED_TERMS_DOWNLOAD_LABEL, file: files.terms },
+  ].map(({ label, file }) => (
+    <Button
+      key={file.fileName}
+      className={styles.wrapLabel}
+      variant="light"
+      mt="xs"
+      onClick={() =>
+        triggerBlobDownload(file.fileName, file.content, "application/json")
+      }
+    >
+      {label}
+    </Button>
+  ));
 }
 
 /**

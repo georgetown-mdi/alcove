@@ -672,6 +672,12 @@ export const RECEIPT_DOWNLOAD_LABEL =
 export const AGREED_TERMS_DOWNLOAD_LABEL =
   "Download agreed terms (holds your partner's linkage terms)";
 
+/** What the download links name the record and its verification keys, and the
+ * caveat shown beside the keys. */
+export const RECORD_DOWNLOAD_LABEL = "Download record (safe to share)";
+export const KEYS_DOWNLOAD_LABEL = "Download verification keys";
+export const KEYS_DOWNLOAD_CAVEAT = "keep private";
+
 /**
  * Everything a completed run offers for download: the result file, or the inset
  * standing in its place for a run that produced none, followed by the disclosure
@@ -728,14 +734,14 @@ export function RunDownloads({
       {outputs.record !== undefined && (
         <>
           <DownloadRow
-            label="Download record (safe to share)"
+            label={RECORD_DOWNLOAD_LABEL}
             href={outputs.record.recordUrl}
             fileName={outputs.record.recordFileName}
             onDownload={() => onDownload?.("record")}
           />
           <DownloadRow
-            label="Download verification keys"
-            caveat="keep private"
+            label={KEYS_DOWNLOAD_LABEL}
+            caveat={KEYS_DOWNLOAD_CAVEAT}
             href={outputs.record.keysUrl}
             fileName={outputs.record.keysFileName}
             onDownload={() => onDownload?.("keys")}

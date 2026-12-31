@@ -168,6 +168,38 @@ describe("the rows a returning operator reads", () => {
     );
   });
 
+  test("say a run's record files are kept with its results, not that the run cannot be checked", () => {
+    const file = { fileName: "alcove-record-a.json", content: "{}" };
+    const kept = (
+      fallback: ParkedResultsFallback,
+      recordNotWritten: ParkedResultsFallback,
+    ) =>
+      parkedResultsRows({
+        version: PARKED_RESULTS_VERSION,
+        entries: [
+          {
+            kind: "results",
+            runAt: LATER,
+            fileName: "alcove-results-b.csv",
+            csv: new Blob(["id\n1\n"], { type: "text/csv" }),
+            fallback,
+            recordNotWritten,
+            recordFiles: { record: file, keys: file, terms: file },
+          },
+        ],
+      })[0].summary;
+    expect(kept("ungranted", "ungranted")).toBe(
+      "Results ready to download. The folder you chose could not be written " +
+        "to without asking you, so the results were kept here. Choose the " +
+        "folder again so later runs can write there. Its record, the " +
+        "record's keys, and the agreed terms were not all written to the " +
+        "folder you chose, so they were kept here too.",
+    );
+    expect(kept("ungranted", "write-failed")).toContain(
+      "so they were kept here too. Check that the folder still exists",
+    );
+  });
+
   test("claim nothing of the accounting for a run whose record it refused", () => {
     const rows = parkedResultsRows({
       version: PARKED_RESULTS_VERSION,
@@ -600,6 +632,15 @@ describe("what the operator is told about keeping results here", () => {
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain("unencrypted");
   });
 
+  test("both statements name the record files kept with the results", () => {
+    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
+      "with the run's record, its keys, and the agreed terms",
+    );
+    expect(PARKED_RESULTS_RETENTION_NOTE).toContain(
+      "any record, keys, and agreed terms kept with them",
+    );
+  });
+
   test("the unreadable statement says what is stored is unknown, not that results are", () => {
     expect(UNREADABLE_PARKED_RESULTS_NOTE).toContain(
       "this browser cannot read",
@@ -635,7 +676,8 @@ describe("what the operator is told about keeping results here", () => {
       "everything earlier runs left here",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
-      "results and signed receipts kept in this browser",
+      "results, signed receipts, records, their keys, and agreed terms kept " +
+        "in this browser",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("Files in your folder");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("accounting of disclosures");
