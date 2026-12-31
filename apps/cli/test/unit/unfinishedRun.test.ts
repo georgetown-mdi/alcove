@@ -367,7 +367,7 @@ describe("the line a run logs before its payload", () => {
       };
       expect((await runA({})).status).toBe("rejected");
       expect(logged()).toContain(
-        `the send did not start for the run that was about to send at ${sentAt()} (`,
+        `no exchange record is needed for the run that was about to send at ${sentAt()} (`,
       );
       expect(recordsWritten()).toBe(0);
 

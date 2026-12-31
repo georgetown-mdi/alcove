@@ -23,7 +23,7 @@ const ABOUT_TO_SEND = "about to send data to the partner at ";
 const RECORD_WRITTEN =
   "exchange record written for the run that was about to send at ";
 const NOT_SENT =
-  "the send did not start for the run that was about to send at ";
+  "no exchange record is needed for the run that was about to send at ";
 
 const TIME = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z`;
 

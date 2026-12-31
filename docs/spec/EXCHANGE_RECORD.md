@@ -81,7 +81,7 @@ A party that keeps an account of what it discloses therefore keeps its runs' log
 - **The lines.** Each is logged as an `info` line is, behind the log prefix. `<time>` is when the run was about to send, a UTC datetime, and `<id>` names the exchange:
   - `about to send data to the partner at <time> (exchange <id>)`
   - `exchange record written for the run that was about to send at <time> (exchange <id>)`, once the run's record is written, on a completed run and on a terminated one.
-  - `the send did not start for the run that was about to send at <time> (exchange <id>)`, where the run ends with no record owed.
+  - `no exchange record is needed for the run that was about to send at <time> (exchange <id>)`, where the run ends with no record owed.
 - **What has no answer.** A run that was killed, and one that owed a record that could not be built or written.
 - **A run that writes no record** (`--no-record`) logs `about to send data to the partner at <time>, with no exchange record (--no-record)`, which names no exchange, so no later run reports it.
 - **The `<id>`.** The first 12 hexadecimal characters of a SHA-256 over where the exchange keeps its key, if it has one, and where the parties meet: the channel, the server's host and port where there is one, and the shared folders. No party name, account name, or credential is in it. Limit: two exchanges with all of these the same, as in two containers that mount different folders at the same paths, share an `<id>`, so give each its own log. An exchange whose key or connection moved has a new one.

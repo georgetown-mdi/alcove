@@ -254,8 +254,8 @@ test("configureLogFile: lines lost after the run-end report are summarized once 
   expect(stderrWrites.filter((w) => w.includes("write error"))).toHaveLength(1);
   expect(stderrWrites.filter((w) => w.includes("log file"))).toEqual([
     expect.stringContaining("write error: EIO"),
-    expect.stringMatching(/^1 diagnostic line could not be written/),
-    expect.stringMatching(/^2 diagnostic lines could not be written/),
+    expect.stringMatching(/^1 diagnostic line could not be saved/),
+    expect.stringMatching(/^2 diagnostic lines could not be saved/),
   ]);
 });
 
@@ -289,8 +289,8 @@ test.skipIf(process.platform === "win32")(
       `log file ${shown} write error: EIO: i/o error, write. Lines that ` +
         "cannot be written to it are counted, and the count is reported " +
         "before the command ends.\n",
-      `1 diagnostic line could not be written to log file ${shown}, and the ` +
-        "file is missing them. Check the disk or mount holding the file " +
+      `1 diagnostic line could not be saved to log file ${shown}, and the ` +
+        "file may be missing them. Check the disk or mount holding the file " +
         "before the next run.\n",
     ]);
   },

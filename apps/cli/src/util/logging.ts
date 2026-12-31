@@ -497,7 +497,7 @@ interface ActiveLogFile {
 let activeLogFile: ActiveLogFile | undefined;
 
 /**
- * The lines the installed `--log-file` sink could not write since the last
+ * The lines the installed `--log-file` sink could not save since the last
  * report, summarized once on stderr by this call; `undefined`, writing
  * nothing, when there is no file sink or it lost nothing new. A run calls it
  * before its terminal event so the count also reaches the event stream
@@ -534,9 +534,9 @@ function summarizeLogFileLoss(
   loss.reported = loss.lost;
   const notice = messageWithOperatorText`${lostLines} diagnostic ${
     lostLines === 1 ? "line" : "lines"
-  } could not be written to log file ${operatorSuppliedText(
+  } could not be saved to log file ${operatorSuppliedText(
     loss.path,
-  )}, and the file is missing them. Check the disk or mount holding the file before the next run.`;
+  )}, and the file may be missing them. Check the disk or mount holding the file before the next run.`;
   writeStderrLine(`${redactAndRenderWarning(notice)}\n`);
   return { notice, lostLines };
 }
