@@ -1098,13 +1098,24 @@ that lock in any context the replace refuses and nothing is written. Under
 the lock, one strict-durability transaction over the record, sibling and
 disclosure stores
 reads the stored record, refuses where it is gone, no longer has the import's
-agreed terms and side, or no longer holds the secret the reconciliation that
-chose it read, and writes the record, its sibling entry, and the merged
-accounting a backup brings. That
+agreed terms and side, or no longer holds what the reconciliation that chose it
+read (`ManagedReplaceTarget`): the secret, and for a record that runs over SFTP
+the host, port, username, relay and host-key pins. Otherwise it writes the
+record, its sibling entry, and the merged accounting a backup brings. That
 reconciliation is the one the resubmitted import runs once the operator has
-answered, so the compare refuses a re-invite landing between that
-reconciliation and the replace taking the lock.
+answered, so the compare refuses a re-invite, or an edit of the server, landing
+between that reconciliation and the write.
 Completing a configuration-only record takes no lock, since no run holds one.
+
+**The question's own SFTP settings are compared too.** An edit on the
+exchange's page takes no lock and leaves the secret, so it can land while the
+question is open. The operator's answer therefore carries the SFTP connection
+the saved copy held when the question was made (`sftpTarget`), and the
+reconciliation refuses as `chosen-copy-changed` where the stored record's host,
+port, username, relay or pins differ from it, or where only one of the two runs
+over SFTP here (`chosenStoredCopy`, `managedPairRecognition.ts`). The folder is
+not compared, nor is any setting outside the SFTP connection. The page says the
+exchange was deleted or changed and to choose the file again, which asks afresh.
 
 **Which copy is the newer is the operator's call, and the question states
 what the rotation histories show.** A copy whose `rotationHistory` holds the

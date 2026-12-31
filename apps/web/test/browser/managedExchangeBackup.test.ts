@@ -58,6 +58,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
 import { failedRun } from "@psi/managed/managedRunRotate";
+import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { savedExchangeRows } from "@recurring/savedExchangesModel";
@@ -817,7 +818,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
       copies: [{ id: stale.id, label: stale.label }],
     });
     const { record } = await importManagedExchange(bytes, undefined, {
-      into: stale.id,
+      into: { id: stale.id },
     });
 
     expect(record.id).toBe(stale.id);
@@ -855,7 +856,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
     const { accountingNotRestored } = await importManagedExchange(
       bytes,
       undefined,
-      { into: stale.id },
+      { into: { id: stale.id } },
     );
 
     expect(accountingNotRestored).toBeUndefined();
@@ -883,7 +884,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
     const { record, accountingNotRestored } = await importManagedExchange(
       bytes,
       undefined,
-      { into: stale.id },
+      { into: { id: stale.id } },
     );
 
     expect(record.sharedSecret).toBe(newer.sharedSecret);
@@ -914,7 +915,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
       ],
     });
     const { record } = await importManagedExchange(bytes, undefined, {
-      into: configured.id,
+      into: { id: configured.id },
     });
 
     expect(record.id).toBe(configured.id);
@@ -925,7 +926,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
 
   test("the same backup imported again is refused as held, and nothing changes", async () => {
     const { stale, bytes } = await staleCopyAndNewerBackup();
-    await importManagedExchange(bytes, undefined, { into: stale.id });
+    await importManagedExchange(bytes, undefined, { into: { id: stale.id } });
     const after = await listManagedExchanges();
 
     await expect(importManagedExchange(bytes)).rejects.toMatchObject({
@@ -933,7 +934,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
       label: stale.label,
     });
     await expect(
-      importManagedExchange(bytes, undefined, { into: stale.id }),
+      importManagedExchange(bytes, undefined, { into: { id: stale.id } }),
     ).rejects.toMatchObject({ name: "ManagedImportAlreadyHeldError" });
     expect(await listManagedExchanges()).toEqual(after);
   });
@@ -990,7 +991,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
     let refusal: unknown;
     await withManagedExchangeLock(stale.id, async () => {
       refusal = await importManagedExchange(bytes, undefined, {
-        into: stale.id,
+        into: { id: stale.id },
       }).catch((error: unknown) => error);
     });
 
@@ -1007,7 +1008,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
     await putManagedExchange({ ...stale, side: "acceptor" });
 
     await expect(
-      importManagedExchange(bytes, undefined, { into: stale.id }),
+      importManagedExchange(bytes, undefined, { into: { id: stale.id } }),
     ).rejects.toMatchObject({
       name: "ManagedImportChosenCopyError",
       reason: "changed",
@@ -1015,7 +1016,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
 
     await deleteManagedExchange(stale.id);
     await expect(
-      importManagedExchange(bytes, undefined, { into: stale.id }),
+      importManagedExchange(bytes, undefined, { into: { id: stale.id } }),
     ).rejects.toMatchObject({
       name: "ManagedImportChosenCopyError",
       reason: "changed",
@@ -1032,8 +1033,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
 
     expect(
       await replaceManagedExchangeFromImport(
-        stale.id,
-        stale.sharedSecret,
+        managedReplaceTarget(stale),
         new Date().toISOString(),
         elsewhere,
         "backup",
@@ -1056,8 +1056,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
 
     expect(
       await replaceManagedExchangeFromImport(
-        stale.id,
-        stale.sharedSecret,
+        managedReplaceTarget(stale),
         new Date().toISOString(),
         newer,
         "backup",

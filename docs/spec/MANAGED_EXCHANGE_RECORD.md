@@ -624,7 +624,10 @@ it. What removes it differs between the two ways its server can change:
 
 - **An import** that replaces a stored copy keeps the copy's sign-in only where
   the server's host, port and username and the SFTP relay stay the same. The
-  file can come from someone else, who could name a server of their own.
+  file can come from someone else, who could name a server of their own. The
+  replace is refused where any of these, or the host-key pins, changed after
+  the import's question was made ([Replacing a saved
+  copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)).
 - **An edit on the page** removes it only where the username changes, since it
   is the old account's. Here the operator types the change, and the sign-in goes
   to another server only once they have confirmed its key or replaced the

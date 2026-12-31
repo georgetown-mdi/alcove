@@ -784,10 +784,10 @@ describe("what a pair import says about a stored exchange it may belong to", () 
 
   test("a chosen exchange that could not take the import says what to do", () => {
     expect(chosenCopyImportReason("changed", "files")).toMatch(
-      /changed since you chose it.*Import the files again/,
+      /deleted or changed after you were asked.*Choose the files again/,
     );
     expect(chosenCopyImportReason("changed", "backup")).toMatch(
-      /Import the backup again/,
+      /Choose the backup file again/,
     );
     expect(chosenCopyImportReason("run-in-flight", "backup")).toMatch(
       /running right now.*When the run finishes, import the backup again/,

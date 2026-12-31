@@ -511,15 +511,17 @@ describe("a backup reconciles against the exchange it holds", () => {
     );
 
     const { record } = await importManagedExchangeFile(goodBytes(), deps, {
-      into: stored.id,
+      into: { id: stored.id },
     });
 
     expect(deps.reconcile).toHaveBeenCalledWith(expect.anything(), {
-      into: stored.id,
+      into: { id: stored.id },
     });
     expect(deps.replace).toHaveBeenCalledWith(
-      stored.id,
-      stored.sharedSecret,
+      expect.objectContaining({
+        id: stored.id,
+        sharedSecret: stored.sharedSecret,
+      }),
       "2026-07-14T12:00:00.000Z",
       expect.anything(),
       "backup",
@@ -537,13 +539,13 @@ describe("a backup reconciles against the exchange it holds", () => {
         { kind: reason },
       );
       await expect(
-        importManagedExchange(goodBytes(), deps, { into: "listed-id" }),
+        importManagedExchange(goodBytes(), deps, { into: { id: "listed-id" } }),
       ).rejects.toMatchObject({ name: "ManagedImportChosenCopyError", reason });
       expect(deps.installed).toHaveLength(0);
     }
     const gone = recordingDeps({ kind: "chosen-copy-changed" });
     await expect(
-      importManagedExchange(goodBytes(), gone, { into: "listed-id" }),
+      importManagedExchange(goodBytes(), gone, { into: { id: "listed-id" } }),
     ).rejects.toMatchObject({
       name: "ManagedImportChosenCopyError",
       reason: "changed",
@@ -614,7 +616,7 @@ describe("the backup's accounting of disclosures", () => {
     const replaced = await importManagedExchange(
       goodBytes(accounting),
       replacing,
-      { into: "listed-id" },
+      { into: { id: "listed-id" } },
     );
     expect(replacing.replace.mock.calls[0].at(-1)).toEqual(accounting);
     expect(replaced).not.toHaveProperty("accountingNotRestored");
@@ -645,7 +647,7 @@ describe("the backup's accounting of disclosures", () => {
     const imported = await importManagedExchange(
       goodBytes(await accountingOf()),
       deps,
-      { into: stored.id },
+      { into: { id: stored.id } },
     );
 
     expect(imported.record).toBe(stored);

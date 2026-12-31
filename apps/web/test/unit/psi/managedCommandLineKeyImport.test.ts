@@ -1027,7 +1027,10 @@ describe("importing a configuration with its key file", () => {
   test("the operator's answer reaches the reconciliation", async () => {
     const { configuration, key } = exportedPair();
     const at = "2026-07-14T12:00:00.000Z";
-    for (const answer of [{ into: "stored" }, { besideIds: ["stored"] }]) {
+    for (const answer of [
+      { into: { id: "stored" } },
+      { besideIds: ["stored"] },
+    ]) {
       const deps = recordingDeps();
       await importManagedCommandLinePair(configuration, key, deps, answer);
       expect(deps.reconcile).toHaveBeenCalledWith(
@@ -1045,7 +1048,7 @@ describe("importing a configuration with its key file", () => {
       configuration,
       key,
       deps,
-      { into: record.id },
+      { into: { id: record.id } },
     );
     expect(result.record).toBe(record);
     expect(deps.installed).toHaveLength(0);
@@ -1056,7 +1059,9 @@ describe("importing a configuration with its key file", () => {
     const { configuration, key } = exportedPair();
     const deps = recordingDeps({ kind: "chosen-copy-changed" });
     const error = await rejectionOf(() =>
-      importManagedCommandLinePair(configuration, key, deps, { into: "gone" }),
+      importManagedCommandLinePair(configuration, key, deps, {
+        into: { id: "gone" },
+      }),
     );
     expect(error).toBeInstanceOf(ManagedImportChosenCopyError);
     expect(deps.installed).toHaveLength(0);
@@ -1072,11 +1077,10 @@ describe("importing a configuration with its key file", () => {
       configuration,
       key,
       deps,
-      { into: record.id },
+      { into: { id: record.id } },
     );
     expect(deps.replace).toHaveBeenCalledWith(
-      record.id,
-      STORED_SECRET,
+      expect.objectContaining({ id: record.id, sharedSecret: STORED_SECRET }),
       "2026-07-14T12:00:00.000Z",
       expect.objectContaining({ sharedSecret: record.sharedSecret }),
       "command-line",
@@ -1095,7 +1099,7 @@ describe("importing a configuration with its key file", () => {
     );
     const error = await rejectionOf(() =>
       importManagedCommandLinePair(configuration, key, deps, {
-        into: record.id,
+        into: { id: record.id },
       }),
     );
     expect(error).toBeInstanceOf(ManagedImportChosenCopyError);
@@ -1810,7 +1814,7 @@ describe("the exchange's own relay settings across the command-line files", () =
           { kind: "replace", id: stored.id, sharedSecret: STORED_SECRET },
           { kind: "replaced", record: replaced },
         ),
-        { into: stored.id },
+        { into: { id: stored.id } },
       );
     };
     expect(

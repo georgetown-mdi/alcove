@@ -28,6 +28,7 @@ import {
   persistManagedExchangeRotation,
   putManagedExchange,
   recordManagedExchangeLastRun,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 
 import {
@@ -1375,6 +1376,52 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     expect(
       page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
     ).toBeNull();
+  });
+
+  test("a yes after another tab edited the copy's SFTP server replaces nothing, and the file chosen again asks afresh", async () => {
+    const listed = await createRunnableExchange(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: { host: "sftp.example.org", username: "riverbend" },
+          },
+          linkageTerms,
+        }),
+        sftpRelayUrl: "wss://relay.example.org/sftp",
+      }),
+    );
+    const newer = runnableManagedExchangeOrRefuse({
+      ...listed,
+      sharedSecret: generateSharedSecret(),
+    });
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const replace = page.getByRole("button", { name: "Replace saved copy" });
+
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await expect.element(replace).toBeInTheDocument();
+    const edited = await updateManagedExchangeLocalFields(listed.id, {
+      sftpSettings: { host: "new.example.org" },
+    });
+    await replace.click();
+    await expect
+      .element(
+        page.getByText(
+          "That exchange was deleted or changed after you were asked about it, so nothing was imported. Choose the backup file again.",
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(await getManagedExchange(listed.id)).toEqual(edited);
+
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await replace.click();
+    await expect
+      .poll(async () => (await getManagedExchange(listed.id))?.sharedSecret)
+      .toBe(newer.sharedSecret);
   });
 
   test("a copy rotated past the backup is named; keep imports nothing, add puts it beside", async () => {

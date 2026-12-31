@@ -115,6 +115,7 @@ import type {
 } from "./managedRecordImport";
 import type {
   ManagedPairImportOptions,
+  ManagedReplaceTarget,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
 import type { NewManagedExchange } from "./managedRecordBuild";
@@ -154,10 +155,9 @@ export class ManagedImportAlreadyHeldError extends Error {
  * Raised when a backup import stops to ask: no record holds the artifact's
  * secret, but one or more stored ones have its agreed terms and side, so one may
  * be the same exchange, run here past the backup or run elsewhere since it was
- * saved here. Nothing is written. Holds every such record's `id`, label
- * (which may be empty), and whether it runs here: the operator's answer passes
- * one back as `into` to replace it, or all of them in `besideIds` to install
- * beside them.
+ * saved here. Nothing is written. Holds every such record as the question names
+ * it: the operator's answer passes one back as `into` to replace it, or every
+ * `id` in `besideIds` to install beside them.
  */
 export class ManagedImportLiveCopyError extends Error {
   /** The stored records the backup may be a copy of. */
@@ -173,7 +173,8 @@ export class ManagedImportLiveCopyError extends Error {
 }
 
 /** Why the stored record the operator chose could not take an import: a run
- * of it holds its run lock, or it was deleted or changed since they chose. */
+ * of it holds its run lock, or it was deleted or changed after the import asked
+ * about it. */
 export type ManagedChosenCopyRefusal = "run-in-flight" | "changed";
 
 /**
@@ -188,7 +189,7 @@ export class ManagedImportChosenCopyError extends Error {
     super(
       reason === "run-in-flight"
         ? "the chosen managed exchange is running, so the import was not taken into it"
-        : "the chosen managed exchange changed since it was chosen, so the import was not taken into it",
+        : "the chosen managed exchange changed after the import asked about it, so the import was not taken into it",
     );
     this.name = "ManagedImportChosenCopyError";
     this.reason = reason;
@@ -198,8 +199,7 @@ export class ManagedImportChosenCopyError extends Error {
 /** Replace the stored record the operator chose with an imported one, marking
  * it in the same write ({@link replaceManagedExchangeFromImport}). */
 type ManagedReplace = (
-  id: string,
-  expectedSharedSecret: string | undefined,
+  target: ManagedReplaceTarget,
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
@@ -218,20 +218,13 @@ type ManagedInstall = (
 /** The replace that landed, or the refusal a replace that wrote nothing is. */
 async function replacedOrRefuse(
   replace: ManagedReplace,
-  target: { id: string; sharedSecret?: string },
+  target: ManagedReplaceTarget,
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
   accounting?: StoredDisclosureAccounting,
 ): Promise<Extract<ManagedReplaceOutcome, { kind: "replaced" }>> {
-  const replaced = await replace(
-    target.id,
-    target.sharedSecret,
-    at,
-    imported,
-    source,
-    accounting,
-  );
+  const replaced = await replace(target, at, imported, source, accounting);
   if (replaced.kind === "replaced") return replaced;
   throw new ManagedImportChosenCopyError(replaced.kind);
 }

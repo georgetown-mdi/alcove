@@ -237,8 +237,9 @@ sign-in** on the exchange's page.
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
   screen did, and saves the key you trust. Scheduled runs are held until one is
-  saved: they connect to nothing, and a window that passes meanwhile is not
-  counted as missed.
+  saved, and connect to nothing. A window that passes meanwhile is not counted
+  as missed if Alcove checks the schedule after it closes and before you trust
+  the key. If you trust the key first, it is counted.
 - **A server that refuses for a short time.** A server can refuse the relay's
   connections for a short time, usually after failed sign-ins. A run you start
   on the exchange's page says so, and waits and connects again a few times

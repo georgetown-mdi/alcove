@@ -895,7 +895,10 @@ choose to save it. The code is
   record deletes it in the replace's transaction unless both records run over
   SFTP here and name the same host, port, username and relay
   (`sameSftpAccountAndRelay`): the relay decides which server is reached. An
-  import that keeps those and changes the pinned host key keeps it. An edit on
+  import that keeps those and changes the pinned host key keeps it. The replace
+  is refused, and the sign-in left as it is, where the stored record's account,
+  relay or pinned host keys are not those the import's question was made over
+  (`sameSftpAccountRelayAndPins`). An edit on
   the exchange's page (`updateManagedExchangeLocalFields`) deletes it in the
   edit's transaction where the username changes, and keeps it where the relay,
   folder, host or port does. The two rules differ because a file can come from

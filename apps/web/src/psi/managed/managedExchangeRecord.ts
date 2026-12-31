@@ -244,7 +244,7 @@ export function channelThisAppDoesNotRun(
 /** What an SFTP record's run connects with: its connection, whose credential
  * reference, if any, is the command line's and is not read here, and the
  * relay it reaches the server through. */
-interface ManagedSftpRunTarget {
+export interface ManagedSftpRunTarget {
   connection: SFTPConnectionConfig;
   relayUrl: string;
 }
@@ -298,13 +298,42 @@ export function sameSftpAccountAndRelay(
 ): boolean {
   const target = managedSftpRunTarget(one);
   const otherTarget = managedSftpRunTarget(other);
-  if (target === undefined || otherTarget === undefined) return false;
-  const { server } = target.connection;
-  const { server: otherServer } = otherTarget.connection;
+  return (
+    target !== undefined &&
+    otherTarget !== undefined &&
+    sameTargetAccountAndRelay(target, otherTarget)
+  );
+}
+
+function sameTargetAccountAndRelay(
+  one: ManagedSftpRunTarget,
+  other: ManagedSftpRunTarget,
+): boolean {
+  const { server } = one.connection;
+  const { server: otherServer } = other.connection;
   return (
     sameSftpServer(server, otherServer) &&
     server.username === otherServer.username &&
-    new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href
+    new URL(one.relayUrl).href === new URL(other.relayUrl).href
+  );
+}
+
+/** Whether two {@link managedSftpRunTarget} results sign in to one account
+ * through one relay and pin the same server keys, or neither runs over SFTP
+ * here. Their folders are not compared. */
+export function sameSftpAccountRelayAndPins(
+  one: ManagedSftpRunTarget | undefined,
+  other: ManagedSftpRunTarget | undefined,
+): boolean {
+  if (one === undefined || other === undefined) return one === other;
+  const pins = ({ connection }: ManagedSftpRunTarget) =>
+    new Set([connection.server.hostKeyFingerprint ?? []].flat());
+  const held = pins(one);
+  const otherHeld = pins(other);
+  return (
+    sameTargetAccountAndRelay(one, other) &&
+    held.size === otherHeld.size &&
+    [...held].every((pin) => otherHeld.has(pin))
   );
 }
 

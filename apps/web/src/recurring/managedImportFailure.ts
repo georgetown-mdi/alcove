@@ -503,18 +503,18 @@ export const STORED_COPY_IMPORT_CONFIRM = "Add them as a new exchange";
 export const CHOSEN_COPY_IMPORT_TITLE = "Nothing was imported";
 
 /** Why the exchange the operator chose could not take the import, and what to
- * do: wait for a run to finish, or import `what` again to be asked afresh. */
+ * do: wait for a run to finish, or choose `what` again to be asked afresh. */
 export function chosenCopyImportReason(
   reason: ManagedChosenCopyRefusal,
   what: "backup" | "files",
 ): string {
-  const again = what === "backup" ? "the backup" : "the files";
   return reason === "run-in-flight"
     ? "That exchange is running right now - in this browser, in another " +
         "tab, or on its schedule - so nothing was imported. When the run " +
-        `finishes, import ${again} again.`
-    : "That exchange changed since you chose it - it was deleted or edited " +
-        `- so nothing was imported. Import ${again} again.`;
+        `finishes, import the ${what} again.`
+    : "That exchange was deleted or changed after you were asked about it, " +
+        "so nothing was imported. Choose the " +
+        `${what === "backup" ? "backup file" : "files"} again.`;
 }
 
 /** What the import affordance shows when nothing was imported: the alert's color,

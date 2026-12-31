@@ -65,6 +65,7 @@ import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { generateInvitation } from "@psi/invitation";
+import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
@@ -263,12 +264,11 @@ async function stored(id: string): Promise<ManagedExchangeRecord> {
 /** Put `replacement` in the place of `record`, as an import in another tab
  * does. */
 async function replaceFromImport(
-  { id, sharedSecret }: ManagedExchangeRecord,
+  record: ManagedExchangeRecord,
   replacement: ManagedExchangeRecord,
 ): Promise<void> {
   const { kind } = await replaceManagedExchangeFromImport(
-    id,
-    sharedSecret,
+    managedReplaceTarget(record),
     new Date().toISOString(),
     runnableManagedExchangeOrRefuse({
       ...replacement,

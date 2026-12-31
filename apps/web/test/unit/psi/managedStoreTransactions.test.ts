@@ -103,6 +103,7 @@ import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalSta
 import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { managedReplaceTarget } from "@psi/managed/managedPairRecognition";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
@@ -425,8 +426,7 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
     refused: on(RECORDS, "get"),
     act: (record) =>
       replaceManagedExchangeFromImport(
-        record.id,
-        record.sharedSecret,
+        managedReplaceTarget(record),
         AT,
         record,
         "backup",
