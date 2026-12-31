@@ -73,6 +73,8 @@ import {
 } from "@recurring/managedTermsUpdateModel";
 import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
+  NEW_TERMS_FRAMING,
+  NEW_TERMS_LABEL,
   TERMS_INPUT_COVERS_TEXT,
 } from "@recurring/managedTermsReviewModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
@@ -1198,7 +1200,7 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(
         page.getByText(
-          "Columns your partner sends you that your terms do not list",
+          'With these terms, you also receive these columns from your partner: "county".',
         ),
       )
       .toBeInTheDocument();
@@ -1216,6 +1218,38 @@ describe("applying a partner's terms update", () => {
         await getManagedExchange(record.id)
       )?.exchangeFile.linkageTerms.payload?.receive?.map(({ name }) => name),
     ).toEqual(["notes", "county"]);
+  });
+
+  test("says each thing an update changes and what stays, with the new terms closed at first", async () => {
+    renderSection(await storedAgencyB());
+    await checkUpdate(await updateAddingPhone());
+
+    for (const line of [
+      "Matching now uses Phone number.",
+      'Linkage key "phone alone": phone.',
+    ])
+      await expect.element(page.getByText(line, { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByText("Who gets the results", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("No change", { exact: true }).last())
+      .toBeVisible();
+
+    const full = page.getByRole("button", {
+      name: NEW_TERMS_LABEL,
+      exact: true,
+    });
+    const heading = page.getByRole("heading", {
+      name: NEW_TERMS_FRAMING.heading,
+    });
+    await expect.element(full).toHaveAttribute("aria-expanded", "false");
+    await expect.element(heading).not.toBeInTheDocument();
+    (full.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(heading).toBeVisible();
+    await expect.element(full).toHaveAttribute("aria-expanded", "true");
+    await expectNoAxeViolations(app.container);
   });
 
   test("an update that stops giving the partner the result names the columns it no longer receives", async () => {
@@ -1245,7 +1279,7 @@ describe("applying a partner's terms update", () => {
       .element(
         page.getByText(
           "With these terms, your partner no longer receives these columns " +
-            "from you: visits.",
+            'from you: "visits".',
         ),
       )
       .toBeVisible();
@@ -1265,7 +1299,7 @@ describe("applying a partner's terms update", () => {
           ...deriveAcceptedLinkageTerms(linkageTerms, "Agency B"),
           deduplicate: true,
         },
-        inferMetadata(LINKAGE_COLUMNS, []),
+        undefined,
       ),
       record.sharedSecret,
     );
@@ -1465,7 +1499,7 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(
         page.getByText(
-          "Columns your partner sends you that your terms do not list",
+          'With these terms, you also receive these columns from your partner: "county".',
         ),
       )
       .not.toBeInTheDocument();
@@ -1493,7 +1527,7 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(
         page.getByText(
-          "Columns your partner sends you that your terms do not list",
+          'With these terms, you also receive these columns from your partner: "county".',
         ),
       )
       .toBeInTheDocument();

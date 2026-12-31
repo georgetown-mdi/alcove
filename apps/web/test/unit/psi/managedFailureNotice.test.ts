@@ -72,7 +72,7 @@ const TIERS: Record<
     ["failed", "missed"],
     "Your partner's linkage terms and yours differ, and this run " +
       "did not take theirs on. Open this app and run it again to accept " +
-      "their terms, or send them a terms update with yours. Runs stop until one of you applies the other's.",
+      "their terms, or send them a terms update with yours. Runs stop until one of you accepts the other's.",
   ],
   "turn-provider-credential": [
     FIX_HERE,

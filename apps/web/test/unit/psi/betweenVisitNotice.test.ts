@@ -883,7 +883,7 @@ describe("betweenVisitNotice: a partner terms change the run did not take on", (
     expect(notice(stored)?.kind).toBe("terms-change");
     expect(notice(stored)?.body).toContain(
       "Open this app to review their terms, or send them a terms update with " +
-        "yours. Runs stop until one of you applies the other's.",
+        "yours. Runs stop until one of you accepts the other's.",
     );
   });
 

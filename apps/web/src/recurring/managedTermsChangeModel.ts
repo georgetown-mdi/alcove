@@ -48,7 +48,7 @@ const TERMS_LEADS = {
     said: "A run stopped because your partner's terms differ, as shown below.",
     answer:
       "Apply them and run again, or Decline and send your partner a terms " +
-      "update with yours. Runs stop until one of you applies the other's.",
+      "update with yours. Runs stop until one of you accepts the other's.",
   },
   update: {
     said: PARTNER_TERMS_DIFFER_TEXT,

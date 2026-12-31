@@ -17,9 +17,9 @@ import {
   TERMS_CHANGE_QUESTION_TITLE,
   termsLead,
 } from "./managedTermsChangeModel";
+import { ManagedNewTerms, ManagedTermsSummary } from "./ManagedTermsSummary";
 import {
   termsNoColumnNotes,
-  termsSendingNotes,
   termsStopRunText,
 } from "./managedTermsReviewModel";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
@@ -62,13 +62,8 @@ export function TermsChangeQuestion({
   onAnswer: (accept: boolean) => void;
 }) {
   const offered = weighed === undefined || managedTermsAcceptable(weighed);
-  const notes =
-    weighed?.decision === undefined
-      ? []
-      : [
-          ...termsSendingNotes(weighed.decision),
-          ...termsNoColumnNotes(weighed.decision),
-        ];
+  const decision = weighed?.decision;
+  const notes = decision === undefined ? [] : termsNoColumnNotes(decision);
   return (
     <QuestionDialog
       opened
@@ -94,10 +89,17 @@ export function TermsChangeQuestion({
               {note}
             </Text>
           ))}
-          <TermsChangeDelta delta={change.delta} escaped={false} />
+          {decision === undefined ? (
+            <TermsChangeDelta delta={change.delta} escaped={false} />
+          ) : (
+            <Text component="div" size="sm">
+              <ManagedTermsSummary decision={decision} />
+            </Text>
+          )}
         </>
       }
     >
+      {decision !== undefined && <ManagedNewTerms decision={decision} />}
       <Group mt="md">
         {offered && (
           <Button onClick={() => onAnswer(true)}>

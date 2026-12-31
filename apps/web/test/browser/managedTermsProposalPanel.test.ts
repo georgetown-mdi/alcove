@@ -207,7 +207,7 @@ test("kept terms that stop giving the partner the result name the columns it no 
     .element(
       page.getByText(
         "With these terms, your partner no longer receives these columns " +
-          "from you: visits.",
+          'from you: "visits".',
       ),
     )
     .toBeVisible();
