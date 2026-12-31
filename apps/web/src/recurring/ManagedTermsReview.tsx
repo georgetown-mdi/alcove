@@ -27,9 +27,8 @@ import type { ManagedTermsReview } from "./useManagedTermsReview";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
- * A partner's changed terms under review: what they change, the new terms in
- * full, the input file they are checked against, and why they cannot be
- * accepted. Terms the exchange cannot take have no new document to compare, so
+ * A partner's changed terms under review: what they change, the new terms,
+ * the input file they are checked against, and why they cannot be accepted. Terms the exchange cannot take have no new document to compare, so
  * the run's own list of differences stands in for the summary. The panel that
  * shows it offers Accept only where `review.offered`. The partner's names
  * arrive raw and are escaped where they are shown.

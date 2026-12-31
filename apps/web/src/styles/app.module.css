@@ -1265,6 +1265,20 @@
   overflow-wrap: anywhere;
 }
 
+/* What a partner's changed terms change: sentences, so each starts where the
+   others do and stays apart from the next. */
+.termsSummary {
+  margin-bottom: 12px;
+}
+
+.termsSummary .dlRow dd {
+  flex: 1 1 220px;
+}
+
+.termsSummary li + li {
+  margin-top: 8px;
+}
+
 /* The run history's entries: an ordered list for assistive technology, laid out
    as the rows around it with no markers or indent. */
 .runHistoryList {

@@ -1220,13 +1220,13 @@ describe("applying a partner's terms update", () => {
     ).toEqual(["notes", "county"]);
   });
 
-  test("says each thing an update changes and what stays, with the new terms in full closed at first", async () => {
+  test("says each thing an update changes and what stays, with the new terms closed at first", async () => {
     renderSection(await storedAgencyB());
     await checkUpdate(await updateAddingPhone());
 
     for (const line of [
-      "Your partner adds phone to what is matched on.",
-      'Your partner adds the linkage key "phone alone", which matches on phone.',
+      "Matching now uses Phone number.",
+      'Linkage key "phone alone": phone.',
     ])
       await expect.element(page.getByText(line, { exact: true })).toBeVisible();
     await expect
@@ -1236,7 +1236,10 @@ describe("applying a partner's terms update", () => {
       .element(page.getByText("No change", { exact: true }).last())
       .toBeVisible();
 
-    const full = page.getByRole("button", { name: NEW_TERMS_LABEL });
+    const full = page.getByRole("button", {
+      name: NEW_TERMS_LABEL,
+      exact: true,
+    });
     const heading = page.getByRole("heading", {
       name: NEW_TERMS_FRAMING.heading,
     });

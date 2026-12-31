@@ -58,8 +58,8 @@ export interface TermsChangeSummary {
   received: Array<Displayable>;
   results: Array<Displayable>;
   other: Array<Displayable>;
-  /** Whether the terms differ. What the exchange held no value for, and the
-   * partner's terms state, is said in `other` and is no difference. */
+  /** Whether the terms differ. A partner's setting the exchange has not stored
+   * before is said in `other` and is no difference. */
   differs: boolean;
 }
 
@@ -160,11 +160,15 @@ function ownValue(record: Record<string, unknown>, member: string): unknown {
   return Object.hasOwn(record, member) ? record[member] : undefined;
 }
 
-/** The two documents' terms, and how their fields are named in text. */
+type FieldNamer = (field: LinkageField) => Shown;
+
+/** The two documents' terms, and how their fields are named in text: in full in
+ * a sentence on one field, and in a few words among the parts of a key. */
 interface Compared {
   before: LinkageTerms;
   after: LinkageTerms;
-  nameField: (field: LinkageField) => Shown;
+  nameField: FieldNamer;
+  nameKeyField: FieldNamer;
 }
 
 /** Names a field by its type in plain words, and by its own name too where the
@@ -172,7 +176,8 @@ interface Compared {
 function fieldNamer(
   before: LinkageTerms,
   after: LinkageTerms,
-): Compared["nameField"] {
+  length: "full" | "compact",
+): FieldNamer {
   const names = new Map<string, Set<string>>();
   for (const { type, name } of [
     ...before.linkageFields,
@@ -185,7 +190,7 @@ function fieldNamer(
       "common_id",
     );
     const label: Shown =
-      words === undefined ? quoted(type) : { words: words.compact, cut: false };
+      words === undefined ? quoted(type) : { words: words[length], cut: false };
     const several = (names.get(type)?.size ?? 0) > 1;
     return several || (type === "common_id" && !nameRepeatsCommonIdLabel(name))
       ? shown`${label} ${quoted(name)}`
@@ -199,8 +204,8 @@ type FieldUse = "matched" | "condition" | "unused";
 
 const FIELD_USE_WORDS: Record<FieldUse, Shown> = {
   matched: shown`matched on`,
-  condition: shown`only checked for whether it is missing`,
-  unused: shown`in the terms, but not used`,
+  condition: shown`used only to find records without it`,
+  unused: shown`not used`,
 };
 
 function fieldUse(terms: LinkageTerms, name: string): FieldUse {
@@ -253,9 +258,9 @@ const CONSTRAINT_CHANGES: {
         ? shown`not stated`
         : allowed
           ? shown`allowed`
-          : shown`removed`;
+          : shown`not allowed`;
     return changes(
-      shown`Whether titles and suffixes are allowed in ${field} changes`,
+      shown`The rule on titles and suffixes in ${field} changes`,
       value(before),
       value(after),
     );
@@ -268,7 +273,7 @@ const CONSTRAINT_CHANGES: {
           ? shown`only valid values`
           : shown`any value`;
     return changes(
-      shown`Whether ${field} must be valid changes`,
+      shown`The rule on valid values of ${field} changes`,
       value(before),
       value(after),
     );
@@ -313,7 +318,9 @@ function constraintText({
     allowedCharacters !== builtInAllowedCharacters(type)
       ? [shown`allowed characters ${quoted(allowedCharacters)}`]
       : []),
-    ...(affixesAllowed === false ? [shown`titles and suffixes removed`] : []),
+    ...(affixesAllowed === false
+      ? [shown`titles and suffixes not allowed`]
+      : []),
     ...(validOnly === true ? [shown`only valid values`] : []),
     ...(exclude !== undefined && exclude.length > 0
       ? [
@@ -334,9 +341,9 @@ function withRules(line: Shown, field: LinkageField): Displayable {
 function addedField(field: LinkageField, { after, nameField }: Compared) {
   const label = nameField(field);
   const line: Record<FieldUse, Shown> = {
-    matched: shown`Your partner adds ${label} to what is matched on.`,
-    condition: shown`Your partner adds ${label}, only to check whether it is missing.`,
-    unused: shown`Your partner adds ${label} to the terms, but no linkage key uses it.`,
+    matched: shown`Matching now uses ${label}.`,
+    condition: shown`Matching now checks for records without ${label}.`,
+    unused: shown`The terms now list ${label}, but no linkage key uses it.`,
   };
   return withRules(line[fieldUse(after, field.name)], field);
 }
@@ -344,9 +351,9 @@ function addedField(field: LinkageField, { after, nameField }: Compared) {
 function removedField(field: LinkageField, { before, nameField }: Compared) {
   const label = nameField(field);
   const line: Record<FieldUse, Shown> = {
-    matched: shown`Your partner removes ${label} from what is matched on.`,
-    condition: shown`Your partner removes ${label}, which was only checked for whether it is missing.`,
-    unused: shown`Your partner removes ${label} from the terms. No linkage key used it.`,
+    matched: shown`Matching no longer uses ${label}.`,
+    condition: shown`Matching no longer checks for records without ${label}.`,
+    unused: shown`The terms no longer list ${label}. No linkage key used it.`,
   };
   return withRules(line[fieldUse(before, field.name)], field);
 }
@@ -364,7 +371,7 @@ function changedField(
       ? []
       : [
           changes(
-            shown`How ${field} is used changes`,
+            shown`The use of ${field} changes`,
             FIELD_USE_WORDS[useBefore],
             FIELD_USE_WORDS[useAfter],
           ),
@@ -459,7 +466,7 @@ function stepText(step: TransformStep): Shown {
 function elementField(
   name: string,
   terms: LinkageTerms,
-  nameField: Compared["nameField"],
+  nameField: FieldNamer,
 ): Shown {
   const field = terms.linkageFields.find((declared) => declared.name === name);
   return field === undefined ? quoted(name) : nameField(field);
@@ -474,7 +481,7 @@ function elementText(
     ...left
   }: LinkageKeyElement,
   terms: LinkageTerms,
-  nameField: Compared["nameField"],
+  nameField: FieldNamer,
 ): Shown {
   nothingLeft(left);
   const details = [
@@ -502,7 +509,7 @@ const nothingLeft = (_left: Record<string, never>): void => undefined;
 function keyText(
   { name: _name, elements, swap, condition, ...left }: LinkageKey,
   terms: LinkageTerms,
-  nameField: Compared["nameField"],
+  nameField: FieldNamer,
 ): Shown {
   nothingLeft(left);
   const swapped = (identifier: string) => {
@@ -526,10 +533,30 @@ function keyText(
     : shown`${both}, only where one of the two records has no ${elementField(condition.missingField, terms, nameField)}`;
 }
 
+/** `key` without the members that change nothing it does: an element name that
+ * is its field's, no transforms, and a step's empty parameters. */
+function keyAsRun({ elements, ...key }: LinkageKey): LinkageKey {
+  return {
+    ...key,
+    elements: elements.map(({ name, transform, ...element }) => ({
+      ...element,
+      ...(name !== undefined && name !== element.field && { name }),
+      ...(transform !== undefined &&
+        transform.length > 0 && {
+          transform: transform.map(({ params, ...step }) => ({
+            ...step,
+            ...(params !== undefined &&
+              Object.keys(params).length > 0 && { params }),
+          })),
+        }),
+    })),
+  };
+}
+
 /** What tells one key from another besides its name: a field is read by its
  * name, so its type is part of it. */
 function keyContent(key: LinkageKey, terms: LinkageTerms): unknown {
-  const { name: _name, ...content } = key;
+  const { name: _name, ...content } = keyAsRun(key);
   const types = new Map(
     terms.linkageFields.map(({ name, type }) => [name, type]),
   );
@@ -565,7 +592,7 @@ function fieldChanges(compared: Compared): Matching {
 }
 
 function keyChanges(compared: Compared): Matching {
-  const { before, after, nameField } = compared;
+  const { before, after, nameKeyField } = compared;
   const keysBefore = new Map(before.linkageKeys.map((key) => [key.name, key]));
   const keysAfter = new Map(after.linkageKeys.map((key) => [key.name, key]));
   const contentsBefore = before.linkageKeys.map((key) =>
@@ -596,40 +623,45 @@ function keyChanges(compared: Compared): Matching {
   const changed = before.linkageKeys.flatMap(
     (key, index): Array<Displayable> => {
       const newName = renamed.get(key.name);
-      if (newName !== undefined) {
-        const [was, is] = [quoted(key.name), quoted(newName)];
+      const now = keysAfter.get(newName ?? key.name);
+      if (now === undefined) return [];
+      const [was, is] = [quoted(key.name), quoted(now.name)];
+      const written = same({ ...key, name: now.name }, now)
+        ? []
+        : [
+            sentence(
+              shown`The linkage key ${is} is written differently, with the same effect.`,
+            ),
+          ];
+      if (newName !== undefined)
         return [
           was.words === is.words
             ? displayText`The name of the linkage key ${was.words} changes in a way this page cannot show. Ask your partner what changed.`
             : sentence(
-                shown`Your partner renames the linkage key ${was} to ${is}. What it matches on stays the same.`,
+                shown`The linkage key ${was} is now called ${is}. It matches on the same things.`,
               ),
+          ...written,
         ];
-      }
-      const now = keysAfter.get(key.name);
-      if (
-        now === undefined ||
-        same(contentsBefore[index], keyContent(now, after))
-      )
-        return [];
-      return [
-        changes(
-          shown`The linkage key ${quoted(key.name)} changes`,
-          keyText(key, before, nameField),
-          keyText(now, after, nameField),
-        ),
-      ];
+      return same(contentsBefore[index], keyContent(now, after))
+        ? written
+        : [
+            changes(
+              shown`The linkage key ${was} changes`,
+              keyText(key, before, nameKeyField),
+              keyText(now, after, nameKeyField),
+            ),
+          ];
     },
   );
   return {
     added: added.map((key) =>
       sentence(
-        shown`Your partner adds the linkage key ${quoted(key.name)}, which matches on ${keyText(key, after, nameField)}.`,
+        shown`Linkage key ${quoted(key.name)}: ${keyText(key, after, nameKeyField)}.`,
       ),
     ),
     removed: removed.map((key) =>
       sentence(
-        shown`Your partner removes the linkage key ${quoted(key.name)}, which matched on ${keyText(key, before, nameField)}.`,
+        shown`Linkage key ${quoted(key.name)}: ${keyText(key, before, nameKeyField)}.`,
       ),
     ),
     changed: [
@@ -691,91 +723,121 @@ function columnListDetails(
   ];
 }
 
-/** The names each list has that the other does not, where both are stated. */
+/** The names each list of columns has that the other does not, and how such a
+ * column is shown: its name, with the description that comes or goes with it. */
 function columnNameChanges(
-  before: ReadonlyArray<PayloadColumn>,
-  after: ReadonlyArray<PayloadColumn>,
+  before: ReadonlyArray<PayloadColumn> = [],
+  after: ReadonlyArray<PayloadColumn> = [],
 ) {
-  const missingFrom = (
-    from: ReadonlyArray<PayloadColumn>,
+  const only = (
     list: ReadonlyArray<PayloadColumn>,
-  ) =>
-    list
-      .map(({ name }) => name)
-      .filter((column) => !from.some(({ name }) => name === column));
+    other: ReadonlyArray<PayloadColumn>,
+  ) => list.filter((column) => !other.some(({ name }) => name === column.name));
+  const [added, dropped] = [only(after, before), only(before, after)];
+  const descriptions = new Map(
+    [...added, ...dropped].map(({ name, description }) => [name, description]),
+  );
+  const columns = (names: ReadonlyArray<string>): Shown =>
+    listed(
+      names.map((name) => {
+        const description = descriptions.get(name);
+        return description === undefined
+          ? quoted(name)
+          : shown`${quoted(name)} (described as ${quoted(description, WARNING_MESSAGE_MAX_DISPLAY_LENGTH)})`;
+      }),
+    );
   return {
-    added: missingFrom(before, after),
-    dropped: missingFrom(after, before),
+    added: added.map(({ name }) => name),
+    dropped: dropped.map(({ name }) => name),
+    columns,
+    /** What `named` says of `names`, or nothing where there are none. */
+    saysOf: (
+      names: ReadonlyArray<string>,
+      named: (names: Shown) => Shown,
+    ): Array<Displayable> =>
+      names.length === 0 ? [] : [sentence(named(columns(names)))],
   };
 }
 
-/** What `named` says of `names`, or nothing where there are none. */
-const saysOf = (
-  names: ReadonlyArray<string>,
-  named: (names: Shown) => Shown,
-): Array<Displayable> =>
-  names.length === 0 ? [] : [sentence(named(namesOf(names)))];
-
-/** What this party sends, and what the partner's terms say of it. The choice
- * of columns is this party's, and a terms change leaves it as stored. */
+/** What this party sends, and what the partner's terms ask of it. Each column
+ * is in one sentence, chosen by whether it is sent before and after as well as
+ * by whether it is asked for. */
 function sentChanges(
   decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
 ): Array<Displayable> {
-  const { before, exchangeFile } = decision;
-  const termsBefore = before.linkageTerms;
-  const termsAfter = exchangeFile.linkageTerms;
-  const { starts, stops } = managedSendingChange(decision);
-  const sending = [
-    ...saysOf(
-      starts,
-      (names) =>
-        shown`With these terms, your partner also receives these columns from you: ${names}.`,
-    ),
-    ...saysOf(
-      stops,
-      (names) =>
-        shown`With these terms, your partner no longer receives these columns from you: ${names}.`,
-    ),
-  ];
-  const listBefore = termsBefore.payload?.send;
-  const listAfter = termsAfter.payload?.send;
-  const { added, dropped } = columnNameChanges(
-    listBefore ?? [],
-    listAfter ?? [],
-  );
-  // One the partner stops receiving is already named.
-  const unlisted = dropped.filter((name) => !stops.includes(name));
-  if (listBefore === undefined || listAfter === undefined)
-    return [
-      ...sending,
-      ...(listAfter !== undefined
-        ? [
-            sentence(
-              shown`Your partner's terms say which columns they expect from you: ${namesOf(added)}. This does not change which columns you send.`,
-            ),
-          ]
-        : listBefore !== undefined &&
-            (unlisted.length > 0 || dropped.length === 0)
-          ? [
-              sentence(
-                shown`Your partner's terms do not say which columns they expect from you. This exchange lists: ${namesOf(unlisted)}.`,
-              ),
-            ]
-          : []),
-    ];
+  const listBefore = decision.before.linkageTerms.payload?.send;
+  const listAfter = decision.exchangeFile.linkageTerms.payload?.send;
+  const { starts, stops, stays } = managedSendingChange(decision);
+  const {
+    added: asked,
+    dropped,
+    saysOf,
+  } = columnNameChanges(listBefore, listAfter);
+  // Terms that start to say what is asked for also say what is not.
+  const unasked =
+    listBefore === undefined && listAfter !== undefined
+      ? [...starts, ...stays].filter((name) => !asked.includes(name))
+      : dropped;
+  const outOf =
+    (...lists: Array<ReadonlyArray<string>>) =>
+    (name: string) =>
+      !lists.some((list) => list.includes(name));
+  const askedSentences = (
+    names: ReadonlyArray<string>,
+    asks: string,
+    ending: Record<"sent" | "notSent", string>,
+  ) => {
+    const left = names.filter(outOf(starts, stops));
+    return (["sent", "notSent"] as const).flatMap((state) =>
+      saysOf(
+        left.filter((name) => stays.includes(name) === (state === "sent")),
+        (columns) =>
+          shown`The new terms ${shownWhole(asks)} you for these columns: ${columns}. ${shownWhole(ending[state])}`,
+      ),
+    );
+  };
   return [
-    ...sending,
     ...saysOf(
-      added,
-      (names) =>
-        shown`Your partner's terms ask you for these columns, which this exchange does not list: ${names}. This does not start sending them.`,
+      starts.filter(outOf(unasked)),
+      (columns) =>
+        shown`With these terms, your partner also receives these columns from you: ${columns}.`,
     ),
     ...saysOf(
-      unlisted,
-      (names) =>
-        shown`Your partner's terms do not ask you for these columns, which this exchange lists: ${names}. This does not stop sending them.`,
+      starts.filter((name) => unasked.includes(name)),
+      (columns) =>
+        shown`With these terms, your partner also receives these columns from you, which the new terms do not ask for: ${columns}.`,
     ),
-    ...columnListDetails(listBefore, listAfter),
+    ...saysOf(
+      stops.filter(outOf(asked)),
+      (columns) =>
+        shown`With these terms, your partner no longer receives these columns from you: ${columns}.`,
+    ),
+    ...saysOf(
+      stops.filter((name) => asked.includes(name)),
+      (columns) =>
+        shown`With these terms, your partner no longer receives these columns from you, which the new terms ask for: ${columns}.`,
+    ),
+    ...(listBefore !== undefined && listAfter === undefined
+      ? [
+          displayText`The new terms do not say which columns your partner expects from you.`,
+        ]
+      : []),
+    ...(listBefore === undefined &&
+    listAfter !== undefined &&
+    asked.length + unasked.length === 0
+      ? [displayText`The new terms ask you for no columns.`]
+      : []),
+    ...askedSentences(asked, "ask", {
+      sent: "You already send them.",
+      notSent: "Accepting does not start sending them.",
+    }),
+    ...askedSentences(unasked, "do not ask", {
+      sent: "Accepting does not stop sending them.",
+      notSent: "You do not send them.",
+    }),
+    ...(listBefore !== undefined && listAfter !== undefined
+      ? columnListDetails(listBefore, listAfter)
+      : []),
   ];
 }
 
@@ -787,9 +849,9 @@ function receivedChanges(
     output.expectsOutput && algorithm !== "psi-c";
   const listBefore = before.payload?.receive;
   const listAfter = after.payload?.receive;
-  const { added, dropped } = columnNameChanges(
-    listBefore ?? [],
-    listAfter ?? [],
+  const { added, dropped, columns, saysOf } = columnNameChanges(
+    listBefore,
+    listAfter,
   );
   const turned =
     receives(before) === receives(after)
@@ -807,12 +869,12 @@ function receivedChanges(
           ? []
           : [
               sentence(
-                shown`Your partner's terms no longer say which columns they send you. Before: ${namesOf(dropped)}.`,
+                shown`Your partner's terms no longer say which columns they send you. Before: ${columns(dropped)}.`,
               ),
             ]
         : [
             sentence(
-              shown`Your partner's terms now say which columns they send you: ${namesOf(added)}.`,
+              shown`Your partner's terms now say which columns they send you: ${columns(added)}.`,
             ),
           ]),
     ];
@@ -852,6 +914,18 @@ const duplicateMatches = (
   deduplicate: boolean,
 ) => words[deduplicate ? "allowed" : "notAllowed"];
 
+/** The order the keys run in, which count-only terms state and do not use. */
+function strategyText({ algorithm, linkageStrategy }: LinkageTerms): Shown {
+  return algorithm === "psi-c"
+    ? shown`not used, since only the count is revealed`
+    : shownWhole(
+        LINKAGE_STRATEGY_OPTION_COPY[linkageStrategy].description.replace(
+          /\.$/,
+          "",
+        ),
+      );
+}
+
 /** What each member of the terms adds under "Other terms", where its two
  * values differ. The members left to the other parts say nothing here. */
 const OTHER_TERMS: {
@@ -874,17 +948,19 @@ const OTHER_TERMS: {
   },
   algorithm: (before, after) => [
     changes(
-      shown`What the exchange reveals changes`,
+      shown`The matching method changes`,
       shownWhole(MATCHING_METHOD_LABELS[before.algorithm]),
       shownWhole(MATCHING_METHOD_LABELS[after.algorithm]),
     ),
   ],
   linkageStrategy: (before, after) => [
-    changes(
-      shown`The linkage strategy changes`,
-      shownWhole(LINKAGE_STRATEGY_OPTION_COPY[before.linkageStrategy].label),
-      shownWhole(LINKAGE_STRATEGY_OPTION_COPY[after.linkageStrategy].label),
-    ),
+    before.algorithm === "psi-c" && after.algorithm === "psi-c"
+      ? displayText`The order in which linkage keys run is written differently, with no effect while only the count is revealed.`
+      : changes(
+          shown`The order in which linkage keys run changes`,
+          strategyText(before),
+          strategyText(after),
+        ),
   ],
   deduplicate: (before, after) => {
     const own = {
@@ -893,7 +969,7 @@ const OTHER_TERMS: {
     };
     return [
       changes(
-        shown`Your duplicate matches change`,
+        shown`Your duplicate setting changes`,
         duplicateMatches(own, before.deduplicate),
         duplicateMatches(own, after.deduplicate),
       ),
@@ -978,7 +1054,8 @@ export function termsChangeSummary(
   const compared: Compared = {
     before,
     after,
-    nameField: fieldNamer(before, after),
+    nameField: fieldNamer(before, after, "full"),
+    nameKeyField: fieldNamer(before, after, "compact"),
   };
   const fields = fieldChanges(compared);
   const keys = keyChanges(compared);
@@ -997,7 +1074,7 @@ export function termsChangeSummary(
   if (expected !== undefined && stated !== undefined && expected !== stated)
     other.push(
       changes(
-        shown`Your partner's duplicate matches change`,
+        shown`Your partner's duplicate setting changes`,
         duplicateMatches(PARTNER_DUPLICATE_MATCHES, expected),
         duplicateMatches(PARTNER_DUPLICATE_MATCHES, stated),
       ),
@@ -1019,7 +1096,7 @@ export function termsChangeSummary(
   const differs = Object.values(summary).some((part) => part.length > 0);
   if (expected === undefined && stated !== undefined)
     other.push(
-      displayText`This exchange held no value for your partner's duplicate matches. With these terms, ${duplicateMatches(PARTNER_DUPLICATE_MATCHES, stated).words}.`,
+      displayText`Your partner's duplicate setting is new here: ${duplicateMatches(PARTNER_DUPLICATE_MATCHES, stated).words}.`,
     );
   return { ...summary, differs };
 }

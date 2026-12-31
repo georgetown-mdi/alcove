@@ -18,14 +18,14 @@ import type {
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
 
-/** The control that opens the new terms in full. */
-export const NEW_TERMS_LABEL = "The new terms in full";
+/** The control that opens the new terms. */
+export const NEW_TERMS_LABEL = "The new terms";
 
-/** The heading and first line over the new terms in full, and the heading of a
- * legal agreement among them. */
+/** The heading and first line over the new terms, and the heading of a legal
+ * agreement among them. */
 export const NEW_TERMS_FRAMING = {
-  heading: "The new terms",
-  intro: "These are the terms this exchange would hold.",
+  heading: NEW_TERMS_LABEL,
+  intro: "This exchange uses these terms if you accept them.",
   agreementHeading: "These terms attach a legal agreement.",
 } as const;
 

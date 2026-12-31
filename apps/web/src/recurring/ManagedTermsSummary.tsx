@@ -5,6 +5,8 @@ import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata"
 import { DisclosureSection } from "@components/DisclosureSection";
 import { InvitationTerms } from "@components/InvitationTerms";
 
+import styles from "@styles/app.module.css";
+
 import {
   NEW_TERMS_FRAMING,
   NEW_TERMS_LABEL,
@@ -24,10 +26,14 @@ export function ManagedTermsSummary({
 }: {
   decision: ManagedTermsDecision;
 }) {
-  return <ConfigRowList rows={termsChangeRows(termsChangeSummary(decision))} />;
+  return (
+    <div className={styles.termsSummary}>
+      <ConfigRowList rows={termsChangeRows(termsChangeSummary(decision))} />
+    </div>
+  );
 }
 
-/** The new terms as this party would hold them, closed until asked for. */
+/** The new terms, shown as an invitation's are, closed until asked for. */
 export function ManagedNewTerms({
   decision: { exchangeFile },
 }: {

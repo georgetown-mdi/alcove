@@ -2021,9 +2021,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   check `alcove terms apply` makes. An update that passes shows what your
   partner added, removed, and changed in what is matched on, whether what you
   send, what you receive, and who gets the results change, and any other term
-  that differs. Open **The new terms in full** to read all of them. **Accept**
-  saves your partner's terms, and the next run uses them; **Decline** leaves the
-  exchange as it is.
+  that differs. Open **The new terms** to see them as an invitation's terms are
+  shown. **Accept** saves your partner's terms, and the next run uses them;
+  **Decline** leaves the exchange as it is.
   Where the new terms leave your result file no linkage key to name
   (count-only, single-pass, or no result for you), **Accept** also turns off
   `include_matching_key`, and the check says so.

@@ -151,8 +151,9 @@ export function decideManagedTermsChange(
 }
 
 /** The columns of this party's that taking the terms on starts or stops
- * sending the partner. The choice of columns stays as stored, and the terms'
- * `output` and algorithm decide whether a run sends them. */
+ * sending the partner, and those it sends either way. The choice of columns
+ * stays as stored, and the terms' `output` and algorithm decide whether a run
+ * sends them. */
 export function managedSendingChange({
   before,
   exchangeFile,
@@ -160,6 +161,7 @@ export function managedSendingChange({
 }: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">): {
   starts: Array<string>;
   stops: Array<string>;
+  stays: Array<string>;
 } {
   const sentUnder = ({ linkageTerms, metadata }: ExchangeSpec) =>
     payloadSendStatedFromMetadata(linkageTerms)
@@ -172,6 +174,7 @@ export function managedSendingChange({
   return {
     starts: sentAfter.filter((name) => !sentBefore.includes(name)),
     stops: sentBefore.filter((name) => !sentAfter.includes(name)),
+    stays: sentAfter.filter((name) => sentBefore.includes(name)),
   };
 }
 

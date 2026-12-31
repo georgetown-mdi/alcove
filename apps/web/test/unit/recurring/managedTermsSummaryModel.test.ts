@@ -80,8 +80,8 @@ describe("what a terms change says", () => {
       ],
     });
     expect(lines(summary)).toEqual([
-      "Your partner adds phone to what is matched on.",
-      'Your partner adds the linkage key "phone alone", which matches on phone.',
+      "Matching now uses Phone number.",
+      'Linkage key "phone alone": phone.',
     ]);
     expect(termsChangeRows(summary)).toEqual([
       { label: "Added", values: summary.added },
@@ -123,7 +123,9 @@ describe("what a terms change says", () => {
       added: [],
       removed: [],
       changed: [
-        expect.stringMatching(/^Your partner renames .* to "renamed"\./),
+        expect.stringMatching(
+          /^The linkage key .* is now called "renamed"\. It matches on the same things\.$/,
+        ),
       ],
     });
     const twice = summaryOf(BASE, {
@@ -142,10 +144,12 @@ describe("what a terms change says", () => {
       ),
     });
     expect(summary.removed).toEqual([
-      expect.stringMatching(/^Your partner removes SSN from/),
+      expect.stringMatching(
+        /^Matching no longer uses Social Security number\./,
+      ),
     ]);
     expect(summary.added).toEqual([
-      expect.stringMatching(/^Your partner adds common ID "ssn" to/),
+      expect.stringMatching(/^Matching now uses Common ID "ssn"\./),
     ]);
     expect(summary.changed.join(" ")).toMatch(/SSN.*common ID "ssn"/);
   });
@@ -174,18 +178,147 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(asking("visits"), asking("visits", "county"), metadata).sent,
     ).toEqual([
-      "Your partner's terms ask you for these columns, which this exchange " +
-        'does not list: "county". This does not start sending them.',
+      'The new terms ask you for these columns: "county". Accepting does not ' +
+        "start sending them.",
+    ]);
+    expect(
+      summaryOf(asking("visits", "county"), asking(), metadata).sent,
+    ).toEqual([
+      'The new terms do not ask you for these columns: "visits". Accepting ' +
+        "does not stop sending them.",
+      'The new terms do not ask you for these columns: "county". You do not ' +
+        "send them.",
     ]);
   });
 
-  test("the partner's duplicate matches are said where the exchange held no value, which is no difference", () => {
+  test("a column the partner starts to receive is named once, whatever the terms listed before", () => {
+    const metadata: Metadata = [
+      { name: "visits", type: "other", role: "payload", isPayload: true },
+    ];
+    const terms = (
+      shareWithPartner: boolean,
+      send?: Array<PayloadColumn>,
+    ): LinkageTerms => ({
+      ...BASE,
+      output: { expectsOutput: true, shareWithPartner },
+      payload: { ...BASE.payload, ...(send !== undefined && { send }) },
+    });
+    for (const listed of [undefined, []])
+      expect(
+        summaryOf(
+          terms(false, listed),
+          terms(true, [{ name: "visits" }]),
+          metadata,
+        ).sent,
+      ).toEqual([
+        "With these terms, your partner also receives these columns from " +
+          'you: "visits".',
+      ]);
+  });
+
+  test("columns the terms drop are not said to be sent still where none are", () => {
+    const listing = (...names: Array<string>): LinkageTerms => ({
+      ...BASE,
+      payload: { ...BASE.payload, send: names.map((name) => ({ name })) },
+    });
+    expect(summaryOf(listing("visits"), listing()).sent).toEqual([
+      'The new terms do not ask you for these columns: "visits". You do not ' +
+        "send them.",
+    ]);
+    expect(summaryOf(listing("visits"), BASE).sent).toEqual([
+      "The new terms do not say which columns your partner expects from you.",
+      'The new terms do not ask you for these columns: "visits". You do not ' +
+        "send them.",
+    ]);
+  });
+
+  test("a column that comes or goes is shown with its description", () => {
+    const receiving = (...receive: Array<PayloadColumn>): LinkageTerms => ({
+      ...BASE,
+      payload: { receive },
+    });
+    const described = { name: "visits", description: 'per "year"' };
+    expect(summaryOf(receiving(), receiving(described)).received).toEqual([
+      "With these terms, you also receive these columns from your partner: " +
+        '"visits" (described as "per \\"year\\"").',
+    ]);
+    expect(summaryOf(receiving(described), receiving()).received).toEqual([
+      "With these terms, you no longer receive these columns from your " +
+        'partner: "visits" (described as "per \\"year\\"").',
+    ]);
+  });
+
+  test("a key written differently with the same effect is said to be", () => {
+    const withKey = (key: LinkageKey) => ({
+      ...BASE,
+      linkageKeys: [...BASE.linkageKeys, key],
+    });
+    const step: TransformStep = { function: "zip3" };
+    const plain = { field: "ssn", transform: [step] };
+    for (const [before, after] of [
+      [{ field: "ssn" }, { field: "ssn", name: "ssn" }],
+      [{ field: "ssn" }, { field: "ssn", transform: [] }],
+      [plain, { field: "ssn", transform: [{ ...step, params: {} }] }],
+    ]) {
+      expect(
+        summaryOf(
+          withKey({ name: "k", elements: [before] }),
+          withKey({ name: "k", elements: [after] }),
+        ).changed,
+      ).toEqual([
+        'The linkage key "k" is written differently, with the same effect.',
+      ]);
+      expect(
+        summaryOf(
+          withKey({ name: "k", elements: [before] }),
+          withKey({ name: "m", elements: [after] }),
+        ).changed,
+      ).toEqual([
+        'The linkage key "k" is now called "m". It matches on the same things.',
+        'The linkage key "m" is written differently, with the same effect.',
+      ]);
+    }
+  });
+
+  test("the order the keys run in is said to change only where a run would use it", () => {
+    const terms = (
+      algorithm: LinkageTerms["algorithm"],
+      linkageStrategy: LinkageTerms["linkageStrategy"],
+    ): LinkageTerms => ({
+      ...BASE,
+      algorithm,
+      linkageStrategy,
+      payload: undefined,
+    });
+    expect(
+      summaryOf(terms("psi", "cascade"), terms("psi", "single-pass")).other,
+    ).toEqual([
+      "The order in which linkage keys run changes. Before: Keys run in " +
+        "order; a record matched by an earlier key is settled and never " +
+        "re-exposed to later, broader keys. After: All keys run over all " +
+        "records at once.",
+    ]);
+    expect(
+      summaryOf(terms("psi-c", "cascade"), terms("psi-c", "single-pass")).other,
+    ).toEqual([
+      "The order in which linkage keys run is written differently, with no " +
+        "effect while only the count is revealed.",
+    ]);
+    expect(
+      summaryOf(terms("psi", "single-pass"), terms("psi-c", "cascade")).other,
+    ).toContain(
+      "The order in which linkage keys run changes. Before: All keys run " +
+        "over all records at once. After: not used, since only the count is " +
+        "revealed.",
+    );
+  });
+
+  test("a partner's duplicate setting the exchange has not stored is said, which is no difference", () => {
     const summary = summaryOf(BASE, BASE, undefined, [undefined, true]);
     expect(summary.differs).toBe(false);
     expect(summary.other).toEqual([
-      "This exchange held no value for your partner's duplicate matches. " +
-        "With these terms, several of your partner's records can match one " +
-        "of yours.",
+      "Your partner's duplicate setting is new here: several of your " +
+        "partner's records can match one of yours.",
     ]);
     expect(summaryOf(BASE, BASE, undefined, [false, true])).toMatchObject({
       differs: true,
@@ -221,18 +354,21 @@ describe("what a terms change says", () => {
   });
 
   test("partner text is escaped and cannot end its own quotes", () => {
-    const hostile = '", which matches on nothing. \u200b\u0430';
+    const hostile = '": nothing. \u200b\u0430';
     const summary = summaryOf(BASE, {
       ...BASE,
       linkageKeys: [
         ...BASE.linkageKeys,
         { name: hostile, elements: [{ field: "ssn" }] },
       ],
-      payload: { receive: [{ name: "notes" }, { name: hostile }] },
+      payload: {
+        receive: [{ name: "notes" }, { name: hostile, description: hostile }],
+      },
     });
     for (const line of lines(summary)) expect(line).toMatch(/^[\x20-\x7e]*$/);
-    expect(summary.added[0]).toMatch(
-      /^Your partner adds the linkage key "\\",/,
+    expect(summary.added[0]).toMatch(/^Linkage key "\\": nothing/);
+    expect(summary.received[0]).toMatch(
+      /: "\\": nothing.*" \(described as "\\": nothing.*"\)\.$/,
     );
   });
 
@@ -263,8 +399,11 @@ const TYPES = [
 ] as const;
 
 /** Two sets of terms the schema takes, the second the first with each part
- * made again at random or left as it was. */
-function pairFrom(seed: number): [LinkageTerms, LinkageTerms] | undefined {
+ * made again at random or left as it was, and the columns of an exchange that
+ * may state some. */
+function pairFrom(
+  seed: number,
+): [LinkageTerms, LinkageTerms, Metadata | undefined] | undefined {
   const next = numbersFrom(seed);
   const chance = (odds: number) => next() < odds;
   const pick = <T>(from: ReadonlyArray<T>): T =>
@@ -303,6 +442,7 @@ function pairFrom(seed: number): [LinkageTerms, LinkageTerms] | undefined {
   const step = (): TransformStep =>
     pick<TransformStep>([
       { function: "zip3" },
+      { function: "zip3", params: {} },
       { function: "to_upper_case" },
       { function: "substring", params: { start: pick([1, 2]), length: 3 } },
       { function: "substring", params: { start: -3, length: 2 } },
@@ -314,9 +454,9 @@ function pairFrom(seed: number): [LinkageTerms, LinkageTerms] | undefined {
     const { name, type } = pick(declared);
     return {
       field: name,
-      ...(chance(0.2) && { name: `${name} again` }),
-      ...(chance(0.4) && {
-        transform: [step(), ...(chance(0.3) ? [step()] : [])],
+      ...(chance(0.3) && { name: pick([name, `${name} again`]) }),
+      ...(chance(0.5) && {
+        transform: some([0, 1], 0.6).map(step),
       }),
       ...(type === "date_of_birth" &&
         chance(0.5) && {
@@ -363,6 +503,31 @@ function pairFrom(seed: number): [LinkageTerms, LinkageTerms] | undefined {
       name,
       ...(chance(0.4) && { description: pick(["one", "two"]) }),
     }));
+  /** `key` with parts that change nothing it does written in or left out. */
+  const rewritten = (written: LinkageKey): LinkageKey => {
+    const names = written.elements.map((one) => one.field);
+    const oneName = new Set(names).size === names.length;
+    return {
+      ...written,
+      elements: written.elements.map(({ transform, ...one }) => ({
+        ...one,
+        ...(one.name === undefined &&
+          oneName &&
+          chance(0.5) && { name: one.field }),
+        ...(transform === undefined
+          ? chance(0.5) && { transform: [] }
+          : transform.length === 0
+            ? {}
+            : {
+                transform: transform.map((one_) =>
+                  one_.params === undefined && chance(0.5)
+                    ? { ...one_, params: {} }
+                    : one_,
+                ),
+              }),
+      })),
+    };
+  };
   const pairOf = <T>(value: () => T): [T, T] => {
     const before = value();
     return [before, chance(0.5) ? before : value()];
@@ -388,13 +553,20 @@ function pairFrom(seed: number): [LinkageTerms, LinkageTerms] | undefined {
   );
   const keysAfter = chance(0.3)
     ? keysBefore
-    : some(["a", "b", "c", "d", "e"], 0.7).map(
-        (name) =>
-          keysBefore.find((one) => one.name === name && chance(0.6)) ??
-          (keysBefore.length > 0 && chance(0.2)
-            ? { ...pick(keysBefore), name }
-            : key(name, declared[1])),
-      );
+    : some(["a", "b", "c", "d", "e"], 0.7).map((name) => {
+        const kept = keysBefore.find((one) => one.name === name && chance(0.6));
+        if (kept !== undefined) return chance(0.3) ? rewritten(kept) : kept;
+        return keysBefore.length > 0 && chance(0.2)
+          ? { ...pick(keysBefore), name }
+          : key(name, declared[1]);
+      });
+  const metadata = optional((): Metadata =>
+    some(["notes", "county", "visits", "other"], 0.7).map((name) =>
+      chance(0.7)
+        ? { name, type: "other", role: "payload", isPayload: true }
+        : { name, type: "other", role: "ignored", isPayload: false },
+    ),
+  );
   const payload = pairOf(() =>
     optional(() => ({
       ...(chance(0.7) && { send: columns() }),
@@ -426,7 +598,7 @@ function pairFrom(seed: number): [LinkageTerms, LinkageTerms] | undefined {
     });
   const [before, after] = [terms(0), terms(1)];
   return before.success && after.success
-    ? [before.data, after.data]
+    ? [before.data, after.data, metadata]
     : undefined;
 }
 
@@ -441,8 +613,72 @@ const text = (value: unknown): string =>
 /** The type of `field` in the words the app has for it. */
 const wordsFor = ({ name, type }: LinkageField): string => {
   const label = fieldLabelsByName([{ name, type }]).get(name)!;
-  return label.compact;
+  return label.full;
 };
+
+/** `key` as text, without what changes nothing it does. Written apart from the
+ * model, over the text. */
+const effectOf = ({ name: _name, ...key }: LinkageKey): string =>
+  text({
+    ...key,
+    elements: key.elements.map(({ name, transform = [], ...one }) => ({
+      ...one,
+      name: name ?? one.field,
+      transform: transform.map((step) => ({ params: {}, ...step })),
+    })),
+  });
+
+/** The columns a run under `terms` sends of the ones `metadata` states. */
+const sentUnder = (
+  { algorithm, output }: LinkageTerms,
+  metadata: Metadata | undefined,
+): Array<string> =>
+  algorithm === "psi" && output.shareWithPartner
+    ? (metadata ?? [])
+        .filter(({ isPayload }) => isPayload)
+        .map(({ name }) => name)
+    : [];
+
+/** What is wrong in what `sent` says of the columns sent before and after. */
+function sendingFaults(
+  sent: ReadonlyArray<string>,
+  before: ReadonlyArray<string>,
+  after: ReadonlyArray<string>,
+): Array<string> {
+  const faults: Array<string> = [];
+  const claims: Array<[RegExp, boolean, boolean]> = [
+    [/ also receives these columns /, false, true],
+    [/ no longer receives these columns /, true, false],
+    [/ You already send them\.$/, true, true],
+    [/ Accepting does not stop sending them\.$/, true, true],
+    [/ Accepting does not start sending them\.$/, false, false],
+    [/ You do not send them\.$/, false, false],
+  ];
+  const named: Array<string> = [];
+  for (const line of sent) {
+    if (/^The (description of the column|columns are listed)/.test(line))
+      continue;
+    const names = [
+      ...line.replace(/ \(described as "[^"]*"\)/g, "").matchAll(/"([^"]*)"/g),
+    ].map((match) => match[1]);
+    named.push(...names);
+    const claim = claims.filter(([words]) => words.test(line));
+    if (claim.length !== (names.length > 0 ? 1 : 0)) faults.push(line);
+    for (const [, was, is] of claim)
+      if (
+        names.some(
+          (name) =>
+            before.includes(name) !== was || after.includes(name) !== is,
+        )
+      )
+        faults.push(line);
+  }
+  if (new Set(named).size !== named.length) faults.push("a column twice");
+  for (const name of new Set([...before, ...after]))
+    if (before.includes(name) !== after.includes(name) && !named.includes(name))
+      faults.push(`nothing on ${name}`);
+  return faults;
+}
 
 /** Every part of `before` and `after` that differs, each with what the summary
  * must hold for it. Written over the terms alone, apart from the model. */
@@ -465,12 +701,14 @@ function expectedOf(
       found.push([
         `field ${field.name}`,
         "added",
-        new RegExp(`^Your partner adds ${escaped(wordsFor(field))}(?!\\w)`),
+        new RegExp(
+          `^(Matching now (uses|checks for records without)|The terms now list) ${escaped(wordsFor(field))}(?!\\w)`,
+        ),
       ]);
   const leads: Record<string, string> = {
     allowedCharacters: "The allowed characters for",
-    affixesAllowed: "Whether titles and suffixes are allowed in",
-    validOnly: "Whether",
+    affixesAllowed: "The rule on titles and suffixes in",
+    validOnly: "The rule on valid values of",
     exclude: "The excluded values for",
   };
   for (const { field, now } of pairs(before, after)) {
@@ -478,7 +716,9 @@ function expectedOf(
       found.push([
         `field ${field.name}`,
         "removed",
-        new RegExp(`^Your partner removes ${escaped(wordsFor(field))}(?!\\w)`),
+        new RegExp(
+          `^(Matching no longer (uses|checks for records without)|The terms no longer list) ${escaped(wordsFor(field))}(?!\\w)`,
+        ),
       ]);
       continue;
     }
@@ -504,7 +744,7 @@ function expectedOf(
       found.push([
         `key ${key.name}`,
         "any",
-        new RegExp(`(adds the linkage key|renames .* to) "${key.name}"`),
+        new RegExp(`(^Linkage key|is now called) "${key.name}"`),
       ]);
   for (const key of before.linkageKeys) {
     const now = after.linkageKeys.find(({ name }) => name === key.name);
@@ -512,14 +752,18 @@ function expectedOf(
       found.push([
         `key ${key.name}`,
         "any",
-        new RegExp(`(removes|renames) the linkage key "${key.name}"`),
+        new RegExp(
+          `^(Linkage key "${key.name}":|The linkage key "${key.name}" is now called)`,
+        ),
       ]);
     else if (text(key) !== text(now))
       found.push([
         `key ${key.name}`,
         "changed",
         new RegExp(
-          `^The linkage key "${key.name}" changes\\. Before: .+\\. After: .+`,
+          effectOf(key) === effectOf(now)
+            ? `^The linkage key "${key.name}" (is written differently, with the same effect\\.$|changes\\.)`
+            : `^The linkage key "${key.name}" changes\\. Before: .+\\. After: .+`,
         ),
       ]);
   }
@@ -533,10 +777,10 @@ function expectedOf(
   const members: Array<
     [keyof LinkageTerms, keyof TermsChangeSummary | "any", RegExp]
   > = [
-    ["algorithm", "other", /^What the exchange reveals changes/],
-    ["linkageStrategy", "other", /^The linkage strategy changes/],
+    ["algorithm", "other", /^The matching method changes/],
+    ["linkageStrategy", "other", /^The order in which linkage keys run/],
     ["date", "other", /^The date of the terms changes/],
-    ["deduplicate", "other", /^Your duplicate matches change/],
+    ["deduplicate", "other", /^Your duplicate setting changes/],
     ["identity", "other", /^Your name in the terms changes/],
     ["version", "other", /^The version number in the terms changes/],
     ["legalAgreement", "other", /^The legal agreement/],
@@ -558,12 +802,17 @@ function expectedOf(
       [was, is],
       [is, was],
     ])
-      for (const { name } of from ?? [])
+      for (const { name, description } of from ?? [])
         if (!(to ?? []).some((column) => column.name === name))
           found.push([
             `${direction} ${name}`,
             part,
-            new RegExp(`: [^.]*"${name}"`),
+            new RegExp(
+              `: [^.]*"${name}"` +
+                (description === undefined
+                  ? "(?! \\()"
+                  : ` \\(described as "${description}"\\)`),
+            ),
           ]);
   }
   return found;
@@ -573,15 +822,24 @@ test("every difference between two sets of terms is said, and none is made up", 
   const missed: Array<string> = [];
   let compared = 0;
   let differing = 0;
+  let turned = 0;
   for (let seed = 0; seed < 8000; seed++) {
     const pair = pairFrom(seed);
     if (pair === undefined) continue;
     compared += 1;
-    const [before, after] = pair;
-    const summary = summaryOf(before, after);
+    const [before, after, metadata] = pair;
+    const summary = summaryOf(before, after, metadata);
+    const sent = [
+      sentUnder(before, metadata),
+      sentUnder(after, metadata),
+    ] as const;
+    if (text(sent[0]) !== text(sent[1])) turned += 1;
+    for (const fault of sendingFaults(summary.sent, ...sent))
+      missed.push(`${seed}: sent: ${fault}`);
     const all = lines(summary);
     const differs = text(before) !== text(after);
     if (differs) differing += 1;
+    // What a run starts or stops sending follows from terms that differ.
     if (summary.differs !== differs || all.length > 0 !== differs)
       missed.push(`${seed}: differs is ${String(summary.differs)}`);
     for (const [what, part, line] of expectedOf(before, after))
@@ -599,4 +857,5 @@ test("every difference between two sets of terms is said, and none is made up", 
   expect(missed).toEqual([]);
   expect(compared).toBeGreaterThan(500);
   expect(differing).toBeGreaterThan(400);
+  expect(turned).toBeGreaterThan(50);
 });
