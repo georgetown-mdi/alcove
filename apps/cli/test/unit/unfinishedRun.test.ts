@@ -617,7 +617,7 @@ describe("a note an earlier version left", () => {
     } as const;
     const vault = { kind: "vault", location: "one" } as KeyStore;
     const run = { output: "out", connection, identity: "A" };
-    const PREFIX = "out/alcove-unfinished-run-";
+    const PREFIX = path.join("out", "alcove-unfinished-run-");
     expect(
       [undefined, vault, fileKeyStore("a.key")].map((keyStore) =>
         earlierVersionNotePath({ ...run, keyStore }),
