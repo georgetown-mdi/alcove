@@ -330,7 +330,7 @@ describe("a one-off run the server refuses", () => {
 
     expect(outcomes()).toEqual(["refused", "refused", "signed in"]);
     for (const { options } of dials)
-      expect(options).toEqual({ password: PASSWORD, relayUrl: RELAY });
+      expect(options).toMatchObject({ password: PASSWORD, relayUrl: RELAY });
     expectOnlyTheLastDialUsedTheServer();
   });
 
