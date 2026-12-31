@@ -11,15 +11,21 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { columnNamesFound, fieldsRead } from "@psi/managed/managedTermsColumns";
+import {
+  columnNamesFound,
+  fieldsRead,
+  noMatchingColumnIn,
+} from "@psi/managed/managedTermsColumns";
 import { managedColumnsChoosable } from "@psi/managed/managedTermsFieldChoices";
 
 import { fieldLineLabels } from "./managedTermsFieldListModel";
+import { inputFileNewColumns } from "./managedTermsUpdateModel";
 
 import type {
   ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /** The control that opens the new terms. */
@@ -56,6 +62,28 @@ export const READING_TERMS_INPUT_TEXT = "Reading your input file.";
 export const TERMS_INPUT_COVERS_TEXT =
   "You can accept these terms with this file. Check the columns above first.";
 
+/** What a person does about a field their file has no column for. */
+interface NoColumnRemedy {
+  /** What choosing a column is for. */
+  aim: string;
+  /** What to do where there is no such column, for one field or several. */
+  without: (one: boolean) => string;
+}
+
+const ASK_PARTNER_WITHOUT: NoColumnRemedy = {
+  aim: "To accept these terms",
+  without: (one) => `ask your partner for terms without ${one ? "it" : "them"}`,
+};
+
+/** For this party's own change, whose keys it can turn off. */
+export const TURN_OFF_KEYS: NoColumnRemedy = {
+  aim: "To save",
+  without: (one) => `turn off the linkage keys that use ${one ? "it" : "them"}`,
+};
+
+const capitalized = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
  * Why the terms `weighed` is for cannot be accepted, and what to do, below the
  * list of columns, or `undefined` where they can or the input file is not read
@@ -67,17 +95,41 @@ export function termsNotAcceptableText(
   const { decision } = weighed;
   if (decision === undefined || decision.missing.length === 0)
     return otherReasonText(weighed);
-  if (decision.datesUnread) return undefined;
+  return decision.datesUnread
+    ? undefined
+    : missingColumnsText(decision, ASK_PARTNER_WITHOUT);
+}
+
+/** Which fields and columns of `decision` the file lacks, and what to do. */
+export function missingColumnsText(
+  decision: ManagedTermsDecision,
+  remedy: NoColumnRemedy,
+): string {
   const labels = missingLabels(decision);
   const one = labels.length === 1;
   return [
-    managedColumnsChoosable(decision.before)
-      ? `To accept these terms, choose a column for: ${labels.join(", ")}. ` +
-        `If your file has no such column${one ? "" : "s"}, ask your partner ` +
-        `for terms without ${one ? "it" : "them"}.`
-      : renameColumnsText(decision),
+    ...(labels.length === 0
+      ? []
+      : [
+          managedColumnsChoosable(decision.before)
+            ? `${remedy.aim}, choose a column for: ${labels.join(", ")}. ` +
+              `If your file has no such column${one ? "" : "s"}, ` +
+              `${remedy.without(one)}.`
+            : renameColumnsText(decision, remedy),
+        ]),
     ...missingSentTexts(decision),
   ].join(" ");
+}
+
+/** Whether the file with `columns` has none of the exchange's: the wrong file,
+ * or one read by the wrong separator. */
+export function wrongInputFile(
+  before: ExchangeSpec,
+  columns: ReadonlyArray<string>,
+): boolean {
+  return before.metadata === undefined
+    ? noMatchingColumnIn(before, columns)
+    : inputFileNewColumns(before, columns).noneDeclared;
 }
 
 /** What a run in progress says of a change it cannot take on: why, and what to
@@ -107,7 +159,7 @@ export function termsStopRunText(
       `${labels.join(", ")}.`,
     ...(managedColumnsChoosable(decision.before)
       ? [choose]
-      : [renameColumnsText(decision), where]),
+      : [renameColumnsText(decision, ASK_PARTNER_WITHOUT), where]),
     ...missingSentTexts(decision),
   ].join(" ");
 }
@@ -161,7 +213,10 @@ const missingLabels = (decision: ManagedTermsDecision): Array<string> =>
 
 /** What a person does about the fields with no column where the exchange finds
  * its columns by their names: the name to give each, where there is one. */
-function renameColumnsText(decision: ManagedTermsDecision): string {
+function renameColumnsText(
+  decision: ManagedTermsDecision,
+  { without }: NoColumnRemedy,
+): string {
   const { exchangeFile, missing, write } = decision;
   const names = columnNamesFound(
     exchangeFile.linkageTerms,
@@ -183,14 +238,13 @@ function renameColumnsText(decision: ManagedTermsDecision): string {
       : [
           `If it is, rename the column for ${renamed.join(", and the one for ")} ` +
             `in the file. If your file ${renamed.length === 1 ? "has no such column" : "lacks one of them"}, ` +
-            "ask your partner for terms without it.",
+            `${without(true)}.`,
         ]),
     ...(unnamed.length === 0
       ? []
       : [
           "This exchange cannot tell by its name which column is right for: " +
-            `${unnamed.join(", ")}. Ask your partner for terms without ` +
-            `${unnamed.length === 1 ? "it" : "them"}.`,
+            `${unnamed.join(", ")}. ${capitalized(without(unnamed.length === 1))}.`,
         ]),
   ].join(" ");
 }

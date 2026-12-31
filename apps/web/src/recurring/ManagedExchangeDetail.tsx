@@ -181,8 +181,8 @@ import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
  * {@link ./disclosureAccountingModel.ts}.
  *
  * The agreed terms are read-only in {@link ConfigurationView}; the columns this
- * party sends change, and a terms update is made or applied, in
- * {@link ManagedTermsUpdate}. The local fields edit in place
+ * party sends and what it matches on change, and a terms update is made or
+ * applied, in {@link ManagedTermsUpdate}. The local fields edit in place
  * without touching the partnership ({@link LocalFieldsEditor}). The accounting
  * is self-attested and links to the verify page; it is never a signed receipt.
  */
@@ -416,9 +416,9 @@ export function ManagedExchangeDetail({
  * The read-only configuration view: this party's side, the channel and partner
  * endpoint, and the agreed linkage terms, as the persisted exchange-file
  * document states them (see docs/spec/MANAGED_EXCHANGE_RECORD.md, the
- * `exchangeFile` row). The columns this party sends change in place, in
- * {@link ManagedTermsUpdate}; the match and identifier columns do not, and
- * changing them is a new exchange. The re-invite affordance refreshes the
+ * `exchangeFile` row). The columns this party sends and what is matched on
+ * change in place, in {@link ManagedTermsUpdate}; the identifier column does
+ * not, and changing it is a new exchange. The re-invite affordance refreshes the
  * partnership with a new secret on the SAME terms: the inviter mints a fresh
  * invitation; the acceptor is told the terms cannot change by re-invite, and
  * that other terms mean a new exchange from the partner. It is withheld while a

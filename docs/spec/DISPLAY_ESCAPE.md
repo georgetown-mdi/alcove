@@ -28,6 +28,8 @@ A value that reaches a log, a console, or a UI element without ever becoming an 
 The web app's chosen-file card and drop zone show and speak the name of a file the user picked in the browser as it is, and the saved exchanges list and the import do the same for the name of a saved exchange.
 Such a name is shown as it is so that a user can recognize the file or the exchange.
 It can hold text another person chose (a partner's copy of a file, an imported exchange), and bidi and confusable characters in it are not neutralized.
+In the web app's expert authoring of linkage keys, the text fields for a key's name, an element's alias, and a transform's settings hold the stored value itself, a partner's included on a saved exchange, since they save what they show; labels, options, and announcements beside them escape it.
+The terms schema refuses control and bidirectional characters in the two names, so look-alike and invisible characters are what such a field can still show, and it bounds a transform's setting by length alone ([PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md#linkage-terms-name-class-character-rule)).
 A fragment bound for a log or prompt sink takes both halves in one call, `redactAndSanitizeForDisplay`, which redacts and then escapes -- the same single escape, not a second altitude.
 The page the web app shows after an unexpected error (`apps/web/src/components/DefaultCatchBoundary.tsx`) shows the error only as `sanitizeErrorForDisplay` renders it: its message and cause chain, escaped and with private-key blocks redacted, and never its stack.
 `apps/web/test/browser/defaultCatchBoundary.test.ts` pins the escape, the redaction, and the absence of the stack.

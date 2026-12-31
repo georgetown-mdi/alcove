@@ -1,9 +1,9 @@
 /**
- * What a partner's changed terms change in a saved exchange, one sentence for
- * each difference between the terms it holds and the ones accepting would
- * store. Every differing part of the two documents has a sentence: one whose
- * details cannot be shown is still named. The partner's text is redacted and
- * escaped here, once.
+ * What a partner's changed terms, or this party's own change, change in a saved
+ * exchange, one sentence for each difference between the terms it holds and the
+ * ones it would store. Every differing part of the two documents has a sentence:
+ * one whose details cannot be shown is still named. The partner's text is
+ * redacted and escaped here, once.
  */
 
 import {
@@ -35,7 +35,10 @@ import {
 } from "@psi/formatting";
 import { LINKAGE_STRATEGY_OPTION_COPY } from "@psi/linkageStrategyChoice";
 import { OWN_DUPLICATE_MATCHES } from "@psi/deduplicateChoice";
+import { managedFieldLines } from "@psi/managed/managedTermsFieldChoices";
 import { managedSendingChange } from "@psi/managed/managedTermsDecision";
+
+import { fieldLineLabels } from "./managedTermsFieldListModel";
 
 import type {
   LinkageField,
@@ -47,6 +50,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ConfigRow } from "./managedDetailModel";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 
 /** The differences between two sets of terms, a sentence each. */
@@ -120,10 +124,32 @@ const listed = (parts: ReadonlyArray<Shown>): Shown =>
 const namesOf = (names: ReadonlyArray<string>): Shown =>
   listed(names.map((name) => quoted(name)));
 
+const REST_NOT_SHOWN = displayText`Part of this is not shown here.`;
+const NO_WAY_TO_SHOW = displayText`in a way this page cannot show.`;
+/** What each of these is followed by where the change is a partner's. */
+const ASK_FOR_THE_REST = displayText`Ask your partner for the rest.`;
+const ASK_WHAT_CHANGED = displayText`Ask your partner what changed.`;
+
+/** `line` of a change this party made itself, whom no partner can tell more. */
+function withoutAskingPartner(line: Displayable): Displayable {
+  const asks = [
+    displayText`${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`,
+    displayText`${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`,
+  ].find((ending) => line.endsWith(ending));
+  return asks === undefined
+    ? line
+    : (line.slice(0, line.lastIndexOf(" Ask your partner")) as Displayable);
+}
+
+const KEY_ORDER_CHANGES = displayText`The order of the linkage keys changes`;
+/** Said of one's own change, on the page that lists the keys in their new
+ * order. */
+export const OWN_KEY_ORDER_CHANGE = displayText`The linkage keys run in a new order, listed under Matching keys.`;
+
 /** `line`, saying so where part of it is not shown. */
 function sentence(line: Shown): Displayable {
   return line.cut
-    ? displayText`${line.words} Part of this is not shown here. Ask your partner for the rest.`
+    ? displayText`${line.words} ${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`
     : line.words;
 }
 
@@ -131,7 +157,7 @@ function sentence(line: Shown): Displayable {
  * here, that they differ. */
 function changes(lead: Shown, before: Shown, after: Shown): Displayable {
   return before.words === after.words
-    ? displayText`${lead.words} in a way this page cannot show. Ask your partner what changed.`
+    ? displayText`${lead.words} ${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`
     : sentence(shown`${lead}. Before: ${before}. After: ${after}.`);
 }
 
@@ -172,17 +198,15 @@ interface Compared {
 }
 
 /** Names a field by its type in plain words, and by its own name too where the
- * type alone does not tell it from another field of either document. */
+ * type alone does not tell it from another field of `documents`. */
 function fieldNamer(
-  before: LinkageTerms,
-  after: LinkageTerms,
+  documents: ReadonlyArray<LinkageTerms>,
   length: "full" | "compact",
 ): FieldNamer {
   const names = new Map<string, Set<string>>();
-  for (const { type, name } of [
-    ...before.linkageFields,
-    ...after.linkageFields,
-  ])
+  for (const { type, name } of documents.flatMap(
+    ({ linkageFields }) => linkageFields,
+  ))
     names.set(type, (names.get(type) ?? new Set()).add(name));
   return ({ type, name }) => {
     // Under its type's own words a common ID's label holds no name.
@@ -637,7 +661,7 @@ function keyChanges(compared: Compared): Matching {
       if (newName !== undefined)
         return [
           was.words === is.words
-            ? displayText`The name of the linkage key ${was.words} changes in a way this page cannot show. Ask your partner what changed.`
+            ? displayText`The name of the linkage key ${was.words} changes ${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`
             : sentence(
                 shown`The linkage key ${was} is now called ${is}. It matches on the same things.`,
               ),
@@ -674,7 +698,7 @@ function keyChanges(compared: Compared): Matching {
         ? []
         : [
             changes(
-              shown`The order of the linkage keys changes`,
+              shownWhole(KEY_ORDER_CHANGES),
               namesOf(before.linkageKeys.map(({ name }) => name)),
               namesOf(after.linkageKeys.map(({ name }) => name)),
             ),
@@ -1062,17 +1086,19 @@ function otherChanges(
   );
 }
 
-/** What accepting the terms `decision` is for changes. */
+/** What accepting the terms `decision` is for changes. A field is named apart
+ * from those of the terms in `beside` too. */
 export function termsChangeSummary(
   decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
+  beside: ReadonlyArray<LinkageTerms> = [],
 ): TermsChangeSummary {
   const before = decision.before.linkageTerms;
   const after = decision.exchangeFile.linkageTerms;
   const compared: Compared = {
     before,
     after,
-    nameField: fieldNamer(before, after, "full"),
-    nameKeyField: fieldNamer(before, after, "compact"),
+    nameField: fieldNamer([before, after, ...beside], "full"),
+    nameKeyField: fieldNamer([before, after, ...beside], "compact"),
   };
   const fields = fieldChanges(compared);
   const keys = keyChanges(compared);
@@ -1118,6 +1144,155 @@ export function termsChangeSummary(
   return { ...summary, differs };
 }
 
+/** What this party's own change to what is matched on adds, removes and
+ * changes. */
+export type OwnChangeSummary = Pick<
+  TermsChangeSummary,
+  "added" | "removed" | "changed"
+>;
+
+/** What this party's own change `decision` does: to the terms, and to the
+ * columns its fields are read from ({@link ownColumnChanges}). */
+export function ownChangeSummary(
+  decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
+  beside: ReadonlyArray<LinkageTerms> = [],
+): OwnChangeSummary {
+  const { added, removed, changed, other } = termsChangeSummary(
+    decision,
+    beside,
+  );
+  return {
+    added: added.map(withoutAskingPartner),
+    removed: removed.map(withoutAskingPartner),
+    changed: [
+      ...ownColumnChanges(decision).map(({ words }) => words),
+      ...[...changed, ...other].map((line) =>
+        line.startsWith(KEY_ORDER_CHANGES)
+          ? OWN_KEY_ORDER_CHANGE
+          : withoutAskingPartner(line),
+      ),
+    ],
+  };
+}
+
+/** A field read from another column, or whose dates are read in another format,
+ * than before. */
+interface OwnColumnChange {
+  field: string;
+  words: Displayable;
+}
+
+function ownColumnChanges({
+  before,
+  exchangeFile,
+  write,
+}: Pick<
+  ManagedTermsDecision,
+  "before" | "exchangeFile" | "write"
+>): Array<OwnColumnChange> {
+  const { header } = write;
+  if (header === undefined) return [];
+  const linesBefore = managedFieldLines(before, before.linkageTerms, header);
+  const lines = managedFieldLines(
+    before,
+    exchangeFile.linkageTerms,
+    header,
+    write.choices,
+  );
+  const labels = fieldLineLabels(lines.map(({ field }) => field));
+  return lines.flatMap(({ field, column, dates }, index) => {
+    const was = linesBefore.find(
+      (line) =>
+        line.field.name === field.name && line.field.type === field.type,
+    );
+    if (was === undefined) return [];
+    const label = shownWhole(labels[index]);
+    const words =
+      column !== was.column
+        ? column === undefined
+          ? shown`No column is in use for ${label}.`
+          : was.column === undefined
+            ? shown`${label} is read from ${quoted(column)}.`
+            : shown`${label} is read from ${quoted(column)} instead of ${quoted(was.column)}.`
+        : dates !== undefined &&
+            was.dates !== undefined &&
+            dates.format !== was.dates.format
+          ? shown`The dates for ${label} are read as ${quoted(dates.format)} instead of ${quoted(was.dates.format)}.`
+          : undefined;
+    return words === undefined
+      ? []
+      : [{ field: field.name, words: words.words }];
+  });
+}
+
+/** The part of a sentence before the two values it gives. */
+const leadOf = (line: Displayable): string => line.split(" Before: ")[0];
+
+/**
+ * The parts of `decision` that undo or replace what changed in the stored
+ * exchange since it was `opened`, as {@link ownChangeSummary} says them. A part
+ * that sets another value than the one it replaces is among them.
+ */
+export function ownChangeUndoes(
+  decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
+  opened: ExchangeSpec,
+): Array<Displayable> {
+  const { before, exchangeFile, write } = decision;
+  const back = {
+    before,
+    exchangeFile: opened,
+    write: { ...write, choices: [] },
+  };
+  const own = termsChangeSummary(decision, [opened.linkageTerms]);
+  const undone = termsChangeSummary(back, [exchangeFile.linkageTerms]);
+  const among =
+    (lines: ReadonlyArray<Displayable>, by: (line: Displayable) => string) =>
+    (line: Displayable) =>
+      lines.some((other) => by(other) === by(line));
+  const { header } = write;
+  const columnsOf = (document: ExchangeSpec) =>
+    new Map(
+      header === undefined
+        ? []
+        : managedFieldLines(document, document.linkageTerms, header).map(
+            ({ field, column, dates }) => [
+              field.name,
+              JSON.stringify([column, dates?.format]),
+            ],
+          ),
+    );
+  const [columnsOpened, columnsBefore] = [columnsOf(opened), columnsOf(before)];
+  return [
+    ...own.added.filter(among(undone.added, (line) => line)),
+    ...own.removed.filter(among(undone.removed, (line) => line)),
+    ...ownColumnChanges(decision)
+      .filter(
+        ({ field }) =>
+          columnsOpened.has(field) &&
+          columnsOpened.get(field) !== columnsBefore.get(field),
+      )
+      .map(({ words }) => words),
+    ...own.changed.filter(among(undone.changed, leadOf)),
+    ...own.other.filter(among(undone.other, leadOf)),
+  ].map(withoutAskingPartner);
+}
+
+/** The rows showing this party's own change: what it adds, removes and changes,
+ * each where there is one. */
+export const ownChangeRows = (summary: OwnChangeSummary): Array<ConfigRow> =>
+  matchingRows(summary);
+
+function matchingRows({ added, removed, changed }: OwnChangeSummary): Array<{
+  label: string;
+  values: ReadonlyArray<Displayable>;
+}> {
+  return [
+    { label: "Added", values: added },
+    { label: "Removed", values: removed },
+    { label: "Changed", values: changed },
+  ].filter(({ values }) => values.length > 0);
+}
+
 const NO_CHANGE = "No change";
 
 /** The rows showing `summary`. What is matched on, sent and received, and who
@@ -1128,11 +1303,7 @@ export function termsChangeRows(summary: TermsChangeSummary): Array<ConfigRow> {
     values: ReadonlyArray<Displayable>,
   ): ConfigRow =>
     values.length > 0 ? { label, values } : { label, muted: NO_CHANGE };
-  const matching = [
-    { label: "Added", values: summary.added },
-    { label: "Removed", values: summary.removed },
-    { label: "Changed", values: summary.changed },
-  ].filter(({ values }) => values.length > 0);
+  const matching = matchingRows(summary);
   return [
     ...(matching.length > 0
       ? matching

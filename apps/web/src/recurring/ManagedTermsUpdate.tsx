@@ -85,6 +85,7 @@ import {
   termsUpdateFileName,
   termsUpdateNotAppliedText,
 } from "./managedTermsUpdateModel";
+import { ManagedMatchingChange } from "./ManagedMatchingChange";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
 import { termsChangeSummary } from "./managedTermsSummaryModel";
 import { useInputFileColumns } from "./useInputFileColumns";
@@ -103,7 +104,8 @@ type SentColumnsSave = "saved" | "refused" | "failed";
 
 /**
  * Changing a saved exchange's terms between runs: the columns this party
- * sends, the terms update that tells the partner, and applying the partner's.
+ * sends, what the exchange matches on, the terms update that tells the partner,
+ * and applying the partner's.
  * Each control stays offered while a run is in flight. `onChanged` is told
  * once the stored exchange changed, so the page reads it again.
  */
@@ -143,6 +145,7 @@ export function ManagedTermsUpdate({
         <p className={styles.small}>{TERMS_UPDATE_WITHHELD_TEXT[refusal]}</p>
       ) : (
         <>
+          <ManagedMatchingChange record={record} onChanged={onChanged} />
           <SendTermsUpdate record={record} />
           <ApplyTermsUpdate
             record={record}

@@ -12,9 +12,8 @@ import {
   CHOOSE_COLUMN_LABEL,
   CHOOSE_DATE_FORMAT_LABEL,
   NOT_IN_FILE_LABEL,
-  OTHER_COLUMNS_HEADING,
+  PARTNER_FIELD_LIST_WORDS,
   TERMS_COLUMNS_BY_NAME_TEXT,
-  TERMS_COLUMNS_TEXT,
   dateFormatChoosable,
   dateFormatText,
   fieldCountText,
@@ -28,6 +27,7 @@ import type {
   ManagedFieldChoice,
   ManagedFieldLine,
 } from "@psi/managed/managedTermsFieldChoices";
+import type { FieldListWords } from "./managedTermsFieldListModel";
 import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 
 type Pick = (choice: ManagedFieldChoice) => void;
@@ -47,17 +47,20 @@ interface NamedLine {
  * The lines the change adds, or that had no column, come first, and keep their
  * place once one is chosen. `choosable` is whether the exchange stores a choice
  * at all. `counts` has the count of each field's usable values, by its name.
+ * `words` are a partner's change's unless given.
  */
 export function ManagedTermsFieldList({
   lines,
   counts,
   choosable,
   onPick,
+  words = PARTNER_FIELD_LIST_WORDS,
 }: {
   lines: ReadonlyArray<ManagedFieldLine>;
   counts: Counts;
   choosable: boolean;
   onPick: Pick;
+  words?: FieldListWords;
 }) {
   const labels = fieldLineLabels(lines.map(({ field }) => field));
   const named = lines.map((line, index): NamedLine => ({
@@ -69,7 +72,7 @@ export function ManagedTermsFieldList({
   return (
     <div className={styles.termsColumns}>
       <p className={styles.small}>
-        {choosable ? TERMS_COLUMNS_TEXT : TERMS_COLUMNS_BY_NAME_TEXT}
+        {choosable ? words.lead : TERMS_COLUMNS_BY_NAME_TEXT}
       </p>
       {[
         {
@@ -77,7 +80,7 @@ export function ManagedTermsFieldList({
           held: named.filter(({ line }) => line.toCheck),
         },
         {
-          heading: OTHER_COLUMNS_HEADING,
+          heading: words.others,
           held: named.filter(({ line }) => !line.toCheck),
         },
       ]
@@ -94,6 +97,7 @@ export function ManagedTermsFieldList({
                     label={label}
                     count={count}
                     onPick={onPick}
+                    words={words}
                   />
                 ))}
               </Stack>
@@ -162,14 +166,15 @@ function FieldLine({
   label,
   count,
   onPick,
-}: NamedLine & { onPick: Pick }) {
+  words,
+}: NamedLine & { onPick: Pick; words: FieldListWords }) {
   const { field, chosen, column, inFile, columnChoices, dates, notInFile } =
     line;
   const noneOffered = notInFile !== undefined && "offered" in notInFile;
   const formatOffered = dates !== undefined && dateFormatChoosable(line);
   const counted = fieldCountText(line, count);
   const notes = joined([
-    ...fieldLineNotes(line),
+    ...fieldLineNotes(line, words),
     formatOffered ? undefined : counted,
   ]);
   const value = inFile

@@ -1,8 +1,8 @@
 /**
- * This party's own columns and cleaning under a partner's changed terms, with
- * the columns the operator chose, and the line the review shows for each field
- * the new keys read (docs/spec/MANAGED_EXCHANGE_RUNS.md, "The columns a terms
- * change matches on").
+ * This party's own columns and cleaning under changed terms, a partner's or its
+ * own, with the columns the operator chose, and the line the page shows for each
+ * field the new keys read (docs/spec/MANAGED_EXCHANGE_RUNS.md, "The columns a
+ * terms change matches on").
  *
  * The choices are one state, at most one for each field and in no order: the
  * document is the stored one with all of them made at once. They fit where each
@@ -30,7 +30,6 @@ import { getDefaultStandardization } from "@alcove/standardization/builtInStanda
 import { applyDisclosure } from "../metadataEditing";
 
 import {
-  changesMatching,
   fieldsRead,
   managedCleaningUnder,
   managedMetadataOver,
@@ -152,11 +151,7 @@ export function managedOwnSideUnder(
   header: ManagedInputHeader | undefined,
   choices: ReadonlyArray<ManagedFieldChoice> = [],
 ): ManagedOwnSide {
-  if (
-    header === undefined ||
-    choices.length === 0 ||
-    !changesMatching(before.linkageTerms, terms)
-  )
+  if (header === undefined || choices.length === 0)
     return {
       metadata: before.metadata,
       standardization: managedCleaningUnder(before, terms, header),
@@ -166,16 +161,20 @@ export function managedOwnSideUnder(
 }
 
 /** `choices` with those that no longer fit the file marked cleared, for the
- * next choice to be made beside. */
+ * next choice to be made beside. One for a field no key reads has no line, and
+ * stays as it is for when a key reads the field again. */
 export function managedChoicesHeld(
   before: ExchangeSpec,
   terms: LinkageTerms,
   header: ManagedInputHeader,
   choices: ReadonlyArray<ManagedFieldChoice>,
 ): Array<ManagedFieldChoice> {
-  const fitting = fittingChoices(contextOf(before, terms, header), choices);
+  const context = contextOf(before, terms, header);
+  const fitting = fittingChoices(context, choices);
   return choices.map((choice) =>
-    fitting.includes(choice) ? choice : { ...choice, cleared: true },
+    fitting.includes(choice) || !context.read.has(choice.field)
+      ? choice
+      : { ...choice, cleared: true },
   );
 }
 
@@ -562,17 +561,19 @@ export function managedDateReads(
   });
 }
 
-/** The fields with a choice whose column's dates `header` was read without. */
+/** The fields with a choice whose column's dates `header` was read without, or,
+ * with `chosenAlone` false, every field whose dates it was read without. */
 export function managedDatesUnread(
   before: ExchangeSpec,
   terms: LinkageTerms,
   header: ManagedInputHeader,
   choices: ReadonlyArray<ManagedFieldChoice> = [],
+  chosenAlone = true,
 ): Array<string> {
   return managedDateReads(before, terms, header, choices)
     .filter(
       ({ field, column }) =>
-        choices.some((choice) => choice.field === field) &&
+        (!chosenAlone || choices.some((choice) => choice.field === field)) &&
         header.dates?.some(
           (held) => held.field === field && held.column === column,
         ) !== true,

@@ -1,9 +1,9 @@
 /**
- * The one decision on a partner's changed terms, whether they came in a terms
- * update, were kept from a run, or stop an attended run: the document accepting
- * them stores, the fields the input file has no column for, and whether they
- * may be accepted (docs/spec/MANAGED_EXCHANGE_RUNS.md, "The columns a terms
- * change matches on").
+ * The one decision on a saved exchange's changed terms, whether a partner's came
+ * in a terms update, were kept from a run, or stop an attended run, or this
+ * party changed them itself: the document taking them on stores, the fields the
+ * input file has no column for, and whether they may be accepted
+ * (docs/spec/MANAGED_EXCHANGE_RUNS.md, "The columns a terms change matches on").
  */
 
 import {
@@ -41,7 +41,7 @@ export type ManagedTermsApplyWrite = Exclude<
   { scope: "run" }
 >;
 
-/** What accepting a partner's changed terms does to a saved exchange. */
+/** What taking changed terms on does to a saved exchange. */
 export interface ManagedTermsDecision {
   write: ManagedTermsApplyWrite;
   /** The document the exchange holds. */
@@ -62,8 +62,8 @@ export interface ManagedTermsDecision {
    * every record as lacking them, so they do not keep the change from being
    * accepted. */
   withoutColumn: ReadonlyArray<LinkageField>;
-  /** Whether the change may be accepted: a run under it takes the input file,
-   * or it leaves what is matched on as it was. */
+  /** Whether the change may be taken on: a run under it takes the input file,
+   * or it is a partner's and leaves what is matched on as it was. */
   acceptable: boolean;
 }
 
@@ -85,7 +85,8 @@ export class ManagedTermsDecisionRefusedError extends Error {
 
 /**
  * Decide on `write` over `record`, and over the input file's `header` once it is
- * read, which a change of what is matched on needs. Nothing is written.
+ * read, which a change of what is matched on needs, and any change of this
+ * party's own. Nothing is written.
  *
  * A change is acceptable over a header only once the resulting document and the
  * header's columns pass the run's own preparation
@@ -107,7 +108,8 @@ export function decideManagedTermsChange(
   const { exchangeFile } = applyManagedExchangeTermsChange(record, decided);
   const { linkageTerms, metadata, standardization } = exchangeFile;
   assertTermsRunnable(linkageTerms, exchangeFile);
-  const matching = changesMatching(before.linkageTerms, linkageTerms);
+  const own = write.scope === "own";
+  const matching = own || changesMatching(before.linkageTerms, linkageTerms);
   const decision = {
     write: decided,
     before,
@@ -133,7 +135,8 @@ export function decideManagedTermsChange(
   );
   const missingSent = missingDeclaredPayloadColumns(resolved, header.columns);
   const datesUnread =
-    managedDatesUnread(before, linkageTerms, header, write.choices).length > 0;
+    managedDatesUnread(before, linkageTerms, header, write.choices, !own)
+      .length > 0;
   const acceptable = fullySatisfied && missingSent.length === 0 && !datesUnread;
   if (acceptable)
     prepareManagedRerunExchange(

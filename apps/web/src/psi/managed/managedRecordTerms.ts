@@ -1,6 +1,7 @@
 /**
  * The changes to a saved exchange record's linkage terms: a partner's changed
- * terms, and the columns this party sends.
+ * terms, this party's own change to what is matched on, and the columns this
+ * party sends.
  */
 
 import {
@@ -29,6 +30,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFieldChoice } from "./managedTermsFieldChoices";
 import type { ManagedInputHeader } from "./managedTermsColumns";
+import type { ManagedMatching } from "./managedMatchingEdit";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 
@@ -64,9 +66,9 @@ export function applyManagedExchangePayloadReceiveFill(
 }
 
 /**
- * How a record takes on a partner's changed linkage terms, mirroring the
- * writes the command line makes (docs/CLI.md, "When your partner's terms
- * change", and `alcove terms apply`):
+ * How a record takes on changed linkage terms. The first three are a partner's,
+ * mirroring the writes the command line makes (docs/CLI.md, "When your
+ * partner's terms change", and `alcove terms apply`):
  *
  * - `run`: an attended run took the change on at the terms exchange and
  *   continues under `adoptedTerms` (@alcove/exchange's `TermsChange.adoptedTerms`), whose
@@ -83,10 +85,13 @@ export function applyManagedExchangePayloadReceiveFill(
  *   later visit has nothing left to answer.
  * - `update`: the operator applied a partner's terms update, as `alcove
  *   apply` writes one: as `apply` with the update's `linkageTerms`.
+ * - `own`: this party changed what the exchange matches on. `matching` replaces
+ *   those parts of the terms `before` states. The `deduplicate` it holds the
+ *   partner to and a refused terms change stay, since neither is answered here.
  *
- * An `apply` or an `update` that changes what is matched on also sets this
+ * Every write but a `run`'s that changes what is matched on also sets this
  * party's own cleaning to the new terms, over the input file's `header`
- * ({@link managedCleaningUnder}).
+ * ({@link managedCleaningUnder}), and stores the columns chosen.
  *
  * In every scope, a stored `includeMatchingKey` the new terms do not admit
  * (`matchingKeyUnavailableReason`) is dropped with the terms change
@@ -96,9 +101,17 @@ export function applyManagedExchangePayloadReceiveFill(
 export type ManagedTermsChangeWrite =
   | { scope: "run"; adoptedTerms: LinkageTerms; partnerTerms: LinkageTerms }
   | ({ scope: "apply"; partnerTerms: LinkageTerms } & ManagedTermsOverInput)
-  | ({ scope: "update"; update: TermsUpdate } & ManagedTermsOverInput);
+  | ({ scope: "update"; update: TermsUpdate } & ManagedTermsOverInput)
+  | ManagedOwnTermsWrite;
 
-/** What a write between runs is made over beside the partner's terms: what was
+/** This party's own change, made to the document `before`. */
+export type ManagedOwnTermsWrite = {
+  scope: "own";
+  before: ExchangeSpec;
+  matching: ManagedMatching;
+} & ManagedTermsOverInput;
+
+/** What a write between runs is made over beside the new terms: what was
  * read of the input file, and this party's own choices over it. */
 export interface ManagedTermsOverInput {
   header?: ManagedInputHeader;
@@ -106,7 +119,7 @@ export interface ManagedTermsOverInput {
 }
 
 /**
- * Record a partner's changed linkage terms into the record's exchange file
+ * Record changed linkage terms into the record's exchange file
  * ({@link ManagedTermsChangeWrite}); the connection, secret, and bookkeeping
  * are untouched. The result is
  * re-validated through the schema, and the input record is not mutated.
@@ -121,35 +134,35 @@ export function applyManagedExchangeTermsChange(
   write: ManagedTermsChangeWrite,
 ): ManagedExchangeRecord {
   const current = record.exchangeFile;
-  const partnerTerms =
-    write.scope === "update" ? write.update.linkageTerms : write.partnerTerms;
   let exchangeFile: ExchangeSpec;
   if (write.scope === "run") {
     exchangeFile = { ...current, linkageTerms: write.adoptedTerms };
+  } else if (write.scope === "own") {
+    exchangeFile = withTermsOverInput(
+      current,
+      { ...current.linkageTerms, ...write.matching },
+      write,
+    );
   } else {
+    const partnerTerms =
+      write.scope === "update" ? write.update.linkageTerms : write.partnerTerms;
     const identity = current.linkageTerms.identity;
     if (identity === undefined)
       throw new UsageError(
         "this exchange's terms name no identity for this party, so your " +
           "partner's terms cannot be applied to it. Re-invite your partner.",
       );
-    const linkageTerms = deriveAcceptedLinkageTerms(
-      partnerTerms,
-      identity,
-      current.linkageTerms.deduplicate,
-    );
-    const { metadata, standardization } = managedOwnSideUnder(
-      current,
-      linkageTerms,
-      write.header,
-      write.choices,
-    );
     exchangeFile = {
-      ...current,
-      linkageTerms,
+      ...withTermsOverInput(
+        current,
+        deriveAcceptedLinkageTerms(
+          partnerTerms,
+          identity,
+          current.linkageTerms.deduplicate,
+        ),
+        write,
+      ),
       expectedPartnerDeduplicate: partnerTerms.deduplicate,
-      ...(metadata !== undefined ? { metadata } : {}),
-      ...(standardization !== undefined ? { standardization } : {}),
     };
   }
   if (
@@ -158,11 +171,35 @@ export function applyManagedExchangeTermsChange(
   )
     delete exchangeFile.includeMatchingKey;
   const next: ManagedExchangeRecord = { ...record, exchangeFile };
-  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change") {
+  if (
+    write.scope !== "run" &&
+    write.scope !== "own" &&
+    record.lastRun?.failureKind === "terms-change"
+  ) {
     next.recentRuns = [...recentRunsOf(record)];
     delete next.lastRun;
   }
   return parseManagedExchangeRecord(next);
+}
+
+/** `document` under `linkageTerms`, its columns and cleaning set to them. */
+function withTermsOverInput(
+  document: ExchangeSpec,
+  linkageTerms: LinkageTerms,
+  { header, choices }: ManagedTermsOverInput,
+): ExchangeSpec {
+  const { metadata, standardization } = managedOwnSideUnder(
+    document,
+    linkageTerms,
+    header,
+    choices,
+  );
+  return {
+    ...document,
+    linkageTerms,
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...(standardization !== undefined ? { standardization } : {}),
+  };
 }
 
 /**

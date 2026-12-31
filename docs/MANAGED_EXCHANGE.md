@@ -2021,12 +2021,17 @@ failure.
 ## What the setup consent covers across runs
 
 A recurring exchange runs on the agreement made at setup. The linkage terms and
-the columns each side sends change afterwards in only two ways, each reviewed by
-the other party before a run proceeds under it:
+the columns each side sends change afterwards in only three ways. Each is
+reviewed by the other party before a run proceeds under it, except a change to
+your duplicate matching alone, which a run can go ahead under where your
+partner's exchange holds no record of your setting:
 
 - **You change the columns you send**, and tell your partner with a terms update
   (see [Changing the terms of a saved
   exchange](#changing-the-terms-of-a-saved-exchange)).
+- **You change what the exchange matches on**, and tell your partner the same way
+  (**What you match on**, in [the same
+  section](#changing-the-terms-of-a-saved-exchange)).
 - **Your partner changes its terms**, and you answer when a run meets the change
   (see [When your partner's terms change](#when-your-partners-terms-change)).
 
@@ -2088,8 +2093,53 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     cannot be read, choose **Check your file for new columns** and pick the
     file.
   - **Sending only.** This list changes what you send, not what you match on.
-    You choose a column to match on when you apply your partner's new terms, or
-    in a new exchange.
+    **Change what you match on**, below it, does that.
+- **What you match on.** Under **Change what you match on**, choose **Change
+  columns and keys**. The page needs your input file, so that it can check your
+  columns: it reads `input.csv` in the exchange's folder, or, where there is no
+  folder or its file cannot be read, a file you pick. The file is read in your
+  browser and not saved.
+  - **Your columns.** The page lists each thing you match on, with the column of
+    your file it is read from, its date format, and how many records can be
+    used, as it does for your partner's new terms (below). Change a column or a
+    date format where it is wrong. If you change nothing else, your partner has
+    nothing to accept.
+  - **Match on something else.** Choose what to add, such as a phone number, and
+    choose **Add**. The built-in linkage keys that use it are added, and its
+    line appears under **Check these columns**. The page fills in the column
+    where exactly one in your file fits by its name; otherwise you choose it.
+    For something the list does not have, such as a common ID, write a key with
+    expert authoring.
+  - **Matching keys.** Open them to turn keys on or off, reorder them, choose
+    the built-in rules, or write your own, as for an invitation. When the last
+    key that uses a line is off, the line goes. Turn a key back on before you
+    save, and the line comes back as it was. Once you save without it, the
+    cleaning steps this exchange had for it are gone.
+  - **Matching settings.** Choose the linkage strategy and, where you receive
+    matched results, whether several of your records can match one partner
+    record.
+  - **What it leaves alone.** Matching on a column never starts or stops sending
+    it. The cleaning steps, the record identifier, the algorithm, and who
+    receives the result cannot be changed here. To change those, set up a new
+    exchange with your partner.
+  - **Saving.** **What you changed** lists what you added, removed, and changed.
+    **Save changes** is offered once your file has a column for every key that
+    is on. It saves the terms, your columns, and your cleaning together, and
+    leaves the shared secret, schedule, folder, and run history as they were.
+    Where the file or the exchange is no longer what the page showed, nothing is
+    saved and your changes stay on the page. If the exchange changed while you
+    were editing, for example because you accepted your partner's new terms in
+    another window, the page says so and names what of that change saving would
+    undo.
+  - **Then tell your partner.** Make a terms update (below) and send it. Until
+    your partner accepts it, a run between you stops before any linkage key or
+    column is sent. A run you started may ask you to accept your partner's
+    terms: those are the old ones, so decline them. A change to duplicate
+    matching alone stops the run only where your partner's exchange holds a
+    record of your earlier setting, as one that accepted your invitation does.
+    Otherwise the run goes ahead under the new setting.
+  - **An exchange that finds its columns by their names** shows the lines
+    without a choice, as below. You can still change its keys and settings.
 - **Send a terms update.** **Make a terms update** makes the update `alcove
   update` prints for a configuration holding these terms: your linkage terms and
   the names of the columns you send, authenticated under the shared secret, with
