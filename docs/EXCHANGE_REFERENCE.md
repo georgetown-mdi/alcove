@@ -784,7 +784,7 @@ The `wss://` address of the [SFTP relay](DEPLOYMENT.md#websocket-to-tcp-proxy) i
 - **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
 - **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves. `alcove accept` writes the relay an SFTP invitation names here in the configuration it writes: offline, and online where your URL names the invitation's server and port. It does not write one into a configuration it keeps.
 - **In a run.** A command-line run connects to the server over SSH and does not read it.
-- **In a browser party's run.** The browser dials this relay unless its user set an SFTP relay of their own, and SSH runs through the relay, end to end between the browser and the server. The server sees the relay host's address, not the party's. What the relay's operator must deploy and allow: [DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy). `connection_per_poll` has no effect on a browser party, and `max_reconnect_attempts` bounds only what it does after a dropped session ([limits of the browser path](DEPLOYMENT.md#limits-of-the-browser-path)).
+- **In a browser party's run.** The browser dials this relay unless its user set an SFTP relay of their own, and SSH runs through the relay, end to end between the browser and the server. The server sees the relay host's address, not the party's. What the relay's operator must deploy and allow: [DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy). `max_reconnect_attempts` bounds only what a browser party does after its first connection ([limits of the browser path](DEPLOYMENT.md#limits-of-the-browser-path)).
 - **On another channel.** A `filedrop` or `webrtc` connection that holds it is refused (exit 64), by `alcove invite` and `alcove exchange` alike.
 - **In the web app.** Importing this file with its `.alcove.key` asks for the SFTP relay the browser runs the exchange through, filled in from this value, and the web app's export to the command line writes the relay back here ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
 
@@ -1145,7 +1145,7 @@ These options apply to the `sftp` channel only. Setting one on `filedrop` (which
 
 **When to set `connection_per_poll`.** Set it when the partner's SFTP server enforces a session-lifetime limit you cannot change and a single exchange spans many idle poll gaps -- a slow peer that reconciles the directory only occasionally, so an exchange lasts hours. Pair it with a minutes-scale `poll_interval_ms`: the mode pays a full SSH handshake every cycle, negligible at a long interval and wasteful at a short one, so a sub-minute interval draws a CLI warning, as does the `--connection-per-poll` flag with no long `--polling-frequency`.
 
-It is a local choice: the two parties may set it differently. The rendezvous wait, and a boundary reached while one of this side's operations is unsettled, still hold a session under the mode; a server cap that cuts either is re-dialed. Leave it unset against a server with no session cap. The server limits themselves are in [DEPLOYMENT.md](DEPLOYMENT.md#server-enforced-session-limits). This setting has no effect on a browser party ([limits of the browser path](DEPLOYMENT.md#limits-of-the-browser-path)).
+It is a local choice: the two parties may set it differently. The rendezvous wait, and a boundary reached while one of this side's operations is unsettled, still hold a session under the mode; a server cap that cuts either is re-dialed. Leave it unset against a server with no session cap. The server limits themselves are in [DEPLOYMENT.md](DEPLOYMENT.md#server-enforced-session-limits). A browser party takes this setting from an imported exchange file ([limits of the browser path](DEPLOYMENT.md#limits-of-the-browser-path)).
 
 #### SFTP connection teardown
 
@@ -2017,14 +2017,14 @@ The cells:
 | `connection.options.peer_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
 | `connection.options.inactivity_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
 | `connection.options.server_connect_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
-| `connection.options.max_reconnect_attempts` | authored | authored | carried with a notice (a browser run uses it on `sftp`, after a dropped session) |
+| `connection.options.max_reconnect_attempts` | authored | authored | carried with a notice (a browser run uses it on `sftp`, after its first connection) |
 | `connection.options.poll_interval_ms` | authored | authored | carried with a notice |
 | `connection.options.retain_files` | authored | authored | carried with a notice |
 | `connection.options.ignore_files_older_than_ms` | authored | authored | carried with a notice |
 | `connection.options.timestamp_in_filename` | authored | authored | carried with a notice |
 | `connection.options.lockless_rendezvous` | authored | authored | carried with a notice |
 | `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice |
-| `connection.options.connection_per_poll` | authored | authored | carried with a notice (a browser run does not use it) |
+| `connection.options.connection_per_poll` | authored | authored | carried with a notice |
 | `connection.options.write_without_renaming` | authored | authored | carried with a notice |
 | `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | carried with a notice (a credential in it as an `@path` only; a browser run does not use it) |
 | `connection.provider_options` (webrtc) | not applicable | not applicable | refused |

@@ -1,10 +1,7 @@
-import { isProtocolTempName } from "@alcove/file-sync/fileSyncNames";
+import { TimeoutError, unrefTimer } from "@alcove/connection-settings/promise";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import {
-  transportOperationStalledError,
-  withSftpOperationDeadline,
-} from "./sftpLivenessGuard";
+import { isProtocolTempName } from "./fileSyncNames.ts";
 
 /**
  * Cap on the record of unperformed cleanup deletes; overflow refuses rather
@@ -23,7 +20,8 @@ export const MAX_DEFERRED_CLEANUP_REISSUES = 3;
 
 /**
  * Deadline (ms) on each drain re-issue, in place of
- * {@link ./sftpLivenessGuard.SFTP_STALL_DEADLINE_MS}, and so on the whole drain.
+ * {@link ./transportOperationBounds.SFTP_STALL_DEADLINE_MS}, and so on the whole
+ * drain.
  */
 const DEFERRED_CLEANUP_DRAIN_TIMEOUT_MS = 5_000;
 
@@ -50,13 +48,13 @@ export interface DeferredCleanupDeletesOptions {
   log: DeferredCleanupLog;
   /**
    * Issues one re-issued delete on the live session, rejecting unless the
-   * server answers. Injected so the round trip stays in the adapter, where
-   * scripts/sftp-tracked-round-trips.test.mjs and
-   * scripts/sftp-operation-spans.test.mjs examine it.
+   * file is gone. Injected so the round trip stays in the transport: for the
+   * CLI's adapter, scripts/sftp-tracked-round-trips.test.mjs and
+   * scripts/sftp-operation-spans.test.mjs examine it there.
    */
   issueDelete: (path: string) => Promise<void>;
   /**
-   * Whether the adapter's state allows a drain now; this class checks the
+   * Whether the transport's state allows a drain now; this class checks the
    * mode and an empty record itself.
    */
   canDrain: () => boolean;
@@ -64,7 +62,8 @@ export interface DeferredCleanupDeletesOptions {
 
 /**
  * The connection-per-poll record of cleanup deletes that were not performed,
- * and the single-flight drain that re-issues them:
+ * and the single-flight drain that re-issues them, for the CLI's SFTP adapter
+ * and the web app's browser SFTP transport:
  * docs/spec/SFTP_SESSION_RECOVERY.md#the-deferred-cleanup-delete-record.
  */
 export class DeferredCleanupDeletes {
@@ -123,7 +122,7 @@ export class DeferredCleanupDeletes {
 
   /**
    * Re-issue every recorded cleanup delete. Driven at the tail of the
-   * adapter's ensureConnected(), outside the transition.
+   * transport's ensureConnected(), after any dial it made.
    */
   drain(): Promise<void> {
     if (this.budgetByPath.size === 0) return Promise.resolve();
@@ -148,22 +147,21 @@ export class DeferredCleanupDeletes {
    * One re-issued cleanup delete, which never rejects. A failure records the
    * path again with one fewer re-issue left.
    */
-  private reissue(path: string, reissuesLeft: number): Promise<void> {
-    return withSftpOperationDeadline(
-      this.issueDelete(path),
-      DEFERRED_CLEANUP_DRAIN_TIMEOUT_MS,
-      () =>
-        transportOperationStalledError(
-          "file delete",
-          path,
-          `did not complete within ${DEFERRED_CLEANUP_DRAIN_TIMEOUT_MS} ms ` +
-            "(the server withheld the delete response)",
-        ),
-    ).then(
-      () => {},
-      () => {
-        this.record(path, reissuesLeft - 1);
-      },
-    );
+  private async reissue(path: string, reissuesLeft: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new TimeoutError("the server did not answer the delete")),
+        DEFERRED_CLEANUP_DRAIN_TIMEOUT_MS,
+      );
+      unrefTimer(timer);
+    });
+    try {
+      await Promise.race([this.issueDelete(path), expired]);
+    } catch {
+      this.record(path, reissuesLeft - 1);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

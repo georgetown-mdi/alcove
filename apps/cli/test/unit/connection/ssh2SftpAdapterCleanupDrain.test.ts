@@ -3,7 +3,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
-import { MAX_DEFERRED_CLEANUP_REISSUES } from "../../../src/connection/sftpDeferredCleanup";
+import { MAX_DEFERRED_CLEANUP_REISSUES } from "@alcove/file-sync/sftpDeferredCleanup";
 import { SftpAdapterLedger } from "../../../src/connection/sftpAdapterLedger";
 import {
   REFUSING_HOST_KEY,

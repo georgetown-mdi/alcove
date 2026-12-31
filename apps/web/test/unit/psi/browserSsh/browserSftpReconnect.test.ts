@@ -10,6 +10,7 @@ import {
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
+  SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_RECONNECT_DELAY_MS,
   SFTP_STALL_DEADLINE_MS,
@@ -77,36 +78,51 @@ class Server {
   hostKey = PINNED_KEY;
   readonly states: Array<SftpReconnectState> = [];
   readonly run = new AbortController();
+  /** The relay sockets this side closed. */
+  disposed = 0;
+  /** The dials whose sign-in was reached. */
+  signIns = 0;
 
-  readonly transport = new BrowserSftpTransport({
-    password: "typed at the run",
-    relayUrl: "wss://relay.test/sftp",
-    signal: this.run.signal,
-    onReconnect: (state) => this.states.push(state),
-    dial: async (options) => {
-      this.dials += 1;
-      const step = this.dials === 1 ? undefined : this.redials.shift();
-      const key = { algorithm: "ssh-ed25519", blob: this.hostKey.slice() };
-      if (!(await options.onHostKey(key)))
-        throw new BrowserSshHostKeyRefusedError();
-      await step?.(options);
-      return {
-        channel: {} as never,
-        hostKey: key,
-        close: () => Promise.resolve(),
-        dispose: () => {},
-      };
-    },
-    startSftp: () => {
-      if (!this.sftpStarts) return new Promise(() => {});
-      if (this.sftpStartError !== undefined)
-        return Promise.reject(this.sftpStartError);
-      const session = new FakeSftp(this.files);
-      if (this.sessions.length > 0) session.cuts = this.laterCuts.splice(0);
-      this.sessions.push(session);
-      return Promise.resolve(session);
-    },
-  });
+  readonly transport: BrowserSftpTransport;
+
+  constructor(options: { connectionPerPoll?: boolean } = {}) {
+    this.transport = this.transportWith(options);
+  }
+
+  private transportWith = (own: { connectionPerPoll?: boolean }) =>
+    new BrowserSftpTransport({
+      ...own,
+      password: "typed at the run",
+      relayUrl: "wss://relay.test/sftp",
+      signal: this.run.signal,
+      onReconnect: (state) => this.states.push(state),
+      dial: async (options) => {
+        this.dials += 1;
+        const step = this.dials === 1 ? undefined : this.redials.shift();
+        const key = { algorithm: "ssh-ed25519", blob: this.hostKey.slice() };
+        if (!(await options.onHostKey(key)))
+          throw new BrowserSshHostKeyRefusedError();
+        this.signIns += 1;
+        await step?.(options);
+        return {
+          channel: {} as never,
+          hostKey: key,
+          close: () => Promise.resolve(),
+          dispose: () => {
+            this.disposed += 1;
+          },
+        };
+      },
+      startSftp: () => {
+        if (!this.sftpStarts) return new Promise(() => {});
+        if (this.sftpStartError !== undefined)
+          return Promise.reject(this.sftpStartError);
+        const session = new FakeSftp(this.files);
+        if (this.sessions.length > 0) session.cuts = this.laterCuts.splice(0);
+        this.sessions.push(session);
+        return Promise.resolve(session);
+      },
+    });
 
   get live(): FakeSftp {
     return this.sessions[this.sessions.length - 1];
@@ -174,6 +190,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const stops = {
+  end: (server: Server) => void server.transport.end(),
+  "an abort of the run": (server: Server) => server.run.abort(),
+};
 
 type Transport = BrowserSftpTransport;
 const names = async (transport: Transport) =>
@@ -680,11 +701,6 @@ describe("the limits", () => {
 });
 
 describe("stopping a reconnect", () => {
-  const stops = {
-    end: (server: Server) => void server.transport.end(),
-    "an abort of the run": (server: Server) => server.run.abort(),
-  };
-
   test.each(Object.entries(stops))(
     "%s stops a dial at once, and nothing dials after it",
     async (_name, stop) => {
@@ -729,5 +745,416 @@ describe("stopping a reconnect", () => {
       SftpSessionClosedError,
     );
     expect(server.dials).toBe(1);
+  });
+});
+
+/** A connected server whose transport lets its session go between polls. */
+const polling = (options?: Record<string, unknown>) =>
+  new Server({ connectionPerPoll: true }).connect(options);
+
+describe("a session let go between polls", () => {
+  test("closes at the end of a poll, and the next poll dials", async () => {
+    const server = await polling({ maxReconnectAttempts: 0 });
+    for (let poll = 1; poll <= 5; poll++) {
+      expect(await server.transport.ensureConnected()).toBe(true);
+      expect(await names(server.transport)).toEqual([]);
+      expect(server.dials).toBe(poll);
+      await server.transport.releaseForIdle();
+      expect(server.live.count("end")).toBe(1);
+      expect(server.disposed).toBe(poll);
+    }
+    // More dials than the run may lose sessions, and no line about a loss.
+    expect(server.states).toEqual([]);
+  });
+
+  test("is held without the setting", async () => {
+    const server = await connected();
+    await server.transport.releaseForIdle();
+    expect(await server.transport.ensureConnected()).toBe(true);
+    expect(server.live.count("end")).toBe(0);
+    expect(await names(server.transport)).toEqual([]);
+    expect(server.dials).toBe(1);
+  });
+
+  test("is followed by one the server may drop any number of times, each shown and none counted against the limit", async () => {
+    const server = await polling({ maxReconnectAttempts: 0 });
+    for (let drops = 1; drops <= 5; drops++) {
+      await server.transport.releaseForIdle();
+      await server.transport.ensureConnected();
+      await server.drop();
+      expect(await afterTheWaits(names(server.transport))).toEqual([]);
+      expect(server.dials).toBe(1 + 2 * drops);
+      expect(server.states).toHaveLength(2 * drops);
+    }
+    expect(new Set(server.states)).toEqual(new Set(["started", "succeeded"]));
+  });
+
+  test("is followed by a pause where the server drops each session at once", async () => {
+    const server = await polling();
+    for (let dials = 1; dials <= 6; dials++) {
+      await server.drop();
+      const listing = names(server.transport);
+      await vi.advanceTimersByTimeAsync(SFTP_RECONNECT_DELAY_MS - 1);
+      expect(server.dials).toBe(dials);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(server.dials).toBe(dials + 1);
+      expect(await listing).toEqual([]);
+    }
+  });
+
+  test("is followed by no pause where the server drops a session that has lasted", async () => {
+    const server = await polling();
+    await vi.advanceTimersByTimeAsync(SFTP_RECONNECT_DELAY_MS);
+    await server.drop();
+    const listing = names(server.transport);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.dials).toBe(2);
+    expect(await listing).toEqual([]);
+  });
+
+  test.each(Object.entries(stops))(
+    "%s stops the pause after a drop, and nothing dials after it",
+    async (_name, stop) => {
+      const server = await polling();
+      await server.drop();
+      const listing = failure(server.transport.list(ROOT));
+      await vi.advanceTimersByTimeAsync(10);
+      stop(server);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await listing).toBeInstanceOf(SftpSessionClosedError);
+      server.transport.beginTeardown();
+      await failure(afterTheWaits(server.transport.list(ROOT)));
+      expect(server.dials).toBe(1);
+      expect(server.states).toEqual(["started", "failed"]);
+    },
+  );
+
+  test("sends no heartbeat while it is gone, and its successor does", async () => {
+    const server = await polling();
+    await server.transport.releaseForIdle();
+    await vi.advanceTimersByTimeAsync(3 * SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(server.live.count("realpath")).toBe(0);
+    expect(server.dials).toBe(1);
+    await server.transport.ensureConnected();
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(server.live.count("realpath")).toBe(1);
+  });
+
+  test("goes with a heartbeat still unanswered, which fails nothing", async () => {
+    const server = await polling();
+    server.live.withheld.add("realpath");
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(server.live.count("realpath")).toBe(1);
+    await server.transport.releaseForIdle();
+    expect(server.live.count("end")).toBe(1);
+    expect(await server.transport.ensureConnected()).toBe(true);
+    expect(server.states).toEqual([]);
+  });
+
+  test.each([
+    {
+      name: "a read",
+      operation: "stat",
+      run: (transport: Transport) => transport.exists(MESSAGE),
+    },
+    {
+      name: "a removal that never rejects",
+      operation: "remove",
+      run: (transport: Transport) => transport.safeDelete(MESSAGE),
+    },
+    {
+      name: "a write that is never repeated",
+      operation: "write",
+      run: (transport: Transport) =>
+        transport.put(Buffer.from(bytes(4)), MESSAGE, { flags: "a" }),
+    },
+  ] as const)(
+    "stays while $name is unsettled, and goes at the next poll's end",
+    async ({ operation, run }) => {
+      const server = await polling();
+      server.live.withheld.add(operation);
+      const running = run(server.transport).catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      await server.transport.releaseForIdle();
+      expect(server.live.count("end")).toBe(0);
+      await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS);
+      await running;
+      await server.transport.releaseForIdle();
+      expect(server.live.count("end")).toBe(1);
+    },
+  );
+
+  test("stays while an operation waits for its reconnect", async () => {
+    const server = await polling();
+    server.live.cuts = [{ operation: "opendir", effect: "none" }];
+    server.redials = [failing(RELAY_GONE)];
+    const listing = names(server.transport);
+    await vi.advanceTimersByTimeAsync(10);
+    await server.transport.releaseForIdle();
+    expect(await afterTheWaits(listing)).toEqual([]);
+    expect(server.live.count("end")).toBe(0);
+    expect(server.states).toEqual(["started", "succeeded"]);
+  });
+
+  test("that the server had already dropped is left to the next operation, and shown as a drop", async () => {
+    const server = await polling();
+    await server.drop();
+    await server.transport.releaseForIdle();
+    expect(await server.transport.ensureConnected()).toBe(true);
+    expect(server.dials).toBe(1);
+    expect(await afterTheWaits(names(server.transport))).toEqual([]);
+    expect(server.dials).toBe(2);
+    expect(server.states).toEqual(["started", "succeeded"]);
+  });
+
+  test("ended over what the server sent is not dialed for", async () => {
+    const server = await polling();
+    server.live.endSession(new SftpProtocolError("a malformed packet"));
+    await vi.advanceTimersByTimeAsync(0);
+    await server.transport.releaseForIdle();
+    await server.transport.ensureConnected();
+    await failure(server.transport.list(ROOT));
+    expect(server.dials).toBe(1);
+  });
+
+  test("is dialed for by an operation that comes before the next poll, as a first attempt", async () => {
+    const server = await polling();
+    await server.transport.releaseForIdle();
+    // A repeat of this write would find no file and call it undetermined.
+    await Promise.all([
+      server.transport.put(Buffer.from(bytes(4)), MESSAGE),
+      server.transport.ensureConnected(),
+      server.transport.exists(LOCK),
+    ]);
+    expect(server.files.get(MESSAGE)).toEqual(bytes(4));
+    expect(server.dials).toBe(2);
+    expect(server.states).toEqual([]);
+  });
+
+  test("is dialed for by the writes of the run's close, and stays from then on", async () => {
+    const server = await polling({ maxReconnectAttempts: 0 });
+    await server.transport.releaseForIdle();
+    server.transport.beginTeardown();
+    await server.transport.put(Buffer.from(bytes(4)), TEMP);
+    await server.transport.releaseForIdle();
+    await server.transport.rename(TEMP, MESSAGE);
+    expect([...server.files.keys()]).toEqual([MESSAGE]);
+    expect(server.dials).toBe(2);
+    expect(server.states).toEqual([]);
+  });
+
+  describe("and the dial for the next poll", () => {
+    test("asks the run's own check of the key, and a changed key ends the run before any sign-in", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      server.hostKey = OTHER_KEY;
+      const refusal = await failure(server.transport.ensureConnected());
+      expect(refusal).toBeInstanceOf(HostKeyRefusedError);
+      expect(server.signIns).toBe(1);
+      server.transport.beginTeardown();
+      expect(await failure(server.transport.delete(MESSAGE))).toBe(refusal);
+      expect(await failure(server.transport.ensureConnected())).toBe(refusal);
+      expect(server.dials).toBe(2);
+      expect(server.states).toEqual([]);
+    });
+
+    test("ends the run at one failed sign-in", async () => {
+      const server = await polling();
+      const refused = new BrowserSshPasswordRefusedError("alice");
+      server.redials = [failing(refused)];
+      await server.transport.releaseForIdle();
+      expect(await failure(server.transport.ensureConnected())).toBe(refused);
+      expect(await failure(server.transport.ensureConnected())).toBe(refused);
+      expect(server.dials).toBe(2);
+    });
+
+    test("ends the run where the server took the sign-in and SFTP did not start", async () => {
+      const server = await polling();
+      const cause = new SftpProtocolError("a malformed packet");
+      await server.transport.releaseForIdle();
+      server.sftpStartError = cause;
+      const ending = await failure(server.transport.ensureConnected());
+      expect(ending).toBeInstanceOf(SftpSessionClosedError);
+      expect((ending as Error).cause).toBe(cause);
+      server.transport.beginTeardown();
+      expect(await failure(server.transport.list(ROOT))).toBe(ending);
+      expect(server.dials).toBe(2);
+    });
+
+    test("that reaches no server skips the poll, and the next poll dials again", async () => {
+      const server = await polling({ maxReconnectAttempts: 1 });
+      const named = markFailureCause(new Error("timed out"), {
+        kind: "sftp-connect-timed-out",
+        phase: "handshake",
+        timedOutMs: 30_000,
+      });
+      await server.transport.releaseForIdle();
+      server.redials = [failing(named), failing(RELAY_GONE)];
+      expect(await afterTheWaits(server.transport.ensureConnected())).toBe(
+        false,
+      );
+      expect(server.dials).toBe(3);
+      expect(server.transport.lastReconnectFailure()).toBe(named);
+      await server.transport.releaseForIdle();
+      expect(await server.transport.ensureConnected()).toBe(true);
+      expect(server.transport.lastReconnectFailure()).toBeUndefined();
+      expect(server.states).toEqual([]);
+    });
+
+    test("stops at end(), and nothing dials after it", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      server.redials = [hanging];
+      const dialing = server.transport.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10);
+      void server.transport.end();
+      expect(await dialing).toBe(false);
+      await failure(server.transport.ensureConnected());
+      await failure(server.transport.list(ROOT));
+      expect(server.dials).toBe(2);
+    });
+
+    test("outlives an abort of the run, for the close's writes, and is the last", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      let signIn = () => {};
+      server.redials = [() => new Promise((resolve) => (signIn = resolve))];
+      const dialing = server.transport.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10);
+      server.run.abort();
+      server.transport.beginTeardown();
+      const marker = server.transport.put(Buffer.from(bytes(4)), MESSAGE);
+      signIn();
+      expect(await dialing).toBe(true);
+      await marker;
+      expect(server.files.has(MESSAGE)).toBe(true);
+      await server.drop();
+      await failure(server.transport.list(ROOT));
+      expect(server.dials).toBe(2);
+    });
+
+    test("is the last where an abort meets it under way and it then fails", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      let fail = () => {};
+      server.redials = [
+        () => new Promise((_, reject) => (fail = () => reject(RELAY_GONE))),
+      ];
+      const dialing = server.transport.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10);
+      server.run.abort();
+      server.transport.beginTeardown();
+      const marker = failure(server.transport.list(ROOT));
+      fail();
+      expect(await afterTheWaits(dialing)).toBe(false);
+      expect(await marker).toBeInstanceOf(SftpSessionClosedError);
+      await failure(afterTheWaits(server.transport.list(ROOT)));
+      expect(server.dials).toBe(2);
+    });
+
+    // The close's first write can come at any step of the reconnect the abort
+    // is ending.
+    test.each([0, 1, 2, 3, 8])(
+      "is made once for the run's close, begun %i steps after an abort in the pause between two dials",
+      async (steps) => {
+        const server = await polling();
+        await server.transport.releaseForIdle();
+        server.redials = [failing(RELAY_GONE)];
+        const polled = server.transport.ensureConnected();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(server.dials).toBe(2);
+        server.run.abort();
+        for (let step = 0; step < steps; step++) await Promise.resolve();
+        server.transport.beginTeardown();
+        await server.transport.put(Buffer.from(bytes(4)), MESSAGE);
+        await polled;
+        expect(server.files.has(MESSAGE)).toBe(true);
+        expect(server.dials).toBe(3);
+        await server.drop();
+        await failure(afterTheWaits(server.transport.list(ROOT)));
+        expect(server.dials).toBe(3);
+        expect(server.states).toEqual([]);
+      },
+    );
+
+    test("is not made after end() in the pause between two dials", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      server.redials = [failing(RELAY_GONE)];
+      const polled = server.transport.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10);
+      server.transport.beginTeardown();
+      void server.transport.end();
+      expect(await afterTheWaits(polled)).toBe(false);
+      await failure(server.transport.list(ROOT));
+      expect(server.dials).toBe(2);
+    });
+
+    test("is made once after an abort, for the run's close alone", async () => {
+      const server = await polling();
+      await server.transport.releaseForIdle();
+      server.run.abort();
+      expect(await server.transport.ensureConnected()).toBe(false);
+      expect(server.dials).toBe(1);
+      server.transport.beginTeardown();
+      server.redials = [failing(RELAY_GONE)];
+      await failure(afterTheWaits(server.transport.list(ROOT)));
+      await failure(afterTheWaits(server.transport.list(ROOT)));
+      expect(server.dials).toBe(2);
+    });
+  });
+
+  describe("and a temporary file this side could not remove meanwhile", () => {
+    test("is removed at the next poll, and another file is left", async () => {
+      const server = await polling();
+      for (const path of [TEMP, MESSAGE, LOCK])
+        server.files.set(path, bytes(1));
+      await server.transport.releaseForIdle();
+      for (const path of [TEMP, MESSAGE, LOCK])
+        await server.transport.safeDelete(path);
+      expect(server.files.size).toBe(3);
+      expect(server.dials).toBe(1);
+      await server.transport.ensureConnected();
+      expect([...server.files.keys()]).toEqual([MESSAGE, LOCK]);
+      expect(server.live.count("remove")).toBe(1);
+      await server.transport.releaseForIdle();
+      await server.transport.ensureConnected();
+      expect(server.live.count("remove")).toBe(0);
+    });
+
+    test("is removed too where a drop cut its removal off", async () => {
+      const server = await polling();
+      server.files.set(TEMP, bytes(1));
+      server.live.cuts = [{ operation: "remove", effect: "none" }];
+      await server.transport.safeDelete(TEMP);
+      await afterTheWaits(names(server.transport));
+      await server.transport.ensureConnected();
+      expect(server.files.size).toBe(0);
+    });
+
+    test("is asked for once where it was already gone", async () => {
+      const server = await polling();
+      await server.transport.safeDelete(TEMP);
+      await server.transport.ensureConnected();
+      expect(server.live.count("remove")).toBe(1);
+      // Its removal, cut off after the server had made it.
+      server.files.set(TEMP, bytes(1));
+      server.live.cuts = [{ operation: "remove", effect: "done" }];
+      await server.transport.safeDelete(TEMP);
+      await afterTheWaits(names(server.transport));
+      await server.transport.ensureConnected();
+      await server.transport.ensureConnected();
+      expect(server.live.count("remove")).toBe(1);
+    });
+
+    test("is left without the setting", async () => {
+      const server = await connected();
+      server.files.set(TEMP, bytes(1));
+      server.live.cuts = [{ operation: "remove", effect: "none" }];
+      await server.transport.safeDelete(TEMP);
+      await names(server.transport);
+      await server.transport.ensureConnected();
+      expect(server.files.size).toBe(1);
+    });
   });
 });

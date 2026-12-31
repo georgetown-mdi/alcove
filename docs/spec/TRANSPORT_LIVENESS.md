@@ -158,7 +158,7 @@ Its connect is bounded as the CLI's is, by `serverConnectTimeoutMs` (the dial's 
 The first covers the relay socket, the key exchange, the host-key check, authentication and the `sftp` subsystem request; on expiry the transport closes the relay socket.
 The second covers SFTP's INIT and VERSION exchange.
 Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one during the sign-in, which rejects with a `BrowserSshSignInUnfinishedError`.
-The run's first connect is one dial attempt. After a dropped session the transport dials again, each dial bounded in the same two windows ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
+The run's first connect is one dial attempt. After a dropped session, or one let go between polls, the transport dials again, each dial bounded in the same two windows ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
 `end()` closes the session and the relay socket at once without waiting on the server.
 
 It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), `@alcove/file-sync`'s one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
@@ -166,7 +166,7 @@ It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepa
 - A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
 - An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.
 - A beat is bounded by the same 60-second deadline as `exists()`, and its outcome is discarded, so a failed beat fails no operation.
-- `end()` stops the beats, and so does the session's end by the server or a dropped connection; a session that follows a drop has beats of its own.
+- `end()` stops the beats, and so does the session's end by the server, a dropped connection, or a release between polls; a session that follows has beats of its own.
 - How a browser delays the timers of a hidden tab, and so the beat, is unmeasured.
 
 It has no slow-operation notice and no TCP keepalive, which a page cannot set.

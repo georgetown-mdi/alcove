@@ -38,6 +38,7 @@ import { BrowserSftpFolderError } from "@psi/transport/browserSftpFolderError";
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 import { SftpClient } from "@psi/transport/browserSsh/sftp/sftpClient";
+import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
@@ -526,9 +527,13 @@ const REQUESTS_BETWEEN_DROPS = 12;
  * `plan`, in the order the run makes the requests. A drop at a read, a listing
  * or a delete waits until no file is being written beside it: the partner could
  * take that file before the browser is back, which leaves its write
- * undetermined.
+ * undetermined. Each session answers `between` requests first.
  */
-function transportCutAt(target: SshTarget, plan: ReadonlyArray<PlannedDrop>) {
+function transportCutAt(
+  target: SshTarget,
+  plan: ReadonlyArray<PlannedDrop>,
+  between = REQUESTS_BETWEEN_DROPS,
+) {
   const waiting = [...plan];
   let writing = 0;
   const transport = (options: BrowserSftpTransportOptions) => {
@@ -550,7 +555,7 @@ function transportCutAt(target: SshTarget, plan: ReadonlyArray<PlannedDrop>) {
               request ?? "",
             );
             const at =
-              answered < REQUESTS_BETWEEN_DROPS || (beside && writing > 0)
+              answered < between || (beside && writing > 0)
                 ? -1
                 : waiting.findIndex((drop) => drop.request === request);
             if (at === -1) {
@@ -685,6 +690,162 @@ describe("an exchange whose connection drops during a run", () => {
       },
       EXCHANGE_TEST_TIMEOUT_MS,
     );
+});
+
+describe("an exchange whose session is let go between polls", () => {
+  /** What one run dialed, and whether each dial reached its sign-in. */
+  interface Dialed {
+    dials: Array<{ relayUrl: string; signedIn: boolean }>;
+    transport: (options: BrowserSftpTransportOptions) => BrowserSftpTransport;
+  }
+
+  /** A transport that notes its dials, each made to `relayFor(its number)`. */
+  const watched = (relayFor?: (dial: number) => string): Dialed => {
+    const dials: Dialed["dials"] = [];
+    return {
+      dials,
+      transport: (options) =>
+        new BrowserSftpTransport({
+          ...options,
+          dial: (dialOptions) => {
+            const relayUrl = relayFor?.(dials.length) ?? dialOptions.relayUrl;
+            const dialed = { relayUrl, signedIn: false };
+            dials.push(dialed);
+            return connectBrowserSsh({
+              ...dialOptions,
+              relayUrl,
+              onSigningIn: (value) => {
+                dialed.signedIn = true;
+                dialOptions.onSigningIn?.(value);
+              },
+            });
+          },
+        }),
+    };
+  };
+
+  const fileOptions = { connectionPerPoll: true };
+
+  for (const seat of ["accepts", "invites"] as const)
+    sshTest(
+      `completes as the browser ${seat}, with a session for each poll`,
+      async () => {
+        const party = await browserParty();
+        const { target } = party;
+        const minted =
+          seat === "invites" ? await inviteAsBrowser(target) : undefined;
+        const cli = await startCliParty(
+          target,
+          minted === undefined
+            ? { seat: "inviter" }
+            : { seat: "acceptor", invitation: minted.encoded },
+        );
+        const token = await decodeInvitation(
+          minted?.encoded ?? cli.invitation ?? "",
+        );
+        const { dials, transport } = watched();
+
+        const browser = await runBrowserParty(party, {
+          sharedSecret: token.sharedSecret,
+          ...(token.expires !== undefined && { expires: token.expires }),
+          prepared:
+            minted === undefined
+              ? await acceptorPrepared(token)
+              : inviterPrepared(minted),
+          fileOptions,
+          transport,
+        });
+        expectBothPartiesLinked(
+          browser,
+          await commands.cliSftpPartyOutcome(cli.id),
+          target,
+          token.sharedSecret,
+        );
+        expect(dials.length).toBeGreaterThan(3);
+        expect(browser.reconnectNotices.raised).toEqual([]);
+        expect(await commands.sharedDirectoryFiles(target.id)).toEqual({});
+      },
+      EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
+  sshTest(
+    "completes over more drops than max_reconnect_attempts, in its wait for the partner and in its polls",
+    async () => {
+      const party = await browserParty({ captureRelayBytes: true });
+      const { target } = party;
+      const minted = await inviteAsBrowser(target);
+      const { transport, waiting } = transportCutAt(
+        target,
+        (
+          ["readdir", "readdir", "readdir", "readdir", "read", "read"] as const
+        ).map((request) => ({ request, carriedOut: false })),
+        // One whole listing, so that no drop falls on a listing's repeat.
+        3,
+      );
+      const running = runBrowserParty(party, {
+        sharedSecret: minted.sharedSecret,
+        expires: minted.expires,
+        prepared: inviterPrepared(minted),
+        fileOptions: { ...fileOptions, maxReconnectAttempts: 1 },
+        transport,
+      });
+      // The wait for the partner holds one session, and lists the folder in it.
+      await vi.waitFor(
+        () =>
+          expect(waiting.map(({ request }) => request)).not.toContain(
+            "readdir",
+          ),
+        { timeout: 60_000 },
+      );
+      const cli = await startCliParty(target, {
+        seat: "acceptor",
+        invitation: minted.encoded,
+      });
+      const browser = await running;
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        target,
+        minted.sharedSecret,
+      );
+      expect(waiting, "the drops the run never reached").toEqual([]);
+      expect(browser.reconnectNotices.raised).toHaveLength(6);
+      expect(browser.reconnectNotices.shown).toEqual([]);
+      expect(await commands.sharedDirectoryFiles(target.id)).toEqual({});
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  sshTest(
+    "ends at a poll that meets another host key, which is offered no sign-in",
+    async () => {
+      const party = await browserParty();
+      const other = await browserParty();
+      const cli = await startCliParty(party.target, { seat: "inviter" });
+      const token = await decodeInvitation(cli.invitation ?? "");
+      const { dials, transport } = watched(
+        (dial) => (dial < 2 ? party : other).target.relayUrl,
+      );
+
+      const browser = await runBrowserParty(party, {
+        sharedSecret: token.sharedSecret,
+        ...(token.expires !== undefined && { expires: token.expires }),
+        prepared: await acceptorPrepared(token),
+        fileOptions,
+        transport,
+      });
+      expect(browser.result).toBeUndefined();
+      expect(failureCauseOf(browser.failure?.error)?.kind).toBe(
+        "sftp-host-key-changed",
+      );
+      expect(dials).toEqual([
+        { relayUrl: party.target.relayUrl, signedIn: true },
+        { relayUrl: party.target.relayUrl, signedIn: true },
+        { relayUrl: other.target.relayUrl, signedIn: false },
+      ]);
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
 });
 
 /** The record values of both parties' input files, minus the header row, of
