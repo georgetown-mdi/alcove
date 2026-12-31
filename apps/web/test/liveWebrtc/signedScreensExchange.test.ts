@@ -19,11 +19,14 @@ import "@mantine/core/styles.css";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 
 import {
+  RECEIPT_DOWNLOAD_LABEL,
+  RECORD_DOWNLOAD_LABEL,
+} from "@exchange/RunSurface";
+import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
-import { RECEIPT_DOWNLOAD_LABEL } from "@exchange/RunSurface";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import { createAppMount, flushPendingUpdates } from "../browser/renderApp";
@@ -193,7 +196,7 @@ async function expectBothReceiptsVerify(params: {
   expect(receiptParties(receipt.text)).toEqual(parties);
   const verified = await commands.verifyBrowserReceipt({
     receipt,
-    record: await downloaded("Download record"),
+    record: await downloaded(RECORD_DOWNLOAD_LABEL),
     keys: await downloaded("Download verification keys"),
     result: await downloaded("Download result"),
     input: BROWSER_CSV,

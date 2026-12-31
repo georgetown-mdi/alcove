@@ -247,7 +247,7 @@ describe(
       try {
         for (const name of [
           "Download result",
-          "Download record",
+          "Download record (holds both parties' full terms)",
           "Download verification keys (keep private)",
         ])
           await page.getByRole("button", { name, exact: true }).click();

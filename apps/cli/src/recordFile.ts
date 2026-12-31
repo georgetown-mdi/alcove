@@ -146,8 +146,8 @@ export function writeExchangeRecord(
             "is not the one pinned for them, so the partner name in the " +
             "record is what they claimed and not what this run confirmed"
           : "") +
-        ". It holds both parties' full terms, column names and matching " +
-        "rules included, and no rows",
+        ". It contains both parties' full terms, including column names and " +
+        "matching rules, and no rows from either file",
     );
     return { kind: "written", paths: { recordFilePath, keysFilePath } };
   } catch (err) {

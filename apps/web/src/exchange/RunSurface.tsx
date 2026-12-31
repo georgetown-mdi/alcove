@@ -670,7 +670,8 @@ export const RECEIPT_DOWNLOAD_LABEL =
 
 /** What the download links name the record and its verification keys, and the
  * caveat shown beside the keys. */
-export const RECORD_DOWNLOAD_LABEL = "Download record";
+export const RECORD_DOWNLOAD_LABEL =
+  "Download record (holds both parties' full terms)";
 export const KEYS_DOWNLOAD_LABEL = "Download verification keys";
 export const KEYS_DOWNLOAD_CAVEAT = "keep private";
 
@@ -845,11 +846,17 @@ export function leftBehindConfirm(
 
 /** What the record holds, and where to check it with its keys. The link opens a
  * new tab: navigating this page away would discard a one-off run's only copy of
- * its downloads. */
-export function RecordPurposeNote() {
+ * its downloads. `describeContents` is false where no record beside the note
+ * holds the terms. */
+export function RecordPurposeNote({
+  describeContents = true,
+}: {
+  describeContents?: boolean;
+}) {
   return (
     <p className={styles.small}>
-      {RECORD_CONTENTS_NOTE} Check it on the{" "}
+      {describeContents ? `${RECORD_CONTENTS_NOTE} Check it` : "Check a record"}{" "}
+      on the{" "}
       <Link to="/verify" target="_blank" rel="noreferrer">
         Verify page
         <NewTabNote />

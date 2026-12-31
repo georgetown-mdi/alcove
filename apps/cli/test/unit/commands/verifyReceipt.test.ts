@@ -262,6 +262,10 @@ const FAILED_HEADLINE =
   "record was altered, or one of the files it was checked with is not from " +
   "this exchange; this check cannot tell which.";
 
+const ALTERED_TERMS_HEADLINE =
+  "VERIFICATION FAILED: the terms the exchange record holds do not give the " +
+  "agreed-terms hash it states, so the record was altered.";
+
 describe("formatVerificationReport", () => {
   const report = (
     outcome: RecordVerificationReport["outcome"],
@@ -1844,6 +1848,7 @@ describe("handler", () => {
       writeFileSync(recordPath, JSON.stringify(record));
       const alone = await runVerify({ record: recordPath });
       expect(alone.stdout).toContain("agreed-terms hash: DOES NOT MATCH");
+      expect(alone.stdout.split("\n")[0]).toBe(ALTERED_TERMS_HEADLINE);
       expect(alone.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
 
       const besideOthers = await runVerify({
@@ -1856,6 +1861,7 @@ describe("handler", () => {
       expect(besideOthers.stdout).toContain(
         `  exchange record: its copy of ${line}`,
       );
+      expect(besideOthers.stdout.split("\n")[0]).toBe(FAILED_HEADLINE);
       expect(besideOthers.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
   });
@@ -1910,6 +1916,17 @@ describe("handler", () => {
         "signed-record": signedPath,
       });
       expect(partnerOnly.stdout).toContain("agreed-terms hash: DOES NOT MATCH");
+    });
+
+    test("terms that do not give the record's hash keep the two-cause headline", async () => {
+      const { recordPath } = await versionOneArtifacts();
+      writeAgreedTerms(recordPath, {
+        partnerTerms: { ...baseInputs.partnerTerms, date: "2020-02-02" },
+      });
+      const { stdout, exitCode } = await runVerify({ record: recordPath });
+      expect(stdout).toContain("agreed-terms hash: DOES NOT MATCH");
+      expect(stdout.split("\n")[0]).toBe(FAILED_HEADLINE);
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
 
     test("an invalid file is reported and supplies no terms", async () => {

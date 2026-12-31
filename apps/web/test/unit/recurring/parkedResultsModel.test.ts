@@ -631,11 +631,10 @@ describe("what the operator is told about keeping results here", () => {
 
   test("both statements name the record files kept with the results", () => {
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
-      "with the run's record (both parties' full terms, column names and " +
-        "matching rules included) and its keys",
+      "the run's record with both parties' full terms, and its keys",
     );
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain(
-      "any record, keys, and agreed terms kept with them",
+      "any record files kept with them",
     );
   });
 
@@ -674,8 +673,7 @@ describe("what the operator is told about keeping results here", () => {
       "everything earlier runs left here",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
-      "results, signed receipts, records, their keys, and agreed terms kept " +
-        "in this browser",
+      "results, signed receipts, and record files kept in this browser",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("Files in your folder");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("accounting of disclosures");

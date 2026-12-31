@@ -108,6 +108,7 @@ import {
 } from "@psi/unfiledDisclosureStore";
 import { PARTNER_SCHEDULE_NOT_A_SCHEDULE } from "@recurring/scheduleEntryModel";
 import { UNFILED_DISCLOSURE_MIGRATIONS } from "@psi/unfiledDisclosure";
+import styles from "@styles/app.module.css";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import {
@@ -3739,6 +3740,46 @@ describe("the results a scheduled run left for this visit", () => {
       downloads.restore();
     }
   });
+
+  test.each([
+    [
+      "with the terms in it",
+      false,
+      "Download record (holds both parties' full terms)",
+      "The record contains both parties' full terms, including column names " +
+        "and matching rules. It contains no rows from either file. Check it " +
+        "on the Verify page (opens in a new tab) with the keys.",
+    ],
+    [
+      "from an earlier version, with a terms file",
+      true,
+      "Download record",
+      "Check a record on the Verify page (opens in a new tab) with the keys.",
+    ],
+  ])(
+    "offers a kept record %s under the label and note that fit it",
+    async (_name, earlier, label, note) => {
+      const file = (fileName: string) => ({ fileName, content: "{}" });
+      const read = parkedRead();
+      if (read.kind !== "parked") throw new Error("nothing parked");
+      const [entry] = read.results.entries;
+      if (entry.kind !== "results") throw new Error("no results parked");
+      entry.recordFiles = {
+        record: file("alcove-record.json"),
+        keys: file("alcove-record.keys.json"),
+        ...(earlier ? { terms: file("alcove-record.terms.json") } : {}),
+      };
+      renderParked(read);
+
+      await expect
+        .element(page.getByRole("button", { name: label, exact: true }))
+        .toBeInTheDocument();
+      expect(
+        document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
+          ?.textContent,
+      ).toBe(note);
+    },
+  );
 
   test("states where the results are, how long they stay, and what removes them", async () => {
     renderParked(parkedRead());

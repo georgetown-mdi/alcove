@@ -262,6 +262,21 @@ describe("a job folder holding several runs' artifacts", () => {
     }
   });
 
+  test.each([false, true])(
+    "the folder answer states a terms file apart from the record: present %s",
+    (withTerms) => {
+      const workdir = scratchDir("run-artifacts-terms");
+      const names = runArtifactNames(EARLIER_STAMP);
+      fs.writeFileSync(path.join(workdir, names.record), "{}");
+      fs.writeFileSync(path.join(workdir, names.keys), "{}");
+      if (withTerms) fs.writeFileSync(path.join(workdir, names.terms), "{}");
+      expect(readJobFolderContents(workdir)).toMatchObject({
+        record: true,
+        terms: withTerms,
+      });
+    },
+  );
+
   test("the folder answer counts each kind of artifact whichever run wrote it", () => {
     const workdir = scratchDir("run-artifacts-folder");
     fs.writeFileSync(
@@ -276,6 +291,7 @@ describe("a job folder holding several runs' artifacts", () => {
     expect(readJobFolderContents(workdir)).toEqual({
       results: true,
       record: false,
+      terms: false,
       sharedSecret: false,
       receipt: true,
       log: false,

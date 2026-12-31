@@ -22,6 +22,7 @@ export type JobFolderAnswer =
 const CONTENT_FIELDS = [
   "results",
   "record",
+  "terms",
   "sharedSecret",
   "receipt",
   "log",

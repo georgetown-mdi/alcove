@@ -122,7 +122,7 @@ Each scheduled run that succeeds writes into the folder:
 | `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret, and its accounting of disclosures, unless that is too large for the file. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |
 
-A run you start yourself writes the results and the three record files, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes the record files alone.
+A run you start yourself writes the results, the record, and its keys, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes only the record and its keys.
 
 To [check a record later](../../docs/WEB_APP.md#checking-a-record-later), you also need that run's `input.csv`: keep a copy elsewhere before you replace it.
 

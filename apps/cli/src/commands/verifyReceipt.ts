@@ -22,6 +22,7 @@ import {
   reconstructCommittedData,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionReadable,
+  recordTermsDoNotGiveItsHash,
   reproductionMismatchCauses,
   resuppliedFilesAreFromAnotherRun,
   toRetainedResult,
@@ -431,6 +432,8 @@ export interface SuppliedVerificationInputs {
   /** The path this command reads the agreed-terms file from, for a version 1
    * record; absent for a record that states the terms itself. */
   agreedTermsFile?: string;
+  /** Whether the exchange record states the agreed terms itself. */
+  recordHoldsTerms?: boolean;
   /** Whether this section includes the note explaining a config that defines no
    * `linkage_terms`. A run reporting both artifacts prints it once, under the
    * first agreed-terms line it explains. Defaults to including it. */
@@ -617,9 +620,17 @@ export function formatVerificationReport(
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
           ? RESULT_FROM_ANOTHER_RUN_HEADLINE
-          : "VERIFICATION FAILED: a check below did not match. Either the " +
-            "exchange record was altered, or one of the files it was checked " +
-            "with is not from this exchange; this check cannot tell which.",
+          : recordTermsDoNotGiveItsHash(
+                supplied.recordHoldsTerms === true,
+                report,
+              )
+            ? "VERIFICATION FAILED: the terms the exchange record holds do " +
+              "not give the agreed-terms hash it states, so the record was " +
+              "altered."
+            : "VERIFICATION FAILED: a check below did not match. Either the " +
+              "exchange record was altered, or one of the files it was " +
+              "checked with is not from this exchange; this check cannot " +
+              "tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(
@@ -629,7 +640,7 @@ export function formatVerificationReport(
   else
     lines.push(
       "VERIFIED: every check below passed, so the exchange record agrees " +
-        "with the files and terms you supplied.",
+        "with itself and with what you supplied.",
     );
 
   for (const [name, status] of Object.entries(report.commitments) as Array<
@@ -1479,6 +1490,7 @@ export async function handler(argv: Arguments): Promise<void> {
         partnerTerms: partnerTerms !== undefined,
         carriedTermsSetAside: signedRead?.carriedTermsSetAside === true,
         receiptStatesLocalTerms: terms.receiptStatesLocalTerms === true,
+        recordHoldsTerms: exchangeRecord?.agreedTerms !== undefined,
         ...(waitsOnTermsFile
           ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
           : {}),

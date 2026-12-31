@@ -213,6 +213,27 @@ export function resuppliedFilesAreFromAnotherRun(
   );
 }
 
+/**
+ * Whether the terms an exchange record holds do not give the agreed-terms hash
+ * the same record states: an alteration of the record, which no other file the
+ * verification read can cause. A difference from a configuration or a receipt
+ * means the hash was checked with terms other than the record's, so it is not
+ * one.
+ *
+ * @param recordHoldsTerms whether the record states `agreedTerms`, which a
+ *   version 1 record does not.
+ */
+export function recordTermsDoNotGiveItsHash(
+  recordHoldsTerms: boolean,
+  report: RecordVerificationReport,
+): boolean {
+  return (
+    recordHoldsTerms &&
+    report.termsHash === "mismatch" &&
+    report.agreedTermsDifferences === undefined
+  );
+}
+
 const ALL_COMMITMENTS: readonly CommitmentName[] = [
   "localPayloadSent",
   "partnerPayloadReceived",

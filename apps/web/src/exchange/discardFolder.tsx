@@ -56,10 +56,13 @@ export function discardFolderItems(contents: JobFolderContents): Array<{
     });
   if (contents.record)
     items.push({
-      files: `${RUN_ARTIFACT_NAME_PATTERNS.record}, ${RUN_ARTIFACT_NAME_PATTERNS.keys}, and ${RUN_ARTIFACT_NAME_PATTERNS.terms}`,
-      what:
-        "the exchange record, its verification keys, and the agreed terms an " +
-        "earlier version of Alcove kept beside them",
+      files: `${RUN_ARTIFACT_NAME_PATTERNS.record} and ${RUN_ARTIFACT_NAME_PATTERNS.keys}`,
+      what: "the exchange record and its verification keys",
+    });
+  if (contents.terms)
+    items.push({
+      files: RUN_ARTIFACT_NAME_PATTERNS.terms,
+      what: "the agreed terms, which this run's record does not hold",
     });
   if (contents.sharedSecret)
     items.push({

@@ -106,6 +106,7 @@ import {
 
 import {
   CLEAR_PARKED_RESULTS_NOTE,
+  KEPT_EARLIER_RECORD_LABEL,
   KEPT_TERMS_FILE_LABEL,
   KEPT_TERMS_FILE_NOTE,
   NO_PARKED_RESULTS_NOTE,
@@ -1276,7 +1277,13 @@ export function ParkedResultsView({
           );
         })
       )}
-      {keptRecords.length > 0 && <RecordPurposeNote />}
+      {keptRecords.length > 0 && (
+        <RecordPurposeNote
+          describeContents={keptRecords.some(
+            (files) => files.terms === undefined,
+          )}
+        />
+      )}
       {keptRecords.some((files) => files.terms !== undefined) && (
         <p className={styles.small}>{KEPT_TERMS_FILE_NOTE}</p>
       )}
@@ -1296,7 +1303,13 @@ export function ParkedResultsView({
  * completed run offers them by. */
 function KeptRecordDownloads({ files }: { files: KeptRecordFiles }) {
   return [
-    { label: RECORD_DOWNLOAD_LABEL, file: files.record },
+    {
+      label:
+        files.terms === undefined
+          ? RECORD_DOWNLOAD_LABEL
+          : KEPT_EARLIER_RECORD_LABEL,
+      file: files.record,
+    },
     {
       label: `${KEYS_DOWNLOAD_LABEL} (${KEYS_DOWNLOAD_CAVEAT})`,
       file: files.keys,

@@ -6,10 +6,13 @@ import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_MIGRATIONS,
-  EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
+import {
+  FormatMigrationError,
+  readableFormatVersions,
+} from "@alcove/document-schema/formatMigration";
 import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
@@ -23,11 +26,11 @@ import {
 } from "@alcove/records/signedReceiptVerification";
 import {
   recordAlterationIsTheOnlyExplanation,
+  recordTermsDoNotGiveItsHash,
   recordedVersionMatches,
   recordedVersionReadable,
 } from "@alcove/records/recordVerification";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
-import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
@@ -157,7 +160,7 @@ const MALFORMED_AGREED_TERMS_MESSAGE =
 
 const MALFORMED_RECORD_MESSAGE =
   "This is not a valid exchange record. Check that you loaded the " +
-  "alcove-record-<time>.json file (the shareable record), not the keys file " +
+  "alcove-record-<time>.json file (the run's record), not the keys file " +
   "or another document.";
 
 const MALFORMED_KEYS_MESSAGE =
@@ -183,7 +186,10 @@ export function unreadableFileMessage(fileName: string): string {
 }
 
 const RECOGNIZED_VERSIONS = {
-  record: { what: "record", version: EXCHANGE_RECORD_VERSION },
+  record: {
+    what: "record",
+    version: readableFormatVersions(EXCHANGE_RECORD_MIGRATIONS).join(" or "),
+  },
   keys: { what: "verification-keys", version: EXCHANGE_KEYS_VERSION },
   "signed-record": {
     what: "signed receipt",
@@ -394,7 +400,7 @@ const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
         "Every commitment opened against the files you supplied, the result " +
         "size the record states matches its matched pairs where it states " +
         "one, and the agreed-terms hash matches. The exchange record agrees " +
-        "with the files and terms you supplied.",
+        "with itself and with the files you supplied.",
     },
     incomplete: {
       tone: "incomplete",
@@ -428,10 +434,24 @@ const RESULT_SIZE_ONLY_HEADLINE: VerdictHeadline = {
     "matches.",
 };
 
-function headlineFor(report: RecordVerificationReport): VerdictHeadline {
-  return report.outcome === "failed" &&
-    recordAlterationIsTheOnlyExplanation(report)
-    ? RESULT_SIZE_ONLY_HEADLINE
+// The failure where the record's own terms do not give its own hash: both come
+// from the record, so no file the reader chose can be the cause.
+const RECORD_TERMS_HEADLINE: VerdictHeadline = {
+  tone: "failed",
+  title: "Verification failed",
+  detail:
+    "The terms the exchange record holds do not give the agreed-terms hash it " +
+    "states, so the record was altered.",
+};
+
+function headlineFor(
+  report: RecordVerificationReport,
+  recordHoldsTerms: boolean,
+): VerdictHeadline {
+  if (recordAlterationIsTheOnlyExplanation(report))
+    return RESULT_SIZE_ONLY_HEADLINE;
+  return recordTermsDoNotGiveItsHash(recordHoldsTerms, report)
+    ? RECORD_TERMS_HEADLINE
     : HEADLINES[report.outcome];
 }
 
@@ -546,7 +566,8 @@ function agreedTermsCopyExplanation(
 ): string {
   if (failure.source === "record-hash")
     return source === "record"
-      ? "The terms it holds do not give the agreed-terms hash it states."
+      ? "The terms the record holds do not give the agreed-terms hash the " +
+          "record states."
       : "Its terms do not give the agreed-terms hash in the exchange record " +
           "you loaded.";
   if (failure.source === "named")
@@ -687,7 +708,7 @@ export function verdictViewModel(
       ? undefined
       : RESULT_SIZE_ROWS[report.resultSize];
   return {
-    headline: headlineFor(report),
+    headline: headlineFor(report, copySource === "record"),
     commitments,
     ...(sizeRow !== undefined
       ? {

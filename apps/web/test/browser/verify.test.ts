@@ -1416,6 +1416,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
     await uploadTo(
       "Agreed terms",
       agreedTermsFile("other.terms.json", {
@@ -1423,14 +1425,13 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         identity: "Party C",
       }),
     );
+    const unused =
+      "This file is not used: the exchange record you loaded holds the " +
+      "agreed terms itself, and they are checked from there.";
+    await expect.element(page.getByText(unused)).toBeInTheDocument();
     await expect
-      .element(
-        page.getByText(
-          "This file is not used: the exchange record you loaded holds the " +
-            "agreed terms itself, and they are checked from there.",
-        ),
-      )
-      .toBeInTheDocument();
+      .poll(() => listening.heard())
+      .toContain(`You chose other.terms.json. ${unused}`);
     await clickSettled(page.getByRole("button", { name: "Verify" }));
     await expect
       .element(page.getByText("Re-derives and matches"))
@@ -1523,7 +1524,11 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect.poll(recordRegion).toBe("");
     await expect.poll(() => said().length).toBe(3);
     await pastTheDialogWait();
-    expect(said().slice(2)).toEqual(["You chose x.terms.json."]);
+    // The record holds the terms, so the file chosen again is said to be unused.
+    expect(said().slice(2)).toEqual([
+      "You chose x.terms.json. This file is not used: the exchange record you " +
+        "loaded holds the agreed terms itself, and they are checked from there.",
+    ]);
     expect(recordRegion()).toBe("");
   });
 

@@ -3993,7 +3993,7 @@ describe("console inviter exchange record on a terminated run", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: `Download record: alcove-record-${RECORD_STAMP}.json`,
+          name: `Download record (holds both parties' full terms): alcove-record-${RECORD_STAMP}.json`,
         }),
       )
       .toBeInTheDocument();

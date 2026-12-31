@@ -7,6 +7,7 @@ const FULL = {
   live: false,
   results: true,
   record: true,
+  terms: true,
   sharedSecret: true,
   receipt: true,
   log: true,
@@ -59,11 +60,40 @@ describe("discardFolderItems", () => {
   test("names each file present by its name on disk, a run's time as <time>", () => {
     expect(discardFolderItems(FULL).map((item) => item.files)).toEqual([
       "alcove-results-<time>.csv",
-      "alcove-record-<time>.json, alcove-record-<time>.keys.json, and alcove-record-<time>.terms.json",
+      "alcove-record-<time>.json and alcove-record-<time>.keys.json",
+      "alcove-record-<time>.terms.json",
       ".alcove.key",
       "alcove-receipt-<time>.json",
       "run.log",
       "input.csv",
+    ]);
+  });
+
+  const RECORD_PAIR = {
+    files: "alcove-record-<time>.json and alcove-record-<time>.keys.json",
+    what: "the exchange record and its verification keys",
+  };
+  const onlyRecordFiles = (terms: boolean) => ({
+    ...FULL,
+    results: false,
+    terms,
+    sharedSecret: false,
+    receipt: false,
+    log: false,
+    input: false,
+  });
+
+  test("a run with no terms file lists the record and its keys alone", () => {
+    expect(discardFolderItems(onlyRecordFiles(false))).toEqual([RECORD_PAIR]);
+  });
+
+  test("a run with a terms file lists it apart from the record", () => {
+    expect(discardFolderItems(onlyRecordFiles(true))).toEqual([
+      RECORD_PAIR,
+      {
+        files: "alcove-record-<time>.terms.json",
+        what: "the agreed terms, which this run's record does not hold",
+      },
     ]);
   });
 
@@ -72,6 +102,7 @@ describe("discardFolderItems", () => {
       discardFolderItems({
         results: false,
         record: false,
+        terms: false,
         sharedSecret: false,
         receipt: false,
         log: false,

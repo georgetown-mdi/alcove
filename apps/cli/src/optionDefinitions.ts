@@ -635,9 +635,10 @@ export function addCommonBootstrapOptions(
       default: true,
       describe:
         "after a successful exchange, write a self-attested exchange record (a " +
-        "local artifact, not a signed receipt) and its private verification " +
-        "keys in the output folder (the working directory when the result " +
-        "goes to stdout); use --no-record to skip",
+        "local artifact, not a signed receipt, that contains both parties' " +
+        "full terms) and its private verification keys in the output folder " +
+        "(the working directory when the result goes to stdout); use " +
+        "--no-record to skip",
     })
     .option("event-stream", {
       type: "boolean",

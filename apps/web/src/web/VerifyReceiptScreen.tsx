@@ -908,6 +908,9 @@ export function VerifyReceiptScreen() {
     }
   }
 
+  const termsFileUnused =
+    agreedTerms?.agreedTerms !== undefined &&
+    record?.record?.agreedTerms !== undefined;
   const bothCsvSupplied = inputCsv !== undefined && resultCsv !== undefined;
   const oneCsvSupplied = (inputCsv !== undefined) !== (resultCsv !== undefined);
   // Every Verify button starts the same run, and only the record leg reads the
@@ -954,10 +957,10 @@ export function VerifyReceiptScreen() {
       <p className={`${styles.small} ${styles.sub}`}>
         Check that an exchange record you kept agrees with the exchange it
         describes: it matches the input and result files you kept, the number of
-        matches it states is the number it holds, and the terms it records are
-        the ones you and your partner agreed to. If both parties signed the
-        exchange, check their signatures too. This is read-only and runs
-        entirely in your browser. Nothing is uploaded.
+        matches it states is the number it holds, and the terms it holds give
+        the agreed-terms hash it states. If both parties signed the exchange,
+        check their signatures too. This is read-only and runs entirely in your
+        browser. Nothing is uploaded.
       </p>
 
       <Stack gap="lg" mt="md">
@@ -993,7 +996,11 @@ export function VerifyReceiptScreen() {
           hint="Only for an exchange record an earlier version of Alcove wrote, which does not hold the terms. Your copy or your partner's: alcove-record-<time>.terms.json"
           chosenName={agreedTerms?.file.name}
           readFrom={agreedTerms?.file}
-          alsoSaid={saidAfterName(AGREED_TERMS_REFUSED_TITLE, agreedTerms)}
+          alsoSaid={
+            termsFileUnused
+              ? TERMS_FILE_UNUSED_NOTE
+              : saidAfterName(AGREED_TERMS_REFUSED_TITLE, agreedTerms)
+          }
           onFile={(file, choice) => void onAgreedTermsFile(file, choice)}
         />
         {agreedTerms?.alert !== undefined && (
@@ -1002,10 +1009,9 @@ export function VerifyReceiptScreen() {
             message={agreedTerms.alert}
           />
         )}
-        {agreedTerms?.agreedTerms !== undefined &&
-          record?.record?.agreedTerms !== undefined && (
-            <p className={styles.small}>{TERMS_FILE_UNUSED_NOTE}</p>
-          )}
+        {termsFileUnused && (
+          <p className={styles.small}>{TERMS_FILE_UNUSED_NOTE}</p>
+        )}
       </Stack>
 
       <div className={styles.workFoot}>

@@ -3295,9 +3295,9 @@ describe("inviter screen", () => {
       document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
         ?.textContent,
     ).toBe(
-      "The record holds both parties' full terms, column names and matching " +
-        "rules included, and no rows. Check it on the Verify page (opens in " +
-        "a new tab) with the keys.",
+      "The record contains both parties' full terms, including column names " +
+        "and matching rules. It contains no rows from either file. Check it " +
+        "on the Verify page (opens in a new tab) with the keys.",
     );
   });
 
@@ -3362,9 +3362,9 @@ describe("inviter screen", () => {
       document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
         ?.textContent,
     ).toBe(
-      "The record holds both parties' full terms, column names and matching " +
-        "rules included, and no rows. Check it on the Verify page (opens in a " +
-        "new tab) with the keys.",
+      "The record contains both parties' full terms, including column names " +
+        "and matching rules. It contains no rows from either file. Check it " +
+        "on the Verify page (opens in a new tab) with the keys.",
     );
     expect(document.body.textContent).not.toContain(
       "store them with the record",

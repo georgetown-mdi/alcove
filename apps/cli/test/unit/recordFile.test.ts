@@ -311,7 +311,7 @@ test.each([
         m.includes("wrote self-attested exchange record"),
       ),
     ).toMatch(
-      /\. It holds both parties' full terms, column names and matching rules included, and no rows$/,
+      /\. It contains both parties' full terms, including column names and matching rules, and no rows from either file$/,
     );
   },
 );

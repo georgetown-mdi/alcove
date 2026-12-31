@@ -536,6 +536,14 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
 });
 
 describe("the terms the exchange record holds", () => {
+  const ALTERED_HEADLINE =
+    "The terms the exchange record holds do not give the agreed-terms hash it " +
+    "states, so the record was altered.";
+  const TWO_CAUSE_HEADLINE =
+    "A check below did not match. Either the exchange record was altered, or " +
+    "one of the files it was checked with is not from this exchange. This " +
+    "check cannot tell which.";
+
   const changed = (terms: LinkageTerms): LinkageTerms => ({
     ...terms,
     date: "2020-02-02",
@@ -589,12 +597,13 @@ describe("the terms the exchange record holds", () => {
   });
 
   test.each(EACH_HALF)(
-    "fail the record's verdict with %s changed",
+    "fail the record's verdict with %s changed, as an alteration",
     async (_name, halves) => {
       const { record, keys } = await buildExchangeRecord(inputs);
       const verdict = await recordVerdict(withTerms(record, halves), keys);
       expect(verdict.termsHash.tone).toBe("failed");
       expect(verdict.headline.tone).toBe("failed");
+      expect(verdict.headline.detail).toBe(ALTERED_HEADLINE);
     },
   );
 
@@ -606,6 +615,7 @@ describe("the terms the exchange record holds", () => {
       { receipt: receiptHolding(PARTNER_TERMS) },
     );
     expect(verdict.headline.tone).toBe("failed");
+    expect(verdict.headline.detail).toBe(TWO_CAUSE_HEADLINE);
     expect(verdict.agreedTermsCopy).toEqual([
       {
         label: "The terms in the exchange record",
@@ -644,6 +654,7 @@ describe("the terms the exchange record holds", () => {
     ]) {
       const verdict = await recordVerdict(record, keys, { file: altered });
       expect(verdict.termsHash.tone).toBe("failed");
+      expect(verdict.headline.detail).toBe(TWO_CAUSE_HEADLINE);
     }
   });
 
@@ -681,7 +692,8 @@ describe("the terms the exchange record holds", () => {
     test.each([
       [
         ...EACH_HALF[0],
-        "The terms it holds do not give the agreed-terms hash it states.",
+        "The terms the record holds do not give the agreed-terms hash the " +
+          "record states.",
       ],
       [
         ...EACH_HALF[1],
