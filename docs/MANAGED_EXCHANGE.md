@@ -2066,7 +2066,8 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     partner for terms that leave it out.
   - **A date of birth used only to find records that have none** can go without
     a column. All your records then count as having none, and a linkage key for
-    records without one can match two different people. The page says so. If
+    records without one can match two different people. The page says so, and
+    names the line where the new terms use more than one date of birth. If
     your file has the dates, choose their column. Choose **Not in my file** where
     the page picked a column that is not a date of birth.
   - **Your cleaning steps** follow the change: the steps of a field your partner
@@ -2107,7 +2108,8 @@ stops the run is shown as a terms update is.
   promptly. Where your input file does not cover the new terms, there is nothing
   to accept: the page keeps your partner's terms as a scheduled run does, before
   it asks, and the question says why, with **Stop this run** as its one button.
-  Stop the run, then choose the columns on the exchange's page.
+  Stop the run, then do what the question says. Where it asks for a column,
+  you choose it on the exchange's page.
   Where the exchange itself changed while a question that stops the run was
   open, **Accept** saves nothing, and the page keeps your partner's terms for
   you to review.

@@ -234,9 +234,8 @@ export function managedCleaningUnder(
 /**
  * The column name each of `fields` is found by, in a file with `columns` and
  * under `terms`, where a run takes its columns from the file. A field with no
- * such name is left out: one whose type another field a key reads has too,
- * since a name tells only the type, and one whose name would take a column from
- * another field.
+ * such name is left out, as is one whose type another field a key reads has
+ * too, since a name tells only the type.
  */
 export function columnNamesFound(
   terms: LinkageTerms,
@@ -244,13 +243,6 @@ export function columnNamesFound(
   fields: ReadonlyArray<LinkageField>,
 ): Map<string, string> {
   const read = fieldsRead(terms);
-  const readUnder = (names: ReadonlyArray<string>) =>
-    matchedFieldColumns(
-      managedMetadataOver(undefined, names),
-      terms,
-      undefined,
-    );
-  const before = readUnder(columns);
   const alone = fields.filter(
     ({ name, type }) =>
       !terms.linkageFields.some(
@@ -258,12 +250,17 @@ export function columnNamesFound(
           other.name !== name && other.type === type && read.has(other.name),
       ),
   );
-  const after = readUnder([...columns, ...alone.map(({ type }) => type)]);
-  if ([...before].some(([name, column]) => after.get(name) !== column))
-    return new Map();
+  const found = matchedFieldColumns(
+    managedMetadataOver(undefined, [
+      ...columns,
+      ...alone.map(({ type }) => type),
+    ]),
+    terms,
+    undefined,
+  );
   return new Map(
     alone
-      .filter(({ name, type }) => after.get(name) === type)
+      .filter(({ name, type }) => found.get(name) === type)
       .map(({ name, type }) => [name, type]),
   );
 }

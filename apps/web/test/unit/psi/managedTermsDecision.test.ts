@@ -528,6 +528,44 @@ describe("a date of birth that only a key's condition reads", () => {
     expect(() => prepare(decision.exchangeFile, COLUMNS)).not.toThrow();
   });
 
+  test("is named as its line is where the terms read another date of birth, which has a column", () => {
+    const columns = [...COLUMNS, "birthday_x"];
+    const cleaning = getDefaultStandardization(OWN_METADATA, ownTerms, {
+      dateInputFormat: "MM/DD/YYYY",
+    }).map((entry) =>
+      entry.output === dob ? { ...entry, input: "birthday_x" } : entry,
+    );
+    const decision = decided(
+      recordHolding({ standardization: cleaning }),
+      {
+        ...partnerBefore,
+        linkageFields: [
+          ...partnerBefore.linkageFields,
+          { name: "birth2", type: "date_of_birth" },
+        ],
+        linkageKeys: [
+          ...partnerBefore.linkageKeys,
+          {
+            name: "last name, no second date",
+            elements: [{ field: fieldOfType("last_name") }],
+            condition: { missingField: "birth2" },
+          },
+        ],
+      },
+      columns,
+    );
+    expect(decision.acceptable).toBe(true);
+    expect(decision.withoutColumn.map(({ name }) => name)).toEqual(["birth2"]);
+    const said =
+      'No column is in use for Date of birth "birth2", so all your records ' +
+      "count as having no value for it. A linkage key for records without it " +
+      "can then match two different people.";
+    expect(termsNoColumnNotes(decision, false)).toEqual([said]);
+    expect(termsNoColumnNotes(decision, true)).toEqual([
+      `${said} If your file has the dates, choose their column above.`,
+    ]);
+  });
+
   test("does not hide a field that needs a column, and is not stated where it has one", () => {
     const both = decided(
       recordHolding(WITHOUT_DATE),

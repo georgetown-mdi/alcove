@@ -20,6 +20,7 @@ import type {
   ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /** The control that opens the new terms. */
 export const NEW_TERMS_LABEL = "The new terms";
@@ -131,20 +132,32 @@ function otherReasonText({
         "terms.";
 }
 
-/** The fields with no column, each as its line of the list names it. */
-function missingLabels({
+/** The fields a key of the new terms reads, a line of the list each. */
+function listedFields({
   exchangeFile: { linkageTerms },
-  missing,
-}: ManagedTermsDecision): Array<string> {
+}: ManagedTermsDecision): Array<LinkageField> {
   const read = fieldsRead(linkageTerms);
-  const fields = linkageTerms.linkageFields.filter(({ name }) =>
-    read.has(name),
-  );
-  const labels = fieldLineLabels(fields);
-  return missing.map(
-    ({ field }) => labels[fields.findIndex(({ name }) => name === field.name)],
+  return linkageTerms.linkageFields.filter(({ name }) => read.has(name));
+}
+
+/** `fields`, each as its line of the list names it. */
+function lineLabels(
+  decision: ManagedTermsDecision,
+  fields: ReadonlyArray<LinkageField>,
+): Array<string> {
+  const listed = listedFields(decision);
+  const labels = fieldLineLabels(listed);
+  return fields.map(
+    (field) => labels[listed.findIndex(({ name }) => name === field.name)],
   );
 }
+
+/** The fields a run refuses the file for, as their lines name them. */
+const missingLabels = (decision: ManagedTermsDecision): Array<string> =>
+  lineLabels(
+    decision,
+    decision.missing.map(({ field }) => field),
+  );
 
 /** What a person does about the fields with no column where the exchange finds
  * its columns by their names: the name to give each, where there is one. */
@@ -196,22 +209,34 @@ function missingSentTexts({
 }
 
 /** What follows where no column is in use for a field that only a key's
- * condition reads: every record then meets the condition. `listed` is whether
- * the reader can choose its column in the list above. */
+ * condition reads: every record then meets the condition. Where another field
+ * of its type is read too, the field is named as its line names it. `choosable`
+ * is whether the reader can choose its column in the list above. */
 export function termsNoColumnNotes(
-  { withoutColumn }: ManagedTermsDecision,
-  listed: boolean,
+  decision: ManagedTermsDecision,
+  choosable: boolean,
 ): Array<string> {
-  const words = withoutColumn.flatMap(({ type }) =>
-    admitsMissingFieldConditionType(type)
-      ? [MISSING_FIELD_CONDITION_TYPE_WORDS[type]]
-      : [],
-  );
-  return [...new Set(words)].map(
-    (word) =>
-      `No column is in use for ${word}, so all your records count as having ` +
-      "none. A linkage key for records without one can then match two " +
-      "different people." +
-      (listed ? " If your file has the dates, choose their column above." : ""),
+  const { withoutColumn } = decision;
+  const listed = listedFields(decision);
+  const labels = lineLabels(decision, withoutColumn);
+  const notes = withoutColumn.flatMap(({ type }, index) => {
+    if (!admitsMissingFieldConditionType(type)) return [];
+    const alone = listed.filter((field) => field.type === type).length === 1;
+    return [
+      alone
+        ? `No column is in use for ${MISSING_FIELD_CONDITION_TYPE_WORDS[type]}, ` +
+          "so all your records count as having none. A linkage key for " +
+          "records without one can then match two different people."
+        : `No column is in use for ${labels[index]}, so all your records ` +
+          "count as having no value for it. A linkage key for records " +
+          "without it can then match two different people.",
+    ];
+  });
+  return [...new Set(notes)].map(
+    (note) =>
+      note +
+      (choosable
+        ? " If your file has the dates, choose their column above."
+        : ""),
   );
 }
