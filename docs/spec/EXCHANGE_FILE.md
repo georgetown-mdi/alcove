@@ -215,9 +215,9 @@ that promises, and what it does not, is bounded:
   Alcove writes for those settings, not with an arbitrary hand-authored file.
 - **An in-place edit does not go through this writer.** `alcove config set`,
   like the other commands that edit an existing `alcove.yaml` in place
-  (recording a pin, saving a run's columns and
-  cleaning, applying a terms update), changes the parsed document
-  itself (`editConfigInPlace`, `packages/party-files/src/configInPlaceEdit.ts`): every line
+  (recording a pin, saving a run's columns and cleaning, applying a terms
+  update), changes the parsed document itself
+  (`editConfigInPlace`, `packages/party-files/src/configInPlaceEdit.ts`): every line
   it does not change keeps its bytes and comments. The console's save of an
   opened configuration makes the same edit, on any channel, so it keeps them
   too. A terms block that save replaces is written whole, and is left
@@ -233,10 +233,12 @@ that promises, and what it does not, is bounded:
   an anchor that an alias outside that value uses, and the refusal names the
   anchor's line. A run that records a value into its configuration after
   making contact makes the same check on that value's key path before it
-  connects (`assertRunConfigWritesUnanchored`), with one exception. A
+  connects (`assertRunConfigWritesUnanchored`), with two exceptions. A
   partner's changed linkage terms taken on at a terminal are checked when the
   change arrives, inside the terms exchange and before any linkage key or
-  payload moves.
+  payload moves. The columns and cleaning a run saves are checked when it
+  saves them, after it has succeeded, and a refusal there is a warning
+  (`saveRunColumns`, `apps/cli/src/runColumns.ts`).
   `alcove invite` keeping a configuration makes the check before it creates a
   server or an invitation.
 

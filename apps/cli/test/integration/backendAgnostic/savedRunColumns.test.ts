@@ -198,7 +198,11 @@ const DEFAULT_CLEANING = getDefaultStandardization(
   { dateInputFormat: "MM/DD/YYYY" },
 );
 
-test.each([
+test.each<{
+  stated: string;
+  spec: Partial<ExchangeSpec>;
+  gains: Array<"metadata" | "standardization">;
+}>([
   { stated: "neither block", spec: {}, gains: ["metadata", "standardization"] },
   {
     stated: "the columns",
