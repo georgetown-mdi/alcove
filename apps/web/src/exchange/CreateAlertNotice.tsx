@@ -13,10 +13,12 @@ export function CreateAlertNotice({
   alert,
   children,
   controls,
+  retrying,
 }: {
   alert: AlertContent;
   children?: ReactNode;
   controls?: ReactNode;
+  retrying?: boolean;
 }) {
   return (
     <SpokenAlert
@@ -24,6 +26,7 @@ export function CreateAlertNotice({
       title={alert.title}
       icon={<IconAlertCircle />}
       controls={controls}
+      retrying={retrying}
       mt="md"
     >
       <span style={{ whiteSpace: "pre-line" }}>{alert.message}</span>

@@ -1154,6 +1154,7 @@ export function ConsoleInviterScreen() {
           {createAlert !== undefined && (
             <CreateAlertNotice
               alert={createAlert}
+              retrying={reopening}
               controls={
                 createAlert.reopensConfiguration === true && (
                   <Group mt="sm">

@@ -124,6 +124,23 @@ test("the same refusal of a second try is spoken again", async () => {
   await expect.poll(status.heard).toEqual([SPOKEN, SPOKEN]);
 });
 
+test("a notice with no title draws no title row or label, and speaks its text alone", async () => {
+  app.render(
+    createElement(Failing, {
+      notice: createElement(SpokenAlert, {
+        color: "error",
+        children: REASON,
+      }),
+    }),
+  );
+  await press();
+  await expect.poll(status.heard).toEqual([REASON]);
+  const box = document.querySelector(".mantine-Alert-root");
+  expect(box?.textContent).toBe(REASON);
+  expect(box?.querySelector(".mantine-Alert-title")).toBeNull();
+  expect(box?.hasAttribute("aria-labelledby")).toBe(false);
+});
+
 test("a notice that takes the focus is a group and in no status region", async () => {
   app.render(
     createElement(Failing, {

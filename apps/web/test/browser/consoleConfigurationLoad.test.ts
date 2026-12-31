@@ -8220,6 +8220,33 @@ describe("the review step of an opened configuration's run", () => {
     },
   );
 
+  test("an opening again that fails the way the last one did is spoken again", async () => {
+    await goToReview({}, undefined, undefined, undefined, {
+      saveAnswerLost: true,
+    });
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    const reopen = page.getByRole("button", {
+      name: REOPEN_CONFIGURATION_LABEL,
+    });
+    const spoken = page
+      .getByRole("status")
+      .filter({ hasText: UNCONFIRMED_WRITE_ALERTS.save.title });
+    const timeout = 5000;
+    failingRead.on = true;
+    await reopen.click();
+    await expect
+      .element(spoken, { timeout })
+      .toMatchTextContent("The console could not read your working folder.");
+    const region = spoken.element();
+    const said = region.textContent;
+
+    const release = holdAnswers(readHold);
+    await reopen.click();
+    await expect.poll(() => region.textContent).toBe("");
+    release();
+    await expect.poll(() => region.textContent, { timeout }).toBe(said);
+  });
+
   test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {
     await goToReview();
     applyTermsRoute.answers.push({

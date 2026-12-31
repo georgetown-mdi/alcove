@@ -9,10 +9,10 @@ import type { ReactNode } from "react";
 import type { StatusColour } from "@theme";
 
 /**
- * An Alert with a title that appears without taking the focus. The box is no
- * live region: as one, VoiceOver spoke its title and not the text below. A
- * hidden status region beside it speaks both. One that takes the focus is a
- * `FocusedAlert`.
+ * An Alert that appears without taking the focus. The box is no live region: as
+ * one, VoiceOver spoke its title and not the text below. A hidden status region
+ * beside it speaks the title, where there is one, and the text. One that takes
+ * the focus is a `FocusedAlert`.
  */
 export function SpokenAlert({
   color,
@@ -23,7 +23,7 @@ export function SpokenAlert({
   ...others
 }: Omit<AlertProps, "color" | "role" | "title" | "children"> & {
   color: StatusColour;
-  title: ReactNode;
+  title?: ReactNode;
   children: ReactNode;
   /** Buttons inside the box, below its text. They are not spoken with it. */
   controls?: ReactNode;
@@ -39,7 +39,9 @@ export function SpokenAlert({
         {...others}
         color={color}
         role="presentation"
-        title={<span ref={titleRef}>{title}</span>}
+        title={
+          title === undefined ? undefined : <span ref={titleRef}>{title}</span>
+        }
       >
         <div ref={bodyRef}>{children}</div>
         {controls}
