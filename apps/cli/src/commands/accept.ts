@@ -1122,6 +1122,7 @@ function acceptedDataSpec(params: {
   rows: Awaited<ReturnType<typeof loadInputRows>> | undefined;
   /** This acceptance keeps a configuration already at the path. */
   keepsConfiguration: boolean;
+  configFile: string;
   keptBlocks: ReturnType<typeof keptDataBlocks>;
   requestedColumns: ReadonlyArray<string>;
   csvDelimiter: string | undefined;
@@ -1136,6 +1137,7 @@ function acceptedDataSpec(params: {
     myIdentity,
     rows,
     keepsConfiguration,
+    configFile,
     keptBlocks,
     requestedColumns,
     csvDelimiter,
@@ -1191,7 +1193,7 @@ function acceptedDataSpec(params: {
         rows.columns,
         myTerms,
         keepsConfiguration
-          ? INVITATION_PREFLIGHT_MESSAGING
+          ? { ...INVITATION_PREFLIGHT_MESSAGING, configPath: configFile }
           : FIRST_ACCEPT_PREFLIGHT_MESSAGING,
         kept?.standardization,
         kept?.metadata,
@@ -2295,6 +2297,7 @@ async function validateOnlineAccept(
     myIdentity,
     rows,
     keepsConfiguration: reuseExistingConfig,
+    configFile: options.configFile,
     keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,
@@ -2599,6 +2602,7 @@ async function validateOfflineAccept(
     myIdentity,
     rows,
     keepsConfiguration: reuseExistingConfig,
+    configFile: options.configFile,
     keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,

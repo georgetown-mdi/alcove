@@ -798,6 +798,7 @@ export function resolveInvitePositionals(
 function mintPreflightMessaging(configPath: string): LinkagePreflightMessaging {
   return {
     source: "configuration",
+    configPath,
     blockConsequence:
       "Generating an invitation would hand your partner terms that this " +
       "configuration's own exchange refuses to run, discovered only after " +

@@ -65,7 +65,7 @@ Command line arguments take precedence over values in the configuration file, so
 
 - **A credential typed as a value** -- in `--server-password`, `--server-private-key`, `--server-private-key-passphrase`, `--server-provision-bearer`, or `--server-provision-password`, or as the password in a URL -- draws a warning as soon as the arguments are read, before anything is contacted, naming the `@path` form that command takes. `alcove init`, which has no credential flag, names the configuration-file form instead.
 - **What a saved configuration holds.** A command that writes a configuration -- a quick exchange run with `--save`, or `invite`/`accept` -- records the `@path` reference, not the resolved secret. A literal credential is saved as-is, with a warning naming the field and the `@path` form; move the value into a file before you commit or share the configuration. A URL password that begins with `@` cannot be saved, since it would read as a reference: `init`, `invite`, `accept`, and a `--save` run refuse it before connecting, and you pass `--server-password @path` instead.
-- **Permissions.** A configuration a command creates is owner-only (mode `0600`; on Windows, an access list granting only your account). A command that edits an existing `alcove.yaml` -- `config set`, `accept` or `invite` reusing one, or `exchange` recording a pin or its columns -- keeps its permissions and never widens them (on Windows it makes the file owner-only), and where `alcove.yaml` is a link it writes the file the link names and leaves the link in place ([how](spec/CREDENTIAL_STORAGE.md#rewriting-the-configuration-in-place)). A file it cannot write, or one in a folder it cannot write, is left unchanged, and the command stops naming it.
+- **Permissions.** A configuration a command creates is owner-only (mode `0600`; on Windows, an access list granting only your account). A command that edits an existing `alcove.yaml` -- `config set`, `accept` or `invite` reusing one, or `exchange` recording a pin or its columns -- keeps its permissions and never widens them (on Windows it makes the file owner-only), and where `alcove.yaml` is a link it writes the file the link names and leaves the link in place ([how](spec/CREDENTIAL_STORAGE.md#rewriting-the-configuration-in-place)). A file it cannot write, or one in a folder it cannot write, is left unchanged, and the command stops naming it. The exception is [the columns and cleaning a run saves](#the-columns-and-cleaning-a-run-saves): the run is already complete, so it warns and its exit code does not change.
 - **When it is read.** A saved `@path` is resolved when the configuration loads, before any network activity. A file that has been moved, deleted, made unreadable, or emptied fails the load with a usage error naming the reference, and no connection is attempted.
 
 Written with `@path` references, the configuration holds no secret and can be committed to version control. That protects its author, not whoever runs it: never run `alcove exchange` against a configuration from an untrusted source. The run reads every `@path` it names from your disk with your privileges, and for an SFTP exchange sends the resolved `server.password` to the configured `server.host`. An invitation holds no credential, so only a substituted configuration file reaches this. Threat model: [Configuration-file trust boundary](SECURITY_DESIGN.md#configuration-file-trust-boundary).
@@ -1054,20 +1054,58 @@ Where the file cannot be written, such as in a folder mounted read-only, the mes
 
 ### The columns and cleaning a run saves
 
-An `alcove.yaml` with no [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block does not say which columns to match on, so a run infers them from the names in your file; with no [`standardization`](EXCHANGE_REFERENCE.md#data-standardizing-transformations) block, it cleans them by the defaults. After a successful `alcove exchange`, or an `alcove accept` that keeps a configuration and runs it, the run adds whichever of the two blocks is missing, holding what it used. Later runs then match on the same columns, cleaned the same way, whatever columns your file gains. A [common ID that labels your rows](EXCHANGE_REFERENCE.md#input-metadata) stops labelling them once the file gains another ID column; to keep it, give its entry `role: identifier`. The run writes on standard error, or in the `--log-file`, which column each field was read from:
+An `alcove.yaml` with no [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block does not say which columns to match on, so a run infers them from the names in your file; with no [`standardization`](EXCHANGE_REFERENCE.md#data-standardizing-transformations) block, it cleans them by the defaults. After a successful `alcove exchange`, or an `alcove accept` that keeps a configuration and runs it, the run adds whichever of the two blocks is missing, holding what it used. Later runs then match on the same columns, cleaned the same way, whatever columns your file gains. The run writes on standard error, or in the `--log-file`, which column each field was read from:
 
 ```
-saved in alcove.yaml: the columns this run matched on and how it cleaned them. Later runs do the same.
+saved in ./alcove.yaml: the columns this run matched on and how it cleaned them. Later runs use the same ones. If a column below is wrong, change it in that file, under metadata and standardization.
   last name: last_name
   date of birth: dob
 ```
 
 - **Only a missing block is added.** A block you wrote is not changed, and the rest of the file keeps its comments and order; the commented example of the two blocks that `alcove init` writes is removed. A configuration with both blocks gains nothing, and the run writes no such lines. A column the run [found by name](EXCHANGE_REFERENCE.md#a-field-no-listed-column-serves) is in neither block, and the lines do not name it. Where leaving it out would change what a later run reads, the columns are not saved.
 - **When nothing is saved.** A run that fails or is stopped saves nothing, and neither does one whose result shows that nothing matched, since a wrong column can be the cause. A party that receives no result cannot tell, and saves after any completed run.
-- **Dates that could be read two ways.** Where the dates in a column do not show which layout they use, such as `02/03/1975` with no day above 12 anywhere in the column, the run saves the columns but not the cleaning, and says so. A later run whose dates do show it saves the cleaning.
-- **A configuration that cannot be written**, because it is read-only or holds the place through a YAML anchor, does not change the run's result or its exit code. A warning names the file and what was not saved, and each later run tries again. Where you keep the file read-only, run once over a writable copy and use the file it saved.
+- **A matched column renamed later** stops the run before it connects (exit 64), because the blocks still name the old one. Rename the column in your file back, or change the name wherever `alcove.yaml` lists it, under `metadata` and `standardization`.
+- **An ID column that labels your rows, renamed later,** does not stop the run: the result labels your rows by their position in the file instead. Change its name under `metadata`.
+- **A common ID that labels your rows** stops doing so once the file gains another ID column. To keep it, set `role: identifier` on its [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) entry.
+- **Dates whose layout is not clear.** The run saves the columns but not the cleaning, and says which of these it met:
+  - **The dates fit two layouts equally**, such as `02/03/1975` with no day above 12 anywhere in the column. The run names the layout it read them in and the other one. If it read them correctly, do nothing: a run whose dates include a day above 12 saves the cleaning. If not, [set the layout yourself](#setting-the-date-layout-yourself).
+  - **More of the dates fit another layout than the one the run used**, such as `25/01/80`, day first with a two-digit year, which no run chooses by itself. A warning names both layouts. Matches may be missing, so [set the layout](#setting-the-date-layout-yourself) and run again.
+  - **The dates are in more than one layout.** A warning says so, and only the dates in the layout it names were read. Write every date in the column in one layout.
+  - **No value reads as a date**, in a column you allow to be blank. If the column does hold dates, [set their layout](#setting-the-date-layout-yourself).
+
+  A run that matched nothing saves nothing and writes none of these lines. Its `inferred date of birth format` line still names the layout it read.
+- **A configuration that cannot be written**, because it is read-only or uses a YAML anchor, alias, or merge key where the blocks would go, does not change the run's result or its exit code. A warning names the file and what was not saved, and each later run tries again. To stop the warning on a file you keep read-only, [add the blocks to it](#adding-the-blocks-to-a-read-only-configuration).
 
 To match on another column, or clean one differently, edit the blocks, or remove both and run again.
+
+#### Setting the date layout yourself
+
+The layout is the `input_format` of the date's cleaning, in the `standardization` block. The block must hold the cleaning of every field, not only the date: a field it leaves out is matched on without cleaning. Where `alcove.yaml` has the block, change `input_format` there. Where it has none, take a whole one from `alcove init`:
+
+1. In the folder that holds `alcove.yaml`, write a second configuration from the same input file. It contacts nobody and does not change `alcove.yaml`:
+
+   ```sh
+   alcove init --config-file cleaning.yaml input.csv
+   ```
+
+2. Copy the whole `standardization` block from `cleaning.yaml` to the end of `alcove.yaml`.
+3. In the copy, under `output: date_of_birth`, set `input_format` to your dates' layout, such as `DD/MM/YY`. The layout is written with `YYYY` or `YY`, `MM`, and `DD`.
+4. Run `alcove check`. It names any entry whose `output` is not a field your terms match on. Delete that entry, or, where your terms give the field another name, set `output` to that name.
+5. Delete `cleaning.yaml`, and run the exchange again.
+
+#### Adding the blocks to a read-only configuration
+
+Each run replaces the shared secret in the key file, so these steps copy the configuration alone and use your usual key file. A run over a copy of the key file would leave the original out of date.
+
+1. Copy `alcove.yaml` to a folder you can write. Where it names a file by a relative path, write that path in full in the copy, since [a relative path is read from the folder holding the file](#configuration).
+2. Run the exchange once over the copy, naming your usual key file:
+
+   ```sh
+   alcove exchange --config-file /path/to/copy/alcove.yaml --key-file /path/to/usual/.alcove.key input.csv
+   ```
+
+3. Copy the `metadata` and `standardization` blocks the run saved from the copy into the read-only file, by whatever means you change that file. If the run said the cleaning is not saved, add `standardization` by [the steps above](#setting-the-date-layout-yourself).
+4. Delete the copy. Later runs use the read-only file as before.
 
 ### When your partner's terms change
 

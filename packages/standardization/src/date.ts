@@ -240,8 +240,18 @@ export function bestDateInputFormats(
   values: Iterable<string>,
   others: ReadonlyArray<string> = [],
 ): string[] {
+  return scanDateInputFormats(steps, values, others)?.formats ?? [];
+}
+
+/** The scan {@link bestDateInputFormats} makes; `undefined` where no step
+ * parses a date or a step cannot be built. */
+function scanDateInputFormats(
+  steps: ReadonlyArray<StandardizationStep>,
+  values: Iterable<string>,
+  others: ReadonlyArray<string>,
+): { formats: string[]; parsed: number } | undefined {
   const stated = statedDateInputFormat(steps);
-  if (stated === undefined) return [];
+  if (stated === undefined) return undefined;
   const parsing = steps.slice(0, dateParsingStepIndex(steps) + 1);
   let parsers: Array<FormatParser<string>>;
   try {
@@ -249,13 +259,60 @@ export function bestDateInputFormats(
       (format) => formatParser(format, withDateInputFormat(parsing, format)),
     );
   } catch {
-    return [];
+    return undefined;
   }
   const scan = createFormatScan(parsers);
   for (const value of values) {
     if (!scan.add(value)) break;
   }
-  return scan.result().formats;
+  return scan.result();
+}
+
+/** The layouts no run infers, each under the inferred one that differs from it
+ * only in the order of day and month. */
+const DAY_FIRST_OF: ReadonlyMap<string, string> = new Map([
+  ["MMDDYYYY", "DDMMYYYY"],
+  ["MM/DD/YY", "DD/MM/YY"],
+]);
+
+/** How a column's values bear out the layout they were read under. */
+export type DateLayoutEvidence =
+  /** No other layout parses as many of them. */
+  | { shows: "layout" }
+  /** `other` parses as many, so either could be the layout. */
+  | { shows: "either"; other: string }
+  /** `other` parses more. */
+  | { shows: "other"; other: string }
+  /** No layout parses more than half of the values some layout parses. */
+  | { shows: "several" }
+  /** No layout parses any. */
+  | { shows: "none" };
+
+/**
+ * Whether `values` show that the layout the first `parse_date` of `steps`
+ * reads them under is theirs. Every layout a run infers is compared, and so
+ * are the day-first ones none does: one that parses more values always counts,
+ * and one that parses as many only beside its month-first counterpart, since
+ * a `YYYYMMDD` date from 2001 to 2012 also parses as `DDMMYYYY`.
+ */
+export function dateLayoutEvidence(
+  steps: ReadonlyArray<StandardizationStep>,
+  values: Iterable<string>,
+): DateLayoutEvidence {
+  const read = statedDateInputFormat(steps);
+  const scan = scanDateInputFormats(steps, values, [...DAY_FIRST_OF.values()]);
+  if (read === undefined || scan === undefined || scan.parsed === 0)
+    return { shows: "none" };
+  if (scan.formats.length === 0) return { shows: "several" };
+  if (!scan.formats.includes(read))
+    return { shows: "other", other: scan.formats[0] };
+  const inferred: ReadonlyArray<string> = CANDIDATE_DATE_FORMATS;
+  const other = scan.formats.find(
+    (format) =>
+      format !== read &&
+      (inferred.includes(format) || DAY_FIRST_OF.get(read) === format),
+  );
+  return other === undefined ? { shows: "layout" } : { shows: "either", other };
 }
 
 /**

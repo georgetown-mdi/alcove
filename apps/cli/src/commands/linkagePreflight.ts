@@ -49,6 +49,10 @@ export interface LinkagePreflightMessaging {
    * the accept path (the partner's adopted terms), `"configuration"` on the
    * exchange and invite paths (the committed config). */
   source: string;
+  /** The configuration file at hand, for the remedy that changes a column's
+   * name there, composed raw as the rest of the refusal is. Omitted on the
+   * seats that have none. */
+  configPath?: string;
   /** Sentence closing the block error's own message, stating what proceeding
    * past this shortfall would cost. The accept and exchange paths are about to
    * run, so both take {@link RUN_BLOCK_CONSEQUENCE}; the invite path mints
@@ -138,6 +142,56 @@ function relistColumnRemedy(
       ? ", and add an entry for the field, with its steps, to the " +
         "standardization block"
       : "")
+  );
+}
+
+/** A column of `blocking` that the configuration names and the CSV lacks. */
+interface RenamedColumn {
+  column: string;
+  /** The CSV's one column that its name gives the field's type and that the
+   * configuration does not name: likely the same column under a new name. */
+  likely: string | undefined;
+}
+
+/** The blocks of `metadata` and `standardization` that name `column`. */
+function blocksNaming(
+  column: string,
+  metadata: Metadata | undefined,
+  standardization: Standardization | undefined,
+): string[] {
+  return [
+    ...(metadata?.some(({ name }) => name === column) ? ["metadata"] : []),
+    ...(standardization?.some(({ input }) => input === column)
+      ? ["standardization"]
+      : []),
+  ];
+}
+
+/**
+ * The remedy for `renamed`, columns that `blocks` of the configuration at
+ * `configPath` name and the CSV lacks.
+ */
+function renameColumnRemedy(
+  renamed: ReadonlyArray<RenamedColumn>,
+  blocks: ReadonlyArray<string>,
+  configPath: string | undefined,
+): string {
+  const shown = (column: string) =>
+    clipToRenderedCost(redactPrivateKeyMaterial(column), LEAD_NAME_BUDGET);
+  const where =
+    `wherever ${configPath ?? "the exchange's configuration"} lists it, ` +
+    `under ${blocks.join(" and ")}`;
+  if (renamed.length > 1)
+    return (
+      "rename the columns in your file to " +
+      `${renamed.map(({ column }) => shown(column)).join(" and ")}, or ` +
+      `change each to its new name ${where}`
+    );
+  const [{ column, likely }] = renamed;
+  return (
+    `rename ${likely === undefined ? "the column" : shown(likely)} in your ` +
+    `file to ${shown(column)}, or change ${shown(column)} to ` +
+    `${likely === undefined ? "the new name" : shown(likely)} ${where}`
   );
 }
 
@@ -540,9 +594,33 @@ export function checkLinkageSatisfiability(
     (blocking) =>
       listedOtherwise.has(blocking.field.name) && !needsDeclaredType(blocking),
   );
+  const renamed = new Map<string, RenamedColumn>();
+  const renamedIn = new Set<string>();
+  for (const { field, column } of blockingUnsatisfied) {
+    if (column === undefined) continue;
+    const blocks = blocksNaming(column, metadata, standardization);
+    if (blocks.length === 0) continue;
+    const candidates = inferMetadata(
+      columns.filter((name) => name.length > 0),
+      [],
+    ).filter(
+      ({ name, type }) =>
+        type === field.type &&
+        blocksNaming(name, metadata, standardization).length === 0,
+    );
+    renamed.set(column, {
+      column,
+      likely: candidates.length === 1 ? candidates[0].name : undefined,
+    });
+    for (const block of blocks) renamedIn.add(block);
+  }
   const csvStillCovers = !blockingUnsatisfied.every(
-    (blocking) => needsDeclaredType(blocking) || relisted.includes(blocking),
+    (blocking) =>
+      needsDeclaredType(blocking) ||
+      relisted.includes(blocking) ||
+      (blocking.column !== undefined && renamed.has(blocking.column)),
   );
+  const fixedInConfiguration = relisted.length > 0 || renamed.size > 0;
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
   if (verdict.unsatisfiableKeys.length > 0) {
@@ -558,10 +636,18 @@ export function checkLinkageSatisfiability(
             ),
         ),
       );
+    if (renamed.size > 0)
+      remedies.push(
+        renameColumnRemedy(
+          [...renamed.values()],
+          [...renamedIn],
+          messaging.configPath,
+        ),
+      );
     if (!lacksDeclaredType) {
-      if (csvStillCovers || relisted.length === 0)
+      if (csvStillCovers || !fixedInConfiguration)
         remedies.push(
-          relisted.length > 0
+          fixedInConfiguration
             ? "provide a CSV that covers the other required field types"
             : COVER_REQUIRED_FIELD_TYPES,
         );
@@ -572,7 +658,7 @@ export function checkLinkageSatisfiability(
           : `${COVER_REQUIRED_FIELD_TYPES} other than ` +
               [...typesToDeclare].join(" or "),
       );
-    else if (!declareType && relisted.length === 0)
+    else if (!declareType && !fixedInConfiguration)
       remedies.push(COVER_REQUIRED_FIELD_TYPES);
   }
   if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
@@ -594,7 +680,12 @@ export function checkLinkageSatisfiability(
           ),
         ].join(" "),
       )
-    : `To fix: ${remedies.join(" and ")}, ${closing}`;
+    : // A renamed column needs no new terms.
+      renamed.size > 0 &&
+        remedies.length === 1 &&
+        messaging.termsStanding === "agreed"
+      ? `To fix: ${remedies[0]}.`
+      : `To fix: ${remedies.join(" and ")}, ${closing}`;
 
   const shortfall = summarizeLinkageShortfall(verdict, messaging.termsStanding);
   const lines = [

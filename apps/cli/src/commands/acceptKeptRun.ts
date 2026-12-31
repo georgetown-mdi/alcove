@@ -322,6 +322,7 @@ export async function keptRunFor(params: {
         !partnerPinIsPresent(kept.signing.partnerFingerprint) &&
         token.inviterSigningFingerprint === undefined,
       fillsReceive: payloadReceiveFillsOnFirstRun(kept.linkageTerms),
+      learnsMatches: kept.linkageTerms.output.expectsOutput,
       savesColumns: kept.metadata === undefined,
       savesCleaning: kept.standardization === undefined,
     },

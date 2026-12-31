@@ -11,10 +11,11 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 import { columnSettingsForInput } from "./columnSettings.ts";
 import type { ColumnSettings, StatedColumnSettings } from "./columnSettings.ts";
 import {
-  bestDateInputFormats,
   columnValues,
+  dateLayoutEvidence,
   statedDateInputFormat,
 } from "./date.ts";
+import type { DateLayoutEvidence } from "./date.ts";
 import { matchedFieldColumns } from "./standardization.ts";
 
 /** The columns and cleaning a run read its input by. */
@@ -41,14 +42,16 @@ export interface ColumnSettingsToSave {
   columnByField: Map<string, string>;
   /** The date columns whose values do not settle their layout, which keep the
    * cleaning out of `add`; empty where the configuration states a cleaning. */
-  unsettledDateColumns: string[];
+  unsettledDates: UnsettledDates[];
 }
 
-/**
- * The layouts no run infers that differ from an inferred one only in the order
- * of day and month, so that a column that could be either is not settled.
- */
-const DAY_FIRST_DATE_FORMATS = ["DDMMYYYY", "DD/MM/YY"];
+/** A date column whose values do not show that the layout the run read them
+ * under is theirs. */
+export interface UnsettledDates {
+  column: string;
+  readAs: string;
+  evidence: Exclude<DateLayoutEvidence, { shows: "layout" }>;
+}
 
 /**
  * The block or blocks to add to a configuration that states `used.stated`, so
@@ -58,8 +61,9 @@ const DAY_FIRST_DATE_FORMATS = ["DDMMYYYY", "DD/MM/YY"];
  * - A column or cleaning entry found by name is in neither block: the next run
  *   finds it again. Where that would not give the same columns and cleaning,
  *   the columns are left out of `add`.
- * - The cleaning is left out where a date column's values parse as well under
- *   another layout as under the one the run took, or under none.
+ * - The cleaning is left out where a date column's values do not show the
+ *   layout the run took to be theirs ({@link dateLayoutEvidence}).
+ * - A block that would list nothing is left out.
  * - `listEveryColumn` lists each input column inference leaves out, not sent,
  *   for a result that holds every column (`include_own_columns: all`), which
  *   takes them from the block once there is one.
@@ -77,33 +81,24 @@ export function columnSettingsToSave(
   const cleaning = used.standardization.filter(
     ({ output }) => !foundFields.has(output),
   );
-  const unsettledDateColumns =
-    stated.standardization !== undefined
-      ? []
-      : cleaning
-          .filter(
-            ({ steps }) => statedDateInputFormat(steps ?? []) !== undefined,
-          )
-          .filter(({ input, steps = [] }) => {
-            const formats = bestDateInputFormats(
-              steps,
-              columnValues(rawRows, input),
-              DAY_FIRST_DATE_FORMATS,
-            );
-            return (
-              formats.length !== 1 ||
-              formats[0] !== statedDateInputFormat(steps)
-            );
-          })
-          .map(({ input }) => input);
+  const unsettled = new Map<string, UnsettledDates>();
+  if (stated.standardization === undefined)
+    for (const { input: column, steps = [] } of cleaning) {
+      const readAs = statedDateInputFormat(steps);
+      if (readAs === undefined) continue;
+      const evidence = dateLayoutEvidence(steps, columnValues(rawRows, column));
+      if (evidence.shows !== "layout")
+        unsettled.set(column, { column, readAs, evidence });
+    }
   const metadata =
     stated.metadata === undefined
       ? columnsToSave(terms, used, rawRows, listEveryColumn)
       : undefined;
   const add: StatedColumnSettings = {
-    ...(metadata !== undefined && { metadata }),
+    ...(metadata !== undefined && metadata.length > 0 && { metadata }),
     ...(stated.standardization === undefined &&
-      unsettledDateColumns.length === 0 && { standardization: cleaning }),
+      unsettled.size === 0 &&
+      cleaning.length > 0 && { standardization: cleaning }),
   };
   const next = { ...stated, ...add };
   return {
@@ -117,7 +112,7 @@ export function columnSettingsToSave(
         ),
       ].filter(([field]) => !foundFields.has(field)),
     ),
-    unsettledDateColumns: [...new Set(unsettledDateColumns)],
+    unsettledDates: [...unsettled.values()],
   };
 }
 

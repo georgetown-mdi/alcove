@@ -520,6 +520,7 @@ export async function prepareDataset(
       exchangeDataSpec.linkageTerms,
       {
         source: "configuration",
+        ...(configFile !== undefined && { configPath: configFile }),
         blockConsequence: RUN_BLOCK_CONSEQUENCE,
         blockRemedy:
           "or re-establish the exchange with linkage terms the CSV satisfies.",

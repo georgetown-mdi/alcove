@@ -405,7 +405,7 @@ describe("a run after the one that saved its columns and cleaning", () => {
       }
       const label = `seed ${seed}`;
       const all = seed % 2 === 0;
-      const { add, unsettledDateColumns, columnByField } = columnSettingsToSave(
+      const { add, unsettledDates, columnByField } = columnSettingsToSave(
         terms,
         first.columnSettingsUsed!,
         rows,
@@ -414,11 +414,14 @@ describe("a run after the one that saved its columns and cleaning", () => {
       for (const block of ["metadata", "standardization"] as const)
         if (spec[block] !== undefined)
           expect(add, label).not.toHaveProperty(block);
-      expect(add.standardization !== undefined, label).toBe(
-        spec.standardization === undefined && unsettledDateColumns.length === 0,
-      );
       const found =
         first.foundColumns?.standardization.map(({ output }) => output) ?? [];
+      expect(add.standardization !== undefined, label).toBe(
+        spec.standardization === undefined &&
+          unsettledDates.length === 0 &&
+          first.columnSettingsUsed!.standardization.length > found.length,
+      );
+      expect(add.metadata, label).not.toEqual([]);
       for (const field of found) {
         expect(columnByField.has(field), label).toBe(false);
         expect(

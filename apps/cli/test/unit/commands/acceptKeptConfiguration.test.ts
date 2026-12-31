@@ -2386,12 +2386,12 @@ describe("alcove accept over a kept configuration and its key file", () => {
       {
         writes: "the columns",
         signs: false,
-        line: "metadata: if the exchange succeeds, added with the columns it matched on",
+        line: "metadata: the columns the exchange matches on, added if it finds matches, so later runs use the same ones",
       },
       {
         writes: "the cleaning",
         signs: false,
-        line: "standardization: if the exchange succeeds, added with how it cleaned the columns it matched on",
+        line: "standardization: how it cleans those columns, added at the same time if the layout of any dates is clear",
       },
     ])(
       "the run's write of $writes is named before consent",
@@ -2418,6 +2418,60 @@ describe("alcove accept over a kept configuration and its key file", () => {
 
     test.each([
       {
+        when: "the file has its columns",
+        receives: true,
+        listed: true,
+        line: "standardization: how the exchange cleans the columns it matches on, added if it finds matches and the layout of any dates is clear, so later runs clean them the same way",
+      },
+      {
+        when: "the file has its columns and this party receives no result",
+        receives: false,
+        listed: true,
+        line: "standardization: how the exchange cleans the columns it matches on, added once it completes, if the layout of any dates is clear, so later runs clean them the same way",
+      },
+      {
+        when: "this party receives no result",
+        receives: false,
+        listed: false,
+        line: "metadata: the columns the exchange matches on, added once it completes, so later runs use the same ones",
+      },
+    ])("what the run saves is named where $when", async (row) => {
+      const output = {
+        expectsOutput: row.receives,
+        shareWithPartner: true,
+      };
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output },
+          ...(row.listed && {
+            metadata: inferMetadata(
+              ["first_name", "last_name", "dob", "ssn"],
+              [],
+            ),
+          }),
+        },
+      });
+      const { stderr } = await accept(
+        files,
+        takeToken({
+          linkageTerms: {
+            ...sampleTerms("Inviter Org"),
+            output: {
+              expectsOutput: output.shareWithPartner,
+              shareWithPartner: output.expectsOutput,
+            },
+          },
+        }),
+        "yes",
+        online(inputFile()),
+      );
+      const surface = surfaceOf(stderr);
+      expect(surface).toContain(row.line);
+      expect(surface.includes("  metadata: ")).toBe(!row.listed);
+    });
+
+    test.each([
+      {
         writes: "the partner pin",
         line: "signing.partner_fingerprint: set by the exchange to the fingerprint your partner presents at first contact",
       },
@@ -2427,11 +2481,11 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
       {
         writes: "the columns",
-        line: "metadata: if the exchange succeeds, added with the columns it matched on",
+        line: "metadata: the columns the exchange matches on, added if it finds matches, so later runs use the same ones",
       },
       {
         writes: "the cleaning",
-        line: "standardization: if the exchange succeeds, added with how it cleaned the columns it matched on",
+        line: "standardization: how it cleans those columns, added at the same time if the layout of any dates is clear",
       },
     ])(
       "a webrtc run with no key to take names the run's write of $writes before consent",

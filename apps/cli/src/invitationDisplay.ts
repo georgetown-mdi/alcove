@@ -1251,6 +1251,9 @@ export interface KeptRunWrites {
   pinsPartner: boolean;
   /** `linkage_terms.payload.receive`, filled from the partner's send set. */
   fillsReceive: boolean;
+  /** Whether this party learns how many matched, and so saves the two below
+   * only where some did. */
+  learnsMatches: boolean;
   /** `metadata`, which the file lacks: the columns the run matched on. */
   savesColumns: boolean;
   /** `standardization`, which the file lacks: how the run cleaned them. */
@@ -1278,15 +1281,22 @@ function logKeptRunWriteLines(
       "  linkage_terms.payload.receive: set by the exchange to the columns " +
         "your partner sends",
     );
+  const saved = writes?.learnsMatches
+    ? "added if it finds matches"
+    : "added once it completes";
   if (writes?.savesColumns === true)
     emit(
-      "  metadata: if the exchange succeeds, added with the columns it " +
-        "matched on",
+      `  metadata: the columns the exchange matches on, ${saved}, so later ` +
+        "runs use the same ones",
     );
   if (writes?.savesCleaning === true)
     emit(
-      "  standardization: if the exchange succeeds, added with how it cleaned " +
-        "the columns it matched on",
+      writes.savesColumns
+        ? "  standardization: how it cleans those columns, added at the same " +
+            "time if the layout of any dates is clear"
+        : "  standardization: how the exchange cleans the columns it matches " +
+            `on, ${saved}${writes.learnsMatches ? " and" : ", if"} the layout ` +
+            "of any dates is clear, so later runs clean them the same way",
     );
 }
 
@@ -1299,7 +1309,8 @@ function logKeptRunWrites(
   emit: ConsentSurfaceSink,
   { configPath, writes }: KeptRunWritesOnSurface,
 ): void {
-  if (!Object.values(writes).includes(true)) return;
+  const { pinsPartner, fillsReceive, savesColumns, savesCleaning } = writes;
+  if (!pinsPartner && !fillsReceive && !savesColumns && !savesCleaning) return;
   emit(
     `The exchange this acceptance runs writes into the configuration at ${configPath}:`,
   );

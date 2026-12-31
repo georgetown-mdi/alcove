@@ -16,6 +16,7 @@ import {
   renderConfigTemplate,
 } from "../../src/configTemplate";
 import { prepareForOnlineExchange } from "../../src/dataSpec";
+import { SAVED_COLUMNS_DOC_URL } from "../../src/docLinks";
 import type { ResultDelivery } from "../../src/exchangeOutcome";
 import { saveRunColumns } from "../../src/runColumns";
 
@@ -151,22 +152,28 @@ describe("what a completed run saves and prints", () => {
     dobColumn = "dob",
     result = MATCHED,
     source = TEMPLATE,
+    allowedBlankColumns,
   }: {
     stated?: StatedColumnSettings;
-    dob?: string;
+    dob?: string | string[];
     dobColumn?: string;
     result?: ResultDelivery;
     source?: string;
+    allowedBlankColumns?: string[];
   } = {}) {
     if (!fs.existsSync(configPath)) fs.writeFileSync(configPath, source);
     const printed: string[] = [];
     const warnings: string[] = [];
     const columns = ["client_id", "ssn", dobColumn];
     const prepared = prepareForOnlineExchange(
-      { linkageTerms: TERMS, ...stated },
+      { linkageTerms: TERMS, ...stated, allowedBlankColumns },
       "Agency A",
       {
-        rawRows: [{ client_id: "a1", ssn: "531247869", [dobColumn]: dob }],
+        rawRows: [dob].flat().map((value, at) => ({
+          client_id: `a${at}`,
+          ssn: "531247869",
+          [dobColumn]: value,
+        })),
         columns,
       },
       "configuration",
@@ -192,7 +199,8 @@ describe("what a completed run saves and prints", () => {
     expect(save()).toEqual({
       printed: [
         `saved in ${configPath}: the columns this run matched on and how it ` +
-          "cleaned them. Later runs do the same.",
+          "cleaned them. Later runs use the same ones. If a column below is " +
+          "wrong, change it in that file, under metadata and standardization.",
         "  SSN: ssn",
         "  date of birth: dob",
       ],
@@ -201,19 +209,64 @@ describe("what a completed run saves and prints", () => {
     });
   });
 
+  const COLUMNS_LINE = () =>
+    `saved in ${configPath}: the columns this run matched on. Later runs use ` +
+    "the same ones. If a column below is wrong, change it in that file, " +
+    "under metadata.";
+
   test("the columns alone where the dates do not settle their layout", () => {
     expect(save({ dob: "02/03/1980" })).toEqual({
       printed: [
-        `saved in ${configPath}: the columns this run matched on. Later ` +
-          "runs use the same columns.",
+        COLUMNS_LINE(),
         "  SSN: ssn",
         "  date of birth: dob",
-        "the cleaning is not saved yet: a later run saves it once the dates " +
-          "in dob show which layout they use.",
+        "the cleaning is not saved: the dates in dob were read as " +
+          "MM/DD/YYYY, but could also be DD/MM/YYYY. If MM/DD/YYYY is right, " +
+          "do nothing: a run whose dates include a day above 12 saves it. If " +
+          `it is wrong, set input_format: see ${SAVED_COLUMNS_DOC_URL}`,
       ],
       warnings: [],
       blocks: { metadata: 3, cleaning: undefined },
     });
+  });
+
+  const DAY_FIRST = ["01/02/80", "25/12/80"];
+
+  test("a warning where the dates fit another layout better", () => {
+    const { printed, warnings, blocks } = save({ dob: DAY_FIRST });
+    expect(printed).toEqual([
+      COLUMNS_LINE(),
+      "  SSN: ssn",
+      "  date of birth: dob",
+    ]);
+    expect(warnings).toEqual([
+      "the dates in dob were read as MM/DD/YY, but more of them fit " +
+        "DD/MM/YY, so matches may be missing. The cleaning is not saved. Set " +
+        `input_format to DD/MM/YY: see ${SAVED_COLUMNS_DOC_URL}`,
+    ]);
+    expect(blocks).toEqual({ metadata: 3, cleaning: undefined });
+  });
+
+  test("a warning where the dates are in two layouts", () => {
+    expect(save({ dob: ["12/25/1980", "1975-02-14"] }).warnings).toEqual([
+      "the dates in dob are in more than one layout, and only those that fit " +
+        "MM/DD/YYYY were read, so matches may be missing. The cleaning is " +
+        "not saved. Write every date in that column in one layout.",
+    ]);
+  });
+
+  test("a line that promises no save where no value reads as a date", () => {
+    const { printed, warnings } = save({
+      dob: "25.12.1980",
+      allowedBlankColumns: ["dob"],
+    });
+    expect(printed.at(-1)).toBe(
+      "the cleaning is not saved: dob holds no value that reads as a date. " +
+        "If its dates are in another layout, set input_format: see " +
+        SAVED_COLUMNS_DOC_URL,
+    );
+    expect(warnings).toEqual([]);
+    expect([...printed, ...warnings].join()).not.toContain("25.12.1980");
   });
 
   test("the cleaning alone where the columns are stated", () => {
@@ -222,7 +275,8 @@ describe("what a completed run saves and prints", () => {
     });
     expect(printed[0]).toBe(
       `saved in ${configPath}: how this run cleaned the columns it matched ` +
-        "on. Later runs clean them the same way.",
+        "on. Later runs clean them the same way. If a column below is wrong, " +
+        "change it in that file, under standardization.",
     );
     expect(blocks).toEqual({ metadata: undefined, cleaning: 2 });
   });
@@ -304,11 +358,60 @@ describe("what a completed run saves and prints", () => {
     expect(printed).toEqual([]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(
-      "the columns and the cleaning this run used were not saved",
+      "This exchange is complete, but the columns and the cleaning it used " +
+        "could not be saved, so a later run may choose other columns: config " +
+        "file ",
     );
     expect(warnings[0]).toContain(configPath);
     expect(warnings[0]).toMatch(reason);
     expect(warnings[0]).not.toContain("run the command again");
     if (source !== undefined) expect(read()).toBe(source);
   });
+
+  describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "over a file it cannot write (skipped as root)",
+    () => {
+      const ways = (blocks: string) =>
+        "To stop this warning, make the file and its folder writable, or, if " +
+        `you keep it read-only, add the ${blocks} to it: see ` +
+        SAVED_COLUMNS_DOC_URL;
+
+      test("warns once, with both ways to stop the warning", () => {
+        fs.writeFileSync(configPath, TEMPLATE, { mode: 0o444 });
+        expect(save()).toMatchObject({
+          printed: [],
+          warnings: [
+            "This exchange is complete, but the columns and the cleaning it " +
+              `used could not be saved in ${configPath} (EACCES), so a later ` +
+              "run may choose other columns. " +
+              ways("metadata and standardization blocks"),
+          ],
+        });
+      });
+
+      test("names the file a link names, and only the blocks it lacks", () => {
+        const target = path.join(dir, "target.yaml");
+        fs.writeFileSync(target, TEMPLATE, { mode: 0o444 });
+        fs.symlinkSync(target, configPath);
+        const metadata = inferMetadata(["client_id", "ssn", "dob"], []);
+        expect(save({ stated: { metadata } }).warnings).toEqual([
+          "This exchange is complete, but how it cleaned its columns could " +
+            `not be saved in ${configPath}, a link to ` +
+            `${fs.realpathSync(target)} (EACCES), so a later run may clean ` +
+            `them another way. ${ways("standardization block")}`,
+        ]);
+      });
+
+      test("keeps the warning on the dates, and drops the line that promises a save", () => {
+        fs.writeFileSync(configPath, TEMPLATE, { mode: 0o444 });
+        const unclear = save({ dob: "02/03/1980" });
+        expect(unclear.printed).toEqual([]);
+        expect(unclear.warnings).toHaveLength(1);
+        expect(save({ dob: DAY_FIRST }).warnings).toEqual([
+          expect.stringContaining(ways("metadata block")),
+          expect.stringContaining("more of them fit DD/MM/YY"),
+        ]);
+      });
+    },
+  );
 });

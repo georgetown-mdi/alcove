@@ -93,16 +93,24 @@ function readConfigText(configPath: string): string {
  * ({@link writeConfigInPlace}), keeping the errno `code` alone as
  * {@link ConfigReadError} does, and `fault`, the message's first sentence
  * without its remedy and closing period, for a caller that states its own.
- * `fault` marks the path and the link target as the operator's.
+ * `fault` marks the path and the link target as the operator's, as `named`
+ * does: the path, followed by the file it links to where it is a link.
  */
 export class ConfigWriteError extends UsageError {
   readonly code: string;
   readonly fault: MessageWithOperatorText;
+  readonly named: MessageWithOperatorText;
 
-  constructor(message: string, code: string, fault: MessageWithOperatorText) {
+  constructor(
+    message: string,
+    code: string,
+    fault: MessageWithOperatorText,
+    named: MessageWithOperatorText,
+  ) {
     super(message);
     this.code = code;
     this.fault = fault;
+    this.named = named;
   }
 }
 
@@ -135,13 +143,14 @@ export function writeConfigInPlace(
     // and states it unchanged.
     if (typeof code !== "string") throw err;
     const target = linkTarget(configPath);
-    const fault =
+    const named =
       target === undefined
-        ? messageWithOperatorText`config file ${operatorSuppliedText(configPath)} could not be written (${code})`
-        : messageWithOperatorText`config file ${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}, could not be written (${code})`;
+        ? messageWithOperatorText`${operatorSuppliedText(configPath)}`
+        : messageWithOperatorText`${operatorSuppliedText(configPath)}, a link to ${operatorSuppliedText(target)}`;
+    const fault = messageWithOperatorText`config file ${named}${target === undefined ? "" : ","} could not be written (${code})`;
     const message = messageWithOperatorText`${fault}. Make that file and its folder writable by this user, then ${again}.`;
     throw keepOperatorSuppliedText(
-      new ConfigWriteError(message.text, code, fault),
+      new ConfigWriteError(message.text, code, fault, named),
       message,
     );
   }

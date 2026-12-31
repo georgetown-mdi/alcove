@@ -88,7 +88,7 @@ describe("the blocks a run adds to a configuration", () => {
     };
     expect(
       saved([BORN], stated, ["dob"], { rows: [{ dob: "01/02/1990" }] }),
-    ).toMatchObject({ add: {}, unsettledDateColumns: [] });
+    ).toMatchObject({ add: {}, unsettledDates: [] });
   });
 
   test("leave out a field found by name, in the cleaning of stated columns", () => {
@@ -114,6 +114,16 @@ describe("the blocks a run adds to a configuration", () => {
     expect(add).not.toHaveProperty("standardization");
     expect(names(add.metadata)).toEqual(["client_id"]);
     expect([...columnByField]).toEqual([["ssn", "ssn"]]);
+  });
+
+  test("are none where every field was found by name", () => {
+    expect(
+      saved([SSN], { metadata: inferMetadata(["client_id"], []) }, [
+        "client_id",
+        "ssn",
+      ]),
+    ).toEqual({ add: {}, columnByField: new Map(), unsettledDates: [] });
+    expect(saved([SSN4], { standardization: [] }, ["ssn"]).add).toEqual({});
   });
 
   test("hold no columns where leaving out a found one would change what another field reads", () => {
@@ -160,31 +170,77 @@ describe("the cleaning of a date column", () => {
     { shown: "a day above 12, day first", values: ["25/01/1990"] },
     { shown: "the year first", values: ["1990-01-02"] },
     { shown: "no separators and a day above 12", values: ["01251990"] },
+    {
+      shown: "the year first, no separators, in 2001 to 2012",
+      values: ["20101112", "20030312", "20121225", "20080704"],
+    },
   ])("is saved where the values show $shown", ({ values }) => {
-    const { add, unsettledDateColumns } = saved([BORN], {}, ["dob"], {
+    const { add, unsettledDates } = saved([BORN], {}, ["dob"], {
       rows: values.map((dob) => ({ dob })),
     });
-    expect(unsettledDateColumns).toEqual([]);
+    expect(unsettledDates).toEqual([]);
     expect(outputs(add.standardization)).toEqual(["born"]);
   });
 
   test.each([
-    { shown: "no day above 12", values: ["01/02/1990", "03/04/1985", ""] },
-    { shown: "no day above 12, two-digit years", values: ["01/02/90"] },
-    { shown: "no day above 12, no separators", values: ["01021990"] },
-    { shown: "a layout no run infers", values: ["25011990"] },
-    { shown: "no dates", values: ["unknown"] },
-    { shown: "no values", values: [""] },
+    {
+      shown: "no day above 12",
+      values: ["01/02/1990", "03/04/1985", ""],
+      readAs: "MM/DD/YYYY",
+      evidence: { shows: "either", other: "DD/MM/YYYY" },
+    },
+    {
+      shown: "no day above 12, two-digit years",
+      values: ["01/02/90"],
+      readAs: "MM/DD/YY",
+      evidence: { shows: "either", other: "DD/MM/YY" },
+    },
+    {
+      shown: "no day above 12, no separators",
+      values: ["01021990"],
+      readAs: "MMDDYYYY",
+      evidence: { shows: "either", other: "DDMMYYYY" },
+    },
+    {
+      shown: "a day-first layout no run infers, by some of them",
+      values: ["01/02/90", "03/04/85", "05/06/72", "25/01/90", "31/12/81"],
+      readAs: "MM/DD/YY",
+      evidence: { shows: "other", other: "DD/MM/YY" },
+    },
+    {
+      shown: "a day-first layout no run infers, by all of them",
+      values: ["25011990"],
+      readAs: "MM/DD/YYYY",
+      evidence: { shows: "other", other: "DDMMYYYY" },
+    },
+    {
+      shown: "two layouts, half each",
+      values: ["01/25/1990", "1985-03-14"],
+      readAs: "MM/DD/YYYY",
+      evidence: { shows: "several" },
+    },
+    {
+      shown: "no dates",
+      values: ["unknown"],
+      readAs: "MM/DD/YYYY",
+      evidence: { shows: "none" },
+    },
+    {
+      shown: "no values",
+      values: [""],
+      readAs: "MM/DD/YYYY",
+      evidence: { shows: "none" },
+    },
   ])(
     "is not saved where they show $shown, and the columns are",
-    ({ values }) => {
-      const { add, unsettledDateColumns, columnByField } = saved(
+    ({ values, readAs, evidence }) => {
+      const { add, unsettledDates, columnByField } = saved(
         [SSN, BORN],
         {},
         ["ssn", "dob"],
         { rows: values.map((dob) => ({ ssn: "531247869", dob })) },
       );
-      expect(unsettledDateColumns).toEqual(["dob"]);
+      expect(unsettledDates).toEqual([{ column: "dob", readAs, evidence }]);
       expect(add).not.toHaveProperty("standardization");
       expect(names(add.metadata)).toEqual(["ssn", "dob"]);
       expect(Object.fromEntries(columnByField)).toEqual({
