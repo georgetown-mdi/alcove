@@ -1159,7 +1159,8 @@ describe("a saved exchange whose server's key is not confirmed", () => {
     username: target.username,
   });
 
-  const settingsField = (name: string) => page.getByLabelText(name);
+  const settingsField = (name: string) =>
+    page.getByLabelText(name, { exact: true });
   const saveSettingsButton = () =>
     page.getByRole("button", { name: "Save connection settings" });
   const keyDialog = () =>
