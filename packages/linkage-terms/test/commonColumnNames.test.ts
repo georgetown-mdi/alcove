@@ -11,7 +11,7 @@ import {
 import type { SemanticType } from "../src/semanticType.ts";
 
 // Headers as exports write them, and the type each infers; `other` is a header
-// left unrecognized on purpose.
+// left unrecognized on purpose, which a quick exchange sends.
 const HEADERS: Record<SemanticType, string[]> = {
   ssn: [
     "Soc Nbr",
@@ -148,12 +148,6 @@ const HEADERS: Record<SemanticType, string[]> = {
   ],
   other: [
     // Another name of the person's, or another person's name.
-    "Maiden Name",
-    "Former Last Name",
-    "Previous Last Name",
-    "Prior Surname",
-    "Birth Last Name",
-    "Last Name at Birth",
     "Other Last Name",
     "Alias",
     "Alias Last Name",
@@ -172,15 +166,6 @@ const HEADERS: Record<SemanticType, string[]> = {
     "Provider Last Name",
     "Subscriber DOB",
     "Emergency Contact Phone",
-    // A whole name or address, and a middle name.
-    "Name",
-    "Full Name",
-    "Patient Name",
-    "Student Name",
-    "Middle Name",
-    "Middle Initial",
-    "Address",
-    "Street",
     // Part of a value.
     "Birth Day",
     "Birth Month",
@@ -209,11 +194,8 @@ const HEADERS: Record<SemanticType, string[]> = {
     "First Visit",
     "Last Updated",
     // Where the person may not live.
-    "Mailing City",
-    "Mailing Zip",
     "Work Zip",
     "Birth State",
-    "Birth City",
   ],
 };
 

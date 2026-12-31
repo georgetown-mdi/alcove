@@ -134,11 +134,12 @@ export const QUICK_EXCHANGE_USAGE =
   "command, alcove runs a quick exchange through the server or shared\n" +
   "folder at URL; the options below are the quick exchange's. A quick\n" +
   "exchange never sends a column whose name Alcove recognizes, such as\n" +
-  "ssn, #ssn, #zip, phone, id, or case_number. It sends your partner\n" +
-  "every other column for each matched record. The display\n" +
-  "before the run lists the columns sent and the ones held back. Each\n" +
-  "step waits up to one poll interval (--polling-frequency), so even a\n" +
-  "small practice run takes a minute or more.";
+  "name, address, ssn, phone, id, or case_number. It sends your partner\n" +
+  "every other column for each matched record. The display before the\n" +
+  "run lists the columns sent and the ones held back. To send one held\n" +
+  "back, rename it or use an invitation. Each step waits up to one poll\n" +
+  "interval (--polling-frequency), so even a small practice run takes a\n" +
+  "minute or more.";
 
 /**
  * The refusal of a quick exchange at a `ws://` or `wss://` URL: the parties
@@ -195,12 +196,12 @@ export function builder(cmd: Argv): Argv {
               "Linkage terms are inferred from each party's input file. No\n" +
               "configuration files are required or written unless --save is given.\n" +
               "A quick exchange never sends a column whose name Alcove\n" +
-              "recognizes, such as ssn, #ssn, #zip, phone, id, or\n" +
+              "recognizes, such as name, address, ssn, phone, id, or\n" +
               "case_number. It sends your partner every other column for each\n" +
               "matched record. The display before the run lists the columns sent\n" +
-              "and the ones held back. To choose the columns sent, write a\n" +
-              "configuration with\n" +
-              "'alcove init URL INPUT_FILE' and run 'alcove exchange'. Each step\n" +
+              "and the ones held back. To send one held back, rename it or use\n" +
+              "an invitation. To choose the columns sent, write a configuration\n" +
+              "with 'alcove init URL INPUT_FILE' and run 'alcove exchange'. Each step\n" +
               "waits up to one poll interval (--polling-frequency), so even a\n" +
               "small practice run takes a minute or more.\n" +
               "There is no shared secret, so anyone who administers the server or\n" +

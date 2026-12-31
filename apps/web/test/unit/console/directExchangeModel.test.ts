@@ -38,6 +38,7 @@ import {
   directFileRefusal,
   directFileSanitizedNotice,
   directLinkageStrategyIntentFields,
+  directRecognizedColumnsNotice,
   directRecordIdentifierNotice,
   directServerBlockedReason,
   previewInferredTerms,
@@ -277,15 +278,33 @@ describe("previewInferredTerms", () => {
   test("the confirm notice names examples that are never sent, and states no rule", () => {
     expect(DIRECT_RECOGNIZED_COLUMNS_NOTICE).toBe(
       "This run never sends a column whose name Alcove recognizes, " +
-        "such as ssn, #ssn, #zip, phone, id, or case_number. Every other column is " +
+        "such as name, address, ssn, phone, id, or case_number. Every other column is " +
         "sent for each matched record.",
     );
     const metadata = inferMetadata(
-      ["ssn", "#ssn", "#zip", "phone", "id", "case_number", "notes"],
+      ["name", "address", "ssn", "phone", "id", "case_number", "notes"],
       [],
       { mode: "direct" },
     );
     expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
+  });
+
+  test("the confirm notice names the columns held back, escaped, and how to send one", () => {
+    const noticeFor = (columns: Array<string>) =>
+      directRecognizedColumnsNotice(
+        previewInferredTerms(
+          columns,
+          DEFAULT_PREVIEW_IDENTITY,
+          DIRECT_LINKAGE_STRATEGY_DEFAULT,
+          DIRECT_DEDUPLICATE_DEFAULT,
+        ),
+      );
+    expect(noticeFor(LINKABLE_COLUMNS)).toBe(DIRECT_RECOGNIZED_COLUMNS_NOTICE);
+    expect(noticeFor([...LINKABLE_COLUMNS, "Home Address", "Full\nName"])).toBe(
+      `${DIRECT_RECOGNIZED_COLUMNS_NOTICE} Held back from your file: ` +
+        "Home Address, Full\\x0aName. To send one anyway, rename it to a name " +
+        "Alcove does not recognize, or use an invitation.",
+    );
   });
 
   test("names the rule selection in the library's words, as the CLI display does", () => {

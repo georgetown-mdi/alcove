@@ -79,6 +79,11 @@ const WRITE_WITHOUT_RENAMING_LINE =
   "  exchange files written directly under their final names, without a " +
   "rename: yes (write_without_renaming)";
 
+/** What a quick exchange states beneath its held back line. */
+const SEND_HELD_BACK_COLUMN_REMEDY =
+  "To send one anyway, rename it to a name Alcove does not recognize, or use " +
+  "an invitation.";
+
 /** The label the outbound column list holds, spelled the way the acceptance
  * display and the outbound-payload confirmation both spell this same fact. */
 const OUTBOUND_COLUMNS_LABEL = "columns you will send";
@@ -161,9 +166,10 @@ function displayOutboundColumns(
  * header the run read, in input order, which the held back line lists from.
  *
  * `run` names the command the display is for. A quick exchange's display
- * states which column inference took as the record identifier, and which
- * built-in rules the run selected for its keys, on lines above them, since no
- * file declares either; the remedy under a key marked less certain
+ * states how to send a column it holds back, and, on lines above the keys,
+ * which column inference took as the record identifier and which built-in
+ * rules the run selected, since no file declares any of the three; the remedy
+ * under a key marked less certain
  * is that command's own ({@link LESS_CERTAIN_REMEDY}).
  *
  * `configuration` is the one the run read, where it read one: the columns it
@@ -267,11 +273,13 @@ export function renderExchangeDisclosure(
     linkageTerms,
     standardization,
   );
-  if (heldBack.length > 0)
+  if (heldBack.length > 0) {
     emit(
       `  ${marked("held back", "heldBackColumnsSelfAuthored")}: ` +
         heldBack.map((name) => redactAndSanitizeForDisplay(name)).join(", "),
     );
+    if (run === "quickExchange") emit(`    ${SEND_HELD_BACK_COLUMN_REMEDY}`);
+  }
   if (configuration !== undefined)
     displayUnsentListedColumns(emit, configuration, metadata, inputColumns);
   if (run === "quickExchange") {

@@ -1164,8 +1164,8 @@ The rules for the number:
 
 The type is inferred only from a number-named column
 ([Type inference from column names](#type-inference-from-column-names)). An
-address-line column such as `address`, `street_address` or `address1` infers
-nothing; typing it `street_number` in its metadata matches on the number it
+address-line column such as `address`, `street_address` or `address1` is not
+matched on; typing it `street_number` in its metadata matches on the number it
 starts with.
 
 | Input | Result |
@@ -1239,8 +1239,8 @@ a suffix, and it agrees only with a party whose column contains the same parts.
 The type is inferred from `street_name` and its short spellings, such as
 `street_nm`
 ([Type inference from column names](#type-inference-from-column-names)). A
-column named `street`, which often contains a whole address line, infers
-nothing.
+column named `street`, which often contains a whole address line, is not
+matched on.
 
 | Input | Result |
 | ----- | ------ |
@@ -2185,10 +2185,7 @@ header as its name in its metadata, its transform `input`, the run's display
 and the result. Every name in the tables is its own lookup key, and no two names
 in them share one.
 
-The fold has two limits. The console's quick-exchange confirm screen gives
-examples of the columns never sent and lists the columns sent; only the command line's pre-run display
-lists the names a quick exchange holds back.
-A header recognized after folding is shown as written, so on the display a
+The fold has one limit: a header recognized after folding is shown as written, so on the display a
 whitespace-padded name such as ` ssn` differs from the bare `ssn` only by that
 whitespace.
 
@@ -2266,10 +2263,39 @@ it.
 | `last_name` | `last`, `last_nm`, `lastnm`, `last_nme`, `lastnme`, `l_nm`, `lnm`, `nm_last`, `nmlast` | `last`, `last_nm` |
 | `date_of_birth` | `birthday`, `b_day`, `bday` | none |
 
+### Held back names
+
+A name in this table is recognized only so that direct mode holds the column
+back: the column identifies the person, and Alcove does not match on it.
+The column infers `type: other`, `role: ignored`, `is_payload: false` in direct
+mode, and nothing when declared-only.
+The held back type is no value of `type`: no `metadata` block or linkage field
+can name one, and Alcove writes none, so a configuration written from such a
+file is read by a version without this table.
+Each party's own version decides which of its columns it recognizes, so in
+direct mode a partner on a version without this table sends these columns.
+
+| Held back type | Column names | Names after a word for the person |
+| -------------- | ------------ | --------------------------------- |
+| `full_name` | `full_name`, `name`, `fullname`, `full_nm`, `fullnm`, `name_full`, `namefull`, `complete_name`, `completename`, `legal_name`, `legalname`, `full_legal_name`, `full_legalname`, `fulllegal_name`, `fulllegalname`, `legal_full_name`, `legal_fullname`, `legalfull_name`, `legalfullname`, `current_name`, `currentname`, `first_last_name`, `first_lastname`, `firstlast_name`, `firstlastname`, `first_and_last_name`, `first_and_lastname`, `first_andlast_name`, `first_andlastname`, `firstand_last_name`, `firstand_lastname`, `firstandlast_name`, `firstandlastname`, `last_first_name`, `last_firstname`, `lastfirst_name`, `lastfirstname`, `first_name_last_name`, `first_name_lastname`, `first_namelast_name`, `first_namelastname`, `firstname_last_name`, `firstname_lastname`, `firstnamelast_name`, `firstnamelastname`, `last_name_first_name`, `last_name_firstname`, `last_namefirst_name`, `last_namefirstname`, `lastname_first_name`, `lastname_firstname`, `lastnamefirst_name`, `lastnamefirstname`, `name_first_last`, `name_firstlast`, `namefirst_last`, `namefirstlast`, `name_last_first`, `name_lastfirst`, `namelast_first`, `namelastfirst` | `name`, `full_name` |
+| `middle_name` | `middle_name`, `middle`, `middlename`, `middle_names`, `middlenames`, `middle_nm`, `middlenm`, `mid_name`, `midname`, `m_name`, `mname`, `name_middle`, `namemiddle`, `legal_middle_name`, `legal_middlename`, `legalmiddle_name`, `legalmiddlename`, `middle_initial`, `middleinitial`, `middle_init`, `middleinit` | `middle_name`, `middle_initial` |
+| `former_name` | `former_name`, `maiden`, `maiden_name`, `maidenname`, `maiden_last_name`, `maiden_lastname`, `maidenlast_name`, `maidenlastname`, `maiden_surname`, `maidensurname`, `formername`, `former_first_name`, `former_firstname`, `formerfirst_name`, `formerfirstname`, `former_last_name`, `former_lastname`, `formerlast_name`, `formerlastname`, `former_surname`, `formersurname`, `previous_name`, `previousname`, `previous_first_name`, `previous_firstname`, `previousfirst_name`, `previousfirstname`, `previous_last_name`, `previous_lastname`, `previouslast_name`, `previouslastname`, `previous_surname`, `previoussurname`, `prior_name`, `priorname`, `prior_first_name`, `prior_firstname`, `priorfirst_name`, `priorfirstname`, `prior_last_name`, `prior_lastname`, `priorlast_name`, `priorlastname`, `prior_surname`, `priorsurname`, `birth_name`, `birthname`, `birth_first_name`, `birth_firstname`, `birthfirst_name`, `birthfirstname`, `birth_last_name`, `birth_lastname`, `birthlast_name`, `birthlastname`, `birth_surname`, `birthsurname`, `name_at_birth`, `name_atbirth`, `nameat_birth`, `nameatbirth`, `first_name_at_birth`, `first_name_atbirth`, `first_nameat_birth`, `first_nameatbirth`, `firstname_at_birth`, `firstname_atbirth`, `firstnameat_birth`, `firstnameatbirth`, `last_name_at_birth`, `last_name_atbirth`, `last_nameat_birth`, `last_nameatbirth`, `lastname_at_birth`, `lastname_atbirth`, `lastnameat_birth`, `lastnameatbirth`, `surname_at_birth`, `surname_atbirth`, `surnameat_birth`, `surnameatbirth` | `maiden_name`, `former_name` |
+| `address_line` | `address_line`, `address`, `addr`, `street`, `street_address`, `streetaddress`, `street_addr`, `streetaddr`, `home_address`, `homeaddress`, `home_addr`, `homeaddr`, `home_street`, `homestreet`, `home_street_address`, `home_streetaddress`, `homestreet_address`, `homestreetaddress`, `mailing_address`, `mailingaddress`, `mailing_addr`, `mailingaddr`, `mailing_street`, `mailingstreet`, `mailing_street_address`, `mailing_streetaddress`, `mailingstreet_address`, `mailingstreetaddress`, `mail_address`, `mailaddress`, `mail_addr`, `mailaddr`, `postal_address`, `postaladdress`, `residence_address`, `residenceaddress`, `residential_address`, `residentialaddress`, `physical_address`, `physicaladdress`, `permanent_address`, `permanentaddress`, `primary_address`, `primaryaddress`, `current_address`, `currentaddress`, `previous_address`, `previousaddress`, `former_address`, `formeraddress`, `prior_address`, `prioraddress`, `full_address`, `fulladdress`, `address_full`, `addressfull`, `addressline`, `addr_line`, `addrline`, `street_address_line`, `street_addressline`, `streetaddress_line`, `streetaddressline`, `address_1`, `address1`, `address_2`, `address2`, `address_3`, `address3`, `address_4`, `address4`, `addr_1`, `addr1`, `addr_2`, `addr2`, `addr_3`, `addr3`, `addr_4`, `addr4`, `street_1`, `street1`, `street_2`, `street2`, `street_3`, `street3`, `street_4`, `street4`, `street_address_1`, `street_address1`, `streetaddress_1`, `streetaddress1`, `street_address_2`, `street_address2`, `streetaddress_2`, `streetaddress2`, `street_address_3`, `street_address3`, `streetaddress_3`, `streetaddress3`, `street_address_4`, `street_address4`, `streetaddress_4`, `streetaddress4`, `street_addr_1`, `street_addr1`, `streetaddr_1`, `streetaddr1`, `street_addr_2`, `street_addr2`, `streetaddr_2`, `streetaddr2`, `street_addr_3`, `street_addr3`, `streetaddr_3`, `streetaddr3`, `street_addr_4`, `street_addr4`, `streetaddr_4`, `streetaddr4`, `home_address_1`, `home_address1`, `homeaddress_1`, `homeaddress1`, `home_address_2`, `home_address2`, `homeaddress_2`, `homeaddress2`, `home_address_3`, `home_address3`, `homeaddress_3`, `homeaddress3`, `home_address_4`, `home_address4`, `homeaddress_4`, `homeaddress4`, `home_addr_1`, `home_addr1`, `homeaddr_1`, `homeaddr1`, `home_addr_2`, `home_addr2`, `homeaddr_2`, `homeaddr2`, `home_addr_3`, `home_addr3`, `homeaddr_3`, `homeaddr3`, `home_addr_4`, `home_addr4`, `homeaddr_4`, `homeaddr4`, `mailing_address_1`, `mailing_address1`, `mailingaddress_1`, `mailingaddress1`, `mailing_address_2`, `mailing_address2`, `mailingaddress_2`, `mailingaddress2`, `mailing_address_3`, `mailing_address3`, `mailingaddress_3`, `mailingaddress3`, `mailing_address_4`, `mailing_address4`, `mailingaddress_4`, `mailingaddress4`, `mailing_addr_1`, `mailing_addr1`, `mailingaddr_1`, `mailingaddr1`, `mailing_addr_2`, `mailing_addr2`, `mailingaddr_2`, `mailingaddr2`, `mailing_addr_3`, `mailing_addr3`, `mailingaddr_3`, `mailingaddr3`, `mailing_addr_4`, `mailing_addr4`, `mailingaddr_4`, `mailingaddr4`, `address_line_1`, `address_line1`, `addressline_1`, `addressline1`, `address_line_2`, `address_line2`, `addressline_2`, `addressline2`, `address_line_3`, `address_line3`, `addressline_3`, `addressline3`, `address_line_4`, `address_line4`, `addressline_4`, `addressline4`, `addr_line_1`, `addr_line1`, `addrline_1`, `addrline1`, `addr_line_2`, `addr_line2`, `addrline_2`, `addrline2`, `addr_line_3`, `addr_line3`, `addrline_3`, `addrline3`, `addr_line_4`, `addr_line4`, `addrline_4`, `addrline4`, `street_address_line_1`, `street_address_line1`, `street_addressline_1`, `street_addressline1`, `streetaddress_line_1`, `streetaddress_line1`, `streetaddressline_1`, `streetaddressline1`, `street_address_line_2`, `street_address_line2`, `street_addressline_2`, `street_addressline2`, `streetaddress_line_2`, `streetaddress_line2`, `streetaddressline_2`, `streetaddressline2`, `street_address_line_3`, `street_address_line3`, `street_addressline_3`, `street_addressline3`, `streetaddress_line_3`, `streetaddress_line3`, `streetaddressline_3`, `streetaddressline3`, `street_address_line_4`, `street_address_line4`, `street_addressline_4`, `street_addressline4`, `streetaddress_line_4`, `streetaddress_line4`, `streetaddressline_4`, `streetaddressline4`, `home_address_line_1`, `home_address_line1`, `home_addressline_1`, `home_addressline1`, `homeaddress_line_1`, `homeaddress_line1`, `homeaddressline_1`, `homeaddressline1`, `home_address_line_2`, `home_address_line2`, `home_addressline_2`, `home_addressline2`, `homeaddress_line_2`, `homeaddress_line2`, `homeaddressline_2`, `homeaddressline2`, `home_address_line_3`, `home_address_line3`, `home_addressline_3`, `home_addressline3`, `homeaddress_line_3`, `homeaddress_line3`, `homeaddressline_3`, `homeaddressline3`, `home_address_line_4`, `home_address_line4`, `home_addressline_4`, `home_addressline4`, `homeaddress_line_4`, `homeaddress_line4`, `homeaddressline_4`, `homeaddressline4`, `mailing_address_line_1`, `mailing_address_line1`, `mailing_addressline_1`, `mailing_addressline1`, `mailingaddress_line_1`, `mailingaddress_line1`, `mailingaddressline_1`, `mailingaddressline1`, `mailing_address_line_2`, `mailing_address_line2`, `mailing_addressline_2`, `mailing_addressline2`, `mailingaddress_line_2`, `mailingaddress_line2`, `mailingaddressline_2`, `mailingaddressline2`, `mailing_address_line_3`, `mailing_address_line3`, `mailing_addressline_3`, `mailing_addressline3`, `mailingaddress_line_3`, `mailingaddress_line3`, `mailingaddressline_3`, `mailingaddressline3`, `mailing_address_line_4`, `mailing_address_line4`, `mailing_addressline_4`, `mailing_addressline4`, `mailingaddress_line_4`, `mailingaddress_line4`, `mailingaddressline_4`, `mailingaddressline4` | `address`, `street_address`, `home_address`, `mailing_address` |
+| `mailing_city` | `mailing_city`, `mailingcity`, `mail_city`, `mailcity` | `mailing_city` |
+| `mailing_zip` | `mailing_zip`, `mailingzip`, `mailing_zip_code`, `mailing_zipcode`, `mailingzip_code`, `mailingzipcode`, `mailing_postal_code`, `mailing_postalcode`, `mailingpostal_code`, `mailingpostalcode`, `mail_zip`, `mailzip`, `mail_zip_code`, `mail_zipcode`, `mailzip_code`, `mailzipcode` | `mailing_zip` |
+| `birth_city` | `birth_city`, `birthcity`, `city_of_birth`, `city_ofbirth`, `cityof_birth`, `cityofbirth` | `birth_city` |
+
+The table leaves out another person's name or address, such as `parent_name` or
+`provider_address`, and a name that is as often no person's, such as
+`file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`.
+In direct mode each is sent.
+
 ### Two columns of one type
 
-Except for a short name beside a fuller one
-([Short names](#short-names)), the first column of
+Beside `ssn` or another `ssn` name in the tables, one behind a `#`, such as
+`#ssn`, is passed over as a short name is beside a fuller one
+([Short names](#short-names)), whatever the order of the two.
+Otherwise the first column of
 a type in header order is the one matched on
 ([Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)).
 A later one is declared and neither matched on nor sent.
@@ -2282,18 +2308,16 @@ The tables leave out a name that is as likely to be something else, since
 inferring it would match on the wrong value or hold back a column meant to be
 sent:
 
-- Another name of the person, or another person's: `maiden_name`,
-  `former_last_name`, `birth_last_name`, `alias`, `preferred_name`,
-  `nickname`, `parent_last_name`, `mother_first_name`, `guardian_phone`,
-  `provider_last_name`, `subscriber_dob`.
-- A whole name or address: `name`, `full_name`, `address`, `street_address`,
-  `street`.
+- Another name of the person, or another person's: `alias`, `preferred_name`,
+  `nickname`, `parent_last_name`, `mother_first_name`,
+  `mothers_maiden_name`, `guardian_phone`, `provider_last_name`,
+  `subscriber_dob`.
 - Part of a value: `birth_day`, `birth_month`, `birth_year`, `last4`, `zip4`.
 - A word or abbreviation with other common meanings: `number`, `date`,
   `given`, `family`, `fn`, `ln`, `soc`, `ss`, `st`, `ph`, `mail`,
-  `county_code`, `contact_number`.
-- A place that may not be where the person lives: `mailing_city`,
-  `mailing_zip`, `work_zip`, `birth_state`.
+  `county_code`, `contact_number`, `mi`.
+- A place that may not be where the person lives: `work_zip`, `work_address`,
+  `mailing_state`, `birth_state`.
 
 ### Names outside the tables
 
@@ -2337,11 +2361,9 @@ block, and an invitation composed from an input file.
     `email_address`, or `zip_code`, such as `#phone` or `#zip`, the column infers `type: other`,
     `role: ignored`, `is_payload: false`: it is neither sent nor matched on, so
     it adds nothing to the linkage terms.
-  - Where the rest has the lookup key `address`, `addr`, `street_address`, or
-    `streetaddress`, the column infers the same.
-    Without the `#`, none of the four is in the tables, so each is sent in
-    direct mode.
-  - Any other address name is not read this way, since `# Unit` or
+  - Where the rest is a [held back name](#held-back-names), such as `#name` or
+    `#home_address`, the column infers the same, as it does without the `#`.
+  - A table name of any other type is not read this way, since `# Unit` or
     `#City` is as often a count.
 
   Declared-only inference infers nothing from these names, and sends none of
@@ -2411,10 +2433,10 @@ metadata has no entry for it, so the run does not index by it or send it, and
 matches on it only when a standardization transform names it as its `input`. What a party sends is exactly what its metadata declares.
 Declared-only, every inferred entry has `is_payload: false`, so the run sends no column until a `metadata` block declares one sent.
 In direct mode a column is sent when neither the tables, the `identifier` rule, nor either `#` rule above types it, and every other column infers `is_payload: false`.
-A column is a linkage key only when its lookup key is a name in the tables or
-it is an `ssn` name behind a `#`,
-so in direct mode a linkage column under any other name the `#` rules do not
-hold back, such as `Given` or `Mailing Zip`, infers `role: payload` and is sent. The
+A column is a linkage key only when its lookup key is a name in the tables
+other than a held back one, or it is an `ssn` name behind a `#`,
+so in direct mode a linkage column under a name that neither the tables nor the
+`#` rules hold back, such as `Given`, infers `role: payload` and is sent. The
 run names its undeclared columns before it connects; the operator-facing
 detail is in [Input metadata](../EXCHANGE_REFERENCE.md#input-metadata).
 

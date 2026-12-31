@@ -19,17 +19,17 @@ import { captureStdio } from "../../loggingTestSupport";
 
 // What crosses on a quick exchange against a recurring one, driven end to end
 // over a filedrop rendezvous: the quick exchange sends every column of the
-// sender's file that is neither a linkage key nor an id column, while a
-// configuration with no metadata block sends nothing.
+// sender's file whose name is not recognized, while a configuration with no
+// metadata block sends nothing.
 // Both parties run the real parser and handler in this process.
 
 const PEER_TIMEOUT_SECONDS = 30;
 
 const SENDER_CSV =
-  "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id,CaseID\n" +
-  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1,C-1\n" +
-  "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2,C-2\n" +
-  "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3,C-3\n";
+  "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id,CaseID,Full Name,Home Address\n" +
+  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1,C-1,JOHN SMITH,1 ELM ST\n" +
+  "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2,C-2,MARY JONES,2 ELM ST\n" +
+  "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3,C-3,ROBERT BROWN,3 ELM ST\n";
 const RECEIVER_CSV =
   "ssn,last_name,first_name,date_of_birth,CaseID\n" +
   "223456789,SMITH,JOHN,19900115,R-1\n" +
@@ -116,7 +116,7 @@ const commonFlags = [
   "silent",
 ];
 
-test("a quick exchange sends every column that is neither a linkage key nor an id column", async () => {
+test("a quick exchange sends every column whose name is not recognized", async () => {
   const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
   const url = pathToFileURL(dropDir).href;
   const senderInput = path.join(work, "sender.csv");
@@ -144,11 +144,12 @@ test("a quick exchange sends every column that is neither a linkage key nor an i
   }
 
   // dob is a second date-of-birth column, so it is not sent, and the keys read
-  // the first; the id columns are not sent either. Each party's display names
-  // its own.
+  // the first; the id columns, the whole name, and the address are not sent
+  // either. Each party's display names its own.
   const shown = stdio.stderrWrites.join("");
   expect(shown).toContain(
-    "\n  held back (enforced): dob, case_id, household_id, CaseID\n",
+    "\n  held back (enforced): dob, case_id, household_id, CaseID, " +
+      "Full Name, Home Address\n",
   );
   expect(shown).toContain("\n  held back (enforced): CaseID\n");
   expect(shown.match(/held back/g)).toHaveLength(2);
@@ -161,7 +162,12 @@ test("a quick exchange sends every column that is neither a linkage key nor an i
   const header = resultHeader(receiverOut);
   expect(header[0]).toBe("CaseID");
   for (const column of sent) expect(header).toContain(column);
-  for (const column of [...LINKAGE_KEY_COLUMNS, "household_id"])
+  for (const column of [
+    ...LINKAGE_KEY_COLUMNS,
+    "household_id",
+    "Full Name",
+    "Home Address",
+  ])
     expect(header).not.toContain(column);
 }, 90_000);
 
@@ -232,6 +238,12 @@ test("a recurring exchange with no metadata block withholds the columns inferenc
   expect(recordPayloadNames(senderOut, "payloadSent")).toEqual([]);
   expect(recordPayloadNames(receiverOut, "payloadReceived")).toEqual([]);
   const header = resultHeader(receiverOut);
-  for (const column of ["program_code", "case_id", "household_id"])
+  for (const column of [
+    "program_code",
+    "case_id",
+    "household_id",
+    "Full Name",
+    "Home Address",
+  ])
     expect(header).not.toContain(column);
 }, 90_000);

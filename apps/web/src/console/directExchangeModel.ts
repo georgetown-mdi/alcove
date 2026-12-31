@@ -8,13 +8,17 @@ import {
   decideLinkageTermsVerdict,
 } from "@alcove/standardization/linkageSatisfiability";
 import {
+  heldBackColumnNames,
+  withCommonIdAsRowLabel,
+} from "@alcove/standardization/standardization";
+import {
   inferMetadata,
   inferredRecordIdentifierStatement,
   overlongDisclosedColumnPositions,
 } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
-import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { heldByCard } from "@psi/firstProblemNamed";
 import { payloadSendForMetadata } from "@psi/metadataEditing";
@@ -137,12 +141,35 @@ export const DIRECT_DEDUPLICATE_SIDE_NOTICE =
 /**
  * What the confirm screen states of which columns a direct exchange sends:
  * none whose name the library's inference recognizes, and every other one. The
- * full rule is in the spec, not here.
+ * full rule is in the spec, not here. {@link directRecognizedColumnsNotice}
+ * adds the file's own.
  */
 export const DIRECT_RECOGNIZED_COLUMNS_NOTICE =
   "This run never sends a column whose name Alcove recognizes, " +
-  "such as ssn, #ssn, #zip, phone, id, or case_number. Every other column is " +
-  "sent for each matched record.";
+  "such as name, address, ssn, phone, id, or case_number. Every other column " +
+  "is sent for each matched record.";
+
+/** {@link DIRECT_RECOGNIZED_COLUMNS_NOTICE}, then the columns of this file the
+ * run holds back, the ones the CLI's display before the run lists, and how to
+ * send one. */
+export function directRecognizedColumnsNotice({
+  linkageTerms,
+  metadata,
+}: Pick<DirectTermsPreview, "linkageTerms" | "metadata">): string {
+  const heldBack = heldBackColumnNames(
+    metadata,
+    metadata.map(({ name }) => name),
+    linkageTerms,
+    undefined,
+  );
+  if (heldBack.length === 0) return DIRECT_RECOGNIZED_COLUMNS_NOTICE;
+  return (
+    `${DIRECT_RECOGNIZED_COLUMNS_NOTICE} Held back from your file: ` +
+    `${heldBack.map((name) => redactAndSanitizeForDisplay(name)).join(", ")}. ` +
+    "To send one anyway, rename it to a name Alcove does not recognize, or " +
+    "use an invitation."
+  );
+}
 
 /** The rules a quick exchange runs, worded as the CLI's display before the run
  * words them. */
@@ -293,8 +320,7 @@ interface DirectTermsPreview {
    * hold ({@link overlongDisclosedColumnPositions}); non-empty means the run
    * would be refused at prepare time, so the confirm screen refuses it here
    * instead. This spine has no disclosure control -- the inferred metadata sends
-   * every column that is neither a linkage key nor an id column -- so the remedy
-   * is a shorter header. */
+   * every column it does not recognize -- so the remedy is a shorter header. */
   overlongDisclosedColumns: Array<number>;
   /** Why this file cannot be run under the previewed terms, or `undefined` when it
    * can. Derived from the same verdict the run boundary enforces, over the very

@@ -10,7 +10,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
-import { SEMANTIC_TYPES } from "./semanticType.ts";
+import { HELD_BACK_TYPES, SEMANTIC_TYPES } from "./semanticType.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "./linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";
 import type { LinkageTerms, Payload } from "./linkageTermsSchema.ts";
@@ -18,7 +18,7 @@ import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { droppedSettingIssues } from "@alcove/document-schema/unreadKeys";
 
 import type { Algorithm } from "./algorithm.ts";
-import type { SemanticType } from "./semanticType.ts";
+import type { HeldBackType, SemanticType } from "./semanticType.ts";
 
 // --- Metadata ----------------------------------------------------------------
 /**
@@ -30,11 +30,11 @@ import type { SemanticType } from "./semanticType.ts";
  * - `ignored` -- never linked, never an identifier, never transmitted as
  *   payload, regardless of `isPayload`. {@link inferMetadata} assigns it only
  *   under the `direct` mode, to an identifier-typed column after the first,
- *   to a short name column beside a fuller one
- *   ({@link TypeMeta.shortAliases}), and to a person-identifying or address
- *   name behind a `#` ({@link typeMetaBehindNumberSign});
- *   {@link inferMetadataForEveryColumn} assigns it to the first two in both
- *   modes, to the third under `direct`, and to each column that inference
+ *   to a column that gives way to another of its type ({@link givesWay}), to
+ *   one of a {@link HeldBackType}, and to a person-identifying name behind a
+ *   `#` ({@link typeMetaBehindNumberSign});
+ *   {@link inferMetadataForEveryColumn} assigns it to the first three in both
+ *   modes, to the fourth under `direct`, and to each column that inference
  *   does not recognize outside the `direct` mode.
  *
  * Two independent axes, each checked explicitly rather than inferred from
@@ -346,7 +346,7 @@ export function safeParseMetadataTheReaderWrote(raw: unknown) {
 // --- Metadata Inference ------------------------------------------------------
 /** @internal */
 export interface TypeMeta {
-  type: SemanticType;
+  type: SemanticType | HeldBackType;
   aliases: Array<string>;
   /**
    * Names read as this type only where no other column of the header has the
@@ -358,6 +358,9 @@ export interface TypeMeta {
 }
 
 type TypeMetaMapped = Pick<TypeMeta, "type" | "role" | "isPayload">;
+
+/** What inference gives a column it recognizes. */
+type InferredTypeMeta = Pick<ColumnMetadata, "type" | "role" | "isPayload">;
 
 /**
  * The key a column name is looked up by in {@link ALIAS_TYPE_META_MAP}: the
@@ -692,6 +695,61 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "preferred_phone",
 ];
 
+/** Names of a whole address, or of a first line of one with no number. */
+const ADDRESS_WORDS: ReadonlyArray<string> = [
+  "address",
+  "addr",
+  "street",
+  "street_address",
+  "street_addr",
+  "home_address",
+  "home_addr",
+  "home_street",
+  "home_street_address",
+  "mailing_address",
+  "mailing_addr",
+  "mailing_street",
+  "mailing_street_address",
+  "mail_address",
+  "mail_addr",
+  "postal_address",
+  "residence_address",
+  "residential_address",
+  "physical_address",
+  "permanent_address",
+  "primary_address",
+  "current_address",
+  "previous_address",
+  "former_address",
+  "prior_address",
+  "full_address",
+  "address_full",
+  "address_line",
+  "addr_line",
+  "street_address_line",
+];
+
+/** Those of {@link ADDRESS_WORDS} an export numbers its lines under. */
+const NUMBERED_ADDRESS_WORDS: ReadonlyArray<string> = [
+  "address",
+  "addr",
+  "street",
+  "street_address",
+  "street_addr",
+  "home_address",
+  "home_addr",
+  "mailing_address",
+  "mailing_addr",
+  "address_line",
+  "addr_line",
+  "street_address_line",
+  "home_address_line",
+  "mailing_address_line",
+];
+
+/** The line numbers the table lists; an arbitrary working value. */
+const ADDRESS_LINE_NUMBERS: ReadonlyArray<string> = ["1", "2", "3", "4"];
+
 // The lookup key joins words with `_`, so a no-separator spelling such as
 // `firstname` is a key of its own and is listed as an alias.
 const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
@@ -747,7 +805,7 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     isPayload: false,
   },
   // Not a maiden, former, birth, preferred or alias name, or a parent's: none
-  // is the person's own current name.
+  // is the person's own current name. `former_name` has the first three.
   {
     type: "first_name",
     aliases: aliasesOf("first_name", [
@@ -908,7 +966,8 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     isPayload: false,
   },
   // Number-named columns only: an address-line column (`address`,
-  // `street_address`) is typed `street_number` explicitly by the operator.
+  // `street_address`) is an `address_line`, unless the operator types it
+  // `street_number`.
   {
     type: "street_number",
     aliases: aliasesOf(
@@ -960,8 +1019,8 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     role: "linkage",
     isPayload: false,
   },
-  // The address rows from here leave out a mailing, work or birth place, which
-  // is as often not where the person lives.
+  // The address rows from here to `county` leave out a mailing, work or birth
+  // place, which is as often not where the person lives.
   {
     type: "city",
     aliases: [
@@ -1054,6 +1113,131 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
       ...personSpellings(["county"]),
     ],
     role: "linkage",
+    isPayload: false,
+  },
+  // The rows from here are the held back types. Each leaves out another
+  // person's name or address (`provider_name`, `parent_address`) and a name
+  // that is as often no person's (`file_name`, `ip_address`).
+  {
+    type: "full_name",
+    aliases: aliasesOf("full_name", [
+      "name",
+      ...wordSpellings([
+        "full_name",
+        "full_nm",
+        "name_full",
+        "complete_name",
+        "legal_name",
+        "full_legal_name",
+        "legal_full_name",
+        "current_name",
+        "first_last_name",
+        "first_and_last_name",
+        "last_first_name",
+        "first_name_last_name",
+        "last_name_first_name",
+        "name_first_last",
+        "name_last_first",
+      ]),
+      ...personSpellings(["name", "full_name"]),
+    ]),
+    role: "ignored",
+    isPayload: false,
+  },
+  // Not `mi`, which is also Michigan and miles.
+  {
+    type: "middle_name",
+    aliases: aliasesOf("middle_name", [
+      "middle",
+      ...wordSpellings([
+        "middle_name",
+        "middle_names",
+        "middle_nm",
+        "mid_name",
+        "m_name",
+        "name_middle",
+        "legal_middle_name",
+        "middle_initial",
+        "middle_init",
+      ]),
+      ...personSpellings(["middle_name", "middle_initial"]),
+    ]),
+    role: "ignored",
+    isPayload: false,
+  },
+  {
+    type: "former_name",
+    aliases: aliasesOf("former_name", [
+      "maiden",
+      ...wordSpellings([
+        "maiden_name",
+        "maiden_last_name",
+        "maiden_surname",
+        ...["former", "previous", "prior", "birth"].flatMap((word) =>
+          ["name", "first_name", "last_name", "surname"].map(
+            (name) => `${word}_${name}`,
+          ),
+        ),
+        "name_at_birth",
+        "first_name_at_birth",
+        "last_name_at_birth",
+        "surname_at_birth",
+      ]),
+      ...personSpellings(["maiden_name", "former_name"]),
+    ]),
+    role: "ignored",
+    isPayload: false,
+  },
+  {
+    type: "address_line",
+    aliases: aliasesOf("address_line", [
+      ...wordSpellings([
+        ...ADDRESS_WORDS,
+        ...NUMBERED_ADDRESS_WORDS.flatMap((word) =>
+          ADDRESS_LINE_NUMBERS.map((line) => `${word}_${line}`),
+        ),
+      ]),
+      ...personSpellings([
+        "address",
+        "street_address",
+        "home_address",
+        "mailing_address",
+      ]),
+    ]),
+    role: "ignored",
+    isPayload: false,
+  },
+  {
+    type: "mailing_city",
+    aliases: aliasesOf("mailing_city", [
+      ...wordSpellings(["mailing_city", "mail_city"]),
+      ...personSpellings(["mailing_city"]),
+    ]),
+    role: "ignored",
+    isPayload: false,
+  },
+  {
+    type: "mailing_zip",
+    aliases: aliasesOf("mailing_zip", [
+      ...wordSpellings([
+        "mailing_zip",
+        "mailing_zip_code",
+        "mailing_postal_code",
+        "mail_zip",
+        "mail_zip_code",
+      ]),
+      ...personSpellings(["mailing_zip"]),
+    ]),
+    role: "ignored",
+    isPayload: false,
+  },
+  {
+    type: "birth_city",
+    aliases: aliasesOf("birth_city", [
+      ...wordSpellings(["birth_city", "city_of_birth"]),
+      ...personSpellings(["birth_city"]),
+    ]),
+    role: "ignored",
     isPayload: false,
   },
 ];
@@ -1172,15 +1356,16 @@ function assertColumnNamesNonEmpty(
  *   identifier-typed column that is not the record identifier is declared
  *   `role: ignored`, so every column is declared and none is undeclared.
  *
- * A short name column beside a fuller one ({@link TypeMeta.shortAliases}) is
- * left out or declared as an identifier-typed column after the first is.
+ * A column that gives way to another of its type ({@link givesWay}) is left
+ * out or declared as an identifier-typed column after the first is.
  *
  * Under both, no identifier-typed column (`id`, `identifier`, or a name
  * {@link isUnlistedIdentifierColumn} accepts) is sent, and a linkage-key alias
  * is never sent and is matched on only where a linkage key reads it. Nor is an
- * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). Under `direct`,
- * another identifier's or an address name behind a `#` is neither sent nor
- * matched on ({@link typeMetaBehindNumberSign}).
+ * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). A name of a
+ * {@link HeldBackType} is neither sent nor matched on, nor, under `direct`, is
+ * one behind a `#` or another identifier's behind a `#`
+ * ({@link typeMetaBehindNumberSign}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -1207,9 +1392,9 @@ export interface InferMetadataOptions {
  * record number is often not unique to one record, so it never outranks a
  * column recognized as an id by name. Every other identifier-typed column is
  * left out under `declaredOnly` and declared `role: ignored` under `direct`.
- * A short name column (`First`) beside a fuller one of its type (`Given Name`)
- * is left out or ignored the same way, so the fuller one is matched on
- * whatever their order ({@link TypeMeta.shortAliases}).
+ * A short name column (`First`) beside a fuller one of its type (`Given Name`),
+ * or `#ssn` beside `ssn`, is left out or ignored the same way, so the other is
+ * matched on whatever their order ({@link givesWay}).
  * With no identifier-typed column, the run may index by a common ID, once its
  * terms are known (`withCommonIdAsRowLabel`).
  *
@@ -1247,9 +1432,10 @@ export function inferMetadata(
  * {@link inferMetadata} with an entry for every column, in header order: a
  * column that inference does not recognize gets `type: other`, `role:
  * ignored` and `isPayload: false` under the default `declaredOnly` mode, and
- * an identifier-typed column that is not the record identifier, or a short
- * name column beside a fuller one, gets `role: ignored` and `isPayload:
- * false` under both. For an editor that lists every
+ * an identifier-typed column that is not the record identifier, or one that
+ * gives way to another of its type, gets `role: ignored` and `isPayload:
+ * false` under both. A column of a {@link HeldBackType} gets the entry of an
+ * unrecognized one outside `direct`, under both. For an editor that lists every
  * input column so the operator can declare one; a run resolves its metadata
  * through {@link inferMetadata}.
  *
@@ -1283,25 +1469,32 @@ export function inferMetadataForEveryColumn(
     namedIdentifierIndex !== -1
       ? namedIdentifierIndex
       : result.findIndex((column) => column.type === "identifier");
-  const typesUnderFullerNames = new Set(
+  const typesNotGivingWay = new Set(
     result
-      .filter((column) => !hasShortAlias(column.name))
+      .filter((column) => !givesWay(column.name))
       .map((column) => column.type),
   );
   return result.map((column, index): ColumnMetadata => {
     const passedOver =
       column.type === "identifier"
         ? index !== identifierIndex
-        : hasShortAlias(column.name) && typesUnderFullerNames.has(column.type);
+        : givesWay(column.name) && typesNotGivingWay.has(column.type);
     return passedOver
       ? { ...column, role: "ignored", isPayload: false }
       : column;
   });
 }
 
-/** Whether a column name is one of the {@link TypeMeta.shortAliases}. */
-function hasShortAlias(name: string): boolean {
-  return SHORT_ALIAS_LOOKUP_KEYS.has(columnNameLookupKey(name));
+/**
+ * Whether a column is passed over where another of its type is not: its name is
+ * one of the {@link TypeMeta.shortAliases}, or an SSN name only once a `#`
+ * before it is left out.
+ */
+function givesWay(name: string): boolean {
+  const lookupName = columnNameLookupKey(name);
+  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)
+    ? SHORT_ALIAS_LOOKUP_KEYS.has(lookupName)
+    : ssnTypeMetaBehindNumberSign(name) !== undefined;
 }
 
 /**
@@ -1327,32 +1520,52 @@ function isRecordNumberOnly(name: string): boolean {
  * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
  * the `identifier` row's.
  */
-function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
+function recognizedTypeMeta(name: string): InferredTypeMeta | undefined {
   const lookupName = columnNameLookupKey(name);
-  // An own-property test: `in` also matches inherited names such as
-  // `constructor` and `__proto__`, which have no entry.
-  if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName))
-    return ALIAS_TYPE_META_MAP[lookupName];
   return (
+    tableTypeMeta(lookupName) ??
     ssnTypeMetaBehindNumberSign(name) ??
     (isUnlistedIdentifierColumn(name, lookupName)
-      ? ALIAS_TYPE_META_MAP.identifier
+      ? tableTypeMeta("identifier")
       : undefined)
   );
+}
+
+/** What inference gives a column it recognizes and neither sends nor matches on. */
+const HELD_BACK: InferredTypeMeta = {
+  type: "other",
+  role: "ignored",
+  isPayload: false,
+};
+
+/**
+ * The type, role and payload default a name in {@link ALIAS_TYPE_META_MAP}
+ * infers, or `undefined`. A {@link HeldBackType} stops here: no metadata names
+ * one, since a configuration that did would be refused.
+ */
+function tableTypeMeta(lookupName: string): InferredTypeMeta | undefined {
+  // An own-property test: `in` also matches inherited names such as
+  // `constructor` and `__proto__`, which have no entry.
+  if (!Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
+  const { type, role, isPayload } = ALIAS_TYPE_META_MAP[lookupName];
+  return isHeldBackType(type) ? HELD_BACK : { type, role, isPayload };
+}
+
+function isHeldBackType(type: TypeMeta["type"]): type is HeldBackType {
+  return (HELD_BACK_TYPES as ReadonlyArray<string>).includes(type);
 }
 
 /**
  * The `ssn` row's type, role and payload default for a name that row lists
  * once a `#` before it is left out (`#ssn`, `#SSN_No`), or `undefined`.
  */
-function ssnTypeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
+function ssnTypeMetaBehindNumberSign(
+  name: string,
+): InferredTypeMeta | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
-  const lookupName = columnNameLookupKey(bareName);
-  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
-    ALIAS_TYPE_META_MAP[lookupName].type === "ssn"
-    ? ALIAS_TYPE_META_MAP[lookupName]
-    : undefined;
+  const typeMeta = tableTypeMeta(columnNameLookupKey(bareName));
+  return typeMeta?.type === "ssn" ? typeMeta : undefined;
 }
 
 /**
@@ -1373,30 +1586,20 @@ const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
   ]);
 
 /**
- * Lookup keys of the whole-address names, which have no semantic type, that
- * `direct` inference holds back behind a `#` (`#address`).
- */
-const ADDRESS_LINE_LOOKUP_KEYS: ReadonlySet<string> = new Set(
-  wordSpellings(["address", "addr", "street_address"]),
-);
-
-/**
  * What `direct` inference gives a name it recognizes only once a `#` before it
  * is left out (`#phone`, `#RECORDNO`), or `undefined` where that name is sent.
  * An identifier-typed name takes its own type, so it can label the rows. One
- * of {@link PERSON_IDENTIFYING_TYPES} or {@link ADDRESS_LINE_LOOKUP_KEYS} is
- * held back and not matched on, so the linkage terms do not depend on the `#`.
+ * of a {@link HeldBackType} or {@link PERSON_IDENTIFYING_TYPES} is held back
+ * and not matched on, so the linkage terms do not depend on the `#`.
  */
-function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
+function typeMetaBehindNumberSign(name: string): InferredTypeMeta | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
   const typeMeta = recognizedTypeMeta(bareName);
-  if (typeMeta?.type === "identifier") return typeMeta;
-  const heldBack =
-    ADDRESS_LINE_LOOKUP_KEYS.has(columnNameLookupKey(bareName)) ||
-    (typeMeta !== undefined && PERSON_IDENTIFYING_TYPES.has(typeMeta.type));
-  return heldBack
-    ? { type: "other", role: "ignored", isPayload: false }
+  if (typeMeta === undefined) return undefined;
+  if (typeMeta.type === "identifier") return typeMeta;
+  return typeMeta === HELD_BACK || PERSON_IDENTIFYING_TYPES.has(typeMeta.type)
+    ? HELD_BACK
     : undefined;
 }
 

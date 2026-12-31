@@ -48,11 +48,11 @@ const profile: ProfiledJobInput = {
   ]),
 };
 
-test("the quick exchange confirm explains a key marked less certain with its own remedy", async () => {
+function mountConfirm(profileShown: ProfiledJobInput) {
   const noop = () => undefined;
   app.render(
     createElement(DirectConfirmSection, {
-      profile,
+      profile: profileShown,
       csvDelimiter: undefined,
       identity: "",
       onIdentity: noop,
@@ -67,6 +67,24 @@ test("the quick exchange confirm explains a key marked less certain with its own
       running: false,
     }),
   );
+}
+
+test("the quick exchange confirm names the columns held back", async () => {
+  mountConfirm({
+    ...profile,
+    columns: [...profile.columns, "Full Name", "Home Address", "notes"],
+  });
+  await expect
+    .element(
+      page.getByText(
+        "Held back from your file: client_id, Full Name, Home Address.",
+      ),
+    )
+    .toBeVisible();
+});
+
+test("the quick exchange confirm explains a key marked less certain with its own remedy", async () => {
+  mountConfirm(profile);
 
   await expect.element(page.getByText(LESS_CERTAIN_TERMS_LINE)).toBeVisible();
   const name = lessCertainInfoLabel();

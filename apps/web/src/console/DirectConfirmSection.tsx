@@ -50,9 +50,9 @@ import {
   DIRECT_DEDUPLICATE_SIDE_NOTICE,
   DIRECT_LESS_CERTAIN_REMEDY,
   DIRECT_LINKAGE_STRATEGY_AGREEMENT_NOTICE,
-  DIRECT_RECOGNIZED_COLUMNS_NOTICE,
   DIRECT_RULE_SELECTION_NOTICE,
   directBothSidedDeduplicateNotice,
+  directRecognizedColumnsNotice,
   directRecordIdentifierNotice,
   previewInferredTerms,
 } from "./directExchangeModel";
@@ -367,7 +367,7 @@ export function DirectConfirmSection({
           {DIRECT_RULE_SELECTION_NOTICE}
         </Text>
         <Text size="sm" c="dimmed">
-          {DIRECT_RECOGNIZED_COLUMNS_NOTICE}
+          {directRecognizedColumnsNotice(preview)}
         </Text>
         <Text size="sm" c="dimmed">
           Terms are read from your file automatically. To choose which columns

@@ -1105,6 +1105,7 @@ test("a key splitting one value states what the run matches on", () => {
 function renderedForHeader(
   header: string[],
   standardization?: Standardization,
+  run: Parameters<typeof renderExchangeDisclosure>[5] = "configuredExchange",
 ): string[] {
   const lines: string[] = [];
   renderExchangeDisclosure(
@@ -1113,10 +1114,35 @@ function renderedForHeader(
     inferMetadata(header, [], { mode: "direct" }),
     header,
     standardization,
-    "configuredExchange",
+    run,
   );
   return lines;
 }
+
+describe("the way to send a held back column", () => {
+  const REMEDY =
+    "    To send one anyway, rename it to a name Alcove does not " +
+    "recognize, or use an invitation.";
+
+  test("is stated beneath the held back line of a quick exchange", () => {
+    const header = ["first_name", "last_name", "Full Name", "#address"];
+    const lines = renderedForHeader(header, undefined, "quickExchange");
+    const at = lines.indexOf("  held back (enforced): Full Name, #address");
+    expect(at).toBeGreaterThan(-1);
+    expect(lines[at + 1]).toBe(REMEDY);
+    expect(renderedForHeader(header)).not.toContain(REMEDY);
+  });
+
+  test("is not stated where nothing is held back", () => {
+    expect(
+      renderedForHeader(
+        ["first_name", "last_name", "notes"],
+        undefined,
+        "quickExchange",
+      ),
+    ).not.toContain(REMEDY);
+  });
+});
 
 test("recognized columns no key uses are listed as held back", () => {
   // phone and email infer as linkage keys, so they are not sent, and no key of

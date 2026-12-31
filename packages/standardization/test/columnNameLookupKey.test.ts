@@ -16,6 +16,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MetadataInferenceMode } from "@alcove/linkage-terms/metadata";
+import { HELD_BACK_TYPES } from "@alcove/linkage-terms/semanticType";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 // Recognition decides what is sent: in direct mode a header inference does not
@@ -93,18 +94,6 @@ const UNRECOGNIZED_HEADERS = [
   "s/s/n",
   "first/name",
   "#",
-  // An address line is typed by the operator, never inferred.
-  "address",
-  "Address",
-  "street_address",
-  "Street Address",
-  "address1",
-  "address_1",
-  "Address Line 1",
-  "address2",
-  "address_2",
-  "Address Line 2",
-  "street",
   "number",
   "town",
 ];
@@ -182,6 +171,7 @@ describe("a column named for an identifier behind a #", () => {
         "#RECORDNO",
         "#address",
         "#street_address",
+        "#full_name",
         "#zip",
         ...header,
       ]),
@@ -278,8 +268,9 @@ describe("the recognized names", () => {
     expect(keysOf(type)).toEqual(expect.arrayContaining([...names]));
   });
 
-  test.each(MODES)("infer as before under %s, in any letter case", (mode) => {
-    for (const [name, entry] of Object.entries(ALIAS_TYPE_META_MAP))
+  test.each(MODES)("infer their row under %s, in any letter case", (mode) => {
+    for (const [name, entry] of Object.entries(ALIAS_TYPE_META_MAP)) {
+      if ((HELD_BACK_TYPES as readonly string[]).includes(entry.type)) continue;
       for (const header of [name, name.toUpperCase()])
         expect(inferMetadata([header], [], { mode })).toEqual([
           {
@@ -289,6 +280,7 @@ describe("the recognized names", () => {
             isPayload: entry.isPayload,
           },
         ]);
+    }
   });
 });
 
