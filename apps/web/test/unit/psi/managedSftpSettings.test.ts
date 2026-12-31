@@ -8,8 +8,11 @@ import {
   vi,
 } from "vitest";
 
+import {
+  MAX_PEER_ID_BYTES,
+  generateSharedSecret,
+} from "@alcove/connection-settings/connection";
 import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
-import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
@@ -39,6 +42,7 @@ import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSftpAccountChangedError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
+import { separateFoldersPeerIdChange } from "@psi/managed/managedRecordConnection";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { storedSignIn } from "../../utils/sftpSignInFixtures";
@@ -48,6 +52,7 @@ import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type { BrowserHostKeyServer } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedSftpSettings } from "@psi/managed/managedRecordConnection";
@@ -340,17 +345,13 @@ describe("an edit of the connection", () => {
     });
   });
 
-  test("between one folder and two keeps an imported file's other options, and the file names its peer_id needs", () => {
+  /** An imported exchange in one folder with `options`. */
+  function importedWith(options: FileSyncOptions): ManagedExchangeRecord {
     const connection = {
       channel: "sftp" as const,
       server: { host: OLD, path: "/exchange", username: "riverbend" },
     };
-    const options = {
-      peerId: "site-%Y%m%d%H%M%S",
-      timestampInFilename: true,
-      pollIntervalMs: 5000,
-    };
-    const record = buildManagedExchangeRecord({
+    return buildManagedExchangeRecord({
       label: "",
       exchangeFile: {
         ...composeManagedExchangeFile({
@@ -363,13 +364,48 @@ describe("an edit of the connection", () => {
       sharedSecret: generateSharedSecret(),
       sftpRelayUrl: RELAY,
     });
+  }
+
+  test("between one folder and two keeps an imported file's other options, and the file names its peer_id needs", () => {
+    const options = {
+      peerId: "site-%Y%m%d%H%M%S",
+      timestampInFilename: true,
+      pollIntervalMs: 5000,
+    };
+    const record = importedWith(options);
     expect(connectionOf(record).options).toEqual(options);
+    expect(separateFoldersPeerIdChange(record)).toBeUndefined();
     const two = applyManagedExchangeLocalEdits(record, {
       sftpSettings: TO_TWO,
     });
     expect(connectionOf(two).options).toEqual({ ...options, ...RETAIN });
     const one = applyManagedExchangeLocalEdits(two, { sftpSettings: TO_ONE });
     expect(connectionOf(one).options).toEqual(options);
+  });
+
+  test("from one folder to two adds the date and time to a fixed peer_id, which one folder then keeps", () => {
+    const record = importedWith({ peerId: "site", timestampInFilename: true });
+    const peerId = "site-%Y%m%d%H%M%S";
+    expect(separateFoldersPeerIdChange(record)).toEqual({
+      from: "site",
+      to: peerId,
+    });
+    const two = applyManagedExchangeLocalEdits(record, {
+      sftpSettings: TO_TWO,
+    });
+    expect(connectionOf(two).options).toEqual({ ...RETAIN, peerId });
+    const one = applyManagedExchangeLocalEdits(two, { sftpSettings: TO_ONE });
+    expect(connectionOf(one).options).toEqual({
+      peerId,
+      timestampInFilename: true,
+    });
+    const longest = importedWith({
+      peerId: "s".repeat(MAX_PEER_ID_BYTES),
+      timestampInFilename: true,
+    });
+    expect(() =>
+      applyManagedExchangeLocalEdits(longest, { sftpSettings: TO_TWO }),
+    ).not.toThrow();
   });
 
   test("of another setting leaves the key and the sign-in", async () => {

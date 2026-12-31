@@ -1073,6 +1073,7 @@
    (not the one-line nowrap secret preview), sized to its content by rows. */
 .forwardableMessage {
   display: block;
+  field-sizing: content;
   width: 100%;
   overflow-y: auto;
   resize: vertical;

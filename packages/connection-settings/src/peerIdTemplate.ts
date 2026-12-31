@@ -128,6 +128,47 @@ export function fixedPeerId(
   return id;
 }
 
+const DATE_AND_TIME: ReadonlyArray<PeerIdField> = [
+  "Y",
+  "m",
+  "d",
+  "H",
+  "M",
+  "S",
+];
+
+/**
+ * A fixed `peerId` with the date and time of each run after its text, as
+ * `site-%Y%m%d%H%M%S`, so that each run writes new file names. Undefined where
+ * it holds a field already, or does not parse. Text that would take the result,
+ * filled in, past `maxBytes` of UTF-8 is cut at its end, at a whole character.
+ */
+export function peerIdWithDateAndTime(
+  peerId: string,
+  maxBytes: number,
+): string | undefined {
+  const parsed = parsePeerIdTemplate(peerId);
+  const fixed = parsed.ok ? fixedPeerId(parsed.parts) : undefined;
+  if (fixed === undefined) return undefined;
+  const added: Array<PeerIdPart> = [
+    { literal: "-" },
+    ...DATE_AND_TIME.map((field) => ({ field })),
+  ];
+  const encoder = new TextEncoder();
+  let room = maxBytes - peerIdTemplateBytes(added);
+  let text = "";
+  for (const character of fixed) {
+    room -= encoder.encode(character).length;
+    if (room < 0) break;
+    text += character;
+  }
+  return (
+    text.replaceAll("%", "%%") +
+    "-" +
+    DATE_AND_TIME.map((field) => `%${field}`).join("")
+  );
+}
+
 /** The clock and random source an expansion reads. */
 export interface PeerIdFieldSource {
   /** Milliseconds since the epoch, read once per expansion. */

@@ -18,6 +18,7 @@ import {
   parsePeerIdTemplate,
   peerIdFileNameRefusal,
   peerIdTemplateBytes,
+  peerIdWithDateAndTime,
   type PeerIdFieldSource,
   type PeerIdPart,
 } from "../src/peerIdTemplate.ts";
@@ -300,4 +301,32 @@ test("peerIdFileNameRefusal refuses a /, a NUL and a leading ._ and takes any ot
     expect(peerIdFileNameRefusal(peerId)).toContain("cannot start with ._");
   for (const peerId of ["site a_%Y%m%d-%K", ".site", "_site", "a._b", "%K._"])
     expect(peerIdFileNameRefusal(peerId)).toBeUndefined();
+});
+
+describe("peerIdWithDateAndTime", () => {
+  test("adds the date and time to a fixed id, keeping a literal %", () => {
+    expect(peerIdWithDateAndTime("site", MAX_PEER_ID_BYTES)).toBe(
+      "site-%Y%m%d%H%M%S",
+    );
+    expect(peerIdWithDateAndTime("50%%", MAX_PEER_ID_BYTES)).toBe(
+      "50%%-%Y%m%d%H%M%S",
+    );
+  });
+
+  test("leaves alone an id that holds a field, or does not parse", () => {
+    for (const peerId of ["site-%Y%m%d", "%K", "site%"])
+      expect(peerIdWithDateAndTime(peerId, MAX_PEER_ID_BYTES)).toBeUndefined();
+  });
+
+  test.each([
+    ["s".repeat(MAX_PEER_ID_BYTES), MAX_PEER_ID_BYTES, MAX_PEER_ID_BYTES],
+    ["%%".repeat(30), 25, 25],
+    ["\u{1f600}".repeat(5), 25, 23],
+  ])(
+    "cuts %j at a whole character to fit %i bytes",
+    (peerId, maxBytes, bytes) => {
+      const changed = peerIdWithDateAndTime(peerId, maxBytes)!;
+      expect(peerIdTemplateBytes(parts(changed))).toBe(bytes);
+    },
+  );
 });

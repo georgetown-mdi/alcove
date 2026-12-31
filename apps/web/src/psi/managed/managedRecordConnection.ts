@@ -3,10 +3,14 @@
  * relay and host-key pins, its coordination server, and its allowed relays.
  */
 
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
+import {
+  HOST_KEY_FINGERPRINT_REGEX,
+  MAX_PEER_ID_BYTES,
+} from "@alcove/connection-settings/connection";
 import { RETAIN_MODE_OPTIONS } from "@alcove/exchange-file/invitationFileHandling";
 import { UsageError } from "@alcove/errors/errors";
 import { WebRTCEndpointSchema } from "@alcove/exchange-file/invitation";
+import { peerIdWithDateAndTime } from "@alcove/connection-settings/peerIdTemplate";
 import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
 
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
@@ -234,17 +238,48 @@ function hasSeparateFolders({
   return server.outboundPath !== undefined;
 }
 
+/** The change to the options' `peer_id` where the connection goes to separate
+ * folders. Undefined where there is none: no `peer_id`, or one with fields. */
+function peerIdForSeparateFolders(
+  options: FileSyncOptions | undefined,
+): { from: string; to: string } | undefined {
+  const from = options?.peerId;
+  if (from === undefined) return undefined;
+  const to = peerIdWithDateAndTime(from, MAX_PEER_ID_BYTES);
+  return to === undefined ? undefined : { from, to };
+}
+
+/** What a change of `record`, which runs over SFTP in one shared folder, to
+ * separate ones makes of its fixed `peer_id`; undefined where it changes
+ * none. */
+export function separateFoldersPeerIdChange(
+  record: ManagedExchangeRecord,
+): { from: string; to: string } | undefined {
+  return peerIdForSeparateFolders(
+    managedSftpRunTarget(record)?.connection.options,
+  );
+}
+
 /**
  * The options of a connection that goes from one shared folder to `separate`
  * ones, or back: retain mode's three for separate folders, which run in no
  * other mode, and none of them for one. A `peer_id` keeps the timestamped file
- * names it needs. Every other option stays.
+ * names it needs, and a fixed one takes the date and time of each run for
+ * separate folders, since a run is refused over kept files of the same names.
+ * Every other option stays.
  */
 function optionsForFolders(
   options: FileSyncOptions | undefined,
   separate: boolean,
 ): FileSyncOptions | undefined {
-  if (separate) return { ...options, ...RETAIN_MODE_OPTIONS };
+  if (separate) {
+    const peerId = peerIdForSeparateFolders(options)?.to;
+    return {
+      ...options,
+      ...RETAIN_MODE_OPTIONS,
+      ...(peerId !== undefined && { peerId }),
+    };
+  }
   if (options === undefined) return undefined;
   const {
     retainFiles: _retain,

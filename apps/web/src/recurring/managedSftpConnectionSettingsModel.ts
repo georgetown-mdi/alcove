@@ -23,6 +23,7 @@ import {
 } from "@psi/sftpServerFields";
 import { hostedSftpFolderErrors } from "@exchange/hostedSftpConnection";
 import { parseSftpRelayUrl } from "@psi/transport/sftpRelaySetting";
+import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedSftpSettings } from "@psi/managed/managedRecordConnection";
@@ -187,6 +188,52 @@ export function sftpSettingsEdits(
     ...folders(),
     username: typed("username"),
   });
+}
+
+/** The folders of {@link SftpSettingsText}: one, or two. */
+export type SftpFoldersText = Pick<SftpSettingsText, "path" | "outboundPath">;
+
+/**
+ * What the folder fields hold after a press of the switch between one folder
+ * and separate ones: `setAside`, the folders the last press took away, where
+ * there are any. The first press over a stored pair leaves the one folder
+ * blank, since both of the pair hold the files of earlier runs; one over a
+ * stored folder keeps it as the folder the partner writes to.
+ */
+export function sftpFoldersSwitched(
+  shown: SftpFoldersText,
+  seed: SftpFoldersText,
+  setAside: SftpFoldersText | undefined,
+): SftpFoldersText {
+  const toSeparate = shown.outboundPath === undefined;
+  if (setAside !== undefined) {
+    const { path, outboundPath } = setAside;
+    if (toSeparate === (outboundPath !== undefined))
+      return { path, outboundPath };
+  }
+  return toSeparate
+    ? { path: shown.path, outboundPath: "" }
+    : {
+        path: seed.outboundPath === undefined ? seed.path : "",
+        outboundPath: undefined,
+      };
+}
+
+/** Whether the one folder typed in `text` is either of the separate ones
+ * `stored` holds, whose files stop a run in one folder. */
+export function isFolderOfPair(
+  text: SftpFoldersText,
+  stored: SftpFoldersText,
+): boolean {
+  const path = text.path.trim();
+  return (
+    path !== "" &&
+    text.outboundPath === undefined &&
+    stored.outboundPath !== undefined &&
+    [stored.path, stored.outboundPath].some((folder) =>
+      pathsResolveToSameDir(folder, path),
+    )
+  );
 }
 
 /** What a save of `text` changes the folders `stored` holds to: separate ones,

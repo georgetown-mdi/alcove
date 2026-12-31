@@ -2023,7 +2023,7 @@ The cells:
 | `connection.options.ignore_files_older_than_ms` | authored | authored | carried with a notice |
 | `connection.options.timestamp_in_filename` | authored | authored | as `connection.options.retain_files`, but kept with one folder where `peer_id` is set |
 | `connection.options.lockless_rendezvous` | authored | authored | as `connection.options.retain_files` |
-| `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice |
+| `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice; one with no field takes the date and time when a saved exchange's page changes one folder to two |
 | `connection.options.connection_per_poll` | authored | authored | carried with a notice |
 | `connection.options.write_without_renaming` | authored | authored | carried with a notice |
 | `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | carried with a notice (a credential in it as an `@path` only; a browser run does not use it) |

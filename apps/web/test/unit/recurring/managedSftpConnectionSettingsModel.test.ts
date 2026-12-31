@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  isFolderOfPair,
   serverKeyUnreadReason,
   sftpFoldersChange,
+  sftpFoldersSwitched,
   sftpSettingsEdits,
   sftpSettingsErrors,
   sftpSettingsTextFrom,
@@ -199,6 +201,41 @@ describe("a change between one folder and separate ones", () => {
       expect(saved.outboundPath).toBe(folders.outboundPath?.trim());
     },
   );
+});
+
+describe("a press of the folder switch", () => {
+  const PAIR = { path: "/theirs", outboundPath: "/ours" };
+  const BLANK = { path: "", outboundPath: undefined };
+
+  test("over two stored folders leaves the one folder blank, and the next brings both back as typed", () => {
+    expect(sftpFoldersSwitched(PAIR, PAIR, undefined)).toEqual(BLANK);
+    const typed = { ...PAIR, outboundPath: "/typed" };
+    expect(sftpFoldersSwitched(BLANK, PAIR, typed)).toEqual(typed);
+  });
+
+  test("over one stored folder keeps it as the partner's, and the next brings it back", () => {
+    const one = { path: "/exchange", outboundPath: undefined };
+    expect(sftpFoldersSwitched(one, one, undefined)).toEqual({
+      path: "/exchange",
+      outboundPath: "",
+    });
+    expect(sftpFoldersSwitched(PAIR, one, one)).toEqual(one);
+    expect(sftpFoldersSwitched(PAIR, one, undefined)).toEqual(one);
+  });
+
+  test("brings back nothing of the kind already shown", () => {
+    expect(sftpFoldersSwitched(PAIR, PAIR, PAIR)).toEqual(BLANK);
+  });
+});
+
+test("the one folder typed is either of the two stored, however it is written, or neither", () => {
+  const stored = { path: "/theirs", outboundPath: "/ours" };
+  for (const path of ["/theirs", " /ours/ "])
+    expect(isFolderOfPair({ path }, stored)).toBe(true);
+  for (const path of ["", "/next"])
+    expect(isFolderOfPair({ path }, stored)).toBe(false);
+  expect(isFolderOfPair(stored, stored)).toBe(false);
+  expect(isFolderOfPair({ path: "/theirs" }, { path: "/theirs" })).toBe(false);
 });
 
 describe("why the server's key was not read", () => {

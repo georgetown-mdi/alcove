@@ -1478,11 +1478,12 @@ export const LOW_POLLING_FREQUENCY_WARN_MS = 1000;
  */
 export const CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS = 60_000;
 
-// The longest `peer_id`, in UTF-8 bytes, with its fields filled in: the id
-// that, with a one-byte partner id, makes the longest name the exchange writes
-// -- the retain-mode ack of a timestamped message -- exactly the 255-byte file
-// name limit. A longer id fits no partner.
-/** @internal */
+/**
+ * The longest `peer_id`, in UTF-8 bytes, with its fields filled in: the id
+ * that, with a one-byte partner id, makes the longest name the exchange writes
+ * -- the retain-mode ack of a timestamped message -- exactly the 255-byte file
+ * name limit. A longer id fits no partner.
+ */
 export const MAX_PEER_ID_BYTES = 211;
 
 // The fields a `peer_id` may hold and the byte cap on its longest expansion.

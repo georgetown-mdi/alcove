@@ -1,5 +1,6 @@
-import { Alert, Button, CopyButton } from "@mantine/core";
 import { useId, useState } from "react";
+
+import { Alert } from "@mantine/core";
 
 import { alertRoleFor } from "@theme";
 
@@ -29,6 +30,7 @@ import { dateTimeLabel } from "@psi/formatting";
 
 import { BusyButton } from "@components/BusyButton";
 import { CopyRow } from "@exchange/RunSurface";
+import { ForwardableMessage } from "@components/ForwardableMessage";
 import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
 import styles from "@styles/app.module.css";
 
@@ -502,50 +504,6 @@ function ReinviteRecovery({
           />
         </>
       )}
-    </div>
-  );
-}
-
-interface ForwardableMessageProps {
-  label: string;
-  value: string;
-}
-
-/** A forwardable, multi-paragraph message the operator must READ before sending: the
- * whole prose is shown in a visible, wrapped, readonly area with a copy action --
- * unlike {@link CopyRow}, which collapses a secret to a one-line head/tail preview. The
- * message has no secret (it interpolates only this record's own label and failure
- * time), so showing it in full is correct, not a leak. */
-function ForwardableMessage({ label, value }: ForwardableMessageProps) {
-  return (
-    <div className={styles.copyRow}>
-      <span className={styles.copyLabel}>{label}</span>
-      <textarea
-        className={styles.forwardableMessage}
-        readOnly
-        value={value}
-        aria-label={label}
-        rows={value.split("\n").length}
-      />
-      {
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        typeof navigator !== "undefined" && navigator.clipboard ? (
-          <CopyButton value={value} timeout={1000}>
-            {({ copied, copy }) => (
-              <Button
-                mt="sm"
-                variant="default"
-                onClick={copy}
-                aria-label={
-                  copied ? `${label} copied` : `Copy ${label.toLowerCase()}`
-                }
-              >
-                {copied ? "Copied" : "Copy message"}
-              </Button>
-            )}
-          </CopyButton>
-        ) : null
-      }
     </div>
   );
 }

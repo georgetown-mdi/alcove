@@ -318,29 +318,61 @@ settings it started with.
   there. A key that an earlier version of Alcove made in the browser cannot be
   recovered then.
 - **One folder or two.** Choose **Use separate folders** to go from one shared
-  folder to two, or **Use one folder** to go back, then save. The save also sets
-  how the exchange files are handled: with separate folders, each run keeps its
-  files on the server; with one folder, a run deletes them as it goes, even if
-  the exchange kept its files before. Going back to one folder, choose one with
-  no files of earlier runs in it, or delete them first: a run stops if it finds
-  any.
+  folder to two, or **Use one folder** to go back, then save. The folders must
+  already exist on the server. The save also sets how the exchange files are
+  handled: with separate folders, each run keeps its files on the server; with
+  one folder, a run deletes them as it goes, even if the exchange kept its files
+  before.
+  - **Going back to one folder**, the **Folder** field starts empty. Enter an
+    empty folder that you can both use. Either of the two folders can hold files
+    of earlier runs, and a run stops if it finds any: to use one of them again,
+    delete those files first.
+  - **A fixed `peer_id`**, which an imported exchange can hold, gets the date and
+    time of each run when you go to separate folders: `site` becomes
+    `site-%Y%m%d%H%M%S`. Without them the second run would stop, because its
+    files would have the names of the first run's. Going back to one folder
+    leaves it so.
 
-Your partner has to change from one folder to two, or back, before the next run.
-Until both of you have, a run fails. The folder you write to is the one they read
-from, and the folder they write to is the one you read from. How they make the
-change depends on what they run:
+Your partner has to change from one folder to two, or back, as well. Until you
+have both done it, a run fails. The folder you write to is the one they read
+from, and the folder they write to is the one you read from. If their account
+sees the same folders under other paths, they use those. After the save, the page
+shows these steps with your folders filled in, to copy and send:
 
-- **In the web app**, the same choice on their exchange's page.
-- **In the console**, **Edit connection** in the exchange's `alcove.yaml`, then
-  **Use separate folders** or **Use one folder**. Going back to one, they also
-  turn off **Keep every exchange file** and set **Lockless rendezvous** to
-  **Automatic**.
-- **On the command line**, the `alcove.yaml`. For two folders,
-  [`inbound_path` and `outbound_path`](EXCHANGE_REFERENCE.md#connectioninbound_path--connectionoutbound_path)
-  take the place of `path` under `connection.server`, and `retain_files`,
-  `lockless_rendezvous` and `timestamp_in_filename` are set to `true` under
-  `connection.options`. For one folder, `path` takes their place, and
-  `retain_files` and `lockless_rendezvous` are removed.
+- **In the web app**, on the exchange's page under **Connection settings**, they
+  choose **Use separate folders** or **Use one folder**, enter the folders, and
+  choose **Save connection settings**.
+- **In the console**, they open the exchange's `alcove.yaml` and, on the review
+  step, choose **Edit connection**.
+  - For two folders, they choose **Use separate folders**, enter both, then choose
+    **Use this connection** and **Save changes to alcove.yaml**.
+  - For one folder, they choose **Use one folder**, enter it, and choose **Use
+    this connection**. Under **How files are handled**, they turn off **Keep every
+    exchange file** and set **Lockless rendezvous** to **Automatic**, then choose
+    **Save changes to alcove.yaml**.
+- **On the command line**, they run
+  [`alcove config set`](CLI.md#changing-your-own-settings) in the folder that
+  holds `alcove.yaml`. For two folders, which also turns on `retain_files`,
+  `lockless_rendezvous`, and `timestamp_in_filename`:
+
+  ```sh
+  alcove config set --unset connection.server.path \
+    connection.server.inbound_path=/folder/they/read \
+    connection.server.outbound_path=/folder/they/write \
+    connection.options.retain_files=true
+  ```
+
+  If the file sets a `peer_id` with no date and time fields, they also
+  [add them](EXCHANGE_REFERENCE.md#fields-in-peer_id), as in
+  `site-%Y%m%d%H%M%S`. For one folder:
+
+  ```sh
+  alcove config set --unset connection.server.inbound_path \
+    --unset connection.server.outbound_path \
+    --unset connection.options.retain_files \
+    --unset connection.options.lockless_rendezvous \
+    connection.server.path=/shared/folder
+  ```
 
 #### When the SFTP server's fingerprint changes
 
