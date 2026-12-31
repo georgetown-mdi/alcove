@@ -7,11 +7,11 @@ import styles from "@styles/app.module.css";
 import {
   CHECK_COLUMNS_HEADING,
   CHOOSE_COLUMN_LABEL,
-  DATE_FORMAT_CHOICE_TEXT,
+  CHOOSE_DATE_FORMAT_LABEL,
   NOT_IN_FILE_LABEL,
+  OTHER_COLUMNS_HEADING,
   TERMS_COLUMNS_BY_NAME_TEXT,
   TERMS_COLUMNS_TEXT,
-  UNCHANGED_COLUMNS_HEADING,
   dateFormatChoosable,
   dateFormatText,
   fieldLineLabels,
@@ -49,10 +49,10 @@ export function ManagedTermsFieldList({
   choosable: boolean;
   onPick: Pick;
 }) {
-  const labels = fieldLineLabels(lines);
+  const labels = fieldLineLabels(lines.map(({ field }) => field));
   const named = lines.map((line, index) => ({ line, label: labels[index] }));
   return (
-    <>
+    <div className={styles.termsColumns}>
       <p className={styles.small}>
         {choosable ? TERMS_COLUMNS_TEXT : TERMS_COLUMNS_BY_NAME_TEXT}
       </p>
@@ -62,7 +62,7 @@ export function ManagedTermsFieldList({
           held: named.filter(({ line }) => line.toCheck),
         },
         {
-          heading: UNCHANGED_COLUMNS_HEADING,
+          heading: OTHER_COLUMNS_HEADING,
           held: named.filter(({ line }) => !line.toCheck),
         },
       ]
@@ -88,7 +88,7 @@ export function ManagedTermsFieldList({
             )}
           </fieldset>
         ))}
-    </>
+    </div>
   );
 }
 
@@ -100,15 +100,15 @@ const NONE = "none";
 /** The choice of column of one line, a native select as the acceptor's columns
  * step uses, and beside it the format of its dates. */
 function FieldLine({ line, label, onPick }: NamedLine & { onPick: Pick }) {
-  const { field, column, inFile, columnChoices, dates, notInFile } = line;
+  const { field, chosen, column, inFile, columnChoices, dates, notInFile } =
+    line;
   const noneOffered = notInFile !== undefined && "offered" in notInFile;
   const notes = fieldLineNotes(line);
   const value = inFile
     ? COLUMN_MARK + column
-    : column === undefined && noneOffered
+    : chosen?.column === null
       ? NONE
       : "";
-  const formatText = dateFormatText(line);
   return (
     <div className={styles.fieldLine}>
       <NativeSelect
@@ -136,20 +136,31 @@ function FieldLine({ line, label, onPick }: NamedLine & { onPick: Pick }) {
           })),
         ]}
         onChange={(event) => {
-          const chosen = event.currentTarget.value;
+          const picked = event.currentTarget.value;
           onPick({
             field: field.name,
-            column: chosen === NONE ? null : chosen.slice(COLUMN_MARK.length),
+            column: picked === NONE ? null : picked.slice(COLUMN_MARK.length),
           });
         }}
       />
-      {dates !== undefined && dateFormatChoosable(line) ? (
+      {dates !== undefined && dateFormatChoosable(line) && (
         <NativeSelect
           label={`${label}: date format`}
-          description={DATE_FORMAT_CHOICE_TEXT}
+          description={dateFormatText(line)}
           inputWrapperOrder={["label", "input", "description", "error"]}
-          value={dates.format}
-          data={[...dates.formats]}
+          value={dates.formats.includes(dates.format) ? dates.format : ""}
+          data={[
+            ...(dates.formats.includes(dates.format)
+              ? []
+              : [
+                  {
+                    value: "",
+                    label: CHOOSE_DATE_FORMAT_LABEL,
+                    disabled: true,
+                  },
+                ]),
+            ...dates.formats,
+          ]}
           onChange={(event) =>
             onPick({
               field: field.name,
@@ -157,8 +168,6 @@ function FieldLine({ line, label, onPick }: NamedLine & { onPick: Pick }) {
             })
           }
         />
-      ) : (
-        formatText !== undefined && <p className={styles.small}>{formatText}</p>
       )}
     </div>
   );

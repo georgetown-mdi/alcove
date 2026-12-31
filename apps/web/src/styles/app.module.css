@@ -1280,6 +1280,11 @@
   margin-bottom: 12px;
 }
 
+.termsInputFile,
+.termsColumns {
+  margin-top: 16px;
+}
+
 .termsSummary .dlRow dd {
   flex: 1 1 220px;
 }

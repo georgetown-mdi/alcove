@@ -11,6 +11,7 @@ import { noMatchingColumnIn } from "@psi/managed/managedTermsColumns";
 import styles from "@styles/app.module.css";
 
 import {
+  CHOOSE_OTHER_TERMS_INPUT_FILE_LABEL,
   CHOOSE_TERMS_INPUT_FILE_LABEL,
   READING_TERMS_INPUT_TEXT,
   TERMS_INPUT_COVERS_TEXT,
@@ -54,7 +55,9 @@ export function ManagedTermsReviewBody({
     ? NO_DECLARED_COLUMNS_TEXT
     : termsNotAcceptableText(review);
   const notes =
-    decision === undefined || wrongFile ? [] : termsNoColumnNotes(decision);
+    decision === undefined || wrongFile
+      ? []
+      : termsNoColumnNotes(decision, managedColumnsChoosable(decision.before));
   return (
     <>
       {decision === undefined ? (
@@ -93,10 +96,12 @@ export function ManagedTermsReviewBody({
 function TermsInputFile({ review }: { review: ManagedTermsReview }) {
   const [reading, setReading] = useState(false);
   const resetFileChoice = useRef<() => void>(null);
-  const { choose, inputFailure } = review;
+  const { choose, header, inputFailure } = review;
   return (
-    <div>
-      <p className={styles.small}>{TERMS_INPUT_FILE_TEXT}</p>
+    <div className={styles.termsInputFile}>
+      {header === undefined && (
+        <p className={styles.small}>{TERMS_INPUT_FILE_TEXT}</p>
+      )}
       <FileButton
         accept="text/csv,.csv"
         resetRef={resetFileChoice}
@@ -110,7 +115,9 @@ function TermsInputFile({ review }: { review: ManagedTermsReview }) {
       >
         {(props) => (
           <BusyButton {...props} mt="xs" variant="default" busy={reading}>
-            {CHOOSE_TERMS_INPUT_FILE_LABEL}
+            {header === undefined
+              ? CHOOSE_TERMS_INPUT_FILE_LABEL
+              : CHOOSE_OTHER_TERMS_INPUT_FILE_LABEL}
           </BusyButton>
         )}
       </FileButton>

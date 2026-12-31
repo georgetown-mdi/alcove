@@ -237,7 +237,7 @@ export interface ManagedRunSurfaceHost {
   clearParked: () => Promise<void>;
   /** Drop the store's unrecorded-run flag once its alert has rendered. */
   dropUnrecordedRunFlag: () => void;
-  /** Apply or decline the stored terms proposal. */
+  /** Accept or decline the stored terms proposal. */
   settleTermsProposal: (
     answer: "decline" | ManagedTermsProposalApply,
   ) => Promise<void>;

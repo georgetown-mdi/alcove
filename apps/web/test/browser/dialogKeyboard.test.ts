@@ -153,8 +153,21 @@ const NOT_COVERED = {
   missingSent: [],
   withoutColumn: [],
   write: {},
-  before: { linkageTerms: acceptorTerms },
-  exchangeFile: { linkageTerms: acceptorTerms },
+  before: { linkageTerms: acceptorTerms, metadata: [] },
+  exchangeFile: {
+    linkageTerms: {
+      ...acceptorTerms,
+      linkageFields: [
+        ...acceptorTerms.linkageFields,
+        { name: "phone", type: "phone_number" },
+      ],
+      linkageKeys: [
+        ...acceptorTerms.linkageKeys,
+        { name: "phone alone", elements: [{ field: "phone" }] },
+      ],
+    },
+    metadata: [],
+  },
 };
 const weighedAs = (decision: object) => ({
   decision: decision as ManagedTermsDecision,
@@ -194,19 +207,19 @@ test.each([
     "the file does not cover, kept",
     weighedAs(NOT_COVERED),
     true,
-    /their terms wait on this page\. Your input file has no column/,
+    /in use for Phone number\. Stop this run, then choose the column on/,
   ],
   [
     "the file does not cover, not kept",
     weighedAs(NOT_COVERED),
     false,
-    /Their terms could not be kept for this page; .*Your input file has no/,
+    /in use for Phone number\. Ask your partner for a terms update, and/,
   ],
   [
     "no run accepts",
     { error: new Error("the rule they break") },
     true,
-    /their terms wait on this page\. .*the rule they break/,
+    /the rule they break\W* Their terms wait on this exchange's page\./,
   ],
 ])(
   "a change %s offers only to stop the run, and names neither Accept nor Decline",

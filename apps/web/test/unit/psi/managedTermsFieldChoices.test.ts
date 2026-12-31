@@ -8,6 +8,7 @@ import {
   statedDateInputFormat,
   withDateInputFormat,
 } from "@alcove/standardization/date";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -25,20 +26,18 @@ import {
   fieldLineNotes,
 } from "@recurring/managedTermsFieldListModel";
 import {
-  managedDateFormatsOf,
-  managedInputHeaderOf,
-} from "@psi/managed/managedTermsColumns";
-import {
+  managedChoicesHeld,
   managedDateReads,
   managedFieldLines,
   withManagedFieldChoice,
 } from "@psi/managed/managedTermsFieldChoices";
 import {
-  termsNotAcceptableText,
-  termsStopRunText,
-} from "@recurring/managedTermsReviewModel";
+  managedDateFormatsOf,
+  managedInputHeaderOf,
+} from "@psi/managed/managedTermsColumns";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
+import { termsNotAcceptableText } from "@recurring/managedTermsReviewModel";
 
 import type {
   LinkageField,
@@ -111,6 +110,7 @@ function reviewing(
   partnerTerms: LinkageTerms,
   choices: ReadonlyArray<ManagedFieldChoice> = [],
   columns: ReadonlyArray<string> = FILE,
+  dates: Record<string, Array<string>> = DATES,
 ): Reviewed {
   const record = buildManagedExchangeRecord({
     label: "Riverbend quarterly",
@@ -124,7 +124,7 @@ function reviewing(
   });
   const stored = record.exchangeFile;
   const terms = deriveAcceptedLinkageTerms(partnerTerms, "Agency B");
-  const valuesOf = (name: string) => DATES[name] ?? [];
+  const valuesOf = (name: string) => dates[name] ?? [];
   const read = managedInputHeaderOf(stored, columns, valuesOf);
   const header = {
     ...read,
@@ -153,6 +153,7 @@ const VALUES: Record<string, string> = {
   client_dob: "03/04/1965",
   ssn: "123456781",
   daytime: "202-555-0143",
+  phone: "202-555-0143",
   notes: "x",
   id: "7",
 };
@@ -221,10 +222,9 @@ describe("a column chosen for a new field", () => {
     expect(decision.exchangeFile).not.toHaveProperty("standardization");
     expect(lineOf("phone").columnChoices).toEqual([]);
     expect(termsNotAcceptableText({ decision })).toBe(
-      "Your input file has no column this exchange can use for: Phone " +
-        "number. Nothing was changed. Check that this is the right file, or " +
-        "rename the column for each in it to a name Alcove recognizes. If " +
-        "that does not help, ask your partner for terms without them.",
+      "Check that this is the right file. If it is, rename the column for " +
+        'Phone number to "phone_number" in the file. If your file has no ' +
+        "such column, ask your partner for terms without it.",
     );
 
     const alone: Array<ManagedOwnSide> = [
@@ -293,8 +293,8 @@ describe("a column chosen for a new field", () => {
     ).lineOf("member");
     expect(line.column).toBe("id");
     expect(fieldLineNotes(line)).toContain(
-      "This column no longer labels the records in your results. They are " +
-        "numbered instead.",
+      "If you accept, this column no longer labels the records in your " +
+        "results. They are numbered instead.",
     );
   });
 });
@@ -326,19 +326,49 @@ describe("the lines", () => {
     }
   });
 
-  test("say which column is not in the file", () => {
-    const { lineOf } = reviewing(
-      { metadata: METADATA },
-      adding(PHONE),
-      [],
-      FILE.filter((name) => name !== "dob"),
-    );
+  test("say which column is not in the file, and that renaming one to it helps where the right one is not listed", () => {
+    const own: ManagedOwnSide = {
+      metadata: [
+        ...METADATA,
+        {
+          name: "client_dob",
+          type: "date_of_birth",
+          role: "linkage",
+          isPayload: false,
+        },
+      ],
+    };
+    const over = (dates: string) =>
+      reviewing(
+        own,
+        adding(PHONE),
+        [{ field: "phone", column: "daytime" }],
+        FILE.map((name) => (name === "dob" ? dates : name)),
+      );
+    const { decision, lineOf } = over("birth");
     const line = lineOf(nameOf("date_of_birth"));
     expect(line.inFile).toBe(false);
-    expect(fieldLineNotes(line)[0]).toBe(
+    expect(line.columnChoices).not.toContain("birth");
+    expect(fieldLineNotes(line)).toEqual([
       'This exchange reads it from "\u2068dob\u2069", which is not in your ' +
-        "file.",
-    );
+        "file. If the right column is not listed, rename it in your file to " +
+        '"\u2068dob\u2069".',
+    ]);
+    expect(decision.acceptable).toBe(false);
+
+    const renamed = over("dob").decision;
+    expect(renamed.acceptable).toBe(true);
+    expect(() => runOver(renamed.exchangeFile)).not.toThrow();
+  });
+
+  test("say nothing of columns left out where the line has one in the file", () => {
+    const { lineOf } = reviewing({ metadata: METADATA }, adding(PHONE));
+    const line = lineOf(nameOf("last_name"));
+    expect(line.columnsLeftOut).toBe(true);
+    expect(fieldLineNotes(line)).toEqual([]);
+    expect(fieldLineNotes(lineOf("phone"))).toEqual([
+      "A column this exchange cannot use here is not listed.",
+    ]);
   });
 
   test("tell two fields of a type apart by the partner's name, escaped", () => {
@@ -349,7 +379,7 @@ describe("the lines", () => {
     const labels = fieldLineLabels(
       managedFieldLines(stored, decision.exchangeFile.linkageTerms, {
         columns: FILE,
-      }),
+      }).map(({ field }) => field),
     );
     expect(labels).toContain('Last name "other\\u200b \\"last\\""');
     expect(new Set(labels).size).toBe(labels.length);
@@ -443,18 +473,93 @@ describe("a date of birth read from another column", () => {
       { field: dob, column: "client_dob" },
     ]);
     expect(dateFormatChoosable(lineOf(dob))).toBe(false);
-    expect(dateFormatText(lineOf(dob))).toBe(
-      "Its dates fit more than one format: MM/DD/YYYY, DD/MM/YYYY. Each run " +
-        "of this exchange reads them as MM/DD/YYYY, and you cannot change " +
-        "that here.",
-    );
+    expect(fieldLineNotes(lineOf(dob))).toEqual([
+      "Its dates are read as MM/DD/YYYY, but they also fit DD/MM/YYYY. If " +
+        "MM/DD/YYYY is wrong, write the dates in your file as YYYY-MM-DD.",
+    ]);
     expect(
-      dateFormatText(
+      fieldLineNotes(
         reviewing(own, adding(PHONE), [
           { field: dob, column: "daytime" },
         ]).lineOf(dob),
       ),
-    ).toBe("No date this page can read was found in this column.");
+    ).toEqual([
+      "No single date format fits this column. Choose the column that holds " +
+        "the dates, or write its dates all in one format, such as YYYY-MM-DD.",
+    ]);
+    expect(
+      dateFormatText(
+        reviewing({}, adding(PHONE), [], FILE, { dob: ["x"] }).lineOf(dob),
+      ),
+    ).toBe(
+      "No single date format fits this column. Write its dates all in one " +
+        "format, such as YYYY-MM-DD.",
+    );
+  });
+
+  test.each([
+    ["its columns alone", { metadata: METADATA }],
+    ["neither columns nor cleaning", {}],
+  ])(
+    "written as YYYY-MM-DD, as the line says to, are read so where the exchange stores %s",
+    (_, stored) => {
+      const columns = [...FILE, "phone"];
+      const written = ["1965-04-03", "1970-02-01"];
+      const { lineOf, decision } = reviewing(
+        stored,
+        adding(PHONE),
+        [{ field: "phone", column: "phone" }],
+        columns,
+        { dob: written },
+      );
+      expect(lineOf(dob).dates).toEqual({
+        format: "YYYY-MM-DD",
+        formats: ["YYYY-MM-DD"],
+        choosable: false,
+      });
+      const { dataset } = prepareManagedRerunExchange(
+        decision.exchangeFile,
+        written.map((date) => ({
+          ...Object.fromEntries(
+            columns.map((name) => [name, VALUES[name] ?? "x"]),
+          ),
+          dob: date,
+        })),
+        columns,
+      );
+      expect(
+        written.map((_date, row) => dataset.getField(dob)!.get(row)),
+      ).toEqual([["19650403"], ["19700201"]]);
+    },
+  );
+
+  test("in a layout the stored one does not read says so, and offers the one that does", () => {
+    const stated = {
+      metadata: METADATA,
+      standardization: cleaning(METADATA, "YYYY-MM-DD"),
+    };
+    const { decision, lineOf, stored } = reviewing(stated, adding(PHONE));
+    const line = lineOf(dob);
+    expect(line.dates).toEqual({
+      format: "YYYY-MM-DD",
+      formats: ["MM/DD/YYYY"],
+      choosable: true,
+    });
+    expect(dateFormatChoosable(line)).toBe(true);
+    expect(dateFormatText(line)).toBe(
+      "Not all dates in this column are written as YYYY-MM-DD. Choose the " +
+        "format they are written in.",
+    );
+    expect(entryOf(decision.exchangeFile, dob)).toEqual(entryOf(stored, dob));
+
+    const chosen = reviewing(stated, adding(PHONE), [
+      { field: dob, dateInputFormat: "MM/DD/YYYY" },
+    ]);
+    expect(layoutOf(chosen.decision.exchangeFile)).toBe("MM/DD/YYYY");
+    expect(dateFormatChoosable(chosen.lineOf(dob))).toBe(true);
+    expect(dateFormatText(chosen.lineOf(dob))).toBe(
+      "Its dates are read as MM/DD/YYYY.",
+    );
   });
 });
 
@@ -534,8 +639,8 @@ describe("a date of birth only a key's condition reads", () => {
     const readInstead = "metadata" in own ? "client_dob" : "dob";
     expect(line.notInFile).toEqual({ readInstead });
     expect(fieldLineNotes(line)).toContain(
-      `"Not in my file" is not a choice, because this exchange would then ` +
-        `read it from "\u2068${readInstead}\u2069".`,
+      `"Not in my file" is not offered, because this exchange would use ` +
+        `"\u2068${readInstead}\u2069" instead.`,
     );
   });
 
@@ -546,12 +651,134 @@ describe("a date of birth only a key's condition reads", () => {
   });
 });
 
-test("a run that stops says where the column is chosen, where its terms are kept", () => {
-  const { decision } = reviewing({ metadata: METADATA }, adding(PHONE));
-  const remedy =
-    "To go on without them, ask your partner for terms that leave them out.";
-  expect(termsStopRunText({ decision }, true)).toMatch(
-    new RegExp(`choose a column for each on this page\\. ${remedy}$`),
-  );
-  expect(termsStopRunText({ decision }, false)).not.toContain("choose");
+describe("several columns chosen", () => {
+  const last = nameOf("last_name");
+  const first = nameOf("first_name");
+  const dob = nameOf("date_of_birth");
+  const own = { metadata: METADATA };
+
+  test("a line another one depends on offers only what leaves that one as chosen", () => {
+    const held = [
+      { field: last, column: "notes" },
+      { field: "phone", column: "last_name" },
+    ];
+    const { lineOf } = reviewing(own, adding(PHONE), held);
+    expect(lineOf(last).column).toBe("notes");
+    expect(lineOf("phone").column).toBe("last_name");
+    expect(lineOf(last).columnChoices).toContain("client_dob");
+    expect(lineOf(last).columnChoices).not.toContain("last_name");
+
+    const again = withManagedFieldChoice(held, {
+      field: last,
+      column: "client_dob",
+    });
+    const after = reviewing(own, adding(PHONE), again);
+    expect(after.lineOf(last).column).toBe("client_dob");
+    expect(after.lineOf("phone").column).toBe("last_name");
+  });
+
+  test("a date of birth read from another line's old column stays there when that line moves again", () => {
+    const held = [
+      { field: first, column: "notes" },
+      { field: dob, column: "first_name" },
+      { field: "phone", column: "daytime" },
+    ];
+    expect(reviewing(own, adding(PHONE), held).lineOf(dob).column).toBe(
+      "first_name",
+    );
+    const after = reviewing(
+      own,
+      adding(PHONE),
+      withManagedFieldChoice(held, { field: first, column: "client_dob" }),
+    );
+    expect(after.lineOf(first).column).toBe("client_dob");
+    expect(after.lineOf(dob).column).toBe("first_name");
+    expect(after.decision.acceptable).toBe(true);
+  });
+
+  test("one whose column left the file is cleared, and its line says so until it is chosen again", () => {
+    const held = [
+      { field: "phone", column: "daytime" },
+      { field: last, column: "client_dob" },
+    ];
+    const columns = FILE.filter((name) => name !== "daytime");
+    const { decision, stored, lineOf } = reviewing(
+      own,
+      adding(PHONE),
+      held,
+      columns,
+    );
+    const cleared =
+      'Your earlier choice, "\u2068daytime\u2069", no longer fits your file ' +
+      "and was cleared.";
+    expect(lineOf("phone").column).toBeUndefined();
+    expect(fieldLineNotes(lineOf("phone"))[0]).toBe(cleared);
+    expect(lineOf(last).column).toBe("client_dob");
+    expect(decision.acceptable).toBe(false);
+
+    const { linkageTerms } = decision.exchangeFile;
+    const next = withManagedFieldChoice(
+      managedChoicesHeld(stored, linkageTerms, { columns }, held),
+      { field: last, column: "last_name" },
+    );
+    const back = reviewing(own, adding(PHONE), next);
+    expect(back.lineOf("phone").column).toBeUndefined();
+    expect(fieldLineNotes(back.lineOf("phone"))[0]).toBe(cleared);
+    const chosen = reviewing(
+      own,
+      adding(PHONE),
+      withManagedFieldChoice(next, held[0]),
+    );
+    expect(chosen.lineOf("phone").column).toBe("daytime");
+    expect(chosen.lineOf("phone").cleared).toBeUndefined();
+  });
+
+  test("a date format the file's dates no longer fit is cleared, and its line says so", () => {
+    const { lineOf } = reviewing(
+      { metadata: METADATA, standardization: cleaning() },
+      adding(PHONE),
+      [{ field: dob, column: "client_dob", dateInputFormat: "YYYYMMDD" }],
+    );
+    expect(lineOf(dob).column).toBe("client_dob");
+    expect(fieldLineNotes(lineOf(dob))[0]).toBe(
+      "Your earlier choice, YYYYMMDD, no longer fits your file and was " +
+        "cleared.",
+    );
+  });
+});
+
+describe("an exchange that finds its columns by name", () => {
+  test.each(
+    SEMANTIC_TYPES.filter((type) => type !== "identifier" && type !== "other"),
+  )("finds a column for %s under the name the page gives", (type) => {
+    const field = { name: `their ${type}`, type };
+    const terms: LinkageTerms = {
+      ...before,
+      linkageFields: [field],
+      linkageKeys: [{ name: "one", elements: [{ field: field.name }] }],
+    };
+    const over = (columns: ReadonlyArray<string>) =>
+      reviewing({}, terms, [], columns);
+    const { decision } = over(["theirs", "notes"]);
+    expect(decision.acceptable).toBe(false);
+    const said = termsNotAcceptableText({ decision })!;
+    const [, name] = /rename the column for .* to "([^"]*)" in the/.exec(said)!;
+    const renamed = over([name, "notes"]);
+    expect(renamed.lineOf(field.name).column).toBe(name);
+    expect(renamed.decision.acceptable).toBe(true);
+  });
+
+  test("is given no name for a field another one of its type is read beside", () => {
+    const second: LinkageField = { name: "maiden", type: "last_name" };
+    const columns = FILE.filter((name) => name !== "last_name");
+    const { decision } = reviewing({}, adding(second), [], columns);
+    const said = termsNotAcceptableText({ decision })!;
+    expect(said).not.toContain("rename");
+    expect(said).toBe(
+      "Check that this is the right file. This exchange cannot tell by its " +
+        "name which column is right for: " +
+        `Last name "${nameOf("last_name")}", Last name "maiden". Ask your ` +
+        "partner for terms without them.",
+    );
+  });
 });

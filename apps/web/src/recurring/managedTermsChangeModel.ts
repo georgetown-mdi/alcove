@@ -23,9 +23,6 @@ export const DECLINE_TERMS_CHANGE_LABEL = "Decline";
  * terms on. */
 export const STOP_RUN_LABEL = "Stop this run";
 
-/** The label of the control that applies a kept proposal. */
-export const APPLY_TERMS_PROPOSAL_LABEL = "Apply to this exchange";
-
 const PARTNER_TERMS_DIFFER_TEXT =
   "Your partner's terms differ, as shown below.";
 
@@ -45,10 +42,13 @@ const TERMS_LEADS = {
       "Decline to keep the exchange as it is.",
   },
   kept: {
-    said: "A run stopped because your partner's terms differ, as shown below.",
+    said:
+      "A run stopped because your partner's terms differ, as shown below. " +
+      "Decline drops their terms, and runs stop until one of you accepts the " +
+      "other's.",
     answer:
-      "Apply them and run again, or Decline and send your partner a terms " +
-      "update with yours. Runs stop until one of you accepts the other's.",
+      "Accept them and run again, or decline and send your partner a terms " +
+      "update with yours.",
   },
   update: {
     said: PARTNER_TERMS_DIFFER_TEXT,
@@ -107,12 +107,12 @@ export function termsProposalFailureText(error: unknown): string {
   if (error instanceof ManagedExchangeSecretChangedError)
     return (
       "This exchange ran, or a fresh invitation was made, while their terms " +
-      "were being applied, so the exchange was not changed. Reload the page " +
+      "were being saved, so the exchange was not changed. Reload the page " +
       "to see what is waiting."
     );
   if (error instanceof ManagedTermsProposalNotStoredError)
     return (
-      "These terms were already applied, declined, or replaced by newer " +
+      "These terms were already accepted, declined, or replaced by newer " +
       "ones, and the exchange was not changed. Reload the page to see what " +
       "is waiting."
     );

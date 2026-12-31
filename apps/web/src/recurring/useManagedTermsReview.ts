@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 
 import {
+  managedChoicesHeld,
   managedDateReads,
   managedFieldLines,
   withManagedFieldChoice,
@@ -134,7 +135,9 @@ export type ManagedTermsReview = ManagedTermsWeighed & {
  * where that cannot be used, a file the operator chooses. The folder's file is
  * read again each time the window gains focus, and its grant is queried, never
  * asked for. A column chosen for a date of birth is read for its layouts before
- * the change can be accepted.
+ * the change can be accepted: a read is started whenever the dates held lack
+ * one the choices need, and one that ends without the dates the choices then
+ * need is dropped and made again.
  */
 export function useManagedTermsReview(
   record: ManagedExchangeRecord,
@@ -144,27 +147,58 @@ export function useManagedTermsReview(
   const [folderRead, setFolderRead] = useState<InputRead>();
   const [chosenRead, setChosenRead] = useState<InputRead>();
   const [choices, setChoices] = useState<ReadonlyArray<ManagedFieldChoice>>([]);
-  // What a read under way is for: the last choices made, and the last read.
+  // What a read under way is for: the last choices made, the last read, and
+  // the last file chosen.
   const latestChoices = useRef(choices);
   const latest = useRef(0);
   const latestChosen = useRef(0);
+  const chosenSource = useRef<ManagedInputSource>(undefined);
 
   const unread = useMemo(() => weigh(record, write), [record, write]);
   const needed = unread.decision?.inputNeeded === true;
   const folder =
     needed && storedWorkingDirectoryUsable(directory) ? directory : undefined;
 
+  /** Read `source` until the dates read are those the last choices need, or
+   * the read is `superseded`. */
+  const readForChoices = useCallback(
+    async (
+      source: ManagedInputSource,
+      superseded: () => boolean,
+    ): Promise<InputRead> => {
+      for (;;) {
+        const readFor = latestChoices.current;
+        const read = await readInput(source, record, {
+          ...write,
+          choices: readFor,
+        });
+        if (
+          superseded() ||
+          readFor === latestChoices.current ||
+          read.header === undefined ||
+          !datesLacking(
+            record,
+            { ...write, choices: latestChoices.current },
+            read.header,
+          )
+        )
+          return read;
+      }
+    },
+    [record, write],
+  );
+
   const readFolder = useCallback(async (): Promise<void> => {
     if (folder === undefined) return;
     latest.current += 1;
     const started = latest.current;
-    const read = await readInput(
+    const superseded = () => started !== latest.current;
+    const read = await readForChoices(
       { kind: "folder", directory: folder, attendance: "unattended" },
-      record,
-      { ...write, choices: latestChoices.current },
+      superseded,
     );
-    if (started === latest.current) setFolderRead(read);
-  }, [folder, record, write]);
+    if (!superseded()) setFolderRead(read);
+  }, [folder, readForChoices]);
 
   useEffect(() => {
     if (folder === undefined) return;
@@ -202,17 +236,21 @@ export function useManagedTermsReview(
   );
   const readChosen = async (source: ManagedInputSource): Promise<void> => {
     latestChosen.current += 1;
+    chosenSource.current = source;
     const started = latestChosen.current;
-    const chosen = await readInput(source, record, {
-      ...write,
-      choices: latestChoices.current,
-    });
-    if (started === latestChosen.current) setChosenRead(chosen);
+    const superseded = () => started !== latestChosen.current;
+    const chosen = await readForChoices(source, superseded);
+    if (!superseded()) setChosenRead(chosen);
   };
   const reread = async (): Promise<void> => {
     await readFolder();
-    if (chosenRead !== undefined) await readChosen(chosenRead.source);
+    if (chosenSource.current !== undefined)
+      await readChosen(chosenSource.current);
   };
+  const datesUnread = decision?.datesUnread === true;
+  useEffect(() => {
+    if (datesUnread) void reread();
+  }, [datesUnread, choices, header]);
   const folderUnread = folder !== undefined && folderRead === undefined;
   return {
     ...reviewed,
@@ -220,18 +258,21 @@ export function useManagedTermsReview(
     header,
     lines,
     pick: (choice) => {
-      const next = withManagedFieldChoice(latestChoices.current, choice);
+      if (decision === undefined || header === undefined) return;
+      const next = withManagedFieldChoice(
+        managedChoicesHeld(
+          decision.before,
+          decision.exchangeFile.linkageTerms,
+          header,
+          latestChoices.current,
+        ),
+        choice,
+      );
       latestChoices.current = next;
       setChoices(next);
-      if (
-        header !== undefined &&
-        weigh(record, { ...write, choices: next }, header).decision
-          ?.datesUnread === true
-      )
-        void reread();
     },
     source: header === undefined ? undefined : read?.source,
-    reading: folderUnread || decision?.datesUnread === true,
+    reading: folderUnread || datesUnread,
     choose:
       !needed || folderUnread || inFolder?.header !== undefined
         ? undefined
@@ -242,6 +283,19 @@ export function useManagedTermsReview(
         : chosenRead?.failure,
     reread,
   };
+}
+
+/** Whether `header` lacks the dates of a column the choices of `write` match
+ * dates of birth on. */
+function datesLacking(
+  record: ManagedExchangeRecord,
+  write: ManagedTermsApplyWrite,
+  header: ManagedInputHeader,
+): boolean {
+  return (
+    weighManagedTermsChange(record, write, header).decision?.datesUnread ===
+    true
+  );
 }
 
 function weigh(

@@ -27,6 +27,7 @@ import {
 import {
   managedDateReads,
   managedFieldLines,
+  withManagedFieldChoice,
 } from "@psi/managed/managedTermsFieldChoices";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
 
@@ -332,3 +333,101 @@ test("each choice offered is stored as made, and changes nothing else", () => {
   expect(chosen).toBeGreaterThan(100);
   expect(without).toBeGreaterThan(10);
 }, 60_000);
+
+/** Every line as a person sees it, but the columns it offers. */
+const linesUnder = (
+  change: Change,
+  before: ExchangeSpec,
+  terms: LinkageTerms,
+  choices: ReadonlyArray<ManagedFieldChoice>,
+) =>
+  new Map(
+    managedFieldLines(
+      before,
+      terms,
+      headerOver(change, terms, choices),
+      choices,
+    ).map((line) => [line.field.name, line]),
+  );
+
+test("several choices in a row each change their own line and no other, in any order", () => {
+  let made = 0;
+  let again = 0;
+  let cleared = 0;
+  for (const { change, before, decision } of takenChanges()) {
+    const { linkageTerms } = decision.exchangeFile;
+    let choices: Array<ManagedFieldChoice> = [];
+    let lines = linesUnder(change, before, linkageTerms, choices);
+    for (let turn = 0; turn < 6; turn++) {
+      const line = change.pick([...lines.values()]);
+      const { name } = line.field;
+      const formats =
+        line.dates?.choosable === true ? line.dates.formats : undefined;
+      const offered: Array<ManagedFieldChoice> = [
+        ...line.columnChoices.map((to) => ({ field: name, column: to })),
+        ...(line.notInFile !== undefined && "offered" in line.notInFile
+          ? [{ field: name, column: null }]
+          : []),
+        ...(formats ?? []).map((dateInputFormat) => ({
+          field: name,
+          dateInputFormat,
+        })),
+      ];
+      if (offered.length === 0) continue;
+      const choice = change.pick(offered);
+      if (choices.some(({ field }) => field === name)) again += 1;
+      choices = withManagedFieldChoice(choices, choice);
+      const next = linesUnder(change, before, linkageTerms, choices);
+      for (const [field, after] of next) {
+        const held = lines.get(field)!;
+        expect(after.cleared).toBeUndefined();
+        expect(after.column).toBe(
+          field === name && choice.column !== undefined
+            ? (choice.column ?? undefined)
+            : held.column,
+        );
+        if (field !== name) expect(after.dates).toEqual(held.dates);
+        else if (choice.dateInputFormat !== undefined)
+          expect(after.dates?.format).toBe(choice.dateInputFormat);
+      }
+      const header = headerOver(change, linkageTerms, choices);
+      const stored = deciding(change, header, choices).exchangeFile;
+      const readAfter = readUnder(stored, change.columns);
+      for (const [field, { column: shown }] of next)
+        expect(readAfter.get(field)).toBe(shown);
+      expect(sentUnder(stored)).toEqual(sentUnder(decision.exchangeFile));
+      expect(
+        JSON.stringify(
+          deciding(change, header, [...choices].reverse()).exchangeFile,
+        ),
+      ).toBe(JSON.stringify(stored));
+      lines = next;
+      made += 1;
+    }
+
+    const gone = choices.find((choice) => typeof choice.column === "string");
+    if (gone === undefined) continue;
+    const shorter = {
+      ...change,
+      columns: change.columns.filter((name) => name !== gone.column),
+    };
+    for (const [field, line] of linesUnder(
+      shorter,
+      before,
+      linkageTerms,
+      choices,
+    )) {
+      const chosen = choices.find((choice) => choice.field === field)?.column;
+      if (chosen === undefined) continue;
+      if (line.cleared === undefined)
+        expect(line.column).toBe(chosen ?? undefined);
+      else {
+        expect(line.cleared).toEqual({ column: chosen });
+        cleared += 1;
+      }
+    }
+  }
+  expect(made).toBeGreaterThan(500);
+  expect(again).toBeGreaterThan(100);
+  expect(cleared).toBeGreaterThan(50);
+}, 120_000);

@@ -55,8 +55,8 @@ and stay offered while an exchange is in flight.
 **Which writes compare the secret.** A write compares, inside its own
 transaction, the stored secret with the one it was made under, and writes
 nothing where it changed, when a write replacing the secret can land between
-its read and its write. A terms update's Accept and a kept proposal's Apply
-read the record with no lock taken, so each compares and refuses. A run's
+its read and its write. Accept, of a terms update or of a kept proposal,
+reads the record with no lock taken, so it compares and refuses. A run's
 writes made after it releases the lock land only over the secret the run last
 stored (the one it read, and once it rotates the rotated one), and otherwise
 write nothing, without refusing: its failure `lastRun` stamp and the

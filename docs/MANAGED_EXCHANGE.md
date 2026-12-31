@@ -2033,32 +2033,42 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     check that your columns cover the new terms. It reads the header and the
     first rows of `input.csv` in the exchange's folder, or, where there is no
     folder or its file cannot be read, of a file you pick with **Choose your
-    input file**. The file is read in your browser and not saved.
+    input file**. The file is read in your browser and not saved. **Choose a
+    different file** then takes another one.
   - **Check the column of each line.** The page lists each thing the new terms
     match on, with the column of your file it is read from. Lines that are new,
     or have no column, come first under **Check these columns**, and the rest
-    are under **Unchanged**. Choose another column where one is wrong or
+    are under **Other columns**. Choose another column where one is wrong or
     missing. One column can be used for two lines, such as a Social Security
     number and its last four digits. A line you leave alone stays as it was
-    saved, and a choice does not change which columns you send. A column that
-    this exchange cannot use for a line is not listed for it.
+    saved, and a choice changes neither another line nor which columns you send.
+    A column that this exchange cannot use for a line is not listed for it. If
+    the line names a column that is not in your file, and the right one is not
+    listed, rename it in your file to the name the line gives. A choice your
+    file no longer allows, because the file changed, is cleared, and its line
+    says so.
   - **The date format of a date of birth** is shown beside its column. Where the
     dates fit more than one format, such as `03/04/1990`, choose the one they
-    are written in.
+    are written in. Where they are not all in the format this exchange saved,
+    the line says so, and you can choose one that fits.
   - **An exchange that finds its columns by their names** shows the lines without
     a choice, because each run finds the columns in your file. If a line has no
-    column, check that you have the right file, or rename the column to a name
-    Alcove recognizes. An exchange that saved its columns but no cleaning steps
-    lets you choose a column, but not a date format.
+    column, check that you have the right file, or rename the column in it to
+    the name the page gives, such as `phone_number`. The page gives none where
+    the new terms match on two of the same kind, such as two last names, because
+    the names cannot tell the two columns apart. An exchange that saved its
+    columns but no cleaning steps lets you choose a column, but not a date
+    format: where the dates fit two formats and the page reads them under the
+    wrong one, write them in your file as `YYYY-MM-DD`.
   - **Accept is offered only where your columns cover the new terms.** Otherwise
     the page names each field with no column, and each column you send that the
     file lacks, and nothing is changed. To go on without a field, ask your
     partner for terms that leave it out.
   - **A date of birth used only to find records that have none** can go without
-    a column. Every record of yours then counts as having none, and a linkage
-    key only for records without one can match two different people. The page
-    says so. Choose **Not in my file** where the page picked a column that is not
-    a date of birth.
+    a column. All your records then count as having none, and a linkage key for
+    records without one can match two different people. The page says so. If
+    your file has the dates, choose their column. Choose **Not in my file** where
+    the page picked a column that is not a date of birth.
   - **Your cleaning steps** follow the change: the steps of a field your partner
     dropped go, the steps of a field that stays are kept, and, where the
     exchange states its cleaning, a new field gets the built-in steps. Where you
@@ -2097,6 +2107,7 @@ stops the run is shown as a terms update is.
   promptly. Where your input file does not cover the new terms, there is nothing
   to accept: the page keeps your partner's terms as a scheduled run does, before
   it asks, and the question says why, with **Stop this run** as its one button.
+  Stop the run, then choose the columns on the exchange's page.
   Where the exchange itself changed while a question that stops the run was
   open, **Accept** saves nothing, and the page keeps your partner's terms for
   you to review.
@@ -2104,16 +2115,16 @@ stops the run is shown as a terms update is.
   partner's terms beside the exchange in this browser, and notifies you if
   notifications are on.
 
-The exchange's page then offers **Apply**, which saves the kept terms, and
+The exchange's page then offers **Accept**, which saves the kept terms, and
 **Decline**, which drops them. Where the terms change what is matched on, the
 page checks your input file first, as for [a terms
-update](#changing-the-terms-of-a-saved-exchange), and offers **Apply** only where
-your columns cover them. After Decline, scheduled runs stop the same way until
-one of you accepts the other's terms. A run in progress keeps the terms it
-started with, and the exchange holds the applied terms after it.
+update](#changing-the-terms-of-a-saved-exchange), and offers **Accept** only
+where your columns cover them. After Decline, scheduled runs stop the same way
+until one of you accepts the other's terms. A run in progress keeps the terms it
+started with, and the exchange holds the accepted terms after it.
 
-**Accept** and **Apply** turn off `include_matching_key` where the new terms
-leave no key to name. Your partner's run ends with a partner refusal when you
+**Accept** turns off `include_matching_key` where the new terms leave no key to
+name. Your partner's run ends with a partner refusal when you
 decline or a scheduled run stops
 ([MANAGED_EXCHANGE_RUNS.md](spec/MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)).
 

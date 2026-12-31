@@ -68,13 +68,14 @@ import {
 import {
   CHECK_COLUMNS_HEADING,
   DATE_FORMAT_CHOICE_TEXT,
+  OTHER_COLUMNS_HEADING,
   TERMS_COLUMNS_BY_NAME_TEXT,
-  UNCHANGED_COLUMNS_HEADING,
 } from "@recurring/managedTermsFieldListModel";
 import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
   NEW_TERMS_FRAMING,
   NEW_TERMS_LABEL,
+  READING_TERMS_INPUT_TEXT,
   TERMS_INPUT_COVERS_TEXT,
 } from "@recurring/managedTermsReviewModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
@@ -921,7 +922,7 @@ describe("applying a partner's terms update", () => {
     else await expect.element(acceptButton()).not.toBeInTheDocument();
   }
   const noPhoneColumn = () =>
-    page.getByText(/no column this exchange can use for: Phone number/);
+    page.getByText(/(choose a|rename the) column for:? Phone number/);
 
   async function chooseTermsInputFile(text: string): Promise<void> {
     await expect
@@ -1006,7 +1007,6 @@ describe("applying a partner's terms update", () => {
     await checkUpdate(await updateAddingPhone());
 
     await expect.element(noPhoneColumn()).toBeVisible();
-    await expect.element(page.getByText(/Nothing was changed/)).toBeVisible();
     await expectLead(false);
     await expectNoAxeViolations(app.container);
     await userEvent.click(
@@ -1061,13 +1061,11 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(listed(CHECK_COLUMNS_HEADING, PHONE_LINE))
       .toBeVisible();
-    await expect
-      .element(listed(UNCHANGED_COLUMNS_HEADING, DOB_LINE))
-      .toBeVisible();
+    await expect.element(listed(OTHER_COLUMNS_HEADING, DOB_LINE)).toBeVisible();
     await expect.element(lineFor(DOB_LINE)).toHaveValue("column:dob");
     await expect
-      .element(page.getByText("Its dates are read as YYYY-MM-DD."))
-      .toBeVisible();
+      .element(lineFor(DOB_LINE))
+      .toHaveAccessibleDescription("Its dates are read as YYYY-MM-DD.");
     await expect.element(lineFor(PHONE_LINE)).toHaveValue("");
     await expectNoAxeViolations(app.container);
 
@@ -1272,7 +1270,7 @@ describe("applying a partner's terms update", () => {
       ),
     );
     await expect
-      .element(page.getByText(/no column for date of birth, so every record/))
+      .element(page.getByText(/No column is in use for date of birth/))
       .toBeVisible();
     await userEvent.click(acceptButton());
     await expect
@@ -1354,6 +1352,119 @@ describe("applying a partner's terms update", () => {
     );
     await expect.element(acceptButton()).not.toBeInTheDocument();
     await expect.element(lineFor(PHONE_LINE)).toHaveValue("");
+    await expect
+      .element(lineFor(PHONE_LINE))
+      .toHaveAccessibleDescription(/^Your earlier choice, .*daytime.* cleared/);
+  });
+
+  test("a date column chosen and put back before its dates are read leaves Accept as it was", async () => {
+    const metadata = inferMetadata([...LINKAGE_COLUMNS, "phone"], []);
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const directory = await folder(
+      "terms-update-dates-superseded",
+      `${[...LINKAGE_COLUMNS, "phone", "client_dob"].join(",")}\n` +
+        "Ada,Lovelace,1965-12-10,123456781,202-555-0143,10/12/1965\n",
+    );
+    renderSection(
+      await storedAgencyB(
+        metadata,
+        directory,
+        getDefaultStandardization(metadata, linkageTerms, {
+          dateInputFormat: "YYYY-MM-DD",
+        }),
+      ),
+    );
+    await checkUpdate(update);
+    await expectLead(true);
+
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { getFile } = FileSystemFileHandle.prototype;
+    const reads: Array<Promise<File>> = [];
+    const held = vi
+      .spyOn(FileSystemFileHandle.prototype, "getFile")
+      .mockImplementation(function (this: FileSystemFileHandle) {
+        const read = released.then(() => getFile.call(this));
+        reads.push(read);
+        return read;
+      });
+    try {
+      await userEvent.selectOptions(lineFor(DOB_LINE), "column:client_dob");
+      await expectLead(false);
+      await expect
+        .element(page.getByText(READING_TERMS_INPUT_TEXT))
+        .toBeVisible();
+      await expect.poll(() => reads.length).toBeGreaterThan(0);
+      await userEvent.selectOptions(lineFor(DOB_LINE), "column:dob");
+      await expectLead(true);
+      release();
+      await Promise.all(reads);
+    } finally {
+      release();
+      held.mockRestore();
+    }
+    await expect
+      .element(page.getByText(READING_TERMS_INPUT_TEXT))
+      .not.toBeInTheDocument();
+    await expect
+      .element(lineFor(DOB_LINE))
+      .toHaveAccessibleDescription("Its dates are read as YYYY-MM-DD.");
+    await expectLead(true);
+
+    await userEvent.selectOptions(lineFor(DOB_LINE), "column:client_dob");
+    await expect
+      .element(lineFor(`${DOB_LINE}: date format`))
+      .toHaveValue("MM/DD/YYYY");
+    await expectLead(true);
+  });
+
+  test("a stored date format the file's dates are not in is not said to read them, and the one that fits can be chosen", async () => {
+    const metadata = inferMetadata([...LINKAGE_COLUMNS, "phone"], []);
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const record = await storedAgencyB(
+      metadata,
+      undefined,
+      getDefaultStandardization(metadata, linkageTerms, {
+        dateInputFormat: "YYYY-MM-DD",
+      }),
+    );
+    renderSection(record);
+    await checkUpdate(update);
+    await chooseTermsInputFile(
+      `${[...LINKAGE_COLUMNS, "phone"].join(",")}\n` +
+        "Ada,Lovelace,12/31/1965,123456781,202-555-0143\n",
+    );
+    const format = lineFor(`${DOB_LINE}: date format`);
+    await expect.element(format).toHaveValue("");
+    await expect
+      .element(format)
+      .toHaveAccessibleDescription(
+        "Not all dates in this column are written as YYYY-MM-DD. Choose the " +
+          "format they are written in.",
+      );
+    await userEvent.selectOptions(format, "MM/DD/YYYY");
+    await expect.element(format).toHaveValue("MM/DD/YYYY");
+    await expect
+      .element(format)
+      .toHaveAccessibleDescription("Its dates are read as MM/DD/YYYY.");
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(JSON.stringify(saved.standardization)).toContain(
+      '"inputFormat":"MM/DD/YYYY"',
+    );
   });
 
   test("shows the change an update from the command line makes and saves it on Accept", async () => {
