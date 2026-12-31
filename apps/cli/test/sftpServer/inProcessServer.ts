@@ -171,6 +171,14 @@ function makeKeyPair(): { private: string; public: string } {
   return generateKeyPairSync("ecdsa", { bits: 256 });
 }
 
+/** Retried: ssh2 sometimes generates an ed25519 key that it cannot read. */
+export function ed25519PrivateKey(): string {
+  for (;;) {
+    const { private: key } = generateKeyPairSync("ed25519");
+    if (!(parseKey(key) instanceof Error)) return key;
+  }
+}
+
 // ssh2's server has no option to change its host key, so the keys this one
 // connection signs its next exchange with are replaced under the protocol.
 function rekeyUnderAnotherHostKey(client: Connection): void {

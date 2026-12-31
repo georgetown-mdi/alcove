@@ -64,8 +64,10 @@ test.each(["SIGKILL", "SIGTERM", "SIGINT"] as const)(
       { stdio: ["ignore", "pipe", "inherit"] },
     );
     const { closed } = await connectionToServer(runner.stdout);
+    const exited = once(runner, "exit");
     runner.kill(signal);
     await closed;
+    await exited;
     expect(runner.signalCode).toBe(signal);
   },
 );
