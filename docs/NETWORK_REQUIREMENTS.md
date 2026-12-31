@@ -27,6 +27,8 @@ Getting Alcove, a newer release of it, or the means to check one opens these, al
 
 `release-assets.githubusercontent.com`, `tuf-repo.github.com` and `tmaproduction.blob.core.windows.net` were seen on 2026-12-30, by following release downloads with `curl` and running `gh attestation verify` on the Windows installer, and `production.cloudfront.docker.com` in a Docker Hub download in December 2026. The list has not been tried behind a firewall.
 
+`registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `www.docker.com` and `tuf-repo-cdn.sigstore.dev` could not be reached when the list was checked, so they were not checked from this repository. For GitHub's hosts, including its container registry, GitHub publishes [its own list](https://docs.github.com/en/get-started/using-github/allowing-access-to-githubs-services-from-a-restricted-network).
+
 The registries and GitHub can use further hosts that are not listed here, so also allow a host your firewall or proxy log shows as refused. No host is listed here for Docker Engine, Podman, Cosign, or the Windows Subsystem for Linux that Docker Desktop asks to install.
 
 A machine without internet access can be given the files another way: [Verifying without internet access](VERIFYING_A_RELEASE.md#verifying-without-internet-access) says how to carry an image to it and check it there, though not how to load it into Docker, and the Windows setup scripts [do not use an image loaded from a file](../support/windows-network-filedrop/troubleshooting.md#an-image-file-from-your-partner-does-not-replace-the-download).

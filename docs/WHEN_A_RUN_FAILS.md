@@ -8,7 +8,7 @@ This page is for whoever looks after `alcove` on the command line and has an exi
 
 ## Exit codes
 
-Every `alcove` command exits with one of the following codes. `echo $?` prints the last command's code; in PowerShell, `echo $LASTEXITCODE` does. The failure classes 64, 65, 66, 69, 70, 73, 76, and 77 follow the BSD `sysexits` convention. The last column names the one action each code calls for, so a supervisor such as cron needs nothing from `--event-stream` to choose.
+Every `alcove` command exits with one of the following codes. `echo $?` prints the last command's code; in PowerShell, `echo $LASTEXITCODE` does. The failure classes 64, 65, 66, 69, 70, 73, 76, and 77 follow the BSD `sysexits` convention. The last column says what each code calls for. A supervisor such as cron needs nothing from `--event-stream` to choose whether to retry; for some codes, what a person does next depends on the message.
 
 | Code | Name | Meaning | What to do |
 | ---- | ---- | ------- | ---------- |

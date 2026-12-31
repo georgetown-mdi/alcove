@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 850" role="img" aria-label="Alcove component diagram: library, applications, and external systems">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 898" role="img" aria-label="Alcove component diagram: library, applications, and external systems">
   <style>
     text { font-family: -apple-system, "Segoe UI", ui-sans-serif, system-ui, sans-serif; }
     .lane-label { font-size: 11px; font-weight: 600; letter-spacing: 0.14em; fill: #5a6472; }
@@ -29,7 +29,7 @@
     </marker>
   </defs>
 
-  <rect x="0" y="0" width="1180" height="850" fill="#fafbfc"></rect>
+  <rect x="0" y="0" width="1180" height="898" fill="#fafbfc"></rect>
 
   <!-- lane eyebrows -->
   <text class="lane-label" x="28" y="48">LIBRARY</text>
@@ -76,8 +76,8 @@
   <polyline class="edge" points="60,226 38,226 38,633 56,633" marker-end="url(#arr)"></polyline>
 
   <!-- web box -->
-  <rect class="box b-app" x="440" y="62" width="320" height="412" rx="8"></rect>
-  <text class="b-title" x="460" y="94">apps/web <tspan class="b-sub">browser + console server</tspan></text>
+  <rect class="box b-app" x="440" y="62" width="320" height="352" rx="8"></rect>
+  <text class="b-title" x="460" y="94">apps/web <tspan class="b-sub">browser + console page</tspan></text>
   <rect class="node n-app" x="460" y="112" width="280" height="46" rx="5"></rect>
   <text class="n-title" x="474" y="131">Invite / accept screens</text>
   <text class="n-sub" x="474" y="147">React UI</text>
@@ -91,77 +91,81 @@
   <text class="n-title" x="474" y="311">PSI crypto worker</text>
   <text class="n-sub" x="474" y="327">Web Worker / WASM</text>
   <rect class="node n-app" x="460" y="352" width="280" height="46" rx="5"></rect>
-  <text class="n-title" x="474" y="371">Server job runner</text>
-  <text class="n-sub" x="474" y="387">jobs/</text>
-  <rect class="node n-app" x="460" y="412" width="280" height="46" rx="5"></rect>
-  <text class="n-title" x="474" y="431">Managed exchange store</text>
-  <text class="n-sub" x="474" y="447">recurring runs - IndexedDB</text>
+  <text class="n-title" x="474" y="371">Managed exchange store</text>
+  <text class="n-sub" x="474" y="387">recurring runs - IndexedDB</text>
+
+  <!-- console box -->
+  <rect class="box b-app" x="440" y="430" width="320" height="112" rx="8"></rect>
+  <text class="b-title" x="460" y="462">apps/console <tspan class="b-sub">console server</tspan></text>
+  <rect class="node n-app" x="460" y="480" width="280" height="46" rx="5"></rect>
+  <text class="n-title" x="474" y="499">Server job runner</text>
+  <text class="n-sub" x="474" y="515">jobs/</text>
 
   <!-- cli box -->
-  <rect class="box b-app" x="440" y="510" width="320" height="230" rx="8"></rect>
-  <text class="b-title" x="460" y="542">apps/cli <tspan class="b-sub">terminal</tspan></text>
-  <rect class="node n-app" x="460" y="560" width="280" height="46" rx="5"></rect>
-  <text class="n-title" x="474" y="579">Commands</text>
-  <text class="n-sub" x="474" y="595">invite / accept / exchange</text>
-  <rect class="node n-app" x="460" y="620" width="280" height="46" rx="5"></rect>
-  <text class="n-title" x="474" y="639">Transport adapters</text>
-  <text class="n-sub" x="474" y="655">ssh2-sftp-client + local FS</text>
-  <rect class="node n-app" x="460" y="680" width="280" height="46" rx="5"></rect>
-  <text class="n-title" x="474" y="699">PSI worker</text>
-  <text class="n-sub" x="474" y="715">native N-API / WASM</text>
+  <rect class="box b-app" x="440" y="558" width="320" height="230" rx="8"></rect>
+  <text class="b-title" x="460" y="590">apps/cli <tspan class="b-sub">terminal</tspan></text>
+  <rect class="node n-app" x="460" y="608" width="280" height="46" rx="5"></rect>
+  <text class="n-title" x="474" y="627">Commands</text>
+  <text class="n-sub" x="474" y="643">invite / accept / exchange</text>
+  <rect class="node n-app" x="460" y="668" width="280" height="46" rx="5"></rect>
+  <text class="n-title" x="474" y="687">Transport adapters</text>
+  <text class="n-sub" x="474" y="703">ssh2-sftp-client + local FS</text>
+  <rect class="node n-app" x="460" y="728" width="280" height="46" rx="5"></rect>
+  <text class="n-title" x="474" y="747">PSI worker</text>
+  <text class="n-sub" x="474" y="763">native N-API / WASM</text>
 
   <!-- external -->
   <rect class="node n-ext" x="840" y="112" width="160" height="46" rx="5"></rect>
   <text class="n-title" x="920" y="140" text-anchor="middle">STUN servers</text>
-  <rect class="node n-ext" x="840" y="620" width="160" height="46" rx="5"></rect>
-  <text class="n-title" x="920" y="647" text-anchor="middle">SFTP server</text>
-  <rect class="node n-ext" x="840" y="686" width="160" height="46" rx="5"></rect>
-  <text class="n-title" x="920" y="713" text-anchor="middle">File-drop share</text>
-  <rect class="node n-ext" x="1050" y="62" width="110" height="678" rx="8"></rect>
-  <rect class="cp-echo" x="1058" y="70" width="94" height="662" rx="6"></rect>
-  <text class="n-title" x="1105" y="398" text-anchor="middle">Counterparty</text>
-  <text class="n-sub" x="1105" y="416" text-anchor="middle">same stack,</text>
-  <text class="n-sub" x="1105" y="430" text-anchor="middle">mirrored</text>
+  <rect class="node n-ext" x="840" y="668" width="160" height="46" rx="5"></rect>
+  <text class="n-title" x="920" y="695" text-anchor="middle">SFTP server</text>
+  <rect class="node n-ext" x="840" y="734" width="160" height="46" rx="5"></rect>
+  <text class="n-title" x="920" y="761" text-anchor="middle">File-drop share</text>
+  <rect class="node n-ext" x="1050" y="62" width="110" height="726" rx="8"></rect>
+  <rect class="cp-echo" x="1058" y="70" width="94" height="710" rx="6"></rect>
+  <text class="n-title" x="1105" y="422" text-anchor="middle">Counterparty</text>
+  <text class="n-sub" x="1105" y="440" text-anchor="middle">same stack,</text>
+  <text class="n-sub" x="1105" y="454" text-anchor="middle">mirrored</text>
 
   <!-- app -> library (call flow): both apps merge into runExchange -->
   <polyline class="edge" points="440,135 372,135 372,239"></polyline>
-  <polyline class="edge" points="440,583 372,583 372,239"></polyline>
+  <polyline class="edge" points="440,631 372,631 372,239"></polyline>
   <line class="edge" x1="372" y1="239" x2="342" y2="239" marker-end="url(#arr)"></line>
 
   <!-- spawns -->
-  <polyline class="edge" points="740,381 778,381 778,583 744,583" marker-end="url(#arr)"></polyline>
-  <text class="e-label" x="786" y="492">spawns</text>
+  <polyline class="edge" points="740,503 778,503 778,631 744,631" marker-end="url(#arr)"></polyline>
+  <text class="e-label" x="786" y="571">spawns</text>
 
   <!-- implements (dotted arrows into library seams) -->
   <polyline class="edge dotted" points="460,315 408,315 408,371 344,371" marker-end="url(#arr)"></polyline>
-  <polyline class="edge dotted" points="460,703 384,703 384,383 344,383" marker-end="url(#arr)"></polyline>
+  <polyline class="edge dotted" points="460,751 384,751 384,383 344,383" marker-end="url(#arr)"></polyline>
   <polyline class="edge dotted" points="460,195 420,195 420,528 344,528" marker-end="url(#arr)"></polyline>
-  <polyline class="edge dotted" points="460,630 396,630 396,544 344,544" marker-end="url(#arr)"></polyline>
+  <polyline class="edge dotted" points="460,678 396,678 396,544 344,544" marker-end="url(#arr)"></polyline>
 
   <!-- two-party channels -->
   <line class="edge" x1="744" y1="195" x2="1046" y2="195" marker-start="url(#arr)" marker-end="url(#arr)"></line>
-  <line class="edge" x1="744" y1="643" x2="836" y2="643" marker-start="url(#arr)" marker-end="url(#arr)"></line>
-  <polyline class="edge" points="744,655 790,655 790,709 836,709" marker-start="url(#arr)" marker-end="url(#arr)"></polyline>
-  <line class="edge" x1="1004" y1="643" x2="1046" y2="643" marker-start="url(#arr)" marker-end="url(#arr)"></line>
-  <line class="edge" x1="1004" y1="709" x2="1046" y2="709" marker-start="url(#arr)" marker-end="url(#arr)"></line>
+  <line class="edge" x1="744" y1="691" x2="836" y2="691" marker-start="url(#arr)" marker-end="url(#arr)"></line>
+  <polyline class="edge" points="744,703 790,703 790,757 836,757" marker-start="url(#arr)" marker-end="url(#arr)"></polyline>
+  <line class="edge" x1="1004" y1="691" x2="1046" y2="691" marker-start="url(#arr)" marker-end="url(#arr)"></line>
+  <line class="edge" x1="1004" y1="757" x2="1046" y2="757" marker-start="url(#arr)" marker-end="url(#arr)"></line>
 
-  <text class="e-label" x="600" y="766" text-anchor="middle">both apps ship in one Docker image: ghcr.io/georgetown-mdi/alcove</text>
+  <text class="e-label" x="600" y="814" text-anchor="middle">the console and the CLI ship in one Docker image: ghcr.io/georgetown-mdi/alcove</text>
 
   <!-- connection setup -->
   <polyline class="edge setup" points="740,180 795,180 795,135 836,135"></polyline>
   <polyline class="edge setup" points="740,210 768,210 768,250 744,250"></polyline>
 
   <!-- legend -->
-  <line class="chip" x1="70" y1="820" x2="96" y2="820" stroke="#2563eb"></line>
-  <text class="l-text" x="104" y="824">library</text>
-  <line class="chip" x1="225" y1="820" x2="251" y2="820" stroke="#0d9488"></line>
-  <text class="l-text" x="259" y="824">apps</text>
-  <line class="chip" x1="320" y1="820" x2="346" y2="820" stroke="#d97706" stroke-dasharray="5 3"></line>
-  <text class="l-text" x="354" y="824">external</text>
-  <line class="edge" x1="445" y1="820" x2="470" y2="820" marker-end="url(#arr)"></line>
-  <text class="l-text" x="483" y="824">call / data flow</text>
-  <line class="edge dotted" x1="620" y1="820" x2="645" y2="820" marker-end="url(#arr)"></line>
-  <text class="l-text" x="658" y="824">implements a library seam</text>
-  <line class="edge dotted" x1="850" y1="820" x2="880" y2="820"></line>
-  <text class="l-text" x="888" y="824">connection setup</text>
+  <line class="chip" x1="70" y1="868" x2="96" y2="868" stroke="#2563eb"></line>
+  <text class="l-text" x="104" y="872">library</text>
+  <line class="chip" x1="225" y1="868" x2="251" y2="868" stroke="#0d9488"></line>
+  <text class="l-text" x="259" y="872">apps</text>
+  <line class="chip" x1="320" y1="868" x2="346" y2="868" stroke="#d97706" stroke-dasharray="5 3"></line>
+  <text class="l-text" x="354" y="872">external</text>
+  <line class="edge" x1="445" y1="868" x2="470" y2="868" marker-end="url(#arr)"></line>
+  <text class="l-text" x="483" y="872">call / data flow</text>
+  <line class="edge dotted" x1="620" y1="868" x2="645" y2="868" marker-end="url(#arr)"></line>
+  <text class="l-text" x="658" y="872">implements a library seam</text>
+  <line class="edge dotted" x1="850" y1="868" x2="880" y2="868"></line>
+  <text class="l-text" x="888" y="872">connection setup</text>
 </svg>

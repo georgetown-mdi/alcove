@@ -141,7 +141,7 @@ Alcove does not stop a second run of the same exchange from starting. Two runs a
 
 ## Exit codes
 
-Have the scheduler act on the exit code alone. A `69` that comes quickly (the server or folder was not reached) can be retried up to a small fixed cap while your partner is still waiting; a `69` after the full wait means your partner never arrived and their run has ended too: agree on a time and both run by hand. If your SFTP server locks an account after a few refused sign-ins, set the cap below that number, since each retry signs in once more. Retry `66` once the input file or shared folder is there. Then alert a person.
+Have the scheduler decide whether to retry by the exit code, and send the person the message with the code: it can change what to do. A `69` that comes quickly (the server or folder was not reached) can be retried up to a small fixed cap while your partner is still waiting; a `69` after the full wait means your partner never arrived and their run has ended too: agree on a time and both run by hand. If your SFTP server locks an account after a few refused sign-ins, set the cap below that number, since each retry signs in once more. Retry `66` once the input file or shared folder is there. Then alert a person.
 
 | Code | Windows | Meaning | What to do |
 | --- | --- | --- | --- |
