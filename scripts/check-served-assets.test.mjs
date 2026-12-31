@@ -306,6 +306,9 @@ function runStep({ run }, { gh, env }) {
       `#!/bin/sh\nprintf '%s\\0' "$@" >>"$CALLS"\nprintf '\\036' >>"$CALLS"\n${gh}\n`,
     );
     chmodSync(join(directory, "gh"), 0o755);
+    // macOS, where these tests run too, has no `timeout`.
+    writeFileSync(join(directory, "timeout"), '#!/bin/sh\nshift\nexec "$@"\n');
+    chmodSync(join(directory, "timeout"), 0o755);
     writeFileSync(outputFile, "");
     const { status, stdout } = spawnSync("bash", ["-ec", run], {
       encoding: "utf8",
