@@ -276,6 +276,44 @@ test("a file whose dates do not settle their layout saves the columns, and a lat
   ]);
 }, 90_000);
 
+test("a run that does not send a listed column saves nothing, so the lines that send it fit", async () => {
+  provision("ours", {
+    linkageTerms: {
+      ...termsNaming("ours"),
+      // A stated `receive` list, so that no run writes one.
+      payload: { send: [{ name: "last_name" }], receive: [] },
+    },
+    metadata: inferMetadata(["client_id", "dob"], []),
+  });
+  provision("theirs");
+  writeInput("ours", COLUMNS, OURS);
+  writeInput("theirs", COLUMNS, THEIRS);
+  const before = configText("ours");
+  const theirsBefore = configText("theirs");
+
+  expect((await runBoth()).ours).toEqual([]);
+  expectMatched();
+  expect(configText("ours")).toBe(before);
+
+  const config = YAML.parseDocument(before);
+  for (const entry of YAML.parse(
+    fs.readFileSync(at("ours.proposed-columns.yaml"), "utf8"),
+  ))
+    config.addIn(["metadata"], config.createNode(entry));
+  fs.writeFileSync(at("ours.yaml"), String(config));
+  // The partner's first run recorded that this side sends no column.
+  expect(configText("theirs")).toContain("receive: []");
+  fs.writeFileSync(at("theirs.yaml"), theirsBefore);
+  await runBoth();
+  // The last names differ in case and punctuation, so these match cleaned only.
+  expectMatched();
+  expect(resultOf("theirs").header).toContain("last_name");
+  expect(blocks("ours").standardization?.map(({ input }) => input)).toEqual([
+    "last_name",
+    "dob",
+  ]);
+}, 90_000);
+
 test("a run that matches nobody saves nothing", async () => {
   provision("ours");
   provision("theirs");

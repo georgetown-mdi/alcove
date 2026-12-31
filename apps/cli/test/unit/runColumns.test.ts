@@ -152,19 +152,28 @@ describe("what a completed run saves and prints", () => {
     dobColumn = "dob",
     result = MATCHED,
     source = TEMPLATE,
+    send,
   }: {
     stated?: StatedColumnSettings;
     dob?: string | string[];
     dobColumn?: string;
     result?: ResultDelivery;
     source?: string;
+    /** The columns the terms list under `payload.send`. */
+    send?: string[];
   } = {}) {
     if (!fs.existsSync(configPath)) fs.writeFileSync(configPath, source);
     const printed: string[] = [];
     const warnings: string[] = [];
     const columns = ["client_id", "ssn", dobColumn];
     const prepared = prepareForOnlineExchange(
-      { linkageTerms: TERMS, ...stated },
+      {
+        linkageTerms:
+          send === undefined
+            ? TERMS
+            : { ...TERMS, payload: { send: send.map((name) => ({ name })) } },
+        ...stated,
+      },
       "Agency A",
       {
         rawRows: [dob].flat().map((value, at) => ({
@@ -245,6 +254,30 @@ describe("what a completed run saves and prints", () => {
     );
     expect(blocks).toEqual({ metadata: undefined, cleaning: 2 });
   });
+
+  test.each<{
+    why: string;
+    stated: StatedColumnSettings;
+    listed: string;
+  }>([
+    { why: "no metadata block", stated: {}, listed: "client_id" },
+    {
+      why: "a metadata block leaving out the column, found by its name",
+      stated: { metadata: inferMetadata(["client_id", "ssn"], []) },
+      listed: "dob",
+    },
+  ])(
+    "saves and prints nothing where the run does not send a listed column: $why",
+    ({ stated, listed }) => {
+      // A date that would otherwise get the line on its layout.
+      expect(save({ stated, send: [listed], dob: "02/03/1980" })).toEqual({
+        printed: [],
+        warnings: [],
+        blocks: { metadata: undefined, cleaning: undefined },
+      });
+      expect(read()).toBe(TEMPLATE);
+    },
+  );
 
   test.each<{ result: ResultDelivery; saves: boolean }>([
     { result: { kind: "stdout", matchedRows: 0 }, saves: false },

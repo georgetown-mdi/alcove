@@ -83,7 +83,7 @@ const COLUMNS_LISTED_MAX = 10;
  * puts the partner's own names there.
  */
 export function unsentListedColumns(
-  configuration: RunConfiguration,
+  configuration: Pick<RunConfiguration, "linkageTerms">,
   metadata: Metadata,
   among: ReadonlyArray<string>,
 ): string[] {

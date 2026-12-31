@@ -14,11 +14,16 @@ import type { ColumnSettingsToSave } from "@alcove/standardization/columnSetting
 import { ConfigWriteError, persistColumnSettings } from "./config";
 import { SAVED_COLUMNS_DOC_URL } from "./docLinks";
 import { knownToMatchNothing, type ResultDelivery } from "./exchangeOutcome";
+import { unsentListedColumns } from "./unsentColumns";
 
 /** What {@link saveRunColumns} takes of the run. */
 type RunColumns = Pick<
   PreparedExchange,
-  "columnSettingsUsed" | "linkageTerms" | "rawRows" | "includeOwnColumns"
+  | "columnSettingsUsed"
+  | "linkageTerms"
+  | "metadata"
+  | "rawRows"
+  | "includeOwnColumns"
 >;
 
 /**
@@ -28,7 +33,9 @@ type RunColumns = Pick<
  * `writeLine` which column each field is read from. Nothing is saved or
  * written where the configuration states both. Where `result` says that nothing
  * matched, which a wrong column can cause, nothing is saved and only the
- * line on its dates is written.
+ * line on its dates is written. Nothing is saved or written where the run did
+ * not send a column of its input listed under `payload.send`: the lines that
+ * send it are for the configuration as the run read it.
  *
  * Never throws and leaves the exit code alone: the exchange is complete, and a
  * later run saves what this one could not, so a failure is a warning.
@@ -45,7 +52,9 @@ export function saveRunColumns(params: {
   if (
     used === undefined ||
     (used.stated.metadata !== undefined &&
-      used.stated.standardization !== undefined)
+      used.stated.standardization !== undefined) ||
+    unsentListedColumns(prepared, prepared.metadata, used.columnNames).length >
+      0
   )
     return;
   const matchedNothing = knownToMatchNothing(result);
