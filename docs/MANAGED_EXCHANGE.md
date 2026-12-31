@@ -744,10 +744,11 @@ count-only run, or one whose terms give this party no output, writes no results
 file.
 
 **The run's record goes in the folder too**, for a scheduled run and for one you
-start: the exchange record, its verification keys, and both parties' agreed
-terms, as `alcove-record-<time>.json`, `alcove-record-<time>.keys.json`, and
-`alcove-record-<time>.terms.json`, the names the command line app uses. The
-results file and the receipt have the same time in their names. With that run's
+start: the exchange record and its verification keys, as
+`alcove-record-<time>.json` and `alcove-record-<time>.keys.json`, the names the
+command line app uses. The record holds both parties' full terms, column names
+and matching rules included, and no rows. The results file and the receipt have
+the same time in their names. With that run's
 input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
 `alcove record verify` checks the record
 ([CLI.md](CLI.md#verifying-a-receipt)).
@@ -761,19 +762,18 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
 - **Alcove never removes or replaces a record in the folder**, and `input.csv`
   is yours to replace: keep each run's input if you want to check its record
   later.
-- **Where the folder does not take all three files**, the run's results and its
+- **Where the folder does not take both files**, the run's results and its
   entry in the [accounting of disclosures](#the-accounting-of-disclosures) are
   kept as usual, and the exchange's page says so at your next visit. A run you
   start says so when it ends, or at your next visit where you had left its page.
-  A folder that already holds a file under one of the three names takes none of
-  them.
-- **Where this browser keeps the three files.** Where the folder took neither a
-  scheduled run's results nor all three files, this browser keeps the files with
+  A folder that already holds a file under either name takes neither.
+- **Where this browser keeps the two files.** Where the folder took neither a
+  scheduled run's results nor both files, this browser keeps the files with
   the results. The exchange's page offers each to download, and they go when the
   results go. They are in no backup. Protect the keys here too: with your input,
   they can show which rows matched.
 - **When the keys are lost.** The keys are written first, so they are in the
-  folder where only the record or the terms failed. Where the keys did not reach
+  folder where only the record failed. Where the keys did not reach
   the folder, a scheduled run loses them unless this browser keeps them with its
   results: it keeps none where you chose no folder, where the folder took the
   results, where the run left no results file or failed, or where the results
@@ -782,8 +782,8 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
   before downloading them. Without the keys, the run's record cannot be checked
   against its files. A completed run whose page is still open offers them to
   download.
-- **An app or browser closed while the files are being written** can leave only
-  some of them in the folder, and nothing on the exchange's page says so.
+- **An app or browser closed while the files are being written** can leave the
+  keys alone in the folder, and nothing on the exchange's page says so.
 
 **A signed receipt goes with the results.** A scheduled run of an exchange that
 signs receipts writes its signed receipt to the folder, named like its results,

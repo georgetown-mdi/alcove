@@ -233,13 +233,12 @@ export function openOneShotPeerConnection(
   });
 }
 
-/** The two exchange-record downloads: the shareable record and its private
- * verification keys, offered as separate files (mirroring the CLI's two-file
- * split) so the record can be handed to an auditor without the keys. */
+/** The two exchange-record downloads: the record and its private verification
+ * keys, offered as separate files (mirroring the CLI's two-file split) so the
+ * record can be handed to an auditor without the keys. */
 export interface RecordDownloads {
-  /** The shareable record (JSON: commitments + a non-secret governance summary,
-   * never matched data). Safe to share with an auditor; still owner-retained by
-   * default. */
+  /** The record (JSON: commitments, a governance summary, and both parties'
+   * full terms, never matched data). */
   recordUrl: string;
   /** Download filename for {@link recordUrl}, timestamped per exchange so
    * repeated downloads in one session accumulate an audit trail rather than
@@ -251,12 +250,6 @@ export interface RecordDownloads {
   /** Download filename for {@link keysUrl}, paired with {@link recordFileName}
    * (same timestamp stem, `.keys.json` suffix). */
   keysFileName: string;
-  /** The agreed-terms file the CLI writes beside its record: both parties'
-   * linkage terms, which `alcove record verify` reads from beside the record
-   * to check its agreed-terms hash (docs/spec/EXCHANGE_RECORD.md, Agreed-terms
-   * file). Named with the record's stem and a `.terms.json` suffix. Absent on a
-   * console run's record whose run's folder holds no such file. */
-  terms?: { url: string; fileName: string };
 }
 
 /** A signed run's receipt download and the fingerprints it is signed under. */

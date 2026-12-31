@@ -54,7 +54,10 @@ import {
 } from "../../../src/psi/parkedResultsStore.js";
 import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.js";
 
-import { builtDisclosure } from "../../utils/disclosureFixtures.js";
+import {
+  builtDisclosure,
+  verifiedFromSavedFiles,
+} from "../../utils/disclosureFixtures.js";
 
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
@@ -628,7 +631,6 @@ describe("the exchange record of a scheduled run", () => {
   const RECORD_FILES = [
     `alcove-record-${STAMP}.keys.json`,
     `alcove-record-${STAMP}.json`,
-    `alcove-record-${STAMP}.terms.json`,
   ];
   let audit: BuiltExchangeRecord;
   let filed: boolean;
@@ -669,7 +671,7 @@ describe("the exchange record of a scheduled run", () => {
       ? Promise.reject(new Error("the disk is full"))
       : Promise.resolve();
 
-  test("goes in the folder with its keys and terms, stamped as the results are", async () => {
+  test("goes in the folder with its keys, stamped as the results are, and verifies from the two", async () => {
     const folder = grantedFolder();
     disclosing((config) => Promise.resolve(matchedRun(config)));
 
@@ -679,6 +681,11 @@ describe("the exchange record of a scheduled run", () => {
       ...RECORD_FILES,
       `alcove-results-Riverbend-quarterly-${STAMP}.csv`,
     ]);
+    const [keys, saved] = folder.written;
+    expect(await verifiedFromSavedFiles(saved.text, keys.text)).toMatchObject({
+      outcome: "verified",
+      termsHash: "verified",
+    });
     expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
       "recordNotWritten",
     );
@@ -741,12 +748,10 @@ describe("the exchange record of a scheduled run", () => {
       recordNotWritten: "ungranted",
       recordFiles: exchangeRecordFiles(audit),
     });
-    const { keys, record, terms } = kept.recordFiles ?? {};
-    expect([keys, record, terms].map((file) => file?.fileName)).toEqual(
-      RECORD_FILES,
-    );
+    const { keys, record } = kept.recordFiles ?? {};
+    expect([keys, record].map((file) => file?.fileName)).toEqual(RECORD_FILES);
 
-    // A folder that took the keys and then failed: the three stay together.
+    // A folder that took the keys and then failed: the two stay together.
     const partial = grantedFolder({
       write: (fileName) =>
         fileName === RECORD_FILES[0]

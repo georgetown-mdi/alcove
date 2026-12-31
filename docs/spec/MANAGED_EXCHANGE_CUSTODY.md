@@ -640,6 +640,9 @@ writes hold it alike; the command-line export does not.
   in the browser only on a [parked results
   entry](MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run), which no
   export reads.
+- **It holds no agreed terms.** An entry leaves them out, and they are in the
+  record file the run handed over
+  ([MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures)).
 - **Too large, it is left out whole.** An import reads at most 20,000,000 bytes
   (`MAX_ARTIFACT_IMPORT_BYTES`), some thousands of runs. Where the accounting
   would take the file past that, the export writes `null` in its place and sets
@@ -655,7 +658,8 @@ writes hold it alike; the command-line export does not.
   accounting is read under (`parseImportedDisclosureAccounting`,
   `disclosureAccounting.ts`): one entry that is not a valid exchange record
   refuses the whole accounting. An entry at the current record version is stored
-  in its parsed form, and an entry at an earlier one as the file holds it.
+  in its parsed form without its agreed terms, and an entry at an earlier one as
+  the file holds it.
 - **Nothing else in the file grows with that cap.** The embedded
   `exchangeDocument`, before the YAML parse, and everything beside it and the
   accounting, taken together, are each held to 1,000,000 bytes

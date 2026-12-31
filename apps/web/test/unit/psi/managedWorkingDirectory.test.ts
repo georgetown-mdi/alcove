@@ -4,7 +4,6 @@ import {
   parseExchangeRecord,
   parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
-import { parseAgreedTerms } from "@alcove/records/agreedTerms";
 
 import {
   chooseManagedWorkingDirectory,
@@ -564,20 +563,18 @@ describe("a run's record in its working folder", () => {
     expect(folder.written.map((file) => file.fileName)).toEqual([
       `${STEM}.keys.json`,
       `${STEM}.json`,
-      `${STEM}.terms.json`,
     ]);
-    const [keys, record, terms] = folder.written.map(
+    const [keys, record] = folder.written.map(
       (file) => JSON.parse(file.text) as unknown,
     );
     expect(parseVerificationKeys(keys)).toEqual(audit.keys);
     expect(parseExchangeRecord(record)).toEqual(audit.record);
     expect(parseExchangeRecord(record).outcome).toBe("receipt-swap-terminated");
-    expect(parseAgreedTerms(terms)).toEqual(audit.agreedTerms);
     expect(permission.requested).toBe(false);
     expect(new Set(permission.modes)).toEqual(new Set(["readwrite"]));
   });
 
-  test.each([".json", ".keys.json", ".terms.json"])(
+  test.each([".json", ".keys.json"])(
     "writes nothing beside a %s the folder already holds, so no run's keys sit beside another's record",
     async (held) => {
       const folder = fakeFolder(undefined, [`${STEM}${held}`]);
@@ -592,7 +589,7 @@ describe("a run's record in its working folder", () => {
     },
   );
 
-  test("keeps one run's three files together where two runs share a stamp", async () => {
+  test("keeps one run's two files together where two runs share a stamp", async () => {
     const [first, second] = [await builtDisclosure(), await builtDisclosure()];
     expect(first.record.bindingNonce).not.toBe(second.record.bindingNonce);
     const folder = fakeFolder();
@@ -608,7 +605,7 @@ describe("a run's record in its working folder", () => {
     const [keys, written] = folder.written.map(
       (file) => JSON.parse(file.text) as unknown,
     );
-    expect(folder.written).toHaveLength(3);
+    expect(folder.written).toHaveLength(2);
     expect(parseVerificationKeys(keys)).toEqual(first.keys);
     expect(parseExchangeRecord(written)).toEqual(first.record);
   });

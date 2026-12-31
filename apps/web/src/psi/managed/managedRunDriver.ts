@@ -301,8 +301,7 @@ export interface ManagedRunDriverConfig {
    * produce ({@link ../resultSizeProjection.ts}). Optional: an attended run has the
    * operator present when its own result arrives and omits it. */
   onPairTableFactors?: (factors: PairTableFactors) => void;
-  /** The exchange record the run built, with its private verification keys and
-   * agreed terms: once at most, on a run that completed or one that stopped
+  /** The exchange record the run built, with its private verification keys: once at most, on a run that completed or one that stopped
    * after it sent. It is reported once the accounting has taken it or refused
    * it, which `filed` says, and before the run settles, so a caller writes it to
    * the working folder afterwards. Optional: a caller with no folder omits it,

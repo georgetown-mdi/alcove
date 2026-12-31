@@ -1,5 +1,4 @@
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
-import { serializeAgreedTerms } from "@alcove/records/agreedTerms";
 import {
   serializeExchangeRecord,
   serializeVerificationKeys,
@@ -12,7 +11,6 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type {
   ExchangeRecord,
   VerificationKeys,
@@ -51,9 +49,10 @@ export function keysPathFor(recordPath: string): string {
 }
 
 /**
- * Derive the agreed-terms path from a record path, as {@link keysPathFor}
- * derives the keys path: a `.terms.json` suffix in place of a trailing `.json`.
- * `alcove record verify` looks for the file here.
+ * Where `alcove record verify` looks for the agreed-terms file an earlier
+ * version wrote beside a version 1 record: a `.terms.json` suffix in place of a
+ * trailing `.json`, as {@link keysPathFor} derives the keys path. No run writes
+ * this file.
  */
 export function agreedTermsPathFor(recordPath: string): string {
   return recordPath.endsWith(".json")
@@ -63,7 +62,8 @@ export function agreedTermsPathFor(recordPath: string): string {
 
 /** Concrete file destinations for the record and its verification keys. */
 export interface RecordPaths {
-  /** Shareable record (commitments + non-secret summary). */
+  /** Shareable record (commitments, both parties' terms and a non-secret
+   * summary). */
   recordFilePath: string;
   /** Private verification keys (per-commitment salts only, no matched data). */
   keysFilePath: string;
@@ -87,36 +87,6 @@ export type RecordWriteResult =
   | { kind: "written"; paths: RecordPaths }
   | { kind: "failed"; message: MessageWithOperatorText };
 
-// Written only after the record: the file is a convenience for
-// record verify, so a failed write leaves the record whole and costs only
-// this source of the terms.
-function writeAgreedTermsBesideRecord(
-  recordFilePath: string,
-  agreedTerms: AgreedTerms,
-  loggerName: string,
-): void {
-  const log = getLogger(loggerName);
-  const termsFilePath = agreedTermsPathFor(recordFilePath);
-  const termsFileDisplay = shownPath(termsFilePath);
-  const remedy =
-    "to check the record's agreed-terms hash, save your partner's copy of " +
-    "the file at that path, or, if the exchange signed a receipt, pass " +
-    "alcove record verify your own copy of it with --signed-record and your " +
-    "terms with --config-file";
-  try {
-    writeFileOwnerOnly(termsFilePath, serializeAgreedTerms(agreedTerms));
-    log.info(
-      `wrote both parties' agreed terms to ${termsFileDisplay}, for ` +
-        "alcove record verify to check the record's agreed-terms hash",
-    );
-  } catch (err) {
-    log.warn(
-      `the agreed terms could not be written to ${termsFileDisplay} ` +
-        `(${sanitizeErrorForDisplay(withOwnPathMarked(err))}); the record is unaffected; ${remedy}`,
-    );
-  }
-}
-
 /**
  * Write the record (shareable) and its verification keys (private) to disk,
  * each atomically and owner-only via {@link writeFileOwnerOnly} -- keys
@@ -126,16 +96,13 @@ function writeAgreedTermsBesideRecord(
  * as a `failed` result's message, composed RAW for the caller's own
  * event-stream escaping (docs/spec/CLI_EVENTS.md, `warning`), and handles a
  * completed run's record and a terminated one identically
- * (docs/spec/EXCHANGE_RECORD.md, When a record is owed). Given
- * `agreedTerms`, a record that was written gets the agreed-terms file beside
- * it (docs/spec/EXCHANGE_RECORD.md, Agreed-terms file).
+ * (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
  */
 export function writeExchangeRecord(
   folder: string,
   record: ExchangeRecord,
   keys: VerificationKeys,
   loggerName: string,
-  agreedTerms?: AgreedTerms,
 ): RecordWriteResult {
   const log = getLogger(loggerName);
   const { recordFilePath, keysFilePath } = recordPathsFor(
@@ -178,10 +145,10 @@ export function writeExchangeRecord(
           ? ". It states that the partner presented a certificate that " +
             "is not the one pinned for them, so the partner name in the " +
             "record is what they claimed and not what this run confirmed"
-          : ""),
+          : "") +
+        ". It holds both parties' full terms, column names and matching " +
+        "rules included, and no rows",
     );
-    if (agreedTerms !== undefined)
-      writeAgreedTermsBesideRecord(recordFilePath, agreedTerms, loggerName);
     return { kind: "written", paths: { recordFilePath, keysFilePath } };
   } catch (err) {
     log.warn(

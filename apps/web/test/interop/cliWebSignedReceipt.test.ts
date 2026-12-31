@@ -63,8 +63,7 @@ import type { ObjectUrls } from "@psi/runOutputs";
  * bytes the completion screen offers (`buildRunOutputs` over
  * `signedRunReceipt`). It is checked the way its holder would check it: with
  * the identity file the browser offered, the CLI's fingerprint the completion
- * screen lists, the input, and the result, record, keys and agreed terms the
- * screen offered.
+ * screen lists, the input, and the result, record and keys the screen offered.
  */
 
 const CLI_CSV =
@@ -328,11 +327,6 @@ async function saveWebDownloads(
     outputs.record.recordFileName,
   );
   await save(outputs.record.keysUrl, outputs.record.keysFileName);
-  if (outputs.record.terms === undefined)
-    throw new Error("the completion screen offers no agreed-terms file");
-  // Saved under the name the screen offers, which is where record verify
-  // looks for it beside the record.
-  await save(outputs.record.terms.url, outputs.record.terms.fileName);
   return {
     record,
     result: await save(outputs.resultsUrl, "results.csv"),
@@ -352,8 +346,7 @@ function cliOutputFile(prefix: string, suffix: string): string {
     (name) =>
       name.startsWith(prefix) &&
       name.endsWith(suffix) &&
-      !name.endsWith(".keys.json") &&
-      !name.endsWith(".terms.json"),
+      !name.endsWith(".keys.json"),
   );
   if (names.length !== 1)
     throw new Error(`expected one ${prefix}*${suffix}, found ${names.length}`);
@@ -395,7 +388,7 @@ async function expectBothReceiptsVerify(params: {
   );
   expect(webVerify.output).toContain("SIGNED RECEIPT VERIFIED");
   // The record verifies too: its agreed-terms hash is checked from the
-  // agreed-terms file the screen offered beside it.
+  // terms it holds.
   expect(webVerify.output).toMatch(/^\s*VERIFIED: /m);
   expect(webVerify.output).not.toContain("not checked");
 

@@ -28,9 +28,8 @@
  * The object URLs the outputs were built into are revoked as the attempt settles
  * either way -- nobody is present to download one, and a runtime that stays open
  * for weeks would accumulate them -- so the written file or the parked copy is
- * what the operator returns to. The run's exchange record, its verification keys
- * and its agreed terms are written into the folder beside the results, for a run
- * that stopped after it sent as for one that completed. A folder that did not
+ * what the operator returns to. The run's exchange record and its verification
+ * keys are written into the folder beside the results, for a run that stopped after it sent as for one that completed. A folder that did not
  * take them is stated at the next visit, and they are parked only with the
  * results of a completed run ({@link parkUnattendedResults}). Last, the rotated
  * exchange is backed up into that folder where its grant holds with nobody
@@ -659,7 +658,7 @@ async function deliverUnattendedResults(
 }
 
 /**
- * Park a completed run's results, with the three files of the exchange record
+ * Park a completed run's results, with the two files of the exchange record
  * the folder did not take where `unwritten` is one. Where the store does not
  * take the two together, the results are tried once more alone, so the record
  * never costs the operator the rows.
@@ -745,8 +744,8 @@ async function deliverUnattendedRecord(
 }
 
 /**
- * Write one run's exchange record, its verification keys and its agreed terms
- * into the working folder, reporting why the folder does not hold them all:
+ * Write one run's exchange record and its verification keys into the working
+ * folder, reporting why the folder does not hold them both:
  * `undefined` where it does, or where no folder is held. Never rejects.
  */
 async function writeUnattendedRecordToFolder(
@@ -756,8 +755,8 @@ async function writeUnattendedRecordToFolder(
   const write = await writeRunRecordToWorkingFolder(record, audit);
   if (write.kind === "written" || write.kind === "no-folder") return undefined;
   log.warn(
-    `scheduled managed exchange ${record.id}: the run's exchange record, its ` +
-      `keys and its agreed terms were not all written to the working folder:`,
+    `scheduled managed exchange ${record.id}: the run's exchange record ` +
+      `and its keys were not both written to the working folder:`,
     write.kind === "ungranted" ? write.state : write.error,
   );
   return write.kind;

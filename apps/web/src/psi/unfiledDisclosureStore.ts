@@ -43,6 +43,7 @@ import {
   writeWhileStored,
 } from "./managed/managedExchangeStore";
 import {
+  accountingEntry,
   appendToStoredDisclosureAccounting,
   parseDisclosureAccounting,
 } from "./disclosureAccounting";
@@ -167,14 +168,14 @@ function noteToMergeInto(raw: unknown): StoredUnfiledDisclosures | undefined {
   }
 }
 
-/** The record as the accounting's own reader admits it, or `undefined` for one it
- * refuses. A refused record is retained nowhere: the append would refuse it too,
+/** The entry the accounting would hold for the record, or `undefined` for one its
+ * reader refuses. A refused record is retained nowhere: the append would refuse it too,
  * so retaining it would offer a retry that cannot land, and what is at rest stays
  * structurally what the reader admits. */
 function retainable(record: ExchangeRecord | undefined): unknown {
   if (record === undefined) return undefined;
   try {
-    return parseExchangeRecord(record);
+    return accountingEntry(record);
   } catch {
     return undefined;
   }

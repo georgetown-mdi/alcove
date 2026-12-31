@@ -127,7 +127,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -173,6 +173,102 @@
           "localPayloadSent": "FrX2gv9jcMhZjmTrbUQxLlG-FAjpO_-4WS6vIWXzEks",
           "partnerPayloadReceived": "0p6su46opVc5UBVxbciCJVU6ZQ-KMINPfuVhLjwaRIY",
           "associationTable": "7kWMEZ-AtsmX_81dhFuczu5vGaKKirYpQpyFGwWpSso"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          }
         }
       },
       "keys": {
@@ -269,7 +365,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -299,6 +395,64 @@
           "localPayloadSent": "g2XJD4j1931C01Z6rOfP99zxUY5uano4Z7SHa7fBD2s",
           "partnerPayloadReceived": "ZfAqKHcl3Bs-NHVEycyOsJTzSMHZXwpjC_cJ7NOYxyM",
           "associationTable": "Izhw2yZer6BNpro2aEs7lw2jJHQpRRmHILzumRhxZWM"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ]
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ]
+          }
         }
       },
       "keys": {
@@ -408,7 +562,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -441,6 +595,80 @@
         "commitments": {
           "localPayloadSent": "9feSEc3c-d6MW-rhpF7gRDYAroHfEzFy5TqLJS1YW7M",
           "partnerPayloadReceived": "BFMEZNMQZcZxST4HtS-m7IffdmNxrnWQIe1pq-6fSKE"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": false,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": false
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "receive": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            }
+          }
         }
       },
       "keys": {
@@ -554,7 +782,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -588,6 +816,80 @@
           "localPayloadSent": "JqJEtgOC21PF80UAMuoxKDEfDIVApb8CqY6aB88zAPo",
           "partnerPayloadReceived": "G5wGOtNmrxOYkqdu_ZJt5E3nfJ0KZcJvTbb8nyxIYbo",
           "associationTable": "7dqLqnpWL0OnlWf_BuRaxWpHbuOkOEbLhnl7wwfgxxQ"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": false
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "receive": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": false,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            }
+          }
         }
       },
       "keys": {
@@ -728,7 +1030,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -770,6 +1072,110 @@
         "commitments": {
           "localPayloadSent": "5_HE4S53vwXtj80S-mc2I01DbK1PG8WPNPd-KrEdNoU",
           "partnerPayloadReceived": "-EcX5Jw-IhN6XGxEJagYpGCrP60hMDggvHULEsv85gM"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi-c",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last",
+                "type": "last_name"
+              },
+              {
+                "name": "dob",
+                "type": "date_of_birth"
+              },
+              {
+                "name": "ssn4",
+                "type": "ssn4"
+              },
+              {
+                "name": "email",
+                "type": "email_address"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB_SSN4",
+                "elements": [
+                  {
+                    "field": "last"
+                  },
+                  {
+                    "field": "dob"
+                  },
+                  {
+                    "field": "ssn4"
+                  }
+                ]
+              }
+            ],
+            "legalAgreement": {
+              "reference": "DUA-2026-0007",
+              "purpose": "Audit and evaluation of the State tutoring program",
+              "expirationDate": "2031-01-15"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi-c",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last",
+                "type": "last_name"
+              },
+              {
+                "name": "dob",
+                "type": "date_of_birth"
+              },
+              {
+                "name": "ssn4",
+                "type": "ssn4"
+              },
+              {
+                "name": "email",
+                "type": "email_address"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB_SSN4",
+                "elements": [
+                  {
+                    "field": "last"
+                  },
+                  {
+                    "field": "dob"
+                  },
+                  {
+                    "field": "ssn4"
+                  }
+                ]
+              }
+            ],
+            "legalAgreement": {
+              "reference": "DUA-2026-0007",
+              "purpose": "Audit and evaluation of the State tutoring program",
+              "expirationDate": "2031-01-15"
+            }
+          }
         }
       },
       "keys": {
@@ -905,7 +1311,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -945,6 +1351,106 @@
         "commitments": {
           "localPayloadSent": "5_HE4S53vwXtj80S-mc2I01DbK1PG8WPNPd-KrEdNoU",
           "partnerPayloadReceived": "-EcX5Jw-IhN6XGxEJagYpGCrP60hMDggvHULEsv85gM"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi-c",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last",
+                "type": "last_name"
+              },
+              {
+                "name": "dob",
+                "type": "date_of_birth"
+              },
+              {
+                "name": "ssn4",
+                "type": "ssn4"
+              },
+              {
+                "name": "email",
+                "type": "email_address"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB_SSN4",
+                "elements": [
+                  {
+                    "field": "last"
+                  },
+                  {
+                    "field": "dob"
+                  },
+                  {
+                    "field": "ssn4"
+                  }
+                ]
+              }
+            ],
+            "legalAgreement": {
+              "reference": "DUA-2026-0007"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi-c",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last",
+                "type": "last_name"
+              },
+              {
+                "name": "dob",
+                "type": "date_of_birth"
+              },
+              {
+                "name": "ssn4",
+                "type": "ssn4"
+              },
+              {
+                "name": "email",
+                "type": "email_address"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB_SSN4",
+                "elements": [
+                  {
+                    "field": "last"
+                  },
+                  {
+                    "field": "dob"
+                  },
+                  {
+                    "field": "ssn4"
+                  }
+                ]
+              }
+            ],
+            "legalAgreement": {
+              "reference": "DUA-2026-0007"
+            }
+          }
         }
       },
       "keys": {
@@ -1084,7 +1590,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -1126,6 +1632,110 @@
         "commitments": {
           "localPayloadSent": "5_HE4S53vwXtj80S-mc2I01DbK1PG8WPNPd-KrEdNoU",
           "partnerPayloadReceived": "-EcX5Jw-IhN6XGxEJagYpGCrP60hMDggvHULEsv85gM"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi-c",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last",
+                "type": "last_name"
+              },
+              {
+                "name": "dob",
+                "type": "date_of_birth"
+              },
+              {
+                "name": "ssn4",
+                "type": "ssn4"
+              },
+              {
+                "name": "email",
+                "type": "email_address"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB_SSN4",
+                "elements": [
+                  {
+                    "field": "last"
+                  },
+                  {
+                    "field": "dob"
+                  },
+                  {
+                    "field": "ssn4"
+                  }
+                ]
+              }
+            ],
+            "legalAgreement": {
+              "reference": "DUA-2026-0042",
+              "purpose": "Évaluation du programme — оценка",
+              "expirationDate": "2031-01-15"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi-c",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last",
+                "type": "last_name"
+              },
+              {
+                "name": "dob",
+                "type": "date_of_birth"
+              },
+              {
+                "name": "ssn4",
+                "type": "ssn4"
+              },
+              {
+                "name": "email",
+                "type": "email_address"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB_SSN4",
+                "elements": [
+                  {
+                    "field": "last"
+                  },
+                  {
+                    "field": "dob"
+                  },
+                  {
+                    "field": "ssn4"
+                  }
+                ]
+              }
+            ],
+            "legalAgreement": {
+              "reference": "DUA-2026-0042",
+              "purpose": "Évaluation du programme — оценка",
+              "expirationDate": "2031-01-15"
+            }
+          }
         }
       },
       "keys": {
@@ -1263,7 +1873,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -1309,6 +1919,102 @@
           "localPayloadSent": "FrX2gv9jcMhZjmTrbUQxLlG-FAjpO_-4WS6vIWXzEks",
           "partnerPayloadReceived": "0p6su46opVc5UBVxbciCJVU6ZQ-KMINPfuVhLjwaRIY",
           "associationTable": "7kWMEZ-AtsmX_81dhFuczu5vGaKKirYpQpyFGwWpSso"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          }
         }
       },
       "keys": {
@@ -1404,7 +2110,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:05.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -1433,6 +2139,63 @@
           "localPayloadSent": "Ghfy9jvNsTtaV2sK1-HN09MEuEDMnGlNAaLh8k027fQ",
           "partnerPayloadReceived": "E-A4iHu-qO06TEabBMwgBzx9tyL9lmA1dXJoJGY2nLs",
           "associationTable": "Im86ef1T1CNLHROgMuhyPHIwE8BOd2dwerTqiEh1Few"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ]
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ]
+          }
         }
       },
       "keys": {
@@ -1571,7 +2334,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:06.000Z",
         "outcome": "receipt-swap-terminated",
         "certificateMismatchObserved": false,
@@ -1617,6 +2380,102 @@
           "localPayloadSent": "lkAwR0ScQM7r89XmaCkeKWQ9z4hcvPbpq6rBXabp4n0",
           "partnerPayloadReceived": "EroiucESaJoH9lUQG3HRCxv8_kzhqj686hMjYO8hLJY",
           "associationTable": "ljwR1VHDIqH6GhUPcFJ_xL9DLCDorhdN9Dm2r9uZr1k"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          }
         }
       },
       "keys": {
@@ -1755,7 +2614,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-01-02T03:04:07.000Z",
         "outcome": "receipt-swap-terminated",
         "certificateMismatchObserved": true,
@@ -1801,6 +2660,102 @@
           "localPayloadSent": "4UnRuznQisXZR5rJ58jBohziu7Xja-csxlQiWx_eIV8",
           "partnerPayloadReceived": "m-aYMl9FEeexRlVcTr7h4iAlqrQeiOQ3tZWIRvJhzgc",
           "associationTable": "y0jvhawbDvXKH5UgDX4ZMMLP1fjagX989Le6MoXCRkE"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Party A",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Party B",
+            "date": "2025-01-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "ssn",
+                "type": "ssn"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "SSN",
+                "elements": [
+                  {
+                    "field": "ssn"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "status",
+                  "description": "Enrollment status at the most recent visit."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "dose",
+                  "description": "Administered dose in milligrams."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2025-0042",
+              "purpose": "Care coordination for co-enrolled patients",
+              "expirationDate": "2030-06-30"
+            }
+          }
         }
       },
       "keys": {
@@ -1952,7 +2907,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-02-03T14:20:00.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -2001,6 +2956,116 @@
           "localPayloadSent": "qFFSdXk4lNqzD8PJTkpuv6odGesH39wF7LfheF-6shE",
           "partnerPayloadReceived": "7ZklNyzUuqqSiD1mZTKWEQogg6C7fMy-aCW6wJXQShI",
           "associationTable": "_l8UcCPgsG5eIpsuh1J0TKxFEXmxXNzRIOk_ZH5nRoI"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "County Clinic",
+            "date": "2026-02-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": true,
+            "linkageFields": [
+              {
+                "name": "last_name",
+                "type": "last_name"
+              },
+              {
+                "name": "date_of_birth",
+                "type": "date_of_birth"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB",
+                "elements": [
+                  {
+                    "field": "last_name"
+                  },
+                  {
+                    "field": "date_of_birth"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "visit_date",
+                  "description": "Date of the clinic visit."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "program",
+                  "description": "Program the participant is enrolled in."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "DUA-2026-0117",
+              "purpose": "Follow-up on program participants seen at the clinic",
+              "expirationDate": "2031-03-31"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "State Registry",
+            "date": "2026-02-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last_name",
+                "type": "last_name"
+              },
+              {
+                "name": "date_of_birth",
+                "type": "date_of_birth"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB",
+                "elements": [
+                  {
+                    "field": "last_name"
+                  },
+                  {
+                    "field": "date_of_birth"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "program",
+                  "description": "Program the participant is enrolled in."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "visit_date",
+                  "description": "Date of the clinic visit."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "DUA-2026-0117",
+              "purpose": "Follow-up on program participants seen at the clinic",
+              "expirationDate": "2031-03-31"
+            }
+          }
         }
       },
       "keys": {
@@ -2152,7 +3217,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-02-03T14:20:01.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -2201,6 +3266,116 @@
           "localPayloadSent": "1kZvLge1viYVz5HHh-8HlVADGu2elKIAOzPRJosAEUw",
           "partnerPayloadReceived": "Gj5ESpssnZRj2i1OBzWVnKc9uY6PI2CWEruuslkMRYc",
           "associationTable": "q50G8ze9XJZEzDJzqZIiTvN-UD5oF0vsMGhpphi9xwY"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "State Registry",
+            "date": "2026-02-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": false,
+            "linkageFields": [
+              {
+                "name": "last_name",
+                "type": "last_name"
+              },
+              {
+                "name": "date_of_birth",
+                "type": "date_of_birth"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB",
+                "elements": [
+                  {
+                    "field": "last_name"
+                  },
+                  {
+                    "field": "date_of_birth"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "program",
+                  "description": "Program the participant is enrolled in."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "visit_date",
+                  "description": "Date of the clinic visit."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "DUA-2026-0117",
+              "purpose": "Follow-up on program participants seen at the clinic",
+              "expirationDate": "2031-03-31"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "County Clinic",
+            "date": "2026-02-01",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": true,
+            "linkageFields": [
+              {
+                "name": "last_name",
+                "type": "last_name"
+              },
+              {
+                "name": "date_of_birth",
+                "type": "date_of_birth"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB",
+                "elements": [
+                  {
+                    "field": "last_name"
+                  },
+                  {
+                    "field": "date_of_birth"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "visit_date",
+                  "description": "Date of the clinic visit."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "program",
+                  "description": "Program the participant is enrolled in."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "DUA-2026-0117",
+              "purpose": "Follow-up on program participants seen at the clinic",
+              "expirationDate": "2031-03-31"
+            }
+          }
         }
       },
       "keys": {
@@ -2352,7 +3527,7 @@
         }
       },
       "record": {
-        "version": "alcove-exchange-record/v1",
+        "version": "alcove-exchange-record/v2",
         "createdAt": "2026-02-04T08:45:00.000Z",
         "outcome": "completed",
         "certificateMismatchObserved": false,
@@ -2401,6 +3576,116 @@
           "localPayloadSent": "QOmbcLcB_wm46S4QzgwNQPtxnsvCPEKQ_i3ZFA35NHM",
           "partnerPayloadReceived": "XAjJQr20Gr7YTWV8y7cndRiyw0hJ8yN3nYPcYrv1TJ0",
           "associationTable": "A1VoH5wSch95RMhp8VVanzYLbBoIbDn2oCNc2fUhFP4"
+        },
+        "agreedTerms": {
+          "localTerms": {
+            "version": "1.0.0",
+            "identity": "Shelter Network",
+            "date": "2026-02-02",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": true,
+            "linkageFields": [
+              {
+                "name": "last_name",
+                "type": "last_name"
+              },
+              {
+                "name": "date_of_birth",
+                "type": "date_of_birth"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB",
+                "elements": [
+                  {
+                    "field": "last_name"
+                  },
+                  {
+                    "field": "date_of_birth"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "shelter_nights",
+                  "description": "Nights of shelter stay in the reporting period."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "benefit_status",
+                  "description": "Benefit enrollment status at the reporting date."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2026-0088",
+              "purpose": "Coordinated outreach for shared clients",
+              "expirationDate": "2029-12-31"
+            }
+          },
+          "partnerTerms": {
+            "version": "1.0.0",
+            "identity": "Benefits Office",
+            "date": "2026-02-02",
+            "algorithm": "psi",
+            "linkageStrategy": "cascade",
+            "output": {
+              "expectsOutput": true,
+              "shareWithPartner": true
+            },
+            "deduplicate": true,
+            "linkageFields": [
+              {
+                "name": "last_name",
+                "type": "last_name"
+              },
+              {
+                "name": "date_of_birth",
+                "type": "date_of_birth"
+              }
+            ],
+            "linkageKeys": [
+              {
+                "name": "NAME_DOB",
+                "elements": [
+                  {
+                    "field": "last_name"
+                  },
+                  {
+                    "field": "date_of_birth"
+                  }
+                ]
+              }
+            ],
+            "payload": {
+              "send": [
+                {
+                  "name": "benefit_status",
+                  "description": "Benefit enrollment status at the reporting date."
+                }
+              ],
+              "receive": [
+                {
+                  "name": "shelter_nights",
+                  "description": "Nights of shelter stay in the reporting period."
+                }
+              ]
+            },
+            "legalAgreement": {
+              "reference": "MOU-2026-0088",
+              "purpose": "Coordinated outreach for shared clients",
+              "expirationDate": "2029-12-31"
+            }
+          }
         }
       },
       "keys": {

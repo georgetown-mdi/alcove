@@ -1044,7 +1044,6 @@ describe("createServerJobExchangeDriver record downloads", () => {
     const { client } = scriptedClient([result(true)], {
       available: true,
       createdAt: CREATED_AT,
-      termsAvailable: false,
     });
     const driver = createServerJobExchangeDriver(driverConfig(), client);
     const events = driverEvents(new AbortController().signal);
@@ -1059,24 +1058,6 @@ describe("createServerJobExchangeDriver record downloads", () => {
       recordFileName: RECORD_NAME,
       keysUrl: "/api/jobs/job-1/keys",
       keysFileName: KEYS_NAME,
-    });
-  });
-
-  test("the agreed-terms file is offered beside the pair when the console holds it", async () => {
-    const { client } = scriptedClient([result(true)], {
-      available: true,
-      createdAt: CREATED_AT,
-      termsAvailable: true,
-    });
-    const driver = createServerJobExchangeDriver(driverConfig(), client);
-    const events = driverEvents(new AbortController().signal);
-
-    await driver.run(events);
-
-    const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
-    expect(outputs.record?.terms).toEqual({
-      url: "/api/jobs/job-1/terms",
-      fileName: "alcove-record-2026-07-08T14-32-00-000Z.terms.json",
     });
   });
 
@@ -1101,7 +1082,6 @@ describe("createServerJobExchangeDriver record downloads", () => {
     const { client } = scriptedClient([result(true)], {
       available: true,
       createdAt: CREATED_AT,
-      termsAvailable: false,
     });
     const driver = createServerJobExchangeDriver(driverConfig(), client);
     const events = driverEvents(new AbortController().signal);
@@ -1118,7 +1098,6 @@ describe("createServerJobExchangeDriver record downloads", () => {
     const { client } = scriptedClient([result(false)], {
       available: true,
       createdAt: CREATED_AT,
-      termsAvailable: false,
     });
     const driver = createServerJobExchangeDriver(driverConfig(), client);
     const events = driverEvents(new AbortController().signal);
@@ -1169,7 +1148,6 @@ describe("createServerJobExchangeDriver record downloads", () => {
       return Promise.resolve({
         available: true,
         createdAt: CREATED_AT,
-        termsAvailable: false,
       });
     });
     const driver = createServerJobExchangeDriver(driverConfig(), client);
@@ -2251,7 +2229,6 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       record: {
         available: true,
         createdAt: "2026-07-08T14:32:00.000Z",
-        termsAvailable: false,
       },
       transportTeardownOverran: true,
       exitReconciled: true,

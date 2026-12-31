@@ -43,7 +43,7 @@ Only the fields marked "`@`-file recommended" in their descriptions, together wi
 
 ## Linkage terms
 
-Linkage terms are verified by both parties at the start of every exchange. After authentication, both parties swap their terms; if any fields are inconsistent, the exchange is cancelled. Fields marked as "soft" (only `date`) produce a warning rather than an error, and the exchange continues: neither party's `date` is rewritten and no updated terms are written. The agreed-terms file written beside each exchange record holds both parties' terms as each sent them, so it records both dates.
+Linkage terms are verified by both parties at the start of every exchange. After authentication, both parties swap their terms; if any fields are inconsistent, the exchange is cancelled. Fields marked as "soft" (only `date`) produce a warning rather than an error, and the exchange continues: neither party's `date` is rewritten and no updated terms are written. Each exchange record holds both parties' terms as each sent them, so it records both dates.
 
 The document's four free-text fields - [`identity`](#linkage_termsidentity), the legal agreement's [`purpose`](#linkage_termslegal_agreement), a payload column's [`description`](#linkage_termspayload), and each [constraint `exclude`](#constraints) value - are single-line values capped at 1024 characters, and none may contain a control character: a NUL, an ESC, a tab, or a line break is refused when the terms are read, whichever side authored them. Letters outside ASCII are untouched.
 

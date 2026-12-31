@@ -225,8 +225,7 @@ function recordOf(dir: string): Record<string, unknown> {
     .filter(
       (name) =>
         name.startsWith(`${DEFAULT_RECORD_BASENAME}-`) &&
-        !name.endsWith(".keys.json") &&
-        !name.endsWith(".terms.json"),
+        !name.endsWith(".keys.json"),
     );
   expect(files).toHaveLength(1);
   return JSON.parse(

@@ -356,9 +356,7 @@ async function writeRunFiles(
     if (results.kind !== "written") throw new Error("no results were written");
     const recordName = readdirSync(folder).find(
       (name) =>
-        name.startsWith("alcove-record-") &&
-        !name.endsWith(".keys.json") &&
-        !name.endsWith(".terms.json"),
+        name.startsWith("alcove-record-") && !name.endsWith(".keys.json"),
     );
     if (recordName === undefined) throw new Error("no record was written");
     return { record: recordName, results: results.fileName };

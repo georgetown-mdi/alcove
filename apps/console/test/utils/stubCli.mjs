@@ -89,9 +89,6 @@
 //                     working directory where it names a file. The keys path
 //                     is the record path with .json replaced by .keys.json,
 //                     matching the CLI's keysPathFor.
-//   STUB_TERMS_JSON   With STUB_RECORD_JSON, the agreed-terms file is written
-//                     beside the record with this content, as
-//                     alcove-record-<time>.terms.json.
 //   STUB_RECEIPT_JSON When set, the receipt is written with this content as
 //                     alcove-receipt-<time>.json beside where the record goes.
 //   STUB_DELAY_MS     Milliseconds to wait before exiting (default 0). During
@@ -794,11 +791,6 @@ function runExchangeStub() {
       : recordPath + ".keys.json";
     fs.writeFileSync(recordPath, process.env.STUB_RECORD_JSON);
     fs.writeFileSync(keysPath, JSON.stringify({ salts: {} }));
-    if (process.env.STUB_TERMS_JSON !== undefined)
-      fs.writeFileSync(
-        recordPath.slice(0, -".json".length) + ".terms.json",
-        process.env.STUB_TERMS_JSON,
-      );
   }
 
   if (process.env.STUB_RECEIPT_JSON !== undefined)

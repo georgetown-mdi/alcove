@@ -1,8 +1,8 @@
 /**
- * The three files a run's exchange record is kept in: the record, its private
- * verification keys, and the agreed terms. The names are the ones the command
- * line writes (`apps/cli/src/recordFile.ts`), so both verifiers find the keys
- * and the terms beside a record by its name.
+ * The two files a run's exchange record is kept in: the record and its private
+ * verification keys. The names are the ones the command line writes
+ * (`apps/cli/src/recordFile.ts`), so its verifier finds the keys beside a
+ * record by its name.
  */
 
 import {
@@ -10,7 +10,6 @@ import {
   serializeVerificationKeys,
 } from "@alcove/records/exchangeRecord";
 import { recordFileStamp } from "@alcove/records/recordFileStamp";
-import { serializeAgreedTerms } from "@alcove/records/agreedTerms";
 
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
@@ -24,7 +23,6 @@ export interface ExchangeRecordFile {
 export interface ExchangeRecordFiles {
   record: ExchangeRecordFile;
   keys: ExchangeRecordFile;
-  terms: ExchangeRecordFile;
 }
 
 /** The files `audit` is kept in, all stamped with the record's `createdAt`. */
@@ -40,10 +38,6 @@ export function exchangeRecordFiles(
     keys: {
       fileName: `${stem}.keys.json`,
       content: serializeVerificationKeys(audit.keys),
-    },
-    terms: {
-      fileName: `${stem}.terms.json`,
-      content: serializeAgreedTerms(audit.agreedTerms),
     },
   };
 }

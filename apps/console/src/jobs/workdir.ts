@@ -228,7 +228,7 @@ const recordSummarySchema = z.object({
  * Read the summary the status path needs from a server-produced record file, or
  * null if the file cannot be read, is not JSON, or does not have a valid
  * `createdAt`, a recognized `outcome`, and the certificate-mismatch marker. The
- * file is small and server-produced (the CLI wrote it), so it is read whole; the
+ * file is server-produced (the CLI wrote it), so it is read whole; the
  * defensive null keeps a missing or malformed record from throwing on the status
  * path -- the caller treats null as "record unavailable".
  *

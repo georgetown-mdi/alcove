@@ -305,7 +305,7 @@ The literal is read out of the source because this runs before any build, and a 
 ### The bump
 
 A managed web exchange keeps an accounting of disclosures:
-one stored value per exchange, holding its runs' exchange records verbatim,
+one stored value per exchange, holding its runs' exchange records without their agreed terms,
 and the source an operator draws a HIPAA 164.528 accounting or a FERPA 99.32 disclosure record from
 ([MANAGED_DISCLOSURE_ACCOUNTING.md](../spec/MANAGED_DISCLOSURE_ACCOUNTING.md), "The accounting of disclosures").
 The reader migrates an entry at an earlier version only where a step leads from it,

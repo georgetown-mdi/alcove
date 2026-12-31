@@ -757,9 +757,8 @@ because it is full or holds a value this build cannot read, leaves none either,
 and the next visit does not say that the files were lost.
 
 **The run's record goes into the folder with the results.** Every run that holds
-a folder grant and built an [exchange record](EXCHANGE_RECORD.md) writes three
-files there: the verification keys, the record, and the agreed terms, in that
-order, under the names the command line gives them ([Record and verification-keys
+a folder grant and built an [exchange record](EXCHANGE_RECORD.md) writes two
+files there: the verification keys and the record, in that order, under the names the command line gives them ([Record and verification-keys
 files](EXCHANGE_RECORD.md#record-and-verification-keys-files)). That is a
 scheduled run and an attended one, a run that completed, with a results file or
 without, and one that stopped after it sent, whose record states that in its
@@ -772,19 +771,19 @@ without, and one that stopped after it sent, whose record states that in its
   the record or refused it, under the same queried-never-requested permission as
   the results. A scheduled run writes it before the results.
 - **It is never replaced and never removed.** Where the folder already holds any
-  of the three names, the write fails and writes none of them, so one run's keys
-  are never beside another run's record. Tabs of one browser take turns, under a
+  of the two names, the write fails and writes neither, so one run's keys are
+  never beside another run's record. Tabs of one browser take turns, under a
   Web Lock on the record's file name, where two runs built records in the same
   millisecond. No rule of this app deletes from the folder except the removal of
   the previous automatic backup, by the name its marker recorded.
 - **A write that fails** changes neither the run's outcome, its results, nor its
-  entry in the accounting. Files that landed before the failure stay. The entry
+  entry in the accounting. Keys that landed before the failure stay. The entry
   below states it as `recordNotWritten`. An attended run's surface states it, and
   where that page is gone, an entry does. Neither says that the accounting shows
   the disclosure where the accounting refused the record.
 - **Stated limits.** Another browser, or a command-line run, writing to the same
-  folder takes no part in the lock. A context closed between two of the three
-  writes leaves what had landed, with no entry to say so.
+  folder takes no part in the lock. A context closed between the two writes
+  leaves the keys alone, with no entry to say so.
 - **The keys are written beside the record**, as the command line writes them. With
   the record and the input they can show which rows matched, whether or not the
   folder holds the results, so they are to be protected like results. Where the
@@ -796,7 +795,7 @@ without, and one that stopped after it sent, whose record states that in its
 **What an entry holds.** One entry per run, in run order, as one of seven shapes.
 Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp) and an
 optional `recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where
-the folder did not take all of the run's record files, and an optional
+the folder did not take both of the run's record files, and an optional
 `disclosureNotFiled` (`true`), present where the accounting of disclosures
 refused the run's record. Every shape but Files not kept also holds an optional
 `pairTableFactors`, the two declared record counts described under "What a run
@@ -838,10 +837,13 @@ linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file),
 "Contents and custody").
 
 **The record files are parked only on a results entry.** `recordFiles` is
-`{record, keys, terms}`, each `{fileName, content}`: the name the folder would
-have given the file, and its whole text. It is written where the folder took
-neither the results nor all three files, and always holds all three. No other
-shape has the field, so the files are kept only while the rows are:
+`{record, keys}`, each `{fileName, content}`: the name the folder would have given
+the file, and its whole text. It is written where the folder took neither the
+results nor both files, and always holds both. An entry an earlier version of the
+app kept also holds `terms`, the [agreed-terms
+file](EXCHANGE_RECORD.md#agreed-terms-file) of its version 1 record, and the page
+offers it beside them. No other shape has the field, so the files are kept only
+while the rows are:
 
 - **Nothing is kept** where no folder was granted, where the folder took the
   results but not the record, where the results were above the bound or this
@@ -854,8 +856,8 @@ shape has the field, so the files are kept only while the rows are:
   exchange. No export reads this store.
 - **What they disclose.** With the input, the keys can show which rows matched.
 
-The results CSV, the run's signed receipt, and these three files are the whole of
-what is parked. The record is also filed to [the accounting of
+The results CSV, the run's signed receipt, and these files are the whole of what
+is parked. The record is also filed to [the accounting of
 disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures), which
 never holds the keys. A run that produced no result table -- a count-only
 run, or one whose agreed terms give this party no output -- parks nothing but its

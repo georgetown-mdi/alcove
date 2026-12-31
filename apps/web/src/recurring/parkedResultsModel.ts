@@ -73,8 +73,9 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
 export const PARKED_RESULTS_SCHEDULE_NOTE =
   "When your folder cannot be written to, a scheduled run keeps its results " +
   `in this browser for at least ${RETENTION_PHRASE}: the unencrypted matched rows, ` +
-  "with the run's record, its keys, and the agreed terms, readable by any " +
-  "script on this site and anyone who can read this disk.";
+  "with the run's record (both parties' full terms, column names and " +
+  "matching rules included) and its keys, readable by any script on this site " +
+  "and anyone who can read this disk.";
 
 /** The title over {@link PARKED_RESULTS_SCHEDULE_NOTE}. */
 export const PARKED_RESULTS_SCHEDULE_TITLE =
@@ -317,8 +318,8 @@ function recordNotWrittenSummary(
       ? "."
       : ", so you may be unable to check this run later.";
   return [
-    "Its record, the record's keys, and the agreed terms were not all written " +
-      `to the folder you chose${consequence}`,
+    "Its record and the record's keys were not both written to the folder " +
+      `you chose${consequence}`,
     ...(kept || entry.disclosureNotFiled === true
       ? []
       : [ACCOUNTING_SHOWS_DISCLOSURE]),
@@ -394,6 +395,18 @@ export function projectedResultSizeWarning(
     `might leave nothing here.`
   );
 }
+
+/** What the download names the agreed-terms file kept beside a record an
+ * earlier version wrote. */
+export const KEPT_TERMS_FILE_LABEL =
+  "Download agreed terms (holds your partner's linkage terms)";
+
+/** What is said of such a record, under what the page says of every other. */
+export const KEPT_TERMS_FILE_NOTE =
+  "Where agreed terms are offered beside a record, an earlier version of " +
+  "Alcove wrote it, and that file holds the terms instead. Check the record " +
+  "with it too, and for the command line's alcove record verify keep it in " +
+  "the same folder as the record.";
 
 /** What the control that clears what this browser kept says it does, shown beside
  * it. It says everything goes, because a note of a result written to the

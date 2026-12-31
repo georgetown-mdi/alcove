@@ -198,8 +198,7 @@ describe("record verify of a run from configurations alcove init wrote", () => {
           (name) =>
             name.startsWith(`${DEFAULT_RECORD_BASENAME}-`) &&
             name.endsWith(".json") &&
-            !name.endsWith(".keys.json") &&
-            !name.endsWith(".terms.json"),
+            !name.endsWith(".keys.json"),
         );
       expect(records).toHaveLength(1);
       const record = path.join(outA, records[0]!);

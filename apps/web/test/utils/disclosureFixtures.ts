@@ -1,14 +1,21 @@
 import {
   EXCHANGE_RECORD_VERSION,
   buildExchangeRecord,
+  exchangeRecordWithoutTerms,
+  parseExchangeRecord,
+  parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
+import { verificationTerms } from "@alcove/records/verificationTerms";
+import { verifyExchangeRecord } from "@alcove/records/recordVerification";
 
 import type {
   BuiltExchangeRecord,
   CommittedPayload,
   ExchangeRecord,
+  ExchangeRecordWithoutTerms,
 } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { RecordVerificationReport } from "@alcove/records/recordVerification";
 
 /**
  * Real exchange records for the accounting-of-disclosures suites, built through
@@ -40,6 +47,19 @@ export function neighbouringRecordVersion(offset: number): string {
     );
   return `${match[1]}/v${Number(match[2]) + offset}`;
 }
+
+/** An exchange-record version no migration step leads from, so an entry at it is
+ * refused. */
+export const UNMIGRATED_RECORD_VERSION = "alcove-exchange-record/v0";
+
+/** `record` as the accounting stores it: without its agreed terms. */
+export const storedEntry = (
+  record: ExchangeRecord,
+): ExchangeRecordWithoutTerms => exchangeRecordWithoutTerms(record);
+
+/** `record` as a read of the accounting gives it back. */
+export const readEntry = (record: ExchangeRecord): ExchangeRecord =>
+  parseExchangeRecord(storedEntry(record));
 
 /** The linkage terms both sides of the fixture exchange agree, holding the
  * governance fields an accounting reads: the agreement and its purpose, the
@@ -87,9 +107,10 @@ const PARTNER_PAYLOAD_RECEIVED: CommittedPayload = {
 
 /** How a fixture record differs from the standing one. */
 export interface DisclosureRecordOverrides {
-  /** The partner's self-asserted identity, as it reaches the record byte-exactly
-   * -- the hook a suite uses to plant partner-controlled text -- or `null` for a
-   * partner that supplied no name, whose record field is absent. */
+  /** The partner's self-asserted identity, as the record states it -- the hook a
+   * suite uses to plant partner-controlled text -- or `null` for a partner that
+   * supplied no name, whose record field is absent. Text the terms refuse stands
+   * in the record's own field alone ({@link planted}). */
   partnerIdentity?: string | null;
   /** The agreement reference and purpose, or `null` for terms that name no
    * agreement at all. */
@@ -129,7 +150,40 @@ function partnerTermsFor(
     const { identity: _unnamed, ...withoutIdentity } = localTerms;
     return withoutIdentity;
   }
-  return { ...localTerms, identity: partnerIdentity ?? "Riverbend Schools" };
+  return {
+    ...localTerms,
+    identity: allowedText(partnerIdentity ?? "Riverbend Schools"),
+  };
+}
+
+/** What stands in the terms for text they refuse. */
+const REFUSED_TEXT = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu;
+const allowedText = (text: string): string => text.replace(REFUSED_TEXT, "?");
+
+/** `record` with each planted text in the record's own fields, whose reader
+ * admits what the terms refuse. */
+function planted(
+  record: ExchangeRecord,
+  { partnerIdentity, legalAgreement }: DisclosureRecordOverrides,
+): ExchangeRecord {
+  return {
+    ...record,
+    ...(typeof partnerIdentity === "string" && { partnerIdentity }),
+    ...(legalAgreement !== undefined &&
+      legalAgreement !== null &&
+      record.governance.legalAgreement !== undefined && {
+        governance: {
+          ...record.governance,
+          legalAgreement: {
+            ...record.governance.legalAgreement,
+            reference: legalAgreement.reference,
+            ...(legalAgreement.purpose !== undefined && {
+              purpose: legalAgreement.purpose,
+            }),
+          },
+        },
+      }),
+  };
 }
 
 /** Build one run's self-attested exchange record. */
@@ -139,24 +193,58 @@ export async function disclosureRecord(
   return (await builtDisclosure(overrides)).record;
 }
 
-/** Build one run's record with its verification keys and agreed terms, as the
- * run that built it holds them. */
+/** One matched pair: this party's row 0 to the partner's row 0. */
+const ASSOCIATION_TABLE: [Array<number>, Array<number>] = [[0], [0]];
+
+/** Verify a record {@link builtDisclosure} built from the saved text of the
+ * record and its keys and no other file, against the rows it committed to. */
+export async function verifiedFromSavedFiles(
+  recordText: string,
+  keysText: string,
+): Promise<RecordVerificationReport> {
+  const record = parseExchangeRecord(JSON.parse(recordText));
+  return verifyExchangeRecord(
+    record,
+    parseVerificationKeys(JSON.parse(keysText)),
+    {
+      data: {
+        localPayloadSent: LOCAL_PAYLOAD_SENT,
+        partnerPayloadReceived: PARTNER_PAYLOAD_RECEIVED,
+        associationTable: ASSOCIATION_TABLE,
+      },
+      ...(await verificationTerms({ record })),
+    },
+  );
+}
+
+/** Build one run's record with its verification keys, as the run that built it
+ * holds them. */
 export async function builtDisclosure(
   overrides: DisclosureRecordOverrides = {},
 ): Promise<BuiltExchangeRecord> {
-  const agreement =
+  const stated =
     overrides.legalAgreement === null
       ? undefined
       : (overrides.legalAgreement ?? LOCAL_TERMS.legalAgreement);
+  const agreement = stated && {
+    ...stated,
+    reference: allowedText(stated.reference),
+    ...(stated.purpose !== undefined && {
+      purpose: allowedText(stated.purpose),
+    }),
+  };
   // The agreement key is omitted rather than set to undefined: the canonical
   // encoding the record hashes its terms through rejects an explicit undefined.
-  const { legalAgreement: _declared, ...termsWithoutAgreement } = LOCAL_TERMS;
+  // A count-only exchange declares no payload.
+  const { legalAgreement: _declared, payload, ...bareTerms } = LOCAL_TERMS;
+  const algorithm = overrides.algorithm ?? LOCAL_TERMS.algorithm;
   const localTerms: LinkageTerms = {
-    ...termsWithoutAgreement,
-    algorithm: overrides.algorithm ?? LOCAL_TERMS.algorithm,
+    ...bareTerms,
+    algorithm,
+    ...(algorithm === "psi" ? { payload } : {}),
     ...(agreement !== undefined ? { legalAgreement: agreement } : {}),
   };
-  return buildExchangeRecord({
+  const built = await buildExchangeRecord({
     localTerms,
     contributedLinkageFields: localTerms.linkageFields.map(
       (field) => field.name,
@@ -176,8 +264,8 @@ export async function builtDisclosure(
       overrides.partnerPayloadColumn === undefined
         ? PARTNER_PAYLOAD_RECEIVED
         : { columns: [overrides.partnerPayloadColumn], rows: [["north"]] },
-    // One matched pair: this party's row 0 to the partner's row 0.
-    associationTable: [[0], [0]],
+    associationTable: ASSOCIATION_TABLE,
     createdAt: overrides.createdAt ?? "2026-07-01T09:00:00.000Z",
   });
+  return { ...built, record: planted(built.record, overrides) };
 }

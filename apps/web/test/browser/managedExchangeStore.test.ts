@@ -71,8 +71,11 @@ import { MANAGED_LOCAL_STATE_VERSION } from "@psi/managed/managedLocalStateShape
 import { buildManagedDeposit } from "@exchange/manageOfferModel";
 
 import {
+  UNMIGRATED_RECORD_VERSION,
   disclosureRecord,
   neighbouringRecordVersion,
+  readEntry,
+  storedEntry,
 } from "../utils/disclosureFixtures";
 
 import type {
@@ -1307,7 +1310,7 @@ describe("one-step delete leaves nothing behind", () => {
 });
 
 describe("the accounting of disclosures accumulates each run's record", () => {
-  test("a filed record round-trips verbatim, and a second run is a second entry", async () => {
+  test("a filed record round-trips but for its agreed terms, and a second run is a second entry", async () => {
     const created = await createRunnableExchange(newExchange());
     const first = await disclosureRecord({
       createdAt: "2026-02-01T14:00:00.000Z",
@@ -1319,9 +1322,12 @@ describe("the accounting of disclosures accumulates each run's record", () => {
     await appendDisclosureRecordToStore(created.id, first);
     await appendDisclosureRecordToStore(created.id, second);
 
-    // Verbatim through the structured clone and the validating read: the entry is
-    // the record the run produced, not a summary of it.
-    expect(await accountingEntries(created.id)).toEqual([first, second]);
+    // Through the structured clone and the validating read: the entry is the
+    // record the run produced, not a summary of it.
+    expect(await accountingEntries(created.id)).toEqual([
+      readEntry(first),
+      readEntry(second),
+    ]);
   });
 
   test("re-filing one run's record does not double its entry", async () => {
@@ -1360,7 +1366,7 @@ describe("the accounting of disclosures accumulates each run's record", () => {
       entries: Array<Record<string, unknown>>;
     };
     expect(stored.entries[0]).not.toHaveProperty("operatorNote");
-    expect(stored.entries[0]).toEqual(record);
+    expect(stored.entries[0]).toEqual(storedEntry(record));
   });
 });
 
@@ -1434,7 +1440,7 @@ describe("an unreadable accounting recovers without deleting the exchange", () =
       kind: "accounting",
       accounting: {
         version: DISCLOSURE_ACCOUNTING_VERSION,
-        entries: [record],
+        entries: [readEntry(record)],
       },
     });
   });
@@ -1473,7 +1479,7 @@ describe("an unreadable accounting recovers without deleting the exchange", () =
     const filed = await disclosureRecord();
     await appendDisclosureRecordToStore(id, filed);
 
-    expect(await accountingEntries(id)).toEqual([filed]);
+    expect(await accountingEntries(id)).toEqual([readEntry(filed)]);
   });
 
   test("the reset destroys the accounting and nothing else the browser holds", async () => {
@@ -1515,7 +1521,7 @@ describe("an unreadable accounting recovers without deleting the exchange", () =
 
     await resetDisclosureAccounting(id);
 
-    expect(await accountingEntries(other.id)).toEqual([otherRecord]);
+    expect(await accountingEntries(other.id)).toEqual([readEntry(otherRecord)]);
   });
 });
 
@@ -1527,17 +1533,15 @@ describe("an unreadable accounting recovers without deleting the exchange", () =
  * code it loaded with, so a stale tab can read entries a newer build filed.
  */
 describe("a refused accounting is classified by which side is behind", () => {
-  /** Stage an accounting whose entries hold a record version `offset` ordinals
-   * from this build's, under an exchange that otherwise stands. */
-  async function accountingFromNeighbouringBuild(offset: number): Promise<{
+  /** Stage an accounting whose entries hold record version `version`, under an
+   * exchange that otherwise stands. */
+  async function accountingAtRecordVersion(version: string): Promise<{
     id: string;
     entries: Array<unknown>;
   }> {
     const created = await createRunnableExchange(newExchange());
     const record = await disclosureRecord();
-    const entries = [
-      { ...record, version: neighbouringRecordVersion(offset) } as unknown,
-    ];
+    const entries = [{ ...record, version } as unknown];
     await putRawDisclosureStored(created.id, {
       version: DISCLOSURE_ACCOUNTING_VERSION,
       entries,
@@ -1546,7 +1550,9 @@ describe("a refused accounting is classified by which side is behind", () => {
   }
 
   test("entries from a later record format are treated as a stale page, not a stranded accounting", async () => {
-    const { id, entries } = await accountingFromNeighbouringBuild(1);
+    const { id, entries } = await accountingAtRecordVersion(
+      neighbouringRecordVersion(1),
+    );
 
     // The reset is the wrong recovery here by construction: these entries are
     // readable by a build that already exists, so clearing them would destroy
@@ -1558,8 +1564,10 @@ describe("a refused accounting is classified by which side is behind", () => {
     });
   });
 
-  test("entries from an earlier record format stay the stranded accounting", async () => {
-    const { id, entries } = await accountingFromNeighbouringBuild(-1);
+  test("entries from an earlier record format no step reads stay the stranded accounting", async () => {
+    const { id, entries } = await accountingAtRecordVersion(
+      UNMIGRATED_RECORD_VERSION,
+    );
 
     expect(await readDisclosureAccounting(id)).toEqual({
       kind: "unreadable",
@@ -1569,7 +1577,9 @@ describe("a refused accounting is classified by which side is behind", () => {
   });
 
   test("a stale page's entries are still not appendable, so neither state files quietly", async () => {
-    const { id } = await accountingFromNeighbouringBuild(1);
+    const { id } = await accountingAtRecordVersion(
+      neighbouringRecordVersion(1),
+    );
 
     // The append re-reads through the validating parse, so this build files
     // nothing here either. What differs is the remedy the surface offers, not
@@ -1613,7 +1623,7 @@ describe("an accounting a release before 0.9.0 filed", () => {
 
     expect(await rawDisclosureStored(created.id)).toEqual({
       version: DISCLOSURE_ACCOUNTING_VERSION,
-      entries: [next],
+      entries: [storedEntry(next)],
     });
   });
 });

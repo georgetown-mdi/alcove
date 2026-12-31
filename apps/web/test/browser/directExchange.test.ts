@@ -2148,7 +2148,7 @@ describe("direct-exchange recoveries against the run's exchange record", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: `Download record (safe to share): alcove-record-${RECORD_STAMP}.json`,
+          name: `Download record: alcove-record-${RECORD_STAMP}.json`,
         }),
       )
       .toBeInTheDocument();
@@ -2180,9 +2180,7 @@ describe("direct-exchange recoveries against the run's exchange record", () => {
       .element(page.getByText(UNDESCRIBABLE_RECORD_LEAD))
       .toBeInTheDocument();
     expect(
-      page
-        .getByRole("link", { name: /Download record \(safe to share\)/ })
-        .query(),
+      page.getByRole("link", { name: /Download record/ }).query(),
     ).toBeNull();
 
     await page.getByRole("button", { name: "Start over" }).click();

@@ -3,7 +3,7 @@
  * the operator for the one folder a run reads its input from and writes its
  * results into, reports whether this runtime can offer that at all, and writes
  * one run's files into the folder: its results CSV, its signed receipt, and its
- * exchange record with the record's keys and agreed terms. The input read, by
+ * exchange record with the record's keys. The input read, by
  * its one conventioned name, is {@link ./managedInputHandle.ts}.
  *
  * The grant is taken under an operator gesture -- where the exchange is put on
@@ -385,7 +385,7 @@ export type RunRecordFolderWrite =
   | { kind: "written"; directoryName: string }
   | Exclude<ResultsDelivery, { kind: "written" }>;
 
-/** The name, before the record's own, of the lock its three files are written
+/** The name, before the record's own, of the lock its two files are written
  * under. */
 const RECORD_FILES_LOCK_PREFIX = "alcove:run-record-files:";
 
@@ -421,14 +421,14 @@ function recordNameHeld(fileName: string): RunRecordFolderWrite {
 }
 
 /**
- * Write a run's exchange record, its verification keys, and its agreed terms into
- * the working folder its record holds, under the names the command line gives
+ * Write a run's exchange record and its verification keys into the working
+ * folder its record holds, under the names the command line gives
  * them ({@link exchangeRecordFiles}). The keys go first, so a write cut short
  * never leaves a record whose keys are lost. A write that fails leaves the files
  * already written.
  *
  * One run's keys never end up beside another run's record. A folder that already
- * holds any of the three names takes none of them, and a record is never
+ * holds either name takes neither file, and a record is never
  * replaced. Two tabs whose runs built records in the same millisecond write in
  * turn, under a lock on the shared name; another browser writing to the folder
  * takes no part in that lock.
@@ -444,10 +444,10 @@ export async function writeRunRecordToWorkingFolder(
   if (directory === undefined || !storedWorkingDirectoryUsable(directory))
     return { kind: "no-folder" };
   try {
-    const { keys, record: recordFile, terms } = exchangeRecordFiles(audit);
+    const { keys, record: recordFile } = exchangeRecordFiles(audit);
     return await globalThis.navigator.locks.request(
       `${RECORD_FILES_LOCK_PREFIX}${recordFile.fileName}`,
-      () => writeRecordFiles(directory, [keys, recordFile, terms], permission),
+      () => writeRecordFiles(directory, [keys, recordFile], permission),
     );
   } catch (error) {
     return { kind: "write-failed", error };

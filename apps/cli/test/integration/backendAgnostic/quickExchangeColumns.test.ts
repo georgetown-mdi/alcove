@@ -79,8 +79,7 @@ function onlyFile(dir: string, prefix: string, suffix: string): string {
       (name) =>
         name.startsWith(prefix) &&
         name.endsWith(suffix) &&
-        !name.endsWith(".keys.json") &&
-        !name.endsWith(".terms.json"),
+        !name.endsWith(".keys.json"),
     );
   if (matches.length !== 1)
     throw new Error(

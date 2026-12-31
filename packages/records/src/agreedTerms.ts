@@ -4,10 +4,11 @@ import { safeParseStoredLinkageTerms } from "@alcove/linkage-terms/linkageTermsS
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
-// The agreed-terms file: both parties' linkage terms as this party's run held
-// them when it computed the record's agreed-terms hash, kept beside the record
-// so a holder re-derives that hash with no file from the partner. Format and
-// placement: docs/spec/EXCHANGE_RECORD.md ("Agreed-terms file").
+// Both parties' linkage terms as this party's run held them when it computed
+// the record's agreed-terms hash, so a holder re-derives that hash with no file
+// from the partner. The exchange record holds them; a run that wrote a version 1
+// record kept them in a file beside it. See docs/spec/EXCHANGE_RECORD.md
+// ("Agreed terms", "Agreed-terms file").
 
 /** The one recognized format version for an {@link AgreedTerms} file. */
 export const AGREED_TERMS_VERSION = "alcove-agreed-terms-file/v1";
@@ -26,17 +27,21 @@ export const MAX_AGREED_TERMS_FILE_BYTES = 1024 * 1024;
  * compares, so terms that do not belong to the record report a mismatch.
  */
 export interface AgreedTerms {
-  version: typeof AGREED_TERMS_VERSION;
   /** The terms this party stated at the terms exchange. */
   localTerms: LinkageTerms;
   /** The terms the partner stated at the terms exchange. */
   partnerTerms: LinkageTerms;
 }
 
-// Both halves are read through the bounded linkage-terms schema: the file
-// sits beside a record that may have come from anyone. The file holds what its
-// writer serialized and nothing else, so an unknown member at either level is
-// refused rather than dropped before the terms are re-hashed.
+/** The file an earlier version of Alcove wrote beside a version 1 record. */
+export interface AgreedTermsFile extends AgreedTerms {
+  version: typeof AGREED_TERMS_VERSION;
+}
+
+// Both halves are read through the bounded linkage-terms schema: the record or
+// file may have come from anyone. It holds what its writer serialized and
+// nothing else, so an unknown member at either level is refused rather than
+// dropped before the terms are re-hashed.
 const storedLinkageTermsSchema: z.ZodType<LinkageTerms> = z
   .unknown()
   .transform((raw, ctx) => {
@@ -48,24 +53,24 @@ const storedLinkageTermsSchema: z.ZodType<LinkageTerms> = z
     return parsed.data;
   });
 
-const AgreedTermsSchema: z.ZodType<AgreedTerms> = z.strictObject({
+/** The agreed terms as an exchange record holds them. */
+export const AgreedTermsSchema: z.ZodType<AgreedTerms> = z.strictObject({
+  localTerms: storedLinkageTermsSchema,
+  partnerTerms: storedLinkageTermsSchema,
+});
+
+const AgreedTermsFileSchema: z.ZodType<AgreedTermsFile> = z.strictObject({
   version: z.literal(AGREED_TERMS_VERSION),
   localTerms: storedLinkageTermsSchema,
   partnerTerms: storedLinkageTermsSchema,
 });
 
-/** Serialize {@link AgreedTerms} to its on-disk form: pretty JSON with a
- * trailing newline, as the record itself is written. */
-export function serializeAgreedTerms(terms: AgreedTerms): string {
-  return JSON.stringify(terms, null, 2) + "\n";
-}
-
 /**
- * Parse and validate {@link AgreedTerms} from a raw value. Rejects an
+ * Parse and validate an {@link AgreedTermsFile} from a raw value. Rejects an
  * unrecognized `version` rather than migrating it.
  *
  * @throws {z.ZodError} if validation fails.
  */
-export function parseAgreedTerms(raw: unknown): AgreedTerms {
-  return AgreedTermsSchema.parse(raw);
+export function parseAgreedTerms(raw: unknown): AgreedTermsFile {
+  return AgreedTermsFileSchema.parse(raw);
 }

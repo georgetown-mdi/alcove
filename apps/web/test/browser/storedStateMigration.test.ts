@@ -70,7 +70,7 @@ import {
   atPreviousVersion,
   nextVersionOf,
 } from "../utils/storedFormatMigrations";
-import { disclosureRecord } from "../utils/disclosureFixtures";
+import { disclosureRecord, storedEntry } from "../utils/disclosureFixtures";
 
 import type * as DisclosureAccountingModule from "@psi/disclosureAccounting";
 import type * as ExchangeRecordModule from "@alcove/records/exchangeRecord";
@@ -85,10 +85,10 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
  * next write, and a failed migration refuses naming its cause with the stored
  * value unchanged.
  *
- * The record, the accounting envelope, the note and the exchange record have
- * no step yet, so each parser the stores import is bound here to a one-step
- * table of the test's own (../utils/storedFormatMigrations.ts). The backup's
- * table is its real one.
+ * The record, the accounting envelope and the note have no step yet, and the
+ * exchange record's own step refuses nothing these tests store, so each parser
+ * the stores import is bound here to a one-step table of the test's own
+ * (../utils/storedFormatMigrations.ts). The backup's table is its real one.
  */
 
 vi.mock("@alcove/records/exchangeRecord", async (importOriginal) => {
@@ -226,7 +226,7 @@ async function putRawStored(
 
 /** An exchange record as the record version before this build's stored it. */
 async function earlierRecord(): Promise<Record<string, unknown>> {
-  return atPreviousVersion({ ...(await disclosureRecord()) }, "version");
+  return { ...storedEntry(await disclosureRecord()) };
 }
 
 beforeEach(clearManagedExchanges);
@@ -336,7 +336,7 @@ describe("an accounting an earlier version stored", () => {
       await rawStored(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME, created.id),
     ).toEqual({
       version: DISCLOSURE_ACCOUNTING_VERSION,
-      entries: [...entries, next],
+      entries: [...entries, storedEntry(next)],
     });
   });
 
@@ -463,7 +463,7 @@ describe("a note of unfiled runs an earlier version stored", () => {
       await rawStored(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME, key),
     ).toEqual({
       version: UNFILED_DISCLOSURE_VERSION,
-      entries: [noted, { at: NOTED_AT, record: next }],
+      entries: [noted, { at: NOTED_AT, record: storedEntry(next) }],
     });
   });
 

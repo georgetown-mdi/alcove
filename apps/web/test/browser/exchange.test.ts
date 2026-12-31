@@ -3266,7 +3266,7 @@ describe("inviter screen", () => {
     ).toBeNull();
   });
 
-  test("post-create: completion offers the agreed terms beside the record", async () => {
+  test("post-create: completion offers the record and its keys, and says what the record holds", async () => {
     await createSealedInvitation();
     lifecycleCall(0).onResult(
       {
@@ -3276,10 +3276,6 @@ describe("inviter screen", () => {
           recordFileName: "alcove-record-2026-07-08T14-32.json",
           keysUrl: URL.createObjectURL(new Blob(["{}"])),
           keysFileName: "alcove-record-2026-07-08T14-32.keys.json",
-          terms: {
-            url: URL.createObjectURL(new Blob(["{}"])),
-            fileName: "alcove-record-2026-07-08T14-32.terms.json",
-          },
         },
       },
       TEST_RUN_COMPLETION,
@@ -3294,20 +3290,14 @@ describe("inviter screen", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       "alcove-record-2026-07-08T14-32.json",
       "alcove-record-2026-07-08T14-32.keys.json",
-      "alcove-record-2026-07-08T14-32.terms.json",
     ]);
-    expect(links[2].getAttribute("aria-label")).toBe(
-      "Download agreed terms (holds your partner's linkage terms): " +
-        "alcove-record-2026-07-08T14-32.terms.json",
-    );
     expect(
       document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
         ?.textContent,
     ).toBe(
-      "Check the record on the Verify page (opens in a new tab) with the " +
-        "keys and the agreed terms. To check it with the command line's " +
-        "alcove record verify, keep the agreed terms in the same folder as " +
-        "the record.",
+      "The record holds both parties' full terms, column names and matching " +
+        "rules included, and no rows. Check it on the Verify page (opens in " +
+        "a new tab) with the keys.",
     );
   });
 
@@ -3372,7 +3362,9 @@ describe("inviter screen", () => {
       document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
         ?.textContent,
     ).toBe(
-      "Check the record on the Verify page (opens in a new tab) with the keys.",
+      "The record holds both parties' full terms, column names and matching " +
+        "rules included, and no rows. Check it on the Verify page (opens in a " +
+        "new tab) with the keys.",
     );
     expect(document.body.textContent).not.toContain(
       "store them with the record",

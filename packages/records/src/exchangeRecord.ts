@@ -32,7 +32,7 @@ import {
 } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
-import { AGREED_TERMS_VERSION } from "./agreedTerms.ts";
+import { AgreedTermsSchema } from "./agreedTerms.ts";
 import { boundedBase64UrlSchema } from "@alcove/signing/boundedBase64Url";
 
 import type { AgreedTerms } from "./agreedTerms.ts";
@@ -47,9 +47,9 @@ import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 // The exchange record: a self-attested, unsigned disclosure-log entry each
-// party writes once the exchange has disclosed. It contains governance metadata
-// and commitments only, never a payload, linkage-field, or matched-identifier
-// value. Format: docs/spec/EXCHANGE_RECORD.md; encoding:
+// party writes once the exchange has disclosed. It contains governance metadata,
+// commitments and both parties' terms, never a payload, linkage-field, or
+// matched-identifier value. Format: docs/spec/EXCHANGE_RECORD.md; encoding:
 // docs/spec/CANONICAL_ENCODING.md.
 
 // --- Versions ----------------------------------------------------------------
@@ -60,7 +60,10 @@ import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
  * from, and refuses any other. It moves with the field set and with the bytes
  * a field is computed over. See docs/spec/EXCHANGE_RECORD.md#record-fields.
  */
-export const EXCHANGE_RECORD_VERSION = "alcove-exchange-record/v1";
+export const EXCHANGE_RECORD_VERSION = "alcove-exchange-record/v2";
+
+/** The version whose records hold no agreed terms. */
+const RECORD_VERSION_WITHOUT_TERMS = "alcove-exchange-record/v1";
 
 /** The format version this build writes for {@link VerificationKeys}. */
 export const EXCHANGE_KEYS_VERSION = "alcove-exchange-keys/v1";
@@ -74,13 +77,26 @@ const RECORD_MIGRATION_REMEDY =
  * never rewritten: a version whose commitments or agreed-terms hash cover
  * other bytes has no step, since its values could not be checked against
  * this build's.
+ *
+ * The step from v1 states no agreed terms, since a v1 record holds only their
+ * hash. A reader of v1 passed over a member it did not know, so a member of
+ * that name in a v1 document is dropped, not read as the terms.
  */
 export const EXCHANGE_RECORD_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
     fileName: "The exchange record",
     versionField: "version",
     current: EXCHANGE_RECORD_VERSION,
-    steps: Object.freeze([]),
+    steps: Object.freeze([
+      Object.freeze({
+        from: RECORD_VERSION_WITHOUT_TERMS,
+        to: EXCHANGE_RECORD_VERSION,
+        migrate: (document: Record<string, unknown>) => {
+          const { agreedTerms: _unread, ...record } = document;
+          return record;
+        },
+      }),
+    ]),
     failureRemedy: RECORD_MIGRATION_REMEDY,
   });
 
@@ -315,6 +331,10 @@ export interface ExchangeRecord {
    * See docs/spec/EXCHANGE_RECORD.md#pairing-a-receipt-to-one-run. */
   receiptBinder?: string;
   commitments: ExchangeRecordCommitments;
+  /** The terms {@link termsHash} covers, column names and matching rules
+   * included. Absent only on a record migrated from version 1; a document
+   * stating the current version without it is refused. */
+  agreedTerms?: AgreedTerms;
 }
 
 /** Per-commitment salts, the secret HMAC keys, mirroring the commitments. */
@@ -424,7 +444,7 @@ const outcomeSchema = z.enum(EXCHANGE_RECORD_OUTCOMES);
 // Required, not defaulted: a missing marker is not read as `false`.
 const certificateMismatchObservedSchema = z.boolean();
 
-const ExchangeRecordSchema: z.ZodType<ExchangeRecord> = z.object({
+const recordFieldsSchema = z.object({
   version: z.literal(EXCHANGE_RECORD_VERSION),
   createdAt: createdAtSchema,
   outcome: outcomeSchema,
@@ -440,6 +460,13 @@ const ExchangeRecordSchema: z.ZodType<ExchangeRecord> = z.object({
   receiptBinder: boundedBase64UrlSchema.optional(),
   commitments: ExchangeRecordCommitmentsSchema,
 });
+
+const ExchangeRecordSchema: z.ZodType<ExchangeRecord> =
+  recordFieldsSchema.extend({ agreedTerms: AgreedTermsSchema });
+
+/** A record migrated from a version that holds no agreed terms. */
+const MigratedExchangeRecordSchema: z.ZodType<ExchangeRecord> =
+  recordFieldsSchema.extend({ agreedTerms: AgreedTermsSchema.optional() });
 
 const CommitmentSaltsSchema: z.ZodType<CommitmentSalts> =
   base64UrlCommitmentTripleSchema;
@@ -507,11 +534,10 @@ export interface ExchangeRecordRandomness {
   salts: Partial<Record<CommitmentName, Uint8Array<ArrayBuffer>>>;
 }
 
-/** The record, its private keys, and the agreed terms `termsHash` covers. */
+/** The record and its private keys. */
 export interface BuiltExchangeRecord {
   record: ExchangeRecord;
   keys: VerificationKeys;
-  agreedTerms: AgreedTerms;
 }
 
 /**
@@ -618,7 +644,7 @@ function governanceFromTerms(
 /**
  * Build the {@link ExchangeRecord} and its {@link VerificationKeys}: fresh
  * nonce and salts unless `randomness` injects them, one commitment per data
- * set, and the agreed-terms hash. The keys contain only salts.
+ * set, and the agreed terms with their hash. The keys contain only salts.
  */
 export async function buildExchangeRecord(
   inputs: ExchangeRecordInputs,
@@ -693,17 +719,24 @@ export async function buildExchangeRecord(
       ? { receiptBinder: boundedBase64UrlSchema.parse(inputs.receiptBinder) }
       : {}),
     commitments: recordCommitments as ExchangeRecordCommitments,
+    agreedTerms: checkedAgreedTerms(inputs.localTerms, inputs.partnerTerms),
   };
   const keys: VerificationKeys = {
     version: EXCHANGE_KEYS_VERSION,
     salts: commitmentSalts as CommitmentSalts,
   };
-  const agreedTerms: AgreedTerms = {
-    version: AGREED_TERMS_VERSION,
-    localTerms: inputs.localTerms,
-    partnerTerms: inputs.partnerTerms,
-  };
-  return { record, keys, agreedTerms };
+  return { record, keys };
+}
+
+// The terms as the run held them, the ones `termsHash` covers, once the
+// reader's own schema has accepted them.
+function checkedAgreedTerms(
+  localTerms: LinkageTerms,
+  partnerTerms: LinkageTerms,
+): AgreedTerms {
+  const agreedTerms = { localTerms, partnerTerms };
+  AgreedTermsSchema.parse(agreedTerms);
+  return agreedTerms;
 }
 
 // --- Serialize / parse -------------------------------------------------------
@@ -719,6 +752,21 @@ export function serializeExchangeRecord(record: ExchangeRecord): string {
   return serialize(record);
 }
 
+/** An {@link ExchangeRecord} without its agreed terms: a version 1 document,
+ * which {@link parseExchangeRecord} reads back. */
+export type ExchangeRecordWithoutTerms = Omit<
+  ExchangeRecord,
+  "version" | "agreedTerms"
+> & { version: typeof RECORD_VERSION_WITHOUT_TERMS };
+
+/** `record` as a store that keeps no agreed terms holds it. */
+export function exchangeRecordWithoutTerms(
+  record: ExchangeRecord,
+): ExchangeRecordWithoutTerms {
+  const { agreedTerms: _notStored, ...rest } = record;
+  return { ...rest, version: RECORD_VERSION_WITHOUT_TERMS };
+}
+
 /** Serialize {@link VerificationKeys} to its on-disk/download string form. */
 export function serializeVerificationKeys(keys: VerificationKeys): string {
   return serialize(keys);
@@ -727,7 +775,8 @@ export function serializeVerificationKeys(keys: VerificationKeys): string {
 /**
  * Parse and validate an {@link ExchangeRecord} from a raw value (e.g. the result
  * of `JSON.parse`). An earlier version a migration reads is migrated in memory,
- * `raw` left as it is; any other `version` than the current one is refused.
+ * `raw` left as it is; any other `version` than the current one is refused. So
+ * is a document at the current version with no agreed terms.
  *
  * @param migrations the format's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails.
@@ -737,7 +786,12 @@ export function parseExchangeRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = EXCHANGE_RECORD_MIGRATIONS,
 ): ExchangeRecord {
-  return ExchangeRecordSchema.parse(migrateOnRead(raw, migrations));
+  const document = migrateOnRead(raw, migrations);
+  // migrateOnRead returns `raw` itself where it is already at the current
+  // version, which states its agreed terms.
+  return document === raw
+    ? ExchangeRecordSchema.parse(document)
+    : MigratedExchangeRecordSchema.parse(document);
 }
 
 /**

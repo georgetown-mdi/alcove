@@ -15,10 +15,6 @@ import { page, userEvent } from "vitest/browser";
 import { createElement } from "react";
 
 import {
-  AGREED_TERMS_VERSION,
-  serializeAgreedTerms,
-} from "@alcove/records/agreedTerms";
-import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
@@ -27,6 +23,7 @@ import {
 } from "@alcove/records/signedReceipt";
 import {
   buildExchangeRecord,
+  exchangeRecordWithoutTerms,
   serializeExchangeRecord,
   serializeVerificationKeys,
 } from "@alcove/records/exchangeRecord";
@@ -35,6 +32,7 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
+import { AGREED_TERMS_VERSION } from "@alcove/records/agreedTerms";
 
 import {
   AFTER_FILE_DIALOG_MS,
@@ -240,11 +238,16 @@ function xlsFile(name: string, content: BlobPart): File {
 const OLE_BYTES = new Uint8Array([
   0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0,
 ]);
-/** The file the exchange's run saved both parties' terms in. */
+/** `record` as an earlier version wrote it, without the terms, which its run
+ * saved in a file beside it ({@link agreedTermsFile}). */
+function versionOneFile(name: string, record: ExchangeRecord): File {
+  return jsonFile(name, JSON.stringify(exchangeRecordWithoutTerms(record)));
+}
+/** The file an earlier version's run saved both parties' terms in. */
 function agreedTermsFile(name: string, partnerTerms = PARTNER_TERMS): File {
   return jsonFile(
     name,
-    serializeAgreedTerms({
+    JSON.stringify({
       version: AGREED_TERMS_VERSION,
       localTerms: LOCAL_TERMS,
       partnerTerms,
@@ -559,9 +562,6 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
 
-    // Load the agreed-terms file so the agreed-terms hash is checked too.
-    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
-
     // Re-run with the re-supply: the verdict updates to verified.
     await clickSettled(
       page.getByRole("button", { name: "Verify with these files" }),
@@ -602,7 +602,6 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await mountVerifyScreen();
     await uploadAt(0, await inFolder(`${stem}.json`));
     await uploadAt(1, await inFolder(`${stem}.keys.json`));
-    await uploadTo("Agreed terms", await inFolder(`${stem}.terms.json`));
     await clickSettled(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
@@ -737,7 +736,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     });
     const focused = () => document.activeElement?.textContent;
     await clickSettled(verify);
-    await expect.poll(focused).toBe("Incomplete");
+    await expect.poll(focused).toBe("Verified");
 
     const read = vi.spyOn(Blob.prototype, "stream").mockImplementation(() => {
       throw new Error("the read failed");
@@ -750,7 +749,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     read.mockRestore();
     await clickSettled(verify);
-    await expect.poll(focused).toBe("Incomplete");
+    await expect.poll(focused).toBe("Verified");
     expect(
       page.getByText("Verification could not run").elements(),
     ).toHaveLength(0);
@@ -1336,7 +1335,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     const { record, keys } = await buildFixture();
     await mountVerifyScreen();
 
-    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(0, versionOneFile("rec.json", record));
     await uploadAt(
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
@@ -1379,6 +1378,91 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Verification failed"))
       .toBeInTheDocument();
     await expect.element(page.getByText("Does not match")).toBeInTheDocument();
+  });
+
+  test("a version 1 record is not verified without its agreed-terms file", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    await uploadAt(0, versionOneFile("rec.json", record));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
+    await clickSettled(
+      page.getByRole("button", { name: "Verify with these files" }),
+    );
+    await expect.element(page.getByText("Incomplete")).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText("Load the agreed-terms file from this exchange", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("an agreed-terms file beside a record that holds the terms is not used, and the page says so", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await uploadTo(
+      "Agreed terms",
+      agreedTermsFile("other.terms.json", {
+        ...PARTNER_TERMS,
+        identity: "Party C",
+      }),
+    );
+    await expect
+      .element(
+        page.getByText(
+          "This file is not used: the exchange record you loaded holds the " +
+            "agreed terms itself, and they are checked from there.",
+        ),
+      )
+      .toBeInTheDocument();
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+    await expect
+      .element(page.getByText("Re-derives and matches"))
+      .toBeInTheDocument();
+  });
+
+  test("a record whose terms were changed fails", async () => {
+    const { record, keys } = await buildFixture();
+    if (record.agreedTerms === undefined)
+      throw new Error("the record holds no agreed terms");
+    await mountVerifyScreen();
+    await uploadAt(
+      0,
+      jsonFile(
+        "rec.json",
+        JSON.stringify({
+          ...record,
+          agreedTerms: {
+            ...record.agreedTerms,
+            partnerTerms: { ...PARTNER_TERMS, date: "2025-02-02" },
+          },
+        }),
+      ),
+    );
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+    await expect
+      .element(page.getByText("Verification failed"))
+      .toBeInTheDocument();
   });
 
   test("loading a new record file clears the previous exchange's files", async () => {
@@ -1762,15 +1846,15 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
-  // A run whose receipt holds the partner's terms: the record, its keys, the
-  // agreed-terms file, and the receipt with both certificates anchored.
+  // A run whose receipt holds the partner's terms: its version 1 record, its
+  // keys, the agreed-terms file, and the receipt with both certificates anchored.
   async function verifyWithTermsInTheReceipt(termsFile: File): Promise<void> {
     const { record, keys } = await buildFixture();
     const { signed, ourFingerprint, partnerFingerprint } =
       await buildSignedFixture(record, PARTNER_TERMS);
     await mountVerifyScreen();
 
-    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(0, versionOneFile("rec.json", record));
     await uploadAt(
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),

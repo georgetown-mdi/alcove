@@ -4,8 +4,9 @@
  * IndexedDB-free half of {@link ./disclosureAccountingStore.ts}, so the shape
  * and the append rule are unit-testable in Node with no database.
  *
- * An entry IS a run's exchange record, verbatim -- not a derived summary.
- * Every fact the accounting states is a field of that record (see
+ * An entry IS a run's exchange record without its agreed terms, every other
+ * field verbatim -- not a derived summary ({@link accountingEntry}). Every fact
+ * the accounting states is a field of that record (see
  * docs/spec/EXCHANGE_RECORD.md), which is exactly what makes the record the
  * accounting's single source.
  *
@@ -26,6 +27,7 @@ import { z } from "zod";
 
 import {
   EXCHANGE_RECORD_VERSION,
+  exchangeRecordWithoutTerms,
   parseExchangeRecord,
 } from "@alcove/records/exchangeRecord";
 import {
@@ -86,7 +88,7 @@ export const DISCLOSURE_ACCOUNTING_MIGRATIONS: FormatMigrations<string> =
  * oldest first. */
 export interface DisclosureAccounting {
   version: typeof DISCLOSURE_ACCOUNTING_VERSION;
-  /** The runs' self-attested exchange records, verbatim and in run order. */
+  /** The runs' self-attested exchange records, in run order. */
   entries: ReadonlyArray<ExchangeRecord>;
 }
 
@@ -321,10 +323,27 @@ export function parseDisclosureAccounting(
 }
 
 /**
+ * The entry an accounting holds for `record`: a record at the current version
+ * as the format without agreed terms states it, and an earlier one as given,
+ * since a past exchange record is never rewritten. The terms take a multiple of
+ * the rest of the record's size at every run, and nothing the accounting shows
+ * or exports reads them (see docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md).
+ *
+ * @throws {FormatMigrationError} if the record's migration fails.
+ * @throws {ZodError} if `record` is not a valid exchange record.
+ */
+export function accountingEntry(record: unknown): unknown {
+  const parsed = parseExchangeRecord(record);
+  return (record as { version: unknown }).version === parsed.version
+    ? exchangeRecordWithoutTerms(parsed)
+    : record;
+}
+
+/**
  * The value an append writes: the stored accounting `current` (`undefined`
- * where none is stored) with `record` after its entries, at the current
- * version. The stored entries are written back exactly as they sit at rest,
- * never as their migrated reading, and `record` as given, so a past exchange
+ * where none is stored) with `record`'s {@link accountingEntry} after its
+ * entries, at the current version. The stored entries are written back exactly
+ * as they sit at rest, never as their migrated reading, so a past exchange
  * record is never rewritten.
  *
  * Refuses wherever {@link parseDisclosureAccounting} refuses `current` or
@@ -343,14 +362,15 @@ export function appendToStoredDisclosureAccounting(
   migrations: FormatMigrations<string> = DISCLOSURE_ACCOUNTING_MIGRATIONS,
 ): StoredDisclosureAccounting {
   const parsed = parseExchangeRecord(record);
+  const entry = accountingEntry(record);
   if (current === undefined)
-    return { version: DISCLOSURE_ACCOUNTING_VERSION, entries: [record] };
+    return { version: DISCLOSURE_ACCOUNTING_VERSION, entries: [entry] };
   const stored = parseStoredDisclosureAccounting(current, migrations);
   const accounting = parseDisclosureAccounting(stored, migrations);
   if (appendDisclosureRecord(accounting, parsed) === accounting) return stored;
   return {
     version: DISCLOSURE_ACCOUNTING_VERSION,
-    entries: [...stored.entries, record],
+    entries: [...stored.entries, entry],
   };
 }
 
@@ -358,9 +378,7 @@ export function appendToStoredDisclosureAccounting(
  * Validate the accounting a backup file holds, untrusted input held to exactly
  * what a stored one is ({@link parseDisclosureAccounting}): one entry that is
  * not an exchange record refuses the whole. The entries returned are the ones
- * an import stores: each at the current record version in its parsed form, so
- * no field beyond the format reaches the store, and each at an earlier version
- * as the file holds it, since a past exchange record is never rewritten.
+ * an import stores ({@link accountingEntry}).
  *
  * @throws {FormatMigrationError} if a migration fails.
  * @throws {ZodError} if the value is not a valid accounting.
@@ -371,12 +389,7 @@ export function parseImportedDisclosureAccounting(
   const { entries } = parseStoredDisclosureAccounting(raw);
   return {
     version: DISCLOSURE_ACCOUNTING_VERSION,
-    entries: entries.map((entry) => {
-      const parsed = parseExchangeRecord(entry);
-      return (entry as { version: unknown }).version === parsed.version
-        ? parsed
-        : entry;
-    }),
+    entries: entries.map(accountingEntry),
   };
 }
 

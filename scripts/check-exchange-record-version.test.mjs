@@ -101,7 +101,7 @@ function publishedState(overrides = {}) {
  */
 function fixtureTree({
   releaseVersion = FIRST_RESET_RELEASE,
-  declared = RESET_RECORD_VERSION,
+  declared = RECORD_VERSION_PIN,
   recordSource,
   omitRecovery = null,
 } = {}) {
@@ -447,9 +447,9 @@ describe("the recorded reset discharge", () => {
     expect(violations[0].message).toContain("ahead of the");
   });
 
-  it("is recorded at 0.9.0 in the committed tree, with the pin at the reset value", () => {
+  it("is recorded at 0.9.0 in the committed tree, whose pin has moved past the reset value", () => {
     expect(RESET_TAKEN_AT_RELEASE).toBe(FIRST_RESET_RELEASE);
-    expect(RECORD_VERSION_PIN).toBe(RESET_RECORD_VERSION);
+    expect(RECORD_VERSION_PIN).not.toBe(RESET_RECORD_VERSION);
   });
 });
 
@@ -583,7 +583,7 @@ describe("the check as CI runs it", () => {
   });
 
   it("passes a forward bump after the recorded reset once its pin is recorded", () => {
-    const moved = "alcove-exchange-record/v2";
+    const moved = "alcove-exchange-record/v3";
     const { status, stdout } = runCheck(
       fixtureTree({
         releaseVersion: FIRST_RESET_RELEASE,
@@ -602,7 +602,7 @@ describe("the check as CI runs it", () => {
     const { status, stderr } = runCheck(
       fixtureTree({
         releaseVersion: FIRST_RESET_RELEASE,
-        declared: "alcove-exchange-record/v2",
+        declared: "alcove-exchange-record/v3",
       }),
     );
 

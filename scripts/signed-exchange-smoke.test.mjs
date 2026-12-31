@@ -31,7 +31,6 @@ const GOOD = {
     `alcove-receipt-${STAMP}.json`,
     `alcove-record-${STAMP}.json`,
     `alcove-record-${STAMP}.keys.json`,
-    `alcove-record-${STAMP}.terms.json`,
     `alcove-results-${STAMP}.csv`,
   ],
   lines: 11,

@@ -19,22 +19,25 @@ import {
 } from "../../../src/psi/disclosureAccounting.js";
 
 import {
+  UNMIGRATED_RECORD_VERSION,
+  disclosureRecord,
+  neighbouringRecordVersion,
+  storedEntry,
+} from "../../utils/disclosureFixtures.js";
+import {
   UNMOVABLE_CAUSE,
   UNMOVABLE_FIELD,
   atPreviousVersion,
   nextVersionOf,
   previousVersionMigrations,
 } from "../../utils/storedFormatMigrations.js";
-import {
-  disclosureRecord,
-  neighbouringRecordVersion,
-} from "../../utils/disclosureFixtures.js";
 
 import type { DisclosureAccounting } from "../../../src/psi/disclosureAccounting.js";
 
 /**
  * The stored shape of a managed exchange's accounting of disclosures: an entry is
- * one run's self-attested exchange record, verbatim, and the append that files it.
+ * one run's self-attested exchange record without its agreed terms, every other
+ * field verbatim, and the append that files it.
  *
  * A test asserting a summary of the record, rather than deep equality with what
  * `@alcove/records` produced, would leave a derived-and-drifting store passing
@@ -430,7 +433,7 @@ describe("an accounting an earlier version stored", () => {
       appendToStoredDisclosureAccounting(stored, next, migrations),
     ).toEqual({
       version: DISCLOSURE_ACCOUNTING_VERSION,
-      entries: [first, next],
+      entries: [first, storedEntry(next)],
     });
     expect(
       appendToStoredDisclosureAccounting(stored, first, migrations),
@@ -490,21 +493,40 @@ describe("the append writes the stored entries as they sit at rest", () => {
     const written = appendToStoredDisclosureAccounting(stored, next);
 
     expect(written.entries[0]).toBe(entry);
-    expect(written.entries[1]).toBe(next);
+    expect(written.entries[1]).toEqual(storedEntry(next));
+  });
+
+  test("the agreed terms are left out of the entry, and every other field of the record is in it", async () => {
+    const record = await disclosureRecord();
+    const { agreedTerms, ...rest } = record;
+    expect(agreedTerms).toBeDefined();
+
+    const written = appendToStoredDisclosureAccounting(undefined, record);
+
+    expect(JSON.stringify(written)).not.toContain("linkageKeys");
+    expect(parseDisclosureAccounting(written).entries).toEqual([rest]);
+  });
+
+  test("a version 1 record is filed as given", async () => {
+    const earlier = storedEntry(await disclosureRecord());
+
+    expect(
+      appendToStoredDisclosureAccounting(undefined, earlier).entries[0],
+    ).toBe(earlier);
   });
 
   test("starts an accounting where none is stored", async () => {
     const record = await disclosureRecord();
     expect(appendToStoredDisclosureAccounting(undefined, record)).toEqual({
       version: DISCLOSURE_ACCOUNTING_VERSION,
-      entries: [record],
+      entries: [storedEntry(record)],
     });
   });
 
   test("refuses an accounting holding an entry this build cannot read", async () => {
     const stranded = {
       ...(await disclosureRecord()),
-      version: neighbouringRecordVersion(-1),
+      version: UNMIGRATED_RECORD_VERSION,
     };
     const next = await disclosureRecord();
     expect(() =>
@@ -545,7 +567,7 @@ describe("an accounting a release before 0.9.0 filed", () => {
   test.each(PRE_RESET_RECORD_VERSIONS)(
     "holding an entry at %s is stranded with its stored form, never a stale page",
     async (version) => {
-      const entries = [{ ...(await disclosureRecord()), version }];
+      const entries = [{ ...storedEntry(await disclosureRecord()), version }];
       const raw = { version: PRE_RESET_ACCOUNTING_VERSION, entries };
 
       expect(classifyRefusedDisclosureAccounting(raw, refusalOf(raw))).toEqual({
@@ -646,7 +668,7 @@ describe("an accounting a later build files", () => {
 
   test("an entry at an earlier record format, in this envelope version, stays stranded with the refusal", async () => {
     const entries = [
-      { ...(await disclosureRecord()), version: neighbouringRecordVersion(-1) },
+      { ...(await disclosureRecord()), version: UNMIGRATED_RECORD_VERSION },
     ];
     const raw = { version: DISCLOSURE_ACCOUNTING_VERSION, entries };
 
@@ -743,7 +765,7 @@ describe("a backup's accounting", () => {
       parseImportedDisclosureAccounting(
         accountingOf({ ...july, planted: "text" }),
       ),
-    ).toEqual(accountingOf(july));
+    ).toEqual(accountingOf(storedEntry(july)));
     for (const raw of [
       accountingOf(july, { ...july, createdAt: "yesterday" }),
       { ...accountingOf(july), planted: true },

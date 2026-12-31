@@ -52,7 +52,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 import { unfiledExchangeFlagged } from "@psi/unfiledDisclosureFlag";
 
-import { disclosureRecord } from "../utils/disclosureFixtures";
+import { disclosureRecord, readEntry } from "../utils/disclosureFixtures";
 
 import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -294,7 +294,7 @@ describe("a write that finds the exchange removed", () => {
       kind: "accounting",
       accounting: {
         version: DISCLOSURE_ACCOUNTING_VERSION,
-        entries: [disclosed],
+        entries: [readEntry(disclosed)],
       },
     });
   });
@@ -370,7 +370,7 @@ describe("what a person imports", () => {
 
     expect(await readDisclosureAccounting(id)).toMatchObject({
       kind: "accounting",
-      accounting: { entries: [disclosed] },
+      accounting: { entries: [readEntry(disclosed)] },
     });
     expect(await getManagedLocalState(id)).toMatchObject({
       backup: { backedUpAt: RUN_AT },

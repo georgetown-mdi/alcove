@@ -284,8 +284,7 @@ test("a result holding the matching-key column still verifies against its record
       (name) =>
         name.startsWith(`${DEFAULT_RECORD_BASENAME}-`) &&
         name.endsWith(".json") &&
-        !name.endsWith(".keys.json") &&
-        !name.endsWith(".terms.json"),
+        !name.endsWith(".keys.json"),
     );
   const result = fs
     .readdirSync(outA)

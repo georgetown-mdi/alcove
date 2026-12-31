@@ -22,7 +22,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { CSVRow } from "@alcove/csv/file";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
-import type { AgreedTermsFileDifference } from "./verificationTerms.ts";
+import type { AgreedTermsDifference } from "./verificationTerms.ts";
 
 // The verification consumer for the self-attested exchange record: it reads
 // a stored record and its verification keys, re-derives the record's
@@ -64,9 +64,8 @@ export type CommitmentStatus =
 
 /**
  * The outcome of the agreed-terms-hash check. `not-checked` when either party's
- * terms were not supplied -- this party's own from its config, the partner's
- * from the run's receipt or a document the operator names; `mismatch` when the
- * terms supplied do not reproduce the recorded hash.
+ * terms were not supplied, which a record that holds them never leaves;
+ * `mismatch` when the terms supplied do not reproduce the recorded hash.
  */
 export type TermsHashStatus = "verified" | "mismatch" | "not-checked";
 
@@ -101,8 +100,8 @@ export type ResultSizeStatus =
  *
  * - `failed`: a definite inconsistency -- a commitment mismatch, a
  *   terms-hash mismatch, a recorded result size the committed pairing does
- *   not match, an agreed-terms file stating a half differently from the
- *   source the hash was checked with, or a structurally invalid record. The
+ *   not match, a record or agreed-terms file stating a half differently from
+ *   the source the hash was checked with, or a structurally invalid record. The
  *   artifact does not verify.
  * - `verified`: every present commitment opened, the terms hash
  *   re-derived, and any recorded result size recounted -- nothing was left
@@ -128,10 +127,10 @@ export interface RecordVerificationReport {
    * field out whenever only one party receives output, and that absence is not a
    * fault. */
   resultSize?: ResultSizeStatus;
-  /** Each half the agreed-terms file beside the record states differently
-   * from the source the terms hash was checked with. Omitted when there is
-   * none. */
-  agreedTermsFileDifferences?: AgreedTermsFileDifference[];
+  /** Each half the record, or the agreed-terms file beside a version 1
+   * record, states differently from the source the terms hash was checked
+   * with. Omitted when there is none. */
+  agreedTermsDifferences?: AgreedTermsDifference[];
 }
 
 /** The data a caller re-supplies to open a record's commitments and re-derive its
@@ -145,13 +144,12 @@ interface RecordVerificationInputs {
   data?: Partial<Record<CommitmentName, CanonicalValue>>;
   /** This party's linkage terms, for the terms-hash check. */
   localTerms?: LinkageTerms;
-  /** The partner's linkage terms, for the terms-hash check: the copy the run's
-   * receipt holds in its unsigned envelope, or a document the caller supplies
-   * in its place (`verificationTerms`). */
+  /** The partner's linkage terms, for the terms-hash check
+   * (`verificationTerms`). */
   partnerTerms?: LinkageTerms;
-  /** The halves the agreed-terms file states differently, as
+  /** The halves the run's own copy of the terms states differently, as
    * `verificationTerms` found them. Any one fails the verification. */
-  agreedTermsFileDifferences?: readonly AgreedTermsFileDifference[];
+  agreedTermsDifferences?: readonly AgreedTermsDifference[];
 }
 
 /**
@@ -178,7 +176,7 @@ export function recordAlterationIsTheOnlyExplanation(
     report.outcome === "failed" &&
     report.resultSize === "mismatch" &&
     report.termsHash === "verified" &&
-    report.agreedTermsFileDifferences === undefined &&
+    report.agreedTermsDifferences === undefined &&
     report.commitments.associationTable === "verified" &&
     Object.values(report.commitments).every((status) => status === "verified")
   );
@@ -205,7 +203,7 @@ export function resuppliedFilesAreFromAnotherRun(
   return (
     report.outcome === "failed" &&
     report.termsHash === "verified" &&
-    report.agreedTermsFileDifferences === undefined &&
+    report.agreedTermsDifferences === undefined &&
     report.resultSize !== "mismatch" &&
     Object.values(commitments).every(
       (status) => status === "verified" || status === "mismatch",
@@ -400,10 +398,8 @@ export async function verifyExchangeRecord(
   else if (resultSize !== undefined && resultSize !== "verified")
     anyUnverified = true;
 
-  const agreedTermsFileDifferences = [
-    ...(inputs.agreedTermsFileDifferences ?? []),
-  ];
-  if (agreedTermsFileDifferences.length > 0) anyMismatch = true;
+  const agreedTermsDifferences = [...(inputs.agreedTermsDifferences ?? [])];
+  if (agreedTermsDifferences.length > 0) anyMismatch = true;
 
   const outcome: RecordVerificationOutcome = anyMismatch
     ? "failed"
@@ -415,9 +411,7 @@ export async function verifyExchangeRecord(
     termsHash,
     commitments,
     ...(resultSize !== undefined ? { resultSize } : {}),
-    ...(agreedTermsFileDifferences.length > 0
-      ? { agreedTermsFileDifferences }
-      : {}),
+    ...(agreedTermsDifferences.length > 0 ? { agreedTermsDifferences } : {}),
   };
 }
 

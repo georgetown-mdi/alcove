@@ -98,14 +98,13 @@ function signWith(configPath: string, identityFile: string): void {
 }
 
 /** The one file in `folder` whose name starts with `prefix` and ends with
- * `suffix`, leaving out the keys and terms files beside a record. */
+ * `suffix`, leaving out the keys file beside a record. */
 function onlyFile(folder: string, prefix: string, suffix: string): string {
   const names = readdirSync(folder).filter(
     (name) =>
       name.startsWith(prefix) &&
       name.endsWith(suffix) &&
-      !name.endsWith(".keys.json") &&
-      !name.endsWith(".terms.json"),
+      !name.endsWith(".keys.json"),
   );
   if (names.length !== 1)
     throw new Error(
@@ -336,7 +335,6 @@ export async function makeSignedCliParty(
       };
       const record = save(files.record);
       save(files.keys);
-      save(files.terms);
       return await runToVerdict(
         program,
         [

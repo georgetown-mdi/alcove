@@ -60,6 +60,7 @@ import styles from "@styles/app.module.css";
 import { WorkShell } from "@exchange/WorkShell";
 
 import {
+  agreedTermsCopySource,
   pageSignedVerdict,
   parseAgreedTermsDocument,
   parseKeysDocument,
@@ -98,8 +99,9 @@ const log = getLogger("VerifyReceiptScreen");
 /**
  * The console's "Verify an exchange record" surface: a read-only, browser-only
  * check of the artifacts an exchange leaves behind. The user loads the exchange
- * record and its keys, and optionally the agreed-terms file to re-derive the
- * agreed-terms hash and their retained input and result to open the commitments.
+ * record and its keys, optionally their retained input and result to open the
+ * commitments, and for a version 1 record the agreed-terms file its
+ * agreed-terms hash is re-derived from.
  * When the exchange was signed, the signed receipt is
  * checked in the same run, anchored by one fingerprint for each party -- no private
  * signing key is accepted, required, or used here. The verdicts are accurate -- a
@@ -113,7 +115,7 @@ const log = getLogger("VerifyReceiptScreen");
  * on a focused alert with the input intact so the user can swap just that file.
  */
 
-// A JSON receipt or keys file is tiny; cap the dropzone far below the CSV cap.
+// A receipt or keys file is small; cap the dropzone far below the CSV cap.
 // The sensitive-JSON chokepoint bounds the body too, but the dropzone refuses a
 // pathological file before it is ever read.
 const MAX_JSON_FILE_BYTES = 2 * 1024 ** 2;
@@ -124,6 +126,13 @@ const DROPZONE_KINDS = {
   json: {
     accept: ["application/json", "text/json"],
     maxSize: MAX_JSON_FILE_BYTES,
+    noun: "json",
+  },
+  // A record holds both parties' full terms, which the exchange puts no byte
+  // bound on.
+  record: {
+    accept: ["application/json", "text/json"],
+    maxSize: MAX_CSV_FILE_BYTES,
     noun: "json",
   },
   // The bound `alcove record verify` reads the same file under.
@@ -191,6 +200,10 @@ const RECORD_REFUSED_TITLE = "This record could not be used";
 const KEYS_REFUSED_TITLE = "These keys could not be used";
 const AGREED_TERMS_REFUSED_TITLE = "These agreed terms could not be used";
 const SIGNED_RECEIPT_REFUSED_TITLE = "This signed receipt could not be used";
+
+const TERMS_FILE_UNUSED_NOTE =
+  "This file is not used: the exchange record you loaded holds the agreed " +
+  "terms itself, and they are checked from there.";
 
 const ONE_CSV_NOTICE =
   "Supply both the input and the result to open the commitments, or neither.";
@@ -797,6 +810,7 @@ export function VerifyReceiptScreen() {
       const parsedRecord = record?.record;
       const terms = await verificationTerms({
         receipt: signedRecord?.record,
+        record: parsedRecord,
         agreedTermsFile: agreedTerms?.agreedTerms,
       });
       let recordReport: RecordVerificationReport | undefined;
@@ -871,6 +885,7 @@ export function VerifyReceiptScreen() {
             signedView !== undefined,
             causes.receiptHoldsNoPartnerTerms,
             causes.receiptTermsSetAside,
+            agreedTermsCopySource(parsedRecord),
           ),
         );
       }
@@ -947,9 +962,9 @@ export function VerifyReceiptScreen() {
 
       <Stack gap="lg" mt="md">
         <VerifyFileInput
-          kind="json"
+          kind="record"
           label="Exchange record"
-          hint="The shareable record: alcove-record-<time>.json"
+          hint="The run's record: alcove-record-<time>.json"
           chosenName={record?.file.name}
           readFrom={record?.file}
           alsoSaid={saidAfterName(RECORD_REFUSED_TITLE, record, held)}
@@ -975,7 +990,7 @@ export function VerifyReceiptScreen() {
         <VerifyFileInput
           kind="terms"
           label={AGREED_TERMS_LABEL}
-          hint="Optional. Both parties' linkage terms, your copy or your partner's: alcove-record-<time>.terms.json"
+          hint="Only for an exchange record an earlier version of Alcove wrote, which does not hold the terms. Your copy or your partner's: alcove-record-<time>.terms.json"
           chosenName={agreedTerms?.file.name}
           readFrom={agreedTerms?.file}
           alsoSaid={saidAfterName(AGREED_TERMS_REFUSED_TITLE, agreedTerms)}
@@ -987,6 +1002,10 @@ export function VerifyReceiptScreen() {
             message={agreedTerms.alert}
           />
         )}
+        {agreedTerms?.agreedTerms !== undefined &&
+          record?.record?.agreedTerms !== undefined && (
+            <p className={styles.small}>{TERMS_FILE_UNUSED_NOTE}</p>
+          )}
       </Stack>
 
       <div className={styles.workFoot}>
@@ -1042,7 +1061,7 @@ export function VerifyReceiptScreen() {
                   <VerdictCheckRow row={verdict.resultSize} />
                 )}
                 <VerdictCheckRow row={verdict.termsHash} />
-                {verdict.agreedTermsFile.map((row) => (
+                {verdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
               </Stack>
@@ -1076,7 +1095,7 @@ export function VerifyReceiptScreen() {
                   <SignedPartySection key={party.label} party={party} />
                 ))}
                 <VerdictCheckRow row={signedVerdict.termsHash} />
-                {signedVerdict.agreedTermsFile.map((row) => (
+                {signedVerdict.agreedTermsCopy.map((row) => (
                   <VerdictCheckRow key={row.explanation} row={row} />
                 ))}
                 <VerdictCheckRow row={signedVerdict.runBinding} />

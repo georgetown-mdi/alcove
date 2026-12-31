@@ -49,7 +49,6 @@ import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 import { dateTimeLabel } from "@psi/formatting";
 
 import {
-  AGREED_TERMS_DOWNLOAD_LABEL,
   KEYS_DOWNLOAD_CAVEAT,
   KEYS_DOWNLOAD_LABEL,
   RECORD_DOWNLOAD_LABEL,
@@ -107,6 +106,8 @@ import {
 
 import {
   CLEAR_PARKED_RESULTS_NOTE,
+  KEPT_TERMS_FILE_LABEL,
+  KEPT_TERMS_FILE_NOTE,
   NO_PARKED_RESULTS_NOTE,
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
@@ -157,8 +158,8 @@ import type {
 import type { ConfigRow } from "./managedDetailModel";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
-import type { ExchangeRecordFiles } from "@psi/exchangeRecordFiles";
 import type { FormatMigrationError } from "@alcove/document-schema/formatMigration";
+import type { KeptRecordFiles } from "@psi/parkedResults";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinviteFailureAlert } from "./managedRunRecoveryModel";
@@ -1192,8 +1193,10 @@ export function ParkedResultsView({
     !scheduled && (read === undefined || read.kind === "none");
   if (emptyForNow && !shownBefore.current) return null;
   shownBefore.current = true;
-  const offersRecordFiles = rows.some(
-    (row) => row.entry.kind === "results" && row.entry.recordFiles,
+  const keptRecords = rows.flatMap((row) =>
+    row.entry.kind === "results" && row.entry.recordFiles !== undefined
+      ? [row.entry.recordFiles]
+      : [],
   );
   return (
     <div className={styles.callout}>
@@ -1273,7 +1276,10 @@ export function ParkedResultsView({
           );
         })
       )}
-      {offersRecordFiles && <RecordPurposeNote withTerms />}
+      {keptRecords.length > 0 && <RecordPurposeNote />}
+      {keptRecords.some((files) => files.terms !== undefined) && (
+        <p className={styles.small}>{KEPT_TERMS_FILE_NOTE}</p>
+      )}
       {/* Offered for anything this exchange has here, including a value this
           build cannot read -- the delete needs no parse, and it is the only way
           out of that state short of removing the exchange. Withheld only where
@@ -1288,14 +1294,16 @@ export function ParkedResultsView({
 
 /** The files of a run's record kept with its results, under the labels a
  * completed run offers them by. */
-function KeptRecordDownloads({ files }: { files: ExchangeRecordFiles }) {
+function KeptRecordDownloads({ files }: { files: KeptRecordFiles }) {
   return [
     { label: RECORD_DOWNLOAD_LABEL, file: files.record },
     {
       label: `${KEYS_DOWNLOAD_LABEL} (${KEYS_DOWNLOAD_CAVEAT})`,
       file: files.keys,
     },
-    { label: AGREED_TERMS_DOWNLOAD_LABEL, file: files.terms },
+    ...(files.terms === undefined
+      ? []
+      : [{ label: KEPT_TERMS_FILE_LABEL, file: files.terms }]),
   ].map(({ label, file }) => (
     <Button
       key={file.fileName}

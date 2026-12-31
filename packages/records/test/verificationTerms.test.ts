@@ -4,11 +4,12 @@ import { AGREED_TERMS_VERSION } from "../src/agreedTerms.ts";
 import {
   buildExchangeRecord,
   computeTermsHash,
+  parseExchangeRecord,
 } from "../src/exchangeRecord.ts";
 import { verifyExchangeRecord } from "../src/recordVerification.ts";
 import { verificationTerms } from "../src/verificationTerms.ts";
 
-import type { AgreedTerms } from "../src/agreedTerms.ts";
+import type { AgreedTermsFile } from "../src/agreedTerms.ts";
 import type { DualSignedRecord } from "../src/signedReceipt.ts";
 import type { ExchangeRecordInputs } from "../src/exchangeRecord.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -32,7 +33,7 @@ const partnerTerms: LinkageTerms = {
 };
 const otherPartnerTerms: LinkageTerms = { ...partnerTerms, date: "2025-02-02" };
 
-const file = (overrides: Partial<AgreedTerms> = {}): AgreedTerms => ({
+const file = (overrides: Partial<AgreedTermsFile> = {}): AgreedTermsFile => ({
   version: AGREED_TERMS_VERSION,
   localTerms,
   partnerTerms,
@@ -51,11 +52,81 @@ const receiptHolding = (
   }) as unknown as DualSignedRecord;
 
 describe("verificationTerms", () => {
+  const ownRecord = () =>
+    buildExchangeRecord({
+      localTerms,
+      partnerTerms,
+      contributedLinkageFields: ["ssn"],
+      outcome: "completed",
+      certificateMismatchObserved: false,
+      recordsExposed: 1,
+      localPayloadSent: { columns: ["dose"], rows: [["10mg"]] },
+      partnerPayloadReceived: { columns: ["status"], rows: [["active"]] },
+      createdAt: "2026-01-02T03:04:05.000Z",
+    });
+  const data = {
+    localPayloadSent: { columns: ["dose"], rows: [["10mg"]] },
+    partnerPayloadReceived: { columns: ["status"], rows: [["active"]] },
+  };
+
+  test("a record's own terms verify it with no other source", async () => {
+    const { record, keys } = await ownRecord();
+    const read = parseExchangeRecord(JSON.parse(JSON.stringify(record)));
+    const report = await verifyExchangeRecord(read, keys, {
+      ...(await verificationTerms({ record: read })),
+      data,
+    });
+    expect(report.termsHash).toBe("verified");
+    expect(report.outcome).toBe("verified");
+  });
+
+  test("a record that states its terms leaves the file beside it unused", async () => {
+    const { record } = await ownRecord();
+    for (const agreedTermsFile of [
+      file(),
+      file({ partnerTerms: otherPartnerTerms }),
+    ])
+      expect(await verificationTerms({ record, agreedTermsFile })).toEqual({
+        localTerms,
+        partnerTerms,
+        agreedTermsDifferences: [],
+      });
+  });
+
+  test.each(["localTerms", "partnerTerms"] as const)(
+    "a record whose %s were changed fails whatever else supplies them",
+    async (half) => {
+      const { record, keys } = await ownRecord();
+      const changed = parseExchangeRecord({
+        ...record,
+        agreedTerms: {
+          ...record.agreedTerms,
+          [half]: { ...record.agreedTerms?.[half], date: "2025-02-02" },
+        },
+      });
+      const receipt = receiptHolding(partnerTerms, record.termsHash);
+      for (const others of [
+        {},
+        { namedLocalTerms: localTerms },
+        { receipt },
+        { namedLocalTerms: localTerms, receipt },
+        { agreedTermsFile: file() },
+        { namedLocalTerms: localTerms, receipt, agreedTermsFile: file() },
+      ]) {
+        const report = await verifyExchangeRecord(changed, keys, {
+          ...(await verificationTerms({ record: changed, ...others })),
+          data,
+        });
+        expect(report.outcome).toBe("failed");
+      }
+    },
+  );
+
   test("the file supplies each half no other source does", async () => {
     expect(await verificationTerms({ agreedTermsFile: file() })).toEqual({
       localTerms,
       partnerTerms,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
     });
   });
 
@@ -67,7 +138,7 @@ describe("verificationTerms", () => {
     });
     expect(resolved.localTerms).toBe(localTerms);
     expect(resolved.partnerTerms).toBe(partnerTerms);
-    expect(resolved.agreedTermsFileDifferences).toEqual([]);
+    expect(resolved.agreedTermsDifferences).toEqual([]);
   });
 
   test("a partner half differing from the receipt's copy is named", async () => {
@@ -76,7 +147,7 @@ describe("verificationTerms", () => {
       agreedTermsFile: file({ partnerTerms: otherPartnerTerms }),
     });
     expect(resolved.partnerTerms).toBe(partnerTerms);
-    expect(resolved.agreedTermsFileDifferences).toEqual([
+    expect(resolved.agreedTermsDifferences).toEqual([
       { half: "partnerTerms", source: "receipt" },
     ]);
   });
@@ -87,7 +158,7 @@ describe("verificationTerms", () => {
       receipt: receiptHolding(otherPartnerTerms),
       agreedTermsFile: file(),
     });
-    expect(resolved.agreedTermsFileDifferences).toEqual([
+    expect(resolved.agreedTermsDifferences).toEqual([
       { half: "localTerms", source: "named" },
       { half: "partnerTerms", source: "receipt" },
     ]);
@@ -107,12 +178,14 @@ describe("verificationTerms", () => {
           namedLocalTerms: filled,
           agreedTermsFile: file(),
         })
-      ).agreedTermsFileDifferences,
+      ).agreedTermsDifferences,
     ).toEqual([]);
   });
 
   // The partner's run wrote the same two documents, each from its own side.
-  const partnersFile = (overrides: Partial<AgreedTerms> = {}): AgreedTerms =>
+  const partnersFile = (
+    overrides: Partial<AgreedTermsFile> = {},
+  ): AgreedTermsFile =>
     file({
       localTerms: partnerTerms,
       partnerTerms: localTerms,
@@ -139,7 +212,7 @@ describe("verificationTerms", () => {
       expect(resolved).toEqual({
         localTerms,
         partnerTerms,
-        agreedTermsFileDifferences: [],
+        agreedTermsDifferences: [],
       });
       expect(resolved).toEqual(
         await verificationTerms({ ...sources, agreedTermsFile: file() }),
@@ -156,7 +229,7 @@ describe("verificationTerms", () => {
     ).toEqual({
       localTerms,
       partnerTerms,
-      agreedTermsFileDifferences: [{ half: "partnerTerms", source: "receipt" }],
+      agreedTermsDifferences: [{ half: "partnerTerms", source: "receipt" }],
     });
     expect(
       await verificationTerms({
@@ -169,7 +242,7 @@ describe("verificationTerms", () => {
     ).toEqual({
       localTerms,
       partnerTerms,
-      agreedTermsFileDifferences: [{ half: "localTerms", source: "named" }],
+      agreedTermsDifferences: [{ half: "localTerms", source: "named" }],
     });
   });
 
@@ -182,7 +255,7 @@ describe("verificationTerms", () => {
       ...sources,
       agreedTermsFile: file(),
     });
-    expect(own.agreedTermsFileDifferences).toEqual([
+    expect(own.agreedTermsDifferences).toEqual([
       { half: "partnerTerms", source: "receipt" },
     ]);
     expect(
@@ -201,7 +274,7 @@ describe("verificationTerms", () => {
           ...sources,
           agreedTermsFile: file({ partnerTerms: localTerms }),
         })
-      ).agreedTermsFileDifferences,
+      ).agreedTermsDifferences,
     ).toEqual([{ half: "partnerTerms", source: "receipt" }]);
     expect(
       (
@@ -209,7 +282,7 @@ describe("verificationTerms", () => {
           ...sources,
           agreedTermsFile: file({ localTerms: partnerTerms }),
         })
-      ).agreedTermsFileDifferences,
+      ).agreedTermsDifferences,
     ).toEqual([{ half: "localTerms", source: "named" }]);
   });
 
@@ -222,7 +295,7 @@ describe("verificationTerms", () => {
     ).toEqual({
       localTerms,
       partnerTerms: otherPartnerTerms,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
     });
   });
 });
@@ -257,7 +330,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
       ).toEqual({
         localTerms: named,
         partnerTerms,
-        agreedTermsFileDifferences: [],
+        agreedTermsDifferences: [],
         receiptStatesLocalTerms: true,
       });
   });
@@ -274,7 +347,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     ).toEqual({
       localTerms: named,
       partnerTerms: undefined,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
       receiptStatesLocalTerms: true,
     });
   });
@@ -289,7 +362,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
             localTerms: { ...localTerms, date: "2025-02-02" },
           }),
         })
-      ).agreedTermsFileDifferences,
+      ).agreedTermsDifferences,
     ).toEqual([{ half: "localTerms", source: "named" }]);
   });
 
@@ -343,7 +416,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
       agreedTermsFile: file(),
     });
     expect(resolved.receiptStatesLocalTerms).toBeUndefined();
-    expect(resolved.agreedTermsFileDifferences).not.toEqual([]);
+    expect(resolved.agreedTermsDifferences).not.toEqual([]);
   });
 
   test("terms the canonical encoding refuses resolve to a pair the verdict fails", async () => {
@@ -391,7 +464,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     ).toEqual({
       localTerms,
       partnerTerms: localTerms,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
     });
   });
 
@@ -413,7 +486,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
       ).toEqual({
         localTerms: named,
         partnerTerms: localTerms,
-        agreedTermsFileDifferences: [],
+        agreedTermsDifferences: [],
       });
     },
   );
@@ -433,7 +506,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     ).toEqual({
       localTerms: named,
       partnerTerms: localTerms,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
     });
   });
 
@@ -451,7 +524,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     ).toEqual({
       localTerms,
       partnerTerms: partnerOfOneName,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
     });
     expect(
       await verificationTerms({
@@ -461,7 +534,7 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     ).toEqual({
       localTerms,
       partnerTerms: undefined,
-      agreedTermsFileDifferences: [],
+      agreedTermsDifferences: [],
       receiptStatesLocalTerms: true,
     });
   });
@@ -489,7 +562,7 @@ describe("verifyExchangeRecord with the agreed-terms file", () => {
       })),
     });
     expect(report.termsHash).toBe("verified");
-    expect(report.agreedTermsFileDifferences).toEqual([
+    expect(report.agreedTermsDifferences).toEqual([
       { half: "partnerTerms", source: "receipt" },
     ]);
     expect(report.outcome).toBe("failed");
@@ -517,7 +590,7 @@ describe("verifyExchangeRecord with the agreed-terms file", () => {
       unnamedLocalTerms,
     ];
     const fails = async (
-      agreedTermsFile: AgreedTerms,
+      agreedTermsFile: AgreedTermsFile,
       namedLocalTerms: LinkageTerms | undefined,
       receiptTerms: LinkageTerms | undefined,
     ): Promise<boolean> => {
@@ -645,7 +718,7 @@ describe("verifyExchangeRecord with the agreed-terms file", () => {
       })),
     });
     expect(report.termsHash).toBe("verified");
-    expect(report).not.toHaveProperty("agreedTermsFileDifferences");
+    expect(report).not.toHaveProperty("agreedTermsDifferences");
     expect(report.outcome).not.toBe("failed");
   });
 });

@@ -107,14 +107,13 @@ You should see: **Exchange complete** with the downloads below.
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `results.csv` (**Download result**) | One row per matched record: your ID, `partner_row` (your partner's row number for that record, counting from 0, so row 0 is the first data row, row 2 in Excel), and the columns your partner sends. With no ID column set, the first column is `your_row`, your own row number, counted the same way. | Keep private |
-| `alcove-record-<time>.json` (**Download record (safe to share)**) | What you and your partner agreed to and what matched, for your disclosure log | Keep; not secret |
+| `alcove-record-<time>.json` (**Download record**) | Both parties' full terms and what matched, with no rows, for your disclosure log | Keep; not secret |
 <!--@include: ./_tables.md#keys-app-->
-| `alcove-record-<time>.terms.json` (**Download agreed terms (holds your partner's linkage terms)**) | Both parties' agreed terms, for `alcove record verify`; keep it beside the record | Keep; not secret |
 
 Two outcomes have no `results.csv`:
 
 - **Count only**: the screen reads "Exchange complete - count only" and gives the number of records in common. If your partner computed it, the screen says the figure is your partner's word for it.
-- **Results withheld by the terms**: the terms give you no result, so the screen shows no list and no count. You still get the record, its keys and the agreed terms.
+- **Results withheld by the terms**: the terms give you no result, so the screen shows no list and no count. You still get the record and its keys.
 
 > [!NOTE]
 > The files exist only in this page. Download each one before you close the tab or choose **Set up another exchange**.

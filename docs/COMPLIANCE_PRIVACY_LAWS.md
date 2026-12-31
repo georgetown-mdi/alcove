@@ -1,7 +1,7 @@
 ---
 title: "Alcove compliance: privacy laws"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-29"
+last_reviewed: "2026-12-31"
 ---
 
 # Alcove compliance: privacy laws
@@ -31,7 +31,7 @@ Each section below quotes the text it names, or states that it has not been chec
 
 [45 CFR 164.528](https://www.ecfr.gov/current/title-45/section-164.528) (eCFR, as of August 7, 2026), paragraph (a)(1), gives an individual "a right to receive an accounting of disclosures of protected health information made by a covered entity in the six years prior to the date on which the accounting is requested", and lists nine exceptions. Paragraph (b)(2) states what the accounting must include for each disclosure, "Except as otherwise provided by paragraphs (b)(3) or (b)(4)", which set other content for some repeated disclosures to one recipient and some research disclosures.
 
-Once an exchange has disclosed, each party writes a self-attested, unsigned exchange record, whether or not the run went on to finish, stating which it was ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md)). It contains no protected values. A run killed from outside, by a power loss for example, writes no record, and neither does a run given `--no-record`. A command-line run killed once it was about to send has a line in its log saying so, at every `--log-level` but `silent`, so keep the log (`--log-file`; [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md#exits-134-and-137-the-run-was-killed)). A run whose record cannot be built or written reports that and leaves none. The table sets it beside the elements of paragraph (b)(2):
+Once an exchange has disclosed, each party writes a self-attested, unsigned exchange record, whether or not the run went on to finish, stating which it was ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md)). It holds both parties' full terms, column names and matching rules included, and no protected values. A run killed from outside, by a power loss for example, writes no record, and neither does a run given `--no-record`. A command-line run killed once it was about to send has a line in its log saying so, at every `--log-level` but `silent`, so keep the log (`--log-file`; [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md#exits-134-and-137-the-run-was-killed)). A run whose record cannot be built or written reports that and leaves none. The table sets it beside the elements of paragraph (b)(2):
 
 | Paragraph (b)(2) | In the exchange record |
 |------------------|------------------------|
@@ -43,7 +43,7 @@ Once an exchange has disclosed, each party writes a self-attested, unsigned exch
 - **It names no individual.** The record is one per exchange, so which individuals' information was disclosed must come from your own files.
 - **Agree on terms with a named partner and a stated purpose** if you will file these records toward an accounting. The command line warns at terms agreement on a run that will write a record and finds the partner unnamed. It gives no such warning for a missing purpose.
 - **Keeping the records.**
-  - Retaining the per-run source is the operator's own step on the command line and for one-off browser exchanges. For a recurring exchange run from the web application, a run with a working folder writes its record there, with the keys and agreed terms that check it, and each run that discloses files its record in the exchange's own accounting of disclosures -- including a run cancelled or cut after its payload was sent, marked as such -- exportable as a table, copied into each backup file unless it is too large for one, and deleted with the exchange (see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#the-accounting-of-disclosures)).
+  - Retaining the per-run source is the operator's own step on the command line and for one-off browser exchanges. For a recurring exchange run from the web application, a run with a working folder writes its record there, with the keys that check it, and each run that discloses files its record in the exchange's own accounting of disclosures -- including a run cancelled or cut after its payload was sent, marked as such -- exportable as a table, copied into each backup file unless it is too large for one, and deleted with the exchange (see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#the-accounting-of-disclosures)).
   - The record can also contain a note of where this party filed the result and its retention schedule. Paragraph (b)(2) does not list it.
 - **What stays with your agency.** Whether a given disclosure is accountable, and keeping and producing the accounting.
 

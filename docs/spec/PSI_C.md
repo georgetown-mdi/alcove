@@ -96,7 +96,7 @@ Count-only terms declaring [`linkage_strategy: single-pass`](../EXCHANGE_REFEREN
 
 The bounds a count-only run is held to are those of these rounds, never [the single-pass dataset ceiling](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), which bounds that reply.
 
-**The declared strategy is stated as written.** `linkage_strategy` stays the value the terms declare. The terms exchange compares it as it compares every mandatory-consistency term, the agreed-terms hash and the agreed-terms file beside the record cover it as written ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#count-only-psi-c-records)), and both parties' terms review and consent surfaces state it as written. They do not print the `psi` single-pass disclosure beneath it: a count-only run sends no single-pass index table and has no association table to withhold.
+**The declared strategy is stated as written.** `linkage_strategy` stays the value the terms declare. The terms exchange compares it as it compares every mandatory-consistency term, the agreed-terms hash covers it and the record's agreed terms hold it as written ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#count-only-psi-c-records)), and both parties' terms review and consent surfaces state it as written. They do not print the `psi` single-pass disclosure beneath it: a count-only run sends no single-pass index table and has no association table to withhold.
 
 ## Candidate sets under count-only
 
