@@ -38,6 +38,7 @@ import {
   sendColumnsEdit,
   unsentListedColumns,
   type RunConfiguration,
+  type WriteOwnerOnly,
 } from "./unsentColumns";
 
 /**
@@ -260,6 +261,7 @@ export function markUnsentColumnsAskedFor<E>(
     rawRows,
     foundColumns,
   }: Pick<PreparedExchange, "metadata" | "rawRows" | "foundColumns">,
+  writeOwnerOnly: WriteOwnerOnly,
 ): E {
   const refused = termsRefusalUnsentColumns(err);
   if (
@@ -281,6 +283,7 @@ export function markUnsentColumnsAskedFor<E>(
     names,
     { metadata, standardization: foundColumns?.standardization },
     configuration,
+    writeOwnerOnly,
   );
   const text = [
     `Your partner asked for ${one ? "a column" : "columns"} that your ` +

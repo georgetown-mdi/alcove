@@ -68,7 +68,10 @@ import type {
 } from "@alcove/exchange/exchange";
 import { partnerSignsWhereYouDoNot } from "@alcove/consent/partnerSigns";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
-import { detectFileConflicts } from "@alcove/party-files/fileUtils";
+import {
+  detectFileConflicts,
+  writeFileOwnerOnly,
+} from "@alcove/party-files/fileUtils";
 import {
   assertPathsSavable,
   settingsUnreadBy,
@@ -3568,10 +3571,12 @@ function editForRequestedColumns(
       lines: undefined,
     };
   const { run, ...blocks } = keptColumns;
-  const { edit, lines } = sendColumnsEdit(names, run, {
-    path: configPath,
-    ...blocks,
-  });
+  const { edit, lines } = sendColumnsEdit(
+    names,
+    run,
+    { path: configPath, ...blocks },
+    writeFileOwnerOnly,
+  );
   return {
     edit: `If you agreed to send ${names.length === 1 ? "it" : "them"}, ${edit}`,
     lines,

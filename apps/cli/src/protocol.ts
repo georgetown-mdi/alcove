@@ -110,6 +110,7 @@ import {
   type ErrorPhase,
 } from "@alcove/cli-contract";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
@@ -3013,7 +3014,12 @@ export async function runProtocol(
         prepared.linkageTerms,
       );
     if (unsentColumnsContext !== undefined)
-      markUnsentColumnsAskedFor(err, unsentColumnsContext, prepared);
+      markUnsentColumnsAskedFor(
+        err,
+        unsentColumnsContext,
+        prepared,
+        writeFileOwnerOnly,
+      );
     // A quick exchange keeps no partnership, and an online setup is the first
     // use of its invitation's secret.
     const termsStanding =

@@ -8,6 +8,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/exchange/protocolSetup";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -236,6 +237,7 @@ describe("the next step beneath a terms refusal", () => {
             Object.fromEntries((header ?? asked).map((name) => [name, "x"])),
           ],
         },
+        writeFileOwnerOnly,
       );
     }
 

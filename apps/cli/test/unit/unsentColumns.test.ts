@@ -15,6 +15,7 @@ import {
   inferMetadata,
 } from "@alcove/linkage-terms/metadata";
 import { shellWord } from "@alcove/party-files/commandLine";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { resolveExchangeInputs } from "@alcove/exchange/exchange";
@@ -512,6 +513,7 @@ describe("a name a partner chose", () => {
         })),
       },
       { path: configPath, metadataBlock: INFERRED, standardizationBlock: [] },
+      writeFileOwnerOnly,
     );
 
   test.each([{ writable: true }, { writable: false }])(

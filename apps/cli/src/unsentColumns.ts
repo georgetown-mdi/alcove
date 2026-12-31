@@ -20,7 +20,6 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { shellWord, shownPath } from "@alcove/party-files/commandLine";
-import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
@@ -109,6 +108,11 @@ export interface SendColumnsEdit {
   lines: MessageWithOperatorText | undefined;
 }
 
+/** `writeFileOwnerOnly` of `@alcove/party-files/fileUtils`, handed in by the
+ * command that shows the message, so that rendering a failure loads no code
+ * that writes files. */
+export type WriteOwnerOnly = (filePath: string, content: string) => void;
+
 /** Where {@link sendColumnsEdit} writes the lines to add: beside the
  * configuration, named after it. */
 export function proposedColumnsPath(configPath: string): string {
@@ -129,6 +133,7 @@ export function sendColumnsEdit(
   names: ReadonlyArray<string>,
   run: RunColumns,
   configuration: ConfigurationColumns,
+  writeOwnerOnly: WriteOwnerOnly,
 ): SendColumnsEdit {
   const { metadataBlock } = configuration;
   const shownConfig = shownPath(configuration.path);
@@ -147,7 +152,7 @@ export function sendColumnsEdit(
     };
   const text = linesToAdd(unlisted, run, configuration);
   const proposal = proposedColumnsPath(configuration.path);
-  const written = isWritten(proposal, `${text}\n`);
+  const written = isWritten(() => writeOwnerOnly(proposal, `${text}\n`));
   const add = (to: string): string =>
     `add the lines ${written ? `in ${shownPath(proposal)}` : "below"} to ` +
     `${to}, each part where its note says`;
@@ -160,9 +165,9 @@ export function sendColumnsEdit(
   };
 }
 
-function isWritten(filePath: string, content: string): boolean {
+function isWritten(write: () => void): boolean {
   try {
-    writeFileOwnerOnly(filePath, content);
+    write();
     return true;
   } catch {
     return false;

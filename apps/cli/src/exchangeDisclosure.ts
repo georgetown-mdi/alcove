@@ -37,6 +37,7 @@ import {
 } from "@alcove/standardization/standardization";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 
 import {
@@ -332,7 +333,12 @@ function displayUnsentListedColumns(
       `${shownPath(configuration.path)} does not send ${them}:`,
   );
   for (const line of columnListLines(unsent)) emit(`      ${line}`);
-  const { edit, lines } = sendColumnsEdit(unsent, run, configuration);
+  const { edit, lines } = sendColumnsEdit(
+    unsent,
+    run,
+    configuration,
+    writeFileOwnerOnly,
+  );
   emit(
     `    To send ${them}, ${edit}, then run again. Without ${them}, your ` +
       "partner may stop the exchange.",
