@@ -9,6 +9,7 @@ import {
   inDisplayQuotes,
   nameRepeatsCommonIdLabel,
 } from "@alcove/consent/invitationSummary";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -17,6 +18,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import type { ConfigRow } from "./managedDetailModel";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 import type { ManagedFieldLine } from "@psi/managed/managedTermsFieldChoices";
 
 /** The heading of the lines the change adds, or that had no column. */
@@ -159,14 +161,45 @@ export function dateFormatText({
         "your file as YYYY-MM-DD.";
 }
 
+/** What a line says of the records its column gives a usable value in, where
+ * they were counted. */
+export function fieldCountText(
+  line: ManagedFieldLine,
+  count: ManagedFieldCount | undefined,
+): string | undefined {
+  if (count === undefined) return undefined;
+  const { usable, total, whole, stopsRun } = count;
+  if (usable === 0)
+    return (
+      (whole
+        ? "No record in your file"
+        : `None of the first ${formatCount(total)} records`) +
+      ` has a usable value${stopsRun === true ? ", so a run with this file will stop" : ""}. ` +
+      (dateFormatChoosable(line)
+        ? "Check the column and its date format."
+        : "Check the column.")
+    );
+  return (
+    `Usable in ${formatCount(usable)} of ` +
+    `${whole ? "" : "the first "}${formatCount(total)} ` +
+    `${total === 1 ? "record" : "records"}.`
+  );
+}
+
 /** A line as a row, where no column can be chosen for it. */
-export function fieldLineRow(line: ManagedFieldLine, label: string): ConfigRow {
-  const dates = dateFormatText(line);
+export function fieldLineRow(
+  line: ManagedFieldLine,
+  label: string,
+  count?: ManagedFieldCount,
+): ConfigRow {
+  const notes = [dateFormatText(line), fieldCountText(line, count)].filter(
+    (note) => note !== undefined,
+  );
   return {
     label,
     ...(line.column === undefined
       ? { muted: "No column" }
       : { value: sanitizeForDisplay(line.column) }),
-    ...(dates !== undefined && { note: dates }),
+    ...(notes.length > 0 && { note: notes.join(" ") }),
   };
 }

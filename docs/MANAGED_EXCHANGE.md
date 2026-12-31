@@ -2098,6 +2098,19 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     dates fit more than one format, such as `03/04/1990`, choose the one they
     are written in. Where they are not all in the format this exchange saved,
     the line says so, and you can choose one that fits.
+  - **How many records each line can use** is shown under it, such as "Usable in
+    981 of the first 1,000 records." It counts the records in which the column,
+    in the date format shown, gives a value that can be matched on, and it
+    follows each choice you make. A low count, or none, can mean a wrong column
+    or a wrong date format. Where no record has a usable value, the line says
+    so. Where the whole file was counted and a run would stop before it connects
+    because of that column, the line says that too ("A column with no values"
+    under [The input file each run](#the-input-file-each-run)). A run does not
+    stop for a column you marked **May be blank**. You can still accept. Only the
+    first 1,000 records are counted, so a column that is empty only later in the
+    file is not caught here, a date that fits two formats counts under either,
+    and a date of birth of 1 January counts although it is never matched on. The
+    records are read in your browser, and neither they nor the counts are saved.
   - **An exchange that finds its columns by their names** shows the lines without
     a choice, because each run finds the columns in your file. If a line has no
     column, check that you have the right file, or rename the column in it to

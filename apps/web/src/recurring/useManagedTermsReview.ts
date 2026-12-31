@@ -5,6 +5,7 @@ import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import {
   managedChoicesHeld,
   managedDateReads,
+  managedDatesUnread,
   managedFieldLines,
   withManagedFieldChoice,
 } from "@psi/managed/managedTermsFieldChoices";
@@ -13,7 +14,8 @@ import {
   weighManagedTermsChange,
 } from "@psi/managed/managedTermsDecision";
 import { emptyColumnPositions } from "@psi/columnNames";
-import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
+import { managedFieldCounts } from "@psi/managed/managedFieldCounts";
+import { readManagedInputForReview } from "@psi/managed/managedInputHandle";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -26,6 +28,10 @@ import type {
   ManagedFieldChoice,
   ManagedFieldLine,
 } from "@psi/managed/managedTermsFieldChoices";
+import type {
+  ManagedFieldCount,
+  ManagedFirstRecords,
+} from "@psi/managed/managedFieldCounts";
 import type {
   ManagedTermsApplyWrite,
   ManagedTermsDecision,
@@ -40,6 +46,9 @@ import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 interface InputRead {
   source: ManagedInputSource;
   header: ManagedInputHeader | undefined;
+  /** The records of the same read, where `header` is set and they could be
+   * read. */
+  records?: ManagedFirstRecords;
   failure: string | undefined;
   /** Set where the file was read and `failure` is a fault in its header. */
   headerFault?: true;
@@ -54,7 +63,7 @@ async function readInput(
 ): Promise<InputRead> {
   const { exchangeFile } = record;
   try {
-    const header = await readManagedInputHeader(
+    const { header, records } = await readManagedInputForReview(
       source,
       exchangeFile,
       (columnsRead) => {
@@ -84,7 +93,7 @@ async function readInput(
         headerFault: true,
       };
     return header.columns.length > 0
-      ? { source, header, failure: undefined }
+      ? { source, header, records, failure: undefined }
       : {
           source,
           header: undefined,
@@ -112,6 +121,9 @@ export type ManagedTermsReview = ManagedTermsWeighed & {
   header: ManagedInputHeader | undefined;
   /** Each field the new keys read and its column, once the file is read. */
   lines: ReadonlyArray<ManagedFieldLine>;
+  /** The count of usable values of each of them that has one, by the field's
+   * name: of the column and the date format its line shows. */
+  counts: ReadonlyMap<string, ManagedFieldCount>;
   /** Choose the column or the date format of one line. */
   pick: (choice: ManagedFieldChoice) => void;
   /** Where the header was read, for the read again at Accept. */
@@ -214,6 +226,7 @@ export function useManagedTermsReview(
   const inFolder = folder === undefined ? undefined : folderRead;
   const read = inFolder?.header !== undefined ? inFolder : chosenRead;
   const header = needed ? read?.header : undefined;
+  const records = header === undefined ? undefined : read?.records;
   const reviewed = useMemo(
     () =>
       header === undefined
@@ -233,6 +246,23 @@ export function useManagedTermsReview(
             choices,
           ),
     [decision, header, choices],
+  );
+  const counts = useMemo(
+    () =>
+      header === undefined || decision === undefined || records === undefined
+        ? new Map<string, ManagedFieldCount>()
+        : managedFieldCounts(
+            decision.exchangeFile,
+            header,
+            records,
+            managedDatesUnread(
+              decision.before,
+              decision.exchangeFile.linkageTerms,
+              header,
+              choices,
+            ),
+          ),
+    [decision, header, records, choices],
   );
   const readChosen = async (source: ManagedInputSource): Promise<void> => {
     latestChosen.current += 1;
@@ -257,6 +287,7 @@ export function useManagedTermsReview(
     offered: managedTermsAcceptable(reviewed) ? reviewed.decision : undefined,
     header,
     lines,
+    counts,
     pick: (choice) => {
       if (decision === undefined || header === undefined) return;
       const next = withManagedFieldChoice(

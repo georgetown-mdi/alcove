@@ -72,6 +72,7 @@ export function ManagedTermsReviewBody({
       {decision !== undefined && !wrongFile && review.lines.length > 0 && (
         <ManagedTermsFieldList
           lines={review.lines}
+          counts={review.counts}
           choosable={managedColumnsChoosable(decision.before)}
           onPick={review.pick}
         />

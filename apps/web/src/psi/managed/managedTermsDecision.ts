@@ -22,7 +22,7 @@ import {
   sameManagedInputHeader,
 } from "./managedTermsColumns";
 import { applyManagedExchangeTermsChange } from "./managedRecordTerms";
-import { managedDateReads } from "./managedTermsFieldChoices";
+import { managedDatesUnread } from "./managedTermsFieldChoices";
 import { persistManagedExchangeTermsChange } from "./managedExchangeStore";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { readManagedInputHeader } from "./managedInputHandle";
@@ -132,18 +132,8 @@ export function decideManagedTermsChange(
     read.has(field.name),
   );
   const missingSent = missingDeclaredPayloadColumns(resolved, header.columns);
-  const datesUnread = managedDateReads(
-    before,
-    linkageTerms,
-    header,
-    write.choices,
-  ).some(
-    ({ field, column }) =>
-      write.choices?.some((choice) => choice.field === field) === true &&
-      header.dates?.some(
-        (held) => held.field === field && held.column === column,
-      ) !== true,
-  );
+  const datesUnread =
+    managedDatesUnread(before, linkageTerms, header, write.choices).length > 0;
   const acceptable = fullySatisfied && missingSent.length === 0 && !datesUnread;
   if (acceptable)
     prepareManagedRerunExchange(
