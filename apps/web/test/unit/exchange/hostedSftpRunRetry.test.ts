@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 
@@ -36,6 +44,12 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
     ) => actual.openSftpRunConnection({ ...options, transport: server.dial }),
   };
 });
+
+/** The page imports the connection as a run opens, which on a loaded machine
+ * can take longer than a test may. */
+beforeAll(async () => {
+  await import("@psi/transport/sftpRunConnection");
+}, 60_000);
 
 const RELAY = "wss://relay.example.org/sftp";
 
