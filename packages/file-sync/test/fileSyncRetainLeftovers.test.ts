@@ -981,6 +981,26 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
   });
 });
 
+describe("a leftover a retain-mode run does not ignore", () => {
+  test.each([
+    ["lock file", "p1-q1-lock.json"],
+    ["joining file", sizedControlName("p1", "joining", 9)],
+  ])(
+    "a %s is refused with the step to delete it, not the sweep",
+    async (_, name) => {
+      const files = new Map([[`${DIR}/${name}`, Buffer.alloc(0)]]);
+      const conn = await openParty(files, {});
+      const err = await rejectionOf(conn.synchronize());
+      await conn.close();
+      expect((err as Error).message).toBe(
+        "the exchange directory holds files from another run. Check that " +
+          "neither side is running, then delete the listed files.",
+      );
+      expect(sanitizeErrorForDisplay(err)).toContain(name);
+    },
+  );
+});
+
 describe("a rerun after a bilateral-mode mismatch", () => {
   // One party in retain mode, the other not: both refuse at rendezvous and
   // leave their hellos. Then both rerun in retain mode, either at once or once

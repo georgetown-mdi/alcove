@@ -52,6 +52,8 @@ import {
   errorMessage,
 } from "@alcove/errors/errors";
 import {
+  CLEAR_LEFTOVER_FILES_STEP,
+  DELETE_LEFTOVER_FILES_STEP,
   failureCauseError,
   failureCauseSentence,
   formatFileAge,
@@ -1589,11 +1591,10 @@ export class FileSyncRendezvous {
             ? failureCauseSentence(sharedName)
             : onlyOutboundHellos
               ? unfinishedHelloRefusal(ignoredPastAgeMs)
-              : "the exchange directory must be empty except for a single " +
-                "peer hello, but holds unexpected protocol files. Remove them " +
-                "after confirming no other session is using this path, or " +
-                "re-run with --sweep-exchange-files to clear every protocol " +
-                "file.",
+              : "the exchange directory holds files from another run. " +
+                (deps.options().retainFiles
+                  ? DELETE_LEFTOVER_FILES_STEP
+                  : CLEAR_LEFTOVER_FILES_STEP),
           "unexpected protocol file(s)",
           // dirsDisplay names both halves in split mode: unexpectedProtocol
           // can hold outbound leftovers as well as inbound ones, so
@@ -1623,18 +1624,17 @@ export class FileSyncRendezvous {
       if (peerHellos.length > 1) {
         const fileNames = peerHellos.map((file) => file.name);
         const refusal = entryGuardRefusal(
-          "a shared folder serves one partner, but several partner " +
-            "hello files are present. Check whether another session is using " +
-            "this path. If none is, " +
-            (deps.options().retainFiles
-              ? deps.options().ignoreFilesOlderThanMs ===
+          deps.options().retainFiles
+            ? "a shared folder serves one partner, but several partner " +
+                "hello files are present. Check whether another session is " +
+                "using this path. If none is, " +
+                (deps.options().ignoreFilesOlderThanMs ===
                 IGNORE_FILES_OLDER_THAN_INFINITE
-                ? `set ${IGNORE_FILES_OLDER_THAN_KEY} to a duration, then ` +
-                  "rerun once they are older than it, and the run starts."
-                : `rerun once they are older than ${IGNORE_FILES_OLDER_THAN_KEY} ` +
-                  "(your peer timeout when unset), and the run starts."
-              : "one of you reruns with --sweep-exchange-files, then the " +
-                "other starts."),
+                  ? `set ${IGNORE_FILES_OLDER_THAN_KEY} to a duration, then ` +
+                    "rerun once they are older than it, and the run starts."
+                  : `rerun once they are older than ${IGNORE_FILES_OLDER_THAN_KEY} ` +
+                    "(your peer timeout when unset), and the run starts.")
+            : `several partner hello files are present. ${CLEAR_LEFTOVER_FILES_STEP}`,
           "peer hello files",
           scope.inboundPath,
           fileNames,

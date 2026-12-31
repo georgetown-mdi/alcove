@@ -2215,12 +2215,11 @@ describe("a console run that failed on a catalog cause", () => {
       "a file of this side's name at entry",
       { kind: "shared-name-at-entry" },
       "1 unexpected protocol file(s) in /x: site-hello-0.json",
-      "The likely cause is that both parties set the same peer_id: set a " +
-        "different peer_id on one side, changing its text rather than only " +
-        "fields such as %Y or %K. If instead the listed files are left over " +
-        "from an earlier run of this party, remove them after confirming no " +
-        "other session is using this path, or re-run with " +
-        "--sweep-exchange-files to clear every protocol file.",
+      "Check that neither side is running, then one side runs first, once, " +
+        "with --sweep-exchange-files. A partner still waiting clears its " +
+        "files itself, usually in about 1 hour. If this happens again, both " +
+        "parties may have set the same peer_id: set a different peer_id on " +
+        "one side, changing its text rather than only fields such as %Y or %K.",
     ],
   ] as const)(
     "%s, relayed as the CLI reports it, keeps the chain and shows no escaped break",

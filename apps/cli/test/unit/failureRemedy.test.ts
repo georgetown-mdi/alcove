@@ -958,18 +958,34 @@ test("the kept-setup step for a partner that does not sign names a key held in V
   );
 });
 
-test("a file of this side's name at entry names peer_id and the sweep flag", () => {
-  expect(rendered(SAMPLES["shared-name-at-entry"][0])).toBe(
-    "The exchange directory holds a hello file with this side's name, so " +
-      "this run takes it for its own leftover.\n" +
-      "The likely cause is that both parties set the same peer_id: set a " +
-      "different peer_id on one side, changing its text rather than only " +
-      "fields such as %Y or %K. If instead the listed files are left over " +
-      "from an earlier run of this party, remove them after confirming no " +
-      "other session is using this path, or re-run with " +
-      "--sweep-exchange-files to clear every protocol file.",
-  );
-});
+test.each([
+  [
+    "names the sweep flag",
+    false,
+    "then one side runs first, once, with --sweep-exchange-files. A partner " +
+      "still waiting clears its files itself, usually in about 1 hour.",
+  ],
+  [
+    "names no sweep where files are kept",
+    true,
+    "then delete the listed files.",
+  ],
+])(
+  "a file of this side's name at entry %s, ahead of a shared peer_id",
+  (_, retainFiles, step) => {
+    const cause = SAMPLES["shared-name-at-entry"][0];
+    const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
+    markRemedyContext(err, { retainFiles });
+    expect(renderFailureForOperator(err)).toBe(
+      "The exchange directory holds a hello file with this side's name, so " +
+        "this run takes it for its own leftover.\n" +
+        `Check that neither side is running, ${step} ` +
+        "If this happens again, both parties may have set the same peer_id: " +
+        "set a different peer_id on one side, changing its text rather than " +
+        "only fields such as %Y or %K.",
+    );
+  },
+);
 
 test("a WebRTC no-show from a key file names an older copy of the key file among its causes", () => {
   const [, , webrtc] = SAMPLES["partner-never-arrived"];

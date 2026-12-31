@@ -146,8 +146,9 @@ export const FIELD_DOCS: Array<{ path: Array<string>; lines: Array<string> }> =
       path: ["connection", "options"],
       lines: [
         "Connection tuning. Defaults shown; most exchanges leave these untouched.",
-        "For a scheduled run, also set a stable peer_id naming this party, so a",
-        "file a killed run left behind stops the next run with the file named:",
+        "For a scheduled run without retain_files, also set a stable peer_id",
+        "naming this party, so a file a killed run left behind stops the next",
+        "run with the file named:",
         "  peer_id: agency-a",
         "If the partner's file transfer refuses a file name it has passed",
         "before, add fields Alcove fills in for each run, such as the UTC",
@@ -199,8 +200,8 @@ export const FIELD_DOCS: Array<{ path: Array<string>; lines: Array<string> }> =
         "Keep every message as a durable transcript instead of deleting it.",
         "Requires lockless_rendezvous and timestamp_in_filename both true; both",
         "parties must set it identically. A later exchange may reuse the",
-        "directory if each run writes new file names: give peer_id date and",
-        "time fields, for example site-%Y%m%d%H%M%S.",
+        "directory if each run writes new file names: leave peer_id unset, or",
+        "give it date and time fields, for example site-%Y%m%d%H%M%S.",
       ],
     },
     {

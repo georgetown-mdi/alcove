@@ -6,6 +6,7 @@
 // remedy every app states alike, naming none, is here for the apps to share.
 
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import {
   TURN_PROVIDERS,
   TURN_KEY_REFUSED_STATUSES,
@@ -2623,6 +2624,21 @@ export const metYoungestPartnerFileStep = ({
   "-hello-<number>.json in your folder or folders, if no other exchange uses " +
   "them. Ask them to start again, then accept again, with any new " +
   `invitation. The file: ${shownName}`;
+
+/**
+ * The command line's step for files another run left in the exchange folder.
+ * The time is the default wait on a silent partner; a partner that set its own
+ * `inactivity_timeout_ms`, or is matching large files, takes that long.
+ */
+export const CLEAR_LEFTOVER_FILES_STEP =
+  "Check that neither side is running, then one side runs first, once, with " +
+  "--sweep-exchange-files. A partner still waiting clears its files itself, " +
+  `usually in about ${formatWaitDuration(DEFAULT_PEER_INACTIVITY_TIMEOUT_MS)}.`;
+
+/** {@link CLEAR_LEFTOVER_FILES_STEP} where this side sets `retain_files`, which
+ * refuses the sweep. */
+export const DELETE_LEFTOVER_FILES_STEP =
+  "Check that neither side is running, then delete the listed files.";
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

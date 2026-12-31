@@ -1866,7 +1866,7 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
 
     await expect(p.rdv.run(p.scope)).rejects.toMatchObject({
       name: "OtherRunFilesAtEntryError",
-      message: expect.stringContaining("unexpected protocol file"),
+      message: expect.stringContaining("holds files from another run"),
     });
   });
 
@@ -1986,10 +1986,10 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
 
 describe("FileSyncRendezvous entry-guard refusals at the display boundary", () => {
   const PEER_HELLOS_REFUSAL =
-    "a shared folder serves one partner, but several partner hello files " +
-    "are present. Check whether another session is using this path. If none " +
-    "is, one of you reruns with --sweep-exchange-files, then the other starts.";
-  const PEER_HELLOS_REFUSAL_LENGTH = 212;
+    "several partner hello files are present. Check that neither side is " +
+    "running, then one side runs first, once, with --sweep-exchange-files. A " +
+    "partner still waiting clears its files itself, usually in about 1 hour.";
+  const PEER_HELLOS_REFUSAL_LENGTH = 211;
   // A path an operator would really configure. The rest of this suite runs on
   // the two-character DIR, which is precisely the wrong measurement here: the
   // path shares one rendered link with the filenames.
@@ -2093,9 +2093,9 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
     // The refusal and the step that clears it, which is what the operator is
     // here for, and the sweep pointer the step ends on.
-    expect(rendered).toContain("must be empty except for a single peer hello");
+    expect(rendered).toContain("holds files from another run");
     expect(rendered).toContain(
-      "Remove them after confirming no other session is using this path",
+      "Check that neither side is running, then one side runs first",
     );
     expect(rendered).toContain("--sweep-exchange-files");
     // The refusal alone -- what an operator sees if only the leading link
@@ -2187,7 +2187,6 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(err).toBeInstanceOf(UsageError);
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
-    expect(rendered).toContain("a shared folder serves one partner");
     expect((err as Error).message).toBe(PEER_HELLOS_REFUSAL);
     expect((err as Error).message.length).toBe(PEER_HELLOS_REFUSAL_LENGTH);
     expect((err as Error).message.length).toBeLessThanOrEqual(
@@ -2223,9 +2222,6 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
     expect(rendered.split("\ncaused by: ")[0]).toBe(PEER_HELLOS_REFUSAL);
-    expect(rendered).toContain(
-      "one of you reruns with --sweep-exchange-files, then the other starts.",
-    );
     expect(detailLink(rendered)).toContain("12 peer hello files");
     expect(detailLink(rendered).length).toBeLessThanOrEqual(
       DEFAULT_MAX_DISPLAY_LENGTH,
@@ -2457,7 +2453,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(err).toBeInstanceOf(UsageError);
     const rendered = sanitizeErrorForDisplay(err);
     // The refusal and the step that clears it, in the leading link.
-    expect(rendered).toContain("must be empty except for a single peer hello");
+    expect(rendered).toContain("holds files from another run");
     expect(rendered).toContain("--sweep-exchange-files");
     // The detail link: the true count, the directory, and the names behind the
     // planted one, each still whole enough to act on.

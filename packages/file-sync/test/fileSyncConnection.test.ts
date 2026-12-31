@@ -4402,7 +4402,7 @@ test.each(entryPreconditionCells)(
       // What it must never be is the precondition rejection, so that message,
       // not the shared UsageError class, is the discriminator.
       expect(err instanceof Error ? err.message : "").not.toContain(
-        "must be empty except for a single peer hello",
+        "holds files from another run",
       );
       expect(err instanceof Error ? err.message : "").not.toContain(
         "a hello file with this side's name",

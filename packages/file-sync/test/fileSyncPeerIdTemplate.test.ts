@@ -289,22 +289,27 @@ describe("a partner id that fits this party's peer_id", () => {
       expect(files.has(`${DIR}/${partnerHello}`)).toBe(true);
     });
 
-  test("the start-up refusal of unrelated leftover files is unchanged", async () => {
-    const lockName = "partner-site-lock.json";
-    const files = new Map<string, Buffer>([
-      [`${DIR}/${lockName}`, Buffer.from("{}")],
-    ]);
-    const { conn } = await openParty(files, configured("site"));
-    const err = await rejectionOf(conn.synchronize());
-    expect(err).toBeInstanceOf(UsageError);
-    expect((err as Error).message).toBe(
-      "the exchange directory must be empty except for a single peer " +
-        "hello, but holds unexpected protocol files. Remove them after " +
-        "confirming no other session is using this path, or re-run with " +
-        "--sweep-exchange-files to clear every protocol file.",
-    );
-    expect(sanitizeErrorForDisplay(err)).toContain(lockName);
-  });
+  for (const { kind, name } of [
+    { kind: "lock file", name: "partner-site-lock.json" },
+    { kind: "joining file", name: joiningName("partner") },
+    { kind: "message", name: "partner-2394.json" },
+    { kind: "acknowledgment", name: "partner-site-hello-47-ack.json" },
+  ])
+    test(`the start-up refusal of a leftover ${kind} names it and how to clear it`, async () => {
+      const files = new Map<string, Buffer>([
+        [`${DIR}/${name}`, Buffer.from("{}")],
+      ]);
+      const { conn } = await openParty(files, configured("site"));
+      const err = await rejectionOf(conn.synchronize());
+      expect(err).toBeInstanceOf(UsageError);
+      expect((err as Error).message).toBe(
+        "the exchange directory holds files from another run. Check that " +
+          "neither side is running, then one side runs first, once, with " +
+          "--sweep-exchange-files. A partner still waiting clears its files " +
+          "itself, usually in about 1 hour.",
+      );
+      expect(sanitizeErrorForDisplay(err)).toContain(name);
+    });
 
   for (const mode of [
     { name: "lock rendezvous", extra: {} },
