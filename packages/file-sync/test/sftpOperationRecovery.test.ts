@@ -9,7 +9,10 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
+  FILE_HEAD_BYTES,
+  attemptDelete,
   failedByLosingItsSession,
+  fileRead,
   indeterminateWriteError,
   isReadSizeRefusal,
   putReissueFor,
@@ -182,6 +185,132 @@ describe("repeating a delete", () => {
     const run = attempt();
     await reissueDelete(run);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  const bytes = (length: number, first = 4) =>
+    new Uint8Array(length).fill(7).fill(first, 0, 1);
+  const checked = (
+    run: () => Promise<void>,
+    read: Uint8Array,
+    there: Uint8Array | Error,
+  ) =>
+    reissueDelete(run, {
+      head: fileRead("/remote/id-48.json", read).head,
+      readHead: () =>
+        there instanceof Error
+          ? Promise.reject(there)
+          : Promise.resolve(there.subarray(0, FILE_HEAD_BYTES)),
+    });
+
+  test.each([200, FILE_HEAD_BYTES, 16, 0])(
+    "the file that was read, of %i bytes, is deleted",
+    async (length) => {
+      const run = attempt();
+      await checked(run, bytes(length), bytes(length));
+      expect(run).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test.each([
+    ["the partner's next message", bytes(200), bytes(200, 5)],
+    ["a short next message", bytes(16), bytes(16, 5)],
+    ["a file still being written", bytes(200), bytes(3)],
+    ["a file still empty", bytes(200), bytes(0)],
+    ["a longer file with the same start", bytes(16), bytes(17)],
+    ["a file where an empty one was read", bytes(0), bytes(16)],
+  ])("%s under the name stays, and the delete is done", async (...files) => {
+    const run = attempt();
+    const [, read, there] = files;
+    await expect(checked(run, read, there)).resolves.toBeUndefined();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test.each([2, "ENOENT"])(
+    "a file gone when its start is read (code %s) is the first delete landed",
+    async (code) => {
+      const run = attempt();
+      await expect(
+        checked(run, bytes(200), withCode(code)),
+      ).resolves.toBeUndefined();
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
+  test("a file gone once its start was read is done too", async () => {
+    await expect(
+      checked(attempt(withCode(2)), bytes(200), bytes(200)),
+    ).resolves.toBeUndefined();
+  });
+
+  test.each([
+    ["refused", withCode(3)],
+    ["cut off", lost],
+    ["stalled", new TransportOperationStalledError("stalled")],
+  ])(
+    "a read of the start that is %s rejects, and nothing is deleted",
+    async (_name, failure) => {
+      const run = attempt();
+      await expect(checked(run, bytes(200), failure)).rejects.toBe(failure);
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("the attempts at a delete", () => {
+  const path = "/remote/id-48.json";
+  const read = () => fileRead(path, new Uint8Array(200).fill(4));
+  const headThere = (first: number) =>
+    vi.fn(() => Promise.resolve(new Uint8Array(FILE_HEAD_BYTES).fill(first)));
+
+  test("a file read is held as a copy of its start alone", () => {
+    const data = new Uint8Array(1_000).fill(4);
+    const { head } = fileRead(path, data);
+    data.fill(5);
+    expect(head).toEqual(new Uint8Array(FILE_HEAD_BYTES).fill(4));
+    expect(head.buffer.byteLength).toBe(FILE_HEAD_BYTES);
+  });
+
+  test("a file this side did not read is deleted on each attempt, unchecked", async () => {
+    const readHead = headThere(4);
+    const run = attempt(lost);
+    for (let attempts = 0; attempts < 2; attempts++)
+      await expect(attemptDelete(run, undefined, readHead)).rejects.toBe(lost);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(readHead).not.toHaveBeenCalled();
+  });
+
+  test("the first attempt checks nothing, and a missing file rejects", async () => {
+    const readHead = headThere(5);
+    const missing = withCode(2);
+    await expect(
+      attemptDelete(attempt(missing), read(), readHead),
+    ).rejects.toBe(missing);
+    expect(readHead).not.toHaveBeenCalled();
+  });
+
+  test("each attempt after a failed one checks the file, one cut off at its check included", async () => {
+    const file = read();
+    const cut = attempt(lost);
+    await expect(attemptDelete(cut, file, headThere(4))).rejects.toBe(lost);
+    await expect(
+      attemptDelete(cut, file, () => Promise.reject(lost)),
+    ).rejects.toBe(lost);
+    expect(cut).toHaveBeenCalledTimes(1);
+
+    const run = attempt();
+    await attemptDelete(run, file, headThere(5));
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test("a delete that went through leaves the next one a first attempt", async () => {
+    const file = read();
+    await expect(attemptDelete(attempt(lost), file, headThere(4))).rejects.toBe(
+      lost,
+    );
+    await attemptDelete(attempt(), file, headThere(4));
+    const readHead = headThere(4);
+    await attemptDelete(attempt(), file, readHead);
+    expect(readHead).not.toHaveBeenCalled();
   });
 });
 

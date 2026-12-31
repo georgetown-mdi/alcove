@@ -147,6 +147,7 @@ Each fails with a terminal `TransportOperationStalledError`.
 - **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, reset by each acknowledgement whichever of the WRITEs in flight it answers, the closing CLOSE included.
   It does not retry a write the server refused, and a refused write fails the whole `put()`.
 - **`createExclusive()`, `rename()`, `delete()`, `safeDelete()`, `exists()`**: **60 seconds** for the whole operation, the follow-up STAT of an exclusive create included.
+  The read that checks a file before a repeated delete ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#re-issuing-an-operation)) has **60 seconds** of its own, over the whole read, in the CLI's adapter too.
 
 The bounds only race: a request they abandon can still be answered, and its reply is then discarded.
 A `get()` or `put()` that fails abandons every request it has in flight, not only the one that failed.
