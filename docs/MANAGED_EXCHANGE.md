@@ -2056,10 +2056,13 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     in the date format shown, gives a value that can be matched on, and it
     follows each choice you make. A low count, or none, can mean a wrong column
     or a wrong date format. Where no record has a usable value, the line says
-    so, and you can go on. Only the first 1,000 records are counted, so a column
-    that is empty only later in the file is not caught here, and a date that
-    fits two formats counts under either. The records are read in your browser,
-    and neither they nor the counts are saved.
+    so. You can still accept, but a run stops before it connects when a column
+    it matches on has no usable value in the whole file ("A column with no
+    values" under [The input file each run](#the-input-file-each-run)). Only the
+    first 1,000 records are counted, so a column that is empty only later in the
+    file is not caught here, and a date that fits two formats counts under
+    either. The records are read in your browser, and neither they nor the
+    counts are saved.
   - **An exchange that finds its columns by their names** shows the lines without
     a choice, because each run finds the columns in your file. If a line has no
     column, check that you have the right file, or rename the column in it to

@@ -30,6 +30,7 @@ import {
   getManagedExchange,
   putManagedExchange,
 } from "@psi/managed/managedExchangeStore";
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -1482,7 +1483,9 @@ describe("applying a partner's terms update", () => {
     );
   });
 
-  test("a changed count is said once with its line's name, those there at first are not, and no value of the file is shown", async () => {
+  /** A review of two records, whose counts a column or a date format can
+   * change. */
+  async function reviewingCounts() {
     const metadata = inferMetadata([...LINKAGE_COLUMNS, "phone"], []);
     const update = await updateAddingPhone();
     const { linkageTerms } = await decodeTermsUpdate(
@@ -1500,16 +1503,21 @@ describe("applying a partner's terms update", () => {
     await checkUpdate(update);
     const status = listenForStatus();
     const counts = () => status.heard().filter((text) => /usable/i.test(text));
+    await chooseTermsInputFile(
+      `${[...LINKAGE_COLUMNS, "phone"].join(",")}\n` +
+        "Ada,Lovelace,12/31/1965,123456781,202-555-0143\n" +
+        "Grace,Hopper,12/30/1966,123456782,\n",
+    );
+    await expect
+      .element(lineFor(PHONE_LINE))
+      .toHaveAccessibleDescription("Usable in 1 of 2 records.");
+    await flushPendingUpdates();
+    return { record, status, counts };
+  }
+
+  test("a changed count is said once with its line's name, those there at first are not, and no value of the file is shown", async () => {
+    const { record, status, counts } = await reviewingCounts();
     try {
-      await chooseTermsInputFile(
-        `${[...LINKAGE_COLUMNS, "phone"].join(",")}\n` +
-          "Ada,Lovelace,12/31/1965,123456781,202-555-0143\n" +
-          "Grace,Hopper,12/30/1966,123456782,\n",
-      );
-      await expect
-        .element(lineFor(PHONE_LINE))
-        .toHaveAccessibleDescription("Usable in 1 of 2 records.");
-      await flushPendingUpdates();
       expect(counts()).toEqual([]);
 
       const said: Array<string> = [];
@@ -1542,6 +1550,33 @@ describe("applying a partner's terms update", () => {
     expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
       record.exchangeFile,
     );
+  });
+
+  test("two counts that change one right after the other are both said", async () => {
+    const { status, counts } = await reviewingCounts();
+    try {
+      // No time passes between the two choices, so the second is inside the
+      // first announcement's delay.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await userEvent.selectOptions(lineFor(PHONE_LINE), "column:last_name");
+      await userEvent.selectOptions(
+        lineFor(`${DOB_LINE}: date format`),
+        "MM/DD/YYYY",
+      );
+      await expect
+        .element(lineFor(`${DOB_LINE}: date format`))
+        .toHaveAccessibleDescription(/Usable in 2 of 2 records\.$/);
+      expect(counts()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(ARRIVAL_DELAY_MS);
+      await expect.poll(counts).toHaveLength(1);
+      expect(counts()[0]).toContain(
+        `${PHONE_LINE}: No record in your file has a usable value. Check the column.`,
+      );
+      expect(counts()[0]).toContain(`${DOB_LINE}: Usable in 2 of 2 records.`);
+    } finally {
+      vi.useRealTimers();
+      status.stop();
+    }
   });
 
   test("shows the change an update from the command line makes and saves it on Accept", async () => {

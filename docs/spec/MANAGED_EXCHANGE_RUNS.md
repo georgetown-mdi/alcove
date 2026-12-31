@@ -445,7 +445,7 @@ A partner's changed terms applied between runs, from a terms update or a kept pr
 - **What it decides.** Nothing. A line with no usable value says so and says to check the column, and also the date format where one can be chosen. Accept is offered as without it, and the check at the write does not compare it. Only the number is shown. No value of a record is shown, logged, or stored, and neither is the count stored.
 - **Where there is none.** A file whose first records cannot be read, or that has no record, gives no count, and the review is otherwise the same. An attended run's question has none.
 
-The count has these limits. A column that is empty only later in the file is not caught. Two date formats that the same dates fit, such as `03/04/1990`, give the same count. The counter reads one record at a time, so it counts a value that a shared-value screen or a rule of a linkage key drops later. A blank cell counts as usable where the field is read with no cleaning step to drop it and another record has a value.
+The count has these limits. A column that is empty only later in the file is not caught. Two date formats that the same dates fit, such as `03/04/1990`, give the same count. The counter reads one record at a time, so it counts a value that a shared-value screen or a rule of a linkage key drops later. Nor does it apply a cleaning entry's `nullIfLastName` rule, so a first name that the rule drops beside a listed last name is counted. A blank cell counts as usable where the field is read with no cleaning step to drop it and another record has a value.
 
 **What the document takes.** Beside the new `linkageTerms` and `expectedPartnerDeduplicate`, `managedCleaningUnder` (`managedTermsColumns.ts`) sets this party's `standardization`:
 

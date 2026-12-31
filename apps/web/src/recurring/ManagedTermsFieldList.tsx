@@ -123,20 +123,22 @@ function useChangedCounts(lines: ReadonlyArray<NamedLine>): string {
   });
   useEffect(() => {
     const before = said.current;
-    said.current = new Map([...(before ?? []), ...now]);
+    const record = () => {
+      said.current = new Map([...(before ?? []), ...now]);
+    };
     setSpoken("");
     const changed = now.filter(
       ([label, text]) => before !== undefined && before.get(label) !== text,
     );
-    if (changed.length === 0) return;
+    if (changed.length === 0) {
+      record();
+      return;
+    }
     // Behind what the review itself says of the same choice.
-    const timer = setTimeout(
-      () =>
-        setSpoken(
-          changed.map(([label, text]) => `${label}: ${text}`).join(" "),
-        ),
-      ARRIVAL_DELAY_MS,
-    );
+    const timer = setTimeout(() => {
+      record();
+      setSpoken(changed.map(([label, text]) => `${label}: ${text}`).join(" "));
+    }, ARRIVAL_DELAY_MS);
     return () => clearTimeout(timer);
   }, [JSON.stringify(now)]);
   return spoken;

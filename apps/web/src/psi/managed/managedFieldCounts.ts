@@ -17,8 +17,9 @@ import type { CSVFirstRows, CSVRow } from "@alcove/csv/file";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedInputHeader } from "./managedTermsColumns";
 
-/** How many records a count is over at most: few enough to count again on the
- * page's own thread each time a column or a date format is chosen. */
+/** How many records a count is over at most, a working value: few enough to
+ * count again on the page's own thread each time a column or a date format is
+ * chosen. */
 export const COUNTED_RECORDS_MAX = 1000;
 
 /** The first records of the input file, held only while a review is open. */
@@ -57,7 +58,7 @@ export function managedFirstRecordsOf({
  * The count of each field a key of `exchangeFile` reads from a column of the
  * file `header` and `records` were read from, by the field's name. Each is read
  * as a run under that document reads it: from the same column, with the same
- * cleaning.
+ * cleaning steps. A `nullIfLastName` rule is not applied.
  *
  * A field in `datesUnread` has none, since the format its dates are read in may
  * still change, nor has one whose cleaning cannot be run. A file with no record
