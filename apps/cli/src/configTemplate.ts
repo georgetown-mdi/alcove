@@ -146,7 +146,7 @@ export const FIELD_DOCS: Array<{ path: Array<string>; lines: Array<string> }> =
       path: ["connection", "options"],
       lines: [
         "Connection tuning. Defaults shown; most exchanges leave these untouched.",
-        "Add peer_id only if a file transfer routes by a fixed file name prefix.",
+        "  peer_id: agency-a  # only if a file transfer needs a fixed name prefix",
       ],
     },
     {
