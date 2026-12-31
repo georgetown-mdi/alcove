@@ -2552,8 +2552,10 @@ column by name:
    entries followed by the candidates. Only a candidate is taken: where the rule
    gives a column the block lists, none is found. An `ssn4` field can so bind to
    an `ssn` candidate, and of two candidates of one type the first is taken.
-4. A `common_id` field with two or more `common_id` columns, stated or
-   candidate, binds to none, and the run refuses it as undecided.
+4. A `common_id` field with two or more `common_id` candidates binds to none,
+   and the run refuses it as undecided. A column the block lists for another
+   use is not counted, so beside one listed as `ignored` a single candidate is
+   taken.
 
 The column found has the entry inference gives it, `role: linkage` and
 `is_payload: false`, and the field has the pipeline this document lists for its
@@ -2575,7 +2577,9 @@ The rule is local.
 It decides which of this party's columns is read, and changes neither the terms
 nor what is sent, so the partner's version need not have it.
 Nothing is written to the specification.
-The web application's runs do not apply it: a field with no column stops the run
+The web application's runs do not apply it: a field with no column that a key
+matches on stops the run, and where only a key's condition reads the field, the
+run counts every record as having no valid value for it
 ([Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)).
 
 ## See also
