@@ -202,9 +202,8 @@ export function builder(cmd: Argv): Argv {
               "matched record. The display before the run lists the columns sent\n" +
               "and the ones held back. To send one held back, rename it to a\n" +
               "name Alcove does not recognize, or set the exchange up from a\n" +
-              "configuration ('alcove init'). To choose the columns sent, write a\n" +
-              "configuration with 'alcove init URL INPUT_FILE' and run\n" +
-              "'alcove exchange'. Each step waits up to one poll interval\n" +
+              "configuration ('alcove init'), which also chooses the other\n" +
+              "columns sent. Each step waits up to one poll interval\n" +
               "(--polling-frequency), so even a small practice run takes a\n" +
               "minute or more.\n" +
               "There is no shared secret, so anyone who administers the server or\n" +

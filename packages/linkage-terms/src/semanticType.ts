@@ -31,6 +31,7 @@ export const HELD_BACK_TYPES = [
   "full_name",
   "middle_name",
   "former_name",
+  "other_name",
   "address_line",
   "mailing_city",
   "mailing_zip",

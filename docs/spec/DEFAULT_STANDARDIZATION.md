@@ -2275,31 +2275,43 @@ file is read by a version that recognizes none of these names.
 Each party's own version decides which of its columns it recognizes, so in
 direct mode a partner on such a version sends these columns.
 
+This goes by the header alone.
+A header that is a code (`PID.5.1`), a question (`What is your name?`), or an
+ID name not recognized as one (`SSID`), and one with a word that is not listed,
+is sent in direct mode, whatever the column holds.
+The list a run shows before it starts is where the person running it sees each
+column sent and each one held back.
+
 A held back name is composed of parts. The first table lists the words each part
 can be, and the second the forms of each type: the parts in order, where a `?`
 marks a part a name can leave out.
 The words are read together or apart, and with punctuation between them as with
 a space, so `PAT_NAME`, `HomeAddress1`, `Address (Mailing)`, and
 `Name (Last, First)` are held back names.
+A last part in brackets is also read as left out, so `DOB (mm/dd/yyyy)` and
+`Given Name(s)` are held back as `DOB` and `Given Name`, and `Address (Work)` as
+`Address`.
+A word for the person can be plural or possessive, as in `Clients Last Name` or
+`Patient's Name`.
 A name in the tables above keeps its type there, and an identifier name
 ([Names outside the tables](#names-outside-the-tables)), such as
 `PAT_PHONE_NUMBER` or `EmployeeID`, stays one.
 
 | Part | Words |
 | ---- | ----- |
-| `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `employee`, `resident` |
+| `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `mbr`, `prsn`, `indv`, `indiv`, `ind`, `recip`, `bene`, `benef`, `beneficiary`, `insured`, `claimant`, `stu`, `child`, `chld`, `kid`, `youth`, `minor`, `infant`, `baby`, `newborn`, `juvenile`, `juv`, `arrestee`, `def`, `deft`, `respondent`, `petitioner`, `probationer`, `parolee`, `party`, `victim`, `survivor`, `decedent`, `deceased`, `decd`, `tenant`, `guest`, `veteran`, `voter`, `contact`, `case`, `household`, `head_of_household`, `hoh`, `payroll`, `emp`, `ee`, `employee`, `resident` |
 | `time` | `current`, `previous`, `prev`, `former`, `prior`, `permanent`, `primary` |
 | `place` | `home`, `street`, `mailing`, `mail`, `postal`, `residential`, `residence`, `res`, `physical`, `full` |
 | `address` | `address`, `addr`, `street`, `street_address`, `street_addr` |
 | `add` | `add` |
-| `line` | `line` |
+| `line` | `line`, `ln` |
 | `number` | `1`, `2`, `3`, `4`, `number_1`, `number_2`, `number_3`, `number_4` |
 | `area` | `city_state`, `city_state_zip`, `city_state_zip_code`, `city_st_zip` |
 | `whole` | `full`, `complete`, `legal`, `current`, `full_legal`, `legal_full` |
 | `name` | `name` |
-| `nm` | `nm` |
-| `last` | `last`, `last_name`, `lname`, `surname` |
-| `first` | `first`, `first_name`, `fname` |
+| `nm` | `nm`, `nam` |
+| `last` | `last`, `last_name`, `lname`, `surname`, `lst`, `srnm` |
+| `first` | `first`, `first_name`, `fname`, `fst`, `frst`, `1st` |
 | `and` | `and` |
 | `initial` | `mi`, `m`, `middle`, `middle_name`, `middle_initial` |
 | `middle` | `middle`, `middle_name`, `middle_names`, `middle_nm`, `mid_name`, `m_name`, `middle_initial`, `middle_init` |
@@ -2308,11 +2320,14 @@ A name in the tables above keeps its type there, and an identifier name
 | `former` | `maiden`, `married`, `former`, `previous`, `prev`, `prior`, `birth` |
 | `part` | `name`, `nm`, `first_name`, `middle_name`, `last_name`, `surname` |
 | `at_birth` | `at_birth` |
+| `alias` | `alias`, `aliases`, `aka`, `akas`, `nickname`, `nick_name` |
+| `preferred` | `preferred` |
 | `mailing` | `mailing`, `mail` |
-| `physical` | `physical`, `residential`, `residence`, `res` |
+| `physical` | `physical`, `residential`, `residence`, `res`, `home` |
 | `city` | `city`, `city_name` |
 | `zip` | `zip`, `zip_code`, `zip_5`, `postal_code`, `post_code` |
-| `birthplace` | `birth_city`, `city_of_birth`, `birth_place`, `place_of_birth` |
+| `birthplace` | `birth_city`, `city_of_birth`, `birth_place`, `place_of_birth`, `brth_city`, `brth_place` |
+| `birth_date` | `brth_dte`, `date_of_brth`, `dt_of_brth` |
 | `matched` | each name the tables above list for a matched type |
 
 | Held back type | Forms |
@@ -2320,23 +2335,32 @@ A name in the tables above keeps its type there, and an identifier name
 | `full_name` | `person? whole? name`, `person whole? nm`, `whole nm`, `person? name whole`, `person? whole? name? last and? first initial? name?`, `person? whole? name? first initial? and? last name?` |
 | `middle_name` | `person? whole? middle`, `person? name middle`, `person mi` |
 | `former_name` | `person? maiden`, `person? former part`, `person? part former`, `person? part at_birth` |
+| `other_name` | `person? alias part?`, `person? preferred part`, `person? part preferred` |
 | `address_line` | `person? time? place? address line? number?`, `person? address line? number? time? place?`, `person? address time? place? line? number?`, `person? place address line? number? time`, `person time? place? add line? number?`, `time place? add line? number?`, `place add line? number?`, `add line? number`, `person? time? place? area` |
 | `mailing_city` | `person? mailing address? city`, `person? city mailing` |
 | `mailing_zip` | `person? mailing address? zip`, `person? zip mailing` |
-| `physical_city` | `person? physical city` |
-| `physical_zip` | `person? physical zip` |
+| `physical_city` | `person? physical address? city` |
+| `physical_zip` | `person? physical address? zip` |
 | `birth_city` | `person? birthplace` |
-| `person_detail` | `person matched` |
+| `person_detail` | `person? matched`, `person? last nm`, `person? last name`, `person? first nm`, `person? first name`, `person last`, `person first`, `person? birth_date` |
 
-The parts leave out another person's name or address, such as `parent_name` or
-`provider_address`, and a name that is as often no person's, such as
-`file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`.
-They also leave out a work or billing address, and `add` and `mi` alone.
+A name that ends in an `ssn`, `ssn4`, or `date_of_birth` name of the tables
+above is held back too, whatever stands before it, such as `MOTHER_DOB` or
+`Dependent SSN`.
+The ending is a word or words of its own, or is run together with the word
+before it where it is `ssn`, `ssn4`, `dob`, or seven letters or longer, as in
+`motherssn`: `jobdate` is not a birth date, though it ends in `bdate`.
+The name `social` is left out, since it ends other words.
+
+Another person's name or address, such as `parent_name` or `provider_address`,
+is not held back, nor is a name that is as often no person's, such as
+`file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`,
+a work or billing address, or `add` or `mi` alone.
 In direct mode each is sent.
-The `person` part has three words the
-[words for the person](#names-after-a-word-for-the-person) do not: `pat`,
-`employee`, and `resident`. A name of a matched type after one of them, such as
-`PAT_FIRST_NAME`, is held back and not matched on.
+The `person` part has more words than the
+[words for the person](#names-after-a-word-for-the-person) the tables match on.
+A name of a matched type after one of the others, such as `PAT_FIRST_NAME`, is
+held back and not matched on.
 
 ### Two columns of one type
 
@@ -2356,10 +2380,8 @@ The tables leave out a name that is as likely to be something else, since
 inferring it would match on the wrong value or hold back a column meant to be
 sent:
 
-- Another name of the person, or another person's: `alias`, `preferred_name`,
-  `nickname`, `parent_last_name`, `mother_first_name`,
-  `mothers_maiden_name`, `guardian_phone`, `provider_last_name`,
-  `subscriber_dob`.
+- Another person's name or phone: `parent_last_name`, `mother_first_name`,
+  `mothers_maiden_name`, `guardian_phone`, `provider_last_name`.
 - Part of a value: `birth_day`, `birth_month`, `birth_year`, `last4`, `zip4`.
 - A word or abbreviation with other common meanings: `number`, `date`,
   `given`, `family`, `fn`, `ln`, `soc`, `ss`, `st`, `ph`, `mail`,

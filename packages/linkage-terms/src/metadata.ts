@@ -722,9 +722,61 @@ const PHONE_WORDS: ReadonlyArray<string> = [
 
 /** The parts of {@link HELD_BACK_NAME_PARTS} but `matched`. */
 const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  // The three words after the spread are not in `PERSON_WORDS`, whose names are
+  // The words after the spread are not in `PERSON_WORDS`, whose names are
   // matched on: a file can hold an employee's name beside the person's.
-  person: [...PERSON_WORDS, "pat", "employee", "resident"],
+  person: [
+    ...PERSON_WORDS,
+    "pat",
+    "mbr",
+    "prsn",
+    "indv",
+    "indiv",
+    "ind",
+    "recip",
+    "bene",
+    "benef",
+    "beneficiary",
+    "insured",
+    "claimant",
+    "stu",
+    "child",
+    "chld",
+    "kid",
+    "youth",
+    "minor",
+    "infant",
+    "baby",
+    "newborn",
+    "juvenile",
+    "juv",
+    "arrestee",
+    "def",
+    "deft",
+    "respondent",
+    "petitioner",
+    "probationer",
+    "parolee",
+    "party",
+    "victim",
+    "survivor",
+    "decedent",
+    "deceased",
+    "decd",
+    "tenant",
+    "guest",
+    "veteran",
+    "voter",
+    "contact",
+    "case",
+    "household",
+    "head_of_household",
+    "hoh",
+    "payroll",
+    "emp",
+    "ee",
+    "employee",
+    "resident",
+  ],
   time: [
     "current",
     "previous",
@@ -748,14 +800,14 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   ],
   address: ["address", "addr", "street", "street_address", "street_addr"],
   add: ["add"],
-  line: ["line"],
+  line: ["line", "ln"],
   number: ["1", "2", "3", "4", "number_1", "number_2", "number_3", "number_4"],
   area: ["city_state", "city_state_zip", "city_state_zip_code", "city_st_zip"],
   whole: ["full", "complete", "legal", "current", "full_legal", "legal_full"],
   name: ["name"],
-  nm: ["nm"],
-  last: ["last", "last_name", "lname", "surname"],
-  first: ["first", "first_name", "fname"],
+  nm: ["nm", "nam"],
+  last: ["last", "last_name", "lname", "surname", "lst", "srnm"],
+  first: ["first", "first_name", "fname", "fst", "frst", "1st"],
   and: ["and"],
   initial: ["mi", "m", "middle", "middle_name", "middle_initial"],
   middle: [
@@ -773,12 +825,21 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   former: ["maiden", "married", "former", "previous", "prev", "prior", "birth"],
   part: ["name", "nm", "first_name", "middle_name", "last_name", "surname"],
   at_birth: ["at_birth"],
+  alias: ["alias", "aliases", "aka", "akas", "nickname", "nick_name"],
+  preferred: ["preferred"],
   mailing: ["mailing", "mail"],
-  // Not with a state: `current_state` is as often a status.
-  physical: ["physical", "residential", "residence", "res"],
+  physical: ["physical", "residential", "residence", "res", "home"],
   city: ["city", "city_name"],
   zip: ["zip", "zip_code", "zip_5", "postal_code", "post_code"],
-  birthplace: ["birth_city", "city_of_birth", "birth_place", "place_of_birth"],
+  birthplace: [
+    "birth_city",
+    "city_of_birth",
+    "birth_place",
+    "place_of_birth",
+    "brth_city",
+    "brth_place",
+  ],
+  birth_date: ["brth_dte", "date_of_brth", "dt_of_brth"],
 };
 
 // The lookup key joins words with `_`, so a no-separator spelling such as
@@ -1175,6 +1236,14 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
     ],
   },
   {
+    type: "other_name",
+    orders: [
+      "person? alias part?",
+      "person? preferred part",
+      "person? part preferred",
+    ],
+  },
+  {
     type: "address_line",
     orders: [
       "person? time? place? address line? number?",
@@ -1196,12 +1265,24 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
     type: "mailing_zip",
     orders: ["person? mailing address? zip", "person? zip mailing"],
   },
-  { type: "physical_city", orders: ["person? physical city"] },
-  { type: "physical_zip", orders: ["person? physical zip"] },
+  { type: "physical_city", orders: ["person? physical address? city"] },
+  { type: "physical_zip", orders: ["person? physical address? zip"] },
   { type: "birth_city", orders: ["person? birthplace"] },
-  // The names after `pat`, `employee`, or `resident`, and those the rows above
-  // do not list after another word for the person (`client_mobile`).
-  { type: "person_detail", orders: ["person matched"] },
+  // The names the rows above do not list after a word for the person
+  // (`client_mobile`), with other punctuation (`Name (First)`), or abbreviated.
+  {
+    type: "person_detail",
+    orders: [
+      "person? matched",
+      "person? last nm",
+      "person? last name",
+      "person? first nm",
+      "person? first name",
+      "person last",
+      "person first",
+      "person? birth_date",
+    ],
+  },
 ];
 
 /**
@@ -1270,17 +1351,54 @@ export const HELD_BACK_NAME_PARTS: Readonly<
 export const HELD_BACK_NAME_ROWS: ReadonlyArray<HeldBackTypeMeta> =
   DEFAULT_COLUMN_TYPES_AND_ALIASES.filter((row) => "orders" in row);
 
+/** A pattern of any of `words`, each written together or apart. */
+function anyOf(words: ReadonlyArray<string>): string {
+  return `(?:${words.map((word) => word.replaceAll("_", "_?")).join("|")})`;
+}
+
 /** The pattern of one of {@link HeldBackTypeMeta.orders}, its words written
- * together or apart. */
+ * together or apart and a word for the person also plural or possessive. */
 function heldBackNamePattern(order: string): RegExp {
   const parts = order.split(" ").map((token) => {
-    const words = HELD_BACK_NAME_PARTS[token.replace("?", "")]
-      .map((word) => word.replaceAll("_", "_?"))
-      .join("|");
-    return `(?:(?:${words})_?)${token.endsWith("?") ? "?" : ""}`;
+    const part = token.replace("?", "");
+    const words = anyOf(HELD_BACK_NAME_PARTS[part]);
+    const plural = part === "person" ? "(?:_?s)?" : "";
+    return `(?:${words}${plural}_?)${token.endsWith("?") ? "?" : ""}`;
   });
   return new RegExp(`^${parts.join("")}$`);
 }
+
+/**
+ * The names whose column is held back whatever stands before them: those
+ * {@link ALIAS_TYPE_META_MAP} gives an SSN or date of birth type, but `social`,
+ * which ends other words and phrases (`psychosocial`).
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_ENDINGS: ReadonlyArray<string> = Object.entries(
+  ALIAS_TYPE_META_MAP,
+)
+  .filter(([name, { type }]) => {
+    const isEnding =
+      type === "ssn" || type === "ssn4" || type === "date_of_birth";
+    return isEnding && name !== "social";
+  })
+  .map(([name]) => name);
+
+/**
+ * The endings found in one word with what stands before them (`motherssn`).
+ * Another short one is not: `jobdate` ends in `bdate`, and `classnum` in
+ * `ssnum`.
+ */
+const RUN_TOGETHER_ENDINGS = HELD_BACK_NAME_ENDINGS.filter(
+  (ending) =>
+    ["ssn", "ssn4", "dob"].includes(ending) || /^[^_]{7,}$/.test(ending),
+);
+
+const HELD_BACK_NAME_ENDING_PATTERN = new RegExp(
+  `(?:_${anyOf(HELD_BACK_NAME_ENDINGS)}|` +
+    `(?:${RUN_TOGETHER_ENDINGS.join("|")}))$`,
+);
 
 const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
   type,
@@ -1289,16 +1407,25 @@ const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
 
 /**
  * The held back type a lookup key is a name of, or `undefined`. Punctuation
- * inside the name parts its words as a space does (`Name (Last, First)`).
+ * inside the name parts its words as a space does (`Name (Last, First)`), and
+ * a last part in brackets is also read as left out (`DOB (mm/dd/yyyy)`). The
+ * lookup key has no closing bracket at its end.
  *
  * @internal
  */
 export function heldBackType(lookupName: string): HeldBackType | undefined {
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
-  const words = punctuationAsUnderscore(lookupName);
-  return HELD_BACK_NAME_PATTERNS.find(({ patterns }) =>
-    patterns.some((pattern) => pattern.test(words)),
-  )?.type;
+  const readings = [
+    lookupName,
+    lookupName.replace(/[^\p{L}\p{N}]*[([{][^()[\]{}]*$/u, ""),
+  ].map(punctuationAsUnderscore);
+  const row = HELD_BACK_NAME_PATTERNS.find(({ patterns }) =>
+    patterns.some((pattern) => readings.some((words) => pattern.test(words))),
+  );
+  if (row !== undefined) return row.type;
+  return readings.some((words) => HELD_BACK_NAME_ENDING_PATTERN.test(words))
+    ? "person_detail"
+    : undefined;
 }
 
 /**

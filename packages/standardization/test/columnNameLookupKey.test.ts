@@ -88,10 +88,6 @@ const UNRECOGNIZED_HEADERS = [
   "zip_area",
   "Given",
   "Birth Day",
-  "e/mail",
-  "f(name",
-  "s/s/n",
-  "first/name",
   "#",
   "number",
   "town",
@@ -267,7 +263,7 @@ describe("the recognized names", () => {
     expect(keysOf(type)).toEqual(expect.arrayContaining([...names]));
   });
 
-  test.each(MODES)("infer as before under %s, in any letter case", (mode) => {
+  test.each(MODES)("infer their row under %s, in any letter case", (mode) => {
     for (const [name, entry] of Object.entries(ALIAS_TYPE_META_MAP))
       for (const header of [name, name.toUpperCase()])
         expect(inferMetadata([header], [], { mode })).toEqual([
@@ -311,6 +307,17 @@ describe.each(MODES)("under %s", (mode) => {
         : [],
     );
   });
+
+  test.each(["e/mail", "f(name", "s/s/n", "first/name"])(
+    "%j, a name with other punctuation inside, is neither matched on nor sent",
+    (header) => {
+      expect(inferMetadata([header], [], { mode })).toEqual(
+        mode === "direct"
+          ? [{ name: header, type: "other", role: "ignored", isPayload: false }]
+          : [],
+      );
+    },
+  );
 
   test("the result names a folded column by its raw header", () => {
     const metadata = inferMetadata([" ssn", "Date of Birth"], [], { mode });

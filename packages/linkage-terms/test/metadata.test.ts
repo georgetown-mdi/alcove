@@ -669,7 +669,6 @@ describe("an identifier's name behind a #", () => {
     "#zip_area",
     "#address_changes",
     "#ssn_status",
-    "visits #ssn",
   ])("%j, which names no identifier, is still sent", (name) => {
     expect(directEntry(name)).toEqual({
       name,

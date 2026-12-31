@@ -347,7 +347,7 @@ test("top-level help names examples that are never sent, and states no rule", as
     "your partner every other column for each matched record. The display " +
     "before the run lists the columns sent and the ones held back. To send " +
     "one held back, rename it to a name Alcove does not recognize, or set " +
-    "the exchange up from a configuration ('alcove init').";
+    "the exchange up from a configuration ('alcove init')";
   const { stdout } = await parse(["--help"]);
   const flat = stdout.replace(/\s+/g, " ");
   expect(flat.split(usage)).toHaveLength(3);

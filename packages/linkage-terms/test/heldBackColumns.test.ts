@@ -4,6 +4,7 @@ import {
   ALIAS_TYPE_META_MAP,
   columnNameLookupKey,
   disclosedColumnNames,
+  HELD_BACK_NAME_ENDINGS,
   HELD_BACK_NAME_PARTS,
   HELD_BACK_NAME_ROWS,
   heldBackType,
@@ -41,38 +42,47 @@ const TYPES_EVERY_VERSION_READS = [
   "other",
 ];
 
-/** Every name of a form, its words joined by `_`. */
+const wordsOf = (token: string) => HELD_BACK_NAME_PARTS[token.replace("?", "")];
+
+/** Every name of a form, its words joined by `_`, with the first and last word
+ * for the person: a test of its own has every one of those. */
 const namesOf = (order: string): string[] =>
   order.split(" ").reduce<string[]>(
     (names, token) => {
-      const words = HELD_BACK_NAME_PARTS[token.replace("?", "")];
+      const words = wordsOf(token);
+      const used = token.startsWith("person")
+        ? [words[0], words.at(-1)!]
+        : words;
       return names.flatMap((name) => [
         ...(token.endsWith("?") ? [name] : []),
-        ...words.map((word) => (name === "" ? word : `${name}_${word}`)),
+        ...used.map((word) => (name === "" ? word : `${name}_${word}`)),
       ]);
     },
     [""],
   );
 
+const inTable = (name: string) => Object.hasOwn(ALIAS_TYPE_META_MAP, name);
+
+// The types whose own name is no name a column has.
+const TYPES_NOT_NAMES = ["other_name", "person_detail"];
+
 // One name of each form with every part, and one with the fewest, and the types'
 // own names. The last word of each part, since the tables match on the first
 // words for the person.
 const HELD_BACK_NAMES = [
-  ...HELD_BACK_TYPES.filter((type) => type !== "person_detail"),
+  ...HELD_BACK_TYPES.filter((type) => !TYPES_NOT_NAMES.includes(type)),
   ...HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
     orders.flatMap((order) => {
       const tokens = order.split(" ");
       const joined = (chosen: string[]) =>
-        chosen
-          .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")].at(-1))
-          .join("_");
+        chosen.map((token) => wordsOf(token).at(-1)).join("_");
       return [
         joined(tokens),
         joined(tokens.filter((token) => !token.endsWith("?"))),
       ];
     }),
   ),
-];
+].filter((name) => !inTable(name));
 const TABLE_NAMES = [...Object.keys(ALIAS_TYPE_META_MAP), ...HELD_BACK_NAMES];
 
 const heldBackEntry = (name: string) => ({
@@ -103,11 +113,10 @@ describe("a held back type", () => {
     expect(HELD_BACK_NAME_ROWS.filter((row) => row.type === type)).toHaveLength(
       1,
     );
-    // `person_detail` is no name a column has.
-    if (type !== "person_detail") expect(heldBackType(type)).toBe(type);
+    if (!TYPES_NOT_NAMES.includes(type)) expect(heldBackType(type)).toBe(type);
   });
 
-  test("has every combination of its parts the table does not match on as a name, joined or apart", () => {
+  test("has every combination of its parts the table does not list as a name, joined or apart", () => {
     for (const { orders } of HELD_BACK_NAME_ROWS)
       for (const order of orders) {
         const names = namesOf(order);
@@ -116,17 +125,34 @@ describe("a held back type", () => {
           names
             .flatMap((name) => [name, name.replaceAll("_", "")])
             .filter(
-              (name) =>
-                heldBackType(name) === undefined &&
-                !(
-                  /matched|physical/.test(order) &&
-                  Object.hasOwn(ALIAS_TYPE_META_MAP, name)
-                ),
+              (name) => heldBackType(name) === undefined && !inTable(name),
             ),
           order,
         ).toEqual([]);
       }
   }, 60_000);
+
+  test("has every form after every word for the person, plural and possessive too", () => {
+    const names = HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
+      orders
+        .filter((order) => order.startsWith("person"))
+        .flatMap((order) => {
+          const [person, ...rest] = order.split(" ");
+          const after = rest
+            .filter((token) => !token.endsWith("?"))
+            .map((token) => wordsOf(token).at(-1))
+            .join(" ");
+          return wordsOf(person).flatMap((word) =>
+            ["", "s", "'s", "\u2019s", "s'"].map(
+              (ending) => `${word}${ending} ${after}`,
+            ),
+          );
+        }),
+    );
+    expect(names.map(directEntry).filter(({ isPayload }) => isPayload)).toEqual(
+      [],
+    );
+  });
 
   test("keeps every matched name after a word for the person from being sent", () => {
     const names = namesOf("person matched").flatMap((name) => [
@@ -141,7 +167,7 @@ describe("a held back type", () => {
     expect(
       direct
         .filter(({ name, type }) =>
-          Object.hasOwn(ALIAS_TYPE_META_MAP, name)
+          inTable(name)
             ? type !== ALIAS_TYPE_META_MAP[name].type
             : type !== "other" && type !== "identifier",
         )
@@ -149,29 +175,26 @@ describe("a held back type", () => {
     ).toEqual([]);
   }, 60_000);
 
-  test("takes no name from the rest of the table", () => {
-    const names = new Set(
-      HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
-        orders.filter((order) => order !== "person matched").flatMap(namesOf),
-      ),
+  test("is given to a name ending in an SSN or date of birth name, whatever is before it", () => {
+    expect(HELD_BACK_NAME_ENDINGS).toEqual(
+      expect.arrayContaining(["ssn", "ssn4", "last_4_ssn", "dob", "birthday"]),
     );
-    // A name in the table keeps its type there.
     expect(
-      Object.keys(ALIAS_TYPE_META_MAP).filter((name) => names.has(name)),
-    ).toEqual([
-      "residence_city",
-      "residential_city",
-      "residence_zip",
-      "residence_zip_code",
-      "residential_zip",
-      "residential_zip_code",
-    ]);
+      HELD_BACK_NAME_ENDINGS.map((ending) =>
+        directEntry(`agency_${ending}`),
+      ).filter(({ isPayload }) => isPayload),
+    ).toEqual([]);
+    for (const name of ["motherssn", "spousedob", "guarantorbirthdate"])
+      expect(directEntry(name)).toEqual(heldBackEntry(name));
+  });
+
+  test("is given to no name in the table", () => {
     expect(
       Object.keys(ALIAS_TYPE_META_MAP).filter(
         (name) => heldBackType(name) !== undefined,
       ),
     ).toEqual([]);
-  }, 60_000);
+  });
 
   test("is no type a linkage field or a metadata block can name", () => {
     const termsMatchingOn = (type: string) => ({
@@ -237,6 +260,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Last, First",
     "Last First MI",
     "Name (Last, First)",
+    "Name (First)",
     "First and Last Name",
   ],
   middle_name: [
@@ -258,6 +282,16 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Married Name",
     "Last Name (Maiden)",
     "prev_last_name",
+  ],
+  other_name: [
+    "Alias",
+    "AKA",
+    "Nickname",
+    "Preferred Name",
+    "Preferred First Name",
+    "Client Alias",
+    "Alias Name",
+    "Alias Last Name",
   ],
   address_line: [
     "Address",
@@ -294,8 +328,21 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
   ],
   mailing_city: ["Mailing City", "mail_city", "Mailing Address City"],
   mailing_zip: ["Mailing Zip", "Mailing Zip Code"],
-  physical_city: ["Physical City", "res_city", "PAT_RES_CITY"],
-  physical_zip: ["Physical Zip", "RES_ZIP", "Res Zip Code"],
+  physical_city: [
+    "Physical Address City",
+    "Home Address City",
+    "RES_ADDR_CITY",
+    "Physical City",
+    "res_city",
+    "PAT_RES_CITY",
+  ],
+  physical_zip: [
+    "Residential Address Zip",
+    "home_address_zip",
+    "Physical Zip",
+    "RES_ZIP",
+    "Res Zip Code",
+  ],
   birth_city: ["Birth City", "City of Birth", "Place of Birth"],
   person_detail: [
     "PAT_FIRST_NAME",
@@ -306,6 +353,12 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "EmployeeSSN",
     "Pat Apt/Unit",
     "Client Mobile",
+    "Patient\u2019s SSN",
+    "Child First Name",
+    "Spouse DOB",
+    "Subscriber DOB",
+    "visits #ssn",
+    "DOB (mm/dd/yyyy)",
   ],
 };
 
@@ -345,8 +398,6 @@ test.each<[string, SemanticType]>([
   ["emergency_contact_name", "other"],
   ["mothers_maiden_name", "other"],
   ["mother_name", "other"],
-  ["preferred_name", "other"],
-  ["alias", "other"],
   ["current_state", "other"],
   ["res_state", "other"],
   ["name_suffix", "other"],
@@ -355,6 +406,11 @@ test.each<[string, SemanticType]>([
   ["hostname", "other"],
   ["username", "other"],
   ["mi", "other"],
+  ["lst", "other"],
+  ["jobdate", "other"],
+  ["classnum", "other"],
+  ["psychosocial", "other"],
+  ["candidate_birth", "other"],
   ["mailing_state", "other"],
   ["work_zip", "other"],
   ["birth_state", "other"],
@@ -376,6 +432,50 @@ test.each<[string, SemanticType]>([
     type === "other" ? [name] : [],
   );
 });
+
+// Headers as agencies' systems export them. The first list identifies the
+// person, and the second is what an agency means to send.
+const EXPORTED_IDENTIFYING_HEADERS =
+  "FirstName | SSN | Clients Last Name | Client Middle Name | Client Alias | " +
+  "Clients SSN - Last 4 | Clients Cell Phone | Name (First) | " +
+  "Date of Birth(893) | PAT_NAME | PAT_FIRST_NAME | PAT_MRN_ID | ADD_LINE_1 | " +
+  "PREFERRED_NAME | Patient's Date of Birth | PatientAddress1 | MBR_LAST_NM | " +
+  "MBR_BRTH_DT | BENE_BIRTH_DT | BENE_ZIP_CD | BENE_SRNM_NAME | " +
+  "BENE_1ST_NAME | Beneficiary Name | CASE_NAME | INDV_FST_NAM | " +
+  "INDV_LST_NAM | INDV_DOB_DT | Applicant's Address | HOH Name | " +
+  "RES_ADDR_LN1 | RES_ADDR_CITY | MAIL_ADDR_LN1 | householdPhone | " +
+  "STU_LNAME | STU_DOB | Nickname | CHILD_NAME | Child's Last Name | " +
+  "Child_SSN | Youth DOB | CHLD_LST_NM | CHLD_BRTH_DT | AKA | Alias Name | " +
+  "Arrestee DOB | DEF_LNAME | Def DOB | Party Name | Deft Name | " +
+  "Juvenile Name | Probationer Name | DECEDENT_SSN | Given Name(s) | " +
+  "Contact Name | Tenant SSN | Guest Name | Survivor Name | Emp Last Name | " +
+  "EE SSN | Payroll Name | Claimant Name | DOB (mm/dd/yyyy)";
+const EXPORTED_PROGRAM_HEADERS =
+  "ProjectName | EntryDate | HouseholdType | RelationshipToHoH | " +
+  "VeteranStatus | NameDataQuality | DOBDataQuality | SSNDataQuality | " +
+  "OrganizationName | ADMIT_DATE | DEPARTMENT_NAME | Facility Name | " +
+  "Payer Name | Drug Name | Test Name | birth_weight | PLAN_NAME | " +
+  "HOUSEHOLD_SIZE | Case Status | Program Name | Address Verified | " +
+  "Client Type | Phone Contact Made | SchoolName | School City | " +
+  "Course Name | Student Status | CASE_GOAL | Date of First Contact | " +
+  "cell_block | Housing Unit | Court Name | Offense City | current_state | " +
+  "county_desc | name_verified | address_type | city_program | " +
+  "contact_date | Contact Type | Service Name | first_contact | " +
+  "Location Name | Group Name | File Name";
+
+test.each(EXPORTED_IDENTIFYING_HEADERS.split(" | "))(
+  "%j, as a system exports it, is not sent",
+  (header) => {
+    expect(directEntry(header).isPayload).toBe(false);
+  },
+);
+
+test.each(EXPORTED_PROGRAM_HEADERS.split(" | "))(
+  "%j, as a system exports it, is sent",
+  (header) => {
+    expect(directEntry(header).isPayload).toBe(true);
+  },
+);
 
 describe("an ssn column behind a # beside a plain one", () => {
   const HEADERS = [
