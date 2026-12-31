@@ -65,7 +65,7 @@
     "node-gyp-build": "^4.8.4"
   },
   "overrides": {
-    "glob": "^14.0.6",
+    "glob": "^15.0.14",
     "minimatch": "^11.0.8"
   },
   "allowScripts": {
