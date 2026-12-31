@@ -17,7 +17,8 @@ import type { AnnotationReadOptions } from "./failureAnnotation.ts";
  *   before retrying (64, as is a `transport` wrap of a usage fault).
  * - `protocol`: the peer violated the message protocol (76).
  * - `closed`: a local `MessageConnection.close` cancelled a parked operation (69);
- *   a clean remote close stays `transport` (docs/COMMUNICATION.md, Error handling).
+ *   a clean remote close stays `transport` (docs/spec/WEBRTC_TRANSPORT.md,
+ *   Error handling).
  */
 export type ConnectionErrorKind =
   "transport" | "security" | "usage" | "protocol" | "closed";

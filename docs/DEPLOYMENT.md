@@ -6,7 +6,7 @@ title: "Alcove Deployment"
 
 This document is for system administrators and IT staff who run a service of their own for Alcove exchanges. It covers the deployment and operation of the supporting services those exchanges use and how large an exchange each approach can run.
 
-The network links each role opens are in [Network and firewall requirements](NETWORK_REQUIREMENTS.md). Docker deployment of the CLI, with [restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access), Kubernetes and Helm, is in [Running the container](RUNNING_THE_CONTAINER.md). The project's own hosted deployment is in [infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment), and what a copy of the web app needs from its host is in [Hosting a copy of the web app](#hosting-a-copy-of-the-web-app). This document does not cover the communication protocol those services support (see [COMMUNICATION.md](COMMUNICATION.md)) or the CLI commands used against them (see [CLI.md](CLI.md)).
+The network links each role opens are in [Network and firewall requirements](NETWORK_REQUIREMENTS.md). Docker deployment of the CLI, with [restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access), Kubernetes and Helm, is in [Running the container](RUNNING_THE_CONTAINER.md). The project's own hosted deployment is in [infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment), and what a copy of the web app needs from its host is in [Hosting a copy of the web app](#hosting-a-copy-of-the-web-app). This document does not cover the channels those services support (see [DESIGN.md](DESIGN.md#channels)) or the CLI commands used against them (see [CLI.md](CLI.md)).
 
 ## How large an exchange can be
 
@@ -42,7 +42,7 @@ Two command line parties, measured to completion; the runs at 1 to 4 million rec
 
 ## STUN/TURN
 
-Alcove does not bundle a STUN or TURN server. A deployment needing NAT traversal for WebRTC either points at a commercial ICE-credential service (Twilio Network Traversal Service and equivalents return time-limited credentials on demand; see [COMMUNICATION.md#stunturn](COMMUNICATION.md#stunturn)) or operates a relay of its own.
+Alcove does not bundle a STUN or TURN server. A deployment needing NAT traversal for WebRTC either points at a commercial ICE-credential service (Twilio Network Traversal Service and equivalents return time-limited credentials on demand) or operates a relay of its own.
 
 For the self-hosted case, [`infra/relay/`](../infra/relay/README.md) is a reference deployment of coturn on a dedicated instance: a digest-pinned image, a hardened configuration, the unit that supervises it, ACME certificate renewal, scripts that register and revoke each exchange's relay key, and a verification script. Its README is the operational document -- what to launch, what to open, and the order of operations -- and [standing-relay-record.md](notes/standing-relay-record.md) states how far the reference is verified. Treat it as a starting point to verify in your own environment rather than a validated configuration.
 
@@ -53,11 +53,11 @@ The reference relay authenticates against a table of per-exchange keys ([Per-exc
 - **How long a row lives.** A row registered with a max age in days -- the managed-exchange record's `tokenMaxAgeDays` ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)) -- lapses that many days after its registration, and a sweep on the relay every ten minutes revokes it. Each run registers the exchange's next key, which replaces the row and restarts the count, so the relay forgets an exchange after the same number of days of inactivity (no successful run) as the record's shared secret, and a re-invite is needed. A row registered without one lives until it is revoked or replaced. The relay has no setting of its own for this, except for a row the registrar enrolled without the relay-owner token, which lapses a time the registrar fixes after its enrollment ([RELAY_CREDENTIALS.md, Enrolling without a token](spec/RELAY_CREDENTIALS.md#enrolling-without-a-token)).
 - **The static secret during a migration.** A relay may keep its single static secret set beside the table: coturn accepts a credential under either, so credentials issued under the static secret keep working until the operator removes it.
 
-A relay forwards the encrypted WebRTC channel without terminating it. The same reference can run a [WebSocket relay](../infra/relay/README.md#the-websocket-relay) behind its 443 front, for two parties whose network stops TURN but passes a WebSocket on 443; it admits the exchanges the same key table holds and forwards their messages unread. No commercial service runs this relay, so a party that will not accept another's runs its own from this reference. When a run uses it: [COMMUNICATION.md](COMMUNICATION.md#websocket-relay). What a TURN or WebSocket relay's operator can observe: [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
+A relay forwards the encrypted WebRTC channel without terminating it. The same reference can run a [WebSocket relay](../infra/relay/README.md#the-websocket-relay) behind its 443 front, for two parties whose network stops TURN but passes a WebSocket on 443; it admits the exchanges the same key table holds and forwards their messages unread. No commercial service runs this relay, so a party that will not accept another's runs its own from this reference. When a run uses it: [DESIGN.md](DESIGN.md#websocket-relay). What a TURN or WebSocket relay's operator can observe: [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
 
 ## WebSocket-to-TCP proxy
 
-A WebSocket-to-TCP proxy is required only when a browser-based party needs to reach an SFTP server, because browser runtimes cannot open raw TCP connections (see [COMMUNICATION.md#websocket-to-tcp-proxy](COMMUNICATION.md#websocket-to-tcp-proxy)). The CLI does not need this proxy.
+A WebSocket-to-TCP proxy is required only when a browser-based party needs to reach an SFTP server, because browser runtimes cannot open raw TCP connections. The CLI does not need this proxy.
 
 The SFTP relay (`packages/sftp-relay`) is that proxy. The operator of an SFTP server runs it in front of that one server: it forwards each WebSocket from an allowed web application to the server, and SSH runs end to end through it. Its wire, close codes and bounds are in [SFTP_RELAY.md](spec/SFTP_RELAY.md).
 
@@ -371,6 +371,6 @@ The test suite's own SFTP servers are for testing, not a production reference; s
 
 ## See also
 
-- [COMMUNICATION.md](COMMUNICATION.md) - the communication channels and services described here
+- [DESIGN.md](DESIGN.md#channels) - the channels the services described here support
 - [CLI.md](CLI.md) - CLI configuration for connecting to the services described here
 - [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md) - constraining an SFTP exchange's SSH negotiation to FIPS-approved algorithms

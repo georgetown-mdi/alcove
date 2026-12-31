@@ -57,8 +57,9 @@ import type { RTCDataChannel } from "werift";
  *   all. The condition the drain actually waits on is the SCTP association's
  *   send and unacknowledged queues both being empty (see
  *   `weriftPeer.ts`), which is the peer having the bytes. This is the
- *   final-frame loss the delivery contract in docs/COMMUNICATION.md ("Message
- *   delivery and teardown") exists to prevent.
+ *   final-frame loss the delivery contract in
+ *   docs/spec/WEBRTC_TRANSPORT.md ("Message delivery and teardown") exists to
+ *   prevent.
  *
  *   Either half of a clean close then closes the data channel and waits for
  *   that close to complete; the why is on `closeChannel`.

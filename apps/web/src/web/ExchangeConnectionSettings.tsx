@@ -37,9 +37,8 @@ import type { DefaultRelayBuild } from "@utils/clientConfig";
 
 /**
  * What the relay's operator learns, beside the switch and in
- * `DefaultRelayNotice`. docs/COMMUNICATION.md and
- * docs/SHARED_RESPONSIBILITY.md state it in full, with the reason the address
- * reaches the relay when no traffic is relayed.
+ * `DefaultRelayNotice`. PRIVACY.md states it in full, with the reason the
+ * address reaches the relay when no traffic is relayed.
  */
 export const RELAY_OPERATOR_DISCLOSURE =
   "The relay's operator learns each party's network address for every exchange " +

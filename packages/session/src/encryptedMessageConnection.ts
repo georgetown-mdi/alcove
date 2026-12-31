@@ -444,7 +444,7 @@ export class EncryptedMessageConnection implements Required<
       // "transport" - not the caller's fault, a retry is reasonable, and never
       // "security" - keeping the underlying error as the cause. A dedicated
       // "system" kind for non-attributable runtime faults was considered and
-      // deferred (see docs/COMMUNICATION.md, "Error handling").
+      // deferred (see docs/notes/connection-error-kind-taxonomy.md).
       throw this.fail(
         new ConnectionError(
           "EncryptedMessageConnection: failed to encrypt outbound message " +

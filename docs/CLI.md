@@ -1164,7 +1164,7 @@ connection:
 
 #### A WebSocket relay of your own
 
-A WebSocket relay carries an exchange over one `wss://` connection from each party, for a network whose inspection stops WebRTC and TURN; when a run uses one and how it is admitted are in [COMMUNICATION.md](COMMUNICATION.md#websocket-relay). Name yours in [`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay), which says when a run falls back to it and when your invitations name it.
+A WebSocket relay carries an exchange over one `wss://` connection from each party, for a network whose inspection stops WebRTC and TURN; when a run uses one and how it is admitted are in [DESIGN.md](DESIGN.md#websocket-relay). Name yours in [`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay), which says when a run falls back to it and when your invitations name it.
 
 - **The relay needs the exchange's key.** Enroll the exchange at the registrar of the relay's host as [above](#registering-the-relay-key-at-your-relay).
 - **A WebSocket relay set alone is enrolled by its owner.** A `relay_registrar` needs a `turn` entry beside it that sets no `username` or `credential`, and is otherwise refused (exit 64). With `websocket_relay` and no such entry, name no registrar.
@@ -1827,6 +1827,6 @@ A run interrupted by a signal exits 130/143 with no terminal event, except a sig
 - [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md) - what each exit code calls for, and recovery
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - exchange specification format consumed by the CLI
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - authentication model underlying the invitation and recurring exchange flow
-- [COMMUNICATION.md](COMMUNICATION.md) - communication channels (WebRTC, SFTP, filedrop) and supporting services
+- [DESIGN.md](DESIGN.md#channels) - communication channels (WebRTC, SFTP, filedrop)
 - [DEPLOYMENT.md](DEPLOYMENT.md) - operating the supporting services used by the CLI
 - [DESIGN.md](DESIGN.md) - overview of the user journey and command table

@@ -16,6 +16,18 @@ On a Windows computer with no container engine, the console and the command line
 
 Before anyone creates an invitation, settle with your partner what you match on, what each of you sends and who receives the result: [Agree on terms](./agree-on-terms.md).
 
+## Three ways to connect
+
+Agree with your partner which of these to use.
+
+| Way to connect | What each of you needs | Pick it when |
+| --- | --- | --- |
+| **SFTP server** | An account on one SFTP server that both of you can reach. In the web app, also an SFTP relay, which whoever runs the server sets up in front of it. | One of you already has an SFTP server, or your networks block a direct connection. |
+| **Shared folder** | The console or the command line, and one folder that both of you can read and write, such as a network share. | You already share a folder, such as two offices on one network. |
+| **Direct**, called **Live, in this browser** in the web app and **WebRTC** elsewhere | Any of the three apps, and an internet connection. No server or folder of your own. | It is your first exchange, or you have no SFTP server or folder in common. |
+
+Some networks block a direct connection. A relay can then pass the encrypted exchange between you, and the guide for your app says how to turn one on. For your network team: [Network and firewall requirements](../../docs/NETWORK_REQUIREMENTS.md).
+
 ## Your partner uses a different app
 
 You and your partner do not have to use the same app. The inviter makes the kind of invitation the partner's app can accept:

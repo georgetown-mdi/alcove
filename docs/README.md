@@ -20,7 +20,7 @@ Alcove is a privacy-preserving record linkage (PPRL) tool that enables partner a
 | Operator running one exchange from a graphical console on their own machine | [Start the console](../site/guides/console-start.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 | Analyst or IT professional with a Windows computer and no container engine | [NATIVE_INSTALL.md](NATIVE_INSTALL.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md) |
 | Operator running a recurring exchange from the browser | [Run it on a schedule](../site/guides/web-schedule.md) | [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) |
-| Developer contributing to the project | [DESIGN.md](DESIGN.md) | [PROTOCOL.md](spec/PROTOCOL.md), [COMMUNICATION.md](COMMUNICATION.md), [FILE_SYNC.md](spec/FILE_SYNC.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [TESTING.md](TESTING.md) |
+| Developer contributing to the project | [DESIGN.md](DESIGN.md) | [PROTOCOL.md](spec/PROTOCOL.md), [WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md), [FILE_SYNC.md](spec/FILE_SYNC.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [TESTING.md](TESTING.md) |
 | Maintainer upgrading a pinned dependency | [CONTRIBUTING.md](../CONTRIBUTING.md#dependency-policy) | [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md), [SFTP_STACK.md](spec/SFTP_STACK.md), [WEBRTC_STACK.md](spec/WEBRTC_STACK.md), [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md), [PREBUILD_REVENDOR.md](PREBUILD_REVENDOR.md) |
 | Partner agency whose IT staff run the command line app | [Accept an invitation](../site/guides/cli-accept.md) | [CLI.md](CLI.md), [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 
@@ -61,7 +61,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - a network or firewall team: every connection each role opens, and what works behind an HTTP proxy or with only TCP 443 out
 - [NATIVE_INSTALL.md](NATIVE_INSTALL.md) - installing the command line app and the console on Windows without a container, and what that gives up
 - [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md) - the SFTP settings for an agency required to use FIPS-approved cryptography, what they exclude, and the host-key gap
-- [DESIGN.md](DESIGN.md) - the whole picture: what Alcove does, its architecture, the configuration in summary, and the user journey
+- [DESIGN.md](DESIGN.md) - the whole picture: what Alcove does, its architecture, the channels an exchange runs over, the configuration in summary, and the user journey
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - the PSI privacy guarantee, the threat model, authentication, channel security, and key rotation
 - [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) - what the project is responsible for and what the deploying agency is, per deployment
 - [COMPLIANCE.md](COMPLIANCE.md) - for a program manager: a reviewer's usual questions, data classification, what stays with the agency, Section 508, and authority to operate
@@ -72,7 +72,6 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md) - the accessibility conformance report (VPAT®, WCAG edition, self-assessed) for an agency held to WCAG 2.1, answering WCAG 2.1 A and AA for the web application and the console, generated from ACCESSIBILITY.md
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) - the accessibility self-assessment behind those reports: each WCAG 2.1 A and AA criterion and Section 508 provision, its evidence, and the open gaps
 - [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) - services we host, for a person deciding whether to use them, and for counsel: who uses each, what each one sees and logs, for how long it is kept, the traffic limits, domains and certificates
-- [COMMUNICATION.md](COMMUNICATION.md) - how an exchange proceeds: the channels, synchronization, the web invitation and consent screens, message delivery, error handling, and the supporting services
 - [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) - how the maintainer handles a reported vulnerability, behind [SECURITY.md](../SECURITY.md), and an incident on a service the project runs, with the tabletop exercise record
 - [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md) - checking a release before you run it: the signatures, build provenance, and source tag, and what the SBOM covers
 - [RELEASES.md](RELEASES.md) - the versioning policy and the release checklist
@@ -112,11 +111,11 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [FILE_SYNC_RUN.md](spec/FILE_SYNC_RUN.md) - how an `sftp` or `filedrop` run goes: its phases, poll interval, errors, writing without renaming, and the waits on a partner
 - [FILE_SYNC_MODES.md](spec/FILE_SYNC_MODES.md) - the `sftp` and `filedrop` modes: lock and lockless rendezvous, delete and retain, split directories, the per-run peer id, and how a mismatch between the parties is detected
 - [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md) - the largest set a round holds, the heap the PSI worker runs under, and the memory checks before and during a run
-- [WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md) - the `webrtc` channel: rendezvous roles, signaling messages, data-channel framing and close, the ICE list rule, and limits
+- [WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md) - the `webrtc` channel: rendezvous roles, signaling messages, data-channel framing and close, the ICE list rule, and limits; also the message delivery and errors of every channel
 - [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md) - the exchange record: its files, the commitment scheme, governance metadata, and privacy properties
 - [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md) - the exchange file the web app downloads, its versioning, the invitation channel-binding rule, and key file provisioning
 - [INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md) - the invitation token's encoding, fields, size bounds, and the checks on minting and accepting it
-- [WEB_ACCEPTANCE.md](spec/WEB_ACCEPTANCE.md) - what the web app shows an accepting party before it consents, the consent gate, the column checks before launch, and the terms the exchange then runs
+- [WEB_ACCEPTANCE.md](spec/WEB_ACCEPTANCE.md) - what the web app shows an accepting party before it consents, the consent gate, the column checks before launch, and the terms the exchange then runs; also how an inviting party composes an invitation
 - [DEFAULT_STANDARDIZATION.md](spec/DEFAULT_STANDARDIZATION.md) - the default cleaning per data type, and the column-name table behind the inferred defaults
 - [CANONICAL_ENCODING.md](spec/CANONICAL_ENCODING.md) - the RFC 8785 encoding that receipts, record commitments, and the agreed-terms hash are computed over
 - [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md) - how the key file, signing identity, exchange record, and result CSV are written owner-only and durably

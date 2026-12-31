@@ -572,12 +572,12 @@ export function toCommittedPayload(
  * caller cannot recover from a rejection: this party's payload crosses before
  * the initiator's receive, and the throw that follows carries no state saying
  * so. It runs once every part's send has RESOLVED -- the transport has taken
- * the frame (docs/COMMUNICATION.md) -- and also for a send rejected after an
- * earlier part was taken, or rejected as indeterminate, which the transport
- * can neither confirm nor retract, so a payload file may already be in the
- * partner's directory. It does not run for a first part rejected any other
- * way. A caller that owes a record of what it disclosed opens that obligation
- * there (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
+ * the frame (docs/spec/WEBRTC_TRANSPORT.md) -- and also for a send rejected
+ * after an earlier part was taken, or rejected as indeterminate, which the
+ * transport can neither confirm nor retract, so a payload file may already be
+ * in the partner's directory. It does not run for a first part rejected any
+ * other way. A caller that owes a record of what it disclosed opens that
+ * obligation there (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
  *
  * `beforeLocalPayload` is awaited just before this party's first part is sent;
  * a rejection from it ends the step with nothing of the payload sent.
@@ -615,7 +615,8 @@ export async function exchangePayloads(
   // before cleanup deletes it), or the clean close flushes buffered frames
   // before teardown (WebRTC). See the send/close contract in
   // packages/connection/src/internal/transportConnection.ts / messageConnection.ts and
-  // docs/COMMUNICATION.md. Do not "fix" this by assuming send has delivered.
+  // docs/spec/WEBRTC_TRANSPORT.md. Do not "fix" this by assuming send has
+  // delivered.
   await beforeLocalPayload?.();
   await sendPayloadReportingHandOff(conn, localPayload, (): void => {
     onLocalPayloadSent?.(partnerPayload);

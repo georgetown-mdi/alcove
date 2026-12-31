@@ -84,7 +84,7 @@ What each project service receives, stores, and keeps is in [SERVICE_FACT_SHEET.
 To keep a service out of an exchange:
 
 - **The project's coordination server.** The invitation must name your own: create it on a hosted site with your coordination server in its [Connection settings](WEB_APP.md#connection-settings), on your own copy of the web app, or from your container's configuration. Only the inviting party's choice decides it.
-- **The project's relay.** Both parties leave it out under Allowed relays ([COMMUNICATION.md](COMMUNICATION.md#stunturn)). In a browser that also leaves out the relay's STUN server. A container's `allowed_relays` does not, so there name your own `stun` as well ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionstun)).
+- **The project's relay.** Both parties leave it out under Allowed relays ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionallowed_relays)). In a browser that also leaves out the relay's STUN server. A container's `allowed_relays` does not, so there name your own `stun` as well ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionstun)).
 - **Google's STUN server.** The inviting party names its own STUN server, in the Connection settings or in `stun`, and the accepting party uses it in place of Google's. A copy of the web app built before 2026-10-25 adds Google's beside it.
 
 ## Supply chain

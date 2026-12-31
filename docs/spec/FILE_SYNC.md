@@ -6,7 +6,7 @@ title: "File-sync transport state model"
 
 This document and [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md), which holds the phases of a run, are together the single source of truth for the *intended* state mechanics of `FileSyncConnection` (the `sftp` and `filedrop` channels). It exists because the rendezvous and message-loop behavior is an implicit state machine spread across several enforcement sites in one file, and because each change that adds a file type or a transition would otherwise re-derive the mechanics from prose and let the enforcement sites drift apart. The two documents are the shared target every such change is reconciled against.
 
-This is a developer/design document. For the user-facing configuration reference and the canonical filename grammar see [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md); for the high-level channel and synchronization overview see [COMMUNICATION.md](../COMMUNICATION.md); for the cryptographic protocol see [PROTOCOL.md](PROTOCOL.md). Where this document and EXCHANGE_REFERENCE overlap, EXCHANGE_REFERENCE owns the filename grammar and this document and [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md) own the state machine. This is a deliberate tier inversion: the filename grammar -- this document's single critical invariant -- stays in the overview-tier [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) because that is the document an operator authoring an `alcove.yaml` opens, so this spec-tier document references *up* into the overview tier for it. Do not "tidy" the grammar down into `docs/spec/`; doing so would silently break the grammar references throughout this document. (The boundary is recorded in [docs/spec/README.md](README.md).)
+This is a developer/design document. For the user-facing configuration reference and the canonical filename grammar see [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md); for the high-level channel and synchronization overview see [DESIGN.md](../DESIGN.md#channels); for the cryptographic protocol see [PROTOCOL.md](PROTOCOL.md). Where this document and EXCHANGE_REFERENCE overlap, EXCHANGE_REFERENCE owns the filename grammar and this document and [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md) own the state machine. This is a deliberate tier inversion: the filename grammar -- this document's single critical invariant -- stays in the overview-tier [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) because that is the document an operator authoring an `alcove.yaml` opens, so this spec-tier document references *up* into the overview tier for it. Do not "tidy" the grammar down into `docs/spec/`; doing so would silently break the grammar references throughout this document. (The boundary is recorded in [docs/spec/README.md](README.md).)
 
 ## Core principle: the directory is the state machine
 
@@ -100,6 +100,10 @@ The rendezvous and message-loop mode axes, the split inbound and outbound direct
 
 The phases of a run and the directory contents legal in each, the session lifetime across an idle boundary, the poll interval and step pace, the error taxonomy, the SFTP rename retry, writing without renaming, the wait through a partner's PSI step, and sender-side peer-silence attribution are specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md).
 
+## Message delivery and teardown
+
+The contract every channel owes, and how a terminal failure is tagged, are in [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#message-delivery-and-teardown). The file-based channels, SFTP and shared folder, meet it with a durable send and a draining close. A send writes the message as a file in the shared folder and does not resolve until that write, and its atomic rename into place unless [`write_without_renaming`](FILE_SYNC_RUN.md#writing-without-renaming) is set, are durable. Because the sender's close also deletes the files it is responsible for, the close first waits for the peer to consume the last sent file, then cleans up. The drain, its bound, and the closes that take none, such as every close in retain mode, are specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close); no other file-based close may skip the drain.
+
 ## Invariants
 
 These are the testable properties the state machine must preserve. New work should be checkable against this list.
@@ -156,7 +160,7 @@ The bound on a PSI round's set size, the heap ceiling the PSI worker runs under,
 ## See also
 
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) - the user-facing configuration reference and the canonical filename grammar this state machine rests on
-- [COMMUNICATION.md](../COMMUNICATION.md) - the high-level channel and synchronization overview for the `sftp` and `filedrop` channels
+- [DESIGN.md](../DESIGN.md#channels) - the high-level channel and synchronization overview for the `sftp` and `filedrop` channels
 - [PROTOCOL.md](PROTOCOL.md) - the PSI protocol sent over this transport
 - [KEY_EXCHANGE.md](KEY_EXCHANGE.md) - the key-exchange protocol sent over this transport
 - [CHANNEL_SECURITY.md](CHANNEL_SECURITY.md) - the application-layer AEAD envelope

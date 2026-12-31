@@ -22,9 +22,9 @@ import type { RendezvousPair } from "../utils/rendezvousPair.js";
  * The web transport's clean close against the real stack: a real PeerJS pair
  * over the standalone broker, in real Chromium, with a final frame large
  * enough that delivery is measurable. This pins the delivery contract in
- * docs/COMMUNICATION.md: a close must wait for the peer to take the last
- * frame, since PeerJS's own close can return before it leaves the buffer.
- * The zero-ceiling case below disables that wait.
+ * docs/spec/WEBRTC_TRANSPORT.md: a close must wait for the peer to take the
+ * last frame, since PeerJS's own close can return before it leaves the
+ * buffer. The zero-ceiling case below disables that wait.
  */
 
 const addressInfo = {

@@ -599,14 +599,14 @@ The peer addresses are derived from the shared secret; [`connection.role`](#conn
 
 A webrtc connection takes only the keys listed below; any other, such as `allowed_relay` for [`allowed_relays`](#connectionallowed_relays) or a `server` key written beside `server`, is a usage error (exit 64) naming the key.
 
-**Which to pick.** [COMMUNICATION.md](COMMUNICATION.md#channels) describes each channel and [DEPLOYMENT.md](DEPLOYMENT.md) how to operate it. The two parties need not name the same file-based channel: one party's `filedrop` mount can be a directory the other reaches over `sftp`. Both parties must be on WebRTC to use it.
+**Which to pick.** [Three ways to connect](../site/guides/index.md#three-ways-to-connect) says when to pick each, [DESIGN.md](DESIGN.md#channels) describes each channel, and [DEPLOYMENT.md](DEPLOYMENT.md) how to operate it. The two parties need not name the same file-based channel: one party's `filedrop` mount can be a directory the other reaches over `sftp`. Both parties must be on WebRTC to use it.
 
 ### `connection.channel`
 
 *Type:* enum: `webrtc` | `sftp` | `filedrop`  
 *Required:* yes
 
-The communication channel for the exchange. See [COMMUNICATION.md](COMMUNICATION.md) and [DEPLOYMENT.md](DEPLOYMENT.md) for infrastructure requirements for each channel.
+The communication channel for the exchange. See [DESIGN.md](DESIGN.md#channels) and [DEPLOYMENT.md](DEPLOYMENT.md) for infrastructure requirements for each channel.
 
 | Value | Description |
 |-------|-------------|
@@ -779,7 +779,7 @@ Where such a configuration has no `connection.server.host`, a command that valid
 *Required:* no  
 *Applies to:* `sftp`
 
-The `wss://` address of the [SFTP relay](COMMUNICATION.md#websocket-to-tcp-proxy) in front of `connection.server`, for a partner who accepts in the web app: a browser cannot open a connection to an SFTP server itself, so it reaches the server through that relay.
+The `wss://` address of the [SFTP relay](DEPLOYMENT.md#websocket-to-tcp-proxy) in front of `connection.server`, for a partner who accepts in the web app: a browser cannot open a connection to an SFTP server itself, so it reaches the server through that relay.
 
 - **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
 - **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves. `alcove accept` writes the relay an SFTP invitation names here in the configuration it writes: offline, and online where your URL names the invitation's server and port. It does not write one into a configuration it keeps.
@@ -997,7 +997,7 @@ connection:
 *Required:* no  
 *Applies to:* `webrtc`
 
-The `wss://` address of a [WebSocket relay](COMMUNICATION.md#websocket-relay) your side runs: a relay for networks whose inspection stops WebRTC and TURN, which pairs the two parties of one exchange and forwards their messages unread. It holds no credential: each run proves the exchange's relay key to the relay with a proof made from the shared secret, so a run with no shared secret is refused before it dials (exit 64).
+The `wss://` address of a [WebSocket relay](DESIGN.md#websocket-relay) your side runs: a relay for networks whose inspection stops WebRTC and TURN, which pairs the two parties of one exchange and forwards their messages unread. It holds no credential: each run proves the exchange's relay key to the relay with a proof made from the shared secret, so a run with no shared secret is refused before it dials (exit 64).
 
 - **Form.** A `wss://` url naming a host, an optional port, and the relay's path, such as `/relay`, written in the form the URL parser gives back, except that a url with no path may leave off its trailing slash: a lowercase host, no `:443`, and no tab, newline, backslash, or percent-encoding the parser would change. A user, a query, a fragment, port 0, or another scheme is a usage error (exit 64), and so is a url in another form, whose message names the form to write.
 - **The exchange id.** The relay looks the exchange's key up by the id it is enrolled under: the `exchange_id` of [`relay_registrar`](#connectionrelay_registrar) where that is set, and otherwise the id derived from the shared secret that an enrollment without a token uses ([RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#enrolling-without-a-token)). A url the [`invitation_relay`](#connectioninvitation_relay) an acceptance wrote names too takes the id the invitation names for it instead. The relay reads the key table that enrollment wrote ([WEBSOCKET_RELAY.md](spec/WEBSOCKET_RELAY.md#the-key-table)).
@@ -2576,6 +2576,6 @@ Optional settings this exchange did not set, such as [`signing`](#signing) and [
 - [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md) - the self-attested exchange record this specification's governance fields and `retention_disposition` pointer feed into
 - [DEFAULT_STANDARDIZATION.md](spec/DEFAULT_STANDARDIZATION.md) - the per-type default cleaning pipelines and the column-name inference table, for a configuration that authors no `standardization` or `metadata` block
 - [PROTOCOL.md](spec/PROTOCOL.md) - how linkage terms parameterize the PSI protocol
-- [COMMUNICATION.md](COMMUNICATION.md) - how `connection` fields map to channel infrastructure
+- [DESIGN.md](DESIGN.md#channels) - the channels the `connection` block chooses among
 - [DEPLOYMENT.md](DEPLOYMENT.md) - operating the supporting services referenced in `connection` fields
 - [CLI.md](CLI.md) - CLI commands and configuration files that consume this specification
