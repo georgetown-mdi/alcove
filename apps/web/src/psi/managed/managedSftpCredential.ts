@@ -4,9 +4,10 @@
  * earlier build made in this browser. It is kept beside the record in
  * {@link MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME} under the record's `id`, never
  * in the record, so no backup or export holds it. It is removed with the
- * exchange, and by an import that changes the host, port, user name or relay
- * (`replaceManagedExchangeFromImport`). A private key is a `CryptoKey` that is
- * not extractable; a password is plain text. Spec:
+ * exchange, by an import that changes the host, port, user name or relay
+ * (`replaceManagedExchangeFromImport`), and by an edit on the exchange's page
+ * that changes the user name (`updateManagedExchangeLocalFields`). A private
+ * key is a `CryptoKey` that is not extractable; a password is plain text. Spec:
  * docs/spec/CREDENTIAL_STORAGE.md, A saved exchange's SFTP sign-in.
  */
 

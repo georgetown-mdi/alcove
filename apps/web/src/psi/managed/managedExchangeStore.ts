@@ -90,6 +90,7 @@ import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
+import type { BrowserHostKeyServer } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -888,6 +889,9 @@ interface StoredRecordModification {
   /** Span the TURN token store and keep its entry beside the record written
    * ({@link keepTurnProviderTokenBeside}), setting `token` where given. */
   turnProviderToken?: { token?: string };
+  /** Span the SFTP sign-in store and drop its entry where the record written
+   * names another user name: the sign-in is the old account's. */
+  sftpSignIn?: boolean;
   /** The `proposedAt` of the kept terms proposal the write answers, dropped in
    * the same transaction ({@link dropAnsweredProposal}). */
   answeredProposal?: string;
@@ -938,6 +942,13 @@ function keepTurnProviderTokenBeside(
   const held = before.ownRelay?.provider;
   if (held?.provider !== named.provider || held.keyId !== named.keyId)
     tokens.delete(id);
+}
+
+/** The user name `record` signs in to its SFTP server with. */
+function sftpUsername({
+  exchangeFile: { connection },
+}: ManagedExchangeRecord): string | undefined {
+  return connection.channel === "sftp" ? connection.server.username : undefined;
 }
 
 /** What a {@link modifyStoredRecord} `apply` returns to write nothing: the
@@ -991,6 +1002,9 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
     ...(options.turnProviderToken !== undefined
       ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
       : []),
+    ...(options.sftpSignIn === true
+      ? [MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME]
+      : []),
   ];
   return runTransaction(storeNames, "readwrite", ({ store, readEach }) => {
     const records = store(MANAGED_EXCHANGE_STORE_NAME);
@@ -1026,6 +1040,11 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
           next,
           options.turnProviderToken.token,
         );
+      if (
+        options.sftpSignIn === true &&
+        sftpUsername(existing) !== sftpUsername(next)
+      )
+        store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
       if (answeredProposal !== undefined) {
         const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
         readEach([local.get(id)], ([sibling]) =>
@@ -1249,7 +1268,11 @@ function markBackupOnLocalStore(
  * The same transaction keeps the API token of the relay provider's TURN key
  * beside the record ({@link keepTurnProviderTokenBeside}): `turnProviderToken`
  * is stored where the edited record's own relay names a provider, and the
- * stored one is deleted where it names none or names another key.
+ * stored one is deleted where it names none or names another key. It also
+ * deletes the exchange's saved SFTP sign-in where the edit changes the user
+ * name, and keeps it over any other change to the SFTP settings, unlike an
+ * import ({@link replaceManagedExchangeFromImport}): there the settings can
+ * come from someone else.
  *
  * @throws {Error} if no record with `id` exists.
  * @throws {ZodError} if the stored value is not a valid v4 record or the edit
@@ -1272,6 +1295,7 @@ export async function updateManagedExchangeLocalFields(
     {
       turnProviderToken:
         turnProviderToken !== undefined ? { token: turnProviderToken } : {},
+      sftpSignIn: true,
     },
   );
 }
@@ -1775,8 +1799,11 @@ export async function persistManagedExchangeSentColumns(
  * Pin a host key with the stored SFTP exchange
  * ({@link applyManagedExchangeHostKeyPin}) inside one strict-durability
  * readwrite transaction, so a first use's pin, or a rotated key staged beside
- * it, is what every later run checks the server against.
+ * it, is what every later run checks the server against. `readFrom` is the
+ * server the key was read from.
  *
+ * @returns the record as stored, or `undefined`, with nothing written, where it
+ *   names another server than `readFrom`.
  * @throws {Error} if no record with `id` exists.
  * @throws {UsageError} where the exchange is not SFTP or `fingerprint` is not
  *   a host-key fingerprint.
@@ -1785,10 +1812,18 @@ export async function persistManagedExchangeSentColumns(
 export async function persistManagedExchangeHostKeyPin(
   id: string,
   fingerprint: string,
-): Promise<ManagedExchangeRecord> {
-  return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeHostKeyPin(existing, fingerprint),
-  );
+  readFrom: BrowserHostKeyServer,
+): Promise<ManagedExchangeRecord | undefined> {
+  const outcome: { pinned?: ManagedExchangeRecord } = {};
+  await modifyStoredRecord(id, (existing) => {
+    outcome.pinned = applyManagedExchangeHostKeyPin(
+      existing,
+      fingerprint,
+      readFrom,
+    );
+    return outcome.pinned ?? { unwritten: existing };
+  });
+  return outcome.pinned;
 }
 
 /**

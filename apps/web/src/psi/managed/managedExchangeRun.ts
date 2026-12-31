@@ -131,17 +131,16 @@ export class ManagedExchangeNotRunnableError extends Error {
 /**
  * Raised when the record a run reads inside the run+rotate lock holds a setting
  * no run can use ({@link managedRunHold}, which the run surface and the
- * scheduler read first). Raised before the input is read and before any
- * connection. The runner records no outcome: the exchange's page and its row
- * read the hold from the record.
+ * scheduler read first), or a scheduled run finds no key confirmed for its SFTP
+ * server. Raised before any connection. The runner records no outcome: the
+ * exchange's page and its row read the hold from the record.
  */
 export class ManagedExchangeHeldError extends ManagedExchangeNotRunnableError {
   constructor(id: string, setting: ManagedRunHold["setting"]) {
     super(
       id,
       new Error(
-        `managed exchange ${id}: its runs are held over a setting no run ` +
-          `can use (${setting})`,
+        `managed exchange ${id}: its runs are held over a setting (${setting})`,
       ),
     );
     this.name = "ManagedExchangeHeldError";

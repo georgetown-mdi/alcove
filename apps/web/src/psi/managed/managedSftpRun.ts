@@ -2,25 +2,31 @@
  * The run connection of a recurring SFTP exchange saved in this browser: the
  * record's own connection and relay, what the person gave to sign in with or
  * what this browser remembers for it (./managedSftpCredential.ts), and the
- * record's host-key pin. A first use with
- * no pin asks the person at the page and stores the key they trust with the
- * record; a scheduled run with no pin is refused before it dials
- * (`establishBrowserHostKeyTrust`). Spec: docs/spec/MANAGED_EXCHANGE_RECORD.md,
- * A record that runs over SFTP.
+ * record's host-key pin. A first use with no pin asks the person at the page
+ * and stores the key they trust with the record; a scheduled run with no pin is
+ * held before it dials. Spec: docs/spec/MANAGED_EXCHANGE_RECORD.md, A record
+ * that runs over SFTP.
  */
 
 import { UsageError } from "@alcove/errors/errors";
 
+import {
+  BrowserHostKeyFirstUseRefusedError,
+  establishBrowserHostKeyTrust,
+} from "../transport/browserSsh/browserHostKeyTrust";
 import {
   ManagedSftpAccountChangedError,
   ManagedSftpSignInMissingError,
 } from "../transport/browserSsh/browserSftpSignInRefusal";
 import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browserSshErrors";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "../runWarnings";
-import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
+import {
+  getManagedExchange,
+  persistManagedExchangeHostKeyPin,
+} from "./managedExchangeStore";
 import {
   managedSftpRunTarget,
   sameSftpAccountAndRelay,
@@ -30,7 +36,9 @@ import {
   readManagedSftpCredential,
 } from "./managedSftpCredential";
 import { ManagedExchangeExpiredError } from "./managedExpiry";
-import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
+import { ManagedExchangeHeldError } from "./managedExchangeRun";
+import { ManagedRunStoppedError } from "./managedWindowRuns";
+import { awaitsSftpServerKey } from "./managedRunHold";
 
 import type {
   BrowserSshCredential,
@@ -87,8 +95,8 @@ export interface ManagedSftpRunOptions {
    * scheduled run, the run signs in with what this browser remembers. */
   given?: GivenSftpSignIn;
   /** Asks the person at the page whether to trust a server key seen for the
-   * first time. Absent, the run is unattended, and a record with no pin is
-   * refused. */
+   * first time. Absent, the run is unattended, and one of a record with no pin
+   * is held. */
   confirmPresentedKey?: BrowserHostKeyTrustDeps["confirmPresentedKey"];
   /** Shows the person at the page the wait before the run connects again to a
    * server that refused the relay's connection. Absent, as on a scheduled run,
@@ -102,6 +110,7 @@ export interface ManagedSftpRunOptions {
 async function runCredential(
   record: RunnableManagedExchangeRecord,
   given: GivenSftpSignIn | undefined,
+  attended: boolean,
 ): Promise<BrowserSshCredential> {
   if (given !== undefined && !sameSftpAccountAndRelay(given.givenFor, record))
     throw new ManagedSftpAccountChangedError();
@@ -119,9 +128,66 @@ async function runCredential(
         });
       return given.credential;
     case "account-changed":
+      // The run holds the lock an import takes, so the page's Connection
+      // settings changed the record: the window's next attempt reads it.
+      if (!attended) throw new ManagedRunStoppedError(record.id);
       throw new ManagedSftpAccountChangedError();
     default:
       throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS[read.kind]);
+  }
+}
+
+/** How a check of a saved exchange's SFTP server key ended: `confirmed` where
+ * the stored record holds a key, `declined` where the person did not trust the
+ * one shown, and `changed` where the record named another server by the time
+ * they did. */
+export type ManagedSftpKeyCheck =
+  | { kind: "confirmed"; record: ManagedExchangeRecord }
+  | { kind: "declined" | "changed" };
+
+/**
+ * Read the key of the SFTP server the stored exchange `id` names, without
+ * signing in, and pin it with the exchange on the person's yes. An exchange
+ * whose server has a confirmed key asks nothing.
+ *
+ * @throws {UsageError} where the exchange is no longer stored or no longer runs
+ *   over SFTP.
+ * @throws what the probe throws when it reads no key.
+ */
+export async function checkManagedSftpServerKey(
+  id: string,
+  confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"],
+): Promise<ManagedSftpKeyCheck> {
+  const record = await getManagedExchange(id);
+  if (record === undefined)
+    throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-stored"]);
+  const target = managedSftpRunTarget(record);
+  if (target === undefined)
+    throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
+  const { browserSftpHostKeyProbe } =
+    await import("../transport/sftpRunConnection");
+  try {
+    const { newPin } = await establishBrowserHostKeyTrust(
+      target.connection,
+      { attended: true },
+      {
+        probe: browserSftpHostKeyProbe({ relayUrl: target.relayUrl }),
+        confirmPresentedKey,
+      },
+    );
+    if (newPin === undefined) return { kind: "confirmed", record };
+    const pinned = await persistManagedExchangeHostKeyPin(
+      id,
+      newPin,
+      target.connection.server,
+    );
+    return pinned === undefined
+      ? { kind: "changed" }
+      : { kind: "confirmed", record: pinned };
+  } catch (error) {
+    if (error instanceof BrowserHostKeyFirstUseRefusedError)
+      return { kind: "declined" };
+    throw error;
   }
 }
 
@@ -129,14 +195,17 @@ async function runCredential(
  * Open the run connection of an SFTP exchange saved here: check the server's
  * key against the record's pin (or, attended and with no pin, against the key
  * the person at the page trusts, which is stored with the record before the
- * sign-in), sign in through its relay with what the person gave or this browser
- * remembers, and meet the partner in the exchange's folders. The SSH client
- * loads here.
+ * sign-in where the stored record still names the server), sign in through its
+ * relay with what the person gave or this browser remembers, and meet the
+ * partner in the exchange's folders. The SSH client loads here.
  *
  * @throws {UsageError} where the record holds no SFTP run, or the stored
  *   record has none ({@link MANAGED_SFTP_RECORD_REFUSALS}).
+ * @throws {ManagedExchangeHeldError} where the run is unattended and `record`
+ *   has no pin, before anything is read or dialed.
  * @throws {ManagedSftpAccountChangedError} where what was given, or `record`,
  *   names another host, port, user name or relay than the stored record does.
+ * @throws {ManagedRunStoppedError} in its place on an unattended run.
  * @throws {ManagedSftpSignInMissingError} where nothing was given and nothing
  *   is remembered.
  * @throws {BrowserSshSignInKeyUnusableError} where nothing was given and what
@@ -153,13 +222,16 @@ export async function openManagedSftpRunConnection(
   const target = managedSftpRunTarget(record);
   if (target === undefined)
     throw new UsageError("this exchange does not run over SFTP here");
-  const credential = await runCredential(record, options.given);
+  const attended = options.confirmPresentedKey !== undefined;
+  if (!attended && awaitsSftpServerKey(record))
+    throw new ManagedExchangeHeldError(record.id, "sftp-server-key");
+  const credential = await runCredential(record, options.given, attended);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
   const endpoint = { relayUrl: target.relayUrl, ...credential };
   const { confirmPresentedKey, onRunNotice, peerWaitTimeoutMs, signal } =
     options;
-  const probe = browserSftpHostKeyProbe(endpoint);
+  const probe = browserSftpHostKeyProbe({ relayUrl: target.relayUrl });
   const dialing = serverRefusalRetry({
     signal,
     onWait: options.onServerRefusalWait,
@@ -170,7 +242,7 @@ export async function openManagedSftpRunConnection(
   });
   const { connection, newPin } = await establishBrowserHostKeyTrust(
     target.connection,
-    { attended: confirmPresentedKey !== undefined },
+    { attended },
     {
       probe: (unpinned) => dialing(() => probe(unpinned)),
       confirmPresentedKey:
@@ -178,7 +250,11 @@ export async function openManagedSftpRunConnection(
     },
   );
   if (newPin !== undefined)
-    await persistManagedExchangeHostKeyPin(record.id, newPin);
+    await persistManagedExchangeHostKeyPin(
+      record.id,
+      newPin,
+      target.connection.server,
+    );
   signal.throwIfAborted();
   return dialing(() =>
     openSftpRunConnection({

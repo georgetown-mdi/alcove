@@ -43,7 +43,7 @@ import {
   unusablePartnerDataRun,
 } from "@psi/managed/managedRecordLastRun";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
-import { managedRunHold } from "@psi/managed/managedRunHold";
+import { managedScheduledRunHold } from "@psi/managed/managedRunHold";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 import { runHoldRowLine } from "@psi/managed/managedRunHoldLine";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
@@ -612,7 +612,7 @@ export function savedExchangeRow(
     };
   const partnerDataLine = earlierPartnerDataLine(record, local, now);
   const relayRegistrationLine = relayRegistrationPendingLine(record);
-  const runHold = managedRunHold(record);
+  const runHold = managedScheduledRunHold(record);
   const signingFingerprint = managedSigningFingerprint(record);
   const signingIdentityMissing =
     signingFingerprint !== undefined &&

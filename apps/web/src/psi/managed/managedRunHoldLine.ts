@@ -8,12 +8,15 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 
 import { RELAY_URL_FIELD_LABELS } from "../transport/ownRelaySetting";
 
-import type { ManagedRunHold } from "./managedRunHold";
+import type { HeldSftpField, ManagedRunHold } from "./managedRunHold";
 
 /** The title of what a saved exchange shows, or notifies, while its runs are
  * held. */
 export function runHoldTitle(hold: ManagedRunHold): string {
+  if (hold.setting === "sftp-server-key")
+    return "Scheduled runs are held until you confirm the SFTP server's key";
   return hold.setting === "coordination-server" ||
+    hold.setting === "sftp-connection" ||
     hold.setting === "configuration"
     ? "Runs are held until a setting is corrected"
     : "Runs are held until a relay url is fixed";
@@ -21,6 +24,21 @@ export function runHoldTitle(hold: ManagedRunHold): string {
 
 const ON_ITS_PAGE = "under Connection settings on the exchange's page";
 const NEW_INVITATION = "Ask your partner for a new invitation, and accept it.";
+
+const HELD_SFTP_FIELD_NAMES: Readonly<Record<HeldSftpField, string>> = {
+  host: "the SFTP server address",
+  path: "the SFTP folder",
+  inboundPath: "the SFTP folder your partner writes to",
+  outboundPath: "the SFTP folder you write to",
+  username: "the SFTP username",
+};
+
+/** The SFTP settings `fields`, as a sentence names them. */
+export function heldSftpFieldNames(
+  fields: ReadonlyArray<HeldSftpField>,
+): string {
+  return fields.map((field) => HELD_SFTP_FIELD_NAMES[field]).join(", and ");
+}
 
 /** The one line the exchange's row in the list and its notification say for
  * {@link hold}. */
@@ -50,6 +68,16 @@ export function runHoldRowLine(hold: ManagedRunHold): string {
             NEW_INVITATION,
           )
         : held("the coordination server", `Correct it ${ON_ITS_PAGE}.`);
+    case "sftp-connection":
+      return held(
+        heldSftpFieldNames(hold.fields),
+        `Correct it ${ON_ITS_PAGE}.`,
+      );
+    case "sftp-server-key":
+      return (
+        "Scheduled runs are held: no key is confirmed for the SFTP server. " +
+        `Confirm it ${ON_ITS_PAGE}.`
+      );
     case "configuration":
       return held(
         [

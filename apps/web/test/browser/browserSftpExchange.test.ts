@@ -785,13 +785,13 @@ describe("opening the run connection", () => {
   sshTest(
     "first use probes the server's key through the relay and pins it on the operator's yes",
     async () => {
-      const { target, key } = await browserParty();
+      const { target } = await browserParty();
       let shown: PresentedHostKey | undefined;
       const trust = await establishBrowserHostKeyTrust(
         sftpConnection(target, null),
         { attended: true },
         {
-          probe: browserSftpHostKeyProbe({ relayUrl: target.relayUrl, key }),
+          probe: browserSftpHostKeyProbe({ relayUrl: target.relayUrl }),
           confirmPresentedKey: (presented) => {
             shown = presented;
             return Promise.resolve(true);

@@ -337,7 +337,7 @@ const WEB_FAILURE_REMEDIES: {
     );
   },
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
-  // Raised by a scheduled run, whose exchange page runs it attended.
+  // A scheduled run is held before it raises this (managedScheduledRunHold).
   "sftp-host-key-not-pinned": () =>
     "Open the exchange, run it once, and trust the server's key when asked.",
   "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,

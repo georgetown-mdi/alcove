@@ -1,21 +1,28 @@
 /**
- * The changes to the connection of a saved exchange record: its SFTP host-key
- * pins, its coordination server, and its allowed relays.
+ * The changes to the connection of a saved exchange record: its SFTP server,
+ * relay and host-key pins, its coordination server, and its allowed relays.
  */
 
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import { WebRTCEndpointSchema } from "@alcove/exchange-file/invitation";
+import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
 
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 
 import {
   MANAGED_RUN_CHANNEL,
+  managedSftpHostKeyPins,
+  managedSftpRunTarget,
   parseManagedExchangeRecord,
+  sameSftpServer,
+  setOrDelete,
 } from "./managedExchangeRecord";
 
+import type { BrowserHostKeyServer } from "../transport/browserSsh/browserHostKeyTrust";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
@@ -25,6 +32,10 @@ import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
  * beside them, as a rotated key is staged; one already pinned changes
  * nothing. The input record is not mutated.
  *
+ * `readFrom` is the server the key was read from. Undefined, and nothing
+ * pinned, where the record names another: its server was changed after the key
+ * was read.
+ *
  * @throws {UsageError} where the record is not an SFTP exchange or
  *   `fingerprint` is not a SHA256 host-key fingerprint.
  * @throws {ZodError} if the resulting record is invalid.
@@ -32,7 +43,8 @@ import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 export function applyManagedExchangeHostKeyPin(
   record: ManagedExchangeRecord,
   fingerprint: string,
-): ManagedExchangeRecord {
+  readFrom: BrowserHostKeyServer,
+): ManagedExchangeRecord | undefined {
   const { connection } = record.exchangeFile;
   if (connection.channel !== "sftp")
     throw new UsageError(
@@ -44,9 +56,8 @@ export function applyManagedExchangeHostKeyPin(
       "the host key to pin is not a SHA256 fingerprint; enter it as the " +
         "server's administrator gives it",
     );
-  const current = connection.server.hostKeyFingerprint;
-  const pins =
-    current === undefined ? [] : Array.isArray(current) ? current : [current];
+  if (!sameSftpServer(connection.server, readFrom)) return undefined;
+  const pins = managedSftpHostKeyPins(record);
   if (pins.includes(fingerprint)) return record;
   return parseManagedExchangeRecord({
     ...record,
@@ -113,4 +124,70 @@ export function connectionWithSignalingServer(
   if (refusedSignalingEndpointField(endpoint) !== undefined)
     throw new Error("a run would refuse this coordination server address");
   return { ...connection, server: signalingServerLocator(server) };
+}
+
+/**
+ * New SFTP settings for a saved exchange, each absent where it stays as it is.
+ * A `null` drops a setting: the port for the default one, the folder for the
+ * account's home folder.
+ */
+export interface ManagedSftpSettings {
+  relayUrl?: string;
+  host?: string;
+  port?: number | null;
+  /** The one folder both parties use. */
+  path?: string | null;
+  /** The folder this party reads, where the two are separate. */
+  inboundPath?: string;
+  /** The folder this party writes, where the two are separate. */
+  outboundPath?: string;
+  username?: string;
+}
+
+const SFTP_SERVER_SETTINGS = [
+  "host",
+  "port",
+  "path",
+  "inboundPath",
+  "outboundPath",
+  "username",
+] as const satisfies ReadonlyArray<
+  keyof ManagedSftpSettings & keyof SFTPConnectionConfig["server"]
+>;
+
+/**
+ * The record fields `settings` set on an exchange that runs over SFTP. A host
+ * or port other than the record's drops the host-key pins, which are the old
+ * server's; every other change keeps them.
+ *
+ * @throws {Error} where the record does not run over SFTP here, or a run would
+ *   refuse a setting given.
+ */
+export function recordWithSftpSettings(
+  record: ManagedExchangeRecord,
+  settings: ManagedSftpSettings,
+): Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl"> {
+  const target = managedSftpRunTarget(record);
+  if (target === undefined)
+    throw new Error("SFTP settings apply to an exchange that runs over SFTP");
+  const server = { ...target.connection.server };
+  for (const field of SFTP_SERVER_SETTINGS)
+    setOrDelete(server, field, settings[field]);
+  if (!sameSftpServer(target.connection.server, server))
+    delete server.hostKeyFingerprint;
+  const connection = { ...target.connection, server };
+  const given = SFTP_SERVER_SETTINGS.filter(
+    (field) => settings[field] !== undefined,
+  );
+  if (
+    unusableSettings({ connection }).some(
+      ({ path: [, block, field] }) =>
+        block === "server" && given.some((each) => each === field),
+    )
+  )
+    throw new Error("a run would refuse this SFTP server");
+  return {
+    exchangeFile: { ...record.exchangeFile, connection },
+    sftpRelayUrl: settings.relayUrl ?? target.relayUrl,
+  };
 }

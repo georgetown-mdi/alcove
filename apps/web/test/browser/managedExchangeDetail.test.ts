@@ -213,6 +213,8 @@ function managedDetail({
       removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
       saveLocalFields: () => Promise.resolve(props.record),
+      checkingSftpServerKey: false,
+      checkSftpServerKey: () => Promise.resolve("declined" as const),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,

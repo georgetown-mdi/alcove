@@ -133,6 +133,7 @@ import { MANAGED_SCHEDULE_SECTION_ID } from "./managedSectionIds";
 import { ManagedConnectionSettings } from "./ManagedConnectionSettings";
 import { ManagedReceiptSetting } from "./ManagedReceiptSetting";
 import { ManagedRelayRegistration } from "./ManagedRelayRegistration";
+import { ManagedSftpConnectionSettings } from "./ManagedSftpConnectionSettings";
 import { ManagedTermsUpdate } from "./ManagedTermsUpdate";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { PartnerReinvite } from "./PartnerReinvite";
@@ -181,6 +182,7 @@ export function ManagedExchangeDetail({
   record,
   host,
   sftpSignInSaved,
+  sftpBrowserKeySaved,
   accountingRead,
   backupLeftOutAccounting = false,
   unfiledDisclosureRead,
@@ -207,6 +209,8 @@ export function ManagedExchangeDetail({
     | "retryParkedResultsRead"
     | "clearParked"
     | "saveLocalFields"
+    | "checkingSftpServerKey"
+    | "checkSftpServerKey"
     | "grantWorkingFolder"
     | "stopUsingWorkingFolder"
     | "runInFlight"
@@ -218,6 +222,8 @@ export function ManagedExchangeDetail({
   /** Whether this browser holds what an SFTP exchange signs in with; absent
    * while that is not known and for any other exchange. */
   sftpSignInSaved?: boolean | undefined;
+  /** Whether that is a key made in this browser. */
+  sftpBrowserKeySaved?: boolean;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
    * accounting beside flags, so a failed read can never render as "nothing was
@@ -271,6 +277,8 @@ export function ManagedExchangeDetail({
     retryParkedResultsRead,
     clearParked,
     saveLocalFields,
+    checkingSftpServerKey,
+    checkSftpServerKey,
     grantWorkingFolder,
     stopUsingWorkingFolder,
     runInFlight,
@@ -345,6 +353,16 @@ export function ManagedExchangeDetail({
         record.exchangeFile.connection.channel === "webrtc" && (
           <ManagedConnectionSettings record={record} onSave={saveLocalFields} />
         )}
+      {!isConsoleBuild() && managedSftpRunTarget(record) !== undefined && (
+        <ManagedSftpConnectionSettings
+          record={record}
+          signInSaved={sftpSignInSaved === true}
+          browserKeySaved={sftpBrowserKeySaved === true}
+          checkingKey={checkingSftpServerKey}
+          onSave={saveLocalFields}
+          onCheckServerKey={checkSftpServerKey}
+        />
+      )}
       {showsReceiptSetting(record) && (
         <ManagedReceiptSetting record={record} onSave={saveLocalFields} />
       )}

@@ -1128,7 +1128,7 @@ recovered. Where a replace keeps the sign-in and the import pins an SFTP server
 key the saved copy does not, the question states that too, since later runs then
 sign in to a server with the new key. An import that pins no key, or fewer of
 the copy's own, is not stated: a run with no pin asks the operator, and is
-refused on a schedule (`withSignInChanges`, `managedSftpCredential.ts`).
+held on a schedule (`withSignInChanges`, `managedSftpCredential.ts`).
 Replacing a copy with an older import leaves it holding a secret the partner
 has rotated past: its next run fails to connect, as any stale copy does, and
 the remedy is the newer import or a re-invite.

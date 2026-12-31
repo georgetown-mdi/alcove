@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  CHECK_SERVER_KEY_LABEL,
+  runHoldMessage,
+} from "@recurring/managedRunHoldModel";
+import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
 } from "@psi/managed/managedCronExport";
@@ -10,14 +14,17 @@ import {
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import {
+  managedRunHold,
+  managedScheduledRunHold,
+} from "@psi/managed/managedRunHold";
+import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { runHoldRowLine, runHoldTitle } from "@psi/managed/managedRunHoldLine";
+import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
-import { managedRunHold } from "@psi/managed/managedRunHold";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
-import { runHoldMessage } from "@recurring/managedRunHoldModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";
@@ -141,7 +148,7 @@ describe("what the notice says the command-line files leave out", () => {
   });
 
   test("says an exchange over SFTP asks for its sign-in again", () => {
-    const stored = record(heldRecordFields("the SFTP host"));
+    const stored = record(heldRecordFields("the SFTP peer id"));
     const hold = managedRunHold(stored);
 
     expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
@@ -322,6 +329,21 @@ describe("a corrected setting", () => {
       "the coordination server of the inviting party",
       { signalingServer: { host: "signaling.example.org", path: "/api/" } },
     ],
+    [
+      "the SFTP server",
+      "the SFTP host",
+      { sftpSettings: { host: "sftp.example.org" } },
+    ],
+    [
+      "the SFTP username",
+      "the SFTP username",
+      { sftpSettings: { username: "riverbend" } },
+    ],
+    [
+      "the SFTP folder",
+      "the SFTP folder",
+      { sftpSettings: { path: "/exchange" } },
+    ],
   ])("%s, saved under Connection settings, lifts the hold", (_, kind, edit) => {
     const held = record(heldRecordFields(kind));
     expect(managedRunHold(held)).toBeDefined();
@@ -336,8 +358,6 @@ describe("a corrected setting", () => {
 
   test.each([
     ["a standardization step", "start: 0", "start: 1"],
-    ["the SFTP host", "sftp://sftp.example.org", "sftp.example.org"],
-    ["the SFTP username", 'username: ""', "username: riverbend"],
     ["the SFTP peer id", "site/one", "site-one"],
   ])(
     "%s, corrected in the exported alcove.yaml and imported, lifts the hold",
@@ -351,6 +371,56 @@ describe("a corrected setting", () => {
       expect(corrected.sharedSecret).toBe(held.sharedSecret);
     },
   );
+});
+
+describe("an SFTP server with no confirmed key", () => {
+  const schedule = {
+    anchor: "2026-01-06T14:00:00.000Z",
+    intervalDays: 7,
+    windowSeconds: 10_800,
+    nextWindow: "2026-01-13T14:00:00.000Z",
+    consecutiveMisses: 0,
+  };
+  const moved = (fields: Partial<ManagedExchangeRecord> = {}) =>
+    applyManagedExchangeLocalEdits(
+      record({ ...SFTP_RECORD_FIELDS, ...fields }),
+      { sftpSettings: { host: "sftp.example.net" } },
+    );
+
+  test("holds the scheduled runs alone, and says where to confirm it", () => {
+    const stored = moved({ schedule });
+    const hold = managedScheduledRunHold(stored);
+
+    expect(managedRunHold(stored)).toBeUndefined();
+    expect(hold).toEqual({ setting: "sftp-server-key" });
+    if (hold === undefined) return;
+    expect(runHoldTitle(hold)).toBe(
+      "Scheduled runs are held until you confirm the SFTP server's key",
+    );
+    expect(runHoldMessage(hold, stored)).toContain(CHECK_SERVER_KEY_LABEL);
+    expect(savedExchangeRow(stored, undefined, NOW).runHoldLine).toBe(
+      "Scheduled runs are held: no key is confirmed for the SFTP server. Confirm it under Connection settings on the exchange's page.",
+    );
+  });
+
+  test("holds nothing without a schedule, or once the key is confirmed", () => {
+    expect(managedScheduledRunHold(moved())).toBeUndefined();
+    const confirmed = applyManagedExchangeHostKeyPin(
+      moved({ schedule }),
+      `SHA256:${"C".repeat(42)}A`,
+      { host: "sftp.example.net" },
+    );
+    expect(confirmed && managedScheduledRunHold(confirmed)).toBeUndefined();
+    expect(confirmed).toBeDefined();
+  });
+
+  test("gives way to a setting no run can use", () => {
+    expect(
+      managedScheduledRunHold(
+        record({ ...heldRecordFields("the SFTP username"), schedule }),
+      ),
+    ).toEqual({ setting: "sftp-connection", fields: ["username"] });
+  });
 });
 
 describe("a setting that does not hold the runs", () => {

@@ -312,13 +312,18 @@ export async function openSftpRunConnection(
 /**
  * The `probe` step of `establishBrowserHostKeyTrust`: `@alcove/file-sync`'s
  * host-key probe over a browser SFTP transport of its own, which reads the
- * server's key through the relay and refuses it before signing in.
+ * server's key through the relay and refuses it before signing in. It takes no
+ * sign-in: the transport, which dials with none, is given a stand-in.
  */
-export function browserSftpHostKeyProbe(
-  endpoint: BrowserSftpEndpoint,
-): BrowserHostKeyTrustDeps["probe"] {
+export function browserSftpHostKeyProbe({
+  relayUrl,
+  transport,
+}: Pick<
+  BrowserSftpEndpoint,
+  "relayUrl" | "transport"
+>): BrowserHostKeyTrustDeps["probe"] {
   return (connection) =>
-    new FileSyncConnection(transportFor(endpoint)).probeHostKeyFingerprint(
-      connection,
-    );
+    new FileSyncConnection(
+      transportFor({ relayUrl, transport, password: "never sent" }),
+    ).probeHostKeyFingerprint(connection);
 }

@@ -37,6 +37,7 @@ import {
   storableSftpCredential,
   withSignInChanges,
 } from "@psi/managed/managedSftpCredential";
+import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { failedRun } from "@psi/managed/managedRunRotate";
@@ -74,6 +75,7 @@ const SERVER: SFTPConnectionConfig["server"] = {
   host: "sftp.example.org",
   path: "/exchange",
   username: "riverbend",
+  hostKeyFingerprint: `SHA256:${"k".repeat(42)}A`,
 };
 
 const OTHER_RELAY = "wss://relay.example.net/sftp";
@@ -132,12 +134,15 @@ function heldCredential(read: ManagedSftpCredentialRead) {
   return read.credential;
 }
 
-/** Open `record`'s run with nobody at the page, and return what it ended with. */
+/** Open `record`'s run, with somebody at the page only where `attended`, and
+ * return what it ended with. */
 async function runRefusal(
   record: RunnableManagedExchangeRecord,
+  attended = false,
 ): Promise<unknown> {
   return await openManagedSftpRunConnection(record, {
     signal: new AbortController().signal,
+    ...(attended && { confirmPresentedKey: () => Promise.resolve(false) }),
     onRunNotice: () => {},
   }).then(
     () => undefined,
@@ -496,9 +501,10 @@ describe("a run whose stored record has no SFTP run", () => {
         ),
         id: stored.id,
       };
-      expect(await runRefusal(earlier)).toBeInstanceOf(
+      expect(await runRefusal(earlier, true)).toBeInstanceOf(
         ManagedSftpAccountChangedError,
       );
+      expect(await runRefusal(earlier)).toBeInstanceOf(ManagedRunStoppedError);
     },
   );
 
@@ -530,7 +536,7 @@ describe("a run whose stored record has no SFTP run", () => {
 
 describe("removing what is remembered", () => {
   const OTHER_KEY = sftpExchange({
-    hostKeyFingerprint: `SHA256:${"w".repeat(43)}`,
+    hostKeyFingerprint: `SHA256:${"w".repeat(42)}A`,
   });
 
   async function remembered(): Promise<ManagedExchangeRecord> {
@@ -588,9 +594,7 @@ describe("removing what is remembered", () => {
           rememberManagedSftpCredential(record, { password: PASSWORD }),
         (record: ManagedExchangeRecord) => storeBrowserMadeKey(record.id),
       ]) {
-        const record = await createManagedExchange(
-          sftpExchange({ hostKeyFingerprint: `SHA256:${"k".repeat(43)}` }),
-        );
+        const record = await createManagedExchange(sftpExchange());
         await store(record);
         const { method } = heldCredential(
           await readManagedSftpCredential(record),

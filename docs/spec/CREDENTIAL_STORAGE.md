@@ -877,8 +877,9 @@ choose to save it. The code is
   (`GivenSftpSignIn`), and the run is refused before it dials where the stored
   record names another host, port, username or relay than that one
   (`ManagedSftpAccountChangedError`). A stored one is refused where the stored
-  record differs in one of them from the record the run started from. So neither
-  goes to a server it was not given for.
+  record differs in one of them from the record the run started from. So a given
+  one goes to no server it was not given for, and a stored one to another server
+  only after an edit on the page and a yes to that server's key.
 - **Not in the record.** Neither the record, the export artifact nor the
   command-line export holds any of it
   ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
@@ -892,7 +893,14 @@ choose to save it. The code is
   record deletes it in the replace's transaction unless both records run over
   SFTP here and name the same host, port, username and relay
   (`sameSftpAccountAndRelay`): the relay decides which server is reached. An
-  import that keeps those and changes the pinned host key keeps it.
+  import that keeps those and changes the pinned host key keeps it. An edit on
+  the exchange's page (`updateManagedExchangeLocalFields`) deletes it in the
+  edit's transaction where the username changes, and keeps it where the relay,
+  folder, host or port does. The two rules differ because a file can come from
+  someone else, while the person types the edit; and a new host or port has no
+  confirmed key, so the sign-in is sent there only once the person has confirmed
+  it ([Changing its
+  connection](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign with a stored key, and
   can read a stored password. They cannot read a private key out through the
@@ -901,7 +909,9 @@ choose to save it. The code is
   ([the measurement](#stored-keys-measured-on-disk)). The overview is in
   [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#a-saved-sftp-sign-in-at-rest).
 
-**Held by**: `apps/web/test/unit/psi/managedSftpCredential.test.ts` (each value
+**Held by**: `apps/web/test/unit/psi/managedSftpSettings.test.ts` (what each edit
+on the page keeps and removes, and where a key check or a run beside one signs
+in); `apps/web/test/unit/psi/managedSftpCredential.test.ts` (each value
 stored and read back after the store module is loaded again, a value no run can
 use, one saved with a new exchange stored in its transaction or not at all, the
 removals above, none written by a restore, and no run for another

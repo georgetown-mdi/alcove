@@ -173,6 +173,8 @@ function detail(
       removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
       saveLocalFields,
+      checkingSftpServerKey: false,
+      checkSftpServerKey: () => Promise.resolve("declined"),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,

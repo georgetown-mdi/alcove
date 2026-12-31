@@ -130,9 +130,12 @@ What holds the runs is a relay url, above, and every setting the rule for an `al
 | --- | --- |
 | The webrtc coordination server, on the inviting party's record | Connection settings |
 | The webrtc coordination server, on the accepting party's record | Accepting a new invitation from the partner |
-| `connection.server`'s `host`, `username`, `host_key_fingerprint`, `path`, `inbound_path` and `outbound_path`, `sftp`; `connection.options.peer_id`; this party's own `standardization` | Exporting the exchange for the command line, correcting the `alcove.yaml`, removing the exchange, and importing both files; or setting the exchange up again |
+| `connection.server`'s `host`, `username`, `path`, `inbound_path` and `outbound_path`, on a record that runs over SFTP and holds no setting of the row below | Connection settings |
+| `connection.server`'s `host_key_fingerprint`, `sftp`; `connection.options.peer_id`; this party's own `standardization` | Exporting the exchange for the command line, correcting the `alcove.yaml`, removing the exchange, and importing both files; or setting the exchange up again |
 
 The export for the command line stays open to a record held over a setting other than a relay url, since the exported file is where the value is corrected.
+
+**Scheduled runs alone** are also held while a record that [runs over SFTP](#a-record-that-runs-over-sftp) holds no host-key pin, since only a person at the page can confirm the server's key (`managedScheduledRunHold`). A scheduled run sends nothing to the server, the relay or the partner; the window passes as any held window does, with no outcome recorded, no retry and no miss counted ([Catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)); and the page, the list and the notification say to confirm the key. A run started on the page is not held: it asks about the key first.
 
 These values do not hold the runs:
 
@@ -617,9 +620,16 @@ exchange, stored beside the record and never in it
 Holding one is the operator's choice, on at first. Saving an exchange after a
 one-off run stores what that run signed in with where the operator keeps it, and
 the other two routes store none, so a restored or imported exchange asks for
-it. A replace onto a
-stored copy keeps the copy's sign-in only where the server's host, port and
-username and the SFTP relay stay the same. An exchange an earlier build saved
+it. What removes it differs between the two ways its server can change:
+
+- **An import** that replaces a stored copy keeps the copy's sign-in only where
+  the server's host, port and username and the SFTP relay stay the same. The
+  file can come from someone else, who could name a server of their own.
+- **An edit on the page** removes it only where the username changes, since it
+  is the old account's. Here the operator types the change, and the sign-in goes
+  to another server only once they have confirmed its key.
+
+An exchange an earlier build saved
 may hold a key that build made for it, which its runs sign in with until the
 operator replaces or forgets it.
 
@@ -634,7 +644,33 @@ credential, where it names one, is not read. A record with a pin connects
 against it. With none, a run started on the exchange's page asks with the
 first-use dialog and stores the key the operator trusts with the record
 (`persistManagedExchangeHostKeyPin`) before it signs in, and a scheduled run is
-refused before it dials.
+[held](#a-setting-no-run-can-use) before it dials.
+
+**Changing its connection.** The exchange's page edits `sftpRelayUrl` and
+`server.host`, `server.port`, `server.path` or the pair, and `server.username`,
+each alone, through the local-fields write (`recordWithSftpSettings` in
+`apps/web/src/psi/managed/managedRecordConnection.ts`). It does not change one
+folder to a pair or back, which changes how the exchange files are kept. Nothing
+is sent to the partner, who edits their own record.
+
+- **The pins.** A write that names another host or port drops
+  `server.host_key_fingerprint` with it, in the same transaction. A blank port
+  is 22, so naming 22 changes nothing. Another relay, folder or username keeps
+  the pins: the pin, not the relay, is what a run checks the server by.
+- **The new server's key.** After such a save the page reads the new server's
+  key through the relay without signing in and asks with the first-use dialog
+  (`checkManagedSftpServerKey`). Where the operator declines or leaves, the
+  record stays with no pin, and a control on the page asks again.
+- **A pin is written only for the server it was read from.**
+  `persistManagedExchangeHostKeyPin` takes the host and port the key was read
+  from and writes nothing where the stored record names others, so a run or a
+  question opened before the edit, in this tab or another, stores no key on the
+  changed record.
+- **A run under way** goes on with the settings it started with, as over webrtc.
+  A run that has read the record and not yet its sign-in when the edit lands is
+  refused before it dials: at the page as
+  `ManagedSftpAccountChangedError`; on a schedule as a stopped attempt, whose
+  next attempt reads the record again.
 
 **The key exchange role.** Over SFTP the handshake role is assigned in the
 exchange's folders, not read from `side`: the connection reports the role it

@@ -265,6 +265,30 @@ export function managedSftpRunTarget(
 
 const DEFAULT_SFTP_PORT = 22;
 
+type SftpServerAddress = Pick<SFTPConnectionConfig["server"], "host" | "port">;
+
+/** Whether `one` and `other` name one SFTP server: the same host text, and the
+ * same port, a blank one being the default. */
+export function sameSftpServer(
+  one: SftpServerAddress,
+  other: SftpServerAddress,
+): boolean {
+  return (
+    one.host === other.host &&
+    (one.port ?? DEFAULT_SFTP_PORT) === (other.port ?? DEFAULT_SFTP_PORT)
+  );
+}
+
+/** The keys `record`'s SFTP server may present, none where none is confirmed. */
+export function managedSftpHostKeyPins(
+  record: Pick<ManagedExchangeRecord, "exchangeFile">,
+): Array<string> {
+  const { connection } = record.exchangeFile;
+  return connection.channel === MANAGED_SFTP_CHANNEL
+    ? [connection.server.hostKeyFingerprint ?? []].flat()
+    : [];
+}
+
 /** Whether both records run over SFTP here and sign in to the same host and port
  * under the same user name through the same relay, which decides the server a
  * run reaches. */
@@ -278,9 +302,7 @@ export function sameSftpAccountAndRelay(
   const { server } = target.connection;
   const { server: otherServer } = otherTarget.connection;
   return (
-    server.host === otherServer.host &&
-    (server.port ?? DEFAULT_SFTP_PORT) ===
-      (otherServer.port ?? DEFAULT_SFTP_PORT) &&
+    sameSftpServer(server, otherServer) &&
     server.username === otherServer.username &&
     new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href
   );

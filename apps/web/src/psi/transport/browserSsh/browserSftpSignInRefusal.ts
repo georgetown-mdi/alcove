@@ -57,15 +57,27 @@ export class ManagedSftpSignInMissingError extends UsageError {
   }
 }
 
+/** What changed under a sign-in given for a saved exchange, as the start of a
+ * sentence. */
+export const SFTP_ACCOUNT_CHANGED_TEXT =
+  "This exchange's SFTP server, port, username or relay was changed, under " +
+  "Connection settings or by an import";
+
+/** What to do about {@link SFTP_ACCOUNT_CHANGED_TEXT}. */
+export const SFTP_ACCOUNT_CHANGED_STEP =
+  "If the change was yours, give the sign-in again if the page asks for it. " +
+  "If it was not, remove the exchange and import your own backup.";
+
 /** A run of a saved exchange was given a sign-in for another host, port, user
  * name or relay than its stored record names, or started from a record that
- * names another, refused before the relay is dialed. Only an import changes
- * these on a stored record. It is recorded as a run with nothing to sign in
- * with; what this browser remembers since the import is not used. */
+ * names another, refused before the relay is dialed. An import or the page's
+ * Connection settings changed them on the stored record. It is recorded as a
+ * run with nothing to sign in with; what this browser remembers since the
+ * change is not used. */
 export class ManagedSftpAccountChangedError extends UsageError {
   constructor() {
     super(
-      "An import replaced this exchange with one for another server, user name or relay, so the run did not sign in. If the import was yours, give the sign-in again. If it was not, remove the exchange and import your own backup.",
+      `${SFTP_ACCOUNT_CHANGED_TEXT}, so the run did not sign in. ${SFTP_ACCOUNT_CHANGED_STEP}`,
     );
     markStatesItsOwnNextStep(this);
   }

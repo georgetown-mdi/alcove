@@ -141,17 +141,14 @@ export const HELD_RECORD_CASES: ReadonlyArray<HeldRecordCase> = [
   {
     kind: "the SFTP host",
     fields: sftp({ host: "sftp://sftp.example.org" }),
-    names: { page: "connection.server.host", row: "connection.server.host" },
-    remedy: EXPORT_AND_IMPORT,
+    names: { page: "the SFTP server address", row: "the SFTP server address" },
+    remedy: "until you correct it there and save",
   },
   {
     kind: "the SFTP username",
     fields: sftp({ username: "" }),
-    names: {
-      page: "connection.server.username",
-      row: "connection.server.username",
-    },
-    remedy: EXPORT_AND_IMPORT,
+    names: { page: "the SFTP username", row: "the SFTP username" },
+    remedy: "until you correct it there and save",
   },
   {
     kind: "an SFTP host key pin naming no file",
@@ -165,8 +162,8 @@ export const HELD_RECORD_CASES: ReadonlyArray<HeldRecordCase> = [
   {
     kind: "the SFTP folder",
     fields: sftp({ path: "/drop\0in" }),
-    names: { page: "connection.server.path", row: "connection.server.path" },
-    remedy: EXPORT_AND_IMPORT,
+    names: { page: "the SFTP folder", row: "the SFTP folder" },
+    remedy: "until you correct it there and save",
   },
   {
     kind: "the SFTP peer id",

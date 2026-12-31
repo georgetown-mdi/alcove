@@ -13,6 +13,7 @@ import {
 import {
   connectionWithAllowedRelays,
   connectionWithSignalingServer,
+  recordWithSftpSettings,
 } from "./managedRecordConnection";
 import { deriveEditedExpiry } from "./managedTokenAgeEdit";
 
@@ -21,6 +22,7 @@ import type {
   ManagedExchangeSchedule,
 } from "./managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ManagedSftpSettings } from "./managedRecordConnection";
 import type { OwnColumnSelection } from "@alcove/linkage-terms/metadata";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
@@ -52,7 +54,7 @@ export function applyManagedExchangeWorkingDirectory(
  * delimiter, its retention note, and its webrtc connection's allowed relays),
  * and the connection settings: its
  * coordination server, its own relays, and its use of this site's relay
- * server. The agreed terms, the rest of the
+ * server, or its SFTP relay and server. The agreed terms, the rest of the
  * connection, and the secret are not editable here: the columns this party
  * sends change in place through {@link applyManagedExchangeSentColumns}, while
  * a change to the match or identifier columns is a new exchange. */
@@ -84,6 +86,9 @@ export interface ManagedExchangeLocalEdits {
   /** A new coordination server for the document's webrtc connection, held
    * to the validation its runs apply. */
   signalingServer?: Pick<WebRTCExchangeLocator, "host" | "port" | "path">;
+  /** New SFTP settings for an exchange that runs over SFTP. A new host or port
+   * drops the server's confirmed key ({@link recordWithSftpSettings}). */
+  sftpSettings?: ManagedSftpSettings;
   /** The fingerprint of the browser identity the exchange signs its receipts
    * with, or `null` to sign nothing ({@link signingWithIdentity}). */
   signingIdentity?: string | null;
@@ -165,8 +170,9 @@ const LOCAL_DOCUMENT_EDIT_FIELDS = [
  *
  * @throws {ZodError} if the edited record is invalid.
  * @throws {Error} if `allowedRelays` or `signalingServer` is edited on a
- *   connection other than webrtc, or `signalingServer` names a server a run
- *   would refuse.
+ *   connection other than webrtc, `sftpSettings` on an exchange that does not
+ *   run over SFTP here, or `signalingServer` or `sftpSettings` names a server a
+ *   run would refuse.
  */
 export function applyManagedExchangeLocalEdits(
   record: ManagedExchangeRecord,
@@ -192,6 +198,8 @@ export function applyManagedExchangeLocalEdits(
         edits.signalingServer,
       ),
     };
+  if (edits.sftpSettings !== undefined)
+    Object.assign(next, recordWithSftpSettings(next, edits.sftpSettings));
   if (edits.signingIdentity !== undefined)
     Object.assign(
       next,
