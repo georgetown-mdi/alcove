@@ -13,6 +13,7 @@ import {
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/exchange/exchange";
+import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
 import { columnValues, inferDateFormat } from "@alcove/standardization/date";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
@@ -22,6 +23,7 @@ import type {
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
+import type { ColumnSettings } from "@alcove/standardization/columnSettings";
 import type {
   ExchangeDataSpec,
   PreparedExchange,
@@ -242,6 +244,26 @@ export function metadataListingColumns(
 }
 
 /**
+ * The columns and cleaning a run from `spec` reads `rows` by
+ * ({@link columnSettingsForInput}), or `undefined` where `spec` states no
+ * terms, whose run infers them with its columns. The display before a run, the
+ * check of its input and the run itself each take it, so that they agree.
+ */
+export function columnSettingsFor(
+  spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata" | "standardization">,
+  rows: { rawRows: CSVRows; columns: string[] },
+): ColumnSettings | undefined {
+  return spec.linkageTerms === undefined
+    ? undefined
+    : columnSettingsForInput(
+        spec.linkageTerms,
+        spec,
+        rows.columns,
+        rows.rawRows,
+      );
+}
+
+/**
  * Build a {@link PreparedExchange} for an online run from a resolved spec.
  * `blankColumnsAllowedIn` is where the person allows a column the run matches
  * on to be blank ({@link preparedWhereBlankAllowedIn}).
@@ -258,6 +280,10 @@ export function prepareForOnlineExchange(
       identity,
       rows.rawRows,
       rows.columns,
+      undefined,
+      undefined,
+      undefined,
+      columnSettingsFor(dataSpec, rows),
     ),
   );
 }

@@ -61,6 +61,8 @@ import {
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { editorFromCsv } from "@psi/inviterEditor";
+import { editorWithLoadedTerms } from "@console/loadedConfig";
 
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { keyFileFaultCheck } from "../../utils/configurationCheckFixtures";
@@ -732,6 +734,46 @@ describe("the notices name the settings and say what happens to them", () => {
       NO_NOTICES,
     );
   });
+
+  test.each([
+    { columns: ["ssn", "email"], missing: [] },
+    { columns: ["ssn", "notes"], missing: ["EMAIL"] },
+  ])(
+    "a key over a field the metadata lists no column for is judged on $columns",
+    ({ columns, missing }) => {
+      const csv = {
+        fileName: "clients.csv",
+        sizeBytes: 64,
+        rawRows: [Object.fromEntries(columns.map((name) => [name, "x"]))],
+        columns,
+        rowCount: 1,
+      };
+      const linkageTerms = {
+        ...getDefaultLinkageTerms("County Health"),
+        linkageFields: [
+          { name: "ssn", type: "ssn" as const },
+          { name: "email", type: "email_address" as const },
+        ],
+        linkageKeys: [
+          { name: "SSN", elements: [{ field: "ssn" }] },
+          { name: "EMAIL", elements: [{ field: "email" }] },
+        ],
+      };
+
+      const { keysNotSupplied } = editorWithLoadedTerms(
+        editorFromCsv("County Health", csv),
+        csv,
+        {
+          linkageTerms,
+          metadata: [
+            { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+          ],
+        },
+      );
+
+      expect(keysNotSupplied).toEqual(missing);
+    },
+  );
 
   test("each group keeps its own order", () => {
     const answer = opened(

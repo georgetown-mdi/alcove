@@ -99,7 +99,10 @@ import {
   handler as acceptHandler,
   validateAccept,
 } from "../../../src/commands/accept";
-import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
+import {
+  handler as exchangeHandler,
+  runExchangeFromConfiguration,
+} from "../../../src/commands/exchange";
 import {
   assertPartnerFingerprintRecordable,
   assertRunConfigWritesUnanchored,
@@ -118,6 +121,7 @@ import { buildErrorEvent, openEventStream } from "../../../src/eventStream";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
+import { proposedColumnsPath } from "../../../src/unsentColumns";
 import { readConnectionCredentials } from "../../../src/util/atSignRefs";
 import {
   exitCodeForError,
@@ -139,6 +143,7 @@ import {
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
 import { pathAsShellWord } from "../../platformPaths";
+import { withProposalPasted } from "../../proposedColumns";
 import {
   configHomeVariables,
   expectNoSigningFolder,
@@ -1281,9 +1286,8 @@ describe("handler: an acceptance that stops", () => {
     expect(stderr).toContain(
       `${options.configFile} does not send these:\n` +
         `  - ${REQUESTED}\n` +
-        "In its metadata block, set is_payload: true on each one you agreed " +
-        "to send, with a role other than ignored, adding an entry with " +
-        "role: payload for one it does not list, then run 'alcove exchange' " +
+        "If you agreed to send it, set is_payload: true for it in the " +
+        `metadata block of ${options.configFile}, then run 'alcove exchange' ` +
         "with your input file at the agreed time.",
     );
     expect(fs.existsSync(options.keyFile)).toBe(true);
@@ -1294,7 +1298,7 @@ describe("handler: an acceptance that stops", () => {
     { form: "offline", before: [], blocks: "neither block" },
     { form: "offline", before: [], blocks: "standardization alone" },
   ])(
-    "a kept configuration with $blocks takes the step that writes a metadata block, $form",
+    "a kept configuration with $blocks takes a metadata block written beside it, $form",
     async ({ before, blocks }) => {
       const input = writeInput();
       const options = await keptConfiguration(false, input);
@@ -1302,14 +1306,8 @@ describe("handler: an acceptance that stops", () => {
         YAML.parse(fs.readFileSync(options.configFile, "utf8")),
       );
       expect(metadata).toBeDefined();
-      for (const [requested, ending] of [
-        [[REQUESTED], "it there, uncommenting its entry"],
-        [["id"], "it there"],
-        [
-          ["id", REQUESTED],
-          "each there, uncommenting an entry that is commented out",
-        ],
-      ] as const) {
+      const proposal = proposedColumnsPath(options.configFile);
+      for (const requested of [[REQUESTED], ["id"], ["id", REQUESTED]]) {
         fs.rmSync(options.keyFile, { force: true });
         fs.rmSync(options.configFile);
         saveConfig(options.configFile, {
@@ -1334,16 +1332,247 @@ describe("handler: an acceptance that stops", () => {
         expect(stderr).toContain(
           requested.map((name) => `  - ${name}\n`).join("") +
             `If you agreed to send ${requested.length === 1 ? "it" : "them"}, ` +
-            "run:\n  alcove init --config-file=columns.yaml " +
-            "--csv-delimiter=detect INPUT_FILE\nThen copy the metadata block of " +
-            `columns.yaml into ${options.configFile} and set ` +
-            `is_payload: true for ${ending}, then run 'alcove exchange' with ` +
-            "your input file at the agreed time.",
+            `add the lines in ${proposal} to ${options.configFile}, each part ` +
+            "where its note says, then run 'alcove exchange' with your input " +
+            "file at the agreed time.",
         );
-        expect(stderr).not.toContain("In its metadata block");
+        const { metadata: pasted } = parseExchangeSpec(
+          YAML.parse(
+            withProposalPasted(
+              fs.readFileSync(options.configFile, "utf8"),
+              fs.readFileSync(proposal, "utf8"),
+            ),
+          ),
+        );
+        expect([...disclosedColumnNames(pasted!)].sort()).toEqual(
+          [...requested].sort(),
+        );
+        expect(pasted!.map(({ name }) => name)).toEqual(
+          expect.arrayContaining(LINKAGE_COLUMNS),
+        );
       }
     },
   );
+
+  test("a kept configuration whose blocks lack a found column takes its entries", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(false, input);
+    const kept = parseExchangeSpec(
+      YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+    );
+    const dob = kept.metadata!.find(({ type }) => type === "date_of_birth")!;
+    const cleaning = kept.standardization!.find(
+      (entry) => entry.input === dob.name,
+    )!;
+    const proposal = proposedColumnsPath(options.configFile);
+    const encoded = await encodeInvitation(
+      requestingToken([dob.name], undefined),
+    );
+    fs.rmSync(options.configFile);
+    saveConfig(options.configFile, {
+      ...kept,
+      linkageTerms: {
+        ...kept.linkageTerms!,
+        payload: { send: [{ name: dob.name }] },
+      },
+      metadata: kept.metadata!.filter((column) => column !== dob),
+      standardization: kept.standardization!.filter(
+        (entry) => entry !== cleaning,
+      ),
+    });
+    const stderr = await runHandler(
+      handlerArgv([encoded, input], {
+        "consent-to-terms": true,
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      }),
+    );
+    expect(stderr).toContain(`add the lines in ${proposal} to `);
+    const pasted = parseExchangeSpec(
+      YAML.parse(
+        withProposalPasted(
+          fs.readFileSync(options.configFile, "utf8"),
+          fs.readFileSync(proposal, "utf8"),
+        ),
+      ),
+    );
+    expect(pasted.metadata!.at(-1)).toEqual({ ...dob, isPayload: true });
+    expect(pasted.standardization!.at(-1)).toEqual(cleaning);
+  });
+
+  describe("a kept configuration, without an input file", () => {
+    const REQUEST = ["id", REQUESTED];
+    const RUN_STEP =
+      "run 'alcove exchange' with your input file. Before it connects, that " +
+      "run writes the lines to add";
+    const STOP_STEP =
+      ", then goes on without waiting: stop it, add the lines, and run it " +
+      "again. Your partner's run refuses an exchange that does not send " +
+      "the columns it requests.\n";
+
+    /** Accept an invitation that requests REQUEST into a webrtc configuration
+     * whose metadata block lists the columns `lists` keeps, or that has none. */
+    async function acceptWithoutInput(
+      lists: ((name: string) => boolean) | undefined,
+      earlierLines?: string,
+    ) {
+      const options = await keptConfiguration(false, writeInput());
+      const { metadata, ...kept } = parseExchangeSpec(
+        YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+      );
+      fs.rmSync(options.configFile);
+      saveConfig(options.configFile, {
+        ...kept,
+        connection: {
+          channel: "webrtc",
+          server: { host: "peer.example.org", path: "/psi" },
+          role: "acceptor",
+        },
+        linkageTerms: {
+          ...kept.linkageTerms,
+          payload: { send: REQUEST.map((name) => ({ name })) },
+        },
+        ...(lists !== undefined && {
+          metadata: metadata!.filter(({ name }) => lists(name)),
+        }),
+      });
+      const proposal = proposedColumnsPath(options.configFile);
+      if (earlierLines !== undefined) fs.writeFileSync(proposal, earlierLines);
+      const files = {
+        "config-file": options.configFile,
+        "key-file": options.keyFile,
+      };
+      const stderr = await runHandler(
+        handlerArgv([await encodeInvitation(requestingToken(REQUEST))], {
+          "consent-to-terms": true,
+          ...files,
+        }),
+      );
+      return { stderr, proposal, files };
+    }
+
+    const LISTS_NONE = (name: string) => !REQUEST.includes(name);
+
+    test.each([
+      {
+        block: "a metadata block that lists none of the requested columns",
+        lists: LISTS_NONE,
+        step: () => RUN_STEP,
+      },
+      {
+        block: "a metadata block that lists one of them",
+        lists: (name: string) => name !== REQUESTED,
+        step: (config: string) =>
+          "set is_payload: true for each one listed in the metadata block of " +
+          `${config}, and ${RUN_STEP} for the others`,
+      },
+      {
+        block: "no metadata block",
+        lists: undefined,
+        step: () => RUN_STEP,
+      },
+    ])(
+      "names the columns and the run that writes the lines, and writes none: $block",
+      async ({ lists, step }) => {
+        const { stderr, proposal, files } = await acceptWithoutInput(lists);
+        const config = files["config-file"];
+        expect(stderr).toContain(
+          "the invitation requests columns from you that the existing " +
+            `configuration at ${config} does not send:\n` +
+            `  - id\n  - ${REQUESTED}\n` +
+            `If you agreed to send them, ${step(config)}${STOP_STEP}`,
+        );
+        expect(stderr).not.toContain("- name:");
+        expect(stderr).not.toContain("proposed-columns");
+        expect(fs.existsSync(proposal)).toBe(false);
+      },
+    );
+
+    test("leaves the lines an earlier command wrote, unnamed", async () => {
+      const { stderr, proposal } = await acceptWithoutInput(
+        LISTS_NONE,
+        "earlier\n",
+      );
+      expect(stderr).toContain(STOP_STEP);
+      expect(stderr).not.toContain("proposed-columns");
+      expect(fs.readFileSync(proposal, "utf8")).toBe("earlier\n");
+    });
+
+    test.each([
+      { block: "a metadata block", lists: LISTS_NONE },
+      { block: "no metadata block", lists: undefined },
+    ])(
+      "the next run writes the lines before it opens a connection: $block",
+      async ({ lists }) => {
+        const { proposal, files } = await acceptWithoutInput(lists);
+        const atConnection: string[] = [];
+        vi.mocked(webSocketRelayDialsFor).mockResolvedValue([]);
+        vi.mocked(connectToBroker).mockImplementation(() => {
+          atConnection.push(fs.readFileSync(proposal, "utf8"));
+          throw new UsageError("no connection in this test");
+        });
+        const exit = captureProcessExit();
+        const stdio = captureStdio();
+        try {
+          await runToExit(() =>
+            exchangeHandler(handlerArgv([], { ...files, input: writeInput() })),
+          );
+        } finally {
+          stdio.restore();
+          exit.mockRestore();
+        }
+        const shown = stdio.stderrWrites.join("");
+        expect(atConnection, shown).toHaveLength(1);
+        expect(shown).toContain(
+          `To send them, add the lines in ${proposal} to `,
+        );
+        const { metadata } = parseExchangeSpec(
+          YAML.parse(
+            withProposalPasted(
+              fs.readFileSync(files["config-file"], "utf8"),
+              atConnection[0],
+            ),
+          ),
+        );
+        expect(disclosedColumnNames(metadata!).sort()).toEqual(
+          [...REQUEST].sort(),
+        );
+      },
+    );
+  });
+
+  test("a note the log level hides writes no file", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(false, input);
+    const kept = parseExchangeSpec(
+      YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+    );
+    fs.rmSync(options.configFile);
+    saveConfig(options.configFile, {
+      ...kept,
+      metadata: kept.metadata!.filter(({ name }) => name !== REQUESTED),
+    });
+    const proposal = proposedColumnsPath(options.configFile);
+    const encoded = await encodeInvitation(
+      requestingToken([REQUESTED], undefined),
+    );
+    for (const [level, shown] of [
+      ["warn", false],
+      ["info", true],
+    ] as const) {
+      fs.rmSync(options.keyFile, { force: true });
+      await runHandler(
+        handlerArgv([encoded, input], {
+          "consent-to-terms": true,
+          "config-file": options.configFile,
+          "key-file": options.keyFile,
+          "log-level": level,
+        }),
+      );
+      expect(fs.existsSync(options.keyFile)).toBe(true);
+      expect(fs.existsSync(proposal)).toBe(shown);
+    }
+  });
 
   test("an offline acceptance keeping a configuration names the requested columns it does not send", async () => {
     const input = writeInput();
@@ -1361,7 +1590,7 @@ describe("handler: an acceptance that stops", () => {
     expect(stderr).toContain(
       "the invitation requests columns from you that the existing " +
         `configuration at ${notSending.configFile} does not send:\n` +
-        `  - ${REQUESTED}\nIn its metadata block`,
+        `  - ${REQUESTED}\nIf you agreed to send it, set is_payload: true for it`,
     );
     expect(stderr).not.toContain("did not run the exchange");
 

@@ -31,6 +31,7 @@ import {
 } from "@jobs/mountedKeyFile";
 import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
+  PROPOSED_COLUMNS_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   TERMS_PROPOSAL_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
@@ -1330,7 +1331,11 @@ describe("mounted work input read in place at create", () => {
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
 
-  test.each([TERMS_PROPOSAL_FILE_NAME, PREVIOUS_CONFIGURATION_FILE_NAME])(
+  test.each([
+    TERMS_PROPOSAL_FILE_NAME,
+    PROPOSED_COLUMNS_FILE_NAME,
+    PREVIOUS_CONFIGURATION_FILE_NAME,
+  ])(
     "a console-written %s is refused as the input and starts no child",
     async (consoleWrittenName) => {
       const { dir, ref } = writeInputDir("console-written");

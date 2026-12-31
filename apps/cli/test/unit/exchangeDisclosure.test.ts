@@ -1210,8 +1210,8 @@ describe("a column the configuration lists as sent and the run does not send", (
           payload: { send: listed.map((name) => ({ name })) },
         },
         path: "alcove.yaml",
-        csvDelimiter: undefined,
-        hasMetadataBlock: true,
+        metadataBlock: metadata,
+        standardizationBlock: undefined,
       },
     );
     return lines;
@@ -1231,11 +1231,12 @@ describe("a column the configuration lists as sent and the run does not send", (
     const at = lines.indexOf("  held back (enforced): phone\\x0a");
     expect(at).toBeGreaterThan(-1);
     expect(lines.slice(at + 1, at + 4)).toEqual([
-      "    linkage_terms lists a column to send your partner that this run " +
-        "does not send:",
+      "    Your terms say you send this column, but alcove.yaml does not " +
+        "send it:",
       "      - phone\\x0a",
       "    To send it, set is_payload: true for it in the metadata block of " +
-        "alcove.yaml. Without it, your partner may stop the exchange.",
+        "alcove.yaml, then run again. Without it, your partner may stop the " +
+        "exchange.",
     ]);
   });
 
@@ -1261,7 +1262,7 @@ describe("a column the configuration lists as sent and the run does not send", (
       [...metadataDisclosing(["notes"]), heldBack("phone", "identifier")],
       ["first_name", "last_name", "notes"],
     ).join("\n");
-    expect(shown).not.toContain("linkage_terms lists");
+    expect(shown).not.toContain("Your terms say you send");
   });
 });
 

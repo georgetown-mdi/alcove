@@ -156,6 +156,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StandardizedDataset } from "@alcove/standardization/standardization";
+import type { ColumnSettings } from "@alcove/standardization/columnSettings";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { PsiRole } from "./internal/psiRole.ts";
@@ -303,6 +304,13 @@ export interface PreparedExchange {
    * authored block that leaves a column out keeps it out of the result.
    */
   metadataInferred?: boolean;
+  /**
+   * The column and cleaning entries the run found by name for fields the
+   * configuration's own blocks do not serve
+   * ({@link ColumnSettings.found}), which no file holds. Set by
+   * {@link prepareForExchange}; absent where it found none.
+   */
+  foundColumns?: ColumnSettings["found"];
   /**
    * The original parsed CSV rows, retained for payload extraction after
    * linkage. Held in memory from ingestion through the end of
@@ -608,6 +616,11 @@ export function resolveLinkageCardinality(
  * ({@link withCommonIdAsRowLabel}), whether the metadata is the spec's or
  * inferred: a configuration Alcove wrote holds inferred metadata as its own.
  *
+ * `columnSettings` are the blocks `columnSettingsForInput` gives for the spec
+ * over this input, taken in place of the spec's own. A caller passes them
+ * where a field the spec's blocks do not serve is found by its column's name,
+ * and leaves them out where such a field stops the run.
+ *
  * Also resolves the input columns the metadata does not declare
  * ({@link undeclaredColumnNames}), which the run does not send, and refuses
  * metadata that declares a sent column the input does not hold
@@ -619,15 +632,20 @@ export function resolveExchangeInputs(
   columnNames: Array<string>,
   sanitizedColumnPositions: ReadonlyArray<number>,
   inferenceMode: MetadataInferenceMode = "declaredOnly",
+  columnSettings?: ColumnSettings,
 ): {
   metadata: Metadata;
   metadataInferred: boolean;
   linkageTerms: LinkageTerms;
+  /** The authored standardization, `undefined` where there is none. */
+  standardization: Standardization | undefined;
   undeclaredColumns: Array<string>;
 } {
-  const metadataInferred = exchangeDataSpec.metadata === undefined;
+  const { metadata: declared, standardization } =
+    columnSettings ?? exchangeDataSpec;
+  const metadataInferred = declared === undefined;
   const metadata =
-    exchangeDataSpec.metadata ??
+    declared ??
     inferMetadata(columnNames, sanitizedColumnPositions, {
       mode: inferenceMode,
     });
@@ -639,10 +657,11 @@ export function resolveExchangeInputs(
       metadata,
       columnNames,
       linkageTerms,
-      exchangeDataSpec.standardization,
+      standardization,
     ),
     metadataInferred,
     linkageTerms,
+    standardization,
     undeclaredColumns: undeclaredColumnNames(columnNames, metadata),
   };
 }
@@ -705,6 +724,8 @@ export function undeclaredColumnsForOwnResult(
  *                receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS`. Absent for a
  *                command-line party, for which the memory check at the terms
  *                exchange warns instead.
+ * @param columnSettings The blocks to read the input by, as
+ *                {@link resolveExchangeInputs} takes them.
  * @throws {MatchingColumnBlankError} naming each blank column, with the
  *                `matching-column-blank` cause.
  */
@@ -716,17 +737,29 @@ export function prepareForExchange(
   sanitizedColumnPositions: ReadonlyArray<number> = [],
   inferenceMode: MetadataInferenceMode = "declaredOnly",
   singlePassValueSlotCeiling?: number,
+  columnSettings?: ColumnSettings,
 ): PreparedExchange {
   const log = getLogger("exchange");
 
-  const { metadata, metadataInferred, linkageTerms, undeclaredColumns } =
-    resolveExchangeInputs(
-      exchangeDataSpec,
-      identity,
-      columnNames,
-      sanitizedColumnPositions,
-      inferenceMode,
-    );
+  const {
+    metadata,
+    metadataInferred,
+    linkageTerms,
+    standardization: authoredStandardization,
+    undeclaredColumns,
+  } = resolveExchangeInputs(
+    exchangeDataSpec,
+    identity,
+    columnNames,
+    sanitizedColumnPositions,
+    inferenceMode,
+    columnSettings,
+  );
+  const foundColumns =
+    columnSettings !== undefined &&
+    columnSettings.found.standardization.length > 0
+      ? columnSettings.found
+      : undefined;
 
   // Fail closed on an algorithm with no run path before any credential,
   // terms, or data are sent. Refused again at the run boundary (runExchange)
@@ -769,33 +802,37 @@ export function prepareForExchange(
   // gate below.
   const effectiveKeyCount = declaredEffectiveKeyCount(linkageTerms);
 
+  // Beside an authored standardization, only a column found for a field has its
+  // format inferred, which its cleaning already states.
+  const dobCol = linkageDateOfBirthColumn(
+    authoredStandardization === undefined
+      ? metadata
+      : (foundColumns?.metadata ?? []),
+  );
   let dateInputFormat: string | undefined;
-  if (exchangeDataSpec.standardization === undefined) {
-    const dobCol = linkageDateOfBirthColumn(metadata);
-    if (dobCol !== undefined) {
-      const inference = inferDateFormatWithCounts(
-        columnValues(rawRows, dobCol.name),
+  if (dobCol !== undefined) {
+    const inference = inferDateFormatWithCounts(
+      columnValues(rawRows, dobCol.name),
+    );
+    dateInputFormat = inference.format;
+    if (inference.format !== undefined)
+      log.info(
+        `inferred date of birth format: ${inference.format}` +
+          (inference.unparsed > 0
+            ? ` (${inference.unparsed} of ${inference.scanned} sampled values do not parse and are dropped)`
+            : ""),
       );
-      dateInputFormat = inference.format;
-      if (inference.format !== undefined)
-        log.info(
-          `inferred date of birth format: ${inference.format}` +
-            (inference.unparsed > 0
-              ? ` (${inference.unparsed} of ${inference.scanned} sampled values do not parse and are dropped)`
-              : ""),
-        );
-      else if (inference.scanned > 0)
-        log.warn(
-          `no date of birth format parses most of the ${inference.scanned} ` +
-            `sampled values, so they are parsed as ` +
-            `${DEFAULT_DATE_INPUT_FORMAT}. Set input_format on the parse_date ` +
-            `step of the standardization in your configuration.`,
-        );
-    }
+    else if (inference.scanned > 0)
+      log.warn(
+        `no date of birth format parses most of the ${inference.scanned} ` +
+          `sampled values, so they are parsed as ` +
+          `${DEFAULT_DATE_INPUT_FORMAT}. Set input_format on the parse_date ` +
+          `step of the standardization in your configuration.`,
+      );
   }
 
   const standardization =
-    exchangeDataSpec.standardization ??
+    authoredStandardization ??
     getDefaultStandardization(metadata, linkageTerms, { dateInputFormat });
 
   // Fail closed on an authoritative config whose standardization contradicts its
@@ -805,11 +842,8 @@ export function prepareForExchange(
   // terms via getDefaultStandardization above and so cannot contradict them, and
   // is not gated. The same shared assert runs at the `alcove invite`
   // mint boundary, so `invite` never discloses a token this exchange would refuse.
-  if (exchangeDataSpec.standardization !== undefined)
-    assertStandardizationMatchesTerms(
-      exchangeDataSpec.standardization,
-      linkageTerms,
-    );
+  if (authoredStandardization !== undefined)
+    assertStandardizationMatchesTerms(authoredStandardization, linkageTerms);
 
   // Fail closed when this input cannot satisfy every linkage key the agreed
   // terms declare -- a key whose fields the columns cannot produce, a key whose
@@ -826,7 +860,7 @@ export function prepareForExchange(
   assertLinkageTermsSatisfiable(
     columnNames,
     linkageTerms,
-    exchangeDataSpec.standardization,
+    authoredStandardization,
     metadata,
   );
 
@@ -872,14 +906,40 @@ export function prepareForExchange(
       .join(", "),
   );
 
-  const dataset = buildStandardizedDataset(
-    standardization,
-    rawRows,
-    metadata,
-    linkageTerms,
-    personColumns(standardization, metadata, linkageTerms, rawRows),
-    lastNameColumn(standardization, metadata, linkageTerms, rawRows),
-  );
+  const datasetUnder = (
+    cleaning: Standardization,
+    columns: Metadata,
+    people: Metadata,
+  ): StandardizedDataset =>
+    buildStandardizedDataset(
+      cleaning,
+      rawRows,
+      columns,
+      linkageTerms,
+      personColumns(cleaning, people, linkageTerms, rawRows),
+      lastNameColumn(cleaning, people, linkageTerms, rawRows),
+    );
+  let dataset: StandardizedDataset;
+  if (columnSettings === undefined || foundColumns === undefined)
+    dataset = datasetUnder(standardization, metadata, metadata);
+  else {
+    // The configuration's own blocks alone serve every other field, so that a
+    // found name or date of birth does not change what their screens drop.
+    const fields = new Set(
+      foundColumns.standardization.map(({ output }) => output),
+    );
+    const names = new Set(foundColumns.metadata.map(({ name }) => name));
+    const statedMetadata = metadata.filter(({ name }) => !names.has(name));
+    dataset = datasetUnder(
+      standardization.filter(({ output }) => !fields.has(output)),
+      statedMetadata,
+      statedMetadata,
+    ).withFieldsFrom(
+      datasetUnder(standardization, metadata, columnSettings.everyColumn),
+      fields,
+      linkageTerms.linkageKeys,
+    );
+  }
 
   // The count this party declares, which is what the ceiling weighs and what the
   // partner reads: its rows times the factor its own cleaning fans them out by.
@@ -972,6 +1032,7 @@ export function prepareForExchange(
     signing: exchangeDataSpec.signing,
     undeclaredColumns,
     metadataInferred,
+    ...(foundColumns !== undefined && { foundColumns }),
     dataset,
     rawRows,
     rowCount: rawRows.length,

@@ -2,16 +2,32 @@
 // does not send them, and how to send one, as the display before a run and the
 // remedy after the partner's refusal both state it.
 
-import { listedPayloadSendNotSent } from "@alcove/linkage-terms/metadata";
+import path from "node:path";
+
+import { besideFile } from "@alcove/cli-contract/config-paths";
+import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/exchange-file/configPlaceholder";
+import {
+  inferMetadataForEveryColumn,
+  listedPayloadSendNotSent,
+} from "@alcove/linkage-terms/metadata";
+import {
+  markOwnValues,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { shellWord, shownPath } from "@alcove/party-files/commandLine";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { derivedFieldSteps } from "@alcove/standardization/standardization";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+
+import { configBlockText } from "./configTemplate";
 
 /** The configuration a run read, and the delimiter it reads its input by:
  * `--csv-delimiter`, else the file's own `csv_delimiter`, else none. */
@@ -20,31 +36,42 @@ export interface ConfigurationFile {
   csvDelimiter: string | undefined;
 }
 
-/**
- * A {@link ConfigurationFile} with its terms as written and whether it has a
- * `metadata` block. Without one the run infers its columns.
- */
-export interface RunConfiguration extends ConfigurationFile {
-  linkageTerms: LinkageTerms;
-  hasMetadataBlock: boolean;
+/** The column blocks a configuration at `path` states, as written. Without a
+ * `metadata` block its run infers its columns. */
+export interface ConfigurationColumns {
+  path: string;
+  metadataBlock: Metadata | undefined;
+  standardizationBlock: Standardization | undefined;
 }
 
-/** The {@link RunConfiguration} of `spec`, read from `path` by a run that
- * reads its input by `csvDelimiter`, or `undefined` where it states no
- * terms. */
+/** {@link ConfigurationColumns} with the configuration's terms. */
+export interface RunConfiguration extends ConfigurationColumns {
+  linkageTerms: LinkageTerms;
+}
+
+/** The {@link RunConfiguration} of `spec`, read from `path`, or `undefined`
+ * where it states no terms. */
 export function runConfigurationOf(
-  spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata">,
+  spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata" | "standardization">,
   path: string,
-  csvDelimiter: string | undefined,
 ): RunConfiguration | undefined {
   return spec.linkageTerms === undefined
     ? undefined
     : {
         linkageTerms: spec.linkageTerms,
         path,
-        csvDelimiter,
-        hasMetadataBlock: spec.metadata !== undefined,
+        metadataBlock: spec.metadata,
+        standardizationBlock: spec.standardization,
       };
+}
+
+/** The columns a run reads, and its cleaning entries, among them the ones it
+ * added for the columns it found by name (`ColumnSettings.found`). */
+export interface RunColumns {
+  metadata: Metadata;
+  standardization: Standardization | undefined;
+  /** The columns of the input file that `metadata` does not name. */
+  undeclaredColumns: ReadonlyArray<string>;
 }
 
 /** The most columns listed one a line; the rest are counted. */
@@ -78,114 +105,279 @@ export function columnListLines(names: ReadonlyArray<string>): string[] {
   ];
 }
 
-/** Where the step for a configuration with no `metadata` block has
- * `alcove init` write one. */
-const NEW_BLOCK_FILE = "columns.yaml";
-
-/** ` --csv-delimiter=VALUE` for a command line a message prints; empty where
- * the run was given none. */
-function csvDelimiterArgument(csvDelimiter: string | undefined): string {
-  if (csvDelimiter === undefined) return "";
-  const value = csvDelimiter === "\t" ? "tab" : shellWord(csvDelimiter);
-  return ` --csv-delimiter=${value}`;
+/** How to send columns: `edit` ends a sentence, and `lines` go beneath the
+ * message, present only where `edit` calls them "the lines below". */
+export interface SendColumnsEdit {
+  edit: string;
+  lines: MessageWithOperatorText | undefined;
 }
 
-/** `command` is what writes the block `edit` copies, where the configuration
- * has none. */
-interface SendColumnsStep {
-  command?: string;
-  edit: string;
+/** `writeFileOwnerOnly` of `@alcove/party-files/fileUtils`, handed in by the
+ * command that shows the message, so that rendering a failure loads no code
+ * that writes files. */
+export type WriteOwnerOnly = (filePath: string, content: string) => void;
+
+/** Where {@link sendColumnsEdit} writes the lines to add: beside the
+ * configuration, named after it. */
+export function proposedColumnsPath(configPath: string): string {
+  return besideFile(
+    configPath,
+    `${path.parse(configPath).name}.proposed-columns.yaml`,
+  );
 }
 
 /**
- * How `configuration` comes to send `names`, none of which `metadata`, the
- * run's own, sends. A column the metadata ignores or has no entry for needs a
- * role as well.
- *
- * A configuration with no `metadata` block first takes the one `alcove init`
- * writes, which lists every column the run inferred and holds the others as
- * commented entries: a block naming only `names` would leave the exchange
- * without its linkage columns, since nothing is inferred beside a block.
+ * Of `names`, the ones the `metadata` block of `configuration` does not list,
+ * and the edit that sends the others, empty where it lists none.
  */
-function sendColumnsStep(
+export function sendListedColumnsEdit(
   names: ReadonlyArray<string>,
-  metadata: Metadata,
-  configuration: Omit<RunConfiguration, "linkageTerms">,
-  shownConfig: string,
-): SendColumnsStep {
-  const roles = new Map(metadata.map(({ name, role }) => [name, role]));
-  const pronoun = names.length === 1 ? "it" : "each";
-  if (!configuration.hasMetadataBlock)
-    return {
-      command:
-        `alcove init --config-file=${NEW_BLOCK_FILE}` +
-        `${csvDelimiterArgument(configuration.csvDelimiter)} INPUT_FILE`,
-      edit:
-        `copy the metadata block of ${NEW_BLOCK_FILE} into ${shownConfig} ` +
-        `and set is_payload: true for ${pronoun} there` +
-        (names.every((name) => roles.has(name))
-          ? ""
-          : names.length === 1
-            ? ", uncommenting its entry"
-            : ", uncommenting an entry that is commented out"),
-    };
-  const needsRole = names.some((name) => {
-    const role = roles.get(name);
-    return role === undefined || role === "ignored";
-  });
+  configuration: ConfigurationColumns,
+): { unlisted: string[]; edit: string } {
+  const roles = new Map(
+    configuration.metadataBlock?.map(({ name, role }) => [name, role]),
+  );
+  const unlisted = names.filter((name) => !roles.has(name));
+  if (unlisted.length === names.length) return { unlisted, edit: "" };
+  const which =
+    unlisted.length > 0
+      ? "each one listed"
+      : names.length === 1
+        ? "it"
+        : "each";
+  const otherRole = names.some((name) => roles.get(name) === "ignored")
+    ? ", with a role other than ignored"
+    : "";
   return {
+    unlisted,
     edit:
-      `set is_payload: true for ${pronoun} in the metadata block of ` +
-      shownConfig +
-      (needsRole
-        ? ", with a role other than ignored, adding an entry with role: " +
-          "payload for one it does not list"
-        : ""),
+      `set is_payload: true for ${which} in the metadata block of ` +
+      `${shownPath(configuration.path)}${otherRole}`,
   };
 }
 
 /**
- * {@link sendColumnsStep} as the end of a sentence, the path escaped. A
- * command is on a line of its own, two spaces past `indent`, where the lines
- * of the message begin.
+ * How `configuration` comes to send `names`, none of which its `run` sends, for
+ * a message that is shown. A column its `metadata` block lists is set there.
+ * For any other this writes the lines to add ({@link linesToAdd}) to
+ * {@link proposedColumnsPath}, replacing an earlier file, and `edit` names that
+ * file. Where it cannot be written, the message holds the lines instead.
  */
 export function sendColumnsEdit(
   names: ReadonlyArray<string>,
-  metadata: Metadata,
-  configuration: Omit<RunConfiguration, "linkageTerms">,
-  indent = "",
+  run: RunColumns,
+  configuration: ConfigurationColumns,
+  writeOwnerOnly: WriteOwnerOnly,
+): SendColumnsEdit {
+  const { unlisted, edit } = sendListedColumnsEdit(names, configuration);
+  if (unlisted.length === 0) return { edit, lines: undefined };
+  const text = linesToAdd(unlisted, run, configuration);
+  const proposal = proposedColumnsPath(configuration.path);
+  const written = isWritten(() => writeOwnerOnly(proposal, `${text}\n`));
+  const add = (to: string): string =>
+    `add the lines ${written ? `in ${shownPath(proposal)}` : "below"} to ` +
+    `${to}, each part where its note says`;
+  return {
+    edit:
+      edit === ""
+        ? add(shownPath(configuration.path))
+        : `${edit}, and ${add("that file")}`,
+    lines: written ? undefined : withBackslashesAsWritten(text),
+  };
+}
+
+function isWritten(write: () => void): boolean {
+  try {
+    write();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What stands in an entry for a name that looks like a private key, which no
+ * display shows. A run refuses a configuration that still holds it. */
+const NAME_PLACEHOLDER = `${CONFIG_PLACEHOLDER_PREFIX}NAME`;
+
+/**
+ * The entries that send `unlisted`, in printable ASCII, each block's beneath a
+ * comment saying where it goes. A column has the role the run gives it, so that
+ * each field goes on reading the same column. Beside a `standardization` block,
+ * a field the run reads from such a column takes the run's cleaning entry too,
+ * without which it is matched on uncleaned. Without that block, a listed `ssn`
+ * would also serve an `ssn4` field, so the `ssn4` column the run found is listed
+ * with it.
+ *
+ * A configuration with no `metadata` block takes one that lists every column of
+ * the input, since nothing is inferred beside a block and a column it leaves
+ * out is not written under `include_own_columns: all`. One whose name is over
+ * the length a configuration loads is left out.
+ */
+function linesToAdd(
+  unlisted: ReadonlyArray<string>,
+  run: RunColumns,
+  configuration: ConfigurationColumns,
 ): string {
-  const { command, edit } = sendColumnsStep(
-    names,
-    metadata,
-    configuration,
-    shownPath(configuration.path),
+  const { metadataBlock, standardizationBlock } = configuration;
+  const read = new Set(standardizationBlock?.map(({ input }) => input));
+  const inRun = new Map(run.metadata.map((column) => [column.name, column]));
+  const sent = new Map(
+    unlisted.map((name): [string, ColumnMetadata] => [
+      name,
+      {
+        ...(inRun.get(name) ?? entryOfUnnamed(name, read.has(name), "payload")),
+        isPayload: true,
+      },
+    ]),
   );
-  return command === undefined
-    ? edit
-    : `run:\n${indent}  ${command}\n${indent}Then ${edit}`;
+  const undeclared = (): [string, ColumnMetadata][] =>
+    run.undeclaredColumns.map((name) => [
+      name,
+      entryOfUnnamed(name, read.has(name), "ignored"),
+    ]);
+  const columns =
+    metadataBlock === undefined
+      ? [...new Map([...inRun, ...undeclared(), ...sent]).values()].filter(
+          ({ name }) => name.length <= MAX_NAME_LENGTH,
+        )
+      : [
+          ...(standardizationBlock === undefined
+            ? foundBesideTheirSource(run.metadata, metadataBlock, sent)
+            : []),
+          ...sent.values(),
+        ];
+  const added = new Set(columns.map(({ name }) => name));
+  const cleaned = new Set(standardizationBlock?.map(({ output }) => output));
+  const cleaning =
+    standardizationBlock === undefined
+      ? []
+      : (run.standardization ?? []).filter(
+          ({ output, input }) => !cleaned.has(output) && added.has(input),
+        );
+
+  let nameReplaced = false;
+  const shown = (name: string): string => {
+    if (redactPrivateKeyMaterial(name) === name) return name;
+    nameReplaced = true;
+    return NAME_PLACEHOLDER;
+  };
+  const metadata = entriesOf({
+    metadata: columns.map((column) => ({
+      ...column,
+      name: shown(column.name),
+    })),
+  });
+  const standardization = cleaning.map((entry) => ({
+    ...entry,
+    output: shown(entry.output),
+    input: shown(entry.input),
+  }));
+  const shownConfig = shownPath(configuration.path);
+  const atEndOf = (block: string): string =>
+    `# Add this at the end of the ${block} block of ${shownConfig}, in line ` +
+    "with the entries there:\n";
+  const parts = [
+    metadataBlock === undefined
+      ? `# Add this at the end of ${shownConfig}, as its metadata block:\n` +
+        `metadata:\n${metadata}`
+      : atEndOf("metadata") + metadata,
+    ...(standardization.length === 0
+      ? []
+      : [atEndOf("standardization") + entriesOf({ standardization })]),
+  ];
+  const lines = parts.join("\n\n");
+  return nameReplaced
+    ? `# In place of ${NAME_PLACEHOLDER}, type the name, which Alcove does not ` +
+        `show because it looks like a private key.\n\n${lines}`
+    : lines;
 }
 
 /**
- * {@link sendColumnsStep} on one line, for a message its sink escapes whole,
- * line breaks included. The path is raw. A delimiter whose argument that escape
- * would change, such as a single quote, is left out of the command and named in
- * words, since the command shown would not paste.
+ * The entry, not sent, of a column the run's metadata does not name, which is
+ * matched on only where a cleaning entry reads it (`isRead`) and otherwise has
+ * the role `unread`. One that is read has the type `other`, so that no other
+ * field of the type its name gives reads it too. An ID keeps its type, which
+ * counts when a common ID is chosen to label the rows
+ * (`withCommonIdAsRowLabel`).
  */
-export function sendColumnsEditOnOneLine(
-  names: ReadonlyArray<string>,
-  metadata: Metadata,
-  configuration: Omit<RunConfiguration, "linkageTerms">,
-): string {
-  const argument = csvDelimiterArgument(configuration.csvDelimiter);
-  const pastes = sanitizeForDisplay(argument) === argument;
-  const { command, edit } = sendColumnsStep(
-    names,
-    metadata,
-    pastes ? configuration : { ...configuration, csvDelimiter: undefined },
-    redactPrivateKeyMaterial(configuration.path),
+function entryOfUnnamed(
+  name: string,
+  isRead: boolean,
+  unread: "payload" | "ignored",
+): ColumnMetadata {
+  const [{ type }] = inferMetadataForEveryColumn([name], []);
+  const isId = type === "identifier" || type === "common_id";
+  return {
+    name,
+    type: isRead && !isId ? "other" : type,
+    role: isRead ? "linkage" : unread,
+    isPayload: false,
+  };
+}
+
+/** The columns of `runMetadata` that `metadataBlock` does not list and `sent`
+ * does not send, whose field would be derived from a column of `sent` once
+ * that one is listed. */
+function foundBesideTheirSource(
+  runMetadata: Metadata,
+  metadataBlock: Metadata,
+  sent: ReadonlyMap<string, ColumnMetadata>,
+): Metadata {
+  const listed = new Set(metadataBlock.map(({ name }) => name));
+  const sources = [...sent.values()].filter(({ role }) => role === "linkage");
+  return runMetadata.filter(
+    ({ name, type }) =>
+      !listed.has(name) &&
+      !sent.has(name) &&
+      sources.some(
+        (source) => derivedFieldSteps(type, source.type) !== undefined,
+      ),
   );
-  if (command === undefined) return edit;
-  const delimiter = pastes ? "" : " with the same --csv-delimiter as this run";
-  return `run ${command}${delimiter}, ${edit}`;
+}
+
+/** The entries of the one block `block` holds, without the block's own key. */
+function entriesOf(block: object): string {
+  const text = configBlockText(block);
+  return text.slice(text.indexOf("\n") + 1);
+}
+
+/** `text` with each line holding a backslash marked, so that no display
+ * doubles it. {@link linesToAdd} leaves nothing in a line to escape. */
+function withBackslashesAsWritten(text: string): MessageWithOperatorText {
+  return markOwnValues(
+    text,
+    text.split("\n").filter((line) => line.includes("\\")),
+  );
+}
+
+/** Where the step on one line has `alcove init` write a `metadata` block. */
+const NEW_BLOCK_FILE = "columns.yaml";
+
+/**
+ * How a `configuration` with no `metadata` block comes to send the column
+ * `name`, which its run, with `metadata`, does not: on one line, for a message
+ * its sink escapes whole, line breaks included, so it names the command that
+ * writes the block rather than the block. The path is raw. A delimiter whose
+ * argument that escape would change, such as a single quote, is left out of the
+ * command and named in words, since the command shown would not paste.
+ */
+export function newMetadataBlockEditOnOneLine(
+  name: string,
+  metadata: Metadata,
+  { path, csvDelimiter }: ConfigurationFile,
+): string {
+  const argument =
+    csvDelimiter === undefined
+      ? ""
+      : ` --csv-delimiter=${csvDelimiter === "\t" ? "tab" : shellWord(csvDelimiter)}`;
+  const pastes = sanitizeForDisplay(argument) === argument;
+  return (
+    `run alcove init --config-file=${NEW_BLOCK_FILE}${pastes ? argument : ""} ` +
+    `INPUT_FILE${pastes ? "" : " with the same --csv-delimiter as this run"}, ` +
+    `copy the metadata block of ${NEW_BLOCK_FILE} into ` +
+    `${redactPrivateKeyMaterial(path)} and set is_payload: true for it there` +
+    (metadata.some((column) => column.name === name)
+      ? ""
+      : ", uncommenting its entry")
+  );
 }

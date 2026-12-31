@@ -1634,6 +1634,10 @@ export const SIGNING_IDENTITY_FILE_NAME = ".alcove-signing-identity.json";
  * working folder's `alcove.yaml` (`termsProposalPath` in `apps/cli/src/termsChange.ts`). */
 export const TERMS_PROPOSAL_FILE_NAME = "alcove.proposed-terms";
 
+/** The column entries to add that a run writes beside the working folder's
+ * `alcove.yaml` (`proposedColumnsPath` in `apps/cli/src/unsentColumns.ts`). */
+export const PROPOSED_COLUMNS_FILE_NAME = "alcove.proposed-columns.yaml";
+
 /** The copy of `alcove.yaml` that earlier console builds left beside it. It
  * can hold inline credentials, so it is never listed as an input. */
 export const PREVIOUS_CONFIGURATION_FILE_NAME = "alcove.yaml.previous";

@@ -479,7 +479,7 @@ test(
     expect(run.status).toBe(76);
     const terminal = expectOneTerminalError(run);
     expect(terminal.nextStep).toMatch(
-      /^Your partner asked for a column that your configuration does not send\.\nIf you agreed to send it, run:\n {2}alcove init .*\n.* cannot run again: .*\nThe column:\n {2}- notes$/,
+      /^Your partner asked for a column that your configuration does not send\.\nIf you agreed to send it, add the lines in .*alcove\.proposed-columns\.yaml to .*alcove\.yaml, each part where its note says\. .* cannot run again: .*\nThe column:\n {2}- notes$/,
     );
   },
   RUN_DEADLINE_MS + 10_000,

@@ -5,12 +5,15 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import {
   sanitizeErrorForDisplay,
   CAUSE_DEPTH_ELISION_MARKER,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import {
   checkLinkageSatisfiability,
@@ -18,6 +21,7 @@ import {
   RUN_BLOCK_CONSEQUENCE,
   type LinkagePreflightMessaging,
 } from "../../../src/commands/linkagePreflight";
+import { columnSettingsFor } from "../../../src/dataSpec";
 
 const messaging = {
   source: "invitation",
@@ -203,6 +207,159 @@ test("a column the configuration's metadata names and the CSV lacks is named, wi
     `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
   );
   expect(links.join("\n")).not.toContain("\\x0a");
+});
+
+describe("a field whose column the configuration lists for another use", () => {
+  const email = (role: ColumnMetadata["role"]): ColumnMetadata => ({
+    name: "email",
+    type: "email_address",
+    role,
+    isPayload: false,
+  });
+  const ssn: ColumnMetadata = {
+    name: "ssn",
+    type: "ssn",
+    role: "linkage",
+    isPayload: false,
+  };
+  const terms: LinkageTerms = {
+    ...dobTerms(),
+    linkageFields: [
+      { name: "ssn", type: "ssn" },
+      { name: "mail", type: "email_address" },
+    ],
+    linkageKeys: [
+      { name: "SSN", elements: [{ field: "ssn" }] },
+      { name: "EMAIL", elements: [{ field: "mail" }] },
+    ],
+  };
+  const refusal = (
+    columns: string[],
+    metadata: Metadata,
+    standardization?: Standardization,
+  ): string[] => {
+    try {
+      checkLinkageSatisfiability(
+        columns,
+        terms,
+        messaging,
+        standardization,
+        metadata,
+      );
+    } catch (err) {
+      return sanitizeErrorForDisplay(err).split("\ncaused by: ");
+    }
+    throw new Error("expected a refusal");
+  };
+
+  test("is named with that use, and the remedy is the metadata block", () => {
+    expect(refusal(["ssn", "email"], [ssn, email("ignored")])).toEqual([
+      "linkage field mail (email_address) has no column: the " +
+        "configuration's metadata lists email with the type email_address " +
+        "and the role ignored, so 1 of the 2 agreed linkage keys cannot be " +
+        "produced from this input's columns.\nTo fix: in the metadata block " +
+        "of the exchange's configuration, give email the type email_address " +
+        "and the role linkage, " +
+        messaging.blockRemedy,
+    ]);
+  });
+
+  test.each([
+    { fields: ["ssn4"] as const },
+    { fields: ["ssn", "ssn4"] as const },
+  ])(
+    "following the remedy for the ssn column $fields reads lets the run prepare",
+    ({ fields }) => {
+      const ssnTerms: LinkageTerms = {
+        ...dobTerms(),
+        linkageFields: fields.map((name) => ({ name, type: name })),
+        linkageKeys: fields.map((name) => ({
+          name,
+          elements: [{ field: name }],
+        })),
+      };
+      const listed: Metadata = [{ ...ssn, role: "ignored" }];
+      const rows = { rawRows: [{ ssn: "223-45-6789" }], columns: ["ssn"] };
+      const prepare = (metadata: Metadata) => {
+        const spec = { linkageTerms: ssnTerms, metadata };
+        return prepareForExchange(
+          spec,
+          "Party",
+          rows.rawRows,
+          rows.columns,
+          undefined,
+          undefined,
+          undefined,
+          columnSettingsFor(spec, rows),
+        );
+      };
+      let refused: unknown;
+      try {
+        checkLinkageSatisfiability(
+          rows.columns,
+          ssnTerms,
+          messaging,
+          undefined,
+          listed,
+        );
+      } catch (err) {
+        refused = err;
+      }
+      const remedy = remedyOf(
+        sanitizeErrorForDisplay(refused).split("\ncaused by: "),
+      );
+      const steps = [
+        ...(remedy ?? "").matchAll(
+          /give (\S+) the type (\w+) and the role (\w+)/g,
+        ),
+      ];
+      expect(steps.map(([step]) => step)).toEqual([
+        "give ssn the type ssn and the role linkage",
+      ]);
+      const followed = listed.map((column): ColumnMetadata => {
+        const [, , type, role] =
+          steps.find(([, name]) => name === column.name) ?? [];
+        return {
+          ...column,
+          type: type as ColumnMetadata["type"],
+          role: role as ColumnMetadata["role"],
+        };
+      });
+
+      expect(() => prepare(listed)).toThrow();
+      expect([...prepare(followed).dataset.fieldNames].sort()).toEqual([
+        ...fields,
+      ]);
+    },
+  );
+
+  test("the remedy adds the cleaning entry a stated standardization lacks, and none it has", () => {
+    const columns = [ssn, email("payload")];
+    const entry =
+      "and add an entry for the field, with its steps, to the standardization block";
+    const cleaning: Standardization = [{ output: "ssn", input: "ssn" }];
+    expect(remedyOf(refusal(["ssn", "email"], columns, cleaning))).toContain(
+      entry,
+    );
+    expect(
+      remedyOf(
+        refusal(["ssn", "email"], columns, [
+          ...cleaning,
+          { output: "mail", input: "email" },
+        ]),
+      ),
+    ).not.toContain(entry);
+  });
+
+  test("another field the CSV has no column for keeps its own remedy", () => {
+    const links = refusal(["email"], [email("ignored")]);
+    expect(links[0]).toContain("this CSV has no column of type ssn");
+    expect(links[1]).toContain("metadata lists email with the type");
+    expect(remedyOf(links)).toContain(
+      "the role linkage and provide a CSV that covers the other required " +
+        "field types, ",
+    );
+  });
 });
 
 describe("a key over a type whose column is declared in metadata", () => {
