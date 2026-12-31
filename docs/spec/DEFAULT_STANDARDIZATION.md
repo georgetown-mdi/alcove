@@ -2618,9 +2618,16 @@ treats it as follows:
   field, the same columns for
   [counting distinct people](#counting-distinct-people) and for the last name a
   first name is compared with, and the same row labels. Otherwise it lists them
-  all as inferred.
+  all as inferred. The columns for counting people are compared whether or not
+  a transformation counts them, so the first `date_of_birth` column never gets
+  `role: payload`, under which a key agreed later whose condition alone reads
+  the date of birth would count every record as having none.
 - A `standardization` is saved only where the `metadata` beside it, authored or
   saved, lists no such column. Otherwise a later run cleans by the defaults.
+
+A second field of a type that a saved transformation already covers, agreed
+later, keeps the identity transformation: add its entry to the `standardization`
+block, or remove both blocks and run again.
 
 ## See also
 

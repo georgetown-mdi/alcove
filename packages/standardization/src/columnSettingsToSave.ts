@@ -203,7 +203,9 @@ type ReadingColumns = Pick<
  * What decides how a run by these columns reads its input, for comparison: the
  * column of each field and its type, the cleaning, the columns people are
  * counted and last names compared by, for the fields the configuration serves
- * and for the found ones, and the column that labels the rows.
+ * and for the found ones, and the column that labels the rows. People's columns
+ * count even where no field is screened by them: a date of birth not listed to
+ * match on would hide its dates from a key's condition agreed later.
  */
 function whatARunReads(
   terms: LinkageTerms,

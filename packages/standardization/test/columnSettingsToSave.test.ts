@@ -212,6 +212,15 @@ describe("every column of the input", () => {
     expect(outputs(add.standardization)).toEqual(["ssn"]);
   });
 
+  test("keeps every column as inferred, and the cleaning out, beside a date of birth no field is cleaned from", () => {
+    const columns = ["client_id", "ssn4", "email", "dob"];
+    const { add } = saved([SSN4], {}, columns, {
+      rows: [{ dob: "12/25/1980" }],
+      all: true,
+    });
+    expect(add).toEqual({ metadata: inferMetadata(columns, []) });
+  });
+
   test("lists a common ID that labels the rows as matched on", () => {
     const { add } = saved([SSN], {}, ["medicaid_id", "ssn", "notes"], {
       all: true,

@@ -565,6 +565,56 @@ describe("a run after the one that saved its columns and cleaning", () => {
     expect(seen.asBefore).toBeGreaterThan(10);
   });
 
+  test.each([{ all: true }, { all: false }])(
+    "reads the dates of birth for the condition of a key agreed later, with every column returned: $all",
+    ({ all }) => {
+      const generated: Case = {
+        ...generate(1),
+        columns: ["client_id", "zip", "email", "dob"],
+        rows: Array.from({ length: ROWS }, (_, at) => ({
+          client_id: `c${at}`,
+          zip: "04101",
+          email: `p${at}@example.org`,
+          dob: at % 2 === 0 ? "12/25/1980" : "",
+        })),
+      };
+      const fieldNamed = (named: string) =>
+        SOURCES.find(({ field }) => field.name === named)!.field;
+      const terms: LinkageTerms = {
+        ...generated.terms,
+        linkageFields: [fieldNamed("zip")],
+        linkageKeys: [{ name: "ZIP", elements: [{ field: "zip" }] }],
+      };
+      const first = prepare(generated, { linkageTerms: terms }, true);
+      const { add } = columnSettingsToSave(
+        terms,
+        first.columnSettingsUsed!,
+        generated.rows,
+        all,
+      );
+      expect(add.metadata).toBeDefined();
+
+      const later: LinkageTerms = {
+        ...terms,
+        linkageFields: [...terms.linkageFields, fieldNamed("born")],
+        linkageKeys: [
+          {
+            name: "ZIP",
+            elements: [{ field: "zip" }],
+            condition: { missingField: "born" },
+          },
+        ],
+      };
+      const datesUnder = (blocks: Partial<ExchangeDataSpec>) =>
+        valuesOf(
+          prepare(generated, { ...blocks, linkageTerms: later }, true),
+          "born",
+        );
+      expect(datesUnder({}).slice(0, 2)).toEqual([["19801225"], []]);
+      expect(datesUnder(add)).toEqual(datesUnder({}));
+    },
+  );
+
   const ownResult = (prepared: PreparedExchange): string[] =>
     ownResultColumnNames(
       prepared.metadata,
