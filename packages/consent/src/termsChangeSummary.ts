@@ -158,7 +158,7 @@ export function withoutAskingPartner(line: Displayable): Displayable {
 }
 
 /** `line`, saying so where part of it is not shown. */
-export function sentence(line: Shown): Displayable {
+export function shownSentence(line: Shown): Displayable {
   return line.cut
     ? displayText`${line.words} ${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`
     : line.words;
@@ -169,7 +169,7 @@ export function sentence(line: Shown): Displayable {
 function changes(lead: Shown, before: Shown, after: Shown): Displayable {
   return before.words === after.words
     ? displayText`${lead.words} ${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`
-    : sentence(shown`${lead}. Before: ${before}. After: ${after}.`);
+    : shownSentence(shown`${lead}. Before: ${before}. After: ${after}.`);
 }
 
 /** Whether two values of the terms are the same, a member stated as undefined
@@ -332,10 +332,10 @@ const CONSTRAINT_CHANGES: {
     const added = only(after, before);
     const dropped = only(before, after);
     return added.length + dropped.length === 0
-      ? sentence(
+      ? shownSentence(
           shown`The excluded values for ${field} are listed differently, but they are the same values.`,
         )
-      : sentence(
+      : shownSentence(
           shown`The excluded values for ${field} change. Added: ${firstOf(added)}. Dropped: ${firstOf(dropped)}.`,
         );
   },
@@ -375,7 +375,9 @@ function constraintText({
 
 function withRules(line: Shown, field: LinkageField): Displayable {
   const rules = constraintText(field);
-  return sentence(rules === undefined ? line : shown`${line} Rules: ${rules}.`);
+  return shownSentence(
+    rules === undefined ? line : shown`${line} Rules: ${rules}.`,
+  );
 }
 
 function addedField(field: LinkageField, { after, nameField }: Compared) {
@@ -437,7 +439,7 @@ function changedField(
     ...(rules.length > 0
       ? rules
       : [
-          sentence(
+          shownSentence(
             shown`The rules for ${field} are written differently, with the same effect.`,
           ),
         ]),
@@ -673,7 +675,7 @@ function keyChanges(
       const written = same({ ...key, name: now.name }, now)
         ? []
         : [
-            sentence(
+            shownSentence(
               shown`The linkage key ${is} is written differently, with the same effect.`,
             ),
           ];
@@ -681,7 +683,7 @@ function keyChanges(
         return [
           was.words === is.words
             ? displayText`The name of the linkage key ${was.words} changes ${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`
-            : sentence(
+            : shownSentence(
                 shown`The linkage key ${was} is now called ${is}. It matches on the same things.`,
               ),
           ...written,
@@ -703,12 +705,12 @@ function keyChanges(
   const orderAfter = after.linkageKeys.map(({ name }) => name);
   return {
     added: added.map((key) =>
-      sentence(
+      shownSentence(
         shown`Linkage key ${quoted(key.name)}: ${keyText(key, after, nameKeyField)}.`,
       ),
     ),
     removed: removed.map((key) =>
-      sentence(
+      shownSentence(
         shown`Linkage key ${quoted(key.name)}: ${keyText(key, before, nameKeyField)}.`,
       ),
     ),
@@ -777,7 +779,7 @@ const saysOf = (
   columns: ReadonlyArray<PayloadColumn>,
   says: (columns: Shown) => Shown,
 ): Array<Displayable> =>
-  columns.length === 0 ? [] : [sentence(says(columnsText(columns)))];
+  columns.length === 0 ? [] : [shownSentence(says(columnsText(columns)))];
 
 /** One of this party's columns, sent or listed, before and after. What the
  * terms ask for is undefined where they state no list. */
@@ -921,12 +923,12 @@ function receivedChanges(
         ? listBefore === undefined
           ? []
           : [
-              sentence(
+              shownSentence(
                 shown`Your partner's terms no longer say which columns they send you. Before: ${columnsText(dropped)}.`,
               ),
             ]
         : [
-            sentence(
+            shownSentence(
               shown`Your partner's terms now say which columns they send you: ${columnsText(added)}.`,
             ),
           ]),

@@ -7,8 +7,8 @@
 import {
   quoted,
   sameOrder,
-  sentence,
   shown,
+  shownSentence,
   termsChangeSummary,
   withoutAskingPartner,
 } from "@alcove/consent/termsChangeSummary";
@@ -133,7 +133,7 @@ function ownColumnChanges({
             dates.format !== was.dates.format
           ? shown`The dates for ${label} are read as ${quoted(dates.format)} instead of ${quoted(was.dates.format)}.`
           : undefined;
-    return words === undefined ? [] : [sentence(words)];
+    return words === undefined ? [] : [shownSentence(words)];
   });
 }
 

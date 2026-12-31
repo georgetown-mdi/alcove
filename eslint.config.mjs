@@ -176,6 +176,8 @@ export const DISPLAYABLE_PRODUCERS = [
   "payloadReceiveTakenNotice",
   "matchedFieldEntry",
   "inDisplayQuotes",
+  "shownSentence",
+  "withoutAskingPartner",
 ];
 const DISPLAYABLE_PRODUCER_PATTERN = DISPLAYABLE_PRODUCERS.join("|");
 const DISPLAYABLE_VALUE = [
