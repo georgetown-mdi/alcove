@@ -18,10 +18,14 @@ import { remedyForCause } from "./failureRemedy";
 import {
   assessPsiMemory,
   memoryWarning,
+  NO_SHARED_COLUMNS,
   readMemory,
+  SHARED_CELL_HEAP_BYTES,
+  SHARED_CHARACTER_BYTE_HEAP_BYTES,
   unstatedShortfalls,
   type MemoryReadings,
   type MemoryShortfall,
+  type SharedColumnsSize,
 } from "./psiMemoryBudget";
 import { psiEngineRunsInWorker } from "./psiWorkerHost";
 import { openInputSource } from "./util/dataIo";
@@ -59,9 +63,19 @@ function leastInputHeapBytes(records: number, runsExchange: boolean): number {
   );
 }
 
-/** The heap the main thread needs for a whole run over `records` records. */
-export function mainThreadHeapNeedBytes(records: number): number {
-  return records * MAIN_THREAD_HEAP_BYTES_PER_RECORD;
+/**
+ * The heap the main thread needs for a whole run over `records` records, with
+ * what the columns this party shares add.
+ */
+export function mainThreadHeapNeedBytes(
+  records: number,
+  shared: SharedColumnsSize = NO_SHARED_COLUMNS,
+): number {
+  return (
+    records * MAIN_THREAD_HEAP_BYTES_PER_RECORD +
+    shared.cells * SHARED_CELL_HEAP_BYTES +
+    shared.characterBytes * SHARED_CHARACTER_BYTE_HEAP_BYTES
+  );
 }
 
 /**
@@ -136,8 +150,9 @@ export interface InputMemoryOptions {
 
 /**
  * What a run over an input of `records` may need over what this process has: the
- * heap the main thread takes to hold it, and the memory matching it takes. A
- * need for heap within a larger one is left out. Empty where not
+ * heap the main thread takes to hold it, and the memory matching it takes, each
+ * with what `sharedColumns` add once the caller knows them. A need for heap
+ * within a larger one is left out. Empty where not
  * `runsExchange`: what a read alone takes a record varies too much with the
  * record's shape to warn on (docs/spec/FILE_SYNC_MEMORY.md, "The main
  * thread's heap").
@@ -147,30 +162,31 @@ export function ownInputShortfalls(
   {
     runsExchange,
     readings = readMemory(psiEngineRunsInWorker()),
-  }: InputMemoryOptions,
+    sharedColumns = NO_SHARED_COLUMNS,
+  }: InputMemoryOptions & { sharedColumns?: SharedColumnsSize },
 ): MemoryShortfall[] {
   if (!runsExchange) return [];
-  const input = {
-    what: `your ${formatCount(records)} records need`,
-    split: "split the input into smaller files",
-  };
-  const needs: MemoryShortfall[] = [
+  const needs: Array<Omit<MemoryShortfall, "what" | "split">> = [
     {
-      ...input,
-      needBytes: mainThreadHeapNeedBytes(records),
+      needBytes: mainThreadHeapNeedBytes(records, sharedColumns),
+      countsSharedColumns: sharedColumns.cells > 0,
       availableBytes: readings.mainThreadHeapLimitBytes,
       limitedBy: "heap",
     },
-    {
-      ...input,
-      ...assessPsiMemory(
-        { roundElements: records, inputRecords: records },
-        readings,
-      ),
-    },
+    assessPsiMemory(
+      { roundElements: records, inputRecords: records, sharedColumns },
+      readings,
+    ),
   ];
   return needs
     .filter(({ needBytes, availableBytes }) => needBytes > availableBytes)
+    .map((need) => ({
+      ...need,
+      what:
+        `your ${formatCount(records)} records ` +
+        `${need.countsSharedColumns ? "and the columns you share " : ""}need`,
+      split: "split the input into smaller files",
+    }))
     .sort((a, b) => b.needBytes - a.needBytes)
     .reduce<MemoryShortfall[]>(
       (stated, next) => [...stated, ...unstatedShortfalls([next], stated)],
@@ -181,8 +197,9 @@ export function ownInputShortfalls(
 /**
  * Stop, with a {@link UsageError}, a command whose `records` need more heap at
  * the least than this process's limit, and warn on stderr about a run that may
- * run out of memory. The machine-interface stream takes the same warning from
- * `reportRunMemory`, once the run has one.
+ * run out of memory, for its records alone. `reportRunMemory` gives the
+ * machine-interface stream its warning once the run has one, with the columns
+ * the run shares counted too, so it can state a larger need or be the only one.
  */
 export function checkInputRecords(
   records: number,

@@ -68,6 +68,8 @@ import {
   memoryWarning,
   psiMemoryStatement,
   readMemory,
+  sharedColumnsSize,
+  unstatedShortfalls,
 } from "../psiMemoryBudget";
 import { ownInputShortfalls } from "../inputHeapCheck";
 import { psiEngineRunsInWorker } from "../psiWorkerHost";
@@ -395,36 +397,49 @@ export function warnUndeclaredColumns(params: {
 /**
  * Log the memory that matching this party's input and holding it need against
  * what the process has, at info level where the run may need more. The
- * machine-interface stream then takes the warning the input's read showed on
- * stderr (`checkInputRecords`). Decided from local inputs alone, so it runs
- * before any network contact. A caller that runs it passes
- * `memoryBudgetReported` to `runProtocol` so a later pass of the same run does
- * not repeat it.
+ * machine-interface stream then takes the warning. The input's read warned on
+ * stderr of the records alone (`checkInputRecords`), so stderr takes it here
+ * only where the columns the run shares make the need larger. Decided from
+ * local inputs alone, so it runs before any network contact. A caller that runs
+ * it passes `memoryBudgetReported` to `runProtocol` so a later pass of the same
+ * run does not repeat it.
  */
 export function reportRunMemory(params: {
-  prepared: Pick<PreparedExchange, "rowCount">;
+  prepared: Pick<
+    PreparedExchange,
+    "rowCount" | "linkageTerms" | "metadata" | "rawRows"
+  >;
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
 }): void {
   const { prepared, log, emit } = params;
   const records = prepared.rowCount;
   const readings = readMemory(psiEngineRunsInWorker());
+  const sharedColumns = sharedColumnsSize(prepared);
   const statement = psiMemoryStatement(
     assessPsiMemory(
-      { roundElements: records, inputRecords: records },
+      { roundElements: records, inputRecords: records, sharedColumns },
       readings,
     ),
   );
   const shortfalls = ownInputShortfalls(records, {
     runsExchange: true,
     readings,
+    sharedColumns,
   });
   if (shortfalls.length === 0) {
     log.debug(statement);
     return;
   }
   log.info(statement);
-  emit((e) => e.warning("memoryShortfall", memoryWarning(shortfalls)));
+  const warning = memoryWarning(shortfalls);
+  const shownByTheRead = ownInputShortfalls(records, {
+    runsExchange: true,
+    readings,
+  });
+  if (unstatedShortfalls(shortfalls, shownByTheRead).length > 0)
+    log.warn(warning);
+  emit((e) => e.warning("memoryShortfall", warning));
 }
 
 /**

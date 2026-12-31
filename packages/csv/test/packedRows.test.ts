@@ -3,7 +3,12 @@ import { Readable } from "node:stream";
 import { expect, test } from "vitest";
 
 import { loadCSVFile, streamCSVRows } from "../src/file.ts";
-import { columnCells, PackedCSVRows, rowCell } from "../src/packedRows.ts";
+import {
+  columnCells,
+  columnCharacterBytes,
+  PackedCSVRows,
+  rowCell,
+} from "../src/packedRows.ts";
 
 async function readBothWays(text: string) {
   const whole = await loadCSVFile(Readable.from([text]));
@@ -67,5 +72,16 @@ test("reads one cell, and one column, as from a list of rows", () => {
       expect(rowCell(rows, index, "id")).toBeUndefined();
     for (const column of ["other", "toString"])
       expect(rowCell(rows, 0, column)).toBeUndefined();
+  }
+});
+
+test("counts a column's characters the same packed and as a list", async () => {
+  const { whole, packed } = await readBothWays(
+    "id,note\n1,ab\u4e2d\n2,\n3,\u00e9clair\n",
+  );
+  for (const rows of [whole, packed]) {
+    expect(columnCharacterBytes(rows, "id")).toBe(3);
+    expect(columnCharacterBytes(rows, "note")).toBe(12);
+    expect(columnCharacterBytes(rows, "other")).toBe(0);
   }
 });

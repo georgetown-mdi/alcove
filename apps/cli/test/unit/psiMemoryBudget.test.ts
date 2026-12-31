@@ -13,6 +13,7 @@ import {
 } from "@alcove/connection/inboundFrameMemory";
 import { UsageError, statesItsOwnNextStep } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   assessPsiMemory,
@@ -38,6 +39,7 @@ import {
   psiRoundMemoryNeedBytes,
   psiWorkerHeapNeedBytes,
   readMemory,
+  sharedColumnsSize,
   SINGLE_PASS_MAIN_HEAP_BYTES_PER_VALUE,
   SINGLE_PASS_MAIN_HEAP_FIXED_BYTES,
   SINGLE_PASS_OWN_SETUP_COST,
@@ -138,6 +140,44 @@ describe("the budget", () => {
     expect(inputMemoryNeedBytes(1_000)).toBeCloseTo(560_000);
     expect(inputMemoryNeedBytes(INPUT_FIXED_PART_RECORDS)).toBe(140_000_000);
     expect(inputMemoryNeedBytes(1_000_000)).toBe(320_000_000);
+  });
+
+  it("counts the cells and characters of the columns a run sends", () => {
+    const column = (name: string, sent: boolean, role = "payload") => ({
+      name,
+      type: "other" as const,
+      role: role as "payload" | "ignored",
+      isPayload: sent,
+    });
+    const prepared = minimalPreparedExchange({
+      metadata: [
+        column("sent", true),
+        column("kept", false),
+        column("ignored", true, "ignored"),
+        column("also_sent", true),
+      ],
+      rawRows: [
+        { sent: "abc", kept: "xxxx", ignored: "yy", also_sent: "" },
+        { sent: "\u4e2d", kept: "xxxx", ignored: "yy", also_sent: "z" },
+      ],
+      rowCount: 2,
+    });
+    expect(sharedColumnsSize(prepared)).toEqual({
+      cells: 4,
+      characterBytes: 6,
+    });
+    const { linkageTerms } = prepared;
+    for (const terms of [
+      { ...linkageTerms, algorithm: "psi-c" as const },
+      {
+        ...linkageTerms,
+        output: { ...linkageTerms.output, shareWithPartner: false },
+      },
+    ])
+      expect(sharedColumnsSize({ ...prepared, linkageTerms: terms })).toEqual({
+        cells: 0,
+        characterBytes: 0,
+      });
   });
 
   it("counts the matching and the input", () => {
@@ -287,6 +327,30 @@ describe("the memory statement", () => {
     );
   });
 
+  it.each([
+    ["the whole run's need", 64e9],
+    ["the matching's need, for a PSI worker's heap", 300e6],
+  ])(
+    "names the shared columns its input figure counts, beside %s",
+    (_name, engineHeapLimitBytes) => {
+      const statement = psiMemoryStatement(
+        assessPsiMemory(
+          {
+            roundElements: 1_000,
+            inputRecords: 1_000,
+            sharedColumns: { cells: 1_000, characterBytes: 100_000_000 },
+          },
+          { ...inWorker(20_102_250_496), engineHeapLimitBytes },
+        ),
+      );
+      expect(statement).toContain(
+        "matching this run's 1,000 records needs about 0.36 GB and holding " +
+          "them as its input, with the columns you share, about 0.31 GB, " +
+          "with host memory 64.00 GB",
+      );
+    },
+  );
+
   it("states the main thread's limit as measured, below the ceiling too", () => {
     const statement = psiMemoryStatement(
       assessPsiMemory(
@@ -322,6 +386,13 @@ describe("the memory warning", () => {
         "more memory, set " +
         `NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
         "environment, or split the input into smaller files.",
+    );
+  });
+
+  it("offers sharing fewer columns where the need counts them", () => {
+    expect(memoryWarning([{ ...memory, countsSharedColumns: true }])).toContain(
+      "If it does, give the container more memory, share fewer columns, or " +
+        "split the input into smaller files.",
     );
   });
 
@@ -379,6 +450,51 @@ describe("the partner's round", () => {
         "does, give the container more memory, or ask your partner to split " +
         "their input into smaller files.",
     );
+  });
+
+  const sharedColumns = { cells: 17_000_000, characterBytes: 200_000_000 };
+
+  it("counts and names the columns this party shares, and offers sharing fewer", () => {
+    const shortfall = partnerRoundShortfall({
+      partnerRoundValues: 2_000_000,
+      inputRecords: 1_000_000,
+      sharedColumns,
+      readings: smallHost,
+    });
+    expect(shortfall?.needBytes).toBe(
+      psiRoundMemoryNeedBytes(2_000_000) +
+        inputMemoryNeedBytes(1_000_000, sharedColumns),
+    );
+    expect(memoryWarning([shortfall!])).toBe(
+      "This run may run out of memory before it finishes: matching the up to " +
+        "2,000,000 values your partner sends for a linkage key, with the " +
+        "columns you share, needs about 2.35 GB of memory, and this " +
+        "container's limit is 0.51 GB. If it does, give the container more " +
+        "memory, share fewer columns, or ask your partner to split their " +
+        "input into smaller files.",
+    );
+  });
+
+  it("names no shared columns where only a PSI worker's heap is short", () => {
+    const shortfall = partnerRoundShortfall({
+      partnerRoundValues: 2_000_000,
+      inputRecords: 1_000_000,
+      sharedColumns,
+      readings: {
+        engineHeapLimitBytes: 900e6,
+        engineInWorker: true,
+        mainThreadHeapLimitBytes: 20e9,
+        hostBytes: 64e9,
+        containerLimitBytes: undefined,
+      },
+    });
+    expect(shortfall).toMatchObject({
+      needBytes: psiRoundMemoryNeedBytes(2_000_000),
+      limitedBy: "heap",
+    });
+    const warning = memoryWarning([shortfall!]);
+    expect(warning).toContain("for a linkage key needs about 0.97 GB of heap");
+    expect(warning).not.toContain("columns");
   });
 
   it("passes the per-set maximum on a host with exactly the memory a round of it and this party's input need", () => {

@@ -1,4 +1,7 @@
-import { PackedStrings } from "@alcove/large-collections/packedStrings";
+import {
+  characterBytes,
+  PackedStrings,
+} from "@alcove/large-collections/packedStrings";
 import { readRowColumn } from "./file.ts";
 import type { CSVRow } from "./file.ts";
 
@@ -45,6 +48,11 @@ export class PackedCSVRows implements Iterable<CSVRow> {
     return this.columns.get(column)?.get(index);
   }
 
+  /** The bytes the characters of the cells in `column` take. */
+  characterBytes(column: string): number {
+    return this.columns.get(column)?.characterBytes ?? 0;
+  }
+
   /** Each row in turn, as an object made for the read. */
   *[Symbol.iterator](): Generator<CSVRow> {
     for (let index = 0; index < this.rowCount; index++) {
@@ -78,4 +86,14 @@ export function* columnCells(
 ): Generator<string | undefined> {
   for (let index = 0; index < rows.length; index++)
     yield rowCell(rows, index, column);
+}
+
+/** The bytes the characters of the cells in `column` take, by
+ * {@link characterBytes}. Rows held packed are not read for it. */
+export function columnCharacterBytes(rows: CSVRows, column: string): number {
+  if (rows instanceof PackedCSVRows) return rows.characterBytes(column);
+  let bytes = 0;
+  for (const cell of columnCells(rows, column))
+    if (cell !== undefined) bytes += characterBytes(cell);
+  return bytes;
 }

@@ -9099,6 +9099,61 @@ test("preflightRun warns of a run short of memory on the event stream, the read 
   });
 });
 
+/** 1,000 records that share one column, `cell` in each. */
+const preparedSharing = (cell: string) => ({
+  ...minimalPrepared,
+  metadata: [
+    {
+      name: "note",
+      type: "other" as const,
+      role: "payload" as const,
+      isPayload: true,
+    },
+  ],
+  rawRows: Array.from({ length: 1_000 }, () => ({ note: cell })),
+  rowCount: 1_000,
+});
+
+test("preflightRun warns on stderr too of a need the columns it shares add to", async () => {
+  mockState.memoryReadings = { ...SHORT_MEMORY, containerLimitBytes: 0.5e9 };
+  const preflight = async (cell: string) => {
+    mockFd3Open();
+    try {
+      await preflightRun({
+        connection: { channel: "filedrop", path: dropDir },
+        auth: {
+          sharedSecret: TOKEN_A,
+          keyStore: fileKeyStore(path.join(tmpDir, "k")),
+        },
+        prepared: preparedSharing(cell),
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test",
+        eventStream: true,
+      });
+    } finally {
+      vi.mocked(fs.fstatSync).mockRestore();
+    }
+    return takeFd3Lines();
+  };
+  expect(await preflight("short")).toEqual([]);
+  expect(mockState.warnings).toEqual([]);
+  const lines = await preflight("x".repeat(100_000));
+  expect(mockState.warnings).toEqual([
+    "This run may run out of memory before it finishes: your 1,000 records " +
+      "and the columns you share need about 0.67 GB of memory, and this " +
+      "container's limit is 0.50 GB. If it does, give the container more " +
+      "memory, share fewer columns, or split the input into smaller files.",
+  ]);
+  expect(lines).toMatchObject([
+    {
+      type: "warning",
+      source: "memoryShortfall",
+      message: mockState.warnings[0],
+    },
+  ]);
+});
+
 test("a run whose preflight reported its memory does not report it again", async () => {
   mockState.memoryReadings = SHORT_MEMORY;
   const failure: unknown = await runProtocol({
@@ -9164,6 +9219,52 @@ test("a partner's round short of memory warns once, and not where the warning be
         "key needs about 1.59 GB of memory, and this container's limit is " +
         "1.00 GB",
     ),
+  ]);
+}, 20_000);
+
+test("a partner's round counts the columns this party shares, as the warning before contact does", async () => {
+  mockState.memoryReadings = { ...SHORT_MEMORY, containerLimitBytes: 0.5e9 };
+  vi.mocked(runExchange).mockImplementation((async (
+    _conn: unknown,
+    _role: unknown,
+    _prepared: unknown,
+    options: { checkPartnerRoundCapacity?: (values: number) => void },
+  ) => {
+    // As large as this party's own round, which the warning before contact
+    // stated; then larger, and over the limit only with the columns.
+    options.checkPartnerRoundCapacity?.(1_000);
+    options.checkPartnerRoundCapacity?.(100_000);
+    return defaultRunExchange();
+  }) as never);
+  const party = (loggerName: string, prepared: PreparedExchange) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: TWO_PARTY_OPTIONS,
+      },
+      auth: null,
+      prepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName,
+    });
+  await Promise.all([
+    party("test-shares-none", { ...minimalPrepared, rowCount: 1 }),
+    party("test-shares-wide", preparedSharing("x".repeat(100_000))),
+  ]);
+  const warned = mockState.warnings.filter((m) =>
+    m.startsWith("This run may run out of memory before it finishes: "),
+  );
+  expect(warned).toEqual([
+    expect.stringContaining(
+      "your 1,000 records and the columns you share need about 0.67 GB",
+    ),
+    "This run may run out of memory before it finishes: matching the up to " +
+      "100,000 values your partner sends for a linkage key, with the columns " +
+      "you share, needs about 0.70 GB of memory, and this container's limit " +
+      "is 0.50 GB. If it does, give the container more memory, share fewer " +
+      "columns, or ask your partner to split their input into smaller files.",
   ]);
 }, 20_000);
 

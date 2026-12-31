@@ -48,6 +48,12 @@ export class PackedStrings {
   private readonly blocks: Array<Block | undefined> = [];
   private readonly long = new Map<number, LongString>();
   private newest: Block | undefined;
+  private heldCharacterBytes = 0;
+
+  /** What {@link characterBytes} gives for the strings held, in all. */
+  get characterBytes(): number {
+    return this.heldCharacterBytes;
+  }
 
   /** The string at `index`, or `undefined` where none is set. */
   get(index: number): string | undefined {
@@ -74,6 +80,7 @@ export class PackedStrings {
       throw new Error(`a string is already held at index ${index}`);
     const { length } = value;
     const wide = isWide(value);
+    this.heldCharacterBytes += wide ? length * 2 : length;
     if (length > LONGEST_IN_BLOCK) {
       const bytes = new Uint8Array(wide ? length * 2 : length);
       encode(value, wide, bytes, 0);
@@ -126,6 +133,12 @@ function resize(block: Block, size: number): void {
   const bytes = new Uint8Array(size);
   bytes.set(block.bytes.subarray(0, block.used));
   block.bytes = bytes;
+}
+
+/** The bytes the characters of `value` take: one a UTF-16 code unit, or two
+ * in a string that has one over 0xff. */
+export function characterBytes(value: string): number {
+  return isWide(value) ? value.length * 2 : value.length;
 }
 
 function isWide(value: string): boolean {

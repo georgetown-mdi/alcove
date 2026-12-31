@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { MOST_BLOCK_BYTES, PackedStrings } from "../src/packedStrings.ts";
+import {
+  characterBytes,
+  MOST_BLOCK_BYTES,
+  PackedStrings,
+} from "../src/packedStrings.ts";
 
 const values = [
   "",
@@ -61,6 +65,24 @@ test("adds to a block after a later one was begun", () => {
     "second block",
     "\u4e2d",
   ]);
+});
+
+test("counts the bytes the characters held take", () => {
+  const packed = new PackedStrings();
+  expect(packed.characterBytes).toBe(0);
+  const held: Array<[string, number]> = [
+    ["", 0],
+    ["abc", 3],
+    ["\u00e9", 1],
+    ["ab\u4e2d", 6],
+    ["l".repeat(9000), 9000],
+    ["\u4e2d".repeat(9000), 18_000],
+  ];
+  held.forEach(([value], index) => packed.set(index, value));
+  expect(held.map(([value]) => characterBytes(value))).toStrictEqual(
+    held.map(([, bytes]) => bytes),
+  );
+  expect(packed.characterBytes).toBe(27_010);
 });
 
 test("refuses a second string at an index, and keeps the first", () => {
