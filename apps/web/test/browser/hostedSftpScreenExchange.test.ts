@@ -27,6 +27,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import {
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE,
   PARTNER_RUN_ENDED_RUN_NOTICE,
 } from "@psi/runWarnings";
 import {
@@ -1118,7 +1119,7 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
         expect(ended.exitCode, ended.output).not.toBe(0);
         expect(ended.killedOnDeadline).toBe(false);
         await expect
-          .element(page.getByText(PARTNER_RUN_ENDED_RUN_NOTICE))
+          .element(page.getByText(PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE))
           .toBeInTheDocument();
 
         await commands.rerunCliSftpParty(cli.id);

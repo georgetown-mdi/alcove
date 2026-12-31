@@ -12,6 +12,7 @@ import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefault
 
 import {
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE,
   PARTNER_RUN_ENDED_RUN_NOTICE,
 } from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
@@ -346,7 +347,12 @@ export async function openHostedSftpRun(
       meetYoungestPartnerHello: accepting,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
       runRecord,
-      onPartnerRunEnded: () => onRunNotice(PARTNER_RUN_ENDED_RUN_NOTICE),
+      onPartnerRunEnded: () =>
+        onRunNotice(
+          accepting
+            ? PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE
+            : PARTNER_RUN_ENDED_RUN_NOTICE,
+        ),
     });
   });
   if (!signal.aborted) hosted.onSignedIn?.(connection, credential);

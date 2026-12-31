@@ -736,7 +736,7 @@ describe("an SFTP invitation kept for a resume", () => {
     ["holds a server", (sftp) => ({ ...sftp, host: "elsewhere.example" })],
     [
       "holds a member this app does not write",
-      (sftp) => ({ ...sftp, run: { id: "another" } }),
+      (sftp) => ({ ...sftp, folder: "/elsewhere" }),
     ],
   ])("an entry that %s is not offered and is removed", async (_, damage) => {
     await keep(hostedSftp());
@@ -747,6 +747,30 @@ describe("an SFTP invitation kept for a resume", () => {
     );
     expect(await readPendingInvitation(new Date())).toBeUndefined();
     expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  test("an entry an earlier build wrote with a run is read, and written back without it", async () => {
+    const run = hostedSftp();
+    await keep(run);
+    const kept = entry();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...kept,
+        sftp: {
+          ...kept.sftp,
+          run: { id: "3f0c2f0e-6c0b-4f43-9f0e-2d8c3c1f7a10" },
+        },
+      }),
+    );
+    const pending = await readPendingInvitation(new Date());
+    expect(pending?.hostedSftp).toEqual(run);
+    if (pending === undefined) return;
+    writePendingInvitation(
+      { ...pending.invitation, rawRows: [] },
+      { ...context, hostedSftp: pending.hostedSftp },
+    );
+    expect(entry().sftp).toEqual({ username: "ana" });
   });
 
   test("SFTP fields beside an invitation over WebRTC are refused", async () => {

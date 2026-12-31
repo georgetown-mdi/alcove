@@ -22,6 +22,8 @@ import { OwnRelaySchema } from "@psi/transport/ownRelaySetting";
 import { deepLinkFor } from "@psi/invitation";
 import { invitationUsable } from "@psi/formatting";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
+import { lockManager } from "@utils/lockManager";
+import { sha256Hex } from "@utils/sha256Hex";
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import { ZodError } from "zod";
@@ -205,14 +207,7 @@ const CLAIM_LOCK_PREFIX = "alcove-pending-invitation:";
 export async function pendingInvitationLockName(
   encoded: string,
 ): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(encoded),
-  );
-  const hex = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-  return `${CLAIM_LOCK_PREFIX}${hex}`;
+  return `${CLAIM_LOCK_PREFIX}${await sha256Hex(encoded)}`;
 }
 
 interface Claim {
@@ -232,14 +227,6 @@ const releasing = new Map<string, Promise<unknown>>();
 /** How long a claim found held waits before it asks once more: a reloaded
  * tab's old document can still hold the lock while the new one asks. */
 const CLAIM_RETRY_MS = 300;
-
-function lockManager(): LockManager | undefined {
-  try {
-    return (globalThis.navigator as Navigator | undefined)?.locks;
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * Whether this tab holds, or now takes, the claim on the invitation

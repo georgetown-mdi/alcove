@@ -210,6 +210,37 @@ test.each<[string, (run: Record<string, unknown>) => unknown]>([
   expect(await interruptedIn(place())).toBeUndefined();
 });
 
+test("a malformed entry loses only itself", async () => {
+  const good = place({ path: "/good" });
+  await beginIn(place());
+  await beginIn(good, OTHER_RUN_ID);
+  const runs = JSON.parse(storage.getItem(STORAGE_KEY) ?? "") as Array<
+    Record<string, unknown>
+  >;
+  storage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(
+      runs.map((run) => (run.id === RUN_ID ? { ...run, id: ".." } : run)),
+    ),
+  );
+  expect(await interruptedIn(place())).toBeUndefined();
+  expect(await interruptedIn(good)).toEqual({ id: OTHER_RUN_ID });
+  await beginIn(place({ path: "/next" }));
+  expect(await interruptedIn(good)).toEqual({ id: OTHER_RUN_ID });
+});
+
+test("a run begins where the browser refuses Web Locks", async () => {
+  vi.stubGlobal("navigator", {
+    get locks(): LockManager {
+      throw new Error("refused");
+    },
+  });
+  const record = await keptSftpRunRecord(place());
+  record.opened(new Promise<void>(() => undefined));
+  record.began(RUN_ID);
+  expect(await record.interrupted()).toEqual({ id: RUN_ID });
+});
+
 test("a run another tab still has open is not taken for an interrupted one", async () => {
   const held: Array<{ name: string }> = [];
   vi.stubGlobal("navigator", {

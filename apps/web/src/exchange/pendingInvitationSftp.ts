@@ -29,15 +29,19 @@ const KeptFieldSchema = z
 const StoredSftpSchema = z.strictObject({
   username: KeptFieldSchema,
   hostKeyFingerprint: KeptFieldSchema.optional(),
+  /** An entry an earlier build wrote can hold this: accepted, and dropped. */
+  run: z.unknown().optional(),
 });
 
-export type StoredSftp = z.infer<typeof StoredSftpSchema>;
+export type StoredSftp = Omit<z.infer<typeof StoredSftpSchema>, "run">;
 
 /** The stored SFTP fields, or undefined where any is missing, malformed or not
- * one the writer sets. */
+ * one the schema names. */
 export function storedSftpOf(value: unknown): StoredSftp | undefined {
   const parsed = StoredSftpSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  if (!parsed.success) return undefined;
+  const { run: _run, ...fields } = parsed.data;
+  return fields;
 }
 
 /** The fields kept of `connection`, the one the invitation was created on. */

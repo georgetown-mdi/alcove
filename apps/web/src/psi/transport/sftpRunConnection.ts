@@ -234,6 +234,7 @@ export async function openSftpRunConnection(
     await fileSync.open(connection);
     onSignedIn?.();
     const interrupted = await runRecord?.interrupted();
+    signal.throwIfAborted();
     if (interrupted !== undefined) {
       const outcome = await fileSync.clearInterruptedRun({
         ...interrupted,

@@ -14,6 +14,8 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
+import { lockManager } from "@utils/lockManager";
+import { sha256Hex } from "@utils/sha256Hex";
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
@@ -57,34 +59,28 @@ const KeptRunSchema = z.strictObject({
 
 type KeptRun = z.infer<typeof KeptRunSchema>;
 
-const KeptRunsSchema = z.array(KeptRunSchema).max(MAX_KEPT_SFTP_RUNS);
+const KeptRunsSchema = z.array(z.unknown()).max(MAX_KEPT_SFTP_RUNS);
 
 const DEFAULT_SFTP_PORT = 22;
 
-async function placeDigest({
+function placeDigest({
   connection: { server, options },
   relayUrl,
   accepting,
 }: SftpRunPlace): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(
-      JSON.stringify([
-        accepting ? "accepting" : "inviting",
-        relayUrl,
-        server.host,
-        server.port ?? DEFAULT_SFTP_PORT,
-        server.path ?? null,
-        server.inboundPath ?? null,
-        server.outboundPath ?? null,
-        server.username ?? null,
-        options?.retainFiles === true ? "kept" : "deleted",
-      ]),
-    ),
+  return sha256Hex(
+    JSON.stringify([
+      accepting ? "accepting" : "inviting",
+      relayUrl,
+      server.host,
+      server.port ?? DEFAULT_SFTP_PORT,
+      server.path ?? null,
+      server.inboundPath ?? null,
+      server.outboundPath ?? null,
+      server.username ?? null,
+      options?.retainFiles === true ? "kept" : "deleted",
+    ]),
   );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
 }
 
 /** What storage refused to take, which this page then reads in its place. */
@@ -93,7 +89,11 @@ let refusedByStorage: ReadonlyArray<KeptRun> | undefined;
 function storedRuns(): ReadonlyArray<KeptRun> {
   try {
     const raw = globalThis.sessionStorage.getItem(STORAGE_KEY);
-    return raw === null ? [] : KeptRunsSchema.parse(parseBoundedJson(raw));
+    if (raw === null) return [];
+    return KeptRunsSchema.parse(parseBoundedJson(raw)).flatMap((entry) => {
+      const run = KeptRunSchema.safeParse(entry);
+      return run.success ? [run.data] : [];
+    });
   } catch {
     return [];
   }
@@ -128,10 +128,6 @@ const begunInThisPage = new Set<string>();
 const closesOfThisPage = new Map<string, Promise<void>>();
 
 const lockNameOf = (id: string): string => `alcove-sftp-run:${id}`;
-
-function lockManager(): LockManager | undefined {
-  return (globalThis.navigator as Navigator | undefined)?.locks;
-}
 
 /** Whether another tab still has the run `id` open: a duplicated tab starts
  * with a copy of its original's session storage, live runs included. */

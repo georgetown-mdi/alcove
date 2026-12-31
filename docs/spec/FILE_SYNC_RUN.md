@@ -177,7 +177,7 @@ These keep the report they had:
 - An online `alcove invite`, which makes a new invitation at each run, so the accepting side needs the new one.
 - A check that fails on the partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
 - A run in the console, which says not to retry, although the line the CLI logs for the same run says to run again: the CLI's `error` event names only the cause, `partner-not-verified` ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)).
-- A partner past its key exchange. The web app reports the refused unencrypted message as a failed partner check and asks for a new invitation, although the clearing side waits on the same one.
+- A partner past its key exchange. The web app reports the refused unencrypted message as a failed partner check and asks for a new invitation, although the clearing side waits on the same one. The inviter's page then also removes the kept invitation, so the inviter makes a new one.
 
 **Delete mode.**
 

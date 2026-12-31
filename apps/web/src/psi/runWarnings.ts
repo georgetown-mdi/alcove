@@ -74,6 +74,13 @@ export const PARTNER_RUN_ENDED_RUN_NOTICE =
   "again with the invitation this page uses, even if their app says to get a " +
   "new one.";
 
+/** {@link PARTNER_RUN_ENDED_RUN_NOTICE} on the accepting side, whose partner
+ * may make a new invitation at each run, as an online `alcove invite` does. */
+export const PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE =
+  "Your partner had already started this exchange with your last run, which " +
+  "has ended, so their run was ended too. Ask your partner to start their run " +
+  "again. If they send you a new invitation, start again with that one.";
+
 /** What a WebRTC run states, once, when the coordination server first refuses
  * its registration because it still holds this side's id. The run withdraws it
  * ({@link withdrawRunWarning}) as soon as the server admits a registration it
@@ -86,6 +93,7 @@ export const HELD_ID_RUN_NOTICE =
 const NOTICES_OF_THE_WAIT: ReadonlyArray<string> = [
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
   PARTNER_RUN_ENDED_RUN_NOTICE,
+  PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE,
   HELD_ID_RUN_NOTICE,
 ];
 

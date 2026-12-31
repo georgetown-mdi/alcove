@@ -14,7 +14,10 @@ import {
   ConfirmedHostKeyMemory,
   openHostedSftpRun,
 } from "@exchange/hostedSftpRun";
-import { PARTNER_RUN_ENDED_RUN_NOTICE } from "@psi/runWarnings";
+import {
+  PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
+} from "@psi/runWarnings";
 import { keptSftpRunRecord } from "@exchange/keptSftpRuns";
 
 import { memoryStorage } from "../../utils/memoryStorage";
@@ -227,9 +230,9 @@ describe("a retry started while the failed run is closing", () => {
 });
 
 describe.each([
-  ["accepting", true],
-  ["inviting", false],
-])("the next run in a folder, on the %s side", (_, accepting) => {
+  ["accepting", true, PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE],
+  ["inviting", false, PARTNER_RUN_ENDED_RUN_NOTICE],
+])("the next run in a folder, on the %s side", (_, accepting, endedNotice) => {
   /** Leaves the waiting hello of a run whose session was lost. */
   async function leftHello(connection = connectionTo(folder)): Promise<string> {
     const run = openHosted({ accepting, connection });
@@ -282,7 +285,7 @@ describe.each([
     await partner.close();
     const again = await openPartner();
     await Promise.all([next, again.synchronize()]);
-    expect(notices).toEqual([PARTNER_RUN_ENDED_RUN_NOTICE]);
+    expect(notices).toEqual([endedNotice]);
     await again.close();
   });
 
