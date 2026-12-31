@@ -395,7 +395,7 @@ describe("the data-operation retry budget", () => {
   test.each([
     {
       operation: "put",
-      client: (call: ReturnType<typeof vi.fn>) => ({ put: call }),
+      client: (call: ReturnType<typeof vi.fn>) => ({ sftp: {}, put: call }),
       run: (adapter: SSH2SFTPClientAdapter) =>
         adapter.put(Buffer.from("payload"), protocolTempPath(), {
           flags: "w",
@@ -403,7 +403,10 @@ describe("the data-operation retry budget", () => {
     },
     {
       operation: "rename",
-      client: (call: ReturnType<typeof vi.fn>) => ({ rename: call }),
+      client: (call: ReturnType<typeof vi.fn>) => ({
+        sftp: {},
+        rename: call,
+      }),
       run: (adapter: SSH2SFTPClientAdapter) =>
         adapter.rename("/remote/a.json", "/remote/b.json"),
     },

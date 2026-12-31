@@ -565,7 +565,7 @@ describe("rename retry", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { rename };
+      (adapter as any).client = { sftp: {}, rename };
 
       const renaming = adapter.rename("/remote/a.json", "/remote/b.json");
       // Advance past the two 100 ms retry delays; the third attempt succeeds.
@@ -592,7 +592,7 @@ describe("rename retry", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { rename };
+      (adapter as any).client = { sftp: {}, rename };
 
       const renaming = adapter.rename("/remote/a.json", "/remote/b.json");
       await vi.advanceTimersByTimeAsync(250);
@@ -622,7 +622,7 @@ describe("rename retry", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = { retries: 2 };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { rename };
+      (adapter as any).client = { sftp: {}, rename };
 
       const renaming = adapter.rename("/remote/a.json", "/remote/b.json");
       // Attach before advancing so the mid-advance rejection is not unhandled.
@@ -653,7 +653,7 @@ describe("rename retry", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { rename };
+      (adapter as any).client = { sftp: {}, rename };
 
       const renaming = adapter.rename("/remote/a.json", "/remote/b.json");
       const assertion = expect(renaming).rejects.toThrow("No such file");
@@ -683,7 +683,7 @@ describe("rename retry", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = { retries: 0 };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { rename };
+      (adapter as any).client = { sftp: {}, rename };
 
       const renaming = adapter.rename("/remote/a.json", "/remote/b.json");
       const assertion = expect(renaming).rejects.toThrow("_rename: Failure");
@@ -714,7 +714,7 @@ describe("rename retry", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { rename };
+      (adapter as any).client = { sftp: {}, rename };
 
       const renaming = adapter.rename("/remote/a.json", "/remote/b.json");
       // The status-4 reply alone would be retried, but the next attempt's
@@ -1732,6 +1732,7 @@ describe("bounded put (idle window)", () => {
       let delivered: Buffer | undefined;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
+        sftp: {},
         put: vi.fn().mockImplementation((source: Readable) => {
           calls += 1;
           if (calls < 3) {
@@ -1787,7 +1788,7 @@ describe("bounded put (idle window)", () => {
         return Promise.reject(Object.assign(new Error("Failure"), { code: 4 }));
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).client = { put };
+      (adapter as any).client = { sftp: {}, put };
       const writing = adapter.put(Buffer.from("x"), "/remote/out.json");
       const captured = writing.catch((e: unknown) => e);
       // Advance past the 100 ms retry delay; the second attempt's re-check runs and

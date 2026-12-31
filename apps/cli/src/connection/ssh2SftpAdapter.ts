@@ -1027,7 +1027,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       () => {
         if (attempted) this.ledger.countTransportRetry();
         attempted = true;
-        return fn();
+        return fn().catch((error: unknown) => {
+          throw this.withoutDisconnectReason(error);
+        });
       },
       retries,
       delayMs,
@@ -1130,9 +1132,29 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // on an idle boundary".
   private tracked<T>(op: Promise<T>): Promise<T> {
     const epoch = this.heartbeat.opStarted();
-    return op.finally(() => {
-      this.heartbeat.opSettled(epoch);
-    });
+    return op
+      .catch((error: unknown) => {
+        throw this.withoutDisconnectReason(error);
+      })
+      .finally(() => {
+        this.heartbeat.opSettled(epoch);
+      });
+  }
+
+  // ssh2 puts the reason number of a server's SSH_MSG_DISCONNECT in the `code`
+  // that otherwise holds an SFTP status, and reason 2, a protocol error, is
+  // SSH_FX_NO_SUCH_FILE there. So a number is removed from every failure that
+  // comes with the loss of the session, before a retry, a re-issue rule or a
+  // caller reads it as the server's answer. The message stays.
+  private withoutDisconnectReason(error: unknown): unknown {
+    const internals = this.client as unknown as Ssh2SftpClientInternals;
+    if (
+      error instanceof Error &&
+      typeof (error as Ssh2SftpError).code === "number" &&
+      (!internals.sftp || this.sessionTransportEnded(internals))
+    )
+      delete (error as Ssh2SftpError).code;
+    return error;
   }
 
   // Layers the non-fatal slow-operation notice (observability) over an in-flight
@@ -2047,7 +2069,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         ending === "sign-in-dropped" && this.session.isClosing
           ? undefined
           : ending;
-      throw dialEnding.reportable(error);
+      throw this.withoutDisconnectReason(dialEnding.reportable(error));
     } finally {
       watch.cancel();
       dialClose.cancel();

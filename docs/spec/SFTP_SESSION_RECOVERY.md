@@ -29,6 +29,7 @@ Recovery re-dials only on a clean loss, read off the connection state after an o
 It unifies the adapter's own `!sftp` throw in `list()`/`createExclusive()` with ssh2-sftp-client's `ERR_NOT_CONNECTED` ("No SFTP connection available") on a high-level `get`/`put`/`delete`/`rename`/`exists` issued against a session already gone, and with the `Unexpected end event` those same per-operation listeners deliver when a drop tears one in flight.
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
+A failure that comes with a lost session loses a numeric `code` (`withoutDisconnectReason` in `apps/cli/src/connection/ssh2SftpAdapter.ts`), and its message stays: ssh2 puts the reason number of a server's `SSH_MSG_DISCONNECT` there, and reason 2, a protocol error, would otherwise read as `SSH_FX_NO_SUCH_FILE` (`apps/cli/test/integration/disconnectReason.test.ts`).
 The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as do a host-key mismatch and a failed sign-in on the re-dial itself.
 Which errors are terminal over a session that is gone is decided in `packages/file-sync/src/sftpOperationRecovery.ts` (`failedByLosingItsSession`, `isReadSizeRefusal`); the readings of the session, its transport and the fatal error are the adapter's.
 
@@ -252,7 +253,7 @@ Once a delete of that file has failed, every later attempt at it (`attemptDelete
 - **The same bytes, and as many of them:** the file is deleted.
 - **Anything else,** such as the next message, or one still being written: the file stays, and the first delete counts as done.
 - **No file:** the first delete counts as done.
-- **The read fails:** the delete rejects with that failure, and nothing is deleted. A stall ends the run. After any other failure the message loop makes its one further attempt, which checks again, and then ends the run.
+- **The read fails:** the delete rejects with that failure, and nothing is deleted. A stall ends the run, except one over an ended transport, which the CLI's adapter takes for a lost session ([What is re-dialed, and what stays terminal](#what-is-re-dialed-and-what-stays-terminal)): it reconnects, within the limit on lost sessions, and the same delete checks a second time. After any other failure the message loop makes its one further attempt, which checks again, and then ends the run.
 - **The check or the repeated delete is cut off too:** the operation rejects with that loss, with no second reconnect of its own. The message loop's one further attempt can reconnect, within the limits on lost sessions.
 
 The read asks for those bytes alone, whatever the size of the file, in one attempt under the per-operation deadline (60 s), and it never connects again.
@@ -260,7 +261,7 @@ The bytes appear in no log line and no error.
 A file this side never read, or not last, is deleted again without a check: the files `--sweep-exchange-files` removes, this party's own files, and all but the one last read where one drop cuts off several deletes.
 
 A limit: the check and the delete are two requests, and SFTP has no conditional delete.
-Where the first delete takes effect between them and the partner writes its next message in that moment, that message is still lost, and the run ends at the gap in the sequence numbers.
+Where the server carries out an earlier delete after the check, before the repeated delete or after it, the partner's next message under that name can still be lost, and the run then ends at the gap in the sequence numbers.
 `apps/cli/test/integration/repeatedDelete.test.ts` holds the rule on the command line against the in-process server and a native `sshd`, and `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` in the browser transport.
 
 **A write the transport cannot resolve is rejected as undetermined, never as a determined non-delivery.**
