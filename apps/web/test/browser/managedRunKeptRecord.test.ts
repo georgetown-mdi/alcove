@@ -193,6 +193,10 @@ async function runScheduledWithFolderRefusing(): Promise<string> {
   return id;
 }
 
+/** How many times the page says where the record is checked. */
+const recordNotes = () =>
+  page.getByText("Check the record on the", { exact: false }).elements().length;
+
 async function upload(input: () => Element | null, file: File): Promise<void> {
   await expect.poll(input).not.toBeNull();
   await userEvent.upload(page.elementLocator(input() as Element), file);
@@ -237,6 +241,7 @@ describe(
           page.getByText("so they were kept here too.", { exact: false }),
         )
         .toBeInTheDocument();
+      expect(recordNotes()).toBe(1);
       const downloads = captureDownloads();
       let taken: Array<CapturedDownload>;
       try {
@@ -333,6 +338,7 @@ describe(
           }),
         )
         .not.toBeInTheDocument();
+      expect(recordNotes()).toBe(0);
       expect(await readParkedResults(id)).toEqual({ kind: "none" });
     });
   },

@@ -48,7 +48,13 @@ import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { dateTimeLabel } from "@psi/formatting";
 
-import { AGREED_TERMS_DOWNLOAD_LABEL } from "@exchange/RunSurface";
+import {
+  AGREED_TERMS_DOWNLOAD_LABEL,
+  KEYS_DOWNLOAD_CAVEAT,
+  KEYS_DOWNLOAD_LABEL,
+  RECORD_DOWNLOAD_LABEL,
+  RecordPurposeNote,
+} from "@exchange/RunSurface";
 import { maxAgeCadenceNote } from "@exchange/manageOfferModel";
 import styles from "@styles/app.module.css";
 
@@ -1214,6 +1220,9 @@ export function ParkedResultsView({
     !scheduled && (read === undefined || read.kind === "none");
   if (emptyForNow && !shownBefore.current) return null;
   shownBefore.current = true;
+  const offersRecordFiles = rows.some(
+    (row) => row.entry.kind === "results" && row.entry.recordFiles,
+  );
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Results from earlier runs</h2>
@@ -1292,6 +1301,7 @@ export function ParkedResultsView({
           );
         })
       )}
+      {offersRecordFiles && <RecordPurposeNote withTerms />}
       {/* Offered for anything this exchange has here, including a value this
           build cannot read -- the delete needs no parse, and it is the only way
           out of that state short of removing the exchange. Withheld only where
@@ -1308,8 +1318,11 @@ export function ParkedResultsView({
  * completed run offers them by. */
 function KeptRecordDownloads({ files }: { files: ExchangeRecordFiles }) {
   return [
-    { label: "Download record (safe to share)", file: files.record },
-    { label: "Download verification keys (keep private)", file: files.keys },
+    { label: RECORD_DOWNLOAD_LABEL, file: files.record },
+    {
+      label: `${KEYS_DOWNLOAD_LABEL} (${KEYS_DOWNLOAD_CAVEAT})`,
+      file: files.keys,
+    },
     { label: AGREED_TERMS_DOWNLOAD_LABEL, file: files.terms },
   ].map(({ label, file }) => (
     <Button

@@ -1165,9 +1165,10 @@ hold. Note these first, and set them again after the import:
 - the SFTP private key file or password, which you give again on the
   exchange's page
 
-The run history, the accounting of disclosures, and any results kept here are
-deleted with the exchange and do not come back, so export the accounting and
-download the results first. The import asks again for your signing key, and for
+The run history, the accounting of disclosures, and any results and record files
+kept here are deleted with the exchange and do not come back, so export the
+accounting and download the results and those files first. The import asks again
+for your signing key, and for
 the relay and your side of an SFTP exchange. Your partner has nothing to do,
 unless they administer the SFTP server: the files hold the current shared
 secret. Turn on the same schedule you agreed with them.
@@ -2453,8 +2454,9 @@ Removing a managed exchange is always available, and it removes **everything the
 browser holds for it in one step**: the record, the secret, the working-folder
 grant, the schedule, the run history, its [accounting of
 disclosures](#the-accounting-of-disclosures), and any [results a scheduled run
-kept](#where-a-scheduled-runs-results-go). The confirmation says to download
-those results and export the accounting first if they must be kept. For an
+kept](#where-a-scheduled-runs-results-go), with any record files and keys kept
+with them. The confirmation says to download those results and files and export
+the accounting first if they must be kept. For an
 exchange whose page cannot open, because part of its saved state cannot be read,
 the confirmation says the accounting cannot be read and is removed with the
 exchange. Removal is local: it does not notify your partner, whose copy stands

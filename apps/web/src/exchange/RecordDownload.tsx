@@ -3,6 +3,9 @@ import styles from "@styles/app.module.css";
 import {
   AGREED_TERMS_DOWNLOAD_LABEL,
   DownloadRow,
+  KEYS_DOWNLOAD_CAVEAT,
+  KEYS_DOWNLOAD_LABEL,
+  RECORD_DOWNLOAD_LABEL,
   RecordPurposeNote,
 } from "./RunSurface";
 
@@ -278,13 +281,13 @@ export function RecordDownload({
       {offer.kind === "available" && (
         <>
           <DownloadRow
-            label="Download record (safe to share)"
+            label={RECORD_DOWNLOAD_LABEL}
             href={offer.downloads.recordUrl}
             fileName={offer.downloads.recordFileName}
           />
           <DownloadRow
-            label="Download verification keys"
-            caveat="keep private"
+            label={KEYS_DOWNLOAD_LABEL}
+            caveat={KEYS_DOWNLOAD_CAVEAT}
             href={offer.downloads.keysUrl}
             fileName={offer.downloads.keysFileName}
           />

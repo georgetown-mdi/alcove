@@ -650,10 +650,10 @@ export function DeleteExchangeButton({
           ) : (
             <p>
               Remove {named}? This deletes its terms, shared secret, run
-              history, accounting of disclosures, and the results, run records,
-              and their keys kept in this browser, and cannot be undone here.
-              Download the results and records and export the accounting first
-              if you need them.
+              history, accounting of disclosures, and the results, signed
+              receipts, records, their keys, and agreed terms kept in this
+              browser, and cannot be undone here. Download those files and
+              export the accounting first if you need them.
             </p>
           )}
           <p className={`${styles.small} ${styles.sub}`}>
