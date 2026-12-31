@@ -96,8 +96,7 @@
     "hosted-manifest": "contents: read",
     "hosted-manifest-publish": "contents: write",
     "hosted-manifest-sign": "attestations: write, contents: read, id-token: write",
-    "report-unstarted-check": "issues: write",
-    "start-served-assets-check": "actions: write"
+    "start-served-assets-check": "actions: write, issues: write"
   },
   "pr_checklist.yaml": {
     "pr-checklist": "contents: read, pull-requests: read"
@@ -155,20 +154,16 @@
     "prepare": "contents: read",
     "publish": "attestations: write, id-token: write, packages: write",
     "release-line": "contents: read",
-    "report-unstarted-check": "issues: write",
     "sbom": "contents: read",
     "scan": "contents: read",
     "setup-scripts": "contents: write",
-    "start-served-assets-check": "actions: write",
+    "start-served-assets-check": "actions: write, issues: write",
     "test": "none",
     "verify-tag": "contents: read",
     "web": "contents: read",
     "windows-installer": "contents: read",
     "windows-installer-attest": "attestations: write, id-token: write",
     "windows-installer-publish": "contents: write"
-  },
-  "report_unstarted_site_check.yaml": {
-    "report": "issues: write"
   },
   "served_assets_check.yaml": {
     "check-served-assets": "contents: read"
@@ -183,6 +178,10 @@
     "check-security-txt": "contents: read",
     "deploy": "contents: read",
     "tag": "contents: write"
+  },
+  "start_served_assets_check.yaml": {
+    "report": "issues: write",
+    "start": "actions: write"
   },
   "static_checks.yaml": {
     "repo-guards": "contents: read",

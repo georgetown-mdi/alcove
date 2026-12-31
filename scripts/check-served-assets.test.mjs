@@ -288,7 +288,8 @@ describe("deploymentOrigin", () => {
   });
 });
 
-const REPORT_WORKFLOW = `${WORKFLOW_DIR}/report_unstarted_site_check.yaml`;
+const START_WORKFLOW = `${WORKFLOW_DIR}/start_served_assets_check.yaml`;
+const CALLING_JOB_NAME = "Check the files the site's pages name";
 
 /**
  * Runs a workflow step's shell with a stand-in `gh`, whose body is the shell
@@ -328,7 +329,7 @@ function runStep({ run }, { gh, env }) {
 }
 
 describe("served_assets_check.yaml", () => {
-  const { on, concurrency, jobs, permissions } = workflowDocument(
+  const { concurrency, jobs, permissions } = workflowDocument(
     REPO_ROOT,
     `${WORKFLOW_DIR}/served_assets_check.yaml`,
   );
@@ -380,64 +381,89 @@ describe("served_assets_check.yaml", () => {
     }
   });
 
-  describe.each([
-    {
-      workflow: "pages_deploy.yaml",
-      deployJob: "deploy",
-      productionRef: "main",
-    },
-    { workflow: "release.yaml", deployJob: "pages", productionRef: "v1.2.3" },
-  ])("started by $workflow", ({ workflow, deployJob, productionRef }) => {
-    const deploying = workflowDocument(
-      REPO_ROOT,
-      `${WORKFLOW_DIR}/${workflow}`,
-    ).jobs;
-    const start = deploying["start-served-assets-check"];
-    const outputs = `needs.${deployJob}.outputs`;
-
-    it("wherever the site was uploaded, from a job that runs no repository code", () => {
-      expect(start.needs).toBe(deployJob);
-      expect(start.if).toBe(`\${{ !cancelled() && ${outputs}.siteUrl != '' }}`);
-      expect(start.permissions).toEqual({ actions: "write" });
-      expect(start.steps).toHaveLength(1);
-      expect(start.steps[0].env).toMatchObject({
-        SITE_URL: `\${{ ${outputs}.siteUrl }}`,
-        DEMO_URL: `\${{ ${outputs}.demoOutcome == 'success' && ${outputs}.demoUrl || '' }}`,
-      });
-      const waiting = Object.keys(deploying).filter((id) =>
-        [deploying[id].needs].flat().includes("start-served-assets-check"),
-      );
-      expect(waiting).toEqual(["report-unstarted-check"]);
-    });
-
-    it("and reports a refused start from a job that holds issues: write alone", () => {
-      expect(start.outputs).toEqual({
-        report: `\${{ steps.${start.steps[0].id}.outputs.report }}`,
-      });
-      expect(deploying["report-unstarted-check"]).toEqual({
-        name: "Report that the check did not start",
-        needs: "start-served-assets-check",
-        if: "${{ !cancelled() && needs.start-served-assets-check.outputs.report == 'true' }}",
-        permissions: { issues: "write" },
-        uses: `./${REPORT_WORKFLOW}`,
-      });
-    });
-
-    // A stand-in gh. Whether GitHub starts the run for this token, only a
-    // deploy shows.
-    const run = (refName, exitCode) =>
-      runStep(start.steps[0], {
-        gh: `exit ${exitCode}`,
-        env: {
-          GITHUB_REF_NAME: refName,
-          GITHUB_SHA: "c0",
-          SITE_URL: "https://a.example",
-          DEMO_URL: "",
+  it.each([
+    { workflow: "pages_deploy.yaml", deployJob: "deploy" },
+    { workflow: "release.yaml", deployJob: "pages" },
+  ])(
+    "is started by one job of $workflow, wherever the site was uploaded",
+    ({ workflow, deployJob }) => {
+      const deploying = workflowDocument(
+        REPO_ROOT,
+        `${WORKFLOW_DIR}/${workflow}`,
+      ).jobs;
+      const outputs = `needs.${deployJob}.outputs`;
+      expect(deploying["start-served-assets-check"]).toEqual({
+        name: CALLING_JOB_NAME,
+        needs: deployJob,
+        if: `\${{ !cancelled() && ${outputs}.siteUrl != '' }}`,
+        permissions: { actions: "write", issues: "write" },
+        uses: `./${START_WORKFLOW}`,
+        with: {
+          commit: "${{ github.sha }}",
+          site_url: `\${{ ${outputs}.siteUrl }}`,
+          demo_url: `\${{ ${outputs}.demoOutcome == 'success' && ${outputs}.demoUrl || '' }}`,
         },
       });
+      const waiting = Object.values(deploying).filter(({ needs }) =>
+        [needs].flat().includes("start-served-assets-check"),
+      );
+      expect(waiting).toEqual([]);
+    },
+  );
+});
 
-    it("with the commit and the addresses, as the inputs it declares", () => {
-      const { status, calls, output } = run(productionRef, 0);
+describe("start_served_assets_check.yaml", () => {
+  const { on, jobs, permissions } = workflowDocument(REPO_ROOT, START_WORKFLOW);
+  const [startStep] = jobs.start.steps;
+  const [reportStep] = jobs.report.steps;
+  const TITLE = "The check of the deployed web app did not start";
+
+  it("runs from a deploy alone, in two jobs that each hold one scope and run no repository code", () => {
+    expect(Object.keys(on)).toEqual(["workflow_call"]);
+    expect(permissions).toEqual({});
+    expect(Object.keys(jobs)).toEqual(["start", "report"]);
+    expect(jobs.start.permissions).toEqual({ actions: "write" });
+    expect(jobs.report.permissions).toEqual({ issues: "write" });
+    for (const { steps } of Object.values(jobs)) {
+      expect(steps.map(({ uses }) => uses)).toEqual([undefined]);
+      expect(steps[0].run).not.toContain("${{");
+    }
+  });
+
+  it("starts the check whatever else of the deploy failed, and reports only when the start asks for it", () => {
+    expect(jobs.start.if).toBe("${{ !cancelled() }}");
+    expect(jobs.start.outputs).toEqual({
+      report: `\${{ steps.${startStep.id}.outputs.report }}`,
+    });
+    expect(jobs.report.needs).toBe("start");
+    expect(jobs.report.if).toBe(
+      "${{ !cancelled() && needs.start.outputs.report == 'true' }}",
+    );
+    expect(startStep.env).toMatchObject({
+      COMMIT: "${{ inputs.commit }}",
+      SITE_URL: "${{ inputs.site_url }}",
+      DEMO_URL: "${{ inputs.demo_url }}",
+    });
+    expect(reportStep.env.COMMIT).toBe("${{ inputs.commit }}");
+  });
+
+  // A stand-in gh. Whether GitHub starts the run for this token, only a
+  // deploy shows.
+  const start = (refName, exitCode) =>
+    runStep(startStep, {
+      gh: `exit ${exitCode}`,
+      env: {
+        GITHUB_REF_NAME: refName,
+        COMMIT: "c0",
+        SITE_URL: "https://a.example",
+        DEMO_URL: "",
+      },
+    });
+
+  it.each(["main", "v1.2.3", "staging"])(
+    "starts the check on %s with the commit and the addresses, as the inputs it declares",
+    (refName) => {
+      const { status, calls, output } = start(refName, 0);
       expect(status).toBe(0);
       expect(calls).toHaveLength(1);
       const [args] = calls;
@@ -446,7 +472,7 @@ describe("served_assets_check.yaml", () => {
         "run",
         "served_assets_check.yaml",
         "--ref",
-        productionRef,
+        refName,
       ]);
       const inputs = args.slice(5).filter((arg) => arg !== "-f");
       expect(inputs).toEqual([
@@ -454,38 +480,35 @@ describe("served_assets_check.yaml", () => {
         "site_url=https://a.example",
         "demo_url=",
       ]);
+      const checking = workflowDocument(
+        REPO_ROOT,
+        `${WORKFLOW_DIR}/served_assets_check.yaml`,
+      );
       expect(inputs.map((input) => input.split("=")[0])).toEqual(
-        Object.keys(on.workflow_dispatch.inputs),
+        Object.keys(checking.on.workflow_dispatch.inputs),
       );
       expect(output).toBe("");
-    });
-
-    it("or, when GitHub refuses, leaves a warning and a passing job, and asks for a report in production alone", () => {
-      for (const [refName, output] of [
-        [productionRef, "report=true\n"],
-        ["staging", ""],
-      ]) {
-        const refused = run(refName, 1);
-        expect(refused.status).toBe(0);
-        expect(refused.stdout).toMatch(/^::warning::.* were not checked\. /m);
-        expect(refused.output).toBe(output);
-      }
-    });
-  });
-});
-
-describe("report_unstarted_site_check.yaml", () => {
-  const { on, jobs, permissions } = workflowDocument(
-    REPO_ROOT,
-    REPORT_WORKFLOW,
+    },
   );
-  const [step] = jobs.report.steps;
-  const TITLE = "The check of the deployed web app did not start";
+
+  it.each([
+    ["main", "report=true\n"],
+    ["v1.2.3", "report=true\n"],
+    ["staging", ""],
+  ])(
+    "passes with a warning when GitHub refuses on %s, and asks for an issue in production alone",
+    (refName, output) => {
+      const refused = start(refName, 1);
+      expect(refused.status).toBe(0);
+      expect(refused.stdout).toMatch(/^::warning::.* were not checked\. /m);
+      expect(refused.output).toBe(output);
+    },
+  );
 
   // A stand-in gh that applies the step's own --jq filter to the open issues,
   // and fails the one command named by `failing`.
   const report = ({ open = [], failing = "none" } = {}) =>
-    runStep(step, {
+    runStep(reportStep, {
       gh: [
         `[ "$2" = ${failing} ] && exit 1`,
         '[ "$2" = list ] || exit 0',
@@ -495,19 +518,10 @@ describe("report_unstarted_site_check.yaml", () => {
       env: {
         OPEN_ISSUES: JSON.stringify(open),
         GITHUB_REF_NAME: "v1.2.3",
-        GITHUB_SHA: "c0",
+        COMMIT: "c0",
         RUN_URL: "https://example.test/run/1",
       },
     });
-
-  it("runs from a deploy alone, in one job that holds issues: write and no repository code", () => {
-    expect(Object.keys(on)).toEqual(["workflow_call"]);
-    expect(permissions).toEqual({});
-    expect(Object.keys(jobs)).toEqual(["report"]);
-    expect(jobs.report.permissions).toEqual({ issues: "write" });
-    expect(jobs.report.steps.map(({ uses }) => uses)).toEqual([undefined]);
-    expect(step.run).not.toContain("${{");
-  });
 
   it("opens an issue that names the commit and the run, and says what to do", () => {
     const { status, calls } = report({
@@ -537,12 +551,17 @@ describe("report_unstarted_site_check.yaml", () => {
     expect(body).toContain("\n- Deployed commit: c0, from v1.2.3\n");
     expect(body).toContain("https://example.test/run/1");
     expect(body).toContain("infra/hosted/README.md");
-    for (const workflow of ["pages_deploy.yaml", "release.yaml"]) {
-      const { name } = workflowDocument(
-        REPO_ROOT,
-        `${WORKFLOW_DIR}/${workflow}`,
-      ).jobs["start-served-assets-check"];
-      expect(body).toContain(`re-run its job "${name}"`);
+    expect(body).toContain(
+      "Start the check of the newest production deploy only.",
+    );
+    // GitHub names a called job by its caller's name and its own.
+    const job = `"${CALLING_JOB_NAME} / ${jobs.start.name}"`;
+    const readme = readFileSync(
+      resolve(REPO_ROOT, "infra/hosted/README.md"),
+      "utf8",
+    );
+    for (const text of [body, reportStep.run.replaceAll("\\", ""), readme]) {
+      expect(text).toContain(job);
     }
   });
 
@@ -566,8 +585,8 @@ describe("report_unstarted_site_check.yaml", () => {
       expect(calls.map(([, command]) => command)).toEqual(commands);
       expect(stdout).toMatch(/^::warning::.* could not be written\. /m);
     }
-    expect(step["continue-on-error"]).toBe(true);
-    expect(step["timeout-minutes"]).toBeLessThan(
+    expect(reportStep["continue-on-error"]).toBe(true);
+    expect(reportStep["timeout-minutes"]).toBeLessThan(
       jobs.report["timeout-minutes"],
     );
   });
