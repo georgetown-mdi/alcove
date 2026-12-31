@@ -14,9 +14,9 @@ It is not a certification, an attestation, or a contract. It describes how Alcov
 
 The deploying agency runs the software and decides what data it processes; the project never receives that data in readable form, and operates nothing on the agency's behalf. The single exception is the hosted web application and the services beside it, bounded in [Hosted web application](#hosted-web-application) below. Nothing in either deployment asks an agency to register, checks a license, or reports usage, and the one update check is the web application's request to the site that served it for a new version of its own code, and the open page of a recurring exchange's request to that site for one small static file, sending no data, every 15 seconds ([PRIVACY.md](../PRIVACY.md#the-projects-role); [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#what-works-with-no-network)).
 
-The hosted web application, its coordination server, and the project's relays are optional. An agency can run its exchanges over SFTP or a shared folder without them, or host the same services itself. The project then receives nothing from the exchange and keeps nothing about it.
+The hosted web application, its coordination server, and the project's relays are optional. An agency can run its exchanges over SFTP or a shared folder without them, or host the same services itself. An exchange that uses none of them leaves nothing with the project.
 
-When the hosted services are used, the project keeps no log of visits to the web application. The coordination server and the relays run on one machine, whose log can hold IP addresses. [PRIVACY.md](../PRIVACY.md#hosted-web-application) lists each case and how long the log is kept, and is the authority on what the project collects, transmits, and retains.
+[PRIVACY.md](../PRIVACY.md#the-projects-role) states what the project keeps when they are used, and is the authority on what the project collects, transmits, and retains.
 
 ## The two deployments
 

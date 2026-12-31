@@ -24,11 +24,8 @@ What the project runs, what each service sees, and how long each record is kept 
 
 - **Your agency runs Alcove and decides what data goes through it.** The project operates nothing on your behalf, with one exception: the hosted web application and the services beside it, covered below.
 - **The project never receives that data in readable form.** Its hosted services see connection metadata, relay keys, and ciphertext. What legal role that gives the project, such as processor or business associate, is for your agency's counsel to decide. [COMPLIANCE_PRIVACY_LAWS.md](docs/COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations) lists the questions to settle.
-- **The project's hosted services are optional.** These are the web application, its coordination server, and the relays. An agency can run its exchanges over SFTP or a shared folder without them, or host the same services itself. The project then receives nothing from the exchange and keeps nothing about it.
-- **What the project keeps when its hosted services are used.** The project keeps no log of visits to the web application. The coordination server and the relays run on one machine, whose log can hold IP addresses, for example from a connection that failed. [Hosted web application](#hosted-web-application) lists each case, how long the log is kept, and what else the project keeps.
-- **Accounts and usage reporting.** Neither deployment has accounts, registration, a license check, usage analytics, or telemetry. The one update check is the web application's own, for a new version of itself:
-  - An installed app running a schedule asks the site that served it for a new version of its code once an hour, a request that site's host sees like any page load ([docs/MANAGED_EXCHANGE.md](docs/MANAGED_EXCHANGE.md#how-a-new-version-reaches-an-installed-app)).
-  - A recurring exchange's page, while it is open and visible, asks the site that served it for one small static file, sending no data, every 15 seconds ([docs/MANAGED_EXCHANGE.md](docs/MANAGED_EXCHANGE.md#what-works-with-no-network)).
+- **The project's hosted services are optional.** These are the web application, its coordination server, and the relays. An agency can run its exchanges over SFTP or a shared folder without them, or host the same services itself. An exchange that uses none of them leaves nothing with the project.
+- **The log of the project's server can hold IP addresses.** The coordination server and the relays run on one machine, which keeps that log. The project keeps no log of visits to the web application. [Hosted web application](#hosted-web-application) lists what the log can hold, how long it is kept, and what else the project keeps. Neither deployment has accounts, registration, license checks, usage analytics, or telemetry.
 - **What the two parties disclose to each other is governed by their data sharing agreement**, not by this project. Alcove enforces the protocol; the agreement decides what may be exchanged under it.
 
 The statements in this document about what Alcove connects to have a mechanical safety check: a repository check (`npm run check:egress-claims`) fails the build when the shipped source trees gain a URL literal naming a host under one of the schemes it reads -- `http`, `https`, and the STUN and TURN schemes -- outside a reviewed allowlist. The check is a safety check, not a proof of no egress, and it is narrower than the claims it guards: a literal under another scheme (a `wss://` beacon), one added to build configuration outside the scanned trees, a host assembled at runtime, a URL an author spelled around the check by splitting or encoding it, and a connection made inside a dependency are all outside its reach. Its limits are in [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md#egress-hardening-and-its-limits).
@@ -125,8 +122,6 @@ What the web application keeps in browser storage is under [Hosted web applicati
 ## Requests from data subjects
 
 The project holds nothing from any agency's files, so it cannot respond to access, correction, or deletion requests about them. Direct such requests to the agency that operates the deployment, which decides what data it processes.
-
-The project's hosted services keep a log that can hold IP addresses. [Hosted web application](#hosted-web-application) describes that log and how long it is kept.
 
 ## Reporting a privacy concern
 
