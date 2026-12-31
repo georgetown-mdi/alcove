@@ -66,7 +66,8 @@ export function useSeededForm<TSeed, TValues extends object>(
       setHeld((current) => {
         if (current === undefined) return undefined;
         const values = valuesFrom(stored);
-        for (const field of Object.keys(values) as Array<keyof TValues>)
+        const fields = Object.keys({ ...current.values, ...values });
+        for (const field of fields as Array<keyof TValues>)
           if (!same(current.values[field], shown.values[field]))
             values[field] = current.values[field];
         return { seed: stored, values };

@@ -3,11 +3,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Stack, Text, TextInput } from "@mantine/core";
 
 import {
+  LOCKLESS_RENDEZVOUS_LABEL,
+  RETAIN_FILES_LABEL,
+} from "@exchange/exchangeFilesModel";
+import {
   SftpFolderField,
-  SftpOwnFolderField,
   SftpPortField,
   SftpServerAddressField,
   SftpUsernameField,
+  SplitDirectoryField,
 } from "@components/SftpServerFields";
 import {
   managedSftpHostKeyPins,
@@ -28,6 +32,7 @@ import styles from "@styles/app.module.css";
 import {
   SFTP_SETTINGS_FIELDS,
   serverKeyUnreadReason,
+  sftpFoldersChange,
   sftpSettingsEdits,
   sftpSettingsErrors,
   sftpSettingsTextFrom,
@@ -48,10 +53,72 @@ const SAVED_WITHOUT_SIGN_IN =
   "Connection settings saved. Give the new username's key or password under " +
   "SFTP sign-in.";
 
+/** What each party has to do before the next run where a save changes one
+ * folder to separate ones, or back, and what becomes of the files. */
+function FoldersChangeNotice({ to }: { to: "separate" | "one" }) {
+  return to === "separate" ? (
+    <>
+      <p className={styles.small}>
+        Your partner has to make the matching change before the next run. The
+        folder you write to is the one they read from, and the folder they write
+        to is the one you read from.
+      </p>
+      <ul className={styles.small}>
+        <li>
+          In the web app, they choose Use separate folders on the
+          exchange&apos;s page, as here.
+        </li>
+        <li>
+          In the console, they open the exchange&apos;s alcove.yaml, choose Edit
+          connection, then Use separate folders.
+        </li>
+        <li>
+          On the command line, they edit alcove.yaml: inbound_path and
+          outbound_path take the place of path, and retain_files,
+          lockless_rendezvous, and timestamp_in_filename are set to true.
+        </li>
+      </ul>
+      <p className={styles.small}>
+        With separate folders, the files of each run stay on the server.
+      </p>
+    </>
+  ) : (
+    <>
+      <p className={styles.small}>
+        Your partner has to make the matching change before the next run, and
+        use the same folder.
+      </p>
+      <ul className={styles.small}>
+        <li>
+          In the web app, they choose Use one folder on the exchange&apos;s
+          page, as here.
+        </li>
+        <li>
+          In the console, they open the exchange&apos;s alcove.yaml, choose Edit
+          connection, then Use one folder. They then turn off &quot;
+          {RETAIN_FILES_LABEL}&quot; and set &quot;{LOCKLESS_RENDEZVOUS_LABEL}
+          &quot; to &quot;Automatic&quot;.
+        </li>
+        <li>
+          On the command line, they edit alcove.yaml: path takes the place of
+          inbound_path and outbound_path, and retain_files and
+          lockless_rendezvous are removed.
+        </li>
+      </ul>
+      <p className={styles.small}>
+        With one folder, a run deletes its files from the server as it goes, and
+        stops if the folder still holds files of earlier runs. Enter a folder
+        that holds none, or delete them first.
+      </p>
+    </>
+  );
+}
+
 /**
  * A saved SFTP exchange's Connection settings: its relay, server, port, folders
- * and username, each saved alone where it alone was typed. The folders are the
- * ones the exchange has, one or two. A save that names another server or port
+ * and username, each saved alone where it alone was typed. A change between one
+ * folder and separate ones is saved with both folders and the file handling
+ * that goes with it. A save that names another server or port
  * drops the key confirmed for the old one, and this then asks about the new
  * server's (`onCheckServerKey`). The button reads the server's key at any time
  * and asks only about one that is not saved.
@@ -112,6 +179,11 @@ export function ManagedSftpConnectionSettings({
   const settingsChanged = check?.kind === "changed";
   const notSaved = check?.kind === "not-saved";
   const savedCount = managedSftpHostKeyPins(record).length;
+  const foldersChange = sftpFoldersChange(
+    values,
+    seedText,
+    sftpSettingsTextFrom(record),
+  );
   const removesSignIn =
     signInSaved && values.username.trim() !== seedText.username;
 
@@ -129,6 +201,24 @@ export function ManagedSftpConnectionSettings({
       inputs.current[name] = node;
     },
   });
+
+  /** Take the folder field's text, or the press that opens or closes it. A
+   * press leaves no error on a folder, and opening it again fills in the stored
+   * folder. */
+  function editOwnFolder(outboundPath: string | undefined) {
+    const pressed =
+      (outboundPath === undefined) !== (values.outboundPath === undefined);
+    if (!pressed) {
+      edit({ outboundPath });
+      return;
+    }
+    const { path: _path, outboundPath: _outboundPath, ...others } = errors;
+    setReadErrors(others);
+    edit({
+      outboundPath:
+        outboundPath === undefined ? undefined : (seedText.outboundPath ?? ""),
+    });
+  }
 
   async function checkKey() {
     setCheck(undefined);
@@ -151,7 +241,13 @@ export function ManagedSftpConnectionSettings({
       inputs.current[first]?.focus();
       return;
     }
-    const sftpSettings = sftpSettingsEdits(values, seedText);
+    const edits: ManagedExchangeLocalEditsSource = (current) => ({
+      sftpSettings: sftpSettingsEdits(
+        values,
+        seedText,
+        sftpSettingsTextFrom(current),
+      ),
+    });
     const before = managedSftpRunTarget(form.seed);
     setSaving(true);
     setSaved(undefined);
@@ -159,7 +255,7 @@ export function ManagedSftpConnectionSettings({
     setCheck(undefined);
     let stored: ManagedExchangeRecord | undefined;
     try {
-      await form.save(async () => (stored = await onSave({ sftpSettings })));
+      await form.save(async () => (stored = await onSave(edits)));
     } catch {
       setFailed(true);
       return;
@@ -204,11 +300,16 @@ export function ManagedSftpConnectionSettings({
           separate={values.outboundPath !== undefined}
           {...field("path")}
         />
-        {values.outboundPath !== undefined && (
-          <SftpOwnFolderField {...field("outboundPath")} />
-        )}
+        <SplitDirectoryField
+          {...field("outboundPath")}
+          value={values.outboundPath}
+          onChange={editOwnFolder}
+        />
         <SftpUsernameField {...field("username")} />
       </Stack>
+      {foldersChange !== undefined && (
+        <FoldersChangeNotice to={foldersChange} />
+      )}
       {removesSignIn && (
         <p className={styles.small}>
           Saving another username removes the sign-in saved for the old one.

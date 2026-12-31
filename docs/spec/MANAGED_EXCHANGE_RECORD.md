@@ -655,10 +655,21 @@ first-use dialog and stores the key the operator trusts with the record
 **Changing its connection.** The exchange's page edits `sftpRelayUrl` and
 `server.host`, `server.port`, `server.path` or the pair, and `server.username`,
 each alone, through the local-fields write (`recordWithSftpSettings` in
-`apps/web/src/psi/managed/managedRecordConnection.ts`). It does not change one
-folder to a pair or back, which changes how the exchange files are kept. Nothing
-is sent to the partner, who edits their own record.
+`apps/web/src/psi/managed/managedRecordConnection.ts`). Nothing is
+sent to the partner, who edits their own record.
 
+- **One folder to a pair, or back.** The same write replaces `server.path` with
+  the pair, or the pair with `server.path`, and sets the file handling that goes
+  with it. For a pair it sets `options.retain_files`,
+  `options.lockless_rendezvous` and `options.timestamp_in_filename` to `true`,
+  as a pair [requires](FILE_SYNC_MODES.md#split-inboundoutbound-directories).
+  For one folder it removes the three, except `timestamp_in_filename` where the
+  record holds a `peer_id`, which needs it. Every other option stays, and an
+  `options` block left empty is removed. A limit: the record does not say that
+  a one-folder exchange kept its files before it went to a pair, so going back
+  turns that off. The edits are derived from the stored record inside the
+  store transaction, so a folder typed in a tab opened before another tab made
+  the change is written with the form that tab shows, never as half of a pair.
 - **The pins.** A write that names another host or port drops
   `server.host_key_fingerprint` with it, in the same transaction. A blank port
   is 22, so naming 22 changes nothing. Another relay, folder or username keeps

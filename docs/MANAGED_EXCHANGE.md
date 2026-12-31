@@ -254,8 +254,9 @@ sign-in** on the exchange's page.
   exchange's directories, as a one-off run does, whichever of you invited.
 - **The exchange files.** Every run uses the directory, or the two separate
   ones, that the exchange was saved or imported with, and keeps the exchange
-  files on the server where the first run did. Kept files are never deleted by
-  a run, so they add up; each run leaves the earlier ones alone.
+  files on the server where the first run did, until you
+  [change the folders](#changing-the-sftp-server-or-relay). Kept files are never
+  deleted by a run, so they add up; each run leaves the earlier ones alone.
 - **A run cut short while it waited.** With two separate directories, a run
   whose tab closed before your partner arrived leaves a file in the directory
   you write to. A run started before that file is old enough to be ignored,
@@ -316,8 +317,30 @@ settings it started with.
   Give the new account's under **SFTP sign-in**: a scheduled run needs it saved
   there. A key that an earlier version of Alcove made in the browser cannot be
   recovered then.
-- **One folder or two** stays as it is. To go from one shared folder to separate
-  ones, or back, set up the exchange again with your partner.
+- **One folder or two.** Choose **Use separate folders** to go from one shared
+  folder to two, or **Use one folder** to go back, then save. The save also sets
+  how the exchange files are handled: with separate folders, each run keeps its
+  files on the server; with one folder, a run deletes them as it goes, even if
+  the exchange kept its files before. Going back to one folder, choose one with
+  no files of earlier runs in it, or delete them first: a run stops if it finds
+  any.
+
+Your partner has to change from one folder to two, or back, before the next run.
+Until both of you have, a run fails. The folder you write to is the one they read
+from, and the folder they write to is the one you read from. How they make the
+change depends on what they run:
+
+- **In the web app**, the same choice on their exchange's page.
+- **In the console**, **Edit connection** in the exchange's `alcove.yaml`, then
+  **Use separate folders** or **Use one folder**. Going back to one, they also
+  turn off **Keep every exchange file** and set **Lockless rendezvous** to
+  **Automatic**.
+- **On the command line**, the `alcove.yaml`. For two folders,
+  [`inbound_path` and `outbound_path`](EXCHANGE_REFERENCE.md#connectioninbound_path--connectionoutbound_path)
+  take the place of `path` under `connection.server`, and `retain_files`,
+  `lockless_rendezvous` and `timestamp_in_filename` are set to `true` under
+  `connection.options`. For one folder, `path` takes their place, and
+  `retain_files` and `lockless_rendezvous` are removed.
 
 #### When the SFTP server's fingerprint changes
 

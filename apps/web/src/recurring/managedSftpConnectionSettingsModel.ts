@@ -20,8 +20,8 @@ import {
   sftpPortError,
   sftpServerAddressError,
   sftpUsernameError,
-  splitDirectoryError,
 } from "@psi/sftpServerFields";
+import { hostedSftpFolderErrors } from "@exchange/hostedSftpConnection";
 import { parseSftpRelayUrl } from "@psi/transport/sftpRelaySetting";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -36,7 +36,7 @@ export interface SftpSettingsText {
    * writes to {@link outboundPath}. */
   path: string;
   /** The folder this party writes to, absent for one shared folder. */
-  outboundPath?: string;
+  outboundPath?: string | undefined;
   username: string;
 }
 
@@ -56,8 +56,6 @@ export const SFTP_SETTINGS_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof SftpSettingsText>;
 
 const RELAY_REQUIRED = "Enter the SFTP relay url.";
-const INBOUND_FOLDER_REQUIRED = "Enter the folder your partner writes to.";
-const OUTBOUND_FOLDER_REQUIRED = "Enter the folder you write to.";
 const UNUSABLE_FOLDER =
   "This folder holds a character that no folder name can hold. Enter it again.";
 
@@ -102,16 +100,10 @@ function folderErrors({
   path,
   outboundPath,
 }: SftpSettingsText): SftpSettingsErrors {
-  const errors: SftpSettingsErrors = {};
-  if (outboundPath !== undefined) {
-    if (path.trim() === "") errors.path = INBOUND_FOLDER_REQUIRED;
-    if (outboundPath.trim() === "")
-      errors.outboundPath = OUTBOUND_FOLDER_REQUIRED;
-    if (path.trim() !== "" && outboundPath.trim() !== "") {
-      const split = splitDirectoryError(path.trim(), outboundPath.trim());
-      if (split !== undefined) errors.outboundPath = split.message;
-    }
-  }
+  const errors: SftpSettingsErrors = hostedSftpFolderErrors({
+    path,
+    outboundPath,
+  });
   if (path.includes("\0")) errors.path = UNUSABLE_FOLDER;
   if (outboundPath?.includes("\0") === true)
     errors.outboundPath = UNUSABLE_FOLDER;
@@ -134,14 +126,22 @@ export function sftpSettingsErrors(text: SftpSettingsText): SftpSettingsErrors {
   });
 }
 
+function hasSeparateFolders({ outboundPath }: SftpSettingsText): boolean {
+  return outboundPath !== undefined;
+}
+
 /**
  * The settings to save where `text` was typed over `seed`: the fields that
  * differ, and no other, so a save changes nothing another window has saved
- * since. `text` holds no error ({@link sftpSettingsErrors}).
+ * since. `stored` is what the exchange holds as the save is made. Where a
+ * folder was changed, and `text` has one folder where `seed` or `stored` has
+ * separate ones, or the reverse, the folders are written together. `text`
+ * holds no error ({@link sftpSettingsErrors}).
  */
 export function sftpSettingsEdits(
   text: SftpSettingsText,
   seed: SftpSettingsText,
+  stored: SftpSettingsText = seed,
 ): ManagedSftpSettings {
   const typed = (field: keyof SftpSettingsText): string | undefined => {
     const value = text[field]?.trim();
@@ -151,15 +151,54 @@ export function sftpSettingsEdits(
   };
   const orDrop = (value: string | undefined): string | null | undefined =>
     value === "" ? null : value;
+  const shown = (field: "path" | "outboundPath"): string =>
+    (text[field] === seed[field] ? text[field] : text[field]?.trim()) ?? "";
+  const folders = (): ManagedSftpSettings => {
+    const separate = hasSeparateFolders(text);
+    const path = typed("path");
+    const outboundPath = typed("outboundPath");
+    const switched = separate !== hasSeparateFolders(seed);
+    if (!switched && path === undefined && outboundPath === undefined)
+      return {};
+    if (switched || separate !== hasSeparateFolders(stored))
+      return separate
+        ? {
+            path: null,
+            inboundPath: shown("path"),
+            outboundPath: shown("outboundPath"),
+          }
+        : {
+            path: orDrop(shown("path")) ?? null,
+            inboundPath: null,
+            outboundPath: null,
+          };
+    return separate
+      ? withoutUndefinedValues<ManagedSftpSettings>({
+          inboundPath: path,
+          outboundPath,
+        })
+      : withoutUndefinedValues<ManagedSftpSettings>({ path: orDrop(path) });
+  };
   const port = orDrop(typed("port"));
-  const path = typed("path");
   return withoutUndefinedValues<ManagedSftpSettings>({
     relayUrl: typed("relayUrl"),
     host: typed("host"),
     port: typeof port === "string" ? Number(port) : port,
-    ...(seed.outboundPath === undefined
-      ? { path: orDrop(path) }
-      : { inboundPath: path, outboundPath: typed("outboundPath") }),
+    ...folders(),
     username: typed("username"),
   });
+}
+
+/** What a save of `text` changes the folders `stored` holds to: separate ones,
+ * or one. Undefined where it changes neither to the other. */
+export function sftpFoldersChange(
+  text: SftpSettingsText,
+  seed: SftpSettingsText,
+  stored: SftpSettingsText,
+): "separate" | "one" | undefined {
+  const { outboundPath } = sftpSettingsEdits(text, seed, stored);
+  if (outboundPath === undefined) return undefined;
+  const separate = outboundPath !== null;
+  if (separate === hasSeparateFolders(stored)) return undefined;
+  return separate ? "separate" : "one";
 }

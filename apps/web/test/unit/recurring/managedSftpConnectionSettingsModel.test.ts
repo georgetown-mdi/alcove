@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   serverKeyUnreadReason,
+  sftpFoldersChange,
   sftpSettingsEdits,
   sftpSettingsErrors,
   sftpSettingsTextFrom,
@@ -99,6 +100,107 @@ describe("a save", () => {
   });
 });
 
+describe("a change between one folder and separate ones", () => {
+  const TWO = sftpSettingsTextFrom(withTwoFolders());
+  const switchedToTwo = { ...TEXT, path: " /theirs", outboundPath: "/ours " };
+  const switchedToOne = { ...TWO, path: "/shared", outboundPath: undefined };
+  const twoWritten = {
+    path: null,
+    inboundPath: "/theirs",
+    outboundPath: "/ours",
+  };
+  const oneWritten = {
+    path: "/shared",
+    inboundPath: null,
+    outboundPath: null,
+  };
+
+  test("writes the folders together, and nothing else", () => {
+    expect(sftpSettingsEdits(switchedToTwo, TEXT)).toEqual(twoWritten);
+    expect(sftpSettingsEdits(switchedToOne, TWO)).toEqual(oneWritten);
+  });
+
+  test("writes the folder left as it was, and the home folder for a blank one", () => {
+    expect(sftpSettingsEdits({ ...TEXT, outboundPath: "/ours" }, TEXT)).toEqual(
+      { ...twoWritten, inboundPath: "/exchange" },
+    );
+    expect(sftpSettingsEdits({ ...switchedToOne, path: "" }, TWO)).toEqual({
+      ...oneWritten,
+      path: null,
+    });
+  });
+
+  test("writes nothing once it is taken back", () => {
+    expect(
+      sftpSettingsEdits({ ...TEXT, outboundPath: undefined }, TEXT),
+    ).toEqual({});
+  });
+
+  test.each<
+    [
+      string,
+      SftpSettingsText,
+      SftpSettingsText,
+      SftpSettingsText,
+      ReturnType<typeof sftpSettingsEdits>,
+      ReturnType<typeof sftpFoldersChange>,
+    ]
+  >([
+    ["a switch", switchedToTwo, TEXT, TEXT, twoWritten, "separate"],
+    ["a switch back", switchedToOne, TWO, TWO, oneWritten, "one"],
+    [
+      "a switch another tab has made too",
+      switchedToTwo,
+      TEXT,
+      TWO,
+      twoWritten,
+      undefined,
+    ],
+    [
+      "one of two folders, where another tab went to one",
+      { ...TWO, outboundPath: "/moved" },
+      TWO,
+      TEXT,
+      { ...twoWritten, outboundPath: "/moved" },
+      "separate",
+    ],
+    [
+      "the one folder, where another tab went to two",
+      { ...TEXT, path: "/shared" },
+      TEXT,
+      TWO,
+      oneWritten,
+      "one",
+    ],
+    [
+      "another setting, where another tab went to two",
+      { ...TEXT, host: "sftp.example.net" },
+      TEXT,
+      TWO,
+      { host: "sftp.example.net" },
+      undefined,
+    ],
+  ])(
+    "writes what the exchange can hold after %s, and names the change",
+    (_name, text, seed, stored, edits, change) => {
+      expect(sftpSettingsEdits(text, seed, stored)).toEqual(edits);
+      expect(sftpFoldersChange(text, seed, stored)).toBe(change);
+      const saved = sftpSettingsTextFrom(
+        applyManagedExchangeLocalEdits(
+          stored === TWO ? withTwoFolders() : ONE,
+          { sftpSettings: edits },
+        ),
+      );
+      const folders = "path" in edits ? text : stored;
+      expect(saved).toMatchObject({
+        host: text.host,
+        path: folders.path.trim(),
+      });
+      expect(saved.outboundPath).toBe(folders.outboundPath?.trim());
+    },
+  );
+});
+
 describe("why the server's key was not read", () => {
   test("names a server the relay cannot reach, and no step for a run", () => {
     const closed = new BrowserSshRelayClosedError(4001, "", false);
@@ -140,8 +242,16 @@ describe("the errors", () => {
   });
 
   test.each<[Partial<SftpSettingsText>, keyof SftpSettingsText, string]>([
-    [{ path: "" }, "path", "Enter the folder your partner writes to."],
-    [{ outboundPath: "" }, "outboundPath", "Enter the folder you write to."],
+    [
+      { path: "" },
+      "path",
+      "Enter the folder your partner writes to, or choose Use one folder.",
+    ],
+    [
+      { outboundPath: "" },
+      "outboundPath",
+      "Enter the folder you write to, or choose Use one folder.",
+    ],
     [
       { outboundPath: "/theirs/" },
       "outboundPath",

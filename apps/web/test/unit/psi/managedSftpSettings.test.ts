@@ -18,9 +18,14 @@ import {
   openManagedSftpRunConnection,
 } from "@psi/managed/managedSftpRun";
 import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
   createManagedExchange,
   getManagedExchange,
   persistManagedExchangeHostKeyPin,
+  recordManagedExchangeLastRun,
   replaceManagedExchangeHostKeyPin,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -32,7 +37,7 @@ import {
 import { ManagedExchangeHeldError } from "@psi/managed/managedExchangeRun";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSftpAccountChangedError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
-import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
@@ -254,6 +259,118 @@ describe("an edit of the connection", () => {
       expect(target?.relayUrl).toBe(relayUrl ?? RELAY);
     },
   );
+
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+  const TO_TWO: ManagedSftpSettings = {
+    path: null,
+    inboundPath: "/theirs",
+    outboundPath: "/ours",
+  };
+  const TO_ONE: ManagedSftpSettings = {
+    path: "/shared",
+    inboundPath: null,
+    outboundPath: null,
+  };
+
+  const connectionOf = (record: ManagedExchangeRecord) => {
+    const target = managedSftpRunTarget(record);
+    if (target === undefined) throw new Error("the exchange runs over SFTP");
+    return target.connection;
+  };
+
+  test("from one folder to two and back writes the folders and their file handling once each, and nothing else", async () => {
+    const { id } = await saved(true);
+    await updateManagedExchangeLocalFields(id, {
+      schedule: {
+        anchor: "2026-12-01T09:00:00.000Z",
+        intervalDays: 7,
+        windowSeconds: 3600,
+        nextWindow: "2027-01-05T09:00:00.000Z",
+        consecutiveMisses: 1,
+      },
+    });
+    const ranAt = "2026-12-29T09:00:00.000Z";
+    await recordManagedExchangeLastRun(
+      id,
+      { at: ranAt, outcome: "succeeded" },
+      Date.parse(ranAt),
+    );
+    const before = await stored(id);
+    const signIn = await storedSignIn(id);
+    const { path: _path, ...server } = connectionOf(before).server;
+
+    for (const [settings, connection] of [
+      [
+        TO_TWO,
+        {
+          channel: "sftp",
+          server: { ...server, inboundPath: "/theirs", outboundPath: "/ours" },
+          options: RETAIN,
+        },
+      ],
+      [TO_ONE, { channel: "sftp", server: { ...server, path: "/shared" } }],
+    ] as const) {
+      const at = fake.transactions.length;
+      const edited = await edit(id, settings);
+      expect(fake.transactions.slice(at)).toHaveLength(1);
+      expect(await stored(id)).toEqual(edited);
+      expect(edited).toEqual({
+        ...before,
+        exchangeFile: { ...before.exchangeFile, connection },
+      });
+      expect(await storedSignIn(id)).toEqual(signIn);
+    }
+    expect(await pinsOf(id)).toEqual([await keyOf(OLD)]);
+  });
+
+  test("of a folder alone leaves the file handling as it is", async () => {
+    const { id } = await saved(true);
+    await edit(id, TO_TWO);
+    const { options, server } = connectionOf(
+      await edit(id, { outboundPath: "/moved" }),
+    );
+    expect(options).toEqual(RETAIN);
+    expect(server).toMatchObject({
+      inboundPath: "/theirs",
+      outboundPath: "/moved",
+    });
+  });
+
+  test("between one folder and two keeps an imported file's other options, and the file names its peer_id needs", () => {
+    const connection = {
+      channel: "sftp" as const,
+      server: { host: OLD, path: "/exchange", username: "riverbend" },
+    };
+    const options = {
+      peerId: "site-%Y%m%d%H%M%S",
+      timestampInFilename: true,
+      pollIntervalMs: 5000,
+    };
+    const record = buildManagedExchangeRecord({
+      label: "",
+      exchangeFile: {
+        ...composeManagedExchangeFile({
+          connection,
+          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        }),
+        connection: { ...connection, options },
+      },
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+      sftpRelayUrl: RELAY,
+    });
+    expect(connectionOf(record).options).toEqual(options);
+    const two = applyManagedExchangeLocalEdits(record, {
+      sftpSettings: TO_TWO,
+    });
+    expect(connectionOf(two).options).toEqual({ ...options, ...RETAIN });
+    const one = applyManagedExchangeLocalEdits(two, { sftpSettings: TO_ONE });
+    expect(connectionOf(one).options).toEqual(options);
+  });
 
   test("of another setting leaves the key and the sign-in", async () => {
     const { id } = await saved(true);
