@@ -66,18 +66,28 @@ export function MountStateNotice({
   /** Whether the folder is being read again under the notice. */
   refreshing?: boolean;
 }) {
-  const shown = {
-    icon: <IconAlertCircle aria-hidden />,
-    title: <span {...STAGE_HEADING}>{title}</span>,
-    classNames: { body: styles.wrapLongText },
-    children,
-  };
+  const heading = <span {...STAGE_HEADING}>{title}</span>;
   return (
     <Stack gap="sm">
       {color === "error" ? (
-        <SpokenAlert {...shown} color={color} retrying={refreshing} />
+        <SpokenAlert
+          color="error"
+          icon={<IconAlertCircle aria-hidden />}
+          title={heading}
+          classNames={{ body: styles.wrapLongText }}
+          retrying={refreshing}
+        >
+          {children}
+        </SpokenAlert>
       ) : (
-        <Alert {...shown} color={color} />
+        <Alert
+          color="info"
+          icon={<IconAlertCircle aria-hidden />}
+          title={heading}
+          classNames={{ body: styles.wrapLongText }}
+        >
+          {children}
+        </Alert>
       )}
       {action}
     </Stack>
