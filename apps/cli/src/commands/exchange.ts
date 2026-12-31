@@ -537,7 +537,7 @@ export async function prepareDataset(
       configuration:
         configFile === undefined
           ? undefined
-          : runConfigurationOf(exchangeDataSpec, configFile, csvDelimiter),
+          : runConfigurationOf(exchangeDataSpec, configFile),
       connection,
       logFile,
       log,
@@ -1203,11 +1203,7 @@ async function runConfiguredExchange(
         log,
       }),
       unsentColumnsContext: {
-        configuration: runConfigurationOf(
-          exchangeDataSpec,
-          options.configFile,
-          csvDelimiter,
-        ),
+        configuration: runConfigurationOf(exchangeDataSpec, options.configFile),
         standing: termsStanding,
       },
       signingWithoutRecordWarned,

@@ -34,6 +34,7 @@ import { partnerCommandBlock } from "./partnerCommandLines";
 import type { TermsStanding } from "./termsStanding";
 import {
   columnListLines,
+  proposedColumnsPath,
   sendColumnsEdit,
   unsentListedColumns,
   type RunConfiguration,
@@ -226,11 +227,13 @@ export interface UnsentColumnsContext {
   standing: TermsStanding | undefined;
 }
 
-/** `text` holds no text the partner chose, and marks the configuration's path;
- * `columns` are the lines naming the columns, and `settlesAll` whether the step
+/** `text` holds no text the partner chose, and marks this party's paths;
+ * `lines` are the ones it has the operator add there, where no file holds them,
+ * `columns` the lines naming the columns, and `settlesAll` whether the step
  * settles everything the partner refused. */
 interface UnsentColumnsStep {
   text: MessageWithOperatorText;
+  lines: MessageWithOperatorText | undefined;
   columns: string;
   settlesAll: boolean;
 }
@@ -252,7 +255,11 @@ const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
 export function markUnsentColumnsAskedFor<E>(
   err: E,
   { configuration, standing }: UnsentColumnsContext,
-  { metadata, rawRows }: Pick<PreparedExchange, "metadata" | "rawRows">,
+  {
+    metadata,
+    rawRows,
+    foundColumns,
+  }: Pick<PreparedExchange, "metadata" | "rawRows" | "foundColumns">,
 ): E {
   const refused = termsRefusalUnsentColumns(err);
   if (
@@ -270,11 +277,15 @@ export function markUnsentColumnsAskedFor<E>(
   const notInFile =
     firstRow !== undefined &&
     names.some((name) => !Object.hasOwn(firstRow, name));
+  const { edit, lines } = sendColumnsEdit(
+    names,
+    { metadata, standardization: foundColumns?.standardization },
+    configuration,
+  );
   const text = [
     `Your partner asked for ${one ? "a column" : "columns"} that your ` +
       "configuration does not send.",
-    `If you agreed to send ${pronoun}, ` +
-      `${sendColumnsEdit(names, metadata, configuration)}.` +
+    `If you agreed to send ${pronoun}, ${edit}.` +
       (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
       ` If you decided not to send ${pronoun}, ask your partner to go on ` +
       `without ${pronoun}. Either way, ask your partner to start their ` +
@@ -285,7 +296,11 @@ export function markUnsentColumnsAskedFor<E>(
         : ""),
   ].join("\n");
   annotate(err, UNSENT_COLUMNS_STEP, {
-    text: markOwnValues(text, [shownPath(configuration.path)]),
+    text: markOwnValues(text, [
+      shownPath(configuration.path),
+      shownPath(proposedColumnsPath(configuration.path)),
+    ]),
+    lines,
     columns: [
       `The ${one ? "column" : "columns"}:`,
       ...columnListLines(names).map((line) => `  ${line}`),
@@ -304,9 +319,10 @@ export function markUnsentColumnsAskedFor<E>(
  * taken as a configured run's. A quick exchange's step is followed by the
  * line {@link markQuickExchangeContactColumns} recorded, where it did. The
  * step {@link markUnsentColumnsAskedFor} recorded comes first, and alone where
- * it settles everything the partner refused. The names it lists come last: the
- * console cuts a long step at its end, and the partner chose their length. They
- * are not marked as this party's own.
+ * it settles everything the partner refused. The names it lists follow every
+ * instruction, and the lines to add come last: the console cuts a long step at
+ * its end, and the partner chose the names' length. The names are not marked as
+ * this party's own.
  */
 export function termsRefusalNextStep(
   err: unknown,
@@ -318,7 +334,9 @@ export function termsRefusalNextStep(
   if (unsent !== undefined)
     return messageWithOperatorText`${unsent.text}\n${
       unsent.settlesAll ? "" : `${step}\n`
-    }${unsent.columns}`;
+    }${unsent.columns}${unsent.lines === undefined ? "" : "\n"}${
+      unsent.lines ?? ""
+    }`;
   const columns =
     run === "quick-exchange"
       ? annotationOf(err, QUICK_EXCHANGE_CONTACT_COLUMNS)

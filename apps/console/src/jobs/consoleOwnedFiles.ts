@@ -19,6 +19,7 @@ import { parseRunArtifactName } from "@alcove/console-job-api/runArtifactNames";
 import {
   JOB_FILE_NAMES,
   PREVIOUS_CONFIGURATION_FILE_NAME,
+  PROPOSED_COLUMNS_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   TERMS_PROPOSAL_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
@@ -39,12 +40,14 @@ const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
     "your signing key file, which holds the private key that signs your receipts",
   [TERMS_PROPOSAL_FILE_NAME]:
     "alcove.proposed-terms, your partner's linkage terms, which a run left beside alcove.yaml",
+  [PROPOSED_COLUMNS_FILE_NAME]:
+    "alcove.proposed-columns.yaml, lines to add to alcove.yaml, which a run left beside it",
 };
 
 /** The names of the console's own files in the working folder: the
  * configuration, the copy of it earlier console builds kept, the signing
- * identity, and the terms proposal a refused run left beside the
- * configuration. */
+ * identity, and the terms proposal and the column entries a run left beside
+ * the configuration. */
 export const CONSOLE_WRITTEN_NAMES: ReadonlySet<string> = new Set(
   Object.keys(CONSOLE_WRITTEN_FILES),
 );

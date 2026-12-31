@@ -2,24 +2,38 @@ import fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
-import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import {
+  defaultStepsForType,
+  getDefaultStandardization,
+} from "@alcove/standardization/builtInStandardization";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/linkage-terms/metadata";
 import { shellWord } from "@alcove/party-files/commandLine";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { resolveExchangeInputs } from "@alcove/exchange/exchange";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { buildTemplateData } from "../../src/commands/init";
 import { renderConfigTemplate } from "../../src/configTemplate";
-import { columnSettingsFor } from "../../src/dataSpec";
 import { prepareDataset } from "../../src/commands/exchange";
-import { sendColumnsEdit } from "../../src/unsentColumns";
+import {
+  newMetadataBlockEditOnOneLine,
+  proposedColumnsPath,
+  sendColumnsEdit,
+} from "../../src/unsentColumns";
 import { captureStdio } from "../loggingTestSupport";
+import { withProposalPasted } from "../proposedColumns";
 import { streamOf, withStdin } from "../stdinStream";
 
 const COLUMNS = ["first_name", "last_name", "dob", "ssn", "phone", "notes"];
@@ -31,211 +45,556 @@ const TERMS = {
 
 let dir: string;
 let input: string;
+let config: string;
+let proposal: string;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-unsent-columns-"));
   input = path.join(dir, "in.csv");
-  fs.writeFileSync(
-    input,
-    `${COLUMNS.join(",")}\nAda,Lovelace,1965-12-10,223-45-6789,212-555-0101,n\n`,
-  );
+  config = path.join(dir, "alcove.yaml");
+  proposal = path.join(dir, "alcove.proposed-columns.yaml");
+  writeInput(COLUMNS);
 });
 
 afterEach(() => {
+  fs.chmodSync(dir, 0o700);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** What a run on `spec` shows before it connects. */
-async function shownBeforeRun(
-  spec: ExchangeDataSpec,
-  csvDelimiter?: string,
-): Promise<string> {
+/** Eight people. The first six share an SSN, a phone and an email address,
+ * more than a screen lets by, and the last has a placeholder's name. */
+const VALUES: Record<string, (row: number) => string> = {
+  first_name: (row) =>
+    ["Ada", "Ben", "Cyd", "Dee", "Eve", "Flo", "Gus", "John"][row],
+  last_name: (row) =>
+    ["Lane", "Moss", "Nash", "Orr", "Penn", "Quill", "Rey", "Doe"][row],
+  dob: (row) => `12/1${row}/1965`,
+  ssn: (row) => `223-45-678${Math.max(row, 5)}`,
+  phone: (row) => `212-555-010${Math.max(row, 5)}`,
+  mobile: (row) => `212-555-020${Math.max(row, 5)}`,
+  contact: (row) => `(212) 555-030${Math.max(row, 5)}`,
+  email: (row) => `P${Math.max(row, 5)}@Example.org`,
+  city: () => "Boston",
+  notes: (row) => `n${row}`,
+};
+const ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+function writeInput(header: string[]): void {
+  const lines = ROWS.map((row) =>
+    header.map((name) => VALUES[name](row)).join(","),
+  );
+  fs.writeFileSync(input, `${[header.join(","), ...lines].join("\n")}\n`);
+}
+
+type Blocks = Pick<
+  ExchangeDataSpec,
+  "linkageTerms" | "metadata" | "standardization"
+>;
+
+/** Write `blocks` to the configuration file. */
+function writeConfig(blocks: Blocks): void {
+  fs.writeFileSync(
+    config,
+    YAML.stringify(
+      snakeizeKeys({
+        connection: { channel: "filedrop", path: dir },
+        ...blocks,
+      }),
+    ),
+  );
+}
+
+/** What a run on the configuration file shows before it connects, and what it
+ * prepares to match on. */
+async function run(): Promise<{ shown: string; prepared: PreparedExchange }> {
+  const spec = parseExchangeSpec(YAML.parse(fs.readFileSync(config, "utf8")));
   const stdio = captureStdio();
   try {
-    await withStdin(streamOf(""), () =>
+    const prepared = await withStdin(streamOf(""), () =>
       prepareDataset(
         spec,
         "Agency B",
         input,
         undefined,
         { channel: "filedrop", path: dir },
-        csvDelimiter,
+        undefined,
         undefined,
         false,
-        "alcove.yaml",
+        config,
       ),
     );
-    return stdio.stderrWrites.join("");
+    return { shown: stdio.stderrWrites.join(""), prepared };
   } finally {
     stdio.restore();
   }
 }
 
-test("a run whose configuration has no metadata block names the command that writes one", async () => {
-  const shown = await shownBeforeRun({ linkageTerms: TERMS });
-  expect(shown).toContain(
-    "\n    To send them, run:\n" +
-      "      alcove init --config-file=columns.yaml INPUT_FILE\n" +
-      "    Then copy the metadata block of columns.yaml into alcove.yaml " +
-      "and set is_payload: true for each there, " +
-      "uncommenting an entry that is commented out. Without them,",
-  );
-  expect(shown).not.toContain("in the metadata block of alcove.yaml");
-});
+/** What a run matches on: the columns its display names, and each field's
+ * cleaned values in each row. */
+function matchedOn({ shown, prepared }: Awaited<ReturnType<typeof run>>) {
+  return {
+    columns: /^ {2}matched on .*$/m.exec(shown)![0],
+    values: prepared.linkageTerms.linkageFields.map(({ name }) => [
+      name,
+      ROWS.map((row) => prepared.dataset.keyValues(name, row)),
+    ]),
+  };
+}
 
-test("a run whose configuration has the block names the edit alone", async () => {
-  const shown = await shownBeforeRun({
+const addStep = (pronoun: string, lines = `in ${proposal}`): string =>
+  `\n    To send ${pronoun}, add the lines ${lines} to ${config}, each part ` +
+  `where its note says, then run again. Without ${pronoun}, your partner may ` +
+  "stop the exchange.\n";
+
+const atEndOf = (block: string): string =>
+  `# Add this at the end of the ${block} block of ${config}, in line with the ` +
+  "entries there:\n";
+
+test("a run whose metadata block lists the columns names the edit alone and writes no file", async () => {
+  writeConfig({
     linkageTerms: TERMS,
-    metadata: INFERRED,
+    metadata: [
+      ...INFERRED,
+      { name: "notes", type: "other", role: "payload", isPayload: false },
+    ],
   });
+  const { shown } = await run();
   expect(shown).toContain(
-    "set is_payload: true for each in the metadata block of alcove.yaml",
+    `\n    Your terms say you send these columns, but ${config} does not send ` +
+      "them:\n      - phone\n      - notes\n" +
+      "    To send them, set is_payload: true for each in the metadata block " +
+      `of ${config}, then run again. Without them,`,
   );
-  expect(shown).not.toContain("alcove init");
+  expect(fs.existsSync(proposal)).toBe(false);
 });
 
-test.each([
-  {
-    listed: ["phone"],
-    step:
-      "set is_payload: true for it in the metadata block of alcove.yaml, " +
-      "adding its entry with type: phone_number and role: linkage, so that " +
-      "it goes on being matched on. Without it,",
-  },
-  {
-    listed: ["phone", "notes"],
-    step:
-      "set is_payload: true for each in the metadata block of alcove.yaml, " +
-      "adding an entry with type: phone_number and role: linkage for phone, " +
-      "so that it goes on being matched on. Give every other column a role " +
-      "other than ignored, and add an entry with role: payload for one the " +
-      "block does not list. Without them,",
-  },
-])(
-  "a column found by name and matched on takes its entry with role: linkage ($listed)",
-  async ({ listed, step }) => {
+/** `linkageTerms` with each field named in `renamed` under its other name. */
+function withFieldsRenamed(
+  linkageTerms: LinkageTerms,
+  renamed: Record<string, string>,
+): LinkageTerms {
+  const nameOf = (field: string) => renamed[field] ?? field;
+  return {
+    ...linkageTerms,
+    linkageFields: linkageTerms.linkageFields.map((field) => ({
+      ...field,
+      name: nameOf(field.name),
+    })),
+    linkageKeys: linkageTerms.linkageKeys.map((key) => ({
+      ...key,
+      elements: key.elements.map((element) => ({
+        ...element,
+        field: nameOf(element.field),
+      })),
+    })),
+  };
+}
+
+interface StepCase {
+  title: string;
+  /** Columns of the input beside the recognized six. */
+  extra?: string[];
+  listed: string[];
+  /** Columns the metadata block lists with role: ignored. */
+  ignored?: string[];
+  /** The name the configuration gives the built-in field, by that name. */
+  renamed?: Record<string, string>;
+  /** The column a stated entry has the phone field read. */
+  phoneReads?: string;
+  blocks?: "both" | "metadata" | "standardization" | "neither";
+  /** The entries to add, by name, each with its type and role. */
+  entries: [name: string, type: string, role: string][];
+  /** The fields whose cleaning is to add. */
+  cleaning?: string[];
+}
+
+const EVERY_COLUMN: StepCase["entries"] = [
+  ["first_name", "first_name", "linkage"],
+  ["last_name", "last_name", "linkage"],
+  ["dob", "date_of_birth", "linkage"],
+  ["ssn", "ssn", "linkage"],
+  ["phone", "phone_number", "linkage"],
+];
+
+describe("adding the lines sends the columns and changes nothing of what is matched on", () => {
+  test.each<StepCase>([
+    {
+      title: "a column that serves two fields",
+      listed: ["ssn"],
+      entries: [["ssn", "ssn", "linkage"]],
+      cleaning: ["ssn", "ssn4"],
+    },
+    {
+      title: "two columns at once",
+      extra: ["email"],
+      listed: ["phone", "email"],
+      entries: [
+        ["phone", "phone_number", "linkage"],
+        ["email", "email_address", "linkage"],
+      ],
+      cleaning: ["phone_number", "email_address"],
+    },
+    {
+      title: "a first name, screened by the last name beside it",
+      listed: ["first_name"],
+      entries: [["first_name", "first_name", "linkage"]],
+      cleaning: ["first_name"],
+    },
+    {
+      title: "a column found beside one the block ignores",
+      listed: ["phone", "notes"],
+      ignored: ["notes"],
+      entries: [["phone", "phone_number", "linkage"]],
+      cleaning: ["phone_number"],
+    },
+    {
+      title: "a column a standardization entry reads",
+      extra: ["contact"],
+      listed: ["contact"],
+      phoneReads: "contact",
+      entries: [["contact", "other", "linkage"]],
+    },
+    {
+      title: "a column that is not matched on",
+      listed: ["notes"],
+      entries: [["notes", "other", "payload"]],
+    },
+    {
+      title: "a column of a type no field has",
+      extra: ["city"],
+      listed: ["city"],
+      entries: [["city", "city", "payload"]],
+    },
+    {
+      title: "no standardization block",
+      listed: ["ssn"],
+      blocks: "metadata",
+      entries: [["ssn", "ssn", "linkage"]],
+    },
+    {
+      title: "no metadata block",
+      listed: ["phone", "notes"],
+      blocks: "neither",
+      entries: [...EVERY_COLUMN, ["notes", "other", "payload"]],
+    },
+    {
+      title: "a standardization block alone",
+      listed: ["ssn"],
+      blocks: "standardization",
+      entries: EVERY_COLUMN,
+      cleaning: ["ssn4"],
+    },
+    {
+      title: "a field with another name than the built-in one",
+      listed: ["phone"],
+      renamed: { phone_number: "contact_phone" },
+      entries: [["phone", "phone_number", "linkage"]],
+      cleaning: ["contact_phone"],
+    },
+    {
+      title: "a second column of a type whose first the block ignores",
+      extra: ["mobile"],
+      listed: ["mobile"],
+      ignored: ["phone"],
+      entries: [["mobile", "phone_number", "linkage"]],
+      cleaning: ["phone_number"],
+    },
+  ])("$title", async (params) => {
+    const { listed, ignored = [], blocks = "both", cleaning = [] } = params;
+    const header = [...COLUMNS, ...(params.extra ?? [])];
+    writeInput(header);
+    const inferred = inferMetadata(header, []);
     const linkageTerms = {
-      ...TERMS,
+      ...withFieldsRenamed(
+        getDefaultLinkageTerms("Agency B", inferred),
+        params.renamed ?? {},
+      ),
       payload: { send: listed.map((name) => ({ name })) },
     };
-    const metadata = INFERRED.filter(
-      ({ name }) => name !== "phone" && name !== "notes",
-    );
-    const shown = await shownBeforeRun({ linkageTerms, metadata });
-    expect(shown).toContain(step);
-    expect(shown).not.toContain("standardization block");
-
-    const followed = [
-      ...metadata,
-      ...listed.map((name) => ({
+    const metadata: Metadata = [
+      ...inferred.filter(
+        ({ name }) => !listed.includes(name) && !ignored.includes(name),
+      ),
+      ...ignored.map((name) => ({
         name,
-        type: name === "phone" ? ("phone_number" as const) : ("other" as const),
-        role: name === "phone" ? ("linkage" as const) : ("payload" as const),
-        isPayload: true,
+        type: "other" as const,
+        role: "ignored" as const,
+        isPayload: false,
       })),
     ];
-    const after = await shownBeforeRun({ linkageTerms, metadata: followed });
-    expect(after).not.toContain("linkage_terms lists");
-    expect(after).toMatch(/matched on.*: .*[Pp]hone/);
-  },
-);
-
-test.each([
-  {
-    listed: ["phone"],
-    step:
-      "so that it goes on being matched on, and add an entry for the field, " +
-      "with its steps, to the standardization block. Without it,",
-  },
-  {
-    listed: ["phone", "notes"],
-    step:
-      "for one the block does not list. For phone, add an entry for the " +
-      "field, with its steps, to the standardization block. Without them,",
-  },
-])(
-  "beside a standardization block, following the step keeps the found column's cleaning ($listed)",
-  async ({ listed, step }) => {
-    const linkageTerms = {
-      ...TERMS,
-      payload: { send: listed.map((name) => ({ name })) },
-    };
-    const metadata = INFERRED.filter(
-      ({ name }) => name !== "phone" && name !== "notes",
-    );
-    const standardization = getDefaultStandardization(metadata, linkageTerms, {
-      dateInputFormat: "YYYY-MM-DD",
-    });
-    const spec = { linkageTerms, metadata, standardization };
-    const rows = { rawRows: [], columns: COLUMNS };
-    const cleaningOfPhone = (entries: Standardization | undefined) =>
-      entries?.filter(({ input }) => input === "phone");
-    const before = columnSettingsFor(spec, rows)!;
-    expect(cleaningOfPhone(before.standardization)![0].steps).not.toHaveLength(
-      0,
-    );
-
-    const shown = await shownBeforeRun(spec);
-    expect(shown).toContain(step);
-
-    const followed = {
+    const standardization: Standardization = [
+      ...getDefaultStandardization(
+        params.phoneReads === undefined
+          ? metadata
+          : metadata.filter(({ type }) => type !== "phone_number"),
+        linkageTerms,
+        { dateInputFormat: "MM/DD/YYYY" },
+      ),
+      ...(params.phoneReads === undefined
+        ? []
+        : [
+            {
+              output: "phone_number",
+              input: params.phoneReads,
+              steps: defaultStepsForType("phone_number")!,
+              maxPeoplePerValue: 3,
+            },
+          ]),
+    ];
+    writeConfig({
       linkageTerms,
-      metadata: [
-        ...metadata,
-        ...listed.map((name) => ({
-          name,
-          type:
-            name === "phone" ? ("phone_number" as const) : ("other" as const),
-          role: name === "phone" ? ("linkage" as const) : ("payload" as const),
-          isPayload: true,
-        })),
-      ],
-      standardization: shown.includes("to the standardization block")
-        ? [...standardization, ...before.found.standardization]
-        : standardization,
-    };
-    expect(
-      cleaningOfPhone(columnSettingsFor(followed, rows)!.standardization),
-    ).toEqual(cleaningOfPhone(before.standardization));
-    expect(await shownBeforeRun(followed)).not.toContain("linkage_terms lists");
-  },
-);
+      ...((blocks === "both" || blocks === "metadata") && { metadata }),
+      ...((blocks === "both" || blocks === "standardization") && {
+        standardization,
+      }),
+    });
 
-test("an entry init writes active is not said to be commented out", () => {
-  expect(
-    sendColumnsEdit(["phone"], INFERRED, {
-      path: "alcove.yaml",
-      csvDelimiter: undefined,
-      metadataBlock: undefined,
-    }),
-  ).toBe(
-    "run:\n  alcove init --config-file=columns.yaml INPUT_FILE\nThen copy " +
-      "the metadata block of columns.yaml into alcove.yaml and set " +
-      "is_payload: true for it there",
-  );
+    const before = await run();
+    expect(before.shown).toContain(
+      ignored.some((name) => listed.includes(name))
+        ? "\n    To send them, set is_payload: true for each one listed in the " +
+            `metadata block of ${config}, with a role other than ignored, and ` +
+            `add the lines in ${proposal} to that file, each part where its ` +
+            "note says, then run again. Without them,"
+        : addStep(listed.length === 1 ? "it" : "them"),
+    );
+    const written = fs.readFileSync(proposal, "utf8");
+    const entries = params.entries.map(
+      ([name, type, role]) =>
+        `  - name: ${name}\n    type: ${type}\n    role: ${role}\n` +
+        `    is_payload: ${listed.includes(name)}\n`,
+    );
+    const metadataPart =
+      blocks === "both" || blocks === "metadata"
+        ? atEndOf("metadata")
+        : `# Add this at the end of ${config}, as its metadata block:\nmetadata:\n`;
+    expect(written).toMatch(/\n$/);
+    expect(written.split(`\n${atEndOf("standardization")}`)).toEqual([
+      metadataPart + entries.join(""),
+      ...(cleaning.length === 0 ? [] : [expect.any(String)]),
+    ]);
+    expect(
+      [...written.matchAll(/^ {2}- output: (.*)$/gm)].map(([, name]) => name),
+    ).toEqual(cleaning);
+
+    const ignoredLine = (name: string) =>
+      new RegExp(
+        `(- name: ${name}\n +type: other\n +role: )ignored(\n +is_payload: )false`,
+      );
+    let edited = fs.readFileSync(config, "utf8");
+    for (const name of ignored.filter((one) => listed.includes(one)))
+      edited = edited.replace(ignoredLine(name), "$1payload$2true");
+    fs.writeFileSync(config, withProposalPasted(edited, written));
+
+    const after = await run();
+    expect(matchedOn(after)).toEqual(matchedOn(before));
+    expect(disclosedColumnNames(after.prepared.metadata).toSorted()).toEqual(
+      listed.toSorted(),
+    );
+    expect(after.shown).not.toContain("Your terms say you send");
+  });
+
+  test("the values compared hold ones each screen drops", async () => {
+    writeConfig({ linkageTerms: TERMS });
+    const { dataset } = (await run()).prepared;
+    const kept = (field: string) =>
+      ROWS.filter((row) => dataset.keyValues(field, row).length > 0);
+    expect(kept("ssn")).toEqual([6, 7]);
+    expect(kept("phone_number")).toEqual([6, 7]);
+    expect(kept("first_name")).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
 });
 
-test("the command names the delimiter the run read its input by", async () => {
-  fs.writeFileSync(input, fs.readFileSync(input, "utf8").replaceAll(",", ";"));
-  expect(await shownBeforeRun({ linkageTerms: TERMS }, ";")).toContain(
-    `\n      alcove init --config-file=columns.yaml --csv-delimiter=${shellWord(";")} ` +
-      "INPUT_FILE\n",
+const listing = (names: string[]) => ({
+  linkageTerms: {
+    ...TERMS,
+    payload: { send: names.map((name) => ({ name })) },
+  },
+  metadata: INFERRED.filter(({ name }) => !names.includes(name)),
+});
+
+test("an earlier file is replaced, a link in its place too, and only its owner can read the new one", async () => {
+  const elsewhere = path.join(dir, "elsewhere");
+  fs.writeFileSync(elsewhere, "kept");
+  fs.symlinkSync(elsewhere, proposal);
+  writeConfig(listing(["notes"]));
+  await run();
+  expect(fs.readFileSync(elsewhere, "utf8")).toBe("kept");
+  expect(fs.lstatSync(proposal).isFile()).toBe(true);
+  if (process.platform !== "win32")
+    expect(fs.statSync(proposal).mode & 0o777).toBe(0o600);
+  expect(fs.readFileSync(proposal, "utf8")).toContain("- name: notes\n");
+
+  writeConfig(listing(["ssn"]));
+  await run();
+  const replaced = fs.readFileSync(proposal, "utf8");
+  expect(replaced).toContain("- name: ssn\n");
+  expect(replaced).not.toContain("notes");
+});
+
+test("the file holds no value of the input, no other setting and no other column", async () => {
+  writeConfig(listing(["phone"]));
+  await run();
+  expect(fs.readFileSync(proposal, "utf8")).toBe(
+    `${atEndOf("metadata")}  - name: phone\n    type: phone_number\n` +
+      "    role: linkage\n    is_payload: true\n",
   );
 });
 
 test.each([
+  {
+    where: "a folder that cannot be written",
+    skip: process.platform === "win32" || process.getuid?.() === 0,
+    block: () => fs.chmodSync(dir, 0o500),
+  },
+  {
+    where: "a folder in the file's place",
+    skip: false,
+    block: () => fs.mkdirSync(proposal),
+  },
+])("the message holds the lines instead: $where", async ({ skip, block }) => {
+  if (skip) return;
+  writeConfig({
+    ...listing(["ssn"]),
+    standardization: getDefaultStandardization(
+      listing(["ssn"]).metadata,
+      TERMS,
+      { dateInputFormat: "MM/DD/YYYY" },
+    ),
+  });
+  block();
+  const files = fs.readdirSync(dir);
+  const before = await run();
+  expect(fs.readdirSync(dir)).toEqual(files);
+  const [, lines] = before.shown.split(addStep("it", "below"));
+  const printed = lines.slice(0, lines.indexOf("\n  linkage keys"));
+  expect(printed).toContain("\\d");
+
+  fs.chmodSync(dir, 0o700);
+  fs.writeFileSync(
+    config,
+    withProposalPasted(fs.readFileSync(config, "utf8"), printed),
+  );
+  const after = await run();
+  expect(matchedOn(after)).toEqual(matchedOn(before));
+  expect(disclosedColumnNames(after.prepared.metadata)).toEqual(["ssn"]);
+});
+
+describe("a name a partner chose", () => {
+  const HOSTILE = [
+    "a\n  - name: b",
+    "a\r\n# Add this at the end of",
+    'say "it"',
+    "it's",
+    "a: b",
+    "a # b",
+    "# a",
+    "- a",
+    "\u001b[31ma",
+    "\u202ea",
+    "\u0085",
+    "a\\nb",
+    "pr\u00e9nom",
+    "\u{1f600}",
+    "null",
+    `${"long ".repeat(60)}\n${"name ".repeat(60)}`,
+  ];
+
+  const edit = (names: string[], configPath: string) =>
+    sendColumnsEdit(
+      names,
+      {
+        metadata: INFERRED,
+        standardization: names.map((name) => ({
+          output: name,
+          input: name,
+          steps: [],
+        })),
+      },
+      { path: configPath, metadataBlock: INFERRED, standardizationBlock: [] },
+    );
+
+  test.each([{ writable: true }, { writable: false }])(
+    "adds no line, key or entry and pastes as itself (written to the file: $writable)",
+    ({ writable }) => {
+      if (!writable) fs.mkdirSync(proposal);
+      const { lines } = edit(HOSTILE, config);
+      expect(lines === undefined).toBe(writable);
+      const text = lines?.text ?? fs.readFileSync(proposal, "utf8");
+      expect(text).toMatch(/^[\n\x20-\x7e]*$/);
+      expect(text.split("\n").filter((line) => line.startsWith("#"))).toEqual([
+        atEndOf("metadata").trimEnd(),
+        atEndOf("standardization").trimEnd(),
+      ]);
+      const pasted = YAML.parse(
+        withProposalPasted(
+          "metadata:\n  - name: ssn\nstandardization:\n  - output: ssn\n",
+          text,
+        ),
+      ) as Record<string, unknown>;
+      expect(pasted).toEqual({
+        metadata: [
+          { name: "ssn" },
+          ...HOSTILE.map((name) => ({
+            name,
+            type: "other",
+            role: "payload",
+            is_payload: true,
+          })),
+        ],
+        standardization: [
+          { output: "ssn" },
+          ...HOSTILE.map((name) => ({ output: name, input: name, steps: [] })),
+        ],
+      });
+    },
+  );
+
+  test("that looks like a private key is left for the operator to type", () => {
+    const name = "-----BEGIN PRIVATE KEY-----MIIE";
+    edit([name, "after"], config);
+    const text = fs.readFileSync(proposal, "utf8");
+    expect(text).toContain(
+      "# In place of REPLACE_WITH_NAME, type the name, which Alcove does not " +
+        "show because it looks like a private key.\n",
+    );
+    expect(text).toContain("  - name: REPLACE_WITH_NAME\n");
+    expect(text).toContain("  - name: after\n");
+    expect(text).not.toContain("BEGIN");
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a configuration's own path adds no line to a comment",
+    () => {
+      const odd = path.join(dir, "a\nmetadata: b.yaml");
+      edit(["notes2"], odd);
+      const text = fs.readFileSync(proposedColumnsPath(odd), "utf8");
+      expect(text).not.toMatch(/^metadata/m);
+      expect(text.split("\n").filter((l) => l.startsWith("#"))).toHaveLength(2);
+    },
+  );
+});
+
+test.each([
+  { csvDelimiter: undefined, argument: "" },
   { csvDelimiter: "\t", argument: "--csv-delimiter=tab " },
   { csvDelimiter: "detect", argument: "--csv-delimiter=detect " },
   { csvDelimiter: "|", argument: `--csv-delimiter=${shellWord("|")} ` },
-])("$csvDelimiter is printed as alcove init takes it", (params) => {
-  expect(
-    sendColumnsEdit(["phone"], INFERRED, {
-      path: "alcove.yaml",
-      csvDelimiter: params.csvDelimiter,
-      metadataBlock: undefined,
-    }),
-  ).toContain(` ${params.argument}INPUT_FILE`);
-});
+])(
+  "the step on one line prints $csvDelimiter as alcove init takes it",
+  ({ csvDelimiter, argument }) => {
+    expect(
+      newMetadataBlockEditOnOneLine("phone", INFERRED, {
+        path: "alcove.yaml",
+        csvDelimiter,
+      }),
+    ).toBe(
+      `run alcove init --config-file=columns.yaml ${argument}INPUT_FILE, copy ` +
+        "the metadata block of columns.yaml into alcove.yaml and set " +
+        "is_payload: true for it there",
+    );
+  },
+);
 
 test("the block alcove init writes sends the columns and keeps the linkage columns", async () => {
   const template = renderConfigTemplate(
@@ -258,7 +617,6 @@ test("the block alcove init writes sends the columns and keeps the linkage colum
   expect(
     resolved.metadata.filter((c) => c.isPayload).map((c) => c.name),
   ).toEqual(["phone", "notes"]);
-  expect(await shownBeforeRun({ linkageTerms: TERMS, metadata })).not.toContain(
-    "linkage_terms lists",
-  );
+  writeConfig({ linkageTerms: TERMS, metadata });
+  expect((await run()).shown).not.toContain("Your terms say you send");
 });

@@ -3490,11 +3490,9 @@ describe("the CLI's next step, relayed in its own field", () => {
     const columns = Array.from({ length: 10 }, (_, i) => `column_${i}`);
     const step = [
       "Your partner asked for columns that your configuration does not send.",
-      "If you agreed to send them, run:",
-      "  alcove init --config-file=columns.yaml --csv-delimiter=';' INPUT_FILE",
-      "Then copy the metadata block of columns.yaml into " +
-        `${configPath} and set is_payload: true for each there, ` +
-        "uncommenting an entry that is commented out. Your input file must " +
+      "If you agreed to send them, add the lines in " +
+        `${configPath.replace(/\.yaml$/, ".proposed-columns.yaml")} to ` +
+        `${configPath}, each part where its note says. Your input file must ` +
         "have them too. If you decided not to send them, ask your partner " +
         "to go on without them. Either way, ask your partner to start their " +
         "side again, then run the exchange again. An invitation made in the " +

@@ -1,4 +1,8 @@
-import { describe, expect, test } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
+
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -8,6 +12,8 @@ import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorF
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {
@@ -143,6 +149,19 @@ describe("the next step beneath a terms refusal", () => {
   });
 
   describe("where the partner asks for columns the configuration does not send", () => {
+    let config: string;
+    let proposal: string;
+
+    beforeEach(() => {
+      const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-terms-refusal-"));
+      config = path.join(dir, "alcove.yaml");
+      proposal = path.join(dir, "alcove.proposed-columns.yaml");
+    });
+
+    afterEach(() => {
+      fs.rmSync(path.dirname(config), { recursive: true, force: true });
+    });
+
     const column = (
       name: string,
       role: Metadata[number]["role"] = "payload",
@@ -162,12 +181,13 @@ describe("the next step beneath a terms refusal", () => {
       /** The file's block where it differs from the run's `metadata`. */
       block?: Metadata;
       standing?: TermsStanding;
-      csvDelimiter?: string;
       configPath?: string;
+      foundColumns?: PreparedExchange["foundColumns"];
+      standardizationBlock?: Standardization;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
       const { sent = [], received, hasMetadataBlock = true } = params;
-      const { standing = "established", csvDelimiter } = params;
+      const { standing = "established", foundColumns } = params;
       const { configPath = "alcove.yaml", block = metadata } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
@@ -204,13 +224,14 @@ describe("the next step beneath a terms refusal", () => {
           configuration: {
             linkageTerms: { ...terms, payload: { send: named(listed) } },
             path: configPath,
-            csvDelimiter,
             metadataBlock: hasMetadataBlock ? block : undefined,
+            standardizationBlock: params.standardizationBlock,
           },
           standing,
         },
         {
           metadata,
+          foundColumns,
           rawRows: [
             Object.fromEntries((header ?? asked).map((name) => [name, "x"])),
           ],
@@ -238,25 +259,78 @@ describe("the next step beneath a terms refusal", () => {
       expect(exitCodeForError(err)).toBe(76);
     });
 
-    test("gives a column the run found by name its entry with role: linkage", async () => {
-      const err = await refusedOver({
-        asked: ["phone"],
-        metadata: [
+    const FOUND: Metadata[number] = {
+      name: "phone",
+      type: "phone_number",
+      role: "linkage",
+      isPayload: false,
+    };
+    const foundByName = () => ({
+      asked: ["phone"],
+      metadata: [FOUND],
+      block: [],
+      foundColumns: {
+        metadata: [FOUND],
+        standardization: [
           {
-            name: "phone",
-            type: "phone_number",
-            role: "linkage",
-            isPayload: false,
+            output: "phone_number",
+            input: "phone",
+            steps: [
+              { function: "filter_regex", params: { pattern: "^\\d+$" } },
+            ],
           },
         ],
-        block: [],
-      });
-      expect(buildErrorEvent(err, "run").nextStep?.split("\n")[1]).toContain(
-        "If you agreed to send it, set is_payload: true for it in the " +
-          "metadata block of alcove.yaml, adding its entry with " +
-          "type: phone_number and role: linkage, so that it goes on being " +
-          "matched on. If you decided not to send it,",
+      },
+      standardizationBlock: [],
+      configPath: config,
+    });
+    const linesToAdd = () =>
+      `# Add this at the end of the metadata block of ${config}, in line with ` +
+      "the entries there:\n" +
+      "  - name: phone\n    type: phone_number\n    role: linkage\n" +
+      "    is_payload: true\n\n" +
+      "# Add this at the end of the standardization block of " +
+      `${config}, in line with the entries there:\n` +
+      "  - output: phone_number\n    input: phone\n    steps:\n" +
+      "      - function: filter_regex\n        params:\n" +
+      "          pattern: ^\\d+$";
+
+    test("a column the run found by name takes the lines in a file, whose path the event marks", async () => {
+      const event = buildErrorEvent(await refusedOver(foundByName()), "run");
+      expect(event.nextStep?.split("\n")).toEqual([
+        "Your partner asked for a column that your configuration does not send.",
+        `If you agreed to send it, add the lines in ${proposal} to ${config}, ` +
+          "each part where its note says. If you decided not to send it, ask " +
+          "your partner to go on without it. Either way, ask your partner to " +
+          "start their side again, then run the exchange again.",
+        "The column:",
+        "  - phone",
+      ]);
+      expect(
+        event.nextStepSpans?.filter((span) => span.operatorSupplied),
+      ).toEqual([
+        { text: proposal, operatorSupplied: true },
+        { text: config, operatorSupplied: true },
+      ]);
+      expect(fs.readFileSync(proposal, "utf8")).toBe(`${linesToAdd()}\n`);
+    });
+
+    test("the lines end the step where no file can hold them, and paste as shown", async () => {
+      fs.mkdirSync(proposal);
+      const err = await refusedOver(foundByName());
+      const { nextStep, nextStepSpans } = buildErrorEvent(err, "run");
+      expect(nextStep).toContain(
+        `add the lines below to ${config}, each part where its note says. If `,
       );
+      expect(nextStep?.endsWith(`\n  - phone\n${linesToAdd()}`)).toBe(true);
+      expect(renderFailureForOperator(err).endsWith(`\n${nextStep}`)).toBe(
+        true,
+      );
+      expect(nextStepSpans?.map((span) => span.text).join("")).toBe(nextStep);
+      expect(nextStepSpans?.at(-1)).toEqual({
+        text: "          pattern: ^\\d+$",
+        operatorSupplied: true,
+      });
     });
 
     test("keeps each partner-chosen name escaped and on its own line", async () => {
@@ -300,11 +374,14 @@ describe("the next step beneath a terms refusal", () => {
           asked: ["phone", "fax"],
           metadata: [column("phone", "ignored")],
           header: ["phone"],
+          configPath: config,
         }),
       );
       expect(rendered).toContain(
-        ", with a role other than ignored, adding an entry with role: payload " +
-          "for one it does not list. Your input file must have them too. If",
+        "If you agreed to send them, set is_payload: true for each one listed " +
+          `in the metadata block of ${config}, with a role other than ` +
+          `ignored, and add the lines in ${proposal} to that file, each part ` +
+          "where its note says. Your input file must have them too. If",
       );
     });
 
@@ -317,24 +394,23 @@ describe("the next step beneath a terms refusal", () => {
           "run again: ask for a new one and accept it.",
       },
     ] as const)(
-      "with no metadata block, the command is on a line of its own, and only a first run speaks of the invitation: $standing",
+      "only a first run speaks of the invitation: $standing",
       async ({ standing, replaced }) => {
         const err = await refusedOver({
           asked: ["notes"],
           metadata: [],
           hasMetadataBlock: false,
           standing,
+          configPath: config,
         });
         expect(buildErrorEvent(err, "run").nextStep?.split("\n")).toEqual([
           "Your partner asked for a column that your configuration does not " +
             "send.",
-          "If you agreed to send it, run:",
-          "  alcove init --config-file=columns.yaml INPUT_FILE",
-          "Then copy the metadata block of columns.yaml into alcove.yaml " +
-            "and set is_payload: true for it there, " +
-            "uncommenting its entry. If you decided not to send it, ask " +
-            "your partner to go on without it. Either way, ask your partner " +
-            "to start their side again, then run the exchange again." +
+          `If you agreed to send it, add the lines in ${proposal} to ` +
+            `${config}, each part where its note says. If you decided not to ` +
+            "send it, ask your partner to go on without it. Either way, ask " +
+            "your partner to start their side again, then run the exchange " +
+            "again." +
             replaced,
           "The column:",
           "  - notes",
@@ -365,7 +441,7 @@ describe("the next step beneath a terms refusal", () => {
           header: ["ssn"],
           hasMetadataBlock: false,
           standing: "first-run",
-          csvDelimiter: "detect",
+          configPath: config,
           ...(!alone && {
             partner: {
               legalAgreement: {

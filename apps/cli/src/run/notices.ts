@@ -14,7 +14,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 
 import { SLOWER_MATCHING_DOC_URL } from "../docLinks";
 import {
-  sendColumnsEditOnOneLine,
+  newMetadataBlockEditOnOneLine,
   type ConfigurationFile,
 } from "../unsentColumns";
 
@@ -84,7 +84,7 @@ export type UndeclaredColumnsRun = Pick<
 /**
  * {@link UNDECLARED_COLUMNS_CONFIG_REMEDY}, or with no identifier
  * {@link UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY}, for a configuration with no
- * `metadata` block to declare a column in: {@link sendColumnsEditOnOneLine}'s
+ * `metadata` block to declare a column in: {@link newMetadataBlockEditOnOneLine}'s
  * step, which writes one first.
  */
 function newBlockRemedy(
@@ -93,10 +93,7 @@ function newBlockRemedy(
   configuration: ConfigurationFile,
   hasIdentifier: boolean,
 ): string {
-  const edit = sendColumnsEditOnOneLine([name], metadata, {
-    ...configuration,
-    metadataBlock: undefined,
-  });
+  const edit = newMetadataBlockEditOnOneLine(name, metadata, configuration);
   return (
     `To send one, ${edit}; ` +
     (hasIdentifier

@@ -592,6 +592,43 @@ function undeclaredColumnsComment(
   ]);
 }
 
+/** `value` as the YAML document a configuration is written from. */
+const configDocument = (value: object): YAML.Document =>
+  new YAML.Document(snakeizeKeys(value));
+
+/** Anything but printable ASCII. */
+const NOT_PRINTABLE_ASCII = /[^\x20-\x7e]/u;
+
+/**
+ * `block` as {@link renderConfigTemplate} writes it, in printable ASCII and
+ * with no value folded onto a second line, so that a name in it can add no
+ * line: any other character is a YAML escape, which loads as the character.
+ */
+export function configBlockText(block: object): string {
+  const doc = configDocument(block);
+  YAML.visit(doc, {
+    Scalar: (_key, node) => {
+      if (
+        typeof node.value === "string" &&
+        NOT_PRINTABLE_ASCII.test(node.value)
+      )
+        node.type = "QUOTE_DOUBLE";
+    },
+  });
+  return doc
+    .toString({
+      lineWidth: 0,
+      doubleQuotedMinMultiLineLength: Number.POSITIVE_INFINITY,
+    })
+    .trimEnd()
+    .replace(/[^\n\x20-\x7e]/gu, (character) => {
+      const code = character.codePointAt(0)!.toString(16);
+      return code.length > 4
+        ? `\\U${code.padStart(8, "0")}`
+        : `\\u${code.padStart(4, "0")}`;
+    });
+}
+
 /**
  * Render the commented `alcove.yaml` template `alcove init` writes: the
  * connection block (`sftp` placeholders unless `connection` names
@@ -628,9 +665,7 @@ export function renderConfigTemplate(
     spec.standardization = data.standardization;
   if (data.csvDelimiter !== undefined) spec.csvDelimiter = data.csvDelimiter;
 
-  const doc = new YAML.Document(
-    snakeizeKeys(atLowestExchangeFileVersion(spec as ExchangeSpec)),
-  );
+  const doc = configDocument(atLowestExchangeFileVersion(spec as ExchangeSpec));
   doc.commentBefore = commentBlock(HEADER_LINES);
   const channelDocs =
     connection.channel === "sftp" ? SFTP_FIELD_DOCS : FILEDROP_FIELD_DOCS;

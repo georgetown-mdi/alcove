@@ -101,6 +101,7 @@ vi.mock("../../../src/serverProvision", async () => {
 import { handler as acceptHandler } from "../../../src/commands/accept";
 import { handler as configSetHandler } from "../../../src/commands/configSet";
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
+import { proposedColumnsPath } from "../../../src/unsentColumns";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { diffLinkageTerms, saveConfig } from "../../../src/config";
 import { unusedAuthentication } from "../../../src/config/unusedSettings";
@@ -3942,10 +3943,10 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
       expect(stderr).toContain(
         " does not send these:\n" +
           "  - county\n" +
-          "In its metadata block, set is_payload: true on each one you " +
-          "agreed to send, with a role other than ignored, adding an entry " +
-          "with role: payload for one it does not list. Your partner's run " +
-          "also refuses a column it does not request, and that configuration " +
+          "If you agreed to send it, add the lines in " +
+          `${proposedColumnsPath(files.configFile)} to ${files.configFile}, ` +
+          "each part " +
+          "where its note says. Your partner's run also refuses a column it does not request, and that configuration " +
           "sends these:\n" +
           "  - program\n" +
           "Set is_payload: false on each of these, then run 'alcove " +
@@ -3959,7 +3960,9 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
       const files = stale();
       const { exitCalls, stderr } = await accept(files, asking("county"));
       expect(exitCalls, stderr).toEqual([]);
-      expect(stderr).toContain(" does not send:\n  - county\nIn its metadata");
+      expect(stderr).toContain(
+        " does not send:\n  - county\nIf you agreed to send it, ",
+      );
       expect(stderr).toContain(
         "sends these:\n  - program\nSet is_payload: false",
       );

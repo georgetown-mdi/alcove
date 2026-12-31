@@ -36,6 +36,7 @@ import {
   matchedFieldColumns,
 } from "@alcove/standardization/standardization";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 
 import {
@@ -51,6 +52,7 @@ import {
   columnListLines,
   sendColumnsEdit,
   unsentListedColumns,
+  type RunColumns,
   type RunConfiguration,
 } from "./unsentColumns";
 import {
@@ -294,7 +296,12 @@ export function renderExchangeDisclosure(
     }
   }
   if (configuration !== undefined)
-    displayUnsentListedColumns(emit, configuration, metadata, inputColumns);
+    displayUnsentListedColumns(
+      emit,
+      configuration,
+      { metadata, standardization },
+      inputColumns,
+    );
   if (run === "quickExchange") {
     emit(`  record identifier: ${inferredRecordIdentifierStatement(metadata)}`);
     emit(
@@ -313,22 +320,24 @@ export function renderExchangeDisclosure(
 function displayUnsentListedColumns(
   emit: ConsentSurfaceSink,
   configuration: RunConfiguration,
-  metadata: Metadata,
+  run: RunColumns,
   inputColumns: ReadonlyArray<string>,
 ): void {
-  const unsent = unsentListedColumns(configuration, metadata, inputColumns);
+  const unsent = unsentListedColumns(configuration, run.metadata, inputColumns);
   if (unsent.length === 0) return;
   const one = unsent.length === 1;
+  const [these, them] = one ? ["this column", "it"] : ["these columns", "them"];
   emit(
-    `    linkage_terms lists ${one ? "a column" : "columns"} to send your ` +
-      "partner that this run does not send:",
+    `    Your terms say you send ${these}, but ` +
+      `${shownPath(configuration.path)} does not send ${them}:`,
   );
   for (const line of columnListLines(unsent)) emit(`      ${line}`);
-  const step =
-    `    To send ${one ? "it" : "them"}, ` +
-    `${sendColumnsEdit(unsent, metadata, configuration, "    ")}. Without ` +
-    `${one ? "it" : "them"}, your partner may stop the exchange.`;
-  for (const line of step.split("\n")) emit(line);
+  const { edit, lines } = sendColumnsEdit(unsent, run, configuration);
+  emit(
+    `    To send ${them}, ${edit}, then run again. Without ${them}, your ` +
+      "partner may stop the exchange.",
+  );
+  for (const line of lines?.text.split("\n") ?? []) emit(line);
 }
 
 /**
