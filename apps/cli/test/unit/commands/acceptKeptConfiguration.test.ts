@@ -2518,6 +2518,81 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
     );
 
+    const SAVED_COLUMNS_LINE =
+      "  metadata: the columns the exchange matches on, added if it finds " +
+      "matches, so later runs use the same ones";
+    test.each([
+      {
+        states: "neither block",
+        listed: false,
+        cleaned: false,
+        lines: [
+          SAVED_COLUMNS_LINE,
+          "  standardization: how it cleans those columns, added at the same " +
+            "time if the layout of any dates is clear",
+        ],
+      },
+      {
+        states: "the columns",
+        listed: true,
+        cleaned: false,
+        lines: [
+          "  standardization: how the exchange cleans the columns it matches " +
+            "on, added if it finds matches and the layout of any dates is " +
+            "clear, so later runs clean them the same way",
+        ],
+      },
+      {
+        states: "the cleaning",
+        listed: false,
+        cleaned: true,
+        lines: [SAVED_COLUMNS_LINE],
+      },
+      { states: "both blocks", listed: true, cleaned: true, lines: [] },
+    ])(
+      "an online run names the blocks it saves before the question, with a stored key and without: $states stated",
+      async ({ listed, cleaned, lines }) => {
+        const metadata = inferMetadata(
+          ["first_name", "last_name", "dob", "ssn"],
+          [],
+        );
+        const linkageTerms = sampleTerms("Agency B");
+        for (const keyFile of [true, false]) {
+          const files = keptFiles({
+            keyFile,
+            extra: {
+              ...(listed && { metadata }),
+              ...(cleaned && {
+                standardization: getDefaultStandardization(
+                  metadata,
+                  linkageTerms,
+                  { dateInputFormat: "YYYY-MM-DD" },
+                ),
+              }),
+            },
+          });
+          const { exitCalls, stderr } = await accept(
+            files,
+            takeToken(),
+            "no",
+            online(inputFile()),
+          );
+          expect(exitCalls).toEqual([]);
+          expect(stderr).toContain("invitation declined");
+          expect(
+            stderr
+              .split("\n")
+              .filter((line) => /^ {2}(metadata|standardization): /.test(line)),
+          ).toEqual(lines);
+          if (!keyFile)
+            expect(stderr).toContain(
+              `The exchange this acceptance runs writes into the configuration at ${files.configFile}:`,
+            );
+          fs.rmSync(files.keyFile, { force: true });
+        }
+      },
+    );
+
     test("a run that pins nothing names no pin, and a take that stops names no run writes", async () => {
       const files = keptFiles();
       const { stderr } = await accept(

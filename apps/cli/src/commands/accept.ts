@@ -176,6 +176,7 @@ import {
   exchangeOnlyFlagsSet,
   keptPreparationSpec,
   keptRunFor,
+  keptRunWritesInto,
   noExchangeFlagsLine,
   type ExchangeOnlyFlags,
   type KeptRun,
@@ -211,6 +212,7 @@ import {
   KEPT_SETTING_LABEL,
   renderDialedBroker,
   type ConsentSurfaceSink,
+  type KeptRunWrites,
 } from "../invitationDisplay";
 import {
   readConnectionCredentials,
@@ -896,6 +898,9 @@ interface OnlineAcceptReady extends AcceptReadyShared {
    * SFTP server and no `--server-provision` replaces the block.
    */
   keptProvision?: ServerProvision;
+  /** What the run writes into the kept configuration; absent where none is
+   * kept. */
+  keptRunWrites?: KeptRunWrites;
 }
 
 /**
@@ -2491,6 +2496,9 @@ async function validateOnlineAccept(
       options.serverProvision === undefined && {
         keptProvision: startModeProvisionOf(connection),
       }),
+    ...(keptConfig !== undefined && {
+      keptRunWrites: keptRunWritesInto(keptConfig, token),
+    }),
   };
 }
 
@@ -3783,6 +3791,8 @@ export async function handler(argv: Arguments): Promise<void> {
       const runsExchangeThrough =
         ready.mode === "endpointRun" ? ready.brokerAuthority : undefined;
       const keptRun = ready.mode === "offline" ? ready.keptRun : undefined;
+      const keptRunWrites =
+        ready.mode === "online" ? ready.keptRunWrites : keptRun?.writes;
       const endpointDirectories =
         ready.mode !== "endpointRun" && ready.endpointDirectories !== undefined
           ? {
@@ -3843,11 +3853,11 @@ export async function handler(argv: Arguments): Promise<void> {
                 ...(keptRun !== undefined && { runWrites: keptRun.writes }),
               },
             }
-          : keptRun !== undefined
+          : keptRunWrites !== undefined
             ? {
                 keptRunWrites: {
                   configPath: configPathOnSurface,
-                  writes: keptRun.writes,
+                  writes: keptRunWrites,
                 },
               }
             : {}),
