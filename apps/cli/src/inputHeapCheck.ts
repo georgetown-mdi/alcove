@@ -18,10 +18,14 @@ import { remedyForCause } from "./failureRemedy";
 import {
   assessPsiMemory,
   memoryWarning,
+  NO_SHARED_COLUMNS,
   readMemory,
+  SHARED_CELL_HEAP_BYTES,
+  SHARED_CHARACTER_BYTE_HEAP_BYTES,
   unstatedShortfalls,
   type MemoryReadings,
   type MemoryShortfall,
+  type SharedColumnsSize,
 } from "./psiMemoryBudget";
 import { psiEngineRunsInWorker } from "./psiWorkerHost";
 import { openInputSource } from "./util/dataIo";
@@ -59,9 +63,19 @@ function leastInputHeapBytes(records: number, runsExchange: boolean): number {
   );
 }
 
-/** The heap the main thread needs for a whole run over `records` records. */
-export function mainThreadHeapNeedBytes(records: number): number {
-  return records * MAIN_THREAD_HEAP_BYTES_PER_RECORD;
+/**
+ * The heap the main thread needs for a whole run over `records` records, with
+ * what the columns this party shares add.
+ */
+export function mainThreadHeapNeedBytes(
+  records: number,
+  shared: SharedColumnsSize = NO_SHARED_COLUMNS,
+): number {
+  return (
+    records * MAIN_THREAD_HEAP_BYTES_PER_RECORD +
+    shared.cells * SHARED_CELL_HEAP_BYTES +
+    shared.characterBytes * SHARED_CHARACTER_BYTE_HEAP_BYTES
+  );
 }
 
 /**
@@ -136,8 +150,9 @@ export interface InputMemoryOptions {
 
 /**
  * What a run over an input of `records` may need over what this process has: the
- * heap the main thread takes to hold it, and the memory matching it takes. A
- * need for heap within a larger one is left out. Empty where not
+ * heap the main thread takes to hold it, and the memory matching it takes, each
+ * with what `sharedColumns` add once the caller knows them. A need for heap
+ * within a larger one is left out. Empty where not
  * `runsExchange`: what a read alone takes a record varies too much with the
  * record's shape to warn on (docs/spec/FILE_SYNC_MEMORY.md, "The main
  * thread's heap").
@@ -147,24 +162,29 @@ export function ownInputShortfalls(
   {
     runsExchange,
     readings = readMemory(psiEngineRunsInWorker()),
-  }: InputMemoryOptions,
+    sharedColumns = NO_SHARED_COLUMNS,
+  }: InputMemoryOptions & { sharedColumns?: SharedColumnsSize },
 ): MemoryShortfall[] {
   if (!runsExchange) return [];
+  const countsSharedColumns = sharedColumns.cells > 0;
   const input = {
-    what: `your ${formatCount(records)} records need`,
+    what:
+      `your ${formatCount(records)} records ` +
+      `${countsSharedColumns ? "and the columns you share " : ""}need`,
+    ...(countsSharedColumns && { countsSharedColumns }),
     split: "split the input into smaller files",
   };
   const needs: MemoryShortfall[] = [
     {
       ...input,
-      needBytes: mainThreadHeapNeedBytes(records),
+      needBytes: mainThreadHeapNeedBytes(records, sharedColumns),
       availableBytes: readings.mainThreadHeapLimitBytes,
       limitedBy: "heap",
     },
     {
       ...input,
       ...assessPsiMemory(
-        { roundElements: records, inputRecords: records },
+        { roundElements: records, inputRecords: records, sharedColumns },
         readings,
       ),
     },

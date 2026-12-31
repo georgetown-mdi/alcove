@@ -85,7 +85,49 @@ The round's need is 434,750,000 bytes over 250,000 elements, 665,000,000 over 1,
 - **Between 20,000 and 250,000 records nothing was measured.** At 20,000, six whole runs with the P-384 library itself, set up the same way on the same day, five of them against the build before this one, peaked at 251,473,920 bytes at most, against a need of 375,340,000. They are not in the fit.
 - **A tight heap lowers the peak.** The runs of [The main thread's heap](#the-main-threads-heap) at the least heap limit peaked at 0.72 GB for 1,000,000 records and 1.20 GB for 2,000,000.
 - **Cascade runs over file-sync only.** A count-only round's sets, and a cascade round's set of one part over WebRTC, are copied to the worker ([The hand-off to the worker](#the-hand-off-to-the-worker)), which takes more. No whole run of either was measured, so one near the need can run out of memory with no warning.
-- **One shape.** An input of wider or more columns takes more. With 16 short code columns and 120 characters of free text beside the four columns, 1,000,000 records a side (217 MB a file) peaked at 1,559,928,832 bytes, 58% over the need. That peak came after matching, when a party holds the partner's columns and the result; during the matching the same party peaked at 1.20 GB.
+- **One shape.** The figure is for four short columns, none of them shared with the partner. What shared columns add is counted beside it ([The columns a run shares](#the-columns-a-run-shares)). A column that is neither matched on nor shared is held with the input and is not counted: its characters and about six bytes a cell.
+
+### The columns a run shares
+
+A party that shares columns (`payload.send`, as the run states it from the metadata) holds them with its input, makes a string of each of their cells in a matched record to send it, and then holds the partner's. The checks add, over every record of the input, for `c` cells and `b` bytes of characters in the columns this party sends (`sharedColumnsSize`, `apps/cli/src/psiMemoryBudget.ts`):
+
+- **Memory:** `26 * c + 3.1 * b` bytes, in `inputMemoryNeedBytes`.
+- **Main-thread heap:** `13 * c + 0.5 * b` bytes, in `mainThreadHeapNeedBytes`.
+
+A character is one byte for each UTF-16 code unit, or two in a cell that has one over U+00FF, as the input is held. A run whose terms send no column adds nothing: a count-only one, or one whose `output.share_with_partner` is false.
+
+Both figures cover whole runs of the built CLI over a synced folder, both parties on one host and each sharing columns of the same shape, half the records matched. The input is the four columns of [Measured runs at 2^24](#measured-runs-at-224) and the shared ones. They ran on 2026-12-31 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1), under the images' heap setting, seven linkage keys, with the exchange record written. Every run completed with the known number of matches. The peak is the higher of the two parties':
+
+| Records a side | Columns shared | Characters a record | Runs | Peak RSS | Need | Need over the peak | Need of the records alone |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 250,000 | 17 | 200 | 1 | 630,681,600 bytes | 840,250,000 | 33% | 574,750,000 |
+| 250,000 | 64 | 320 | 1 | 1,023,606,784 bytes | 1,238,750,000 | 21% | 574,750,000 |
+| 250,000 | 2 | 1,005 | 1 | 1,315,622,912 bytes | 1,366,625,000 | 3.9% | 574,750,000 |
+| 500,000 | 64 | 320 | 1 | 1,944,891,392 bytes | 2,039,500,000 | 4.9% | 711,500,000 |
+| 1,000,000 | 17 | 200 | 1 | 1,602,875,392 bytes | 2,047,000,000 | 28% | 985,000,000 |
+| 1,000,000 | 64 | 320 | 2 | 3,551,215,616 bytes | 3,641,000,000 | 2.5% | 985,000,000 |
+| 1,000,000 | 2 | 1,005 | 1 | 4,095,131,648 bytes | 4,152,500,000 | 1.4% | 985,000,000 |
+| 2,000,000 | 17 | 200 | 1 | 3,121,356,800 bytes | 3,656,000,000 | 17% | 1,532,000,000 |
+
+- **The PSI library.** The first two rows ran on the P-384 library itself. The others ran on a stand-in, as the runs of [The input beside the round](#the-input-beside-the-round) did.
+- **Every peak came after matching**, in both roles. At 1,000,000 records, a party sharing 64 columns had peaked at 1.66 GB at most when matching ended. The four columns alone peaked at 899,833,856 bytes in the same set-up, during the matching.
+- **The heap.** Both parties of a run of 1,000,000 records completed, or ran out of heap after matching, under these `heap_size_limit`s, one run a setting:
+
+| Columns shared | Characters a record | Completed under | Ran out of heap under | Need |
+| --- | --- | --- | --- | --- |
+| 17 | 200 | 562,036,736 bytes | 520,093,696 | 630,000,000 |
+| 64 | 320 | 1,254,096,896 bytes | 1,149,239,296 | 1,301,000,000 |
+| 2 | 1,005 | 729,808,896 bytes | not looked for | 837,500,000 |
+
+- **Which runs out first.** At Node's default heap limit of 4,395,630,592 bytes, these shapes pass the heap's need at 3,400,000 records of 64 columns and at 7,000,000 of 17, where the memory needed is 11 GB to 12 GB. A machine with more memory than that runs out of heap first, and a smaller one out of memory. Under the images' heap setting it is memory. The warning names each that is short.
+- **What helps a run short of heap.** The run of 64 columns that ended in the V8 abort (exit 134) under 1,149,239,296 bytes was warned before contact. It completed under the `NODE_OPTIONS` line the warning gives, and under its own limit with half the records and with half the shared columns. No run was made to run out of memory: the container the runs were in sets no limit.
+- **Unit tests hold the needs** at or above every peak and every limit completed under, and hold that no warning is given where a run has what it needs.
+
+Limits:
+
+- **Half the records matched.** What a run holds after matching grows with the matches, which are not known before contact. With every record matched, 1,000,000 records sharing 17 columns peaked at 2,751,463,424 bytes, 34% over the need, so such a run can run out of memory with no warning.
+- **The partner's columns are counted as this party's own.** Their size is not known before contact. A party that shares little and receives wide columns can run out with no warning, and one that shares wide columns and receives none is counted too much.
+- **Over file-sync only.** No whole run sharing wide columns was measured over WebRTC.
 
 ### How the ceiling reaches the engine
 
@@ -105,7 +147,7 @@ A command that runs an exchange, and `alcove record verify`, weigh the input's r
 
 - **A need that cannot fit stops the command** with a usage error (exit 64), before the run connects. It is decided on [the least an input takes](#the-least-an-input-takes). The message states the record count, that least need, the limit, and the `NODE_OPTIONS=--max-old-space-size` line to set, sized for the estimate below and never under 19075 MiB (`suggestedHeapMiB`, `packages/cli-contract/src/failureCauses.ts`).
 - **On a command that runs an exchange, a need that may not fit is a warning** on stderr, and the command goes on. Such a run can read for minutes and then end in a V8 abort (exit 134) with no message.
-- **The need** is 309 bytes a record (`MAIN_THREAD_HEAP_BYTES_PER_RECORD`), what a whole run takes. At Node's default limit of 4,395,630,592 bytes the warning starts past 14,225,341 records. The limit is V8's `heap_size_limit`, which counts the young generation's reserve beside `--max-old-space-size`; at a limit of several gigabytes the reserve is a few percent of it.
+- **The need** is 309 bytes a record (`MAIN_THREAD_HEAP_BYTES_PER_RECORD`), what a whole run takes, and what [the columns it shares](#the-columns-a-run-shares) add. Those columns are not known until the input is read and the terms are, so the check of the input counts the records alone and the memory line adds the columns ([The pre-contact check](#the-pre-contact-check)). For a run that shares none, at Node's default limit of 4,395,630,592 bytes the warning starts past 14,225,341 records. The limit is V8's `heap_size_limit`, which counts the young generation's reserve beside `--max-old-space-size`; at a limit of several gigabytes the reserve is a few percent of it.
 - **The record count** is taken in two steps, the second only when the first does not fit. The first is the file's line count less the header, read without parsing. The parser takes one line ending from the start of the file -- LF, CRLF, or CR -- and reads the others as text, so the line count is the larger of the lines ended by an LF or a lone CR and the lines ended by a CR. A file too small to hold that many records at 2 bytes a record is not read. A line break inside a quoted field and a blank line each count as an extra record, and a byte-order mark adds none, so the line count is never under the parser's records and can be over them; unit tests hold it there for each ending and each of these forms.
 - **Both are decided on the parser's own count.** Where the line count does not fit, the parser that reads the input counts the file's records first, under the run's delimiter, one chunk at a time and keeping no row (`countCsvRecords`, over `@alcove/csv`'s `streamCSVRows`). A file the parser rejects is refused with the read's own error. A quoted field that never closes is held as text to the end of the file before that error, which on a large file is slow and can run out of memory.
 - **Stdin or a pipe is weighed after the read.** An exchange holds its rows outside the heap, so a refusal follows the whole read. `alcove record verify` holds them on the heap, and an input the heap cannot hold ends in the V8 abort before its records are weighed.
@@ -123,11 +165,11 @@ A command that runs an exchange, and `alcove record verify`, weigh the input's r
 
 The figure is 3% over the higher. About 100 MB of each limit is V8's young generation, a fixed part, so the figure counts too much for a large input. What full collections left in use is no measure of the need: at 1,000,000 records they left at most 171 bytes a record in a run under the images' setting, and the run at 279 bytes a record ran out.
 
-**The figure is a record count, not a file size.** The cells are outside the heap, so an input's width changes what the matching keeps there little. After matching, a run holds the partner's payload columns and the result as strings on the heap, and these grow with the payload. With 16 short code columns and 120 characters of free text beside the four columns, half of 1,000,000 records matched and those 17 columns sent both ways, a run completed under a `heap_size_limit` of 603,979,776 bytes and ran out of heap after matching under 520,093,696.
+**An input's width alone changes this figure little.** Its cells are outside the heap. The columns a run shares are the exception: after matching, each of their cells in a matched record is a string on the heap until it is sent ([The columns a run shares](#the-columns-a-run-shares)).
 
 **At Node's default heap.** `apps/cli/test/stress/mainThreadHeap.stress.test.ts` holds the first part of the run in the CLI's opt-in stress tier: at Node's default heap, with `NODE_OPTIONS` cleared, an input of the most records the check does not warn of completes the CLI's read, the preparation, the constraint pass and the first-round count, which walks every record. In the container above, 14,225,341 records completed in about 7 minutes at a peak heap of 2,165,402,808 bytes and a peak RSS of 3,841,765,376. The rounds after the count, which keep more, are not in it. A unit test holds the figure at or above the limit each whole run completed under.
 
-**Limits of the figure.** It is measured for the four-column shape, half of it matched, at 1,000,000 and 2,000,000 records only; more is the line extended. A run with many or long payload columns can run out of heap with no warning. The least limit was looked for at each size in a few steps, one run a step.
+**Limits of the figure.** It is measured for the four-column shape, half of it matched, at 1,000,000 and 2,000,000 records only; more is the line extended. The least limit was looked for at each size in a few steps, one run a step.
 
 ### The least an input takes
 
@@ -154,10 +196,10 @@ Measured 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB,
 
 Every exchange-running command (`alcove exchange`, zero-setup, the online `invite`, and an `accept` in the URL or `endpointRun` mode) logs one line before any network contact stating the heap limit the PSI engine runs under, the memory matching this party's input needs, the memory holding it needs, the host's memory, and the container's limit (`reportRunMemory`, `apps/cli/src/run/prepare.ts`). The one exception is an online `invite` given an `http:` or `https:` web app address, which reads that app's `/alcove.json` before the line and makes no other contact. With the engine in a worker, the line states the worker's limit and the main thread's measured `heap_size_limit` separately. The line is at `debug`, or at `info` where the run may need more than it has, and comes before the first-round size check, which walks every record.
 
-- **The need** is two parts of this party's own record count, known before contact: the matching, `psiRoundMemoryNeedBytes`, and the input, `inputMemoryNeedBytes` ([The input beside the round](#the-input-beside-the-round)).
+- **The need** is two parts, known before contact: the matching, `psiRoundMemoryNeedBytes` of this party's own record count, and the input, `inputMemoryNeedBytes` of that count ([The input beside the round](#the-input-beside-the-round)) and of the columns it shares ([The columns a run shares](#the-columns-a-run-shares)).
 - **What the process has** is the lesser of the host's total memory (`os.totalmem()`) and the container's memory limit as Node reports it (`process.constrainedMemory()`, the cgroup limit), counted only when it is below the host's memory. Where no bundled worker is present, the engine shares the main thread with the input, and that thread's heap limit is a third figure. Where the engine runs in a worker, the worker's raised heap limit is held to the matching alone, and the main thread's to the input alone ([The main thread's heap](#the-main-threads-heap)).
 - **An `accept` that would not have run.** Whether a requested column is missing from the input, which stops an `accept` before its exchange, is known only from the parsed file, so such an `accept` can be warned or stopped for memory first.
-- **A need over it is a warning**, and the run goes on. The check of the input's record count gives it on stderr, in one message with the main thread's need ([The main thread's heap](#the-main-threads-heap)), and the event stream takes the same text under `memoryShortfall` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)). It names the need, what the process has, and what to change: more memory, or the `NODE_OPTIONS=--max-old-space-size` line where a heap limit is what is short, or a smaller input (`memoryWarning`).
+- **A need over it is a warning**, and the run goes on. The check of the input's record count gives it on stderr, in one message with the main thread's need ([The main thread's heap](#the-main-threads-heap)), for the records alone. Where the columns this party shares make a need larger, or make one short that was not, `reportRunMemory` warns on stderr with both counted. The event stream takes one warning, with both counted, under `memoryShortfall` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)). The text names the need, what the process has, and what to change: more memory, or the `NODE_OPTIONS=--max-old-space-size` line where a heap limit is what is short, or fewer shared columns where they are counted, or a smaller input (`memoryWarning`).
 
 The need for an input under 250,000 records is the round's 358 MB fixed part plus 867 bytes a record: a thousand records need 0.36 GB, which a unit test holds under a 512 MB container limit. A container memory limit below 358 MB therefore brings the warning on every run; the fixed part is not lowered for small inputs because it is the measured fit's intercept plus the process's baseline, not a margin.
 
@@ -166,7 +208,7 @@ The need for an input under 250,000 records is the round's 358 MB fixed part plu
 Once the terms are exchanged and before any PSI set moves, a cascade or count-only exchange makes the same check on the partner's round, beside this party's own input (`partnerRoundShortfall`, `apps/cli/src/psiMemoryBudget.ts`):
 
 - **The need** is `psiRoundMemoryNeedBytes` of an upper bound on the values a conforming partner's set for one linkage key holds (`partnerRoundValues`, `packages/exchange/src/exchange.ts`): its declared record count, which includes its fan-out, times the widest key's declared width, held to the per-set maximum, `MAX_PSI_DECODE_ELEMENTS`, over which no sender sends a set. The declared width applies in either PSI role. A sender's key read holds a row to the declared width times its local fan-out factor, and `split_on` has no per-element cap, so a sender partner whose agreed or local cleaning fans out can realize more than the width its own key read applies without a fan-out; its local cleaning is not in the agreed terms, so it is weighed at the declared width whatever its terms declare. A unit test realizes a sender's and a receiver's key read on swapped keys with `split_on` in the agreed terms and in local cleaning, and holds each count at or under the figure (`packages/exchange/test/partnerRoundCapacity.test.ts`). Every figure is authenticated session state. A partner whose records repeat values, or whose terms drop a value several records hold, sends fewer. Count-only terms declare no candidate set, so for them the figure is the partner's declared record count.
-- **This party's input** is added to it, `inputMemoryNeedBytes` of the records this party holds, as before contact.
+- **This party's input** is added to it, `inputMemoryNeedBytes` of the records this party holds and the columns it shares, as before contact.
 - **What the process has** is the same figures, held to the same parts of the need.
 - **A need over it is a warning**, on stderr and on the event stream under `memoryShortfall`, and the run goes on. It names the count, the need, what the process has, and what to change, which can be the partner splitting their input into smaller files. It is given only for a need larger than one the run has already stated (`unstatedShortfalls`).
 

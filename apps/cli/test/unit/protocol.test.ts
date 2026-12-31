@@ -9099,6 +9099,60 @@ test("preflightRun warns of a run short of memory on the event stream, the read 
   });
 });
 
+test("preflightRun warns on stderr too of a need the columns it shares add to", async () => {
+  mockState.memoryReadings = { ...SHORT_MEMORY, containerLimitBytes: 0.5e9 };
+  const rows = 1_000;
+  const prepared = (cell: string) => ({
+    ...minimalPrepared,
+    metadata: [
+      {
+        name: "note",
+        type: "other" as const,
+        role: "payload" as const,
+        isPayload: true,
+      },
+    ],
+    rawRows: Array.from({ length: rows }, () => ({ note: cell })),
+    rowCount: rows,
+  });
+  const preflight = async (cell: string) => {
+    mockFd3Open();
+    try {
+      await preflightRun({
+        connection: { channel: "filedrop", path: dropDir },
+        auth: {
+          sharedSecret: TOKEN_A,
+          keyStore: fileKeyStore(path.join(tmpDir, "k")),
+        },
+        prepared: prepared(cell),
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test",
+        eventStream: true,
+      });
+    } finally {
+      vi.mocked(fs.fstatSync).mockRestore();
+    }
+    return takeFd3Lines();
+  };
+  expect(await preflight("short")).toEqual([]);
+  expect(mockState.warnings).toEqual([]);
+  const lines = await preflight("x".repeat(100_000));
+  expect(mockState.warnings).toEqual([
+    "This run may run out of memory before it finishes: your 1,000 records " +
+      "and the columns you share need about 0.67 GB of memory, and this " +
+      "container's limit is 0.50 GB. If it does, give the container more " +
+      "memory, share fewer columns, or split the input into smaller files.",
+  ]);
+  expect(lines).toMatchObject([
+    {
+      type: "warning",
+      source: "memoryShortfall",
+      message: mockState.warnings[0],
+    },
+  ]);
+});
+
 test("a run whose preflight reported its memory does not report it again", async () => {
   mockState.memoryReadings = SHORT_MEMORY;
   const failure: unknown = await runProtocol({

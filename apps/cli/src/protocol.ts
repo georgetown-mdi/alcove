@@ -187,6 +187,7 @@ import {
   partnerRoundShortfall,
   psiWorkerHeapNeedBytes,
   readMemory,
+  sharedColumnsSize,
   singlePassOwnValuesShortfall,
   singlePassPartnerShortfall,
   unstatedShortfalls,
@@ -625,8 +626,10 @@ async function runExchangeStage(params: {
   emit((e) => e.stages(stageDefinitions));
   onRunPhase();
   // What the warning before contact stated, and each one since.
+  const sharedColumns = sharedColumnsSize(prepared);
   const statedShortfalls = ownInputShortfalls(prepared.rowCount, {
     runsExchange: true,
+    sharedColumns,
   });
   const warnMemoryShortfall = (
     shortfall: MemoryShortfall | undefined,
@@ -827,6 +830,7 @@ async function runExchangeStage(params: {
           partnerRoundShortfall({
             partnerRoundValues,
             inputRecords: prepared.rowCount,
+            sharedColumns,
             readings: readMemory(psiEngineRunsInWorker()),
           }),
         );

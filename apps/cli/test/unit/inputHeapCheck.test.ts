@@ -317,6 +317,75 @@ describe("the check of this party's own records", () => {
   });
 });
 
+// Whole runs whose parties each share `cells` columns of `characters`
+// characters a record in all, half the records matched:
+// docs/spec/FILE_SYNC_MEMORY.md, "The columns a run shares".
+describe("the columns a run shares", () => {
+  const sharing = (records: number, cells: number, characters: number) => ({
+    cells: records * cells,
+    characterBytes: records * characters,
+  });
+
+  it.each([
+    [250_000, 17, 200, 630_681_600],
+    [250_000, 64, 320, 1_023_606_784],
+    [250_000, 2, 1_005, 1_315_622_912],
+    [500_000, 64, 320, 1_944_891_392],
+    [1_000_000, 17, 200, 1_602_875_392],
+    [1_000_000, 64, 320, 3_551_215_616],
+    [1_000_000, 2, 1_005, 4_095_131_648],
+    [2_000_000, 17, 200, 3_121_356_800],
+  ])(
+    "warns of %i records sharing %i columns of %i characters at the memory the run peaked at, and not at the need",
+    (records, cells, characters, peakBytes) => {
+      const sharedColumns = sharing(records, cells, characters);
+      const at = (hostBytes: number) =>
+        ownInputShortfalls(records, {
+          runsExchange: true,
+          readings: readingsOf({ hostBytes }),
+          sharedColumns,
+        });
+      const [short] = at(peakBytes - 1);
+      expect(short).toMatchObject({
+        what: `your ${records.toLocaleString("en-US")} records and the columns you share need`,
+        limitedBy: "host",
+        countsSharedColumns: true,
+      });
+      expect(at(short.needBytes)).toEqual([]);
+    },
+  );
+
+  // The largest heap_size_limit each run ran out of heap under, where one was
+  // tried, and the least it completed under.
+  it.each([
+    [17, 200, 520_093_696, 562_036_736],
+    [64, 320, 1_149_239_296, 1_254_096_896],
+    [2, 1_005, undefined, 729_808_896],
+  ])(
+    "warns of 1,000,000 records sharing %i columns of %i characters under a heap the run ran out of",
+    (cells, characters, ranOutBytes, completedBytes) => {
+      const records = 1_000_000;
+      const sharedColumns = sharing(records, cells, characters);
+      const needBytes = mainThreadHeapNeedBytes(records, sharedColumns);
+      expect(needBytes).toBeGreaterThanOrEqual(completedBytes);
+      const at = (mainThreadHeapLimitBytes: number, shared = sharedColumns) =>
+        ownInputShortfalls(records, {
+          runsExchange: true,
+          readings: readingsOf({ mainThreadHeapLimitBytes }),
+          sharedColumns: shared,
+        });
+      expect(at(ranOutBytes ?? completedBytes - 1)).toMatchObject([
+        { needBytes, limitedBy: "heap" },
+      ]);
+      expect(at(needBytes)).toEqual([]);
+      // The records alone fit there.
+      expect(at(ranOutBytes ?? completedBytes - 1, sharing(0, 0, 0))).toEqual(
+        [],
+      );
+    },
+  );
+});
+
 describe("the check of the input files before the read", () => {
   const tenRecords = {
     runsExchange: true,

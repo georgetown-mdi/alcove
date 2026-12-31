@@ -1733,12 +1733,15 @@ Every exchange-running command (the quick exchange, `alcove exchange`, the onlin
 memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 0.32 GB, with host memory 25.42 GB and no container memory limit
 ```
 
-The run needs the two together: about 1.0 GB for an input of 1,000,000 records, and about 5.9 GB for 10,000,000. These figures are for four short columns a record; a wider input can need more memory than this, with no warning. What it has is the lesser of the machine's memory and the container's memory limit, and the matching alone is also held to the PSI engine's heap limit. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+The run needs the two together: about 1.0 GB for an input of 1,000,000 records, and about 5.9 GB for 10,000,000, where you share no columns with your partner. The columns you share add to it, by how many there are and how long their values are: 17 columns of 200 characters in all add about 1.1 GB for 1,000,000 records. What it has is the lesser of the machine's memory and the container's memory limit, and the matching alone is also held to the PSI engine's heap limit. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
-**When the run may need more than it has**, it warns before any network contact, naming both and what to change, and goes on. The warning is on `stderr` and, with `--event-stream`, under `memoryShortfall`. A run that does run out can end with exit 134 or 137. To avoid that:
+**When the run may need more than it has**, it warns before any network contact, naming both and what to change, and goes on. The warning is on `stderr` and, with `--event-stream`, under `memoryShortfall`. Where the columns you share are part of the need, it warns once it has read the input, even if it already warned of the records alone. A run that does run out can end with exit 134 or 137. To avoid that:
 
 - **Give the run more memory.** In a container, raise `docker run --memory` or remove it ([Giving a run more memory](RUNNING_THE_CONTAINER.md#giving-a-run-more-memory)).
+- **Share fewer columns**, or columns with shorter values.
 - **Split the input** and run one exchange per file.
+
+**The need is an estimate.** It takes half of your records to match and your partner to share as much as you do. A run where more records match, or whose partner shares more, can run out with no warning. So can one whose input has long columns you neither match on nor share, which are not counted.
 
 The run can warn again once your partner's record count is known, and in a single-pass exchange once it has gathered your distinct values, if either needs more than it has already told you.
 
@@ -1760,7 +1763,7 @@ NODE_OPTIONS=--max-old-space-size=19075 alcove exchange input.csv ./results
 - **An input the heap limit cannot hold is refused** before the run connects (exit 64), stating the record count, the least heap it needs, the limit, and the `NODE_OPTIONS` line to set. At Node's default that is an input of more than about 550 million records ([FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#the-least-an-input-takes)).
 - **Input from stdin or a pipe is checked once it has been read**, so a refusal comes only after the whole input has been read.
 - **A heap option you give is kept**, and the memory line states it.
-- **The figure assumes four columns a record**; an exchange that sends or receives many payload columns can run out of heap with no warning.
+- **The columns you share take heap too**, and the warning counts them: with 64 short columns shared, the default limit is enough for about 3 million records.
 
 ## Logging
 
