@@ -32,13 +32,12 @@ import {
   hasConsoleBuild,
   hasHostedBuild,
   spawnConsoleServer,
-  stopProdServer,
   waitForRoot,
 } from "./prodServer.js";
 import { startHostedSite } from "./deployments.js";
 
 import type { Browser, Page } from "playwright";
-import type { ChildProcess } from "node:child_process";
+import type { ProdServer } from "./prodServer.js";
 import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
 import type { StaticHost } from "../staticHost/server.js";
 
@@ -248,7 +247,7 @@ describe.skipIf(!hasHostedBuild)(
 describe.skipIf(!hasConsoleBuild)(
   "the console build under its Content-Security-Policy",
   () => {
-    let server: ChildProcess | undefined;
+    let server: ProdServer | undefined;
     let browser: Browser | undefined;
     let origin = "";
     const jobDirs: Array<string> = [];
@@ -260,14 +259,13 @@ describe.skipIf(!hasConsoleBuild)(
         );
       const [dataRoot, rendezvousDir, credentialDir] = jobDirs;
       const port = await getFreePort();
-      const { child, getLaunchError } = await spawnConsoleServer(port, {
+      server = await spawnConsoleServer(port, {
         JOB_DATA_ROOT: dataRoot,
         JOB_RENDEZVOUS_DIR: rendezvousDir,
         JOB_SFTP_CREDENTIAL_DIR: credentialDir,
       });
-      server = child;
       origin = `http://127.0.0.1:${port}`;
-      await waitForRoot(`${origin}/`, child, getLaunchError);
+      await waitForRoot(`${origin}/`, server.child, server.getLaunchError);
       browser = await chromium.launch({
         headless: true,
         args: [browserDisableFeaturesSwitch],
@@ -276,7 +274,7 @@ describe.skipIf(!hasConsoleBuild)(
 
     afterAll(async () => {
       await browser?.close();
-      await stopProdServer(server);
+      await server?.stop();
       for (const dir of jobDirs) rmSync(dir, { recursive: true, force: true });
     }, SETUP_TIMEOUT_MS);
 

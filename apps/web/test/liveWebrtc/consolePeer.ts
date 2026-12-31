@@ -16,7 +16,6 @@ import {
   hasConsoleBuild,
   sleep,
   spawnConsoleServer,
-  stopProdServer,
   waitForRoot,
 } from "../integration/prodServer.ts";
 
@@ -32,7 +31,7 @@ import type {
   ConsoleLegStart,
   ConsoleWorkingFolderFiles,
 } from "./legTypes.ts";
-import type { ChildProcess } from "node:child_process";
+import type { ProdServer } from "../integration/prodServer.ts";
 
 /**
  * The console party of the live WebRTC leg: the built console server, with the
@@ -131,14 +130,14 @@ export async function startConsoleParty(
   const credentialDir = mkdtempSync(
     path.join(tmpdir(), "alcove-live-console-cred-"),
   );
-  let child: ChildProcess | undefined;
+  let server: ProdServer | undefined;
   let jobId: string | undefined;
 
   const stop = async (): Promise<void> => {
-    const running = child;
-    child = undefined;
+    const running = server;
+    server = undefined;
     try {
-      await stopProdServer(running);
+      await running?.stop();
     } finally {
       rmSync(dataRoot, { recursive: true, force: true });
       rmSync(credentialDir, { recursive: true, force: true });
@@ -149,15 +148,14 @@ export async function startConsoleParty(
     writeFileSync(path.join(dataRoot, CONSOLE_INPUT_FILE_NAME), CLI_PARTY_CSV);
     const port = await getFreePort();
     const origin = `http://127.0.0.1:${port}`;
-    const spawned = await spawnConsoleServer(port, {
+    server = await spawnConsoleServer(port, {
       JOB_DATA_ROOT: dataRoot,
       // The server runs as an ordinary user here, so the pasted-credential
       // directory moves off the root-owned default the image provisions.
       JOB_SFTP_CREDENTIAL_DIR: credentialDir,
       JOB_CLI_BINARY: cliEntry,
     });
-    child = spawned.child;
-    await waitForRoot(`${origin}/`, spawned.child, spawned.getLaunchError);
+    await waitForRoot(`${origin}/`, server.child, server.getLaunchError);
 
     const authored = await fetch(`${origin}/api/jobs/webrtc`, {
       method: "PUT",

@@ -15,11 +15,10 @@ import {
   hasHostedBuild,
   hostedOutput,
   spawnConsoleServer,
-  stopProdServer,
   waitForRoot,
 } from "./prodServer.js";
 
-import type { ChildProcess } from "node:child_process";
+import type { ProdServer } from "./prodServer.js";
 import type { StaticHost } from "../staticHost/server.js";
 
 // On the console server every path under /api but a job route written as
@@ -503,7 +502,7 @@ describe.skipIf(!hasHostedBuild)("the hosted static site under /api", () => {
 describe.skipIf(!hasConsoleBuild)(
   "the /api namespace's refusal on the console",
   () => {
-    let consoleServer: ChildProcess | undefined;
+    let consoleServer: ProdServer | undefined;
     const roots: Array<string> = [];
     let consoleBase = "";
 
@@ -515,21 +514,20 @@ describe.skipIf(!hasConsoleBuild)(
       roots.push(dataRoot, credentialDir);
 
       const consolePort = await getFreePort();
-      const spawned = await spawnConsoleServer(consolePort, {
+      consoleServer = await spawnConsoleServer(consolePort, {
         JOB_DATA_ROOT: dataRoot,
         JOB_SFTP_CREDENTIAL_DIR: credentialDir,
       });
-      consoleServer = spawned.child;
       consoleBase = `http://127.0.0.1:${consolePort}`;
       await waitForRoot(
         `${consoleBase}/`,
-        consoleServer,
-        spawned.getLaunchError,
+        consoleServer.child,
+        consoleServer.getLaunchError,
       );
     }, 90_000);
 
     afterAll(async () => {
-      await stopProdServer(consoleServer);
+      await consoleServer?.stop();
       for (const root of roots.splice(0))
         rmSync(root, { recursive: true, force: true });
     });
