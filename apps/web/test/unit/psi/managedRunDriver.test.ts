@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   ConnectionError,
+  HostKeyRefusedError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   PeerAbortError,
@@ -23,6 +24,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/exchange/exchange";
 
@@ -105,6 +107,7 @@ import { buildRunOutputs } from "../../../src/psi/runOutputs.js";
 import { defaultRelayNotEnrolledNotice } from "../../../src/psi/transport/defaultRelayRefusal.js";
 import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 import { getSigningIdentity } from "../../../src/psi/signingIdentityStore.js";
+import { hostKeyRefusedAtCloseNotice } from "../../../src/psi/transport/sftpRefusedHostKeyNotice.js";
 import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
@@ -1923,7 +1926,10 @@ describe("a run of an exchange saved over SFTP", () => {
     exchangeFile: { connection: { channel: "sftp" } },
   } as unknown as RunnableManagedExchangeRecord;
 
-  function sftpConnection(handshakeRole: HandshakeRole | undefined) {
+  function sftpConnection(
+    handshakeRole: HandshakeRole | undefined,
+    refusal?: HostKeyRefusedError,
+  ) {
     const { mc, close } = makeParkedCloseMc();
     const abortMarker = {
       arm: vi.fn(() => Promise.resolve()),
@@ -1937,6 +1943,7 @@ describe("a run of an exchange saved over SFTP", () => {
       ...(handshakeRole !== undefined && { handshakeRole }),
       channel: "sftp",
       abortMarker,
+      refusedHostKey: () => Promise.resolve(refusal),
     });
     return { mc, close, release, abortMarker };
   }
@@ -2033,6 +2040,53 @@ describe("a run of an exchange saved over SFTP", () => {
       ),
     ).toHaveLength(1);
     expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  describe("a host key refused as the run closes", () => {
+    const REFUSAL = markFailureCause(new HostKeyRefusedError("refused"), {
+      kind: "sftp-host-key-changed",
+      presented: `SHA256:${"k".repeat(43)}`,
+    });
+    const NOTICE = hostKeyRefusedAtCloseNotice(REFUSAL, undefined);
+
+    const stated = async (run: (onWarning: () => void) => Promise<unknown>) => {
+      const onWarning = vi.fn();
+      const error = await run(onWarning).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      return {
+        error,
+        times: onWarning.mock.calls.filter(([message]) => message === NOTICE)
+          .length,
+      };
+    };
+    const running = (onWarning: () => void) =>
+      runDriver(new AbortController().signal, onWarning, SFTP_RECORD);
+
+    test("is a warning on a completed run", async () => {
+      sftpConnection("initiator", REFUSAL);
+      expect(await stated(running)).toEqual({ error: undefined, times: 1 });
+    });
+
+    test("is a warning on a run that failed for another reason, in the exchange or before it", async () => {
+      const fault = new Error("the link dropped");
+      sftpConnection("initiator", REFUSAL);
+      mockedRunExchange.mockRejectedValueOnce(fault);
+      expect(await stated(running)).toEqual({ error: fault, times: 1 });
+      sftpConnection("initiator", REFUSAL);
+      mockedAuthenticate.mockRejectedValueOnce(fault);
+      expect(await stated(running)).toEqual({ error: fault, times: 1 });
+    });
+
+    test("adds nothing to a run that ended on it", async () => {
+      sftpConnection("initiator", REFUSAL);
+      mockedRunExchange.mockRejectedValueOnce(REFUSAL);
+      expect(await stated(running)).toEqual({ error: REFUSAL, times: 0 });
+      sftpConnection("initiator", REFUSAL);
+      mockedAuthenticate.mockRejectedValueOnce(REFUSAL);
+      expect(await stated(running)).toEqual({ error: REFUSAL, times: 0 });
+    });
   });
 
   test("a fault in the exchange writes the abort marker for the waiting partner", async () => {

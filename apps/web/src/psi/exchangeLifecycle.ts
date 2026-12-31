@@ -26,6 +26,7 @@ import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
 import { browserRunSigningOptions } from "./browserSigning";
 import { openPeerRunConnection } from "./transport/runConnection";
+import { raiseHostKeyRefusedAtClose } from "./transport/sftpRefusedHostKeyNotice";
 import { signedRunReceipt } from "./signedRunReceipt";
 import { withPartnerSecretNotSaved } from "./partnerSecretNotSaved";
 
@@ -632,9 +633,12 @@ export async function runExchangeLifecycle<
   // once even if the function is invoked twice by a timeout/abort race, and it
   // never throws, so it cannot clobber a more accurate alert.
   let toreDown = false;
+  // What the run ended on, unless it completed.
+  let runFailure: unknown;
   const teardown = async () => {
     if (toreDown) return;
     toreDown = true;
+    void raiseHostKeyRefusedAtClose(acquired, runFailure, emitRunNotice);
     // A marker written on a fault or a cancel has already decided; otherwise
     // the close would wait out the marker's grace before ending the session.
     abortMarker?.seal();
@@ -808,6 +812,7 @@ export async function runExchangeLifecycle<
         keyExchangeSuite: authenticated.kexSuite,
       };
     } catch (error) {
+      runFailure = error;
       emitError({
         category: "output",
         error,
@@ -822,6 +827,7 @@ export async function runExchangeLifecycle<
       );
     emitResult(outputs, { rotatedSecret });
   } catch (caught) {
+    runFailure = caught;
     // As the CLI does: a run that ends past the key exchange tells a waiting
     // partner at once, a cancel in onAbort, and never echoes the partner's own
     // abort.

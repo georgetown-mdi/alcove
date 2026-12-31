@@ -80,6 +80,7 @@ import { browserPsiEngineFactory } from "../workers/psiCryptoWorkerClient";
 import { loadWebPsiEngine } from "../webPsiEngine";
 import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
+import { raiseHostKeyRefusedAtClose } from "../transport/sftpRefusedHostKeyNotice";
 import { waitForIncomingConnection } from "../transport/waitForConnection";
 
 import {
@@ -255,14 +256,15 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, from ten sources:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
    * resolved to ({@link describeResolvedRunShape}); the receive list the run
    * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
    * of the partner's an SFTP run ignored for its age
-   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); the clean
+   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a changed host key an SFTP run
+   * met as it closed ({@link raiseHostKeyRefusedAtClose}); the clean
    * close ending on an exit with no delivery signal ({@link CLOSE_OUTCOME_WARNINGS});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
@@ -606,6 +608,7 @@ export function runManagedExchangeInBrowser(
           // partner picks (see {@link teardown}), so the failure below is what
           // the run reports; the drain still runs to completion on its own.
           void teardown(runConnection, mc);
+          void raiseHostKeyRefusedAtClose(runConnection, error, emitRunNotice);
           throw error;
         }
       },
@@ -661,6 +664,8 @@ export function runManagedExchangeInBrowser(
           }),
         });
         let exchangeCompleted = false;
+        // What the run ended on, unless it completed.
+        let runFailure: unknown;
         // The instant of the entry this run leaves before it sends, until the
         // run's own record or outcome settles it.
         let mayHaveSentAt: string | undefined;
@@ -820,6 +825,7 @@ export function runManagedExchangeInBrowser(
           builtOutputs = true;
           return outputs;
         } catch (error) {
+          runFailure = error;
           // A cancel told the partner in cutRunOnCancel, and the partner's own
           // abort is not echoed.
           if (
@@ -851,6 +857,11 @@ export function runManagedExchangeInBrowser(
           // them -- for a duration the partner picks, so the drain runs on its
           // own while the outputs go to the caller.
           void teardown(carried.runConnection, carried.mc);
+          void raiseHostKeyRefusedAtClose(
+            carried.runConnection,
+            runFailure,
+            emitRunNotice,
+          );
           await registerRotatedKey(carried);
         }
       },

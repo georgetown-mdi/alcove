@@ -370,6 +370,7 @@ export async function openHostedSftpRun(
             ? PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE
             : PARTNER_RUN_ENDED_RUN_NOTICE,
         ),
+      onHostKeyRefusedAtClose: onRunNotice,
     });
   });
   if (!signal.aborted) hosted.onSignedIn?.(connection, credential);

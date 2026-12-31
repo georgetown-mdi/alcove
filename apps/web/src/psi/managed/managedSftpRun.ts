@@ -278,6 +278,7 @@ export async function openManagedSftpRunConnection(
       onReconnect,
       onSignedIn: options.given?.onAccepted,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+      onHostKeyRefusedAtClose: onRunNotice,
     }),
   );
 }

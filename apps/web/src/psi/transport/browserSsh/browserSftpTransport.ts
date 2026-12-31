@@ -53,6 +53,8 @@ import {
   SftpFailureError,
   SftpNameCountOverCapError,
   SftpNoSuchFileError,
+  SftpPacketTooLargeError,
+  SftpProtocolError,
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
 import {
@@ -226,6 +228,17 @@ class SftpFileExistsError extends Error {
     super(cause.message, { cause });
     this.name = "SftpFileExistsError";
   }
+}
+
+/** Whether a dial failed on what the server sent, or did not send, to start
+ * SFTP. It had accepted the sign-in, so each further dial would sign in again. */
+function sftpStartFailed(error: unknown): boolean {
+  return (
+    error instanceof SftpProtocolError ||
+    error instanceof SftpPacketTooLargeError ||
+    (error instanceof BrowserSftpConnectTimeoutError &&
+      error.phase === "sftp-start")
+  );
 }
 
 /** The handshake and protocol-start bound: the dial's `readyTimeout`. */
@@ -933,9 +946,7 @@ export class BrowserSftpTransport implements FileTransportClient {
         if (
           repeats >= settings.maxReconnectAttempts ||
           error instanceof UsageError ||
-          // The server took the whole deadline over an accepted sign-in.
-          (error instanceof BrowserSftpConnectTimeoutError &&
-            error.phase === "sftp-start")
+          sftpStartFailed(error)
         )
           return undefined;
       } finally {

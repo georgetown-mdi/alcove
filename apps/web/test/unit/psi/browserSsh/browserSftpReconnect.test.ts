@@ -72,6 +72,8 @@ class Server {
   dials = 0;
   /** Whether SFTP starts on a session signed in to. */
   sftpStarts = true;
+  /** What the start of SFTP fails with, if it does. */
+  sftpStartError: Error | undefined;
   hostKey = PINNED_KEY;
   readonly states: Array<SftpReconnectState> = [];
   readonly run = new AbortController();
@@ -97,6 +99,8 @@ class Server {
     },
     startSftp: () => {
       if (!this.sftpStarts) return new Promise(() => {});
+      if (this.sftpStartError !== undefined)
+        return Promise.reject(this.sftpStartError);
       const session = new FakeSftp(this.files);
       if (this.sessions.length > 0) session.cuts = this.laterCuts.splice(0);
       this.sessions.push(session);
@@ -646,6 +650,19 @@ describe("the limits", () => {
     const listing = failure(server.transport.list(ROOT));
     await vi.advanceTimersByTimeAsync(120_000);
     expect(await listing).toBeInstanceOf(SftpSessionClosedError);
+    expect(server.dials).toBe(2);
+  });
+
+  test.each([
+    new SftpProtocolError("a malformed packet"),
+    new SftpPacketTooLargeError(1_000_000, 262_144),
+  ])("an SFTP start that fails on $name is not tried again", async (error) => {
+    const server = await connected();
+    await server.drop();
+    server.sftpStartError = error;
+    expect(
+      await failure(afterTheWaits(server.transport.list(ROOT))),
+    ).toBeInstanceOf(SftpSessionClosedError);
     expect(server.dials).toBe(2);
   });
 

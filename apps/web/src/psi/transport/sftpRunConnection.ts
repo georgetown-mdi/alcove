@@ -33,6 +33,7 @@ import {
 import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingMismatch";
 import { BrowserSftpFolderError } from "./browserSftpFolderError";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
+import { hostKeyRefusedAtCloseNotice } from "./sftpRefusedHostKeyNotice";
 import { markBrowserSftpRefusal } from "./browserSsh/browserSftpSignInRefusal";
 
 import type {
@@ -87,6 +88,10 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /** Called where the interrupted run had met the partner, whose own run was
    * therefore ended. */
   onPartnerRunEnded?: () => void;
+  /** Takes the notice of a changed host key that the close of an open that
+   * failed for another reason met. Once open, the connection's
+   * {@link RunConnection.refusedHostKey} tells its owner instead. */
+  onHostKeyRefusedAtClose?: (notice: string) => void;
 };
 
 /** What a page keeps of its SFTP run, for the next one in the same folder. */
@@ -207,6 +212,7 @@ export async function openSftpRunConnection(
     onPartnerFileTooOld,
     runRecord,
     onPartnerRunEnded,
+    onHostKeyRefusedAtClose,
   } = options;
   signal.throwIfAborted();
   const transport = transportFor(options, {
@@ -284,6 +290,7 @@ export async function openSftpRunConnection(
         onExchangeCompleted: () => runRecord.nothingLeft(fileSync.id),
       }),
       ...(observedHostKey !== undefined && { observedHostKey }),
+      refusedHostKey: () => fileSync.closed.then(() => fileSync.hostKeyRefusal),
       abortMarker: {
         arm: async (sessionKey, role) => {
           const [selfToken, peerToken] = await Promise.all([
@@ -299,6 +306,8 @@ export async function openSftpRunConnection(
   } catch (error) {
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
+    const notice = hostKeyRefusedAtCloseNotice(fileSync.hostKeyRefusal, error);
+    if (notice !== undefined) onHostKeyRefusedAtClose?.(notice);
     const mismatch =
       error instanceof BilateralModeMismatchError
         ? failureCauseOf(error)
