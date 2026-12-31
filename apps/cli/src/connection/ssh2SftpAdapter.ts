@@ -29,8 +29,13 @@ import {
   reissueExclusiveCreate,
   reissueRename,
 } from "@alcove/file-sync/sftpOperationRecovery";
+import {
+  DeferredCleanupDeletes,
+  MAX_DEFERRED_CLEANUP_DELETES,
+} from "@alcove/file-sync/sftpDeferredCleanup";
 import { SFTP_RECONNECT_DELAY_MS } from "@alcove/file-sync/transportOperationBounds";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
+import { dialFailureToReport } from "@alcove/file-sync/sftpSessionGenerations";
 import type { FileRead } from "@alcove/file-sync/sftpOperationRecovery";
 import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
 import {
@@ -39,7 +44,6 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import {
-  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -118,10 +122,6 @@ import type {
   Ssh2SftpClientInternals,
   Ssh2SftpError,
 } from "./sftpClientInternals";
-import {
-  MAX_DEFERRED_CLEANUP_DELETES,
-  DeferredCleanupDeletes,
-} from "./sftpDeferredCleanup";
 import {
   IDLE_BOUNDARY_ENDS_THE_GENERATION,
   SESSION_BOUNDARY_READINGS,
@@ -593,7 +593,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // docs/notes/connection-per-poll-sftp.md.
   private readonly ephemeralSessions: boolean;
   // The cleanup deletes this adapter could not perform, kept for re-issue at the
-  // next point a session exists. Its own module: {@link ./sftpDeferredCleanup}.
+  // next point a session exists.
   private readonly deferredCleanupDeletes: DeferredCleanupDeletes;
 
   /**
@@ -2900,15 +2900,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     return this.lastCycleRedialFailure;
   }
 
-  // A failure with a marked cause tells the operator what is wrong with the
-  // server, so a later one without a cause does not replace it.
   private recordCycleRedialFailure(failure: unknown): void {
-    if (
-      failureCauseOf(failure) === undefined &&
-      failureCauseOf(this.lastCycleRedialFailure) !== undefined
-    )
-      return;
-    this.lastCycleRedialFailure = failure;
+    this.lastCycleRedialFailure = dialFailureToReport(
+      this.lastCycleRedialFailure,
+      failure,
+    );
   }
 
   private reestablishSession(): Promise<boolean> {

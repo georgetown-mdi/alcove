@@ -142,14 +142,17 @@ function partnerRole(role: HandshakeRole): HandshakeRole {
 
 function transportFor(
   endpoint: BrowserSftpEndpoint,
-  reconnects?: Pick<BrowserSftpTransportOptions, "signal" | "onReconnect">,
+  run?: Pick<
+    BrowserSftpTransportOptions,
+    "signal" | "onReconnect" | "connectionPerPoll"
+  >,
 ): FileTransportClient {
   const options: BrowserSftpTransportOptions = {
     ...(endpoint.key === undefined
       ? { password: endpoint.password }
       : { key: endpoint.key }),
     relayUrl: endpoint.relayUrl,
-    ...reconnects,
+    ...run,
   };
   return endpoint.transport?.(options) ?? new BrowserSftpTransport(options);
 }
@@ -218,6 +221,9 @@ export async function openSftpRunConnection(
   const transport = transportFor(options, {
     signal,
     ...(onReconnect !== undefined && { onReconnect }),
+    ...(connection.options?.connectionPerPoll === true && {
+      connectionPerPoll: true,
+    }),
   });
   const fileSync: RunFileSyncConnection = new RunFileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,

@@ -14,7 +14,7 @@ import {
   SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS,
   SSH2SFTPClientAdapter,
 } from "../../src/connection/ssh2SftpAdapter";
-import { MAX_DEFERRED_CLEANUP_DELETES } from "../../src/connection/sftpDeferredCleanup";
+import { MAX_DEFERRED_CLEANUP_DELETES } from "@alcove/file-sync/sftpDeferredCleanup";
 import { serverAuth, sftpServer } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";

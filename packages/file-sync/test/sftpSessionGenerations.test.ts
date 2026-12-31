@@ -1,10 +1,32 @@
 import { describe, expect, test } from "vitest";
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
-import { SftpSessionGenerations } from "../src/sftpSessionGenerations.ts";
+import {
+  dialFailureToReport,
+  SftpSessionGenerations,
+} from "../src/sftpSessionGenerations.ts";
 
 const NO_LOSSES = { partner: 0, deliberate: 0, teardown: 0, fatal: 0 };
+
+describe("dialFailureToReport", () => {
+  const unmarked = new Error("connection refused");
+  const marked = markFailureCause(new Error("too many sessions"), {
+    kind: "sftp-connections-refused",
+  });
+
+  test("a failure with no marked cause does not replace one that has it", () => {
+    expect(dialFailureToReport(marked, unmarked)).toBe(marked);
+  });
+
+  test("the latest is reported otherwise", () => {
+    const later = new Error("timed out");
+    expect(dialFailureToReport(undefined, unmarked)).toBe(unmarked);
+    expect(dialFailureToReport(unmarked, later)).toBe(later);
+    expect(dialFailureToReport(unmarked, marked)).toBe(marked);
+  });
+});
 
 describe("SftpSessionGenerations", () => {
   test("starts with no session and no loss", () => {

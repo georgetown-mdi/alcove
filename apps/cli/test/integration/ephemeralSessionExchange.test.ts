@@ -16,7 +16,7 @@ import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import {
   MAX_DEFERRED_CLEANUP_DELETES,
   MAX_DEFERRED_CLEANUP_REISSUES,
-} from "../../src/connection/sftpDeferredCleanup";
+} from "@alcove/file-sync/sftpDeferredCleanup";
 import { SftpAdapterLedger } from "../../src/connection/sftpAdapterLedger";
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";

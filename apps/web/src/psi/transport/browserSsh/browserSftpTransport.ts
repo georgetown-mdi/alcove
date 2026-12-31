@@ -27,15 +27,19 @@ import {
   SFTP_STALL_DEADLINE_MS,
   fittedCauseLink,
 } from "@alcove/file-sync/transportOperationBounds";
+import {
+  SftpSessionGenerations,
+  dialFailureToReport,
+} from "@alcove/file-sync/sftpSessionGenerations";
 import { TimeoutError, withTimeout } from "@alcove/connection-settings/promise";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { DeferredCleanupDeletes } from "@alcove/file-sync/sftpDeferredCleanup";
 import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
-import { SftpSessionGenerations } from "@alcove/file-sync/sftpSessionGenerations";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -133,8 +137,12 @@ export type SftpReconnectState = "started" | "succeeded" | "failed";
 export type BrowserSftpTransportOptions = BrowserSshCredential & {
   /** The SFTP relay's `ws:` or `wss:` url, which fixes the server. */
   relayUrl: string;
-  /** Once it aborts, a reconnect under way stops and none starts. The session
-   * itself stays open until {@link BrowserSftpTransport.end}. */
+  /** Let the session go between polls and dial for the next one: the
+   * `connection_per_poll` option. */
+  connectionPerPoll?: boolean;
+  /** Once it aborts, a reconnect under way stops and none starts, but for one
+   * dial where this side had let the session go, for the run's close. The
+   * session itself stays open until {@link BrowserSftpTransport.end}. */
   signal?: AbortSignal;
   /** Told of each reconnect after a dropped session, but for those made while
    * the run is closing. */
@@ -624,6 +632,15 @@ interface Session {
   generation: number;
   /** What ended it, once it has. */
   endedBy?: Error;
+  /** Whether this side let it go between polls, so that the dial that follows
+   * it replaces no lost session. */
+  letGo?: true;
+}
+
+function closeSession({ heartbeat, sftp, ssh }: Session): void {
+  heartbeat.stop();
+  void sftp.end();
+  ssh.dispose();
 }
 
 /** How an operation cut off by a dropped session is repeated on `session`,
@@ -635,7 +652,8 @@ type Repeat<T> = (
 ) => Promise<T>;
 
 /**
- * The browser SFTP file transport. It holds one session at a time, and once
+ * The browser SFTP file transport. It holds one session at a time, or none
+ * between polls with `connectionPerPoll`, and once
  * {@link BrowserSftpTransport.end} is called it dials no more. An operation cut
  * off by a dropped session is repeated once on a new one.
  */
@@ -648,9 +666,13 @@ export class BrowserSftpTransport implements FileTransportClient {
   private readonly generations = new SftpSessionGenerations();
   private reconnecting: Promise<Session | undefined> | undefined;
   private readonly reconnectsStopped = new AbortController();
-  /** A reconnect's refused host key or sign-in, which every later operation
-   * rejects with. */
+  /** What ended the run at a dial, such as a refused host key or sign-in; every
+   * later operation rejects with it. */
   private finalFailure: Error | undefined;
+  private failedDial: unknown;
+  /** Operations issued and not settled, their reconnects included. */
+  private outstanding = 0;
+  private readonly owedDeletes: DeferredCleanupDeletes;
   private lastRead: FileRead | undefined;
   private tearingDown = false;
   private readonly stallDeadlineMs: number;
@@ -670,6 +692,16 @@ export class BrowserSftpTransport implements FileTransportClient {
     this.dial = options.dial ?? connectBrowserSsh;
     this.startSftp =
       options.startSftp ?? ((channel) => SftpClient.start(channel));
+    this.owedDeletes = new DeferredCleanupDeletes({
+      enabled: options.connectionPerPoll === true,
+      log: { debug: (message) => whenDiagnostic(() => log.debug(message)) },
+      issueDelete: (path) =>
+        this.tracked(this.current(), (sftp) =>
+          reissueDelete(() => this.deleteOn(sftp, path)),
+        ),
+      canDrain: () =>
+        this.session !== undefined && this.session.endedBy === undefined,
+    });
   }
 
   /**
@@ -774,6 +806,7 @@ export class BrowserSftpTransport implements FileTransportClient {
       generation: this.generations.dialSucceeded(),
     };
     this.session = session;
+    this.failedDial = undefined;
     heartbeat.start();
     void sftp.ended.then((error) => {
       session.endedBy = error;
@@ -799,12 +832,55 @@ export class BrowserSftpTransport implements FileTransportClient {
     this.stopDialing();
     const session = this.session;
     this.session = undefined;
-    if (session !== undefined) {
-      session.heartbeat.stop();
-      void session.sftp.end();
-      session.ssh.dispose();
+    if (session !== undefined) closeSession(session);
+    return Promise.resolve();
+  }
+
+  /**
+   * With `connectionPerPoll`, let the session go until the next poll. It stays
+   * where an operation is still unsettled, where it has already ended, which
+   * its next operation finds as a drop, and once the run is closing.
+   */
+  releaseForIdle(): Promise<void> {
+    const { session } = this;
+    if (
+      this.options.connectionPerPoll === true &&
+      this.outstanding === 0 &&
+      session !== undefined &&
+      session.endedBy === undefined &&
+      !this.tearingDown &&
+      this.options.signal?.aborted !== true
+    ) {
+      session.letGo = true;
+      session.endedBy = new SftpSessionClosedError();
+      this.generations.recordLoss(session.generation, "deliberate");
+      closeSession(session);
     }
     return Promise.resolve();
+  }
+
+  /**
+   * Dial for a poll whose session {@link releaseForIdle} let go, then repeat the
+   * removals owed. Resolves false where no dial succeeded, and rejects where
+   * the failure ends the run. A dropped session is left to the next operation.
+   */
+  async ensureConnected(): Promise<boolean> {
+    if (this.options.connectionPerPoll !== true) return true;
+    const session = this.current();
+    if (session.letGo === true)
+      try {
+        await this.reconnected(session, new SftpSessionClosedError());
+      } catch (error) {
+        if (this.finalFailure !== undefined) throw error;
+        return false;
+      }
+    await this.owedDeletes.drain();
+    return true;
+  }
+
+  /** The failure behind the latest run of dials that all failed. */
+  lastReconnectFailure(): unknown {
+    return this.failedDial;
   }
 
   /** Exempt the reconnects the run's close still makes from the limit on lost
@@ -820,14 +896,31 @@ export class BrowserSftpTransport implements FileTransportClient {
     releaseDialed(dialing);
   }
 
+  /** Keep {@link releaseForIdle} from letting the session go under `work`. */
+  private async holding<T>(work: () => Promise<T>): Promise<T> {
+    this.outstanding += 1;
+    try {
+      return await work();
+    } finally {
+      this.outstanding -= 1;
+    }
+  }
+
   /**
    * Run `operation`, and where a dropped session cuts it off, connect again
    * and repeat it once, by `repeat`. An operation issued once the session is
    * gone has sent nothing, so its first attempt waits for the reconnect.
    */
-  private async recovering<T>(
+  private recovering<T>(
     operation: (sftp: SftpOperations) => Promise<T>,
     repeat: Repeat<T> = (run) => run(),
+  ): Promise<T> {
+    return this.holding(() => this.recover(operation, repeat));
+  }
+
+  private async recover<T>(
+    operation: (sftp: SftpOperations) => Promise<T>,
+    repeat: Repeat<T>,
   ): Promise<T> {
     let session = this.current();
     if (session.endedBy instanceof SftpSessionClosedError)
@@ -868,34 +961,47 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * Replace `lost`, or resolve undefined where the limits refuse it, the run
-   * has stopped, or no dial succeeded.
+   * has stopped, or no dial succeeded. One this side let go is no loss: it is
+   * neither counted nor told of. Its dial outlives an abort, and is made after
+   * one, once, so that the run's close can tell the partner and remove files.
    */
   private async reconnect(lost: Session): Promise<Session | undefined> {
     const { settings } = this;
     const { signal, onReconnect } = this.options;
-    if (settings === undefined || this.reconnectsMustStop()) return undefined;
     const closing = this.tearingDown;
-    const spent =
-      this.generations.losses.partner >= settings.maxReconnectAttempts;
-    const charged = this.generations.recordLoss(
-      lost.generation,
-      closing ? "teardown" : "partner",
-    );
-    if (!closing && (spent || !charged)) return undefined;
-    lost.ssh.dispose();
+    const letGo = lost.letGo === true;
+    if (
+      settings === undefined ||
+      (letGo && closing
+        ? this.reconnectsStopped.signal.aborted
+        : this.reconnectsMustStop())
+    )
+      return undefined;
+    if (!letGo) {
+      const spent =
+        this.generations.losses.partner >= settings.maxReconnectAttempts;
+      const charged = this.generations.recordLoss(
+        lost.generation,
+        closing ? "teardown" : "partner",
+      );
+      if (!closing && (spent || !charged)) return undefined;
+      lost.ssh.dispose();
+    }
 
     const stop = () => {
       this.reconnectsStopped.abort();
-      this.stopDialing();
+      if (!letGo) this.stopDialing();
     };
     signal?.addEventListener("abort", stop, { once: true });
-    if (!closing) onReconnect?.("started");
+    const announced = !closing && !letGo;
+    if (announced) onReconnect?.("started");
     let session: Session | undefined;
     try {
-      session = await this.redial(settings);
+      session = await this.redial(settings, letGo);
     } finally {
       signal?.removeEventListener("abort", stop);
-      if (!closing)
+      if (signal?.aborted === true) this.reconnectsStopped.abort();
+      if (announced)
         onReconnect?.(session === undefined ? "failed" : "succeeded");
     }
     return session;
@@ -908,8 +1014,15 @@ export class BrowserSftpTransport implements FileTransportClient {
     );
   }
 
-  /** Dial once, and up to `maxReconnectAttempts` times more, a pause apart. */
-  private async redial(settings: DialSettings): Promise<Session | undefined> {
+  /**
+   * Dial once, and up to `maxReconnectAttempts` times more, a pause apart.
+   * Where this side had let the session go, the next poll would dial again, so
+   * a failure that is not tried again ends the run.
+   */
+  private async redial(
+    settings: DialSettings,
+    letGo: boolean,
+  ): Promise<Session | undefined> {
     for (let repeats = 0; ; repeats++) {
       const dialing = startDialing();
       this.dialing = dialing;
@@ -918,6 +1031,7 @@ export class BrowserSftpTransport implements FileTransportClient {
       } catch (error) {
         const refusal = await this.finalRefusal(settings, dialing, error);
         if (this.reconnectsMustStop()) return undefined;
+        this.failedDial = dialFailureToReport(this.failedDial, error);
         whenDiagnostic(() =>
           log.warn("reconnecting to the SFTP server failed:", error),
         );
@@ -926,12 +1040,12 @@ export class BrowserSftpTransport implements FileTransportClient {
           this.finalFailure = refusal;
           return undefined;
         }
-        if (
-          repeats >= settings.maxReconnectAttempts ||
-          error instanceof UsageError ||
-          sftpStartFailed(error)
-        )
+        if (error instanceof UsageError || sftpStartFailed(error)) {
+          if (letGo)
+            this.finalFailure = new SftpSessionClosedError({ cause: error });
           return undefined;
+        }
+        if (repeats >= settings.maxReconnectAttempts) return undefined;
       } finally {
         this.dialing = undefined;
       }
@@ -1098,7 +1212,7 @@ export class BrowserSftpTransport implements FileTransportClient {
       src instanceof Uint8Array ? [src] : Array.isArray(src) ? src : undefined;
     const reissue = held === undefined ? "never" : putReissueFor(dest, options);
     if (held === undefined || reissue === "never")
-      return this.tracked(this.current(), write);
+      return this.holding(() => this.tracked(this.current(), write));
     if (reissue === "verbatim") return this.recovering(write);
     return this.recovering(write, async (run, lost, session) => {
       await reissueDirectPut(run, lost, {
@@ -1232,13 +1346,20 @@ export class BrowserSftpTransport implements FileTransportClient {
     }
   }
 
-  /** Remove `path`, never rejecting, and never connecting again to do it. */
+  /**
+   * Remove `path`, never rejecting, and never connecting again to do it. With
+   * `connectionPerPoll`, one of this side's temporary files it could not remove
+   * is removed at a later {@link ensureConnected}.
+   */
   async safeDelete(path: string): Promise<void> {
     const { session } = this;
     if (session === undefined) return;
-    await this.tracked(session, (sftp) => this.deleteOn(sftp, path)).catch(
-      () => {},
-    );
+    await this.holding(() =>
+      this.tracked(session, (sftp) => this.deleteOn(sftp, path)),
+    ).catch((error: unknown) => {
+      if (!(error instanceof SftpNoSuchFileError))
+        this.owedDeletes.record(path);
+    });
   }
 
   private deleteOn(sftp: SftpOperations, path: string): Promise<void> {

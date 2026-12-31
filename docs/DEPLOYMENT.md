@@ -143,7 +143,7 @@ The account must accept the sign-in each run uses:
 
 ### Limits of the browser path
 
-- **A run recovers from a few dropped sessions, not from any number.** A browser party holds one SSH session for the whole exchange. When it drops, the page signs in again with the same password or key, after the same check of the server's fingerprint, and the exchange goes on. By default a run recovers from 3 dropped sessions and ends at the fourth, and tries each new connection up to 4 times, a second apart. A server that closes every session after a fixed time ends a run long enough to lose more, and so does a server or relay that stays out of reach past those tries, as during a long restart. An exchange file imported into the web app can set another number with [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts). [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options) has no effect on a browser party. The browser sends the idle heartbeat ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)).
+- **A run recovers from a few dropped sessions, not from any number.** A browser party holds one SSH session for the whole exchange, unless its exchange file sets `connection_per_poll`. When a session drops, the page signs in again with the same password or key, after the same check of the server's fingerprint, and the exchange goes on. By default a run recovers from 3 dropped sessions and ends at the fourth, and tries each new connection up to 4 times, a second apart. A server that closes every session after a fixed time ends a run long enough to lose more, and so does a server or relay that stays out of reach past those tries, as during a long restart. An exchange file imported into the web app can set another number with [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts). It can also set [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options), the answer to a server that closes every session after a fixed time: the page then signs in again for each poll, with the same check of the server's fingerprint. The web app has no control for either setting. The browser sends the idle heartbeat while it holds a session ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)).
 - **The server sees the relay's address.** Source-based controls on the server act on the relay host as a whole, as [the relay section](#websocket-to-tcp-proxy) says.
 - **The invitation sets the file handling.** A browser party that accepts an invitation runs in one directory or two, and keeps the files or deletes them as read, as the invitation says. On an object-store front-end that needs retain mode ([Object-store and managed SFTP front-ends](#object-store-and-managed-sftp-front-ends)), a browser party that invites turns on **Keep every exchange file** when creating the invitation.
 
@@ -346,11 +346,11 @@ The remedy is `connection_per_poll` (`--connection-per-poll` on the command line
 
 - **It is a local choice, not a bilateral one.** The partner's side is unaffected and need not match. Only the party facing the capped server sets it.
 - **Pair it with a long poll interval.** Every cycle pays a full SSH handshake, so set a minutes-scale `poll_interval_ms`; a sub-minute interval draws an information line from the CLI.
-- **It replaces the heartbeat.** No heartbeat is armed in this mode, so the two are alternatives, not layers.
+- **It replaces the heartbeat on the command line.** No heartbeat is armed in this mode, so the two are alternatives, not layers. The web app keeps its heartbeat while it holds a session.
 
 Setting neither leaves the default held-session mode, where a clean mid-exchange drop is re-dialed and the interrupted operation re-issued, up to the `max_reconnect_attempts` budget over the whole exchange, after which the next drop ends it (see [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#shared-options)). That budget does not answer a server that caps every session.
 
-Neither setting has any effect on a browser party ([Limits of the browser path](#limits-of-the-browser-path)).
+Both settings reach a browser party only through an imported exchange file ([Limits of the browser path](#limits-of-the-browser-path)).
 
 ### Object-store and managed SFTP front-ends
 

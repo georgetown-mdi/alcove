@@ -1,10 +1,25 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 /**
  * Why a session ended. Only `partner` is a loss in the operator's sense; the
  * others are this side's own doing.
  */
 export type LossCause = "partner" | "deliberate" | "teardown" | "fatal";
+
+/**
+ * Which failure an unbroken run of failed dials reports, after `latest`. One
+ * with a marked cause tells the operator what is wrong with the server, so a
+ * later one without a cause does not replace it.
+ *
+ * @param held - The failure reported so far, undefined at the first.
+ */
+export function dialFailureToReport(held: unknown, latest: unknown): unknown {
+  return failureCauseOf(latest) === undefined &&
+    failureCauseOf(held) !== undefined
+    ? held
+    : latest;
+}
 
 /**
  * The sessions one SFTP transport establishes over a run, numbered so that the

@@ -7,7 +7,7 @@ import {
   MAX_DEFERRED_CLEANUP_DELETES,
   MAX_DEFERRED_CLEANUP_REISSUES,
   DeferredCleanupDeletes,
-} from "../../../src/connection/sftpDeferredCleanup";
+} from "../src/sftpDeferredCleanup.ts";
 
 // The ceiling on the whole re-issue drain, duplicated from the module for the
 // same reason the adapter's own liveness bounds are duplicated in its suite (it

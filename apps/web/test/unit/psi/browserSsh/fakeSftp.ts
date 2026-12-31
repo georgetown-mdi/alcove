@@ -197,7 +197,7 @@ export class FakeSftp implements SftpOperations {
   /** Never rejects, as the client's does not. */
   end(): Promise<void> {
     this.calls.push({ operation: "end", args: [] });
-    this.resolveEnded(new SftpSessionClosedError());
+    this.endSession(this.dropped);
     return this.withheld.has("end") ? new Promise(() => {}) : Promise.resolve();
   }
 }
