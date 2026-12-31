@@ -64,7 +64,6 @@ export function ManagedSftpConnectionSettings({
   browserKeySaved,
   checkingKey,
   runUnderWay,
-  runnable,
   onSave,
   onCheckServerKey,
 }: {
@@ -77,8 +76,6 @@ export function ManagedSftpConnectionSettings({
   checkingKey: boolean;
   /** Whether a run started on this page is under way. */
   runUnderWay: boolean;
-  /** Whether nothing but the server's key keeps the exchange from running. */
-  runnable: boolean;
   onSave: (
     edits: ManagedExchangeLocalEditsSource,
   ) => Promise<ManagedExchangeRecord>;
@@ -245,8 +242,8 @@ export function ManagedSftpConnectionSettings({
             className={`${styles.small} ${styles.statusLineOk} ${styles.wrapLongText}`}
           >
             The fingerprint of {sanitizeForDisplay(check.host)} is the same as{" "}
-            {check.saved > 1 ? "one of the saved ones" : "the saved one"}.
-            {runnable && " You can run this exchange."}
+            {check.saved > 1 ? "one of the saved ones" : "the saved one"}, so
+            runs accept it.
           </p>
         )}
         {check?.kind === "declined" && savedCount > 0 && (
@@ -281,7 +278,7 @@ export function ManagedSftpConnectionSettings({
         <Alert
           role="alert"
           color="warn"
-          title="The server's fingerprint was not saved"
+          title="The connection settings changed during the check"
           mt="sm"
         >
           This exchange&apos;s server, SFTP relay or saved fingerprint was

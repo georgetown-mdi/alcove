@@ -340,8 +340,8 @@ const WEB_FAILURE_REMEDIES: {
   "sftp-host-key-not-pinned": () =>
     "Open the exchange, run it once, and trust the server's fingerprint when asked.",
   "sftp-host-key-not-trusted": () =>
-    "Check the server's fingerprint with its administrator, then run again " +
-    "and trust it if the two match.",
+    "Ask the server's administrator for its fingerprint, then run again, " +
+    "and trust the one shown only if it is the same.",
   // The browser states the probe's own failure.
   "sftp-host-key-not-read": undefined,
   "sftp-host-key-changed": () => BROWSER_HOST_KEY_MISMATCH_GUIDANCE,

@@ -32,7 +32,6 @@ import {
 } from "@psi/managed/managedRunHold";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
-import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
@@ -327,17 +326,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
     runInputSource !== undefined &&
     online &&
     managedRunHold(record) === undefined;
-  // What a check that found the saved fingerprint tells the person they can do.
-  const failureOnPage = failure ?? recordedFailure;
-  const onlyServerKeyInTheWay =
-    startable &&
-    !runInFlight &&
-    !managedExchangeLapsed(record, Date.now()) &&
-    standingView === undefined &&
-    (failureOnPage === undefined ||
-      failureOnPage.kind === "sftp-server-key-changed" ||
-      failureOnPage.recovery === "retry");
-
   // The live failure's own alert states the warning while it is on the page.
   const partnerDataWarning =
     record === undefined ||
@@ -788,7 +776,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
               sftpSignInSaved={sftpSignIn.saved}
               sftpBrowserKeySaved={sftpSignIn.browserKeySaved}
               runUnderWay={running || preparingRun}
-              runnable={onlyServerKeyInTheWay}
               accountingRead={accountingRead}
               backupLeftOutAccounting={
                 load.backupMarker?.accountingLeftOut === true

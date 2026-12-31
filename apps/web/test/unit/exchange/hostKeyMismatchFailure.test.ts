@@ -178,8 +178,9 @@ describe("a browser SFTP sign-in refusal", () => {
       error: () => new BrowserHostKeyFirstUseRefusedError(),
       message:
         "The SFTP server's fingerprint was not trusted, so this run did not " +
-        "sign in, and saved no fingerprint. Check the server's fingerprint " +
-        "with its administrator, then run again and trust it if the two match.",
+        "sign in, and saved no fingerprint. Ask the server's administrator " +
+        "for its fingerprint, then run again, and trust the one shown only " +
+        "if it is the same.",
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
       step: sameForBothSeats({
         retry: "offered",

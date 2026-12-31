@@ -192,7 +192,6 @@ export function ManagedExchangeDetail({
   sftpSignInSaved,
   sftpBrowserKeySaved,
   runUnderWay,
-  runnable,
   accountingRead,
   backupLeftOutAccounting = false,
   unfiledDisclosureRead,
@@ -236,9 +235,6 @@ export function ManagedExchangeDetail({
   sftpBrowserKeySaved?: boolean;
   /** Whether a run started on this page is under way, from the press on. */
   runUnderWay: boolean;
-  /** Whether nothing but the SFTP server's key keeps the exchange from
-   * running. */
-  runnable: boolean;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
    * accounting beside flags, so a failed read can never render as "nothing was
@@ -375,7 +371,6 @@ export function ManagedExchangeDetail({
           browserKeySaved={sftpBrowserKeySaved === true}
           checkingKey={checkingSftpServerKey}
           runUnderWay={runUnderWay}
-          runnable={runnable}
           onSave={saveLocalFields}
           onCheckServerKey={checkSftpServerKey}
         />

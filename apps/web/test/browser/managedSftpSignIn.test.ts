@@ -1488,7 +1488,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
         await expect
           .element(
             page.getByText(
-              `The fingerprint of ${server.serverHost} is the same as the saved one. You can run this exchange.`,
+              `The fingerprint of ${server.serverHost} is the same as the saved one, so runs accept it.`,
             ),
             { timeout: 30_000 },
           )
@@ -1517,7 +1517,9 @@ describe("a saved exchange whose server's key is not confirmed", () => {
           .getByRole("button", { name: "Use the new fingerprint" })
           .click();
         await expect
-          .element(page.getByText("The server's fingerprint was not saved"))
+          .element(
+            page.getByText("The connection settings changed during the check"),
+          )
           .toBeInTheDocument();
         expect(await stored(id)).toEqual(edited);
         expect(managedSftpHostKeyPins(edited)).toEqual([]);
@@ -1575,7 +1577,6 @@ describe("a saved SFTP exchange's Connection settings", () => {
       browserKeySaved: false,
       checkingKey: false,
       runUnderWay: false,
-      runnable: true,
       onSave: () => Promise.reject(new Error("no save is expected")),
       onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
       ...overrides,
@@ -1655,16 +1656,14 @@ describe("a saved SFTP exchange's Connection settings", () => {
   }
 
   test.each([
-    [1, true, "the saved one. You can run this exchange."],
-    [1, false, "the saved one."],
-    [2, true, "one of the saved ones. You can run this exchange."],
+    [1, "the saved one, so runs accept it."],
+    [2, "one of the saved ones, so runs accept it."],
   ])(
-    "names the server a check found one of %i saved fingerprints at, and says to run only where nothing else is in the way (%s)",
-    async (saved, runnable, end) => {
+    "names the server a check found one of %i saved fingerprints at, and says runs accept it",
+    async (saved, end) => {
       app.render(
         settingsSection({
           record: recordWithPins(saved),
-          runnable,
           onCheckServerKey: () =>
             Promise.resolve({ kind: "same", host: "sftp.example.org", saved }),
         }),

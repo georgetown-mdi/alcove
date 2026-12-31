@@ -649,8 +649,8 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
     "Open the exchange, run it once, and trust the server's fingerprint when asked.",
   );
   expect(webRemedyForCause({ kind: "sftp-host-key-not-trusted" })).toBe(
-    "Check the server's fingerprint with its administrator, then run again " +
-      "and trust it if the two match.",
+    "Ask the server's administrator for its fingerprint, then run again, " +
+      "and trust the one shown only if it is the same.",
   );
   expect(webRemedyForCause({ kind: "sftp-lock-file-not-created" })).toBe(
     SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
