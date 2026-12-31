@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { commands } from "vitest/browser";
 
-import { AuthenticationError } from "@alcove/errors/errors";
+import { AuthenticationError, causeChainSome } from "@alcove/errors/errors";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 // @ts-ignore this is really there
@@ -20,6 +20,10 @@ import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import { HOST_KEY_MISMATCH_TITLE, failureFor } from "@exchange/runFailure";
+import {
+  SFTP_RECONNECTED_RUN_NOTICE,
+  sftpReconnectNotices,
+} from "@psi/transport/sftpReconnectNotice";
 import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
@@ -33,12 +37,14 @@ import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/br
 import { BrowserSftpFolderError } from "@psi/transport/browserSftpFolderError";
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
+import { SftpClient } from "@psi/transport/browserSsh/sftp/sftpClient";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
 import { prepareAcceptorExchange } from "@web/acceptorExchange";
 import { runExchangeLifecycle } from "@psi/exchangeLifecycle";
 import { webFailureMessage } from "@exchange/webFailureRemedy";
+import { withdrawRunWarning } from "@psi/runWarnings";
 
 import {
   BROWSER_CSV,
@@ -90,6 +96,8 @@ declare module "vitest/internal/browser" {
     authorizeSshKey: (id: number, line: string) => Promise<void>;
     relayForwardedBytes: (id: number) => Promise<RelayForwardedBytes>;
     stopSshTarget: (id: number) => Promise<void>;
+    dropRelayedSessions: (targetId: number, down?: boolean) => Promise<void>;
+    sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
     makeReadOnlyFolder: (id: number, name: string) => Promise<void>;
     requireFreshCliBuild: () => Promise<void>;
     startCliSftpParty: (
@@ -224,13 +232,24 @@ async function runBrowserParty(
     prepared: PreparedExchange;
     password?: string;
     psi?: () => Promise<PackedEngine>;
+    fileOptions?: SFTPConnectionConfig["options"];
+    transport?: (options: BrowserSftpTransportOptions) => BrowserSftpTransport;
   },
 ): Promise<BrowserOutcome> {
   const outcome: BrowserOutcome = { warnings: [] };
+  const connection = sftpConnection(party.target);
+  const onWarning = (message: string) => outcome.warnings.push(message);
   await runExchangeLifecycle({
     acquire: async ({ signal }) => {
       const run = await openSftpRunConnection({
-        connection: sftpConnection(party.target),
+        connection: {
+          ...connection,
+          options: { ...connection.options, ...setup.fileOptions },
+        },
+        onReconnect: sftpReconnectNotices(onWarning, (message) => {
+          outcome.warnings = withdrawRunWarning(outcome.warnings, message);
+        }),
+        ...(setup.transport !== undefined && { transport: setup.transport }),
         relayUrl: party.target.relayUrl,
         ...(setup.password === undefined
           ? { key: party.key }
@@ -260,7 +279,7 @@ async function runBrowserParty(
     onError: (failure) => {
       outcome.failure = failure;
     },
-    onWarning: (message) => outcome.warnings.push(message),
+    onWarning,
   });
   return outcome;
 }
@@ -330,6 +349,16 @@ function matchedPairs(result: ExchangeResult | undefined) {
     .sort((a, b) => a[0] - b[0]);
 }
 
+/** A failure's message and those of its causes. */
+function reportedChain(error: unknown): string {
+  const messages: Array<string> = [];
+  causeChainSome(error, (link) => {
+    messages.push(String(link));
+    return false;
+  });
+  return messages.join("\ncaused by: ");
+}
+
 /** Both parties linked the same rows from their own sides, the browser read
  * the CLI's identity and the server key it pinned, and both stored the same
  * next secret in place of the invitation's. */
@@ -338,10 +367,11 @@ function expectBothPartiesLinked(
   cli: CliSftpPartyOutcome,
   target: SshTarget,
   invitationSecret: string,
+  warnings: Array<string> = [],
 ): void {
   if (browser.failure !== undefined)
     throw new Error(
-      `the browser party failed: ${String(browser.failure.error)}\n` +
+      `the browser party failed: ${reportedChain(browser.failure.error)}\n` +
         `CLI party output:\n${cli.output}`,
     );
   expect(cli, cli.output).toMatchObject({
@@ -358,7 +388,7 @@ function expectBothPartiesLinked(
     fingerprint: serverFingerprint(target),
     keyType: "ssh-ed25519",
   });
-  expect(browser.warnings).toEqual([]);
+  expect(browser.warnings).toEqual(warnings);
 }
 
 describe("a browser party and the CLI complete one SFTP exchange", () => {
@@ -461,6 +491,184 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
     },
     EXCHANGE_TEST_TIMEOUT_MS,
   );
+});
+
+/** A `close` counts only where it ends the write of a file. */
+type SftpRequest = "write" | "close" | "rename" | "read" | "readdir" | "remove";
+
+/** One drop of a run's connection: at a request of its kind, before the server
+ * has it, or once the server has carried it out and before the browser reads
+ * the reply. */
+interface PlannedDrop {
+  request: SftpRequest;
+  carriedOut: boolean;
+}
+
+/** The requests a session answers before it is dropped, so that no drop falls
+ * on the one repeat of an operation the drop before it cut off. */
+const REQUESTS_BETWEEN_DROPS = 12;
+
+/**
+ * A transport whose connection to the server the relay's side cuts at each of
+ * `plan`, in the order the run makes the requests. A drop at a read, a listing
+ * or a delete waits until no file is being written beside it: the partner could
+ * take that file before the browser is back, which leaves its write
+ * undetermined.
+ */
+function transportCutAt(target: SshTarget, plan: ReadonlyArray<PlannedDrop>) {
+  const waiting = [...plan];
+  let writing = 0;
+  const transport = (options: BrowserSftpTransportOptions) => {
+    const made = new BrowserSftpTransport({
+      ...options,
+      reconnectDelayMs: 10,
+      startSftp: async (channel) => {
+        const sftp = await SftpClient.start(channel);
+        let answered = 0;
+        let dropping: Promise<unknown> | undefined;
+        const cutting =
+          <TArgs extends Array<unknown>, TReply>(
+            request: SftpRequest | undefined,
+            send: (...args: TArgs) => Promise<TReply>,
+          ) =>
+          async (...args: TArgs): Promise<TReply> => {
+            await dropping;
+            const beside = ["read", "readdir", "remove"].includes(
+              request ?? "",
+            );
+            const at =
+              answered < REQUESTS_BETWEEN_DROPS || (beside && writing > 0)
+                ? -1
+                : waiting.findIndex((drop) => drop.request === request);
+            if (at === -1) {
+              const reply = await send(...args);
+              answered += 1;
+              return reply;
+            }
+            const [drop] = waiting.splice(at, 1);
+            const carriedOut = drop.carriedOut ? send(...args) : undefined;
+            dropping = Promise.resolve(carriedOut)
+              .then(() => commands.dropRelayedSessions(target.id))
+              .then(() => sftp.ended);
+            const ending = await dropping;
+            if (drop.carriedOut) throw ending;
+            return send(...args);
+          };
+        const written = new WeakSet<Uint8Array>();
+        const write = cutting("write", sftp.write.bind(sftp));
+        const close = cutting(undefined, sftp.close.bind(sftp));
+        const closeWritten = cutting("close", sftp.close.bind(sftp));
+        sftp.open = cutting(undefined, sftp.open.bind(sftp));
+        sftp.write = (handle, offset, data) => {
+          written.add(handle);
+          return write(handle, offset, data);
+        };
+        sftp.close = (handle) =>
+          written.has(handle) ? closeWritten(handle) : close(handle);
+        sftp.rename = cutting("rename", sftp.rename.bind(sftp));
+        sftp.read = cutting("read", sftp.read.bind(sftp));
+        sftp.readdir = cutting("readdir", sftp.readdir.bind(sftp));
+        sftp.remove = cutting("remove", sftp.remove.bind(sftp));
+        return sftp;
+      },
+    });
+    const put = made.put.bind(made);
+    const rename = made.rename.bind(made);
+    const countWrite = <T>(work: Promise<T>): Promise<T> => {
+      writing += 1;
+      return work.finally(() => (writing -= 1));
+    };
+    made.put = (...args) => countWrite(put(...args));
+    made.rename = (...args) => countWrite(rename(...args));
+    return made;
+  };
+  return { transport, waiting };
+}
+
+describe("an exchange whose connection drops during a run", () => {
+  const cutAt = (
+    request: SftpRequest,
+    ...effects: Array<"before" | "after">
+  ): Array<PlannedDrop> =>
+    effects.map((effect) => ({ request, carriedOut: effect === "after" }));
+  const read = [
+    ...cutAt("read", "before", "after"),
+    ...cutAt("readdir", "before", "after"),
+  ];
+  const deleted = cutAt("remove", "before", "after");
+  const written = [
+    ...cutAt("write", "before", "after"),
+    ...cutAt("close", "after"),
+    ...cutAt("rename", "before"),
+  ];
+
+  const handlings = [
+    {
+      name: "with its files deleted",
+      plan: [...written, ...read, ...deleted],
+      fileOptions: {},
+      cliHandling: {},
+    },
+    {
+      name: "with its files kept",
+      // A file the partner keeps shows that a rename cut off had been made.
+      plan: [...written, ...cutAt("rename", "after"), ...read],
+      fileOptions: {
+        retainFiles: true,
+        locklessRendezvous: true,
+        timestampInFilename: true,
+      },
+      cliHandling: { fileHandling: "kept-files" },
+    },
+    {
+      name: "with its files written without renaming",
+      // A whole file at its final name can be read and removed by the partner
+      // before the browser is back, which leaves the write undetermined.
+      plan: [...cutAt("write", "before", "before"), ...read, ...deleted],
+      fileOptions: { writeWithoutRenaming: true },
+      cliHandling: {},
+    },
+  ] as const;
+
+  for (const { name, plan, fileOptions, cliHandling } of handlings)
+    sshTest(
+      `completes ${name}, cut as it writes, reads, lists and deletes`,
+      async () => {
+        const party = await browserParty({ captureRelayBytes: true });
+        const { target } = party;
+        const cli = await startCliParty(target, {
+          seat: "inviter",
+          ...cliHandling,
+        });
+        const token = await decodeInvitation(cli.invitation ?? "");
+        const { transport, waiting } = transportCutAt(target, plan);
+
+        const browser = await runBrowserParty(party, {
+          sharedSecret: token.sharedSecret,
+          ...(token.expires !== undefined && { expires: token.expires }),
+          prepared: await acceptorPrepared(token),
+          fileOptions: { ...fileOptions, maxReconnectAttempts: plan.length },
+          transport,
+        });
+        expectBothPartiesLinked(
+          browser,
+          await commands.cliSftpPartyOutcome(cli.id),
+          target,
+          token.sharedSecret,
+          [SFTP_RECONNECTED_RUN_NOTICE],
+        );
+        expect(waiting, "the drops the run never reached").toEqual([]);
+
+        const left = Object.keys(
+          await commands.sharedDirectoryFiles(target.id),
+        );
+        if ("fileHandling" in cliHandling) {
+          expect(left).not.toEqual([]);
+          expect(left.filter((file) => file.endsWith(".tmp"))).toEqual([]);
+        } else expect(left).toEqual([]);
+      },
+      EXCHANGE_TEST_TIMEOUT_MS,
+    );
 });
 
 /** The record values of both parties' input files, minus the header row, of

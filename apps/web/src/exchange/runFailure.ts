@@ -119,12 +119,15 @@ import {
   blankColumnsStoppedOver,
   blankColumnsTitle,
 } from "@psi/blankColumns";
+import {
+  browserSftpSignInRecovery,
+  browserSftpSignInRefusalIn,
+} from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { InvitationExpiresBeforeSignInError } from "@exchange/hostedSftpRun";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
-import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { consoleTermsDifferenceContent } from "@console/consoleTermsDifference";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
@@ -1581,7 +1584,8 @@ function browserSftpSignInContent(
   // local values that states its own next step: shown as the alert's message,
   // with the one recovery that step allows. A declined first-use question is
   // asked again by a retry, so it takes the retryable category.
-  const signInRecovery = browserSftpSignInRecovery(error);
+  const signInRefusal = browserSftpSignInRefusalIn(error);
+  const signInRecovery = browserSftpSignInRecovery(signInRefusal);
   // The inviter signs in with what is given at the run, so a missing or refused
   // password or key file is given again under the alert and the run retried on
   // the same invitation.
@@ -1589,7 +1593,7 @@ function browserSftpSignInContent(
     return {
       category: "exchange",
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      message: sanitizedFailureMessage(error),
+      message: sanitizedFailureMessage(signInRefusal),
       signInRefused: true,
     };
   if (signInRecovery !== undefined)
@@ -1599,7 +1603,7 @@ function browserSftpSignInContent(
         signInRecovery === "retry"
           ? SFTP_KEY_NOT_TRUSTED_TITLE
           : SFTP_SIGN_IN_REFUSED_TITLE,
-      message: sanitizedFailureMessage(error),
+      message: sanitizedFailureMessage(signInRefusal),
       ...(signInRecovery === "change-connection" && {
         changeSftpConnection: true as const,
       }),

@@ -1,0 +1,669 @@
+import { Readable } from "node:stream";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  FrameSizeExceededError,
+  HostKeyRefusedError,
+  TransportOperationStalledError,
+  TransportWriteIndeterminateError,
+  statesItsOwnNextStep,
+} from "@alcove/errors/errors";
+import {
+  SFTP_PUT_PROGRESS_CHUNK_BYTES,
+  SFTP_RECONNECT_DELAY_MS,
+  SFTP_STALL_DEADLINE_MS,
+} from "@alcove/file-sync/transportOperationBounds";
+import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
+
+import {
+  BrowserSshAuthenticationRefusedError,
+  BrowserSshHostKeyRefusedError,
+  BrowserSshPasswordRefusedError,
+  BrowserSshRelayClosedError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
+  SftpNameCountOverCapError,
+  SftpPacketTooLargeError,
+  SftpProtocolError,
+  SftpSessionClosedError,
+} from "@psi/transport/browserSsh/sftp/sftpErrors";
+import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
+
+import { FakeSftp } from "./fakeSftp";
+
+import type { BrowserSshConnectOptions } from "@psi/transport/browserSsh/browserSshClient";
+import type { Operation } from "./fakeSftp";
+import type { SftpReconnectState } from "@psi/transport/browserSsh/browserSftpTransport";
+
+const ROOT = "/exchange";
+const TEMP = `${ROOT}/temp-0b8f6c2e-6a36-4f0e-9d53-3b1a4f2f7c11.tmp`;
+const MESSAGE = `${ROOT}/0001.json`;
+const LOCK = `${ROOT}/lock.json`;
+const PINNED_KEY = Uint8Array.of(1, 2, 3);
+const OTHER_KEY = Uint8Array.of(9, 9, 9);
+
+const bytes = (length: number, fill = 7) => new Uint8Array(length).fill(fill);
+/** A payload of several WRITEs, so that a cut can fall inside it. */
+const LARGE = bytes(3 * SFTP_PUT_PROGRESS_CHUNK_BYTES);
+
+/** What one dial after the first does: signs in, or fails. */
+type DialStep = (options: BrowserSshConnectOptions) => Promise<void>;
+
+const failing = (error: Error) => () => Promise.reject(error);
+/** Never answers, but for the abort of its signal. */
+const hanging: DialStep = ({ signal }) =>
+  new Promise((_, reject) =>
+    signal?.addEventListener("abort", () => reject(signal.reason as Error)),
+  );
+const RELAY_GONE = new BrowserSshRelayClosedError(1006, "", false);
+
+/** A server whose files outlast its sessions, and a transport dialing it. */
+class Server {
+  readonly files = new Map<string, Uint8Array>();
+  readonly sessions: Array<FakeSftp> = [];
+  /** What each dial after the first does, in turn; once empty, signs in. */
+  redials: Array<DialStep> = [];
+  /** What each session after the first is cut off at. */
+  laterCuts: FakeSftp["cuts"] = [];
+  dials = 0;
+  /** Whether SFTP starts on a session signed in to. */
+  sftpStarts = true;
+  hostKey = PINNED_KEY;
+  readonly states: Array<SftpReconnectState> = [];
+  readonly run = new AbortController();
+
+  readonly transport = new BrowserSftpTransport({
+    password: "typed at the run",
+    relayUrl: "wss://relay.test/sftp",
+    signal: this.run.signal,
+    onReconnect: (state) => this.states.push(state),
+    dial: async (options) => {
+      this.dials += 1;
+      const step = this.dials === 1 ? undefined : this.redials.shift();
+      const key = { algorithm: "ssh-ed25519", blob: this.hostKey.slice() };
+      if (!(await options.onHostKey(key)))
+        throw new BrowserSshHostKeyRefusedError();
+      await step?.(options);
+      return {
+        channel: {} as never,
+        hostKey: key,
+        close: () => Promise.resolve(),
+        dispose: () => {},
+      };
+    },
+    startSftp: () => {
+      if (!this.sftpStarts) return new Promise(() => {});
+      const session = new FakeSftp(this.files);
+      if (this.sessions.length > 0) session.cuts = this.laterCuts.splice(0);
+      this.sessions.push(session);
+      return Promise.resolve(session);
+    },
+  });
+
+  get live(): FakeSftp {
+    return this.sessions[this.sessions.length - 1];
+  }
+
+  async connect(options: Record<string, unknown> = {}): Promise<this> {
+    let refused: string | undefined;
+    await this.transport.connect({
+      username: "alice",
+      readyTimeout: 30_000,
+      hostVerifier: (blob: Uint8Array, verdict: (ok: boolean) => void) => {
+        refused = undefined;
+        // Answered later, as the connection's own check is.
+        void Promise.resolve().then(() => {
+          const same = blob.every((byte, at) => byte === PINNED_KEY[at]);
+          if (!same) refused = "the server presented another host key";
+          verdict(same);
+        });
+      },
+      explainHostKeyRefusal: (cause: unknown) =>
+        refused === undefined
+          ? undefined
+          : markFailureCause(new HostKeyRefusedError(refused, { cause }), {
+              kind: "sftp-host-key-changed",
+              presented: "SHA256:other",
+            }),
+      ...options,
+    });
+    return this;
+  }
+
+  /** Drop the live session and let its operations hear of it. */
+  async drop(): Promise<void> {
+    this.live.endSession();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+}
+
+const connected = (options?: Record<string, unknown>) =>
+  new Server().connect(options);
+
+/** The rejection of `promise`, failing the case if it resolves. */
+const failure = (promise: Promise<unknown>): Promise<unknown> =>
+  promise.then(
+    () => {
+      throw new Error("expected a rejection");
+    },
+    (error: unknown) => error,
+  );
+
+/** The outcome of `promise` once every wait between dials has run out. */
+async function afterTheWaits<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => {});
+  await vi.advanceTimersByTimeAsync(10 * SFTP_RECONNECT_DELAY_MS);
+  return promise;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+type Transport = BrowserSftpTransport;
+const names = async (transport: Transport) =>
+  (await transport.list(ROOT)).map(({ name }) => name);
+
+describe("an operation a dropped session cuts off", () => {
+  const cases: Array<{
+    name: string;
+    at: Operation;
+    run: (transport: Transport) => Promise<unknown>;
+    before?: Record<string, Uint8Array>;
+    result?: unknown;
+    after: Record<string, Uint8Array>;
+  }> = [
+    ...(["opendir", "readdir"] as const).map((at) => ({
+      name: "list",
+      at,
+      run: names,
+      before: { [MESSAGE]: bytes(4) },
+      result: ["0001.json"],
+      after: { [MESSAGE]: bytes(4) },
+    })),
+    ...(["open", "read"] as const).map((at) => ({
+      name: "get",
+      at,
+      run: (transport: Transport) =>
+        transport.get(MESSAGE, { maxBytes: 100 }).then((data) => data.length),
+      before: { [MESSAGE]: bytes(40) },
+      result: 40,
+      after: { [MESSAGE]: bytes(40) },
+    })),
+    {
+      name: "exists",
+      at: "stat",
+      run: (transport) => transport.exists(MESSAGE),
+      before: { [MESSAGE]: bytes(1) },
+      result: true,
+      after: { [MESSAGE]: bytes(1) },
+    },
+    ...(["open", "write", "close"] as const).map((at) => ({
+      name: "put of a temporary file",
+      at,
+      run: (transport: Transport) => transport.put(Buffer.from(LARGE), TEMP),
+      after: { [TEMP]: LARGE },
+    })),
+    {
+      name: "put of a final name",
+      at: "write",
+      run: (transport) => transport.put([Buffer.from(LARGE)], MESSAGE),
+      after: { [MESSAGE]: LARGE },
+    },
+    {
+      name: "delete",
+      at: "remove",
+      run: (transport) => transport.delete(MESSAGE),
+      before: { [MESSAGE]: bytes(4) },
+      after: {},
+    },
+    {
+      name: "rename",
+      at: "rename",
+      run: (transport) => transport.rename(TEMP, MESSAGE),
+      before: { [TEMP]: bytes(4) },
+      after: { [MESSAGE]: bytes(4) },
+    },
+    ...(["open", "close"] as const).map((at) => ({
+      name: "exclusive create",
+      at,
+      run: (transport: Transport) => transport.createExclusive(LOCK),
+      after: { [LOCK]: bytes(0) },
+    })),
+  ];
+  const cuts = cases.flatMap((each) =>
+    (["none", "done"] as const).map((effect) => ({ ...each, effect })),
+  );
+
+  test.each(cuts)(
+    "$name completes, cut at its $at with the request's effect $effect",
+    async ({ at, effect, run, before = {}, result, after }) => {
+      const server = await connected();
+      for (const [path, data] of Object.entries(before))
+        server.files.set(path, data);
+      server.live.cuts = [{ operation: at, effect }];
+      expect(await run(server.transport)).toEqual(result);
+      expect(Object.fromEntries(server.files)).toEqual(after);
+      expect(server.dials).toBe(2);
+      expect(server.states).toEqual(["started", "succeeded"]);
+    },
+  );
+
+  test("a whole file already at its final name is not written again", async () => {
+    const server = await connected();
+    server.live.cuts = [{ operation: "close", effect: "done" }];
+    await server.transport.put(Buffer.from(LARGE), MESSAGE);
+    expect(server.live.calls.map(({ operation }) => operation)).toEqual([
+      "stat",
+    ]);
+  });
+
+  test("a final name with nothing at it leaves the write undetermined", async () => {
+    const server = await connected();
+    server.live.cuts = [{ operation: "close", effect: "done" }];
+    const writing = failure(server.transport.put(Buffer.from(LARGE), MESSAGE));
+    server.redials = [
+      () => {
+        // The partner read the message and removed it.
+        server.files.delete(MESSAGE);
+        return Promise.resolve();
+      },
+    ];
+    expect(await writing).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(server.files.size).toBe(0);
+  });
+
+  test("a rename whose file the partner has since removed is undetermined", async () => {
+    const server = await connected();
+    server.files.set(TEMP, bytes(4));
+    server.live.cuts = [{ operation: "rename", effect: "done" }];
+    server.redials = [
+      () => {
+        server.files.delete(MESSAGE);
+        return Promise.resolve();
+      },
+    ];
+    expect(
+      await failure(server.transport.rename(TEMP, MESSAGE)),
+    ).toBeInstanceOf(TransportWriteIndeterminateError);
+  });
+
+  describe("a delete of the message last read", () => {
+    const read = Uint8Array.of(1, 0, 0, 4, ...bytes(200));
+    const next = Uint8Array.of(1, 0, 0, 5, ...bytes(200));
+    const cutDelete = async (effect: "none" | "done") => {
+      const server = await connected();
+      server.files.set(MESSAGE, read);
+      await server.transport.get(MESSAGE, { maxBytes: 1_000 });
+      server.live.cuts = [{ operation: "remove", effect }];
+      return server;
+    };
+
+    test("removes it once, when it is still there", async () => {
+      const server = await cutDelete("none");
+      await server.transport.delete(MESSAGE);
+      expect(server.files.size).toBe(0);
+    });
+
+    test("is done, when it is gone", async () => {
+      const server = await cutDelete("done");
+      await server.transport.delete(MESSAGE);
+      expect(server.live.count("remove")).toBe(0);
+    });
+
+    test.each([
+      { name: "whole", there: next },
+      { name: "still being written", there: next.subarray(0, 3) },
+      { name: "empty so far", there: bytes(0) },
+    ])(
+      "leaves the partner's next message under its name, $name",
+      async ({ there }) => {
+        const server = await cutDelete("done");
+        server.redials = [
+          () => {
+            server.files.set(MESSAGE, there);
+            return Promise.resolve();
+          },
+        ];
+        await server.transport.delete(MESSAGE);
+        expect(server.files.get(MESSAGE)).toBe(there);
+      },
+    );
+
+    test("leaves the next message when the exchange repeats a delete whose repeat was cut too", async () => {
+      const server = await cutDelete("done");
+      server.laterCuts = [{ operation: "open", effect: "none" }];
+      expect(await failure(server.transport.delete(MESSAGE))).toBeInstanceOf(
+        SftpSessionClosedError,
+      );
+      server.files.set(MESSAGE, next);
+      await server.transport.delete(MESSAGE);
+      expect(server.files.get(MESSAGE)).toBe(next);
+      await server.transport.get(MESSAGE, { maxBytes: 1_000 });
+      await server.transport.delete(MESSAGE);
+      expect(server.files.size).toBe(0);
+    });
+  });
+
+  test("an exclusive create cut at its check of the file is repeated", async () => {
+    const server = await connected();
+    server.files.set(LOCK, bytes(0));
+    server.live.cuts = [{ operation: "stat", effect: "none" }];
+    await server.transport.createExclusive(LOCK);
+    expect(server.dials).toBe(2);
+  });
+
+  test("an append and a stream are not repeated and connect nothing", async () => {
+    for (const write of [
+      (transport: Transport) =>
+        transport.put(Buffer.from(bytes(4)), MESSAGE, { flags: "a" }),
+      (transport: Transport) =>
+        transport.put(Readable.from([Buffer.from(bytes(4))]), TEMP),
+    ]) {
+      const server = await connected();
+      server.live.cuts = [{ operation: "write", effect: "none" }];
+      expect(await failure(write(server.transport))).toBeInstanceOf(
+        SftpSessionClosedError,
+      );
+      expect(server.dials).toBe(1);
+    }
+  });
+
+  test("safeDelete neither rejects nor connects", async () => {
+    const server = await connected();
+    await server.drop();
+    await server.transport.safeDelete(MESSAGE);
+    expect(server.dials).toBe(1);
+  });
+});
+
+describe("one reconnect", () => {
+  test("serves every operation the drop cut off", async () => {
+    const server = await connected();
+    server.files.set(MESSAGE, bytes(4));
+    for (const operation of ["opendir", "remove", "stat"] as const)
+      server.live.withheld.add(operation);
+    const cut = Promise.all([
+      names(server.transport),
+      server.transport.delete(`${ROOT}/gone.json`),
+      server.transport.exists(MESSAGE),
+    ]);
+    await server.drop();
+    expect(await cut).toEqual([["0001.json"], undefined, true]);
+    expect(server.dials).toBe(2);
+    expect(server.states).toEqual(["started", "succeeded"]);
+  });
+
+  test("lets an operation issued meanwhile wait and run as a first attempt", async () => {
+    const server = await connected();
+    server.redials = [failing(RELAY_GONE)];
+    await server.drop();
+    const listing = names(server.transport);
+    // A repeat of this write would find no file and call it undetermined.
+    const writing = server.transport.put(Buffer.from(bytes(4)), MESSAGE);
+    await afterTheWaits(Promise.all([listing, writing]));
+    expect(server.files.get(MESSAGE)).toEqual(bytes(4));
+    expect(server.dials).toBe(3);
+  });
+
+  test("repeats each operation once: a drop during the repeat stands", async () => {
+    const server = await connected();
+    server.live.cuts = [{ operation: "opendir", effect: "none" }];
+    server.laterCuts = [{ operation: "opendir", effect: "none" }];
+    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
+      SftpSessionClosedError,
+    );
+    expect(server.dials).toBe(2);
+    expect(await names(server.transport)).toEqual([]);
+    expect(server.dials).toBe(3);
+  });
+
+  test("dials again after a pause where a dial fails", async () => {
+    const server = await connected();
+    server.redials = [failing(RELAY_GONE), failing(RELAY_GONE)];
+    await server.drop();
+    const listing = names(server.transport);
+    await vi.advanceTimersByTimeAsync(SFTP_RECONNECT_DELAY_MS - 1);
+    expect(server.dials).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(server.dials).toBe(3);
+    await vi.advanceTimersByTimeAsync(SFTP_RECONNECT_DELAY_MS);
+    expect(await listing).toEqual([]);
+    expect(server.states).toEqual(["started", "succeeded"]);
+  });
+});
+
+describe("what ends the run instead", () => {
+  test("a changed host key, with the run's own refusal and no further dial", async () => {
+    const server = await connected();
+    server.hostKey = OTHER_KEY;
+    await server.drop();
+    const refusal = await failure(server.transport.list(ROOT));
+    expect(refusal).toBeInstanceOf(HostKeyRefusedError);
+    expect(statesItsOwnNextStep(refusal as Error)).toBe(true);
+    expect((refusal as Error).cause).toBeInstanceOf(
+      BrowserSshHostKeyRefusedError,
+    );
+    server.transport.beginTeardown();
+    expect(await failure(server.transport.delete(MESSAGE))).toBe(refusal);
+    expect(server.dials).toBe(2);
+    expect(server.states).toEqual(["started", "failed"]);
+  });
+
+  test("a changed host key on a connection that closes while it is checked", async () => {
+    const server = new Server();
+    let dials = 0;
+    const transport = new BrowserSftpTransport({
+      password: "typed at the run",
+      relayUrl: "wss://relay.test/sftp",
+      dial: async (options) => {
+        dials += 1;
+        const hostKey = {
+          algorithm: "ssh-ed25519",
+          blob: (dials === 1 ? PINNED_KEY : OTHER_KEY).slice(),
+        };
+        const verdict = options.onHostKey(hostKey);
+        if (dials > 1) throw RELAY_GONE;
+        await verdict;
+        return {
+          channel: {} as never,
+          hostKey,
+          close: () => Promise.resolve(),
+          dispose: () => {},
+        };
+      },
+      startSftp: () => Promise.resolve(server.sessions[0]),
+    });
+    server.sessions.push(new FakeSftp());
+    await Server.prototype.connect.call({ transport } as Server);
+    server.sessions[0].endSession();
+    expect(await failure(transport.list(ROOT))).toBeInstanceOf(
+      HostKeyRefusedError,
+    );
+    expect(dials).toBe(2);
+  });
+
+  test.each([
+    new BrowserSshPasswordRefusedError("alice"),
+    new BrowserSshAuthenticationRefusedError("alice", "key-file"),
+    new BrowserSshSignInUnfinishedError("alice", "password"),
+  ])("one failed sign-in: $name", async (refused) => {
+    const server = await connected();
+    server.redials = [failing(refused)];
+    await server.drop();
+    expect(await failure(server.transport.list(ROOT))).toBe(refused);
+    expect(statesItsOwnNextStep(refused)).toBe(true);
+    server.transport.beginTeardown();
+    expect(
+      await failure(server.transport.put(Buffer.from(bytes(1)), MESSAGE)),
+    ).toBe(refused);
+    expect(server.dials).toBe(2);
+  });
+
+  test("a sign-in this browser could not finish, whatever error it raised", async () => {
+    const server = await connected();
+    const unusable = new Error("the key cannot sign");
+    server.redials = [
+      ({ onSigningIn }) => {
+        onSigningIn?.(true);
+        return Promise.reject(unusable);
+      },
+    ];
+    await server.drop();
+    expect(await failure(server.transport.list(ROOT))).toBe(unusable);
+    expect(server.dials).toBe(2);
+  });
+
+  test.each([
+    new SftpProtocolError("a malformed packet"),
+    new SftpPacketTooLargeError(1_000_000, 262_144),
+    new SftpNameCountOverCapError(10_000, 8_192),
+  ])("a session ended over what the server sent: $name", async (ending) => {
+    const server = await connected();
+    server.live.withheld.add("stat");
+    const checking = failure(server.transport.exists(MESSAGE));
+    server.live.endSession(ending);
+    expect(await checking).toBe(ending);
+    // The client answers every later request with the closed session.
+    server.live.stat = () =>
+      Promise.reject(new SftpSessionClosedError({ cause: ending }));
+    expect(await failure(server.transport.exists(MESSAGE))).toBeInstanceOf(
+      SftpSessionClosedError,
+    );
+    expect(server.dials).toBe(1);
+  });
+
+  test("a stall and an oversized file, though the session then drops", async () => {
+    const server = await connected();
+    server.live.withheld.add("stat");
+    const stalled = failure(server.transport.exists(MESSAGE));
+    await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS);
+    expect(await stalled).toBeInstanceOf(TransportOperationStalledError);
+    server.files.set(MESSAGE, bytes(11));
+    const oversized = failure(server.transport.get(MESSAGE, { maxBytes: 10 }));
+    await vi.advanceTimersByTimeAsync(0);
+    await server.drop();
+    expect(await oversized).toBeInstanceOf(FrameSizeExceededError);
+    expect(server.dials).toBe(1);
+  });
+});
+
+describe("the limits", () => {
+  test("a run may lose as many sessions as it may retry a dial, and no more", async () => {
+    const server = await connected();
+    for (let lost = 1; lost <= DEFAULT_MAX_RECONNECT_ATTEMPTS; lost++) {
+      await server.drop();
+      expect(await names(server.transport)).toEqual([]);
+      expect(server.dials).toBe(1 + lost);
+    }
+    await server.drop();
+    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
+      SftpSessionClosedError,
+    );
+    expect(server.dials).toBe(1 + DEFAULT_MAX_RECONNECT_ATTEMPTS);
+  });
+
+  test("a reconnect dials once and as many times more, and is made once for a lost session", async () => {
+    const server = await connected();
+    server.redials = Array.from({ length: 10 }, () => failing(RELAY_GONE));
+    await server.drop();
+    expect(
+      await failure(afterTheWaits(server.transport.list(ROOT))),
+    ).toBeInstanceOf(SftpSessionClosedError);
+    expect(server.dials).toBe(2 + DEFAULT_MAX_RECONNECT_ATTEMPTS);
+    await failure(afterTheWaits(server.transport.list(ROOT)));
+    expect(server.dials).toBe(2 + DEFAULT_MAX_RECONNECT_ATTEMPTS);
+    expect(server.states).toEqual(["started", "failed"]);
+  });
+
+  test("the connection's own maxReconnectAttempts sets both", async () => {
+    const server = await connected({ maxReconnectAttempts: 0 });
+    await server.drop();
+    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
+      SftpSessionClosedError,
+    );
+    expect(server.dials).toBe(1);
+  });
+
+  test("an SFTP start that runs out of time is not tried again", async () => {
+    const server = await connected();
+    await server.drop();
+    server.sftpStarts = false;
+    const listing = failure(server.transport.list(ROOT));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await listing).toBeInstanceOf(SftpSessionClosedError);
+    expect(server.dials).toBe(2);
+  });
+
+  test("the reconnects of the run's close are exempt and unannounced", async () => {
+    const server = await connected({ maxReconnectAttempts: 0 });
+    server.files.set(MESSAGE, bytes(4));
+    await server.drop();
+    await failure(server.transport.list(ROOT));
+    server.transport.beginTeardown();
+    await server.transport.delete(MESSAGE);
+    expect(server.files.size).toBe(0);
+    expect(server.dials).toBe(2);
+    expect(server.states).toEqual([]);
+  });
+});
+
+describe("stopping a reconnect", () => {
+  const stops = {
+    end: (server: Server) => void server.transport.end(),
+    "an abort of the run": (server: Server) => server.run.abort(),
+  };
+
+  test.each(Object.entries(stops))(
+    "%s stops a dial at once, and nothing dials after it",
+    async (_name, stop) => {
+      const server = await connected();
+      server.redials = [hanging];
+      await server.drop();
+      const listing = failure(server.transport.list(ROOT));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(server.dials).toBe(2);
+      stop(server);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await listing).toBeInstanceOf(SftpSessionClosedError);
+      server.transport.beginTeardown();
+      await failure(server.transport.delete(MESSAGE));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(server.dials).toBe(2);
+    },
+  );
+
+  test.each(Object.entries(stops))(
+    "%s stops the pause between dials at once",
+    async (_name, stop) => {
+      const server = await connected();
+      server.redials = [failing(RELAY_GONE)];
+      await server.drop();
+      const listing = failure(server.transport.list(ROOT));
+      await vi.advanceTimersByTimeAsync(10);
+      stop(server);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await listing).toBeInstanceOf(SftpSessionClosedError);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(server.dials).toBe(2);
+    },
+  );
+
+  test("an abort before the drop lets no reconnect start, and leaves the live session open", async () => {
+    const server = await connected();
+    server.run.abort();
+    expect(await names(server.transport)).toEqual([]);
+    await server.drop();
+    expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
+      SftpSessionClosedError,
+    );
+    expect(server.dials).toBe(1);
+  });
+});

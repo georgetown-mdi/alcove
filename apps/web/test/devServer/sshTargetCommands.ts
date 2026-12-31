@@ -98,6 +98,8 @@ export interface SshTarget {
 interface RelayCapture {
   tap: NetServer;
   sockets: Set<Socket>;
+  /** Whether each new connection from the relay is cut at once. */
+  down: boolean;
   towardServer: Array<Buffer>;
   fromServer: Array<Buffer>;
 }
@@ -133,10 +135,15 @@ async function startCapture(
   const capture: RelayCapture = {
     tap: createTcpServer(),
     sockets: new Set(),
+    down: false,
     towardServer: [],
     fromServer: [],
   };
   capture.tap.on("connection", (relaySide) => {
+    if (capture.down) {
+      relaySide.destroy();
+      return;
+    }
     const serverSide = connectTcp({ host: serverHost, port: serverPort });
     capture.sockets.add(relaySide).add(serverSide);
     relaySide.on("data", (chunk: Buffer) => {
@@ -304,13 +311,21 @@ async function sharedDirectoryFiles(
 }
 
 /** Cut every connection between the relay and the server, as a network that
- * drops does. A party that dials the server itself keeps its own. */
-function dropRelayedSessions(id: number): void {
+ * drops does, and, where it stays `down`, each later one, until
+ * {@link restoreRelayedSessions}. A party that dials the server itself keeps
+ * its own. */
+function dropRelayedSessions(id: number, down = false): void {
   const { capture } = running(id);
   if (capture === undefined)
     throw new Error(`target ${id} started without captureRelayBytes`);
+  capture.down = down;
   for (const socket of capture.sockets) socket.destroy();
   capture.sockets.clear();
+}
+
+function restoreRelayedSessions(id: number): void {
+  const { capture } = running(id);
+  if (capture !== undefined) capture.down = false;
 }
 
 async function stopTarget(id: number): Promise<void> {
@@ -338,8 +353,10 @@ export const sshTargetCommands = {
   ): Promise<SshTarget> => startTarget(options),
   relayForwardedBytes: (_context: unknown, id: number): RelayForwardedBytes =>
     relayForwardedBytes(id),
-  dropRelayedSessions: (_context: unknown, id: number): void =>
-    dropRelayedSessions(id),
+  dropRelayedSessions: (_context: unknown, id: number, down?: boolean): void =>
+    dropRelayedSessions(id, down),
+  restoreRelayedSessions: (_context: unknown, id: number): void =>
+    restoreRelayedSessions(id),
   authorizeSshKey: (
     _context: unknown,
     id: number,

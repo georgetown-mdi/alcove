@@ -12,6 +12,10 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
+import {
+  SFTP_RECONNECTED_RUN_NOTICE,
+  SFTP_RECONNECTING_RUN_NOTICE,
+} from "@psi/transport/sftpReconnectNotice";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
@@ -28,6 +32,7 @@ import { createAppMount } from "./renderApp";
 import { failureBox } from "./failureArea";
 
 import type * as ExchangeDriverModule from "@psi/exchangeDriver";
+import type { SftpReconnectState } from "@psi/transport/browserSsh/browserSftpTransport";
 
 // The one-off accept and invite pages show a notice raised during the wait for
 // the partner, and take it down when the data exchange starts or the run fails.
@@ -43,6 +48,8 @@ const wait = vi.hoisted(() => ({
   fail: undefined as ((reason: Error) => void) | undefined,
   /** The run's stage report, as the lifecycle takes it. */
   stage: undefined as ((stageId: string) => void) | undefined,
+  /** The transport's report of a reconnect. */
+  reconnect: undefined as ((state: SftpReconnectState) => void) | undefined,
 }));
 
 vi.mock("@psi/exchangeDriver", async (importOriginal) => {
@@ -78,7 +85,9 @@ vi.mock("@psi/transport/sftpRunConnection", () => ({
   openSftpRunConnection: (options: {
     signal: AbortSignal;
     onPartnerFileTooOld: () => void;
+    onReconnect: (state: SftpReconnectState) => void;
   }) => {
+    wait.reconnect = options.onReconnect;
     options.onPartnerFileTooOld();
     return new Promise<never>((_, reject) => {
       wait.fail = reject;
@@ -252,6 +261,32 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     await startInvitedRun();
     await expectNoticeUntilTheRunFails();
   });
+
+  test.each([
+    ["accept", startAcceptedRun],
+    ["invite", startInvitedRun],
+  ])(
+    "shows on the %s page that a dropped connection is made again, into the data exchange",
+    async (_page, startRun) => {
+      await startRun();
+      await expectNoticeOnceTrusted();
+      const connecting = page.getByText(SFTP_RECONNECTING_RUN_NOTICE);
+      const connected = page.getByText(SFTP_RECONNECTED_RUN_NOTICE);
+
+      wait.reconnect?.("started");
+      await expect.element(connecting).toBeVisible();
+      wait.reconnect?.("succeeded");
+      await expect.element(connected).toBeVisible();
+      await expect.element(connecting).not.toBeInTheDocument();
+
+      wait.stage?.(CONFIRMING_PROTOCOL_STAGE_ID);
+      await expect
+        .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
+        .not.toBeInTheDocument();
+      await expect.element(connected).toBeVisible();
+      expect(failureBox().query()).toBeNull();
+    },
+  );
 
   test.each([
     ["accept", startAcceptedRun],

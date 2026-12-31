@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   AuthenticationError,
+  asConnectionError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
@@ -191,6 +192,20 @@ describe("a browser SFTP sign-in refusal", () => {
         expect(failure.stepOutsideApp).toBeUndefined();
       },
     );
+});
+
+describe("a sign-in refused as the run connects again", () => {
+  test.each(SEATS)(
+    "leads the %s's alert as one refused at the start does",
+    (seat) => {
+      const refusal = new BrowserSshPasswordRefusedError("ana");
+      expect(
+        failureFor("exchange", asConnectionError(refusal, "transport"), {
+          seat,
+        }),
+      ).toEqual(failureFor("exchange", refusal, { seat }));
+    },
+  );
 });
 
 describe("a browser SFTP partner that handles the files differently", () => {

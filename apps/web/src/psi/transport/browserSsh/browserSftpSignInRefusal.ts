@@ -11,6 +11,7 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { findInCauseChain } from "@alcove/errors/failureAnnotation";
 
 import {
   BrowserSshAuthenticationRefusedError,
@@ -20,6 +21,7 @@ import {
   BrowserSshSignInUnfinishedError,
 } from "./browserSshErrors";
 import { BrowserHostKeyFirstUseRefusedError } from "./browserHostKeyTrust";
+import { isBrowserHostKeyMismatch } from "./browserHostKeyMismatch";
 
 /**
  * A password run was started with an empty password, refused before the
@@ -121,6 +123,28 @@ export function browserSftpSignInRecovery(
   )
     return "change-connection";
   return undefined;
+}
+
+/** The link of `error`'s cause chain that {@link browserSftpSignInRecovery}
+ * has a recovery for: a refusal met while the run was under way is wrapped. */
+export function browserSftpSignInRefusalIn(error: unknown): unknown {
+  return findInCauseChain(error, (link) =>
+    browserSftpSignInRecovery(link) === undefined ? undefined : link,
+  );
+}
+
+/**
+ * Mark a changed host key's refusal or a sign-in refusal, so that the alert
+ * shows it with its own browser step (`hasRecoveryHint`) in place of the fixed
+ * partner-verification or temporary-connection copy. Any other error is left
+ * as it is.
+ */
+export function markBrowserSftpRefusal(error: Error): void {
+  if (
+    isBrowserHostKeyMismatch(error) ||
+    browserSftpSignInRecovery(error) !== undefined
+  )
+    markStatesItsOwnNextStep(error);
 }
 
 /**

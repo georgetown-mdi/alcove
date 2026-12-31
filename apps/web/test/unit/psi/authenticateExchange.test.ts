@@ -6,6 +6,7 @@ import {
 } from "@alcove/session/encryptedMessageConnection";
 import {
   ConnectionError,
+  HostKeyRefusedError,
   PartnerCopyBehindError,
   causeChainSome,
 } from "@alcove/errors/errors";
@@ -302,6 +303,13 @@ describe("authenticateExchange", () => {
     await expect(
       authenticateExchange(rejectingReceiveMc(overflow), "initiator", SECRET_A),
     ).rejects.toMatchObject({ name: "ConnectionError", kind: "security" });
+  });
+
+  test("an SFTP server's changed host key is passed through, not re-tagged as security", async () => {
+    const refusal = new HostKeyRefusedError("the host key matches no pin");
+    await expect(
+      authenticateExchange(rejectingReceiveMc(refusal), "initiator", SECRET_A),
+    ).rejects.toBe(refusal);
   });
 
   test("a partner sharing no protocol version is passed through as the version refusal, not re-tagged as security", async () => {

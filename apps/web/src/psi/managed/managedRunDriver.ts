@@ -255,14 +255,15 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, from ten sources:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
    * resolved to ({@link describeResolvedRunShape}); the receive list the run
    * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
    * of the partner's an SFTP run ignored for its age
-   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); the clean
+   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a dropped SFTP connection the
+   * run made again (`sftpReconnectNotices`); the clean
    * close ending on an exit with no delivery signal ({@link CLOSE_OUTCOME_WARNINGS});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
@@ -407,6 +408,9 @@ export function runManagedExchangeInBrowser(
     if (signal.aborted) return;
     onWarning?.(message);
   };
+  const withdrawRunNotice = (message: string) => {
+    if (!signal.aborted) onWarningWithdrawn?.(message);
+  };
   const emitExchangePath = (message: string) => {
     if (signal.aborted) return;
     (onNotice ?? onWarning)?.(message);
@@ -506,6 +510,7 @@ export function runManagedExchangeInBrowser(
           ? await openManagedSftpRunConnection(current, {
               signal,
               onRunNotice: emitRunNotice,
+              onRunNoticeWithdrawn: withdrawRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
               ...(sftpSignIn !== undefined && { given: sftpSignIn }),
               ...(confirmPresentedKey !== undefined && {
@@ -949,9 +954,7 @@ export function runManagedExchangeInBrowser(
             heldSince = Date.now();
             emitRunNotice(HELD_ID_RUN_NOTICE);
           },
-          onIdFreed: () => {
-            if (!signal.aborted) onWarningWithdrawn?.(HELD_ID_RUN_NOTICE);
-          },
+          onIdFreed: () => withdrawRunNotice(HELD_ID_RUN_NOTICE),
           onPathFailed,
           onPartnerReached: emitPartnerReached,
           ...previousOption,

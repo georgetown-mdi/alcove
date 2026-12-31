@@ -19,6 +19,7 @@ import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserH
 import { invitationUsable } from "@psi/formatting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
+import { sftpReconnectNotices } from "@psi/transport/sftpReconnectNotice";
 import { untilAborted } from "@psi/untilAborted";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
@@ -259,6 +260,8 @@ export interface HostedSftpRunOptions {
   signal: AbortSignal;
   /** Shows the person at the page a notice about the run. */
   onRunNotice: (message: string) => void;
+  /** Takes back a notice that no longer describes the run. */
+  onRunNoticeWithdrawn?: (message: string) => void;
   /** Takes the time the wait for the partner ends. */
   onWaitUntil?: (until: Date) => void;
   /** This run accepts the invitation, so it meets the inviter's waiting file
@@ -284,7 +287,13 @@ export interface HostedSftpRunOptions {
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
   invitation: { basis: object; expires: string | undefined },
-  { signal, onRunNotice, onWaitUntil, accepting = false }: HostedSftpRunOptions,
+  {
+    signal,
+    onRunNotice,
+    onRunNoticeWithdrawn,
+    onWaitUntil,
+    accepting = false,
+  }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
   const credential = sftpCredential(hosted.signIn);
   const runRecord = await keptSftpRunRecord({
@@ -329,6 +338,7 @@ export async function openHostedSftpRun(
   );
   if (newPin !== undefined) hosted.confirmedKeys.keep(scope, newPin);
   signal.throwIfAborted();
+  const onReconnect = sftpReconnectNotices(onRunNotice, onRunNoticeWithdrawn);
   const opened = await dialing(() => {
     const waitUntil = Math.min(
       Date.now() + DEFAULT_PEER_TIMEOUT_MS,
@@ -344,6 +354,7 @@ export async function openHostedSftpRun(
         Math.max(1, waitUntil - Date.now()),
       ),
       signal,
+      onReconnect,
       meetYoungestPartnerHello: accepting,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
       runRecord,

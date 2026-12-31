@@ -21,6 +21,7 @@ import {
 import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browserSshErrors";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "../runWarnings";
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
+import { sftpReconnectNotices } from "../transport/sftpReconnectNotice";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
 import {
@@ -104,6 +105,8 @@ export interface ManagedSftpRunOptions {
   onServerRefusalWait?: OnServerRefusalWait;
   /** Raises a notice on the run. */
   onRunNotice: (message: string) => void;
+  /** Takes back a notice that no longer describes the run. */
+  onRunNoticeWithdrawn?: (message: string) => void;
 }
 
 /** What the run of `record`'s exchange signs in with. */
@@ -258,6 +261,10 @@ export async function openManagedSftpRunConnection(
       target.connection.server,
     );
   signal.throwIfAborted();
+  const onReconnect = sftpReconnectNotices(
+    onRunNotice,
+    options.onRunNoticeWithdrawn,
+  );
   return dialing(() =>
     openSftpRunConnection({
       ...endpoint,
@@ -266,6 +273,7 @@ export async function openManagedSftpRunConnection(
           ? connection
           : withRunPeerWait(connection, peerWaitTimeoutMs),
       signal,
+      onReconnect,
       onSignedIn: options.given?.onAccepted,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
     }),

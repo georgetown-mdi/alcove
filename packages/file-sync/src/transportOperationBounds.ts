@@ -33,6 +33,12 @@ export const SFTP_PUT_PROGRESS_CHUNK_BYTES = 64 * 1024;
  */
 export const SFTP_HEARTBEAT_INTERVAL_MS = 60_000;
 
+/**
+ * Milliseconds between two dials of one SFTP connect or reconnect that keeps
+ * failing. Fixed, not operator-configurable.
+ */
+export const SFTP_RECONNECT_DELAY_MS = 1_000;
+
 /** Maximum entries a transport directory listing enumerates, of any type. */
 export const MAX_DIRECTORY_ENTRIES = 8192;
 

@@ -240,6 +240,11 @@ sign-in** on the exchange's page.
   saved, and connect to nothing. A window that passes meanwhile is not counted
   as missed if Alcove checks the schedule after it closes and before you trust
   the key. If you trust the key first, it is counted.
+- **A connection that drops during a run.** The run connects again and the
+  exchange goes on, whether you or the schedule started it. It checks the
+  server's key again, and signs in with the key or password the run started
+  with. A run recovers from 3 drops; at the next one, or where the server stays
+  out of reach, it ends with a failed connection.
 - **A server that refuses for a short time.** A server can refuse the relay's
   connections for a short time, usually after failed sign-ins. A run you start
   on the exchange's page says so, and waits and connects again a few times

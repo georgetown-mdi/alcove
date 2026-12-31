@@ -69,7 +69,8 @@ declare module "vitest/internal/browser" {
     ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
     ageSharedDirectoryHello: (targetId: number, ageMs: number) => Promise<void>;
-    dropRelayedSessions: (targetId: number) => Promise<void>;
+    dropRelayedSessions: (targetId: number, down?: boolean) => Promise<void>;
+    restoreRelayedSessions: (targetId: number) => Promise<void>;
     makeFolder: (targetId: number, name: string) => Promise<void>;
     sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }
@@ -823,12 +824,13 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
     return hello ?? "";
   }
 
-  /** Cut the run's connection, then try again with the password, which the
-   * page dropped with the run. */
+  /** Cut the run's connection until the run gives up connecting again, then
+   * try again with the password, which the page dropped with the run. */
   async function dropAndRetry(target: SshTarget): Promise<void> {
-    await commands.dropRelayedSessions(target.id);
+    await commands.dropRelayedSessions(target.id, true);
     const retry = page.getByRole("button", { name: "Try again" });
     await expect.element(retry, { timeout: 60_000 }).toBeInTheDocument();
+    await commands.restoreRelayedSessions(target.id);
     await userEvent.fill(page.getByLabelText("SFTP password"), TEST_PASSWORD);
     await retry.click();
   }
@@ -843,7 +845,7 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
       const second = await nextHello(target, first);
       expect(await sharedNames(target)).toEqual([second]);
 
-      await commands.dropRelayedSessions(target.id);
+      await commands.dropRelayedSessions(target.id, true);
       await expect
         .element(page.getByRole("button", { name: "Try again" }), {
           timeout: 60_000,
@@ -851,6 +853,7 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
         .toBeInTheDocument();
       expect(await sharedNames(target)).toEqual([second]);
       await reload();
+      await commands.restoreRelayedSessions(target.id);
       await resumeInScreen(target);
       const third = await nextHello(target, second);
       expect(await sharedNames(target)).toEqual([third]);
