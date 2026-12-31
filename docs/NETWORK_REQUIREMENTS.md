@@ -27,7 +27,7 @@ Getting Alcove, a newer release of it, or the means to check one opens these, al
 
 `release-assets.githubusercontent.com`, `tuf-repo.github.com` and `tmaproduction.blob.core.windows.net` were seen on 2026-12-30, by following release downloads with `curl` and running `gh attestation verify` on the Windows installer, and `production.cloudfront.docker.com` in a Docker Hub download in December 2026. The list has not been tried behind a firewall.
 
-`registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `www.docker.com` and `tuf-repo-cdn.sigstore.dev` could not be reached when the list was checked, so they were not checked from this repository. For GitHub's hosts, including its container registry, GitHub publishes [its own list](https://docs.github.com/en/get-started/using-github/allowing-access-to-githubs-services-from-a-restricted-network).
+`github.com`, `api.github.com`, `cli.github.com` and `pkg-containers.githubusercontent.com` answered on 2026-12-31, though no download from them was followed that day. `registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `www.docker.com` and `tuf-repo-cdn.sigstore.dev` have not been checked: the network this list was made on blocks them. GitHub explains [how to get a list of its domain names](https://docs.github.com/en/get-started/using-github/allowing-access-to-githubs-services-from-a-restricted-network), and warns that the list is not complete.
 
 The registries and GitHub can use further hosts that are not listed here, so also allow a host your firewall or proxy log shows as refused. No host is listed here for Docker Engine, Podman, Cosign, or the Windows Subsystem for Linux that Docker Desktop asks to install.
 
