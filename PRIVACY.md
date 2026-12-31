@@ -1,7 +1,7 @@
 ---
 title: "Privacy Statement"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-30"
+last_reviewed: "2026-12-31"
 ---
 
 # Privacy statement
@@ -113,6 +113,9 @@ What crosses the wire while the parties match, and how it is protected, is in [d
 - **Credentials.** The command line application keeps two persistent credentials, each written owner-only: the shared secret in the key file, which rotates after every successful exchange (where the configuration has a `key_store` block, the shared secret is in the Vault or OpenBao secret the block names, not in a key file, and that server stores it), and, under `signing.mode: certificate`, the signing identity, a long-lived private key with its certificate. A configuration file can also hold an SFTP password or private key. How each is written is in [docs/spec/CREDENTIAL_STORAGE.md](docs/spec/CREDENTIAL_STORAGE.md), and how each is protected in [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md#key-file-security).
 - **The output file** pairs your own row identifier -- a database identifier from your input, or the row index when it has none -- with the matched partner records and the payload columns the partner disclosed. You join that identifier back against your dataset to recover the matched rows. By default the identifiers used for matching are not part of it. They are in two cases: your own, where [`include_own_columns`](docs/EXCHANGE_REFERENCE.md#include_own_columns) writes a linkage column of your input (`all` writes your input's columns, linkage fields included, and `disclosed` the columns you send), and your partner's, where the partner marks a linkage column for sending. Its retention and disposition are yours to govern.
 - **The exchange record** each party writes is a local, self-attested log of what it disclosed and contains no protected values (see [docs/spec/EXCHANGE_RECORD.md](docs/spec/EXCHANGE_RECORD.md)).
+- **The verification keys** (`alcove-record-<time>.keys.json`) let you check the exchange record later against your input and result files. They hold none of your data, but keep them private: someone with both the keys and the record could test guesses about which records matched, and about the values sent and received for them.
+- **The agreed terms** (`alcove-record-<time>.terms.json`) hold what both parties agreed to, including the names and column names each party stated. They hold no rows from either party's file.
+- **The signed receipt** (usually `alcove-receipt-<time>.json`), where both parties sign, holds both parties' certificates and signatures, and your partner's terms. It holds no rows from either party's file.
 - **Logs are designed to hold no PII.** Operational logging is designed to hold only non-sensitive metadata: the runtime resource ceilings logged once per exchange (Node version, host memory, the V8 heap limits, and any container memory limit) and the memory this party's record count needs, exchange timing, transport errors, and protocol state transitions. What a test checks and what it does not is in [docs/COMPLIANCE_CONTROLS.md](docs/COMPLIANCE_CONTROLS.md#nist-sp-800-53), AU-12. Review log output before forwarding it to a third-party logging service.
 
 What the web application keeps in browser storage is under [Hosted web application](#hosted-web-application), above.
