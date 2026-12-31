@@ -228,7 +228,7 @@ describe("the leftover-hello check at entry under a peer_id with fields", () => 
       expect(rendered).toContain("unexpected protocol file");
       expect(rendered).toContain(leftover.name);
       // Only an own-pattern hello can be a partner's under the same name; any
-      // other leftover keeps the refusal that names the sweep itself.
+      // other leftover is refused as another run's files.
       expect(failureCauseOf(err)).toEqual({
         kind:
           leftover.kind === "hello"

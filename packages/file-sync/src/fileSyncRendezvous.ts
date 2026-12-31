@@ -1561,7 +1561,7 @@ export class FileSyncRendezvous {
     } else {
       // Default strict-empty entry guard: only a single peer hello and the
       // snapshotted foreign files are tolerated; any other protocol file is a
-      // terminal usage error pointing at the opt-in sweep.
+      // terminal usage error.
       // An own-pattern hello in the outbound half of a split scope can only
       // be this party's own, so only the inbound half is checked.
       const holdsOwnPatternHello = unexpectedProtocol.some(

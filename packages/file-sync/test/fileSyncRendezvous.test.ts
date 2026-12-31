@@ -3777,13 +3777,12 @@ describe("FileSyncRendezvous entry-present peer hello window", () => {
     // never waited out.
     expect(isPeerWaitTimeout(err)).toBe(false);
     // Attributed at the rendered boundary, which walks the cause chain: the
-    // refusal and its recovery step lead, and the ack is named below them.
+    // refusal leads, and the ack is named below it.
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
     expect(failureCauseOf(err)).toEqual({ kind: "other-run-files-at-entry" });
     expect(rendered).toContain(ack);
-    // Neither file is this party's to remove, and the operator was just told to
-    // clear them by hand.
+    // Neither file is this party's to remove.
     expect(files.has(`${DIR}/${helloName(LEFTOVER_ID, flags)}`)).toBe(true);
     expect(files.has(`${DIR}/${ack}`)).toBe(true);
   });

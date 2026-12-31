@@ -776,9 +776,10 @@ export type FailureCause =
     }
   | {
       /**
-       * At entry, the exchange directory held files of another run, none with
-       * this side's name. `severalPartnerHellos` where they are partner hello
-       * files, of which a folder holds one.
+       * At entry, the exchange directory held files of another run, with no
+       * hello under this side's name in the inbound directory.
+       * `severalPartnerHellos` where they are partner hello files, of which a
+       * folder holds one.
        */
       readonly kind: "other-run-files-at-entry";
       readonly severalPartnerHellos?: true;
