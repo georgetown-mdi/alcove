@@ -4,14 +4,14 @@ title: "The Browser SFTP Path and its WebSocket-to-TCP Proxy"
 
 # The browser SFTP path, and the WebSocket-to-TCP proxy it needs
 
-_Status: built, but for a proxy token (fork 5 under [Forks](#forks)), which stays open, and the recovery of a dropped session, a stated limit.
+_Status: built, but for a proxy token (fork 5 under [Forks](#forks)), which stays open, and two parts of the recovery of a dropped session: letting the session go between polls, and the record of deletions still owed.
 The proxy is built as the SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)), and the rulings on the forks are in [web-websocket-transport.md](web-websocket-transport.md#the-forks-and-their-rulings).
 The relay is first-party and fixed-target, by the maintainer's ruling of 2026-10-29 on fork 5, after spike S7 found no off-the-shelf relay, of three tried, that both refuses by `Origin` and holds backpressure in both directions.
 Spike S8 drove three browser SSH clients: `@microsoft/dev-tunnels-ssh` passed with three additions in the spike's own code, `ssh2` bundled for the browser passed only against a server that also offers an ECDSA host key, and `@verdigris/libssh2.js` failed.
 The browser SSH client is `@microsoft/dev-tunnels-ssh`, chosen by the maintainer on 2026-10-29 and conditional on a dependency check and a sizing, measured on 2026-10-30: the licence check passes, the maintenance check does not, and the client is sized ([The chosen client](#the-chosen-client-dependency-check-and-sizing)).
 Its session layer is built (`apps/web/src/psi/transport/browserSsh/`), with `diffie-hellman` stubbed and ECDH the only key exchange offered, and completes a session through the relay against OpenSSH's sshd, measured on 2026-11-11 ([What it adds to the browser bundle](#what-it-adds-to-the-browser-bundle)).
 The SFTP client over it is built, and so is the file transport over that, which completes a file-sync exchange through the relay against sshd ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](../spec/TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)); the hosted web app's SFTP runs load all three.
-The transport does not recover a dropped session, a stated limit ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)); recovery is a separate stage.
+The transport connects again after a dropped session and repeats the operation the drop cut off ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)); the two parts left out are a separate stage.
 The path is live on the hosted web app, as inviter or acceptor, one-off or saved: the host-key pin and the per-exchange key are built, and the proxy is operator-run with a fixed target ([DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
 The sections below keep the reasoning and the sizing made before the build, so their "would" and "projected" are the plan, not the state.
 The note frames what a browser SFTP path needs, records the recommendation made on each choice, and lists the forks with the ruling or the state built.
@@ -284,7 +284,8 @@ Each `FileTransportClient` member (`packages/file-sync/src/fileSyncConnection.ts
 | `rename` | RENAME (STATUS) | Liveness: 60 s per operation |
 | `createExclusive` | OPEN to write, create and fail if present (HANDLE or STATUS), CLOSE; on `SSH_FX_FAILURE`, STAT to tell a present file from an I/O error | Liveness: 60 s per operation; a present file reported as `EEXIST` |
 | `exists` | STAT (ATTRS, or STATUS no-such-file for `false`) | Liveness: 60 s per operation |
-| `releaseForIdle`, `ensureConnected`, `beginTeardown` | Optional; left out, the session lasts the whole run | None |
+| `releaseForIdle`, `ensureConnected` | Optional; left out, the session is held between polls | None |
+| `beginTeardown` | None; a session lost after it is not counted against the run | None |
 | Heartbeat (adapter, not interface) | REALPATH of `.` after 60 s idle | None |
 
 In total: 11 request types (INIT, OPEN, CLOSE, READ, WRITE, OPENDIR, READDIR, REMOVE, RENAME, STAT, REALPATH) and 6 replies (VERSION, STATUS, HANDLE, DATA, NAME, ATTRS).
@@ -304,7 +305,7 @@ Driven on 2026-11-11 by `apps/web/test/browser/browserSftpTransport.test.ts`: tw
 
 Projected changed lines count added and removed non-test lines, excluding `package-lock.json`.
 Each figure is an estimate built up from its parts, with the basis given, made before the build.
-Everything in the table is built except session recovery, which is a stated limit.
+Everything in the table is built except, of session recovery, the deferred-cleanup record and the idle release.
 
 | Item | Part | Lines | Basis |
 | --- | --- | --- | --- |

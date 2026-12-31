@@ -123,7 +123,7 @@ Within this tier, route by topic:
 - **A transport memory bound (inbound frame size, directory listing, rendezvous symlinks, the WebRTC data channel)** -> [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md).
 - **A transport liveness bound (per-operation deadlines, the whole-exchange budget, the connect probe, the SFTP heartbeat)** -> [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md).
 - **The server-provisioning endpoint call, SFTP crash safety on a fatal packet, or SFTP host-key verification** -> [SFTP_CONNECTION.md](SFTP_CONNECTION.md).
-- **The SFTP adapter's recovery of a dropped session (re-dial, re-issue, the deferred cleanup-delete record, the session-transition lock, the terminal close)** -> [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md).
+- **The recovery of a dropped SFTP session, by the CLI's adapter (re-dial, re-issue, the deferred cleanup-delete record, the session-transition lock, the terminal close) and by the browser transport** -> [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md).
 - **A bound on parsed input (collection counts, the JSON-decode chokepoint, the CSV-read line ceiling, CSV header sanitation, the linkage-terms name rule, the web terms import)** -> [PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md).
 - **The linear-time dialect a transform pattern runs under (its syntax, operation semantics and versioning), its size and search bounds, or the name-constraint character class** -> [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md).
 - **A transform param's declared type, or a bound on a param value or the value a transform derives** -> [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md).

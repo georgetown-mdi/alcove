@@ -127,8 +127,10 @@ export function runStateEvents(
     },
     onWarning: (message) =>
       setWarnings((current) => appendSanitizedRunWarning(current, message)),
-    onWarningWithdrawn: (message) =>
-      setWarnings((current) => withdrawRunWarning(current, message)),
+    onWarningWithdrawn: (message) => {
+      setWarnings((current) => withdrawRunWarning(current, message));
+      setNotices?.((current) => withdrawRunWarning(current, message));
+    },
     ...(setNotices !== undefined && {
       onNotice: (message: string | MessageWithOperatorText) =>
         setNotices((current) => appendSanitizedRunWarning(current, message)),

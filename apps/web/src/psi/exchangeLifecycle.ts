@@ -26,6 +26,7 @@ import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
 import { browserRunSigningOptions } from "./browserSigning";
 import { openPeerRunConnection } from "./transport/runConnection";
+import { raiseHostKeyRefusedAtClose } from "./transport/sftpRefusedHostKeyNotice";
 import { signedRunReceipt } from "./signedRunReceipt";
 import { withPartnerSecretNotSaved } from "./partnerSecretNotSaved";
 
@@ -183,11 +184,12 @@ interface AcquireContext {
   /** Raise a notice on the run surface, such as the undeclared input columns
    * named after prepare and before the peer is drawn in. */
   onRunNotice: (message: string) => void;
-  /** Take back a notice {@link onRunNotice} raised that no longer describes the
-   * run. */
+  /** Take back a notice {@link onRunNotice} or {@link onExchangePath} raised
+   * that no longer describes the run. */
   onRunNoticeWithdrawn?: (message: string) => void;
-  /** State which path carries the exchange, shown as information rather than
-   * as a warning. */
+  /** State a line about the run, shown as information rather than as a
+   * warning: which path carries the exchange, or that the page is connecting
+   * again to an SFTP server. */
   onExchangePath: (message: string) => void;
   /** Report that the partner is online over WebRTC, before any connection to
    * it has opened. */
@@ -442,12 +444,13 @@ interface RunExchangeLifecycleOptions<
    * exactly one `onResult`/`onError`, and a notice raised during teardown
    * arrives after that one. */
   onWarning?: (message: string) => void;
-  /** A notice raised through {@link onWarning} that no longer describes the
-   * run, such as a wait it has come out of. Optional. */
+  /** A notice raised through {@link onWarning} or {@link onNotice} that no
+   * longer describes the run, such as a wait it has come out of. Optional. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange. Optional: an owner that omits it gets the line through
-   * {@link onWarning}, so it is never dropped. */
+   * the exchange, or that the page is connecting again to an SFTP server.
+   * Optional: an owner that omits it gets the line through {@link onWarning},
+   * so it is never dropped. */
   onNotice?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round -- the earliest point
@@ -549,7 +552,7 @@ export async function runExchangeLifecycle<
     onResult(outputs, completion);
   });
   const emitError = ifLive(onError);
-  // Two gates guard emitWarning, the one callback that can still fire during
+  // Two gates guard emitWarning, the close's delivery warning, raised during
   // teardown: the live gate, which also silences a cancelled run's teardown
   // close (it ends without a delivery signal the same way a finished run's
   // can); and the reportedResult gate, since the notice claims the exchange
@@ -559,8 +562,8 @@ export async function runExchangeLifecycle<
   const emitWarning = ifLive((message: string) => {
     if (reportedResult) onWarning?.(message);
   });
-  // The mid-run notice sink, gated on `signal` alone. The reportedResult gate
-  // above is specific to the teardown close: a notice raised before the first
+  // The run notice sink, gated on `signal` alone. The reportedResult gate
+  // above is specific to the delivery warning: a notice raised before the first
   // round speaks for the run the operator is watching right now, so gating it
   // on a result not yet reached would hold it until after the exchange it
   // describes, or drop it entirely on a run that fails -- exactly the run
@@ -630,9 +633,12 @@ export async function runExchangeLifecycle<
   // once even if the function is invoked twice by a timeout/abort race, and it
   // never throws, so it cannot clobber a more accurate alert.
   let toreDown = false;
+  // What the run ended on, unless it completed.
+  let runFailure: unknown;
   const teardown = async () => {
     if (toreDown) return;
     toreDown = true;
+    void raiseHostKeyRefusedAtClose(acquired, runFailure, emitRunNotice);
     // A marker written on a fault or a cancel has already decided; otherwise
     // the close would wait out the marker's grace before ending the session.
     abortMarker?.seal();
@@ -643,7 +649,7 @@ export async function runExchangeLifecycle<
       // matching operator warning through emitWarning (the acquire context's
       // onCloseOutcome), which is why teardown can emit after the run's
       // terminal event; a failed or cancelled run drains the same close
-      // silently.
+      // without that warning.
       await (secure ?? mc).close();
     } catch (err) {
       log.error("teardown: closing the connection failed:", err);
@@ -806,6 +812,7 @@ export async function runExchangeLifecycle<
         keyExchangeSuite: authenticated.kexSuite,
       };
     } catch (error) {
+      runFailure = error;
       emitError({
         category: "output",
         error,
@@ -820,6 +827,7 @@ export async function runExchangeLifecycle<
       );
     emitResult(outputs, { rotatedSecret });
   } catch (caught) {
+    runFailure = caught;
     // As the CLI does: a run that ends past the key exchange tells a waiting
     // partner at once, a cancel in onAbort, and never echoes the partner's own
     // abort.

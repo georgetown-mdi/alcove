@@ -5,6 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   AuthenticationError,
   ConnectionError,
+  HostKeyRefusedError,
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   PeerAbortError,
@@ -17,10 +18,13 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/exchange/failureRecords";
-import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
 import { fakeRelaySockets } from "@alcove/relay/testing/fakeRelaySocket";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -48,6 +52,7 @@ import {
 } from "../../../src/psi/transport/rendezvous.js";
 import { PartnerSecretNotSavedError } from "../../../src/psi/partnerSecretNotSaved.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
+import { hostKeyRefusedAtCloseNotice } from "../../../src/psi/transport/sftpRefusedHostKeyNotice.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { openWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
@@ -2249,6 +2254,76 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
     expect(s.onWarning).not.toHaveBeenCalled();
     expect(socket.closeCalls).toEqual([1000]);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a host key refused as the run closes", () => {
+  const REFUSAL = markFailureCause(new HostKeyRefusedError("refused"), {
+    kind: "sftp-host-key-changed",
+    presented: `SHA256:${"k".repeat(43)}`,
+  });
+
+  beforeEach(() => {
+    mockedAuthenticate.mockImplementation((connection) =>
+      Promise.resolve(authenticatedOver(connection)),
+    );
+    mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
+  });
+
+  async function warningsOf(
+    refusal: HostKeyRefusedError | undefined,
+    controller = new AbortController(),
+  ) {
+    const s = seams();
+    await runExchangeLifecycle({
+      acquire: () =>
+        Promise.resolve({
+          connection: makeFakeMc().mc,
+          release: () => {},
+          handshakeRole: "responder",
+          refusedHostKey: () => Promise.resolve(refusal),
+          psi: Promise.resolve({} as PackedEngine),
+          prepared: STUB_PREPARED,
+        }),
+      signal: controller.signal,
+      ...s,
+    });
+    await tick();
+    return { ...s, warnings: s.onWarning.mock.calls.flat() };
+  }
+
+  const NOTICE = hostKeyRefusedAtCloseNotice(REFUSAL, undefined);
+
+  test("is a warning on a completed run", async () => {
+    const { onResult, warnings } = await warningsOf(REFUSAL);
+    expect(onResult).toHaveBeenCalledTimes(1);
+    expect(warnings).toEqual([NOTICE]);
+  });
+
+  test("is a warning on a run that failed for another reason", async () => {
+    mockedRunExchange.mockRejectedValue(new Error("the PSI round failed"));
+    const { onError, warnings } = await warningsOf(REFUSAL);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(warnings).toEqual([NOTICE]);
+  });
+
+  test("adds nothing to a run that ended on it", async () => {
+    mockedRunExchange.mockRejectedValue(
+      new ConnectionError("ended", "transport", { cause: REFUSAL }),
+    );
+    const { onError, warnings } = await warningsOf(REFUSAL);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(warnings).toEqual([]);
+  });
+
+  test("is not stated on a run the person cancelled, nor where no key was refused", async () => {
+    const controller = new AbortController();
+    mockedRunExchange.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.reject(new Error("the connection closed"));
+    });
+    expect((await warningsOf(REFUSAL, controller)).warnings).toEqual([]);
+    expect((await warningsOf(undefined)).warnings).toEqual([]);
   });
 });
 

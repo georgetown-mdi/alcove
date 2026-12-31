@@ -283,7 +283,7 @@ export function browserInviterDriver({
   // A hosted SFTP run meets the partner in the shared directory, which
   // assigns the handshake role.
   const sftpAcquire: Acquire = async (context) => {
-    const { signal, onStage, onRunNotice } = context;
+    const { signal, onStage, onRunNotice, onRunNoticeWithdrawn } = context;
     if (hostedSftp === undefined)
       throw new InternalConsistencyError(
         "an SFTP run reached the browser with no connection",
@@ -297,6 +297,8 @@ export function browserInviterDriver({
       {
         signal,
         onRunNotice,
+        onRunInformation: context.onExchangePath,
+        onRunNoticeWithdrawn,
         onWaitUntil: (until) => {
           if (!signal.aborted) onListeningUntil(until);
         },

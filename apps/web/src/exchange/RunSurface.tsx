@@ -1389,9 +1389,10 @@ export function runWarningsAnnouncement(count: number): string {
  *
  * `notices` are the driver's `onNotice` lines, the relayed CLI lines it logs at
  * information level (`isRelayedInformationSource`) or, on a run in this
- * browser, which path carries the exchange: they show in an information Alert
- * of their own, with no title and the Alert's polite region, so they add
- * nothing to the warning count.
+ * browser, which path carries the exchange, or that the page is connecting
+ * again to an SFTP server: they show in an information Alert of their own, with
+ * no title and the Alert's polite region, so they add nothing to the warning
+ * count.
  */
 export function RunWarningsAlert({
   warnings,

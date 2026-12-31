@@ -80,6 +80,7 @@ import { browserPsiEngineFactory } from "../workers/psiCryptoWorkerClient";
 import { loadWebPsiEngine } from "../webPsiEngine";
 import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
+import { raiseHostKeyRefusedAtClose } from "../transport/sftpRefusedHostKeyNotice";
 import { waitForIncomingConnection } from "../transport/waitForConnection";
 
 import {
@@ -255,14 +256,15 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, from ten sources:
    * an earlier run that left its note that it may have
    * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
    * resolved to ({@link describeResolvedRunShape}); the receive list the run
    * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
    * of the partner's an SFTP run ignored for its age
-   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); the clean
+   * ({@link PARTNER_FILE_TOO_OLD_RUN_NOTICE}); a changed host key an SFTP run
+   * met as it closed ({@link raiseHostKeyRefusedAtClose}); the clean
    * close ending on an exit with no delivery signal ({@link CLOSE_OUTCOME_WARNINGS});
    * a disclosure that could not be filed, on the run that completed
    * ({@link DISCLOSURE_NOT_FILED_WARNING}) or the run that stopped after sending
@@ -273,13 +275,13 @@ export interface ManagedRunDriverConfig {
    * surface omits it and all are dropped. Never a terminal -- the run still settles
    * exactly once, and a notice from the teardown's close can arrive after it. */
   onWarning?: (message: string) => void;
-  /** A notice raised through {@link onWarning} that no longer describes the
-   * run, such as a wait it has come out of. Optional: a caller with no notice
-   * surface omits it. */
+  /** A notice raised through {@link onWarning} or {@link onNotice} that no
+   * longer describes the run, such as a wait it has come out of. Optional: a
+   * caller with no notice surface omits it. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator: which path carries
-   * the exchange. Optional: a caller that omits it gets the line through
-   * {@link onWarning}. */
+   * the exchange, or that the run is connecting again to an SFTP server.
+   * Optional: a caller that omits it gets the line through {@link onWarning}. */
   onNotice?: (message: string) => void;
   /** The partner is online over WebRTC and no connection to it has opened
    * yet. Not called for a partner met only at a WebSocket relay or over SFTP.
@@ -385,8 +387,8 @@ export function runManagedExchangeInBrowser(
     onServerRefusalWait,
   } = config;
 
-  // Two gates on the notices this run's close can raise. This run's own outputs
-  // must be built: both notices speak for a completed exchange, and the failed
+  // Two gates on the delivery warnings of this run's close. This run's own
+  // outputs must be built: each speaks for a completed exchange, and the failed
   // handshake's teardown drains a close whose wait ends the same way, on a run
   // that has already shown something stronger. And the run must still be live:
   // a cancelled run's teardown ends its close the same way too, and a partner
@@ -398,14 +400,17 @@ export function runManagedExchangeInBrowser(
     onWarning?.(warning);
   };
 
-  // The pre-round notice sink, which takes the live gate alone. The outputs gate
-  // above belongs to the close: a notice raised before the first round speaks for
+  // The run notice sink, which takes the live gate alone. The outputs gate
+  // above belongs to the delivery warnings: a notice raised before the first round speaks for
   // the run itself, so holding it until the outputs exist would put it after the
   // exchange it describes, and dropping it on a run that failed would lose it on
   // exactly the run whose resolved shape has to be readable afterwards.
   const emitRunNotice = (message: string) => {
     if (signal.aborted) return;
     onWarning?.(message);
+  };
+  const withdrawRunNotice = (message: string) => {
+    if (!signal.aborted) onWarningWithdrawn?.(message);
   };
   const emitExchangePath = (message: string) => {
     if (signal.aborted) return;
@@ -506,6 +511,8 @@ export function runManagedExchangeInBrowser(
           ? await openManagedSftpRunConnection(current, {
               signal,
               onRunNotice: emitRunNotice,
+              onRunInformation: emitExchangePath,
+              onRunNoticeWithdrawn: withdrawRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
               ...(sftpSignIn !== undefined && { given: sftpSignIn }),
               ...(confirmPresentedKey !== undefined && {
@@ -601,6 +608,7 @@ export function runManagedExchangeInBrowser(
           // partner picks (see {@link teardown}), so the failure below is what
           // the run reports; the drain still runs to completion on its own.
           void teardown(runConnection, mc);
+          void raiseHostKeyRefusedAtClose(runConnection, error, emitRunNotice);
           throw error;
         }
       },
@@ -656,6 +664,8 @@ export function runManagedExchangeInBrowser(
           }),
         });
         let exchangeCompleted = false;
+        // What the run ended on, unless it completed.
+        let runFailure: unknown;
         // The instant of the entry this run leaves before it sends, until the
         // run's own record or outcome settles it.
         let mayHaveSentAt: string | undefined;
@@ -815,6 +825,7 @@ export function runManagedExchangeInBrowser(
           builtOutputs = true;
           return outputs;
         } catch (error) {
+          runFailure = error;
           // A cancel told the partner in cutRunOnCancel, and the partner's own
           // abort is not echoed.
           if (
@@ -846,6 +857,11 @@ export function runManagedExchangeInBrowser(
           // them -- for a duration the partner picks, so the drain runs on its
           // own while the outputs go to the caller.
           void teardown(carried.runConnection, carried.mc);
+          void raiseHostKeyRefusedAtClose(
+            carried.runConnection,
+            runFailure,
+            emitRunNotice,
+          );
           await registerRotatedKey(carried);
         }
       },
@@ -949,9 +965,7 @@ export function runManagedExchangeInBrowser(
             heldSince = Date.now();
             emitRunNotice(HELD_ID_RUN_NOTICE);
           },
-          onIdFreed: () => {
-            if (!signal.aborted) onWarningWithdrawn?.(HELD_ID_RUN_NOTICE);
-          },
+          onIdFreed: () => withdrawRunNotice(HELD_ID_RUN_NOTICE),
           onPathFailed,
           onPartnerReached: emitPartnerReached,
           ...previousOption,

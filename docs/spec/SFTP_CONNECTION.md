@@ -511,6 +511,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A standing condition an earlier run raised shows in its own section beside the alert.
   The run is recorded as an `"sftp-connections-refused"` failure, as a scheduled run's is ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds), The failure kinds), so the run history, a later visit's alert, and the between-visit notification name the refusal too.
 - **The retry of a refused connection.**
+  This bullet is about a run's first connection; the dials after a dropped session, on a scheduled run too, are in [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport), and neither its waits nor its bound apply to them.
   A run a person started, one-off or saved, dials again 30 seconds after a refusal, at most four times over both of its dials, the host-key probe and the sign-in (`serverRefusalRetry.ts`).
   A refusal is the line above, or the relay's close 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes), Close codes) before the server's first bytes; both come before any sign-in, so no exchange data has moved, and each further dial is a new transport.
   Every other failure ends the run at once: 4000 after the server has sent anything, 4001 for a server that refuses or does not accept the connection, a sign-in refusal, and a host-key mismatch.
@@ -522,7 +523,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A scheduled run dials once and is retried only by its schedule ([MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)).
 - **A refused rename.**
   A server that refuses the rename of this party's own file ends the run with the catalog's `rename-refused` cause and the browser's remedy in place of the CLI's, which names a configuration key the web app does not set: ask the server's administrator to let the account rename files in the exchange directory (`webFailureRemedy.ts`).
-  A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which `@alcove/file-sync` passes through unchanged.
+  A session that ends during the rename is not a refusal: the transport connects again and repeats the rename, and where it cannot, the rename fails with the SFTP client's own session-closed message, which `@alcove/file-sync` passes through unchanged.
 - **A partner that handles the files differently.**
   The `inviterRetainsFiles` declaration is the inviter's own and can be absent while its run retains, and a CLI acceptor sets its mode from its own configuration, so the hello's `BilateralModeMismatchError` can still stop a browser SFTP run, on either seat.
   The run connection replaces it with `BrowserSftpFileHandlingMismatchError` (`apps/web/src/psi/transport/browserSftpFileHandlingMismatch.ts`), tagged with the same `file-handling-mismatch` cause and holding no cause link, so no rendering of the failure names a configuration key.

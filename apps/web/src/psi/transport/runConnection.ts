@@ -5,6 +5,7 @@ import { openPeerMessageConnection } from "./peerMessageConnection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { DataConnection } from "peerjs";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { HostKeyRefusedError } from "@alcove/errors/errors";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
@@ -50,6 +51,12 @@ export interface RunConnection {
    * (docs/spec/SFTP_CONNECTION.md, Cross-party fingerprint reconciliation).
    */
   readonly observedHostKey?: PresentedHostKey;
+  /**
+   * The refusal of the SFTP server's host key that this connection met at any
+   * moment, its close included, or undefined where it met none. It resolves
+   * once `connection` has closed, and never rejects.
+   */
+  readonly refusedHostKey?: () => Promise<HostKeyRefusedError | undefined>;
   /**
    * The authenticated abort marker of a file-sync connection, which tells a
    * waiting partner this party's run failed or was cancelled

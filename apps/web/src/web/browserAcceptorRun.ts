@@ -203,6 +203,8 @@ export function browserAcceptorDriver({
       {
         signal: context.signal,
         onRunNotice: context.onRunNotice,
+        onRunInformation: context.onExchangePath,
+        onRunNoticeWithdrawn: context.onRunNoticeWithdrawn,
         accepting: true,
       },
     );

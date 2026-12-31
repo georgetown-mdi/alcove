@@ -433,6 +433,9 @@ export function useManagedRunSurface(
     runsStarted.current += 1;
     const runNumber = runsStarted.current;
     dispatchSurface({ type: "run-started" });
+    // An SFTP run's close can outlast the run and still raise a warning, which
+    // a later run's page must not take as its own.
+    const isShownRun = () => runsStarted.current === runNumber;
     // This run's phase boundary, read by the failure classification below: a state
     // whose copy says nothing left this device is only accurate before it, and the
     // record's own bookkeeping cannot stand in (its write is best-effort, and the
@@ -527,12 +530,16 @@ export function useManagedRunSurface(
             },
           },
           onWarning: (message) => {
+            if (!isShownRun()) return;
             const [escapedWarning] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "warning-raised", escapedWarning });
           },
-          onWarningWithdrawn: (message) =>
-            dispatchSurface({ type: "warning-withdrawn", message }),
+          onWarningWithdrawn: (message) => {
+            if (isShownRun())
+              dispatchSurface({ type: "warning-withdrawn", message });
+          },
           onNotice: (message) => {
+            if (!isShownRun()) return;
             const [escapedNotice] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "notice-raised", escapedNotice });
           },

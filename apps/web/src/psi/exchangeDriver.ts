@@ -66,16 +66,16 @@ export interface ExchangeDriverEvents<
    * terminal: the run still ends in exactly one `onResult`/`onError`, though a
    * teardown notice can arrive after it. */
   onWarning?: (message: string | MessageWithOperatorText) => void;
-  /** A notice raised through {@link onWarning} that no longer describes the
-   * run, such as a wait it has come out of. Raised by the in-browser driver
-   * alone. Optional. */
+  /** A notice raised through {@link onWarning} or {@link onNotice} that no
+   * longer describes the run, such as a wait it has come out of. Raised by the
+   * in-browser driver alone. Optional. */
   onWarningWithdrawn?: (message: string) => void;
   /** A line about the run that asks nothing of the operator, passed here
    * instead of {@link onWarning}: from the server-job driver, a relayed CLI
    * line the CLI logs at information level (`isRelayedInformationSource`), and
-   * from the in-browser driver, which path carries the exchange. Optional: a
-   * consumer that omits it gets the line through `onWarning`, so it is never
-   * dropped. */
+   * from the in-browser driver, which path carries the exchange, or that the
+   * page is connecting again to an SFTP server. Optional: a consumer that omits
+   * it gets the line through `onWarning`, so it is never dropped. */
   onNotice?: (message: string | MessageWithOperatorText) => void;
   /** A notice whose words wait for the run's end, handed over as it arrives in
    * the words that are true however the run ends, for a consumer that may

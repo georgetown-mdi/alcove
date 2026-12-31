@@ -470,6 +470,19 @@ describe("buildRunEvents", () => {
     expect(state.warnings).toEqual([]);
   });
 
+  test("a withdrawn line leaves the warnings or the notices, whichever hold it", () => {
+    const { state, events } = seat();
+    for (const message of ["kept", "taken back"]) {
+      events.onWarning?.(message);
+      events.onNotice?.(message);
+    }
+
+    events.onWarningWithdrawn?.("taken back");
+
+    expect(state.warnings).toEqual(["kept"]);
+    expect(state.notices).toEqual(["kept"]);
+  });
+
   test("a seat that holds no notices leaves the driver to raise them as warnings", () => {
     const events = buildRunEvents({
       signal: new AbortController().signal,

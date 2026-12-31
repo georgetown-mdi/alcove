@@ -26,6 +26,7 @@ import {
   reissueExclusiveCreate,
   reissueRename,
 } from "@alcove/file-sync/sftpOperationRecovery";
+import { SFTP_RECONNECT_DELAY_MS } from "@alcove/file-sync/transportOperationBounds";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
 import {
@@ -1773,7 +1774,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           });
         },
         maxReconnects,
-        1_000,
+        SFTP_RECONNECT_DELAY_MS,
         (err) => {
           // The teardown latch, read BETWEEN attempts for the same reason
           // runTransition reads it before a transition's body: once end() has

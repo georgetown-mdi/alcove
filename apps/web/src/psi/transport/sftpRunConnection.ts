@@ -13,7 +13,6 @@ import {
 import {
   BilateralModeMismatchError,
   InternalConsistencyError,
-  markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
   isHelloOrJoiningNameOf,
@@ -34,11 +33,14 @@ import {
 import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingMismatch";
 import { BrowserSftpFolderError } from "./browserSftpFolderError";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
-import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
-import { isBrowserHostKeyMismatch } from "./browserSsh/browserHostKeyMismatch";
+import { hostKeyRefusedAtCloseNotice } from "./sftpRefusedHostKeyNotice";
+import { markBrowserSftpRefusal } from "./browserSsh/browserSftpSignInRefusal";
 
+import type {
+  BrowserSftpTransportOptions,
+  SftpReconnectState,
+} from "./browserSsh/browserSftpTransport";
 import type { BrowserHostKeyTrustDeps } from "./browserSsh/browserHostKeyTrust";
-import type { BrowserSftpTransportOptions } from "./browserSsh/browserSftpTransport";
 import type { BrowserSshCredential } from "./browserSsh/browserSshClient";
 import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -66,8 +68,11 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
    * server against (`establishBrowserHostKeyTrust`).
    */
   connection: SFTPConnectionConfig;
-  /** Stops the open at any step; the open then rejects with its reason. */
+  /** Stops the open at any step; the open then rejects with its reason. Once
+   * open, stops a reconnect under way and any later one. */
   signal: AbortSignal;
+  /** Told of each reconnect after a dropped session. */
+  onReconnect?: (state: SftpReconnectState) => void;
   /** Called once the server has accepted the sign-in and started SFTP. */
   onSignedIn?: () => void;
   /** Where the exchange files are kept, meet the youngest unanswered file of
@@ -83,6 +88,10 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /** Called where the interrupted run had met the partner, whose own run was
    * therefore ended. */
   onPartnerRunEnded?: () => void;
+  /** Takes the notice of a changed host key that the close of an open that
+   * failed for another reason met. Once open, the connection's
+   * {@link RunConnection.refusedHostKey} tells its owner instead. */
+  onHostKeyRefusedAtClose?: (notice: string) => void;
 };
 
 /** What a page keeps of its SFTP run, for the next one in the same folder. */
@@ -131,12 +140,16 @@ function partnerRole(role: HandshakeRole): HandshakeRole {
   return role === "initiator" ? "responder" : "initiator";
 }
 
-function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
+function transportFor(
+  endpoint: BrowserSftpEndpoint,
+  reconnects?: Pick<BrowserSftpTransportOptions, "signal" | "onReconnect">,
+): FileTransportClient {
   const options: BrowserSftpTransportOptions = {
     ...(endpoint.key === undefined
       ? { password: endpoint.password }
       : { key: endpoint.key }),
     relayUrl: endpoint.relayUrl,
+    ...reconnects,
   };
   return endpoint.transport?.(options) ?? new BrowserSftpTransport(options);
 }
@@ -193,14 +206,19 @@ export async function openSftpRunConnection(
   const {
     connection,
     signal,
+    onReconnect,
     onSignedIn,
     meetYoungestPartnerHello,
     onPartnerFileTooOld,
     runRecord,
     onPartnerRunEnded,
+    onHostKeyRefusedAtClose,
   } = options;
   signal.throwIfAborted();
-  const transport = transportFor(options);
+  const transport = transportFor(options, {
+    signal,
+    ...(onReconnect !== undefined && { onReconnect }),
+  });
   const fileSync: RunFileSyncConnection = new RunFileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
     ...(meetYoungestPartnerHello !== undefined && { meetYoungestPartnerHello }),
@@ -272,6 +290,7 @@ export async function openSftpRunConnection(
         onExchangeCompleted: () => runRecord.nothingLeft(fileSync.id),
       }),
       ...(observedHostKey !== undefined && { observedHostKey }),
+      refusedHostKey: () => fileSync.closed.then(() => fileSync.hostKeyRefusal),
       abortMarker: {
         arm: async (sessionKey, role) => {
           const [selfToken, peerToken] = await Promise.all([
@@ -287,6 +306,8 @@ export async function openSftpRunConnection(
   } catch (error) {
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
+    const notice = hostKeyRefusedAtCloseNotice(fileSync.hostKeyRefusal, error);
+    if (notice !== undefined) onHostKeyRefusedAtClose?.(notice);
     const mismatch =
       error instanceof BilateralModeMismatchError
         ? failureCauseOf(error)
@@ -295,14 +316,7 @@ export async function openSftpRunConnection(
       throw new BrowserSftpFileHandlingMismatchError(mismatch);
     const folderError = folderErrorFor(error, fileSync.id);
     if (folderError !== undefined) throw folderError;
-    // Marked so the alert shows the refusal and its browser step in place of
-    // its fixed partner-verification or temporary-connection copy
-    // (`hasRecoveryHint`).
-    if (
-      isBrowserHostKeyMismatch(error) ||
-      (error instanceof Error && browserSftpSignInRecovery(error) !== undefined)
-    )
-      markStatesItsOwnNextStep(error);
+    if (error instanceof Error) markBrowserSftpRefusal(error);
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort);

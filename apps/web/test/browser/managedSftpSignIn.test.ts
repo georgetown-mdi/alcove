@@ -60,6 +60,7 @@ import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedSftpConnectionSettings } from "@recurring/ManagedSftpConnectionSettings";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
+import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
@@ -730,10 +731,21 @@ describe("a saved exchange's SFTP sign-in", () => {
       await userEvent.fill(passwordField(), PASSWORD);
       await runButton().click();
       await commands.waitForSharedDirectoryHello(target.id);
-      await commands.dropRelayedSessions(target.id);
+      await commands.dropRelayedSessions(target.id, true);
+      await expect
+        .element(
+          page
+            .getByTestId("run-notices")
+            .getByText(SFTP_RECONNECTING_RUN_NOTICE),
+        )
+        .toBeVisible();
       expect((await recordedRun(record.id, since)).failureKind).toBe(
         "transport",
       );
+      await expect
+        .element(page.getByText(SFTP_RECONNECTING_RUN_NOTICE))
+        .not.toBeInTheDocument();
+      await commands.restoreRelayedSessions(target.id);
       const kept = { method: "password", password: PASSWORD };
       expect(await storedSignIn(record.id)).toEqual(kept);
       await expect
@@ -1250,7 +1262,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await expect.element(page.getByText(CHECK_AFTER_RUN)).toBeInTheDocument();
       await expect.element(checkKeyButton()).toBeDisabled();
 
-      await commands.dropRelayedSessions(from.id);
+      await commands.dropRelayedSessions(from.id, true);
       expect((await recordedRun(id, since)).outcome).toBe("failed");
       await expect.element(checkKeyButton()).toBeEnabled();
       expect(keyDialog().query()).toBeNull();

@@ -94,9 +94,9 @@ If the screen shows **Your partner asked for a column you do not send**, choose 
 
 On SFTP, if the screen shows **A message in the folder ended this run**, your partner may have started their side again: choose **Try again** to run with the same invitation. If that run ends the same way, ask your partner for a new invitation.
 
-On SFTP, after a declined server key or a dropped connection, the alert asks for your password or key file again beside **Try again**. After a refused password or key file, or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
+On SFTP, after a declined server key or a lost connection the page could not restore, the alert asks for your password or key file again beside **Try again**. After a refused password or key file, or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
-On SFTP, if your connection drops or you reload the page after your partner started, start the exchange again. Your partner's run is ended, and the page tells you to ask them to start again. If they send you a new invitation, start again with that one.
+On SFTP, if the connection to the server drops, the page connects again by itself. If it cannot and the exchange ends, choose **Try again**; after a reload, start the exchange again. If your partner had already started, their run is ended, and the page tells you to ask them to start again. If they send you a new invitation, start again with that one.
 
 You should see: **Exchange complete** with the downloads below.
 

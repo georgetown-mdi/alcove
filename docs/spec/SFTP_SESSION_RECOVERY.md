@@ -226,7 +226,7 @@ Which release outcome each reading comes from, and what session each leaves behi
 
 ### Re-issuing an operation
 
-The re-issue rules of this section for `delete`, `rename`, exclusive create and `put` are functions of `packages/file-sync/src/sftpOperationRecovery.ts`, with no SFTP library in them, and the CLI's adapter calls them from its re-issue.
+The re-issue rules of this section for `delete`, `rename`, exclusive create and `put` are functions of `packages/file-sync/src/sftpOperationRecovery.ts`, with no SFTP library in them, and the CLI's adapter and [the browser SFTP transport](#the-browser-sftp-transport) both call them.
 `packages/file-sync/test/sftpOperationRecovery.test.ts` holds those functions; the adapter's own decisions, such as never re-issuing a one-shot stream and normalizing to `EEXIST`, are tested in `apps/cli/test/unit/connection/` (`ssh2SftpAdapter.test.ts`, `ssh2SftpAdapterRecovery.test.ts`).
 
 **Per-operation idempotency, applied only on the re-issue.**
@@ -524,16 +524,72 @@ That safety check bounds that package's wait for a transport it does not own; it
 
 ## The browser SFTP transport
 
-The web app's SFTP file transport (`apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`) does not recover a dropped session, a stated limit.
+The web app's SFTP file transport (`apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`) connects again after a dropped session and repeats the operation the drop cut off.
 Every SFTP run of the hosted web app uses it, one-off and recurring ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)).
+It counts sessions with `packages/file-sync/src/sftpSessionGenerations.ts` and repeats operations by `packages/file-sync/src/sftpOperationRecovery.ts`, as the CLI's adapter does, except where [the differences](#where-it-differs-from-the-clis-adapter) below say otherwise.
 
-- **A drop ends the exchange.**
-  Once the channel or the relay socket closes, the operation in flight and every later one reject with an `SftpSessionClosedError`, and none is re-dialed or re-issued.
-  The file-sync connection reports the first such rejection, and the exchange fails with it rather than waiting out its inactivity budget.
-- **One dial.**
-  `connect()` makes one attempt, so `max_reconnect_attempts` bounds nothing on this transport.
-- **No idle release.**
-  The transport implements none of `releaseForIdle`, `ensureConnected`, and `beginTeardown`, so `connection_per_poll` has no effect and one session lasts the whole exchange.
-  It sends the CLI's heartbeat ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)), so a quiet session still sends an SFTP command once each heartbeat interval.
+### What it reconnects after
 
-Recovery as this document states it for the CLI -- the re-dial and re-issue, the accounting, the deferred cleanup-delete record, the session-transition lock, and the idle release -- is a separate stage, projected at 1,000 to 1,500 changed non-test lines ([browser-sftp-proxy.md, Sizing](../notes/browser-sftp-proxy.md#sizing)).
+A drop is a session whose channel or relay socket closed, so that its requests reject with an `SftpSessionClosedError`.
+Everything else stays final: a stall, an oversized file or listing, and an SFTP reply this side refuses (an `SftpProtocolError`, an `SftpPacketTooLargeError`, a name count over the cap).
+The first two of those refusals are final at the start of SFTP on a reconnect too: the server had accepted the sign-in, so each further dial would sign in again.
+A refused `sftp` subsystem (`BrowserSshSubsystemRefusedError`) is not: the SSH library reports a refusal and a drop at that moment alike, so it is dialed again within [the limits](#its-limits), and a server that takes the sign-in and refuses SFTP can be signed in to up to `max_reconnect_attempts` + 1 times in one reconnect.
+A fault below SFTP, such as a corrupted SSH record or a text message from the relay, reaches the transport as a closed session, so it is a drop, and the next dial checks the host key again.
+A failure of the run's first connect is never tried again by the transport.
+
+- **One reconnect at a time.** Every operation a drop cut off waits for the same reconnect, and each is then repeated once. An operation whose repeat is cut off too ends with that loss.
+- **An operation issued once the session is gone** sent nothing, so after the reconnect it runs as a first attempt, by none of the repeat rules. Where a drop cuts that attempt off, it is repeated once, as any other is.
+- **What is never repeated:** a `put` from a stream, an append, and `safeDelete()`. None of the three connects again.
+- **A write whose outcome cannot be known** rejects with `TransportWriteIndeterminateError`, by [the shared rules](#re-issuing-an-operation).
+
+### The host key and the credential on a reconnect
+
+A reconnect asks the person nothing.
+The run's own host-key check, with the pins the first connect was checked against, runs on each dial before the credential is offered.
+
+- **A refused host key ends the run** with the `HostKeyRefusedError` a refused key gives at the first connect. No connection follows it, a teardown's included.
+- **A sign-in that does not succeed ends the run**, refused by the server or cut off after it began, with the failure it gives at the first connect. No connection follows it.
+- **The credential** is held by the transport in memory for the run, as for the first connect, and stored nowhere by a reconnect.
+
+### Its limits
+
+| limit | value | scope | where it is held |
+| --- | --- | --- | --- |
+| Repeated dials | `max_reconnect_attempts` after the first, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` (3) | one reconnect | `redial()` |
+| Pause between dials | 1,000 ms (`SFTP_RECONNECT_DELAY_MS`, `packages/file-sync/src/transportOperationBounds.ts`, the CLI's too) | two dials of one reconnect | `redial()` |
+| Lost sessions | `max_reconnect_attempts`, a separate tally | the run; a loss once the run is closing is not counted | `reconnect()` |
+| Handshake, and the start of SFTP | `server_connect_timeout_ms` each; one that expires at the start of SFTP ends the reconnect, as an `SftpProtocolError` or `SftpPacketTooLargeError` there does | one dial | `establish()` |
+| Refused host keys; failed sign-ins | 1 | the run, its teardown included | `finalRefusal()` |
+| Repeats | 1 | one operation | `recovering()` |
+| One operation with its reconnect and repeat | `inactivityTimeoutMs` | `@alcove/file-sync`'s bound on a transport call | `boundTransport` |
+
+At a limit the operation rejects with the `SftpSessionClosedError` of its own loss, and the run ends as a dropped connection.
+`end()` and an abort of the run stop a reconnect in progress, a dial or a pause, and nothing dials after either.
+While the run closes, an operation that finds the session gone can still reconnect, such as the write of the abort marker or a listing that waits for the partner to read the last file, under every limit but the count of lost sessions, inside `@alcove/file-sync`'s teardown budgets.
+The removal of this side's files at the close never does, since it uses `safeDelete()`.
+
+### Where it differs from the CLI's adapter
+
+- **A delete cut off by a drop checks the file before it removes it.** Where the files are deleted as they are read, a message's name holds only its writer's id and its size, so two messages in a row of one size have one name. A delete that took effect, its reply lost, lets the partner write the next message under that name before this side is back, and removing the name again would lose it: the run would then end at the gap in the sequence numbers. So the transport holds the first 64 bytes of the file it last read, past the header that holds the sequence number, and once a delete of that file was cut off, removes the name only while it still starts with those bytes. The CLI's adapter repeats the delete without this check. A limit: the check and the removal are two requests, and SFTP has no conditional delete, so where the first delete takes effect between them and the partner writes its next message in that moment, that message is still lost, and the run ends at the gap in the sequence numbers.
+- **A file of full size can hold a gap.** `put` keeps up to 32 WRITEs in flight ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)), so where the server failed an earlier WRITE and the drop lost its reply, a file at its full size, which the shared rules take as a write that landed, can lack that part. It takes a message of more than one 64 KiB WRITE put straight to its final name, as `write_without_renaming` does; a temporary file is written again whole. The partner does not accept such a message: it is encrypted, so it fails to decrypt or to parse, and the partner's run ends.
+- **A spent limit has no error of its own.** The CLI names `max_reconnect_attempts`, a setting the web app does not offer.
+- **No idle release.** The transport implements neither `releaseForIdle` nor `ensureConnected`, so `connection_per_poll` has no effect and the session is held between polls. It sends the CLI's heartbeat ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)), so a quiet session still sends an SFTP command once each heartbeat interval.
+- **No record of deletions still owed.** A `safeDelete()` issued with the session gone removes nothing and is not repeated, so a run whose session is gone at that moment can leave the file in the folder: a hello, a lock, an acknowledgement, a message, or a temporary file. The CLI's adapter can leave the same files, but for its own temporary files under `connection_per_poll`, which [the deferred cleanup-delete record](#the-deferred-cleanup-delete-record) covers.
+
+### What the page shows
+
+While a reconnect is under way, the run's page says that the connection was lost and is being made again (`apps/web/src/psi/transport/sftpReconnectNotice.ts`).
+It is a line about the run, not a warning.
+It shows at every reconnect but those made while the run closes, goes when the reconnect ends, whether or not it succeeded, and is not stored.
+
+A host key refused while the run closes is a warning on the run's page (`apps/web/src/psi/transport/sftpRefusedHostKeyNotice.ts`), with the refused key's fingerprint, on a run that completed and on one that failed for another reason.
+A run that ends on the refused key states it as its failure, and no warning is added.
+The warning is not stored, and it has these limits:
+
+- **A run the person cancelled or left** shows none.
+- **A saved exchange run again** before the earlier run's close has ended does not show the earlier run's warning. The next run checks the server's key itself.
+- **A scheduled run** writes it to the diagnostic log alone.
+- **A close that reaches its time limit** can meet the key after the warning was due, and then none is shown.
+- **A failed run** keeps its own failure beside the warning, where the CLI ends such a run on the refused key.
+
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, and each limit); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close); `apps/web/test/browser/managedRunFailureNotice.test.ts` (an earlier run's late warning).

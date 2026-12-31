@@ -21,6 +21,7 @@ import { MANAGED_EXPORTS_INITIAL } from "@recurring/managedRunExportModel";
 import { MANAGED_LOAD_INITIAL } from "@recurring/managedRunLoadModel";
 import { MANAGED_RECOVERY_INITIAL } from "@recurring/managedRunRecoveryModel";
 import { MANAGED_STORE_READS_INITIAL } from "@recurring/managedSurfaceReadsModel";
+import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
 
@@ -329,6 +330,20 @@ describe("what the driver reports along the way", () => {
       { type: "run-settled" },
     ]);
     expect(state.warnings).toEqual(["first", "second"]);
+  });
+
+  test("a withdrawn line that asks nothing goes, and the rest stay", () => {
+    const [reconnecting] = appendSanitizedRunWarning(
+      [],
+      SFTP_RECONNECTING_RUN_NOTICE,
+    );
+    const state = fold([
+      { type: "run-started" },
+      { type: "notice-raised", escapedNotice: displayText`first` },
+      { type: "notice-raised", escapedNotice: reconnecting },
+      { type: "warning-withdrawn", message: SFTP_RECONNECTING_RUN_NOTICE },
+    ]);
+    expect(state.notices).toEqual(["first"]);
   });
 
   test("a withdrawn notice goes, and the rest stay", () => {
