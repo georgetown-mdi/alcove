@@ -1065,7 +1065,9 @@ describe("applying a partner's terms update", () => {
     await expect.element(lineFor(DOB_LINE)).toHaveValue("column:dob");
     await expect
       .element(lineFor(DOB_LINE))
-      .toHaveAccessibleDescription("Its dates are read as YYYY-MM-DD.");
+      .toHaveAccessibleDescription(
+        "Its dates are read as YYYY-MM-DD. Usable in 1 of 1 record.",
+      );
     await expect.element(lineFor(PHONE_LINE)).toHaveValue("");
     await expectNoAxeViolations(app.container);
 
@@ -1144,7 +1146,9 @@ describe("applying a partner's terms update", () => {
     await expect.element(format).toHaveValue("MM/DD/YYYY");
     await expect
       .element(format)
-      .toHaveAccessibleDescription(DATE_FORMAT_CHOICE_TEXT);
+      .toHaveAccessibleDescription(
+        `${DATE_FORMAT_CHOICE_TEXT} Usable in 1 of 1 record.`,
+      );
     await userEvent.selectOptions(format, "DD/MM/YYYY");
     await expect.element(format).toHaveValue("DD/MM/YYYY");
     await expectNoAxeViolations(app.container);
@@ -1401,6 +1405,9 @@ describe("applying a partner's terms update", () => {
         .element(page.getByText(READING_TERMS_INPUT_TEXT))
         .toBeVisible();
       await expect.poll(() => reads.length).toBeGreaterThan(0);
+      await expect
+        .element(lineFor(DOB_LINE))
+        .not.toHaveAccessibleDescription(/usable/i);
       await userEvent.selectOptions(lineFor(DOB_LINE), "column:dob");
       await expectLead(true);
       release();
@@ -1414,7 +1421,9 @@ describe("applying a partner's terms update", () => {
       .not.toBeInTheDocument();
     await expect
       .element(lineFor(DOB_LINE))
-      .toHaveAccessibleDescription("Its dates are read as YYYY-MM-DD.");
+      .toHaveAccessibleDescription(
+        "Its dates are read as YYYY-MM-DD. Usable in 1 of 1 record.",
+      );
     await expectLead(true);
 
     await userEvent.selectOptions(lineFor(DOB_LINE), "column:client_dob");
@@ -1442,7 +1451,8 @@ describe("applying a partner's terms update", () => {
     await checkUpdate(update);
     await chooseTermsInputFile(
       `${[...LINKAGE_COLUMNS, "phone"].join(",")}\n` +
-        "Ada,Lovelace,12/31/1965,123456781,202-555-0143\n",
+        "Ada,Lovelace,12/31/1965,123456781,202-555-0143\n" +
+        "Grace,Hopper,12/30/1966,123456782,202-555-0144\n",
     );
     const format = lineFor(`${DOB_LINE}: date format`);
     await expect.element(format).toHaveValue("");
@@ -1450,13 +1460,18 @@ describe("applying a partner's terms update", () => {
       .element(format)
       .toHaveAccessibleDescription(
         "Not all dates in this column are written as YYYY-MM-DD. Choose the " +
-          "format they are written in.",
+          "format they are written in. No record in your file has a usable " +
+          "value. Check the column and its date format.",
       );
+    // It only informs.
+    await expectLead(true);
     await userEvent.selectOptions(format, "MM/DD/YYYY");
     await expect.element(format).toHaveValue("MM/DD/YYYY");
     await expect
       .element(format)
-      .toHaveAccessibleDescription("Its dates are read as MM/DD/YYYY.");
+      .toHaveAccessibleDescription(
+        "Its dates are read as MM/DD/YYYY. Usable in 2 of 2 records.",
+      );
     await userEvent.click(acceptButton());
     await expect
       .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
@@ -1464,6 +1479,68 @@ describe("applying a partner's terms update", () => {
     const saved = (await getManagedExchange(record.id))!.exchangeFile;
     expect(JSON.stringify(saved.standardization)).toContain(
       '"inputFormat":"MM/DD/YYYY"',
+    );
+  });
+
+  test("a changed count is said once with its line's name, those there at first are not, and no value of the file is shown", async () => {
+    const metadata = inferMetadata([...LINKAGE_COLUMNS, "phone"], []);
+    const update = await updateAddingPhone();
+    const { linkageTerms } = await decodeTermsUpdate(
+      update,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const record = await storedAgencyB(
+      metadata,
+      undefined,
+      getDefaultStandardization(metadata, linkageTerms, {
+        dateInputFormat: "YYYY-MM-DD",
+      }),
+    );
+    renderSection(record);
+    await checkUpdate(update);
+    const status = listenForStatus();
+    const counts = () => status.heard().filter((text) => /usable/i.test(text));
+    try {
+      await chooseTermsInputFile(
+        `${[...LINKAGE_COLUMNS, "phone"].join(",")}\n` +
+          "Ada,Lovelace,12/31/1965,123456781,202-555-0143\n" +
+          "Grace,Hopper,12/30/1966,123456782,\n",
+      );
+      await expect
+        .element(lineFor(PHONE_LINE))
+        .toHaveAccessibleDescription("Usable in 1 of 2 records.");
+      await flushPendingUpdates();
+      expect(counts()).toEqual([]);
+
+      const said: Array<string> = [];
+      for (const [control, value, count] of [
+        [
+          PHONE_LINE,
+          "column:last_name",
+          "No record in your file has a usable value. Check the column.",
+        ],
+        [PHONE_LINE, "column:phone", "Usable in 1 of 2 records."],
+        [`${DOB_LINE}: date format`, "MM/DD/YYYY", "Usable in 2 of 2 records."],
+      ]) {
+        await userEvent.selectOptions(lineFor(control), value);
+        said.push(`${control.replace(": date format", "")}: ${count}`);
+        await expect.poll(counts).toEqual(said);
+        await expect
+          .element(lineFor(control))
+          .toHaveAccessibleDescription(new RegExp(`${count}$`));
+        await expectLead(true);
+        await expectNoAxeViolations(app.container);
+      }
+      await flushPendingUpdates();
+      expect(counts()).toEqual(said);
+      expect(app.container.textContent).not.toMatch(
+        /Lovelace|Hopper|1965|1966|12345678|555/,
+      );
+    } finally {
+      status.stop();
+    }
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      record.exchangeFile,
     );
   });
 

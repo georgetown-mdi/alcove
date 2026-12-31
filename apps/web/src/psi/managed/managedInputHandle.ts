@@ -29,11 +29,19 @@
  * the results write applies the same unattended rule -- query, never prompt.
  */
 
-import { MAX_CSV_FILE_BYTES, loadCSVColumnSample } from "@alcove/csv/file";
+import {
+  MAX_CSV_FILE_BYTES,
+  loadCSVColumnSample,
+  loadCSVFirstRows,
+} from "@alcove/csv/file";
 import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
+import {
+  COUNTED_RECORDS_MAX,
+  managedFirstRecordsOf,
+} from "./managedFieldCounts";
 import {
   ManagedInputError,
   ManagedInputFileMissingError,
@@ -55,6 +63,7 @@ import type {
   ManagedDateRead,
   ManagedInputHeader,
 } from "./managedTermsColumns";
+import type { ManagedFirstRecords } from "./managedFieldCounts";
 
 /** The one name a run reads its input by, inside the exchange's working folder.
  * It is the name the command-line export's emitted command reads
@@ -394,7 +403,45 @@ export async function readManagedInputHeader(
   ) => ReadonlyArray<ManagedDateRead> = () => [],
   permission: HandlePermissionQuery = browserHandlePermission,
 ): Promise<ManagedInputHeader> {
+  return inputHeaderOf(
+    await openManagedInput(source, permission),
+    exchangeFile,
+    datesToRead,
+  );
+}
+
+/**
+ * What the review of a terms change reads of the input `source` names:
+ * {@link readManagedInputHeader}'s header, and the file's first records, for the
+ * page to count over while the review is open. A file whose first records cannot
+ * be read has a header and no records.
+ *
+ * @throws {Error} where the file cannot be opened or its header cannot be read.
+ */
+export async function readManagedInputForReview(
+  source: ManagedInputSource,
+  exchangeFile: ExchangeSpec,
+  datesToRead: (header: ManagedInputHeader) => ReadonlyArray<ManagedDateRead>,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<{
+  header: ManagedInputHeader;
+  records: ManagedFirstRecords | undefined;
+}> {
   const file = await openManagedInput(source, permission);
+  const header = await inputHeaderOf(file, exchangeFile, datesToRead);
+  const records = await loadCSVFirstRows(
+    file,
+    COUNTED_RECORDS_MAX + 1,
+    exchangeFile.csvDelimiter,
+  ).then(managedFirstRecordsOf, () => undefined);
+  return { header, records };
+}
+
+async function inputHeaderOf(
+  file: File,
+  exchangeFile: ExchangeSpec,
+  datesToRead: (header: ManagedInputHeader) => ReadonlyArray<ManagedDateRead>,
+): Promise<ManagedInputHeader> {
   const sampleOf = (
     selectColumn: (columns: Array<string>) => string | undefined,
   ) =>

@@ -1,5 +1,8 @@
-import { NativeSelect, Stack } from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
 
+import { NativeSelect, Stack, VisuallyHidden } from "@mantine/core";
+
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import styles from "@styles/app.module.css";
@@ -14,6 +17,7 @@ import {
   TERMS_COLUMNS_TEXT,
   dateFormatChoosable,
   dateFormatText,
+  fieldCountText,
   fieldLineLabels,
   fieldLineNotes,
   fieldLineRow,
@@ -24,13 +28,17 @@ import type {
   ManagedFieldChoice,
   ManagedFieldLine,
 } from "@psi/managed/managedTermsFieldChoices";
+import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 
 type Pick = (choice: ManagedFieldChoice) => void;
 
-/** A line, and what names it. */
+type Counts = ReadonlyMap<string, ManagedFieldCount>;
+
+/** A line, what names it, and the count of its usable values. */
 interface NamedLine {
   line: ManagedFieldLine;
   label: string;
+  count: ManagedFieldCount | undefined;
 }
 
 /**
@@ -38,19 +46,26 @@ interface NamedLine {
  * format of its dates, each with a choice where the exchange can store one.
  * The lines the change adds, or that had no column, come first, and keep their
  * place once one is chosen. `choosable` is whether the exchange stores a choice
- * at all.
+ * at all. `counts` has the count of each field's usable values, by its name.
  */
 export function ManagedTermsFieldList({
   lines,
+  counts,
   choosable,
   onPick,
 }: {
   lines: ReadonlyArray<ManagedFieldLine>;
+  counts: Counts;
   choosable: boolean;
   onPick: Pick;
 }) {
   const labels = fieldLineLabels(lines.map(({ field }) => field));
-  const named = lines.map((line, index) => ({ line, label: labels[index] }));
+  const named = lines.map((line, index): NamedLine => ({
+    line,
+    label: labels[index],
+    count: counts.get(line.field.name),
+  }));
+  const spoken = useChangedCounts(named);
   return (
     <div className={styles.termsColumns}>
       <p className={styles.small}>
@@ -72,24 +87,64 @@ export function ManagedTermsFieldList({
             <legend>{heading}</legend>
             {choosable ? (
               <Stack gap="sm" mt="xs">
-                {held.map(({ line, label }) => (
+                {held.map(({ line, label, count }) => (
                   <FieldLine
                     key={line.field.name}
                     line={line}
                     label={label}
+                    count={count}
                     onPick={onPick}
                   />
                 ))}
               </Stack>
             ) : (
               <ConfigRowList
-                rows={held.map(({ line, label }) => fieldLineRow(line, label))}
+                rows={held.map(({ line, label, count }) =>
+                  fieldLineRow(line, label, count),
+                )}
               />
             )}
           </fieldset>
         ))}
+      <VisuallyHidden role="status">{spoken}</VisuallyHidden>
     </div>
   );
+}
+
+/** The counts that changed since the list was shown, each with its line's name,
+ * for the list's one live region: every count is on the page already, and those
+ * there at first are read with their controls. */
+function useChangedCounts(lines: ReadonlyArray<NamedLine>): string {
+  const [spoken, setSpoken] = useState("");
+  const said = useRef<ReadonlyMap<string, string>>(undefined);
+  const now = lines.flatMap(({ line, label, count }) => {
+    const text = fieldCountText(line, count);
+    return text === undefined ? [] : [[label, text] as const];
+  });
+  useEffect(() => {
+    const before = said.current;
+    said.current = new Map([...(before ?? []), ...now]);
+    setSpoken("");
+    const changed = now.filter(
+      ([label, text]) => before !== undefined && before.get(label) !== text,
+    );
+    if (changed.length === 0) return;
+    // Behind what the review itself says of the same choice.
+    const timer = setTimeout(
+      () =>
+        setSpoken(
+          changed.map(([label, text]) => `${label}: ${text}`).join(" "),
+        ),
+      ARRIVAL_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [JSON.stringify(now)]);
+  return spoken;
+}
+
+function joined(notes: ReadonlyArray<string | undefined>): string | undefined {
+  const said = notes.filter((note) => note !== undefined);
+  return said.length > 0 ? said.join(" ") : undefined;
 }
 
 // An option's value is this mark and the header as the file spells it, so no
@@ -98,12 +153,23 @@ const COLUMN_MARK = "column:";
 const NONE = "none";
 
 /** The choice of column of one line, a native select as the acceptor's columns
- * step uses, and beside it the format of its dates. */
-function FieldLine({ line, label, onPick }: NamedLine & { onPick: Pick }) {
+ * step uses, and beside it the format of its dates. The count of usable values
+ * describes the last of the two, which decides it. */
+function FieldLine({
+  line,
+  label,
+  count,
+  onPick,
+}: NamedLine & { onPick: Pick }) {
   const { field, chosen, column, inFile, columnChoices, dates, notInFile } =
     line;
   const noneOffered = notInFile !== undefined && "offered" in notInFile;
-  const notes = fieldLineNotes(line);
+  const formatOffered = dates !== undefined && dateFormatChoosable(line);
+  const counted = fieldCountText(line, count);
+  const notes = joined([
+    ...fieldLineNotes(line),
+    formatOffered ? undefined : counted,
+  ]);
   const value = inFile
     ? COLUMN_MARK + column
     : chosen?.column === null
@@ -113,7 +179,7 @@ function FieldLine({ line, label, onPick }: NamedLine & { onPick: Pick }) {
     <div className={styles.fieldLine}>
       <NativeSelect
         label={label}
-        description={notes.length > 0 ? notes.join(" ") : undefined}
+        description={notes}
         inputWrapperOrder={["label", "input", "description", "error"]}
         value={value}
         data={[
@@ -143,10 +209,10 @@ function FieldLine({ line, label, onPick }: NamedLine & { onPick: Pick }) {
           });
         }}
       />
-      {dates !== undefined && dateFormatChoosable(line) && (
+      {formatOffered && (
         <NativeSelect
           label={`${label}: date format`}
-          description={dateFormatText(line)}
+          description={joined([dateFormatText(line), counted])}
           inputWrapperOrder={["label", "input", "description", "error"]}
           value={dates.formats.includes(dates.format) ? dates.format : ""}
           data={[

@@ -562,6 +562,24 @@ export function managedDateReads(
   });
 }
 
+/** The fields with a choice whose column's dates `header` was read without. */
+export function managedDatesUnread(
+  before: ExchangeSpec,
+  terms: LinkageTerms,
+  header: ManagedInputHeader,
+  choices: ReadonlyArray<ManagedFieldChoice> = [],
+): Array<string> {
+  return managedDateReads(before, terms, header, choices)
+    .filter(
+      ({ field, column }) =>
+        choices.some((choice) => choice.field === field) &&
+        header.dates?.some(
+          (held) => held.field === field && held.column === column,
+        ) !== true,
+    )
+    .map(({ field }) => field);
+}
+
 /** How the dates of one line are read. */
 export interface ManagedLineDates {
   /** The layout a run reads them under. */
