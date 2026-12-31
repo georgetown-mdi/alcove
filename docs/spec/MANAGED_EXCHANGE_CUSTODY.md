@@ -628,8 +628,10 @@ writes hold it alike; the command-line export does not.
 
 - **It is written unparsed.** An accounting this build cannot read is written as
   stored, for a build that can read it, and does not refuse the backup.
-- **It holds no verification keys.** They are in no browser store, only in the
-  files a run hands over.
+- **It holds no verification keys.** They are in the files a run hands over, and
+  in the browser only on a [parked results
+  entry](MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run), which no
+  export reads.
 - **Too large, it is left out whole.** An import reads at most 20,000,000 bytes
   (`MAX_ARTIFACT_IMPORT_BYTES`), some thousands of runs. Where the accounting
   would take the file past that, the export writes `null` in its place and sets

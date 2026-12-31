@@ -30,8 +30,9 @@
  * for weeks would accumulate them -- so the written file or the parked copy is
  * what the operator returns to. The run's exchange record, its verification keys
  * and its agreed terms are written into the folder beside the results, for a run
- * that stopped after it sent as for one that completed; they are never parked,
- * and a folder that did not take them is stated at the next visit. Last, the rotated
+ * that stopped after it sent as for one that completed. A folder that did not
+ * take them is stated at the next visit, and they are parked only with the
+ * results of a completed run ({@link parkUnattendedResults}). Last, the rotated
  * exchange is backed up into that folder where its grant holds with nobody
  * present ({@link backUpUnattendedRun}), and otherwise left asking for a backup.
  *
@@ -50,6 +51,7 @@ import { armLeavePagePrompt } from "@utils/leavePagePrompt";
 import { checkForAppShellUpdate } from "@utils/appShellUpdate";
 
 import { appendSanitizedRunWarning } from "../runWarnings";
+import { exchangeRecordFiles } from "../exchangeRecordFiles";
 
 import { CLOSE_OUTCOME_WARNINGS } from "../exchangeLifecycle";
 import { delayUntilAborted } from "../delayUntilAborted";
@@ -553,7 +555,8 @@ async function runUnattendedAttempt(
  * A run that signed a receipt delivers it by the same rule in a write of its
  * own ({@link deliverUnattendedReceipt}), so the two can land in different
  * places, and the entry records where each went. Its exchange record goes into
- * the folder first, and the entry says so where the folder did not take it. A run
+ * the folder first, and the entry says so where the folder did not take it, and
+ * holds its files where it holds the results ({@link parkUnattendedResults}). A run
  * with no results table -- a count-only run, or one whose agreed terms give this
  * party no output -- delivers only that record and receipt: there is no results
  * file to write or keep, and the run's own bookkeeping already states what it
@@ -632,14 +635,18 @@ async function deliverUnattendedResults(
     return;
   }
   try {
-    await parkRunResults(id, {
-      kind: "results",
-      runAt,
-      fileName,
-      csv,
-      ...details,
-      ...(fallback === "none" ? {} : { fallback }),
-    });
+    await parkUnattendedResults(
+      id,
+      {
+        kind: "results",
+        runAt,
+        fileName,
+        csv,
+        ...details,
+        ...(fallback === "none" ? {} : { fallback }),
+      },
+      recordState.recordNotWritten === undefined ? undefined : disclosed?.audit,
+    );
     return;
   } catch (error) {
     log.warn(
@@ -649,6 +656,38 @@ async function deliverUnattendedResults(
     );
   }
   await recordUnattendedRefusal(id, runAt, receipt, recordState);
+}
+
+/**
+ * Park a completed run's results, with the three files of the exchange record
+ * the folder did not take where `unwritten` is one. Where the store does not
+ * take the two together, the results are tried once more alone, so the record
+ * never costs the operator the rows.
+ *
+ * @throws if the results could not be stored ({@link parkRunResults}).
+ */
+async function parkUnattendedResults(
+  id: string,
+  results: ParkedRunResults,
+  unwritten: BuiltExchangeRecord | undefined,
+): Promise<void> {
+  if (unwritten !== undefined) {
+    try {
+      await parkRunResults(id, {
+        ...results,
+        recordFiles: exchangeRecordFiles(unwritten),
+      });
+      return;
+    } catch (error) {
+      log.warn(
+        `scheduled managed exchange ${id}: this browser would not store the ` +
+          `run's results with its exchange record, so the results are tried ` +
+          `alone:`,
+        error,
+      );
+    }
+  }
+  await parkRunResults(id, results);
 }
 
 /**

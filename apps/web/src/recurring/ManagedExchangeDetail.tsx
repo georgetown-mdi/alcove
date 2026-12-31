@@ -48,6 +48,7 @@ import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { dateTimeLabel } from "@psi/formatting";
 
+import { AGREED_TERMS_DOWNLOAD_LABEL } from "@exchange/RunSurface";
 import { maxAgeCadenceNote } from "@exchange/manageOfferModel";
 import styles from "@styles/app.module.css";
 
@@ -148,6 +149,7 @@ import type {
 import type { ConfigRow } from "./managedDetailModel";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
+import type { ExchangeRecordFiles } from "@psi/exchangeRecordFiles";
 import type { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -1267,6 +1269,9 @@ export function ParkedResultsView({
                   Download result
                 </Button>
               )}
+              {parked?.recordFiles !== undefined && (
+                <KeptRecordDownloads files={parked.recordFiles} />
+              )}
               {receipt !== undefined && (
                 <Button
                   variant="light"
@@ -1297,6 +1302,28 @@ export function ParkedResultsView({
       )}
     </div>
   );
+}
+
+/** The files of a run's record kept with its results, under the labels a
+ * completed run offers them by. */
+function KeptRecordDownloads({ files }: { files: ExchangeRecordFiles }) {
+  return [
+    { label: "Download record (safe to share)", file: files.record },
+    { label: "Download verification keys (keep private)", file: files.keys },
+    { label: AGREED_TERMS_DOWNLOAD_LABEL, file: files.terms },
+  ].map(({ label, file }) => (
+    <Button
+      key={file.fileName}
+      className={styles.wrapLabel}
+      variant="light"
+      mt="xs"
+      onClick={() =>
+        triggerBlobDownload(file.fileName, file.content, "application/json")
+      }
+    >
+      {label}
+    </Button>
+  ));
 }
 
 /**

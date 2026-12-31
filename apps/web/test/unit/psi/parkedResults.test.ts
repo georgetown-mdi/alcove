@@ -36,6 +36,12 @@ function parked(runAt = RUN_AT): ParkedRunResults {
   };
 }
 
+const RECORD_FILES = {
+  record: { fileName: "alcove-record-a.json", content: '{"a":1}\n' },
+  keys: { fileName: "alcove-record-a.keys.json", content: '{"k":1}\n' },
+  terms: { fileName: "alcove-record-a.terms.json", content: '{"t":1}\n' },
+};
+
 function results(...entries: ParkedResults["entries"]): ParkedResults {
   return { version: PARKED_RESULTS_VERSION, entries };
 }
@@ -176,6 +182,61 @@ describe("what a stored set of parked results admits", () => {
         ],
       }),
     ).toThrow();
+  });
+
+  test("round-trips a run's three record files beside its results, all of them or none", () => {
+    const value = results({
+      ...parked(),
+      fallback: "ungranted",
+      recordNotWritten: "ungranted",
+      recordFiles: RECORD_FILES,
+    });
+    expect(parseParkedResults(value)).toEqual(value);
+    const { terms: _terms, ...withoutTerms } = RECORD_FILES;
+    for (const recordFiles of [
+      withoutTerms,
+      { ...RECORD_FILES, receipt: RECORD_FILES.record },
+      { ...RECORD_FILES, keys: { fileName: "", content: "{}" } },
+    ])
+      expect(() =>
+        parseParkedResults(results({ ...parked(), recordFiles } as never)),
+      ).toThrow();
+  });
+
+  test("rejects a run's record files on every entry that holds no results", () => {
+    const entries: ParkedResults["entries"] = [
+      {
+        kind: "written",
+        runAt: RUN_AT,
+        fileName: "alcove-results.csv",
+        directoryName: "Riverbend results",
+      },
+      { kind: "storage-refused", runAt: RUN_AT },
+      { kind: "too-large", runAt: RUN_AT, resultBytes: 1 },
+      {
+        kind: "receipt",
+        runAt: RUN_AT,
+        receipt: {
+          kind: "written",
+          fileName: "alcove-receipt.json",
+          directoryName: "Riverbend results",
+        },
+      },
+      {
+        kind: "record-not-written",
+        runAt: RUN_AT,
+        recordNotWritten: "ungranted",
+      },
+      { kind: "files-not-kept", runAt: RUN_AT },
+    ];
+    for (const entry of entries) {
+      expect(parseParkedResults(results(entry))).toEqual(results(entry));
+      expect(() =>
+        parseParkedResults(
+          results({ ...entry, recordFiles: RECORD_FILES } as never),
+        ),
+      ).toThrow();
+    }
   });
 
   test("rejects a files-not-kept entry that holds any of the files", () => {
@@ -321,6 +382,13 @@ describe("the retention the surface states", () => {
     expect(retainParkedResults(value, expiry - 1).entries).toHaveLength(1);
     expect(retainParkedResults(value, expiry).entries).toHaveLength(0);
     expect(retainParkedResults(value, expiry + DAY_MS).entries).toHaveLength(0);
+  });
+
+  test("takes a run's record files with its results", () => {
+    const value = results({ ...parked(), recordFiles: RECORD_FILES });
+    const expiry = runAtMs + PARKED_RESULTS_RETENTION_DAYS * DAY_MS;
+    expect(retainParkedResults(value, expiry - 1)).toEqual(value);
+    expect(retainParkedResults(value, expiry).entries).toEqual([]);
   });
 
   test("holds the refused state exactly as long as results themselves", () => {

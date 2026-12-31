@@ -40,6 +40,7 @@ import {
   markManagedBackupIfCurrent,
 } from "../../../src/psi/managed/managedExchangeStore.js";
 import { CLOSE_OUTCOME_WARNINGS } from "../../../src/psi/exchangeLifecycle.js";
+import { exchangeRecordFiles } from "../../../src/psi/exchangeRecordFiles.js";
 import { getManagedLocalState } from "../../../src/psi/managed/managedLocalState.js";
 import { onScheduledRecordChange } from "../../../src/psi/managed/managedRecordChanges.js";
 
@@ -727,6 +728,111 @@ describe("the exchange record of a scheduled run", () => {
     warn.mockRestore();
   });
 
+  test("is kept in this browser with the results where the folder took neither", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    await runAttempt(grantedFolder({ permission: "prompt" }).record);
+
+    expect(mockedPark).toHaveBeenCalledTimes(1);
+    const [, kept] = mockedPark.mock.calls[0];
+    expect(kept).toMatchObject({
+      fallback: "ungranted",
+      recordNotWritten: "ungranted",
+      recordFiles: exchangeRecordFiles(audit),
+    });
+    const { keys, record, terms } = kept.recordFiles ?? {};
+    expect([keys, record, terms].map((file) => file?.fileName)).toEqual(
+      RECORD_FILES,
+    );
+
+    // A folder that took the keys and then failed: the three stay together.
+    const partial = grantedFolder({
+      write: (fileName) =>
+        fileName === RECORD_FILES[0]
+          ? Promise.resolve()
+          : Promise.reject(new Error("the disk is full")),
+    });
+    await runAttempt(partial.record);
+    expect(partial.written).toHaveLength(1);
+    expect(mockedPark.mock.calls[1][1].recordFiles).toEqual(
+      exchangeRecordFiles(audit),
+    );
+    warn.mockRestore();
+  });
+
+  test("is not kept in this browser where the folder took it, or none is held", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    const resultsRefused = grantedFolder({
+      write: (fileName) =>
+        fileName.startsWith("alcove-results-")
+          ? Promise.reject(new Error("the disk is full"))
+          : Promise.resolve(),
+    });
+
+    await runAttempt(resultsRefused.record);
+    await runAttempt(RECORD);
+
+    expect(mockedPark).toHaveBeenCalledTimes(2);
+    for (const [, kept] of mockedPark.mock.calls)
+      expect(kept).not.toHaveProperty("recordFiles");
+    warn.mockRestore();
+  });
+
+  test("does not cost the results where this browser would not store the two together", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    mockedPark.mockRejectedValueOnce(new Error("quota exceeded"));
+
+    await runAttempt(grantedFolder({ permission: "prompt" }).record);
+
+    expect(mockedPark).toHaveBeenCalledTimes(2);
+    const [[, together], [, alone]] = mockedPark.mock.calls;
+    const { recordFiles, ...results } = together;
+    expect(recordFiles).toBeDefined();
+    expect(alone).toEqual(results);
+    expect(alone.recordNotWritten).toBe("ungranted");
+    expect(mockedRefusal).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("is in no backup the run writes while this browser keeps it", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({
+      write: (fileName) =>
+        fileName.startsWith("alcove-backup-")
+          ? Promise.resolve()
+          : Promise.reject(new Error("the disk is full")),
+    });
+    mockedRead.mockResolvedValue({
+      ...buildManagedExchangeRecord({
+        label: RECORD.label,
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        }),
+        side: "inviter",
+        sharedSecret: RUN_SECRET,
+      }),
+      id: RECORD.id,
+      workingDirectoryHandle: folder.record.workingDirectoryHandle,
+    });
+    mockedMark.mockResolvedValue("marked");
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    await runAttempt(folder.record);
+
+    expect(mockedPark.mock.calls[0][1].recordFiles).toBeDefined();
+    expect(folder.written).toHaveLength(1);
+    const [backup] = folder.written;
+    expect(backup.fileName).toContain("alcove-backup-");
+    for (const secret of Object.values(audit.keys.salts))
+      expect(backup.text).not.toContain(secret);
+    expect(backup.text).not.toContain("alcove-record-");
+    warn.mockRestore();
+  });
+
   test("is stated on the entry of results kept in this browser, and on the refused state", async () => {
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     const folder = grantedFolder({ permission: "prompt" });
@@ -735,7 +841,8 @@ describe("the exchange record of a scheduled run", () => {
 
     await runAttempt(folder.record);
 
-    expect(mockedPark.mock.calls[0][1]).toMatchObject({
+    expect(mockedPark).toHaveBeenCalledTimes(2);
+    expect(mockedPark.mock.calls[1][1]).toMatchObject({
       fallback: "ungranted",
       recordNotWritten: "ungranted",
     });
@@ -783,6 +890,7 @@ describe("the exchange record of a scheduled run", () => {
       recordNotWritten: "write-failed",
       stopped: true,
     });
+    expect(mockedPark).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 

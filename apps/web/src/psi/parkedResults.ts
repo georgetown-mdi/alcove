@@ -10,8 +10,9 @@
  * write of its own, so the receipt and the results can land in different
  * places; the run's entry says where each went. A run's exchange record goes to
  * the folder too, and where the folder did not take it the entry says so; its
- * files are never kept here. Nor is any file of a run the operator started:
- * where its page was left, an entry names the files nothing kept.
+ * three files are kept here only on an entry that holds the run's results. No
+ * file of a run the operator started is kept here: where its page was left, an
+ * entry names the files nothing kept.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -37,6 +38,10 @@ import { z } from "zod";
 
 import { parseStoredInstant } from "./managed/managedExchangeRecord";
 
+import type {
+  ExchangeRecordFile,
+  ExchangeRecordFiles,
+} from "./exchangeRecordFiles";
 import type { PairTableFactors } from "./resultSizeProjection";
 import type { ZodType } from "zod";
 
@@ -108,6 +113,11 @@ export interface ParkedRunResults extends ParkedRunEntry {
   fallback?: ParkedResultsFallback;
   /** Where the run's signed receipt went, where it signed one. */
   receipt?: RunReceiptDelivery;
+  /** The run's exchange record, its verification keys and its agreed terms,
+   * where the folder did not take them all and this browser stored them. With
+   * the input the keys can show which rows matched, so no other shape has this
+   * field: the files are here only while the results are. */
+  recordFiles?: ExchangeRecordFiles;
 }
 
 /** One scheduled run's results as written into the folder the operator granted.
@@ -241,6 +251,18 @@ const receiptDeliverySchema: ZodType<RunReceiptDelivery> = z.discriminatedUnion(
   ],
 );
 
+const recordFileSchema: ZodType<ExchangeRecordFile> = z
+  .object({ fileName: z.string().min(1), content: z.string().min(1) })
+  .strict();
+
+const recordFilesSchema: ZodType<ExchangeRecordFiles> = z
+  .object({
+    record: recordFileSchema,
+    keys: recordFileSchema,
+    terms: recordFileSchema,
+  })
+  .strict();
+
 /** The fields every entry holds, spread into each shape below: the union is
  * `.strict()` shape by shape, so a shared base has to be spread rather than
  * extended. */
@@ -267,6 +289,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       matchedRecordCount: z.int().min(0).optional(),
       fallback: fallbackSchema.optional(),
       receipt: receiptDeliverySchema.optional(),
+      recordFiles: recordFilesSchema.optional(),
     })
     .strict(),
   z
