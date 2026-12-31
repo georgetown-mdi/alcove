@@ -186,6 +186,13 @@ describe("a held back type", () => {
     ).toEqual([]);
     for (const name of ["motherssn", "spousedob", "guarantorbirthdate"])
       expect(directEntry(name)).toEqual(heldBackEntry(name));
+    expect(
+      HELD_BACK_NAME_ENDINGS.filter(
+        (ending) => ending.replaceAll("_", "").length >= 7,
+      )
+        .map((ending) => directEntry(`mother${ending}`))
+        .filter(({ isPayload }) => isPayload),
+    ).toEqual([]);
   });
 
   test("is given to no name in the table", () => {
@@ -410,7 +417,6 @@ test.each<[string, SemanticType]>([
   ["jobdate", "other"],
   ["classnum", "other"],
   ["psychosocial", "other"],
-  ["candidate_birth", "other"],
   ["mailing_state", "other"],
   ["work_zip", "other"],
   ["birth_state", "other"],

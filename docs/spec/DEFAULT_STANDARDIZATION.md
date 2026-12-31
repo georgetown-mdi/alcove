@@ -2277,8 +2277,10 @@ direct mode a partner on such a version sends these columns.
 
 This goes by the header alone.
 A header that is a code (`PID.5.1`), a question (`What is your name?`), or an
-ID name not recognized as one (`SSID`), and one with a word that is not listed,
-is sent in direct mode, whatever the column holds.
+ID name not recognized as one (`SSID`), and one with a word that is not listed
+(`DOB mm/dd/yyyy`), is sent in direct mode, whatever the column holds, unless
+its ending is that of an identifier name or one of the SSN and date of birth
+names below that are held back whatever stands before them.
 The list a run shows before it starts is where the person running it sees each
 column sent and each one held back.
 
@@ -2291,7 +2293,8 @@ a space, so `PAT_NAME`, `HomeAddress1`, `Address (Mailing)`, and
 A last part in brackets is also read as left out, so `DOB (mm/dd/yyyy)` and
 `Given Name(s)` are held back as `DOB` and `Given Name`, and `Address (Work)` as
 `Address`.
-A word for the person can be plural or possessive, as in `Clients Last Name` or
+A word for the person can take an `s`, plural or possessive, as in
+`Clients Last Name` or
 `Patient's Name`.
 A name in the tables above keeps its type there, and an identifier name
 ([Names outside the tables](#names-outside-the-tables)), such as
@@ -2299,7 +2302,7 @@ A name in the tables above keeps its type there, and an identifier name
 
 | Part | Words |
 | ---- | ----- |
-| `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `mbr`, `prsn`, `indv`, `indiv`, `ind`, `recip`, `bene`, `benef`, `beneficiary`, `insured`, `claimant`, `stu`, `child`, `chld`, `kid`, `youth`, `minor`, `infant`, `baby`, `newborn`, `juvenile`, `juv`, `arrestee`, `def`, `deft`, `respondent`, `petitioner`, `probationer`, `parolee`, `party`, `victim`, `survivor`, `decedent`, `deceased`, `decd`, `tenant`, `guest`, `veteran`, `voter`, `contact`, `case`, `household`, `head_of_household`, `hoh`, `payroll`, `emp`, `ee`, `employee`, `resident` |
+| `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `people`, `mbr`, `prsn`, `indv`, `indiv`, `ind`, `recip`, `bene`, `benef`, `beneficiary`, `beneficiaries`, `insured`, `claimant`, `stu`, `child`, `children`, `chld`, `kid`, `youth`, `minor`, `infant`, `baby`, `babies`, `newborn`, `juvenile`, `juv`, `arrestee`, `def`, `deft`, `respondent`, `petitioner`, `probationer`, `parolee`, `party`, `parties`, `victim`, `survivor`, `decedent`, `deceased`, `decd`, `tenant`, `guest`, `veteran`, `voter`, `contact`, `case`, `household`, `head_of_household`, `heads_of_household`, `hoh`, `payroll`, `emp`, `ee`, `employee`, `resident` |
 | `time` | `current`, `previous`, `prev`, `former`, `prior`, `permanent`, `primary` |
 | `place` | `home`, `street`, `mailing`, `mail`, `postal`, `residential`, `residence`, `res`, `physical`, `full` |
 | `address` | `address`, `addr`, `street`, `street_address`, `street_addr` |
@@ -2348,8 +2351,9 @@ A name that ends in an `ssn`, `ssn4`, or `date_of_birth` name of the tables
 above is held back too, whatever stands before it, such as `MOTHER_DOB` or
 `Dependent SSN`.
 The ending is a word or words of its own, or is run together with the word
-before it where it is `ssn`, `ssn4`, `dob`, or seven letters or longer, as in
-`motherssn`: `jobdate` is not a birth date, though it ends in `bdate`.
+before it where it is `ssn`, `ssn4`, `dob`, or has seven or more letters and
+digits, as in `motherssn` and `MotherDate of Birth`: `jobdate` is not a birth
+date, though it ends in `bdate`.
 The name `social` is left out, since it ends other words.
 
 Another person's name or address, such as `parent_name` or `provider_address`,
@@ -2357,6 +2361,8 @@ is not held back, nor is a name that is as often no person's, such as
 `file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`,
 a work or billing address, or `add` or `mi` alone.
 In direct mode each is sent.
+Where the word for that person is one of the `person` words, or is in brackets
+at the end, the column is held back, as `Contact Name` and `Name (Parent)` are.
 The `person` part has more words than the
 [words for the person](#names-after-a-word-for-the-person) the tables match on.
 A name of a matched type after one of the others, such as `PAT_FIRST_NAME`, is

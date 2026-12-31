@@ -727,6 +727,7 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   person: [
     ...PERSON_WORDS,
     "pat",
+    "people",
     "mbr",
     "prsn",
     "indv",
@@ -736,16 +737,19 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "bene",
     "benef",
     "beneficiary",
+    "beneficiaries",
     "insured",
     "claimant",
     "stu",
     "child",
+    "children",
     "chld",
     "kid",
     "youth",
     "minor",
     "infant",
     "baby",
+    "babies",
     "newborn",
     "juvenile",
     "juv",
@@ -757,6 +761,7 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "probationer",
     "parolee",
     "party",
+    "parties",
     "victim",
     "survivor",
     "decedent",
@@ -770,6 +775,7 @@ const HELD_BACK_NAME_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "case",
     "household",
     "head_of_household",
+    "heads_of_household",
     "hoh",
     "payroll",
     "emp",
@@ -1390,14 +1396,13 @@ export const HELD_BACK_NAME_ENDINGS: ReadonlyArray<string> = Object.entries(
  * Another short one is not: `jobdate` ends in `bdate`, and `classnum` in
  * `ssnum`.
  */
-const RUN_TOGETHER_ENDINGS = HELD_BACK_NAME_ENDINGS.filter(
-  (ending) =>
-    ["ssn", "ssn4", "dob"].includes(ending) || /^[^_]{7,}$/.test(ending),
-);
+const RUN_TOGETHER_ENDINGS = HELD_BACK_NAME_ENDINGS.filter((ending) => {
+  const joined = ending.replaceAll("_", "");
+  return ["ssn", "ssn4", "dob"].includes(joined) || joined.length >= 7;
+});
 
 const HELD_BACK_NAME_ENDING_PATTERN = new RegExp(
-  `(?:_${anyOf(HELD_BACK_NAME_ENDINGS)}|` +
-    `(?:${RUN_TOGETHER_ENDINGS.join("|")}))$`,
+  `(?:_${anyOf(HELD_BACK_NAME_ENDINGS)}|` + `${anyOf(RUN_TOGETHER_ENDINGS)})$`,
 );
 
 const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
