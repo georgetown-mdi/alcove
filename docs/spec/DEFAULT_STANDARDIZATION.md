@@ -2265,30 +2265,71 @@ it.
 
 ### Held back names
 
-A name in this table is recognized only so that direct mode holds the column
+A held back name is recognized only so that direct mode holds the column
 back: the column identifies the person, and Alcove does not match on it.
 The column infers `type: other`, `role: ignored`, `is_payload: false` in direct
 mode, and nothing when declared-only.
 The held back type is no value of `type`: no `metadata` block or linkage field
 can name one, and Alcove writes none, so a configuration written from such a
-file is read by a version without this table.
+file is read by a version that recognizes none of these names.
 Each party's own version decides which of its columns it recognizes, so in
-direct mode a partner on a version without this table sends these columns.
+direct mode a partner on such a version sends these columns.
 
-| Held back type | Column names | Names after a word for the person |
-| -------------- | ------------ | --------------------------------- |
-| `full_name` | `full_name`, `name`, `fullname`, `full_nm`, `fullnm`, `name_full`, `namefull`, `complete_name`, `completename`, `legal_name`, `legalname`, `full_legal_name`, `full_legalname`, `fulllegal_name`, `fulllegalname`, `legal_full_name`, `legal_fullname`, `legalfull_name`, `legalfullname`, `current_name`, `currentname`, `first_last_name`, `first_lastname`, `firstlast_name`, `firstlastname`, `first_and_last_name`, `first_and_lastname`, `first_andlast_name`, `first_andlastname`, `firstand_last_name`, `firstand_lastname`, `firstandlast_name`, `firstandlastname`, `last_first_name`, `last_firstname`, `lastfirst_name`, `lastfirstname`, `first_name_last_name`, `first_name_lastname`, `first_namelast_name`, `first_namelastname`, `firstname_last_name`, `firstname_lastname`, `firstnamelast_name`, `firstnamelastname`, `last_name_first_name`, `last_name_firstname`, `last_namefirst_name`, `last_namefirstname`, `lastname_first_name`, `lastname_firstname`, `lastnamefirst_name`, `lastnamefirstname`, `name_first_last`, `name_firstlast`, `namefirst_last`, `namefirstlast`, `name_last_first`, `name_lastfirst`, `namelast_first`, `namelastfirst` | `name`, `full_name` |
-| `middle_name` | `middle_name`, `middle`, `middlename`, `middle_names`, `middlenames`, `middle_nm`, `middlenm`, `mid_name`, `midname`, `m_name`, `mname`, `name_middle`, `namemiddle`, `legal_middle_name`, `legal_middlename`, `legalmiddle_name`, `legalmiddlename`, `middle_initial`, `middleinitial`, `middle_init`, `middleinit` | `middle_name`, `middle_initial` |
-| `former_name` | `former_name`, `maiden`, `maiden_name`, `maidenname`, `maiden_last_name`, `maiden_lastname`, `maidenlast_name`, `maidenlastname`, `maiden_surname`, `maidensurname`, `formername`, `former_first_name`, `former_firstname`, `formerfirst_name`, `formerfirstname`, `former_last_name`, `former_lastname`, `formerlast_name`, `formerlastname`, `former_surname`, `formersurname`, `previous_name`, `previousname`, `previous_first_name`, `previous_firstname`, `previousfirst_name`, `previousfirstname`, `previous_last_name`, `previous_lastname`, `previouslast_name`, `previouslastname`, `previous_surname`, `previoussurname`, `prior_name`, `priorname`, `prior_first_name`, `prior_firstname`, `priorfirst_name`, `priorfirstname`, `prior_last_name`, `prior_lastname`, `priorlast_name`, `priorlastname`, `prior_surname`, `priorsurname`, `birth_name`, `birthname`, `birth_first_name`, `birth_firstname`, `birthfirst_name`, `birthfirstname`, `birth_last_name`, `birth_lastname`, `birthlast_name`, `birthlastname`, `birth_surname`, `birthsurname`, `name_at_birth`, `name_atbirth`, `nameat_birth`, `nameatbirth`, `first_name_at_birth`, `first_name_atbirth`, `first_nameat_birth`, `first_nameatbirth`, `firstname_at_birth`, `firstname_atbirth`, `firstnameat_birth`, `firstnameatbirth`, `last_name_at_birth`, `last_name_atbirth`, `last_nameat_birth`, `last_nameatbirth`, `lastname_at_birth`, `lastname_atbirth`, `lastnameat_birth`, `lastnameatbirth`, `surname_at_birth`, `surname_atbirth`, `surnameat_birth`, `surnameatbirth` | `maiden_name`, `former_name` |
-| `address_line` | `address_line`, `address`, `addr`, `street`, `street_address`, `streetaddress`, `street_addr`, `streetaddr`, `home_address`, `homeaddress`, `home_addr`, `homeaddr`, `home_street`, `homestreet`, `home_street_address`, `home_streetaddress`, `homestreet_address`, `homestreetaddress`, `mailing_address`, `mailingaddress`, `mailing_addr`, `mailingaddr`, `mailing_street`, `mailingstreet`, `mailing_street_address`, `mailing_streetaddress`, `mailingstreet_address`, `mailingstreetaddress`, `mail_address`, `mailaddress`, `mail_addr`, `mailaddr`, `postal_address`, `postaladdress`, `residence_address`, `residenceaddress`, `residential_address`, `residentialaddress`, `physical_address`, `physicaladdress`, `permanent_address`, `permanentaddress`, `primary_address`, `primaryaddress`, `current_address`, `currentaddress`, `previous_address`, `previousaddress`, `former_address`, `formeraddress`, `prior_address`, `prioraddress`, `full_address`, `fulladdress`, `address_full`, `addressfull`, `addressline`, `addr_line`, `addrline`, `street_address_line`, `street_addressline`, `streetaddress_line`, `streetaddressline`, `address_1`, `address1`, `address_2`, `address2`, `address_3`, `address3`, `address_4`, `address4`, `addr_1`, `addr1`, `addr_2`, `addr2`, `addr_3`, `addr3`, `addr_4`, `addr4`, `street_1`, `street1`, `street_2`, `street2`, `street_3`, `street3`, `street_4`, `street4`, `street_address_1`, `street_address1`, `streetaddress_1`, `streetaddress1`, `street_address_2`, `street_address2`, `streetaddress_2`, `streetaddress2`, `street_address_3`, `street_address3`, `streetaddress_3`, `streetaddress3`, `street_address_4`, `street_address4`, `streetaddress_4`, `streetaddress4`, `street_addr_1`, `street_addr1`, `streetaddr_1`, `streetaddr1`, `street_addr_2`, `street_addr2`, `streetaddr_2`, `streetaddr2`, `street_addr_3`, `street_addr3`, `streetaddr_3`, `streetaddr3`, `street_addr_4`, `street_addr4`, `streetaddr_4`, `streetaddr4`, `home_address_1`, `home_address1`, `homeaddress_1`, `homeaddress1`, `home_address_2`, `home_address2`, `homeaddress_2`, `homeaddress2`, `home_address_3`, `home_address3`, `homeaddress_3`, `homeaddress3`, `home_address_4`, `home_address4`, `homeaddress_4`, `homeaddress4`, `home_addr_1`, `home_addr1`, `homeaddr_1`, `homeaddr1`, `home_addr_2`, `home_addr2`, `homeaddr_2`, `homeaddr2`, `home_addr_3`, `home_addr3`, `homeaddr_3`, `homeaddr3`, `home_addr_4`, `home_addr4`, `homeaddr_4`, `homeaddr4`, `mailing_address_1`, `mailing_address1`, `mailingaddress_1`, `mailingaddress1`, `mailing_address_2`, `mailing_address2`, `mailingaddress_2`, `mailingaddress2`, `mailing_address_3`, `mailing_address3`, `mailingaddress_3`, `mailingaddress3`, `mailing_address_4`, `mailing_address4`, `mailingaddress_4`, `mailingaddress4`, `mailing_addr_1`, `mailing_addr1`, `mailingaddr_1`, `mailingaddr1`, `mailing_addr_2`, `mailing_addr2`, `mailingaddr_2`, `mailingaddr2`, `mailing_addr_3`, `mailing_addr3`, `mailingaddr_3`, `mailingaddr3`, `mailing_addr_4`, `mailing_addr4`, `mailingaddr_4`, `mailingaddr4`, `address_line_1`, `address_line1`, `addressline_1`, `addressline1`, `address_line_2`, `address_line2`, `addressline_2`, `addressline2`, `address_line_3`, `address_line3`, `addressline_3`, `addressline3`, `address_line_4`, `address_line4`, `addressline_4`, `addressline4`, `addr_line_1`, `addr_line1`, `addrline_1`, `addrline1`, `addr_line_2`, `addr_line2`, `addrline_2`, `addrline2`, `addr_line_3`, `addr_line3`, `addrline_3`, `addrline3`, `addr_line_4`, `addr_line4`, `addrline_4`, `addrline4`, `street_address_line_1`, `street_address_line1`, `street_addressline_1`, `street_addressline1`, `streetaddress_line_1`, `streetaddress_line1`, `streetaddressline_1`, `streetaddressline1`, `street_address_line_2`, `street_address_line2`, `street_addressline_2`, `street_addressline2`, `streetaddress_line_2`, `streetaddress_line2`, `streetaddressline_2`, `streetaddressline2`, `street_address_line_3`, `street_address_line3`, `street_addressline_3`, `street_addressline3`, `streetaddress_line_3`, `streetaddress_line3`, `streetaddressline_3`, `streetaddressline3`, `street_address_line_4`, `street_address_line4`, `street_addressline_4`, `street_addressline4`, `streetaddress_line_4`, `streetaddress_line4`, `streetaddressline_4`, `streetaddressline4`, `home_address_line_1`, `home_address_line1`, `home_addressline_1`, `home_addressline1`, `homeaddress_line_1`, `homeaddress_line1`, `homeaddressline_1`, `homeaddressline1`, `home_address_line_2`, `home_address_line2`, `home_addressline_2`, `home_addressline2`, `homeaddress_line_2`, `homeaddress_line2`, `homeaddressline_2`, `homeaddressline2`, `home_address_line_3`, `home_address_line3`, `home_addressline_3`, `home_addressline3`, `homeaddress_line_3`, `homeaddress_line3`, `homeaddressline_3`, `homeaddressline3`, `home_address_line_4`, `home_address_line4`, `home_addressline_4`, `home_addressline4`, `homeaddress_line_4`, `homeaddress_line4`, `homeaddressline_4`, `homeaddressline4`, `mailing_address_line_1`, `mailing_address_line1`, `mailing_addressline_1`, `mailing_addressline1`, `mailingaddress_line_1`, `mailingaddress_line1`, `mailingaddressline_1`, `mailingaddressline1`, `mailing_address_line_2`, `mailing_address_line2`, `mailing_addressline_2`, `mailing_addressline2`, `mailingaddress_line_2`, `mailingaddress_line2`, `mailingaddressline_2`, `mailingaddressline2`, `mailing_address_line_3`, `mailing_address_line3`, `mailing_addressline_3`, `mailing_addressline3`, `mailingaddress_line_3`, `mailingaddress_line3`, `mailingaddressline_3`, `mailingaddressline3`, `mailing_address_line_4`, `mailing_address_line4`, `mailing_addressline_4`, `mailing_addressline4`, `mailingaddress_line_4`, `mailingaddress_line4`, `mailingaddressline_4`, `mailingaddressline4` | `address`, `street_address`, `home_address`, `mailing_address` |
-| `mailing_city` | `mailing_city`, `mailingcity`, `mail_city`, `mailcity` | `mailing_city` |
-| `mailing_zip` | `mailing_zip`, `mailingzip`, `mailing_zip_code`, `mailing_zipcode`, `mailingzip_code`, `mailingzipcode`, `mailing_postal_code`, `mailing_postalcode`, `mailingpostal_code`, `mailingpostalcode`, `mail_zip`, `mailzip`, `mail_zip_code`, `mail_zipcode`, `mailzip_code`, `mailzipcode` | `mailing_zip` |
-| `birth_city` | `birth_city`, `birthcity`, `city_of_birth`, `city_ofbirth`, `cityof_birth`, `cityofbirth` | `birth_city` |
+A held back name is composed of parts. The first table lists the words each part
+can be, and the second the forms of each type: the parts in order, where a `?`
+marks a part a name can leave out.
+The words are read together or apart, and with punctuation between them as with
+a space, so `PAT_NAME`, `HomeAddress1`, `Address (Mailing)`, and
+`Name (Last, First)` are held back names.
+A name in the tables above keeps its type there.
 
-The table leaves out another person's name or address, such as `parent_name` or
+| Part | Words |
+| ---- | ----- |
+| `person` | `patient`, `pt`, `client`, `student`, `pupil`, `member`, `person`, `participant`, `applicant`, `recipient`, `enrollee`, `individual`, `customer`, `consumer`, `defendant`, `offender`, `inmate`, `pat`, `employee`, `resident` |
+| `time` | `current`, `previous`, `former`, `prior`, `permanent`, `primary` |
+| `place` | `home`, `street`, `mailing`, `mail`, `postal`, `residential`, `residence`, `res`, `physical`, `full` |
+| `address` | `address`, `addr`, `street`, `street_address`, `street_addr` |
+| `add` | `add` |
+| `line` | `line` |
+| `number` | `1`, `2`, `3`, `4`, `number_1`, `number_2`, `number_3`, `number_4` |
+| `area` | `city_state`, `city_state_zip`, `city_state_zip_code`, `city_st_zip` |
+| `whole` | `full`, `complete`, `legal`, `current`, `full_legal`, `legal_full` |
+| `name` | `name` |
+| `nm` | `nm` |
+| `last` | `last`, `last_name`, `lname`, `surname` |
+| `first` | `first`, `first_name`, `fname` |
+| `and` | `and` |
+| `initial` | `mi`, `m`, `middle`, `middle_name`, `middle_initial` |
+| `middle` | `middle`, `middle_name`, `middle_names`, `middle_nm`, `mid_name`, `m_name`, `middle_initial`, `middle_init` |
+| `mi` | `mi` |
+| `maiden` | `maiden` |
+| `former` | `maiden`, `married`, `former`, `previous`, `prior`, `birth` |
+| `part` | `name`, `nm`, `first_name`, `middle_name`, `last_name`, `surname` |
+| `at_birth` | `at_birth` |
+| `mailing` | `mailing`, `mail` |
+| `city` | `city`, `city_name` |
+| `zip` | `zip`, `zip_code`, `zip_5`, `postal_code`, `post_code` |
+| `birthplace` | `birth_city`, `city_of_birth`, `birth_place`, `place_of_birth` |
+
+| Held back type | Forms |
+| -------------- | ----- |
+| `full_name` | `person? whole? name`, `person whole? nm`, `whole nm`, `person? name whole`, `person? whole? name? last and? first initial? name?`, `person? whole? name? first initial? and? last name?` |
+| `middle_name` | `person? whole? middle`, `person? name middle`, `person mi` |
+| `former_name` | `person? maiden`, `person? former part`, `person? part former`, `person? part at_birth` |
+| `address_line` | `person? time? place? address line? number?`, `person? address line? number? time? place?`, `person? address time? place? line? number?`, `person? place address line? number? time`, `person time? place? add line? number?`, `time place? add line? number?`, `place add line? number?`, `add line? number`, `person? time? place? area` |
+| `mailing_city` | `person? mailing address? city`, `person? city mailing` |
+| `mailing_zip` | `person? mailing address? zip`, `person? zip mailing` |
+| `birth_city` | `person? birthplace` |
+
+The parts leave out another person's name or address, such as `parent_name` or
 `provider_address`, and a name that is as often no person's, such as
 `file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`.
+They also leave out a work or billing address, and `add` and `mi` alone.
 In direct mode each is sent.
+The `person` part has three words the
+[words for the person](#names-after-a-word-for-the-person) do not: `pat`,
+`employee`, and `resident`. A name of a matched type after one of them, such as
+`PAT_FIRST_NAME`, is not recognized, so it is sent in direct mode.
 
 ### Two columns of one type
 

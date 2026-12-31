@@ -15,6 +15,7 @@ import {
   inferMetadata,
   inferredRecordIdentifierStatement,
   overlongDisclosedColumnPositions,
+  rowLabelRenameWarning,
 } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
@@ -141,34 +142,34 @@ export const DIRECT_DEDUPLICATE_SIDE_NOTICE =
 /**
  * What the confirm screen states of which columns a direct exchange sends:
  * none whose name the library's inference recognizes, and every other one. The
- * full rule is in the spec, not here. {@link directRecognizedColumnsNotice}
- * adds the file's own.
+ * full rule is in the spec, not here. {@link directHeldBackColumns} has the
+ * file's own.
  */
 export const DIRECT_RECOGNIZED_COLUMNS_NOTICE =
   "This run never sends a column whose name Alcove recognizes, " +
   "such as name, address, ssn, phone, id, or case_number. Every other column " +
   "is sent for each matched record.";
 
-/** {@link DIRECT_RECOGNIZED_COLUMNS_NOTICE}, then the columns of this file the
- * run holds back, the ones the CLI's display before the run lists, and how to
- * send one. */
-export function directRecognizedColumnsNotice({
+/** The columns of this file the run holds back, escaped, and what renaming the
+ * one that labels the result's rows does: what the CLI's display before the run
+ * states of them. */
+export function directHeldBackColumns({
   linkageTerms,
   metadata,
-}: Pick<DirectTermsPreview, "linkageTerms" | "metadata">): string {
+}: Pick<DirectTermsPreview, "linkageTerms" | "metadata">): {
+  names: Array<string>;
+  labelWarning: string | undefined;
+} {
   const heldBack = heldBackColumnNames(
     metadata,
     metadata.map(({ name }) => name),
     linkageTerms,
     undefined,
   );
-  if (heldBack.length === 0) return DIRECT_RECOGNIZED_COLUMNS_NOTICE;
-  return (
-    `${DIRECT_RECOGNIZED_COLUMNS_NOTICE} Held back from your file: ` +
-    `${heldBack.map((name) => redactAndSanitizeForDisplay(name)).join(", ")}. ` +
-    "To send one anyway, rename it to a name Alcove does not recognize, or " +
-    "use an invitation."
-  );
+  return {
+    names: heldBack.map((name) => redactAndSanitizeForDisplay(name)),
+    labelWarning: rowLabelRenameWarning(metadata, heldBack),
+  };
 }
 
 /** The rules a quick exchange runs, worded as the CLI's display before the run

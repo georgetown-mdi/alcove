@@ -6,6 +6,9 @@ import { parse as parseYaml } from "yaml";
 
 import {
   ALIAS_TYPE_META_MAP,
+  HELD_BACK_NAME_PARTS,
+  HELD_BACK_NAME_ROWS,
+  heldBackType,
   NAMED_IDENTIFIER_LOOKUP_KEYS,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   SHORT_ALIAS_LOOKUP_KEYS,
@@ -102,7 +105,8 @@ function parseDocument() {
   const aliasRows: string[][] = [];
   const personNameRows: string[][] = [];
   const shortNameRows: string[][] = [];
-  const heldBackRows: string[][] = [];
+  const heldBackPartRows: string[][] = [];
+  const heldBackFormRows: string[][] = [];
   const parameterRows: string[][] = [];
   const affixRows: string[][] = [];
   const stateCodeRows: string[][] = [];
@@ -196,7 +200,10 @@ function parseDocument() {
       personNameRows.push(...tableRows(i));
     if (/^\| Type \| Short names \|/.test(line))
       shortNameRows.push(...tableRows(i));
-    if (/^\| Held back type \|/.test(line)) heldBackRows.push(...tableRows(i));
+    if (/^\| Part \| Words \|/.test(line))
+      heldBackPartRows.push(...tableRows(i));
+    if (/^\| Held back type \| Forms \|/.test(line))
+      heldBackFormRows.push(...tableRows(i));
     if (/^\| Parameter \| Value \|/.test(line))
       parameterRows.push(...tableRows(i));
     if (/^\| List \| Words \|/.test(line)) affixRows.push(...tableRows(i));
@@ -214,7 +221,8 @@ function parseDocument() {
     aliasRows,
     personNameRows,
     shortNameRows,
-    heldBackRows,
+    heldBackPartRows,
+    heldBackFormRows,
     parameterRows,
     affixRows,
     affixExamples,
@@ -231,7 +239,8 @@ const {
   aliasRows,
   personNameRows,
   shortNameRows,
-  heldBackRows,
+  heldBackPartRows,
+  heldBackFormRows,
   parameterRows,
   affixRows,
   affixExamples,
@@ -440,16 +449,6 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
           role: unwrapCodeSpan(role),
           isPayload: unwrapCodeSpan(isPayload) === "true",
         });
-    for (const [type, names, namesAfterPersonWord] of heldBackRows)
-      for (const name of [
-        ...namesIn(names),
-        ...afterPersonWords(namesIn(namesAfterPersonWord)),
-      ])
-        documented.set(name, {
-          type: unwrapCodeSpan(type),
-          role: "ignored",
-          isPayload: false,
-        });
     const composed = [
       ...personNameRows.map(([type, names]) => ({
         type: unwrapCodeSpan(type),
@@ -472,6 +471,23 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
       expect(documented.get(name), name).toEqual(ALIAS_TYPE_META_MAP[name]);
   });
 
+  test("list the parts of a held back name and the forms of each type", () => {
+    expect(
+      Object.fromEntries(
+        heldBackPartRows.map(([part, words]) => [
+          unwrapCodeSpan(part),
+          namesIn(words),
+        ]),
+      ),
+    ).toEqual(HELD_BACK_NAME_PARTS);
+    expect(
+      heldBackFormRows.map(([type, forms]) => ({
+        type: unwrapCodeSpan(type),
+        orders: namesIn(forms),
+      })),
+    ).toEqual(HELD_BACK_NAME_ROWS);
+  });
+
   test("list the short names the code passes over beside a fuller one", () => {
     expect(
       new Set(documentedShortNames().flatMap(({ names }) => names)),
@@ -490,7 +506,11 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
     ].map((match) => match[1]);
     expect(leftOut.length).toBeGreaterThan(0);
     expect(
-      leftOut.filter((name) => Object.hasOwn(ALIAS_TYPE_META_MAP, name)),
+      leftOut.filter(
+        (name) =>
+          Object.hasOwn(ALIAS_TYPE_META_MAP, name) ||
+          heldBackType(name) !== undefined,
+      ),
     ).toEqual([]);
   });
 

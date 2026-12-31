@@ -18,6 +18,7 @@ import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema"
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
+import { ColumnChips } from "@components/ColumnChips";
 import { InvitationTerms } from "@components/InvitationTerms";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 import { useOnlineStatus } from "@components/useOnlineStatus";
@@ -34,6 +35,7 @@ import {
   SINGLE_PASS_TERMS_STATEMENT,
 } from "@psi/linkageStrategyChoice";
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
+import { DISCLOSURE_LABELS } from "@psi/metadataEditing";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 
@@ -50,9 +52,10 @@ import {
   DIRECT_DEDUPLICATE_SIDE_NOTICE,
   DIRECT_LESS_CERTAIN_REMEDY,
   DIRECT_LINKAGE_STRATEGY_AGREEMENT_NOTICE,
+  DIRECT_RECOGNIZED_COLUMNS_NOTICE,
   DIRECT_RULE_SELECTION_NOTICE,
   directBothSidedDeduplicateNotice,
-  directRecognizedColumnsNotice,
+  directHeldBackColumns,
   directRecordIdentifierNotice,
   previewInferredTerms,
 } from "./directExchangeModel";
@@ -229,6 +232,9 @@ export function DirectConfirmSection({
           : undefined;
   const blockedReasonId = useId();
 
+  const heldBack = directHeldBackColumns(preview);
+  const heldBackCaptionId = useId();
+
   return (
     <Stack gap="lg">
       <div>
@@ -367,8 +373,32 @@ export function DirectConfirmSection({
           {DIRECT_RULE_SELECTION_NOTICE}
         </Text>
         <Text size="sm" c="dimmed">
-          {directRecognizedColumnsNotice(preview)}
+          {DIRECT_RECOGNIZED_COLUMNS_NOTICE}
         </Text>
+        {heldBack.names.length > 0 && (
+          <Stack gap="xs">
+            <Text size="sm" fw={600} id={heldBackCaptionId}>
+              Columns held back from your file
+            </Text>
+            <ColumnChips
+              columns={heldBack.names}
+              labelledBy={heldBackCaptionId}
+            />
+            <Text size="sm">
+              To send one, change its name in your file to one Alcove does not
+              recognize, such as address_text, then go back to Your file and
+              press &apos;Read again&apos;. Or use the{" "}
+              <Anchor component={Link} to="/exchange" inherit>
+                invitation flow
+              </Anchor>{" "}
+              and, under Matching &amp; sharing, set the column to &apos;
+              {DISCLOSURE_LABELS.payload}&apos;.
+            </Text>
+            {heldBack.labelWarning !== undefined && (
+              <Text size="sm">{heldBack.labelWarning}</Text>
+            )}
+          </Stack>
+        )}
         <Text size="sm" c="dimmed">
           Terms are read from your file automatically. To choose which columns
           match or are shared, use the{" "}

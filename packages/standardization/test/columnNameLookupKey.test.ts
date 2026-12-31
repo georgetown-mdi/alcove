@@ -16,7 +16,6 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MetadataInferenceMode } from "@alcove/linkage-terms/metadata";
-import { HELD_BACK_TYPES } from "@alcove/linkage-terms/semanticType";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 // Recognition decides what is sent: in direct mode a header inference does not
@@ -268,9 +267,8 @@ describe("the recognized names", () => {
     expect(keysOf(type)).toEqual(expect.arrayContaining([...names]));
   });
 
-  test.each(MODES)("infer their row under %s, in any letter case", (mode) => {
-    for (const [name, entry] of Object.entries(ALIAS_TYPE_META_MAP)) {
-      if ((HELD_BACK_TYPES as readonly string[]).includes(entry.type)) continue;
+  test.each(MODES)("infer as before under %s, in any letter case", (mode) => {
+    for (const [name, entry] of Object.entries(ALIAS_TYPE_META_MAP))
       for (const header of [name, name.toUpperCase()])
         expect(inferMetadata([header], [], { mode })).toEqual([
           {
@@ -280,7 +278,6 @@ describe("the recognized names", () => {
             isPayload: entry.isPayload,
           },
         ]);
-    }
   });
 });
 

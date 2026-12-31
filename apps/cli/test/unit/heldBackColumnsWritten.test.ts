@@ -7,13 +7,12 @@ import YAML from "yaml";
 
 import {
   ALIAS_TYPE_META_MAP,
+  HELD_BACK_NAME_PARTS,
+  HELD_BACK_NAME_ROWS,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import {
-  HELD_BACK_TYPES,
-  SEMANTIC_TYPES,
-} from "@alcove/linkage-terms/semanticType";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { resolveExchangeInputs } from "@alcove/exchange/exchange";
 import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
@@ -25,21 +24,24 @@ import { renderConfigTemplate } from "../../src/configTemplate";
 import { saveConfig } from "../../src/config";
 
 // An older version refuses a configuration naming a type it does not know, so
-// no command writes a held back type. The headers are the whole table, so a
-// type added to it is covered.
+// no command writes a held back type. The headers are the whole table, with one
+// name of each held back form, so a type added to it is covered.
+const HELD_BACK_NAMES = HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
+  orders.map((order) =>
+    order
+      .split(" ")
+      .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")][0])
+      .join("_"),
+  ),
+);
 const HEADER = [
   "first_name",
   "last_name",
   "dob",
-  ...Object.keys(ALIAS_TYPE_META_MAP)
+  ...[...new Set([...Object.keys(ALIAS_TYPE_META_MAP), ...HELD_BACK_NAMES])]
     .filter((name) => !["first_name", "last_name", "dob"].includes(name))
     .flatMap((name) => [name, `#${name}`]),
 ];
-const HELD_BACK_NAMES = HEADER.filter((name) =>
-  (HELD_BACK_TYPES as readonly string[]).includes(
-    ALIAS_TYPE_META_MAP[name]?.type,
-  ),
-);
 
 let dir: string;
 

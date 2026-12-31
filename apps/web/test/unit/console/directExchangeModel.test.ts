@@ -37,8 +37,8 @@ import {
   directFileCommit,
   directFileRefusal,
   directFileSanitizedNotice,
+  directHeldBackColumns,
   directLinkageStrategyIntentFields,
-  directRecognizedColumnsNotice,
   directRecordIdentifierNotice,
   directServerBlockedReason,
   previewInferredTerms,
@@ -289,9 +289,9 @@ describe("previewInferredTerms", () => {
     expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
   });
 
-  test("the confirm notice names the columns held back, escaped, and how to send one", () => {
-    const noticeFor = (columns: Array<string>) =>
-      directRecognizedColumnsNotice(
+  test("lists the columns held back, escaped, and what renaming the row label does", () => {
+    const heldBackOf = (columns: Array<string>) =>
+      directHeldBackColumns(
         previewInferredTerms(
           columns,
           DEFAULT_PREVIEW_IDENTITY,
@@ -299,12 +299,22 @@ describe("previewInferredTerms", () => {
           DIRECT_DEDUPLICATE_DEFAULT,
         ),
       );
-    expect(noticeFor(LINKABLE_COLUMNS)).toBe(DIRECT_RECOGNIZED_COLUMNS_NOTICE);
-    expect(noticeFor([...LINKABLE_COLUMNS, "Home Address", "Full\nName"])).toBe(
-      `${DIRECT_RECOGNIZED_COLUMNS_NOTICE} Held back from your file: ` +
-        "Home Address, Full\\x0aName. To send one anyway, rename it to a name " +
-        "Alcove does not recognize, or use an invitation.",
-    );
+    expect(heldBackOf(LINKABLE_COLUMNS)).toEqual({
+      names: [],
+      labelWarning: undefined,
+    });
+    expect(
+      heldBackOf([...LINKABLE_COLUMNS, "Home Address", "Full\nName"]),
+    ).toEqual({
+      names: ["Home Address", "Full\\x0aName"],
+      labelWarning: undefined,
+    });
+    expect(heldBackOf([...LINKABLE_COLUMNS, "client_id"])).toEqual({
+      names: ["client_id"],
+      labelWarning:
+        "Renaming client_id also changes the column that identifies your " +
+        "rows in the result.",
+    });
   });
 
   test("names the rule selection in the library's words, as the CLI display does", () => {

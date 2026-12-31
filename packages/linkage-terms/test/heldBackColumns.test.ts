@@ -2,7 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import {
   ALIAS_TYPE_META_MAP,
+  columnNameLookupKey,
   disclosedColumnNames,
+  HELD_BACK_NAME_PARTS,
+  HELD_BACK_NAME_ROWS,
+  heldBackType,
   inferMetadata,
   inferMetadataForEveryColumn,
   safeParseMetadata,
@@ -37,12 +41,38 @@ const TYPES_EVERY_VERSION_READS = [
   "other",
 ];
 
-const TABLE_NAMES = Object.keys(ALIAS_TYPE_META_MAP);
-const isHeldBack = (name: string) =>
-  (HELD_BACK_TYPES as readonly string[]).includes(
-    ALIAS_TYPE_META_MAP[name].type,
+/** Every name of a form, its words joined by `_`. */
+const namesOf = (order: string): string[] =>
+  order.split(" ").reduce<string[]>(
+    (names, token) => {
+      const words = HELD_BACK_NAME_PARTS[token.replace("?", "")];
+      return names.flatMap((name) => [
+        ...(token.endsWith("?") ? [name] : []),
+        ...words.map((word) => (name === "" ? word : `${name}_${word}`)),
+      ]);
+    },
+    [""],
   );
-const HELD_BACK_NAMES = TABLE_NAMES.filter(isHeldBack);
+
+// One name of each form with every part, and one with the fewest, plain and as
+// the types themselves are named.
+const HELD_BACK_NAMES = [
+  ...HELD_BACK_TYPES,
+  ...HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
+    orders.flatMap((order) => {
+      const tokens = order.split(" ");
+      const joined = (chosen: string[]) =>
+        chosen
+          .map((token) => HELD_BACK_NAME_PARTS[token.replace("?", "")][0])
+          .join("_");
+      return [
+        joined(tokens),
+        joined(tokens.filter((token) => !token.endsWith("?"))),
+      ];
+    }),
+  ),
+];
+const TABLE_NAMES = [...Object.keys(ALIAS_TYPE_META_MAP), ...HELD_BACK_NAMES];
 
 const heldBackEntry = (name: string) => ({
   name,
@@ -68,9 +98,35 @@ describe("every name in the table, plain and behind a #", () => {
 });
 
 describe("a held back type", () => {
-  test.each(HELD_BACK_TYPES)("%s has its own name in the table", (type) => {
-    expect(ALIAS_TYPE_META_MAP[type]?.type).toBe(type);
+  test.each(HELD_BACK_TYPES)("%s has one row, and its own name", (type) => {
+    expect(HELD_BACK_NAME_ROWS.filter((row) => row.type === type)).toHaveLength(
+      1,
+    );
+    expect(heldBackType(type)).toBe(type);
   });
+
+  test("has every combination of its parts as a name, joined or apart", () => {
+    for (const { orders } of HELD_BACK_NAME_ROWS)
+      for (const order of orders) {
+        const names = namesOf(order);
+        expect(names.length, order).toBeGreaterThan(0);
+        expect(
+          names
+            .flatMap((name) => [name, name.replaceAll("_", "")])
+            .filter((name) => heldBackType(name) === undefined),
+          order,
+        ).toEqual([]);
+      }
+  }, 60_000);
+
+  test("takes no name from the rest of the table", () => {
+    const names = new Set(
+      HELD_BACK_NAME_ROWS.flatMap(({ orders }) => orders.flatMap(namesOf)),
+    );
+    expect(
+      Object.keys(ALIAS_TYPE_META_MAP).filter((name) => names.has(name)),
+    ).toEqual([]);
+  }, 60_000);
 
   test("is no type a linkage field or a metadata block can name", () => {
     const termsMatchingOn = (type: string) => ({
@@ -123,8 +179,29 @@ describe("a held back type", () => {
 });
 
 const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
-  full_name: ["Name", "Full Name", "FullName", "Patient Name", "ClientName"],
-  middle_name: ["Middle Name", "MiddleName", "Middle Initial", "Middle"],
+  full_name: [
+    "Name",
+    "Full Name",
+    "FullName",
+    "Patient Name",
+    "ClientName",
+    "PAT_NAME",
+    "Employee Name",
+    "Resident Name",
+    "LastFirst",
+    "Last, First",
+    "Last First MI",
+    "Name (Last, First)",
+    "First and Last Name",
+  ],
+  middle_name: [
+    "Middle Name",
+    "MiddleName",
+    "Middle Initial",
+    "Middle",
+    "PAT_MIDDLE_NAME",
+    "Client MI",
+  ],
   former_name: [
     "Maiden Name",
     "Former Name",
@@ -133,6 +210,8 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Prior Surname",
     "Birth Last Name",
     "Last Name at Birth",
+    "Married Name",
+    "Last Name (Maiden)",
   ],
   address_line: [
     "Address",
@@ -146,17 +225,37 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Address Line 1",
     "Address_Line_2",
     "Patient Address",
+    "Address #1",
+    "Street #1",
+    "Patient Address 1",
+    "Client Address Line 1",
+    "Residential Address 1",
+    "RESIDENTIAL_ADDRESS1",
+    "Physical Address 1",
+    "Mailing Street 1",
+    "Home Street 1",
+    "Home Street 2",
+    "Home Address Line",
+    "Mailing Address Line",
+    "res_street_address",
+    "mail_addr1",
+    "ADD_LINE_1",
+    "Address (Mailing)",
+    "Address - Home",
+    "City State Zip",
+    "City, State, Zip",
   ],
-  mailing_city: ["Mailing City"],
+  mailing_city: ["Mailing City", "mail_city", "Mailing Address City"],
   mailing_zip: ["Mailing Zip", "Mailing Zip Code"],
-  birth_city: ["Birth City", "City of Birth"],
+  birth_city: ["Birth City", "City of Birth", "Place of Birth"],
 };
 
 test.each(
   Object.entries(HELD_BACK_HEADERS).flatMap(([type, headers]) =>
     headers.map((header): [string, string] => [header, type]),
   ),
-)("%j, a %s, is held back", (header) => {
+)("%j, a %s, is held back", (header, type) => {
+  expect(heldBackType(columnNameLookupKey(header))).toBe(type);
   expect(directEntry(header)).toEqual(heldBackEntry(header));
   expect(directEntry(`#${header}`)).toEqual(heldBackEntry(`#${header}`));
 });
@@ -170,7 +269,14 @@ test.each<[string, SemanticType]>([
   ["address_type", "other"],
   ["address_date", "other"],
   ["addresses", "other"],
+  ["address_text", "other"],
+  ["address_5", "other"],
+  ["add", "other"],
+  ["add_line", "other"],
   ["work_address", "other"],
+  ["work_address_1", "other"],
+  ["billing_address", "other"],
+  ["parent_address", "other"],
   ["provider_address", "other"],
   ["file_name", "other"],
   ["school_name", "other"],
@@ -179,7 +285,10 @@ test.each<[string, SemanticType]>([
   ["parent_name", "other"],
   ["emergency_contact_name", "other"],
   ["mothers_maiden_name", "other"],
+  ["mother_name", "other"],
   ["preferred_name", "other"],
+  ["alias", "other"],
+  ["PAT_FIRST_NAME", "other"],
   ["name_suffix", "other"],
   ["name_type", "other"],
   ["names", "other"],

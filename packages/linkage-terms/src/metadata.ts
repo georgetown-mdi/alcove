@@ -10,7 +10,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
-import { HELD_BACK_TYPES, SEMANTIC_TYPES } from "./semanticType.ts";
+import { SEMANTIC_TYPES } from "./semanticType.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "./linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";
 import type { LinkageTerms, Payload } from "./linkageTermsSchema.ts";
@@ -166,6 +166,22 @@ export function inferredRecordIdentifierStatement(metadata: Metadata): string {
     "the first id column in your file" +
     (passedOver.length > 0 ? ` that is not ${passedOver.join(" or ")}` : "")
   );
+}
+
+/**
+ * What a person renaming a column to have it sent is told where the column
+ * `metadata` labels the result's rows by is one of `heldBack`, or `undefined`
+ * where it is not. The column name is redacted and escaped here.
+ */
+export function rowLabelRenameWarning(
+  metadata: Metadata,
+  heldBack: ReadonlyArray<string>,
+): string | undefined {
+  const label = metadata.find((column) => column.role === "identifier")?.name;
+  return label === undefined || !heldBack.includes(label)
+    ? undefined
+    : `Renaming ${redactAndSanitizeForDisplay(label)} also changes the ` +
+        "column that identifies your rows in the result.";
 }
 
 /**
@@ -346,7 +362,7 @@ export function safeParseMetadataTheReaderWrote(raw: unknown) {
 // --- Metadata Inference ------------------------------------------------------
 /** @internal */
 export interface TypeMeta {
-  type: SemanticType | HeldBackType;
+  type: SemanticType;
   aliases: Array<string>;
   /**
    * Names read as this type only where no other column of the header has the
@@ -359,8 +375,17 @@ export interface TypeMeta {
 
 type TypeMetaMapped = Pick<TypeMeta, "type" | "role" | "isPayload">;
 
-/** What inference gives a column it recognizes. */
-type InferredTypeMeta = Pick<ColumnMetadata, "type" | "role" | "isPayload">;
+/**
+ * The row of a held back type: its names are composed of
+ * {@link HELD_BACK_NAME_PARTS}, each of `orders` naming the parts of one form
+ * in order, with a `?` after a part a name can leave out.
+ *
+ * @internal
+ */
+export interface HeldBackTypeMeta {
+  type: HeldBackType;
+  orders: ReadonlyArray<string>;
+}
 
 /**
  * The key a column name is looked up by in {@link ALIAS_TYPE_META_MAP}: the
@@ -695,64 +720,66 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "preferred_phone",
 ];
 
-/** Names of a whole address, or of a first line of one with no number. */
-const ADDRESS_WORDS: ReadonlyArray<string> = [
-  "address",
-  "addr",
-  "street",
-  "street_address",
-  "street_addr",
-  "home_address",
-  "home_addr",
-  "home_street",
-  "home_street_address",
-  "mailing_address",
-  "mailing_addr",
-  "mailing_street",
-  "mailing_street_address",
-  "mail_address",
-  "mail_addr",
-  "postal_address",
-  "residence_address",
-  "residential_address",
-  "physical_address",
-  "permanent_address",
-  "primary_address",
-  "current_address",
-  "previous_address",
-  "former_address",
-  "prior_address",
-  "full_address",
-  "address_full",
-  "address_line",
-  "addr_line",
-  "street_address_line",
-];
-
-/** Those of {@link ADDRESS_WORDS} an export numbers its lines under. */
-const NUMBERED_ADDRESS_WORDS: ReadonlyArray<string> = [
-  "address",
-  "addr",
-  "street",
-  "street_address",
-  "street_addr",
-  "home_address",
-  "home_addr",
-  "mailing_address",
-  "mailing_addr",
-  "address_line",
-  "addr_line",
-  "street_address_line",
-  "home_address_line",
-  "mailing_address_line",
-];
-
-/** The line numbers the table lists; an arbitrary working value. */
-const ADDRESS_LINE_NUMBERS: ReadonlyArray<string> = ["1", "2", "3", "4"];
+/**
+ * The words each part of a held back name can be, in the form of a lookup key.
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_PARTS: Readonly<
+  Record<string, ReadonlyArray<string>>
+> = {
+  // The three words after the spread are not in `PERSON_WORDS`, whose names are
+  // matched on: a file can hold an employee's name beside the person's.
+  person: [...PERSON_WORDS, "pat", "employee", "resident"],
+  time: ["current", "previous", "former", "prior", "permanent", "primary"],
+  place: [
+    "home",
+    "street",
+    "mailing",
+    "mail",
+    "postal",
+    "residential",
+    "residence",
+    "res",
+    "physical",
+    "full",
+  ],
+  address: ["address", "addr", "street", "street_address", "street_addr"],
+  add: ["add"],
+  line: ["line"],
+  number: ["1", "2", "3", "4", "number_1", "number_2", "number_3", "number_4"],
+  area: ["city_state", "city_state_zip", "city_state_zip_code", "city_st_zip"],
+  whole: ["full", "complete", "legal", "current", "full_legal", "legal_full"],
+  name: ["name"],
+  nm: ["nm"],
+  last: ["last", "last_name", "lname", "surname"],
+  first: ["first", "first_name", "fname"],
+  and: ["and"],
+  initial: ["mi", "m", "middle", "middle_name", "middle_initial"],
+  middle: [
+    "middle",
+    "middle_name",
+    "middle_names",
+    "middle_nm",
+    "mid_name",
+    "m_name",
+    "middle_initial",
+    "middle_init",
+  ],
+  mi: ["mi"],
+  maiden: ["maiden"],
+  former: ["maiden", "married", "former", "previous", "prior", "birth"],
+  part: ["name", "nm", "first_name", "middle_name", "last_name", "surname"],
+  at_birth: ["at_birth"],
+  mailing: ["mailing", "mail"],
+  city: ["city", "city_name"],
+  zip: ["zip", "zip_code", "zip_5", "postal_code", "post_code"],
+  birthplace: ["birth_city", "city_of_birth", "birth_place", "place_of_birth"],
+};
 
 // The lookup key joins words with `_`, so a no-separator spelling such as
 // `firstname` is a key of its own and is listed as an alias.
-const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
+const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
   {
     type: "ssn",
     aliases: aliasesOf("ssn", [
@@ -1117,129 +1144,55 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
   },
   // The rows from here are the held back types. Each leaves out another
   // person's name or address (`provider_name`, `parent_address`) and a name
-  // that is as often no person's (`file_name`, `ip_address`).
+  // that is as often no person's (`file_name`, `ip_address`). `add` alone is
+  // the verb, and `mi` alone also Michigan and miles.
   {
     type: "full_name",
-    aliases: aliasesOf("full_name", [
-      "name",
-      ...wordSpellings([
-        "full_name",
-        "full_nm",
-        "name_full",
-        "complete_name",
-        "legal_name",
-        "full_legal_name",
-        "legal_full_name",
-        "current_name",
-        "first_last_name",
-        "first_and_last_name",
-        "last_first_name",
-        "first_name_last_name",
-        "last_name_first_name",
-        "name_first_last",
-        "name_last_first",
-      ]),
-      ...personSpellings(["name", "full_name"]),
-    ]),
-    role: "ignored",
-    isPayload: false,
+    orders: [
+      "person? whole? name",
+      "person whole? nm",
+      "whole nm",
+      "person? name whole",
+      "person? whole? name? last and? first initial? name?",
+      "person? whole? name? first initial? and? last name?",
+    ],
   },
-  // Not `mi`, which is also Michigan and miles.
   {
     type: "middle_name",
-    aliases: aliasesOf("middle_name", [
-      "middle",
-      ...wordSpellings([
-        "middle_name",
-        "middle_names",
-        "middle_nm",
-        "mid_name",
-        "m_name",
-        "name_middle",
-        "legal_middle_name",
-        "middle_initial",
-        "middle_init",
-      ]),
-      ...personSpellings(["middle_name", "middle_initial"]),
-    ]),
-    role: "ignored",
-    isPayload: false,
+    orders: ["person? whole? middle", "person? name middle", "person mi"],
   },
   {
     type: "former_name",
-    aliases: aliasesOf("former_name", [
-      "maiden",
-      ...wordSpellings([
-        "maiden_name",
-        "maiden_last_name",
-        "maiden_surname",
-        ...["former", "previous", "prior", "birth"].flatMap((word) =>
-          ["name", "first_name", "last_name", "surname"].map(
-            (name) => `${word}_${name}`,
-          ),
-        ),
-        "name_at_birth",
-        "first_name_at_birth",
-        "last_name_at_birth",
-        "surname_at_birth",
-      ]),
-      ...personSpellings(["maiden_name", "former_name"]),
-    ]),
-    role: "ignored",
-    isPayload: false,
+    orders: [
+      "person? maiden",
+      "person? former part",
+      "person? part former",
+      "person? part at_birth",
+    ],
   },
   {
     type: "address_line",
-    aliases: aliasesOf("address_line", [
-      ...wordSpellings([
-        ...ADDRESS_WORDS,
-        ...NUMBERED_ADDRESS_WORDS.flatMap((word) =>
-          ADDRESS_LINE_NUMBERS.map((line) => `${word}_${line}`),
-        ),
-      ]),
-      ...personSpellings([
-        "address",
-        "street_address",
-        "home_address",
-        "mailing_address",
-      ]),
-    ]),
-    role: "ignored",
-    isPayload: false,
+    orders: [
+      "person? time? place? address line? number?",
+      "person? address line? number? time? place?",
+      "person? address time? place? line? number?",
+      "person? place address line? number? time",
+      "person time? place? add line? number?",
+      "time place? add line? number?",
+      "place add line? number?",
+      "add line? number",
+      "person? time? place? area",
+    ],
   },
   {
     type: "mailing_city",
-    aliases: aliasesOf("mailing_city", [
-      ...wordSpellings(["mailing_city", "mail_city"]),
-      ...personSpellings(["mailing_city"]),
-    ]),
-    role: "ignored",
-    isPayload: false,
+    orders: ["person? mailing address? city", "person? city mailing"],
   },
   {
     type: "mailing_zip",
-    aliases: aliasesOf("mailing_zip", [
-      ...wordSpellings([
-        "mailing_zip",
-        "mailing_zip_code",
-        "mailing_postal_code",
-        "mail_zip",
-        "mail_zip_code",
-      ]),
-      ...personSpellings(["mailing_zip"]),
-    ]),
-    role: "ignored",
-    isPayload: false,
+    orders: ["person? mailing address? zip", "person? zip mailing"],
   },
-  {
-    type: "birth_city",
-    aliases: aliasesOf("birth_city", [
-      ...wordSpellings(["birth_city", "city_of_birth"]),
-      ...personSpellings(["birth_city"]),
-    ]),
-    role: "ignored",
-    isPayload: false,
-  },
+  { type: "birth_city", orders: ["person? birthplace"] },
 ];
 
 /**
@@ -1272,8 +1225,47 @@ export function buildAliasTypeMetaMap(
  * by {@link columnNameLookupKey}.
  */
 export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
-  DEFAULT_COLUMN_TYPES_AND_ALIASES,
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.filter((row) => "aliases" in row),
 );
+
+/**
+ * The rows of the held back types, whose names {@link heldBackType} reads.
+ *
+ * @internal
+ */
+export const HELD_BACK_NAME_ROWS: ReadonlyArray<HeldBackTypeMeta> =
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.filter((row) => "orders" in row);
+
+/** The pattern of one of {@link HeldBackTypeMeta.orders}, its words written
+ * together or apart. */
+function heldBackNamePattern(order: string): RegExp {
+  const parts = order.split(" ").map((token) => {
+    const words = HELD_BACK_NAME_PARTS[token.replace("?", "")]
+      .map((word) => word.replaceAll("_", "_?"))
+      .join("|");
+    return `(?:(?:${words})_?)${token.endsWith("?") ? "?" : ""}`;
+  });
+  return new RegExp(`^${parts.join("")}$`);
+}
+
+const HELD_BACK_NAME_PATTERNS = HELD_BACK_NAME_ROWS.map(({ type, orders }) => ({
+  type,
+  patterns: orders.map(heldBackNamePattern),
+}));
+
+/**
+ * The held back type a lookup key is a name of, or `undefined`. Punctuation
+ * inside the name parts its words as a space does (`Name (Last, First)`).
+ *
+ * @internal
+ */
+export function heldBackType(lookupName: string): HeldBackType | undefined {
+  if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
+  const words = lookupName.replace(/[^\p{L}\p{N}]+/gu, "_");
+  return HELD_BACK_NAME_PATTERNS.find(({ patterns }) =>
+    patterns.some((pattern) => pattern.test(words)),
+  )?.type;
+}
 
 /**
  * The keys of {@link ALIAS_TYPE_META_MAP} that are
@@ -1282,9 +1274,9 @@ export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
  * @internal
  */
 export const SHORT_ALIAS_LOOKUP_KEYS: ReadonlySet<string> = new Set(
-  DEFAULT_COLUMN_TYPES_AND_ALIASES.flatMap(({ shortAliases = [] }) =>
-    shortAliases.map(columnNameLookupKey),
-  ),
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.flatMap((row) =>
+    "aliases" in row ? (row.shortAliases ?? []) : [],
+  ).map(columnNameLookupKey),
 );
 
 /**
@@ -1516,14 +1508,16 @@ function isRecordNumberOnly(name: string): boolean {
 
 /**
  * The type, role and payload default inference gives a column name, or
- * `undefined` for a name it does not recognize. An SSN name behind a `#` takes
+ * `undefined` for a name it does not recognize. A name of a
+ * {@link HeldBackType} takes {@link HELD_BACK}, an SSN name behind a `#`
  * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
  * the `identifier` row's.
  */
-function recognizedTypeMeta(name: string): InferredTypeMeta | undefined {
+function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   const lookupName = columnNameLookupKey(name);
   return (
     tableTypeMeta(lookupName) ??
+    (heldBackType(lookupName) === undefined ? undefined : HELD_BACK) ??
     ssnTypeMetaBehindNumberSign(name) ??
     (isUnlistedIdentifierColumn(name, lookupName)
       ? tableTypeMeta("identifier")
@@ -1531,37 +1525,31 @@ function recognizedTypeMeta(name: string): InferredTypeMeta | undefined {
   );
 }
 
-/** What inference gives a column it recognizes and neither sends nor matches on. */
-const HELD_BACK: InferredTypeMeta = {
+/**
+ * What inference gives a column of a {@link HeldBackType}. The type itself
+ * stops here: no metadata names one, since a configuration that did would be
+ * refused.
+ */
+const HELD_BACK: TypeMetaMapped = {
   type: "other",
   role: "ignored",
   isPayload: false,
 };
 
-/**
- * The type, role and payload default a name in {@link ALIAS_TYPE_META_MAP}
- * infers, or `undefined`. A {@link HeldBackType} stops here: no metadata names
- * one, since a configuration that did would be refused.
- */
-function tableTypeMeta(lookupName: string): InferredTypeMeta | undefined {
+/** The entry of {@link ALIAS_TYPE_META_MAP} for a lookup key, or `undefined`. */
+function tableTypeMeta(lookupName: string): TypeMetaMapped | undefined {
   // An own-property test: `in` also matches inherited names such as
   // `constructor` and `__proto__`, which have no entry.
-  if (!Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)) return undefined;
-  const { type, role, isPayload } = ALIAS_TYPE_META_MAP[lookupName];
-  return isHeldBackType(type) ? HELD_BACK : { type, role, isPayload };
-}
-
-function isHeldBackType(type: TypeMeta["type"]): type is HeldBackType {
-  return (HELD_BACK_TYPES as ReadonlyArray<string>).includes(type);
+  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName)
+    ? ALIAS_TYPE_META_MAP[lookupName]
+    : undefined;
 }
 
 /**
  * The `ssn` row's type, role and payload default for a name that row lists
  * once a `#` before it is left out (`#ssn`, `#SSN_No`), or `undefined`.
  */
-function ssnTypeMetaBehindNumberSign(
-  name: string,
-): InferredTypeMeta | undefined {
+function ssnTypeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
   const typeMeta = tableTypeMeta(columnNameLookupKey(bareName));
@@ -1592,7 +1580,7 @@ const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
  * of a {@link HeldBackType} or {@link PERSON_IDENTIFYING_TYPES} is held back
  * and not matched on, so the linkage terms do not depend on the `#`.
  */
-function typeMetaBehindNumberSign(name: string): InferredTypeMeta | undefined {
+function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
   const typeMeta = recognizedTypeMeta(bareName);
