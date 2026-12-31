@@ -8,6 +8,7 @@ import {
   EXCHANGE_FILES_HEADING,
   LOCKLESS_RENDEZVOUS_LABEL,
   RETAIN_FILES_LABEL,
+  TIMESTAMPS_LABEL,
 } from "@exchange/exchangeFilesModel";
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -18,9 +19,10 @@ import type { SftpFoldersText } from "./managedSftpConnectionSettingsModel";
 /** Longer than any path a server takes, so that no folder is cut. */
 const MAX_FOLDER_LENGTH = 16_384;
 
-/** `folder` as the message holds it: as it is, since the partner uses it, unless
- * it holds a control or invisible character, which is escaped. */
-function folderText(folder: string): string {
+/** `folder` as the message and the notice before the save show it: as it is,
+ * since the partner uses it, unless it holds a control or invisible character,
+ * which is escaped. */
+export function folderText(folder: string): string {
   return /[\p{C}\p{Zl}\p{Zp}]/u.test(folder)
     ? sanitizeForDisplay(folder, { maxLength: MAX_FOLDER_LENGTH })
     : folder;
@@ -53,8 +55,10 @@ function separateFoldersSteps(reads: string, writes: string): string {
       "connection settings.",
     "In the console: open the exchange's alcove.yaml and, on the review " +
       "step, choose Edit connection, then Use separate folders. Enter both " +
-      "folders, then choose Use this connection and Save changes to " +
-      "alcove.yaml.",
+      "folders and choose Use this connection. Under " +
+      `${EXCHANGE_FILES_HEADING}, set "${TIMESTAMPS_LABEL}" and ` +
+      `"${LOCKLESS_RENDEZVOUS_LABEL}" to "Automatic" if either is "Off", ` +
+      "then choose Save changes to alcove.yaml.",
     "On the command line: in the folder that holds alcove.yaml, run\n" +
       configSetCommand(
         ["connection.server.path"],
@@ -63,10 +67,10 @@ function separateFoldersSteps(reads: string, writes: string): string {
           `connection.server.outbound_path=${writes}`,
           "connection.options.retain_files=true",
         ],
-      ) +
-      "\nIf alcove.yaml sets a peer_id with no date and time fields, add " +
-      "them, for example site-%Y%m%d%H%M%S. Without them, the second run " +
-      "stops.",
+      ),
+    "In the console or on the command line, if alcove.yaml sets a peer_id " +
+      "with no date and time fields, add them in the file, for example " +
+      "site-%Y%m%d%H%M%S. Without them, the second run stops.",
   ].join("\n\n");
 }
 

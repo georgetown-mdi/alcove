@@ -344,8 +344,10 @@ shows these steps with your folders filled in, to copy and send:
   choose **Save connection settings**.
 - **In the console**, they open the exchange's `alcove.yaml` and, on the review
   step, choose **Edit connection**.
-  - For two folders, they choose **Use separate folders**, enter both, then choose
-    **Use this connection** and **Save changes to alcove.yaml**.
+  - For two folders, they choose **Use separate folders**, enter both, and choose
+    **Use this connection**. Under **How files are handled**, they set
+    **Timestamped filenames** and **Lockless rendezvous** to **Automatic** if either
+    is **Off**, then choose **Save changes to alcove.yaml**.
   - For one folder, they choose **Use one folder**, enter it, and choose **Use
     this connection**. Under **How files are handled**, they turn off **Keep every
     exchange file** and set **Lockless rendezvous** to **Automatic**, then choose
@@ -362,9 +364,7 @@ shows these steps with your folders filled in, to copy and send:
     connection.options.retain_files=true
   ```
 
-  If the file sets a `peer_id` with no date and time fields, they also
-  [add them](EXCHANGE_REFERENCE.md#fields-in-peer_id), as in
-  `site-%Y%m%d%H%M%S`. For one folder:
+  For one folder:
 
   ```sh
   alcove config set --unset connection.server.inbound_path \
@@ -373,6 +373,11 @@ shows these steps with your folders filled in, to copy and send:
     --unset connection.options.lockless_rendezvous \
     connection.server.path=/shared/folder
   ```
+
+For two folders, a partner in the console or on the command line whose
+`alcove.yaml` sets a `peer_id` with no date and time fields also
+[adds them](EXCHANGE_REFERENCE.md#fields-in-peer_id) in the file, as in
+`site-%Y%m%d%H%M%S`. Without them, the second run stops.
 
 #### When the SFTP server's fingerprint changes
 

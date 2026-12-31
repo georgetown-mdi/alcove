@@ -40,7 +40,7 @@ import {
   sftpSettingsErrors,
   sftpSettingsTextFrom,
 } from "./managedSftpConnectionSettingsModel";
-import { partnerFolderSteps } from "./partnerFolderSteps";
+import { folderText, partnerFolderSteps } from "./partnerFolderSteps";
 import { useSeededForm } from "./useSeededForm";
 
 import type {
@@ -102,7 +102,7 @@ function FoldersChangeNotice({
         Your partner is not told about this change, and runs fail until you have
         both made it. Both folders must already exist on the server.{" "}
         {reads !== "" && writes !== ""
-          ? `Your partner reads from ${sanitizeForDisplay(reads)} and writes to ${sanitizeForDisplay(writes)}, or uses their own paths to the same folders.`
+          ? `Your partner reads from ${folderText(reads)} and writes to ${folderText(writes)}, or uses their own paths to the same folders.`
           : "Your partner reads from the folder you write to, and writes to the folder you read from."}
       </p>
       {peerId !== undefined && (

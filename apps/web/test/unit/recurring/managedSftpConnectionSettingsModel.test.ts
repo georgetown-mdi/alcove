@@ -223,6 +223,10 @@ describe("a press of the folder switch", () => {
     expect(sftpFoldersSwitched(PAIR, one, undefined)).toEqual(one);
   });
 
+  test("to separate folders, with nothing set aside, shows the two stored", () => {
+    expect(sftpFoldersSwitched(BLANK, PAIR, undefined)).toEqual(PAIR);
+  });
+
   test("brings back nothing of the kind already shown", () => {
     expect(sftpFoldersSwitched(PAIR, PAIR, PAIR)).toEqual(BLANK);
   });

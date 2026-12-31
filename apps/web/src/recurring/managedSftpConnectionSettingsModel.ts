@@ -198,7 +198,8 @@ export type SftpFoldersText = Pick<SftpSettingsText, "path" | "outboundPath">;
  * and separate ones: `setAside`, the folders the last press took away, where
  * there are any. The first press over a stored pair leaves the one folder
  * blank, since both of the pair hold the files of earlier runs; one over a
- * stored folder keeps it as the folder the partner writes to.
+ * stored folder keeps it as the folder the partner writes to. With nothing set
+ * aside, a press to separate folders over a stored pair shows that pair.
  */
 export function sftpFoldersSwitched(
   shown: SftpFoldersText,
@@ -211,6 +212,8 @@ export function sftpFoldersSwitched(
     if (toSeparate === (outboundPath !== undefined))
       return { path, outboundPath };
   }
+  if (toSeparate && seed.outboundPath !== undefined)
+    return { path: seed.path, outboundPath: seed.outboundPath };
   return toSeparate
     ? { path: shown.path, outboundPath: "" }
     : {

@@ -20,6 +20,13 @@ test("the steps for two folders give the partner this party's folders swapped, q
       "'connection.server.outbound_path=/from partner' " +
       "connection.options.retain_files=true",
   );
+  expect(steps).toContain(
+    'Under How files are handled, set "Timestamped filenames" and ' +
+      '"Lockless rendezvous" to "Automatic" if either is "Off"',
+  );
+  expect(steps).toMatch(
+    /\n\nIn the console or on the command line, if alcove\.yaml sets a peer_id /,
+  );
 });
 
 test("the steps for one folder name it, or the account's home folder for a blank one", () => {
