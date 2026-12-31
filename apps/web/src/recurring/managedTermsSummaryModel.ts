@@ -35,6 +35,7 @@ import {
 } from "@psi/formatting";
 import { LINKAGE_STRATEGY_OPTION_COPY } from "@psi/linkageStrategyChoice";
 import { OWN_DUPLICATE_MATCHES } from "@psi/deduplicateChoice";
+import { keyAsRun } from "@psi/linkageKeyEffect";
 import { managedFieldLines } from "@psi/managed/managedTermsFieldChoices";
 import { managedSendingChange } from "@psi/managed/managedTermsDecision";
 
@@ -561,34 +562,6 @@ function keyText(
   return condition === undefined
     ? both
     : shown`${both}, only where one of the two records has no ${elementField(condition.missingField, terms, nameField)}`;
-}
-
-/** `key` without the members that change nothing it does: an element name that
- * is its field's, no transforms, a step's empty parameters, and a phonetic
- * step's default algorithm. */
-function keyAsRun({ elements, ...key }: LinkageKey): LinkageKey {
-  return {
-    ...key,
-    elements: elements.map(({ name, transform, ...element }) => ({
-      ...element,
-      ...(name !== undefined && name !== element.field && { name }),
-      ...(transform !== undefined &&
-        transform.length > 0 && {
-          transform: transform.map(({ params, ...step }) => {
-            const { algorithm, ...others } = params ?? {};
-            const stated =
-              step.function === "phonetic" && algorithm === "soundex"
-                ? others
-                : params;
-            return {
-              ...step,
-              ...(stated !== undefined &&
-                Object.keys(stated).length > 0 && { params: stated }),
-            };
-          }),
-        }),
-    })),
-  };
 }
 
 /** What tells one key from another besides its name: a field is read by its

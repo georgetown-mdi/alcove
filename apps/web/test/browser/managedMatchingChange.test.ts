@@ -782,6 +782,42 @@ test("a key is written in expert authoring, and one left without a name cannot b
   ).toBe("last name alone");
 });
 
+test("a step's switch turned on and off in expert authoring leaves nothing to save", async () => {
+  const { id } = await storedExchange("inviter", inputWith(), {
+    linkageTerms: {
+      ...TERMS,
+      payload: { send: [{ name: "notes" }] },
+      linkageKeys: [
+        {
+          name: "last name parts",
+          elements: [
+            {
+              field: "last_name",
+              transform: [{ function: "split_on", params: { delimiter: "-" } }],
+            },
+            { field: "ssn" },
+          ],
+        },
+        ...TERMS.linkageKeys,
+      ],
+    },
+    metadata: METADATA,
+  });
+  await openChange(id);
+  await openKeys();
+  await userEvent.click(page.getByRole("switch", { name: "Expert authoring" }));
+  await userEvent.click(button("last name parts"));
+  const original = page.getByRole("switch", {
+    name: "Keep the original value too",
+  });
+  await userEvent.click(original);
+  await expect.element(button(SAVE_MATCHING_LABEL)).toBeEnabled();
+  await userEvent.click(original);
+  await expect.element(original).not.toBeChecked();
+  await expect.element(button(SAVE_MATCHING_LABEL)).toBeDisabled();
+  await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
+});
+
 test("several records to one are offered only where this party receives a result", async () => {
   const several = page.getByRole("checkbox", {
     name: "Allow several of your records to match one partner record",

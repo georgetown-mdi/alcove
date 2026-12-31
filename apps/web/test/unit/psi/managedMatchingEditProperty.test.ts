@@ -5,13 +5,18 @@ import {
   getDefaultLinkageTerms,
 } from "@alcove/standardization/builtInLinkageTerms";
 import {
-  disclosedColumnNames,
-  inferMetadata,
-} from "@alcove/linkage-terms/metadata";
-import {
+  STANDARDIZATION_FUNCTION_NAMES,
   fieldSourceColumnTypes,
   matchedFieldColumns,
 } from "@alcove/standardization/standardization";
+import {
+  describeParamFields,
+  descriptorFor,
+} from "@alcove/standardization/standardizationStepParams";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/linkage-terms/metadata";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -33,6 +38,7 @@ import {
 } from "@psi/managed/managedTermsFieldChoices";
 import {
   managedKeysShown,
+  managedMatchingEdited,
   managedMatchingOf,
   managedTypesToAdd,
   openManagedMatchingEdit,
@@ -45,11 +51,14 @@ import {
   withManagedTypeAdded,
 } from "@psi/managed/managedMatchingEdit";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { isFanOutFunction } from "@psi/standardizationAuthoring";
 
 import type {
   LinkageField,
   LinkageKey,
+  LinkageKeyElement,
   LinkageTerms,
+  TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -522,6 +531,190 @@ test("each edit changes only what it names, and its opposite gives the stored ex
   }))
     expect(seen.get(name) ?? 0, name).toBeGreaterThan(least);
 }, 120_000);
+
+/** The parameters a step cannot do without. */
+const NEEDED: Partial<Record<string, Record<string, unknown>>> = {
+  substring: { start: 1, length: 2 },
+  pad_left: { length: 5 },
+  split_on: { delimiter: "-" },
+};
+
+/** What each control of a step writes once set and once unset again. */
+const CONTROLS = {
+  number: { set: 3, unset: undefined },
+  enum: { set: "soundex", unset: "soundex" },
+  stringArray: { set: ["9"], unset: [] },
+  boolean: { set: true, unset: false },
+  string: { set: "x", unset: "" },
+};
+
+/** The cleared texts that stay a change: each has another effect than one never
+ * stated, or is one the step needs. */
+const CLEARED_TEXT_STAYS = [
+  "coalesce default",
+  "null_if value",
+  "pad_left char",
+  "parse_date inputFormat",
+  "parse_date outputFormat",
+  "split_on delimiter",
+];
+
+/** A stored exchange whose first key reads `element`, and what the section
+ * stores of that key authored as `next`. */
+function authoring(element: LinkageKeyElement) {
+  const base = getDefaultLinkageTerms("Agency A", inferMetadata(NAMED, []));
+  const { exchangeFile, ...record } = buildManagedExchangeRecord({
+    label: "Riverbend quarterly",
+    exchangeFile: composeManagedExchangeFile({
+      connection: { channel: "webrtc", host: "signaling.example.org" },
+      linkageTerms: {
+        ...base,
+        linkageKeys: [
+          { name: "written here", elements: [element, { field: "ssn" }] },
+          ...base.linkageKeys,
+        ],
+      },
+      metadata: inferMetadata(NAMED, []),
+    }),
+    side: "inviter",
+    sharedSecret: generateSharedSecret(),
+  });
+  const { linkageTerms } = exchangeFile;
+  const opened = openManagedMatchingEdit(linkageTerms);
+  const editedTo = (next: LinkageKeyElement) =>
+    withManagedKeysAuthored(
+      opened,
+      opened.keys.map((entry, at) =>
+        at === 0
+          ? {
+              ...entry,
+              key: { ...entry.key, elements: [next, { field: "ssn" }] },
+            }
+          : entry,
+      ),
+    );
+  return {
+    stored: exchangeFile,
+    opened,
+    storing: (edit: ManagedMatchingEdit) =>
+      storing(
+        { exchangeFile, ...record },
+        edit,
+        managedInputHeaderOf(exchangeFile, FILE, () => []),
+      ),
+    editedTo,
+    isEdited: (next: LinkageKeyElement) =>
+      managedMatchingEdited(editedTo(next), linkageTerms),
+  };
+}
+
+/** `step` with `param` written as the step editor writes it. */
+function withParam(
+  { function: name, params }: TransformStep,
+  param: string,
+  value: unknown,
+): TransformStep {
+  const { [param]: _, ...others } = params ?? {};
+  const next = value === undefined ? others : { ...others, [param]: value };
+  return Object.keys(next).length > 0
+    ? { function: name, params: next }
+    : { function: name };
+}
+
+test("each control of the step editor, set and unset, gives the stored exchange back, but for a cleared text that has an effect", () => {
+  const stays: Array<string> = [];
+  let covered = 0;
+  for (const name of STANDARDIZATION_FUNCTION_NAMES) {
+    const descriptor = descriptorFor(name)!;
+    if (descriptor.tier !== "standard" && !isFanOutFunction(name)) continue;
+    for (const { key: param, kind, defaultValue } of describeParamFields(
+      descriptor,
+    )) {
+      const { set, unset } = CONTROLS[kind];
+      const step = { function: name, params: NEEDED[name] };
+      const unstated = withParam(step, param, undefined);
+      const about = `${name} ${param}`;
+      covered++;
+
+      // A number a step needs is stated in every stored exchange.
+      const required = NEEDED[name]?.[param];
+      const from =
+        required === undefined ? unstated : withParam(step, param, required);
+      const element = { field: "last_name", transform: [from] };
+      const {
+        stored,
+        opened,
+        storing: store,
+        editedTo,
+        isEdited,
+      } = authoring(element);
+      const text = JSON.stringify(stored);
+      const to = (value: unknown): LinkageKeyElement => ({
+        ...element,
+        transform: [withParam(from, param, value)],
+      });
+      expect(JSON.stringify(store(opened)), about).toBe(text);
+      if (kind !== "enum") expect(isEdited(to(set)), about).toBe(true);
+      if (required === undefined && !isEdited(to(unset)))
+        expect(JSON.stringify(store(editedTo(to(unset)))), about).toBe(text);
+      else if (kind === "string") stays.push(about);
+      const back = required ?? defaultValue;
+      if (back !== undefined)
+        expect(JSON.stringify(store(editedTo(to(back)))), about).toBe(text);
+
+      // A stored exchange that states the value keeps stating it.
+      if (defaultValue === undefined) continue;
+      const stating = authoring(to(defaultValue));
+      expect(JSON.stringify(stating.stored), about).not.toBe(text);
+      for (const edit of [
+        stating.opened,
+        stating.editedTo(to(defaultValue)),
+        stating.editedTo(to(undefined)),
+      ])
+        expect(JSON.stringify(stating.storing(edit)), about).toBe(
+          JSON.stringify(stating.stored),
+        );
+    }
+  }
+  expect(covered).toBe(12);
+  expect(stays.sort()).toEqual(CLEARED_TEXT_STAYS);
+});
+
+test("a transform added and removed, and an alias typed and cleared, give the stored exchange back", () => {
+  const field = "last_name";
+  for (const [element, set, unset] of [
+    [{ field }, { transform: [{ function: "zip3" }] }, {}],
+    [{ field, transform: [] }, { transform: [{ function: "zip3" }] }, {}],
+    [{ field }, { name: "again" }, {}],
+    [{ field, name: field }, { name: "again" }, {}],
+  ] as Array<
+    [LinkageKeyElement, Partial<LinkageKeyElement>, Partial<LinkageKeyElement>]
+  >) {
+    const {
+      stored,
+      opened,
+      storing: store,
+      editedTo,
+      isEdited,
+    } = authoring(element);
+    const about = JSON.stringify(element);
+    expect(isEdited({ field, ...set }), about).toBe(true);
+    for (const edit of [opened, editedTo({ field, ...unset })])
+      expect(JSON.stringify(store(edit)), about).toBe(JSON.stringify(stored));
+  }
+});
+
+test("a key moved and edited to the same effect is stored as it was written, in its new place", () => {
+  const { stored, editedTo } = authoring({ field: "last_name", transform: [] });
+  const { linkageTerms } = stored;
+  const moved = withManagedKeyMoved(editedTo({ field: "last_name" }), 0, 1);
+  const [first, second, ...rest] = linkageTerms.linkageKeys;
+  expect(managedMatchingOf(moved, linkageTerms).linkageKeys).toEqual([
+    second,
+    first,
+    ...rest,
+  ]);
+});
 
 test("a line taken away with its last key comes back with the column chosen for it", () => {
   const columns = [...NAMED, "phone", "mobile"];

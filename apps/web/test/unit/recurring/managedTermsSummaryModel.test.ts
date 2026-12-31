@@ -442,6 +442,21 @@ describe("what a terms change says", () => {
           ],
         },
       ],
+      [
+        {
+          field: "ssn",
+          transform: [{ function: "split_on", params: { delimiter: "-" } }],
+        },
+        {
+          field: "ssn",
+          transform: [
+            {
+              function: "split_on",
+              params: { delimiter: "-", includeOriginal: false },
+            },
+          ],
+        },
+      ],
     ]) {
       expect(
         summaryOf(

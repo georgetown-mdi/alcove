@@ -6,8 +6,8 @@
  *
  * An edit holds no copy of the exchange's columns or cleaning. Everything here
  * takes the stored terms beside it, and {@link managedMatchingOf} gives the
- * stored fields back as they are stored, so an edit undone leaves the stored
- * document.
+ * stored fields and keys back as they are stored, so an edit undone leaves the
+ * stored document.
  */
 
 import {
@@ -23,6 +23,7 @@ import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { encodeKeyForComparison } from "../linkageComparison";
+import { keyAsRun } from "../linkageKeyEffect";
 
 import { fieldsRead, managedMetadataOver } from "./managedTermsColumns";
 import {
@@ -285,6 +286,22 @@ const keysOn = (edit: ManagedMatchingEdit): Array<LinkageKey> =>
     .filter(({ enabled }) => enabled)
     .map(({ key }) => key);
 
+const effectOf = (key: LinkageKey): string | null =>
+  encodeKeyForComparison(keyAsRun(key));
+
+/** The keys that are on, one with the name and the effect of a stored key as
+ * that key is stored. */
+function keysAskedFor(
+  edit: ManagedMatchingEdit,
+  { linkageKeys }: LinkageTerms,
+): Array<LinkageKey> {
+  const storedBy = new Map(linkageKeys.map((key) => [effectOf(key), key]));
+  return keysOn(edit).map((key) => {
+    const effect = effectOf(key);
+    return effect === null ? key : (storedBy.get(effect) ?? key);
+  });
+}
+
 /**
  * The terms the edit asks for. A stored field is stated as stored while a key
  * reads it, or where no stored key did; a field newly read follows them.
@@ -293,7 +310,7 @@ export function managedMatchingOf(
   edit: ManagedMatchingEdit,
   stored: LinkageTerms,
 ): ManagedMatching {
-  const linkageKeys = keysOn(edit);
+  const linkageKeys = keysAskedFor(edit, stored);
   const read = fieldsRead({ ...stored, linkageKeys });
   const readBefore = fieldsRead(stored);
   const unread = new Set(
@@ -317,7 +334,7 @@ export function managedMatchingEdited(
   stored: LinkageTerms,
 ): boolean {
   return (
-    !sameKeys(keysOn(edit), stored.linkageKeys) ||
+    !sameKeys(keysAskedFor(edit, stored), stored.linkageKeys) ||
     edit.linkageStrategy !== stored.linkageStrategy ||
     edit.deduplicate !== stored.deduplicate
   );
