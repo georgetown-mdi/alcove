@@ -985,20 +985,16 @@ describe("a leftover a retain-mode run does not ignore", () => {
   test.each([
     ["lock file", "p1-q1-lock.json"],
     ["joining file", sizedControlName("p1", "joining", 9)],
-  ])(
-    "a %s is refused with the step to delete it, not the sweep",
-    async (_, name) => {
-      const files = new Map([[`${DIR}/${name}`, Buffer.alloc(0)]]);
-      const conn = await openParty(files, {});
-      const err = await rejectionOf(conn.synchronize());
-      await conn.close();
-      expect((err as Error).message).toBe(
-        "the exchange directory holds files from another run. Check that " +
-          "neither side is running, then delete the listed files.",
-      );
-      expect(sanitizeErrorForDisplay(err)).toContain(name);
-    },
-  );
+  ])("a %s is refused as another run's file", async (_, name) => {
+    const files = new Map([[`${DIR}/${name}`, Buffer.alloc(0)]]);
+    const conn = await openParty(files, {});
+    const err = await rejectionOf(conn.synchronize());
+    await conn.close();
+    expect((err as Error).message).toBe(
+      "The exchange directory holds files from another run.",
+    );
+    expect(sanitizeErrorForDisplay(err)).toContain(name);
+  });
 });
 
 describe("a rerun after a bilateral-mode mismatch", () => {
@@ -1074,6 +1070,10 @@ describe("a rerun after a bilateral-mode mismatch", () => {
   test("the refusal a retain-mode rerun meets names the window, not the sweep flag", async () => {
     const { rerun } = await rerunAfterMismatch(0);
     for (const err of rerun) {
+      expect(failureCauseOf(err)).toEqual({
+        kind: "other-run-files-at-entry",
+        severalPartnerHellos: true,
+      });
       expect((err as Error).message).toBe(
         "a shared folder serves one partner, but several partner hello " +
           "files are present. Check whether another session is using this " +

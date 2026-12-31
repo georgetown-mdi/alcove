@@ -318,6 +318,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
         }
       : { kind: "message-write-unconfirmed", failure: cause.failure },
   "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
+  "other-run-files-at-entry": ({ severalPartnerHellos }) => ({
+    kind: "other-run-files-at-entry",
+    ...(severalPartnerHellos === true ? { severalPartnerHellos } : {}),
+  }),
   "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) => ({
     kind: "key-exchange-timed-out",
     ...(atInactivityLimit === true ? { atInactivityLimit } : {}),

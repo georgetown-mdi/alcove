@@ -127,8 +127,8 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
   test.each([
     [
       "shared-name",
-      "You need to do something before the next run",
-      "If the file is left over from an earlier run of this side, remove it",
+      "The run could not be completed",
+      "if the file is still there, the run names it and says what to do.",
     ],
     [
       "message-write-unconfirmed",
@@ -176,18 +176,21 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     );
   });
 
-  test.each(["shared-name", "message-write-unconfirmed"] as const)(
+  test.each([
+    ["shared-name", "The run could not be completed"],
+    ["message-write-unconfirmed", "You need to do something before"],
+  ] as const)(
     "takes the %s alert down while a run is in progress",
-    async (failureKind) => {
+    async (failureKind, title) => {
       await visitAfter(failureKind);
-      await expect.element(page.getByText(/^You need to/)).toBeInTheDocument();
+      await expect.element(page.getByText(title)).toBeInTheDocument();
       const runButton = page.getByRole("button", { name: "Run exchange" });
       await expect.element(runButton).toBeEnabled();
       await runButton.click();
       await expect
         .element(page.getByText(/^Connecting to your partner/))
         .toBeInTheDocument();
-      expect(app.container.textContent).not.toContain("You need to");
+      expect(app.container.textContent).not.toContain(title);
     },
   );
 
@@ -348,7 +351,9 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     };
 
     await reopenAfter(later, createElement(ManagedRunSurface, { id }));
-    await expect.element(page.getByText(/^You need to/)).toBeInTheDocument();
+    await expect
+      .element(page.getByText("The run could not be completed"))
+      .toBeInTheDocument();
     await expect.element(title).toBeInTheDocument();
     await reopenAfter(later, createElement(SavedExchanges));
     await expect.element(row).toBeInTheDocument();

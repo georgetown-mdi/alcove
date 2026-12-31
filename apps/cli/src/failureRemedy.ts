@@ -244,10 +244,13 @@ const SHARED_PEER_ID_REMEDY =
   "The likely cause is that both parties set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}, then run again.`;
 
+const leftoverFilesStep = ({ retainFiles }: RemedyContext): string =>
+  retainFiles === true ? DELETE_LEFTOVER_FILES_STEP : CLEAR_LEFTOVER_FILES_STEP;
+
 // At entry the file is likelier this side's own leftover: two sides with one
 // peer_id never complete a run, so theirs shows at the first one.
-const sharedNameAtEntryRemedy = ({ retainFiles }: RemedyContext): string =>
-  `${retainFiles === true ? DELETE_LEFTOVER_FILES_STEP : CLEAR_LEFTOVER_FILES_STEP} ` +
+const sharedNameAtEntryRemedy = (context: RemedyContext): string =>
+  `${leftoverFilesStep(context)} ` +
   "If this happens again, both parties may have set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}.`;
 
@@ -991,7 +994,10 @@ function matchingColumnBlank(
  */
 export const CLI_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
-    | ((cause: FailureCauseOfKind<K>, context: RemedyContext) => string)
+    | ((
+        cause: FailureCauseOfKind<K>,
+        context: RemedyContext,
+      ) => string | undefined)
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
@@ -1041,6 +1047,11 @@ export const CLI_FAILURE_REMEDIES: {
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
   "shared-name-at-entry": (_, context) => sharedNameAtEntryRemedy(context),
+  // In retain mode the refusal over several hellos states its own step.
+  "other-run-files-at-entry": ({ severalPartnerHellos }, context) =>
+    severalPartnerHellos === true && context.retainFiles === true
+      ? undefined
+      : leftoverFilesStep(context),
   "key-exchange-timed-out": (
     { atInactivityLimit, unconfirmedHello },
     context,
@@ -1174,7 +1185,7 @@ export function remedyForCause(
   context: RemedyContext = DEFAULT_CONTEXT,
 ): string | undefined {
   const remedy = CLI_FAILURE_REMEDIES[cause.kind] as
-    ((c: FailureCause, ctx: RemedyContext) => string) | undefined;
+    ((c: FailureCause, ctx: RemedyContext) => string | undefined) | undefined;
   return remedy?.(cause, context);
 }
 
@@ -1219,6 +1230,7 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "file-handling-mismatch",
   "matching-column-blank",
   "shared-name-at-entry",
+  "other-run-files-at-entry",
 ]);
 
 /**

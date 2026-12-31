@@ -1433,6 +1433,7 @@ function relayedTerminalContent(
           {
             thisSideNamed,
             deleteModeSweep: sweepExchangeFiles && !retainFiles,
+            retainFiles,
             seat,
             columnsShown: blankColumns !== undefined,
             openedConfiguration,
@@ -1508,6 +1509,7 @@ function relayedTerminalContent(
       cause.kind === "no-direct-connection" ||
       cause.kind === "relay-key-not-registered" ||
       cause.kind === "shared-name-at-entry" ||
+      cause.kind === "other-run-files-at-entry" ||
       cause.kind === "payload-columns-not-recorded" ||
       cause.kind === "rename-refused" ||
       cause.kind === "sftp-host-key-changed" ||

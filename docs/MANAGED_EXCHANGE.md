@@ -763,9 +763,8 @@ A failed run's title is one of these:
   terms and yours differ (see [When your partner's terms
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
   have reached your partner, so you remove this exchange's files from the
-  folder on the server and both start again, the folder holds a file with this
-  side's name, or this browser cannot sign with the exchange's SFTP sign-in
-  key, replaced under **SFTP sign-in**.
+  folder on the server and both start again, or this browser cannot sign with
+  the exchange's SFTP sign-in key, replaced under **SFTP sign-in**.
 - **Could not sign in to the SFTP server.** The server refused the sign-in, the
   connection ended before the sign-in finished, a scheduled run found no key
   or password saved, or the server, username, or relay was changed after you
@@ -806,9 +805,9 @@ A failed run's title is one of these:
   column to be blank, where your partner's terms and yours differ and you
   declined theirs, or, over SFTP, where the
   server was refusing connections for a short time, usually after failed
-  sign-ins (wait a few minutes, then try again), or files from another run were
-  in the exchange folder (run the exchange from its page, which names the files
-  still there); other failures of this kind wait for your next visit.
+  sign-ins (wait a few minutes, then try again), or files from another run, or
+  one with this side's name, were in the exchange folder (run the exchange from
+  its page, which names them); others wait for your next visit.
 
 Where every later run stops the same way until you act, the text says so. The
 run control stays enabled throughout.

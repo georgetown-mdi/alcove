@@ -776,6 +776,15 @@ export type FailureCause =
     }
   | {
       /**
+       * At entry, the exchange directory held files of another run, none with
+       * this side's name. `severalPartnerHellos` where they are partner hello
+       * files, of which a folder holds one.
+       */
+      readonly kind: "other-run-files-at-entry";
+      readonly severalPartnerHellos?: true;
+    }
+  | {
+      /**
        * The partner arrived and then sent nothing within the bound on one
        * key-exchange handshake receive. `atInactivityLimit` where the
        * operator's inactivity limit, not the handshake's own bound, ended it.
@@ -1082,6 +1091,7 @@ export const FAILURE_CAUSE_KINDS = [
   "partner-refused-certificate",
   "message-write-unconfirmed",
   "shared-name-at-entry",
+  "other-run-files-at-entry",
   "key-exchange-timed-out",
   "inactivity-limit-reached",
   "rename-refused",
@@ -1490,6 +1500,13 @@ const FROM_UNTRUSTED: {
       : undefined;
   },
   "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
+  "other-run-files-at-entry": ({ severalPartnerHellos }) =>
+    isAbsentOrTrue(severalPartnerHellos)
+      ? {
+          kind: "other-run-files-at-entry",
+          ...(severalPartnerHellos === true ? { severalPartnerHellos } : {}),
+        }
+      : undefined,
   "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) =>
     isAbsentOrTrue(atInactivityLimit) && isAbsentOrTrue(unconfirmedHello)
       ? {
@@ -2409,6 +2426,11 @@ const SENTENCES: {
   "shared-name-at-entry": () =>
     "The exchange directory holds a hello file with this side's name, so " +
     "this run takes it for its own leftover.",
+  "other-run-files-at-entry": ({ severalPartnerHellos }) =>
+    severalPartnerHellos === true
+      ? "A shared folder serves one partner, but several partner hello files " +
+        "are present."
+      : "The exchange directory holds files from another run.",
   "key-exchange-timed-out": () =>
     "Your partner did not answer in time during the key exchange.",
   "inactivity-limit-reached": inactivityLimitReachedSentence,
@@ -2625,21 +2647,24 @@ export const metYoungestPartnerFileStep = ({
   "them. Ask them to start again, then accept again, with any new " +
   `invitation. The file: ${shownName}`;
 
+/** The check before any step that clears leftover files. */
+export const FOLDER_UNUSED_CHECK =
+  "Check that neither side, nor any other exchange, is using this folder.";
+
 /**
  * The command line's step for files another run left in the exchange folder.
  * The time is the default wait on a silent partner; a partner that set its own
  * `inactivity_timeout_ms`, or is matching large files, takes that long.
  */
 export const CLEAR_LEFTOVER_FILES_STEP =
-  "Check that neither side is running, then run one side, once, with " +
-  "--sweep-exchange-files before the other starts. A partner still waiting " +
-  "clears its files itself, usually in about " +
-  `${formatWaitDuration(DEFAULT_PEER_INACTIVITY_TIMEOUT_MS)}.`;
+  `${FOLDER_UNUSED_CHECK} If your partner's run is still waiting, ask them to ` +
+  "stop it, or wait for it to end, usually in about " +
+  `${formatWaitDuration(DEFAULT_PEER_INACTIVITY_TIMEOUT_MS)}. Then run one ` +
+  "side, once, with --sweep-exchange-files before the other starts.";
 
 /** {@link CLEAR_LEFTOVER_FILES_STEP} where this side sets `retain_files`, which
  * refuses the sweep. */
-export const DELETE_LEFTOVER_FILES_STEP =
-  "Check that neither side is running, then delete the listed files.";
+export const DELETE_LEFTOVER_FILES_STEP = `${FOLDER_UNUSED_CHECK} Then delete the listed files.`;
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

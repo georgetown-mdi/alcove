@@ -229,9 +229,12 @@ describe("the leftover-hello check at entry under a peer_id with fields", () => 
       expect(rendered).toContain(leftover.name);
       // Only an own-pattern hello can be a partner's under the same name; any
       // other leftover keeps the refusal that names the sweep itself.
-      if (leftover.kind === "hello")
-        expect(failureCauseOf(err)).toEqual({ kind: "shared-name-at-entry" });
-      else expect(rendered).toContain("--sweep-exchange-files");
+      expect(failureCauseOf(err)).toEqual({
+        kind:
+          leftover.kind === "hello"
+            ? "shared-name-at-entry"
+            : "other-run-files-at-entry",
+      });
       expect(written).toEqual(new Set());
       expect(files.has(`${DIR}/${leftover.name}`)).toBe(true);
     });
@@ -295,7 +298,7 @@ describe("a partner id that fits this party's peer_id", () => {
     { kind: "message", name: "partner-2394.json" },
     { kind: "acknowledgment", name: "partner-site-hello-47-ack.json" },
   ])
-    test(`the start-up refusal of a leftover ${kind} names it and how to clear it`, async () => {
+    test(`the start-up refusal of a leftover ${kind} names it`, async () => {
       const files = new Map<string, Buffer>([
         [`${DIR}/${name}`, Buffer.from("{}")],
       ]);
@@ -303,10 +306,7 @@ describe("a partner id that fits this party's peer_id", () => {
       const err = await rejectionOf(conn.synchronize());
       expect(err).toBeInstanceOf(UsageError);
       expect((err as Error).message).toBe(
-        "the exchange directory holds files from another run. Check that " +
-          "neither side is running, then run one side, once, with " +
-          "--sweep-exchange-files before the other starts. A partner still " +
-          "waiting clears its files itself, usually in about 1 hour.",
+        "The exchange directory holds files from another run.",
       );
       expect(sanitizeErrorForDisplay(err)).toContain(name);
     });

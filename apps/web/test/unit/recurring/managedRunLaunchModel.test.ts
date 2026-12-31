@@ -1150,10 +1150,10 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
       kind: "shared-name",
       title: "You need to do something before the next run",
       message:
-        `${SHARED_NAME_CAUSE} Remove the listed files after confirming no ` +
-        "other session is using this folder, then run again. If this happens " +
+        `${SHARED_NAME_CAUSE} Check that no one is using this folder, then ` +
+        "delete the listed files on the server and run again. If this happens " +
         "again, both sides may have set the same name: ask your partner to " +
-        "change peer_id in their alcove.yaml so the two names differ.",
+        "change peer_id in their alcove.yaml so they differ.",
       recovery: "none",
     });
     expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");

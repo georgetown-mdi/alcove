@@ -573,6 +573,8 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "message-write-unconfirmed", failure: "write-incomplete" },
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
     { kind: "shared-name-at-entry" },
+    { kind: "other-run-files-at-entry" },
+    { kind: "other-run-files-at-entry", severalPartnerHellos: true },
     { kind: "key-exchange-timed-out" },
     {
       kind: "inactivity-limit-reached",

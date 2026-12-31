@@ -289,6 +289,8 @@ const WEB_FAILURE_REMEDIES: {
   // which states it in its own copy (sharedNameText in
   // managedFailureNotice.ts).
   "shared-name-at-entry": undefined,
+  // Stated by this app's own copy, which names the files (otherRunFilesCopy).
+  "other-run-files-at-entry": undefined,
   // A handshake timeout is stated by this app's connection copy.
   "key-exchange-timed-out": undefined,
   // So is a wait on the partner or the server that ran out: this app offers no

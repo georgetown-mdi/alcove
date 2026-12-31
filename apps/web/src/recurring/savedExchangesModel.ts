@@ -323,7 +323,7 @@ function tierStatus(
     case "other-run-files":
       return `Last run stopped: files from another run were in the exchange folder (${at}); run it from its page to see which`;
     case "shared-name":
-      return `Last run stopped: the exchange folder holds a file with this side's name (${at}); remove it if an earlier run of yours left it`;
+      return `Last run stopped: the exchange folder holds a file with this side's name (${at}); run it from its page to see which`;
     case "message-write-unconfirmed":
       return `Last run stopped: a message may or may not have reached your partner (${at}); clear the exchange folder on the server, then both start again`;
     case "no-direct-connection":

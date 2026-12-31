@@ -52,8 +52,6 @@ import {
   errorMessage,
 } from "@alcove/errors/errors";
 import {
-  CLEAR_LEFTOVER_FILES_STEP,
-  DELETE_LEFTOVER_FILES_STEP,
   failureCauseError,
   failureCauseSentence,
   formatFileAge,
@@ -1571,9 +1569,10 @@ export class FileSyncRendezvous {
           dir === inboundPath && isOwnPatternHelloName(file.name, deps.isOwnId),
       );
       if (unexpectedProtocol.length > 0) {
-        // The shared-name refusal is a catalog cause: each app's remedy map
-        // names its setting and its way to clear the files.
+        // The shared-name and other-run refusals are catalog causes: each
+        // app's remedy map names its way to clear the files.
         const sharedName = { kind: "shared-name-at-entry" } as const;
+        const otherRun = { kind: "other-run-files-at-entry" } as const;
         const onlyOutboundHellos =
           split &&
           unexpectedProtocol.every(
@@ -1591,10 +1590,7 @@ export class FileSyncRendezvous {
             ? failureCauseSentence(sharedName)
             : onlyOutboundHellos
               ? unfinishedHelloRefusal(ignoredPastAgeMs)
-              : "the exchange directory holds files from another run. " +
-                (deps.options().retainFiles
-                  ? DELETE_LEFTOVER_FILES_STEP
-                  : CLEAR_LEFTOVER_FILES_STEP),
+              : failureCauseSentence(otherRun),
           "unexpected protocol file(s)",
           // dirsDisplay names both halves in split mode: unexpectedProtocol
           // can hold outbound leftovers as well as inbound ones, so
@@ -1604,15 +1600,18 @@ export class FileSyncRendezvous {
         );
         if (holdsOwnPatternHello) throw markFailureCause(refusal, sharedName);
         if (!onlyOutboundHellos)
-          throw new OtherRunFilesAtEntryError(refusal.message, {
-            cause: refusal.cause,
-            folders: split ? [inboundPath, outboundPath] : [inboundPath],
-            fileNames: [
-              ...unexpectedProtocol.map(({ file }) => file.name),
-              ...peerHellos.map((file) => file.name),
-            ],
-            ignoredPastAgeMs: undefined,
-          });
+          throw markFailureCause(
+            new OtherRunFilesAtEntryError(refusal.message, {
+              cause: refusal.cause,
+              folders: split ? [inboundPath, outboundPath] : [inboundPath],
+              fileNames: [
+                ...unexpectedProtocol.map(({ file }) => file.name),
+                ...peerHellos.map((file) => file.name),
+              ],
+              ignoredPastAgeMs: undefined,
+            }),
+            otherRun,
+          );
         throw new UnfinishedHelloAtEntryError(refusal.message, {
           cause: refusal.cause,
           folder: outboundPath,
@@ -1623,6 +1622,12 @@ export class FileSyncRendezvous {
 
       if (peerHellos.length > 1) {
         const fileNames = peerHellos.map((file) => file.name);
+        const severalHellos = {
+          kind: "other-run-files-at-entry",
+          severalPartnerHellos: true,
+        } as const;
+        // Retain mode's step reads this run's own window, so the refusal
+        // states it and the command line adds none.
         const refusal = entryGuardRefusal(
           deps.options().retainFiles
             ? "a shared folder serves one partner, but several partner " +
@@ -1634,17 +1639,20 @@ export class FileSyncRendezvous {
                     "rerun once they are older than it, and the run starts."
                   : `rerun once they are older than ${IGNORE_FILES_OLDER_THAN_KEY} ` +
                     "(your peer timeout when unset), and the run starts.")
-            : `several partner hello files are present. ${CLEAR_LEFTOVER_FILES_STEP}`,
+            : failureCauseSentence(severalHellos),
           "peer hello files",
           scope.inboundPath,
           fileNames,
         );
-        throw new OtherRunFilesAtEntryError(refusal.message, {
-          cause: refusal.cause,
-          folders: [inboundPath],
-          fileNames,
-          ignoredPastAgeMs: windowMs,
-        });
+        throw markFailureCause(
+          new OtherRunFilesAtEntryError(refusal.message, {
+            cause: refusal.cause,
+            folders: [inboundPath],
+            fileNames,
+            ignoredPastAgeMs: windowMs,
+          }),
+          severalHellos,
+        );
       }
 
       if (leftoverAbortFiles.length > 0) {

@@ -42,7 +42,6 @@ import {
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   CHANGE_SAVED_SERVER_REMEDY,
-  OWN_LEFTOVER_FILES_STEP,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   earlierAttemptFileCopy,
   otherRunFilesCopy,
@@ -937,8 +936,8 @@ function classifyLaunchState(
         benign,
         sharedNameText(
           failureCauseOf(error)?.kind === "shared-name-at-entry"
-            ? OWN_LEFTOVER_FILES_STEP
-            : undefined,
+            ? "at-entry"
+            : "waiting",
         ),
       );
     case "too-large":

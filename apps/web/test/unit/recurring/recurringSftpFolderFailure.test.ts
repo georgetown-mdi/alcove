@@ -116,17 +116,14 @@ describe("the next visit to an exchange a scheduled run left in one of the kinds
       runInProgress,
     );
 
-  test("shows a leftover file's step first, under a condition, then the shared name's", () => {
+  test("says to run the exchange from its page, which names the file", () => {
     expect(visited(stamped("shared-name"))).toEqual({
       kind: "shared-name",
-      title: "You need to do something before the next run",
+      title: "The run could not be completed",
       message:
-        `${SHARED_NAME_CAUSE} If the file is left over from an earlier run of ` +
-        "this side, remove it after confirming no other session is using this " +
-        "folder, then run again. If this happens again, both sides may have " +
-        "set the same name: ask your partner to change peer_id in their " +
-        "alcove.yaml so the two names differ.",
-      recovery: "none",
+        `${SHARED_NAME_CAUSE} Run the exchange again from this page: if the ` +
+        "file is still there, the run names it and says what to do.",
+      recovery: "retry",
     });
   });
 
@@ -176,7 +173,7 @@ describe("the shared-name kind", () => {
   test("the list row and the history name it, and that nothing was disclosed", () => {
     const stored = record({ lastRun: stamped("shared-name") });
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: the exchange folder holds a file with this side's name \(.*\); remove it if an earlier run of yours left it$/,
+      /^Last run stopped: the exchange folder holds a file with this side's name \(.*\); run it from its page to see which$/,
     );
     const [entry] = runHistoryEntries(stored);
     expect(entry.failure).toBe(

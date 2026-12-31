@@ -2670,7 +2670,7 @@ const RETAIN_HELLO_BODY = Buffer.from(
   JSON.stringify({ locklessRendezvous: true, retainFiles: true }),
 );
 
-test("synchronize() default: an unexpected protocol file is exit-64 and points at --sweep-exchange-files", async () => {
+test("synchronize() default: an unexpected protocol file is exit-64 and names another run's files", async () => {
   const { client, files } = makeMockClient();
   const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
   conn.id = "me";
@@ -2695,7 +2695,7 @@ test("synchronize() default: an unexpected protocol file is exit-64 and points a
   const rendered = sanitizeErrorForDisplay(err);
   expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
   expect(rendered).toContain(staleAck);
-  expect(rendered).toContain("--sweep-exchange-files");
+  expect(failureCauseOf(err)).toEqual({ kind: "other-run-files-at-entry" });
   expect(files.has(`/test/${staleAck}`)).toBe(true);
 });
 
