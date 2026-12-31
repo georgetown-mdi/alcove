@@ -1,6 +1,15 @@
 import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -279,6 +288,45 @@ describe("deploymentOrigin", () => {
   });
 });
 
+const REPORT_WORKFLOW = `${WORKFLOW_DIR}/report_unstarted_site_check.yaml`;
+
+/**
+ * Runs a workflow step's shell with a stand-in `gh`, whose body is the shell
+ * text `gh`. Gives the arguments of each call to it, and what the step wrote
+ * to GITHUB_OUTPUT.
+ */
+function runStep({ run }, { gh, env }) {
+  const directory = mkdtempSync(join(tmpdir(), "served-assets-step-"));
+  const callsFile = join(directory, "calls");
+  const outputFile = join(directory, "output");
+  try {
+    writeFileSync(
+      join(directory, "gh"),
+      `#!/bin/sh\nprintf '%s\\0' "$@" >>"$CALLS"\nprintf '\\036' >>"$CALLS"\n${gh}\n`,
+    );
+    chmodSync(join(directory, "gh"), 0o755);
+    writeFileSync(outputFile, "");
+    const { status, stdout } = spawnSync("bash", ["-ec", run], {
+      encoding: "utf8",
+      env: {
+        PATH: `${directory}:${process.env.PATH}`,
+        CALLS: callsFile,
+        GITHUB_OUTPUT: outputFile,
+        ...env,
+      },
+    });
+    const calls = existsSync(callsFile)
+      ? readFileSync(callsFile, "utf8")
+          .split("\x1e")
+          .slice(0, -1)
+          .map((call) => call.split("\0").slice(0, -1))
+      : [];
+    return { status, stdout, calls, output: readFileSync(outputFile, "utf8") };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 describe("served_assets_check.yaml", () => {
   const { on, concurrency, jobs, permissions } = workflowDocument(
     REPO_ROOT,
@@ -333,9 +381,13 @@ describe("served_assets_check.yaml", () => {
   });
 
   describe.each([
-    { workflow: "pages_deploy.yaml", deployJob: "deploy" },
-    { workflow: "release.yaml", deployJob: "pages" },
-  ])("started by $workflow", ({ workflow, deployJob }) => {
+    {
+      workflow: "pages_deploy.yaml",
+      deployJob: "deploy",
+      productionRef: "main",
+    },
+    { workflow: "release.yaml", deployJob: "pages", productionRef: "v1.2.3" },
+  ])("started by $workflow", ({ workflow, deployJob, productionRef }) => {
     const deploying = workflowDocument(
       REPO_ROOT,
       `${WORKFLOW_DIR}/${workflow}`,
@@ -352,42 +404,49 @@ describe("served_assets_check.yaml", () => {
         SITE_URL: `\${{ ${outputs}.siteUrl }}`,
         DEMO_URL: `\${{ ${outputs}.demoOutcome == 'success' && ${outputs}.demoUrl || '' }}`,
       });
-      const waiting = Object.values(deploying).filter(({ needs }) =>
-        [needs].flat().includes("start-served-assets-check"),
+      const waiting = Object.keys(deploying).filter((id) =>
+        [deploying[id].needs].flat().includes("start-served-assets-check"),
       );
-      expect(waiting).toEqual([]);
+      expect(waiting).toEqual(["report-unstarted-check"]);
     });
 
-    // gh is a function that prints its arguments. Whether GitHub starts the
-    // run for this token, only a deploy shows.
-    const run = (exitCode) =>
-      spawnSync(
-        "bash",
-        [
-          "-ec",
-          `gh() { printf '%s\\n' "$@"; return ${exitCode}; }\n${start.steps[0].run}`,
-        ],
-        {
-          encoding: "utf8",
-          env: {
-            GITHUB_REF_NAME: "staging",
-            GITHUB_SHA: "c0",
-            SITE_URL: "https://a.example",
-            DEMO_URL: "",
-          },
+    it("and reports a refused start from a job that holds issues: write alone", () => {
+      expect(start.outputs).toEqual({
+        report: `\${{ steps.${start.steps[0].id}.outputs.report }}`,
+      });
+      expect(deploying["report-unstarted-check"]).toEqual({
+        name: "Report that the check did not start",
+        needs: "start-served-assets-check",
+        if: "${{ !cancelled() && needs.start-served-assets-check.outputs.report == 'true' }}",
+        permissions: { issues: "write" },
+        uses: `./${REPORT_WORKFLOW}`,
+      });
+    });
+
+    // A stand-in gh. Whether GitHub starts the run for this token, only a
+    // deploy shows.
+    const run = (refName, exitCode) =>
+      runStep(start.steps[0], {
+        gh: `exit ${exitCode}`,
+        env: {
+          GITHUB_REF_NAME: refName,
+          GITHUB_SHA: "c0",
+          SITE_URL: "https://a.example",
+          DEMO_URL: "",
         },
-      );
+      });
 
     it("with the commit and the addresses, as the inputs it declares", () => {
-      const { status, stdout } = run(0);
+      const { status, calls, output } = run(productionRef, 0);
       expect(status).toBe(0);
-      const args = stdout.trimEnd().split("\n");
+      expect(calls).toHaveLength(1);
+      const [args] = calls;
       expect(args.slice(0, 5)).toEqual([
         "workflow",
         "run",
         "served_assets_check.yaml",
         "--ref",
-        "staging",
+        productionRef,
       ]);
       const inputs = args.slice(5).filter((arg) => arg !== "-f");
       expect(inputs).toEqual([
@@ -398,12 +457,118 @@ describe("served_assets_check.yaml", () => {
       expect(inputs.map((input) => input.split("=")[0])).toEqual(
         Object.keys(on.workflow_dispatch.inputs),
       );
+      expect(output).toBe("");
     });
 
-    it("or, when GitHub refuses, leaves a warning and a passing job", () => {
-      const { status, stdout } = run(1);
-      expect(status).toBe(0);
-      expect(stdout).toMatch(/^::warning::.* were not checked\. /m);
+    it("or, when GitHub refuses, leaves a warning and a passing job, and asks for a report in production alone", () => {
+      for (const [refName, output] of [
+        [productionRef, "report=true\n"],
+        ["staging", ""],
+      ]) {
+        const refused = run(refName, 1);
+        expect(refused.status).toBe(0);
+        expect(refused.stdout).toMatch(/^::warning::.* were not checked\. /m);
+        expect(refused.output).toBe(output);
+      }
     });
+  });
+});
+
+describe("report_unstarted_site_check.yaml", () => {
+  const { on, jobs, permissions } = workflowDocument(
+    REPO_ROOT,
+    REPORT_WORKFLOW,
+  );
+  const [step] = jobs.report.steps;
+  const TITLE = "The check of the deployed web app did not start";
+
+  // A stand-in gh that applies the step's own --jq filter to the open issues,
+  // and fails the one command named by `failing`.
+  const report = ({ open = [], failing = "none" } = {}) =>
+    runStep(step, {
+      gh: [
+        `[ "$2" = ${failing} ] && exit 1`,
+        '[ "$2" = list ] || exit 0',
+        'for filter in "$@"; do :; done',
+        `printf '%s' "$OPEN_ISSUES" | jq -r "$filter"`,
+      ].join("\n"),
+      env: {
+        OPEN_ISSUES: JSON.stringify(open),
+        GITHUB_REF_NAME: "v1.2.3",
+        GITHUB_SHA: "c0",
+        RUN_URL: "https://example.test/run/1",
+      },
+    });
+
+  it("runs from a deploy alone, in one job that holds issues: write and no repository code", () => {
+    expect(Object.keys(on)).toEqual(["workflow_call"]);
+    expect(permissions).toEqual({});
+    expect(Object.keys(jobs)).toEqual(["report"]);
+    expect(jobs.report.permissions).toEqual({ issues: "write" });
+    expect(jobs.report.steps.map(({ uses }) => uses)).toEqual([undefined]);
+    expect(step.run).not.toContain("${{");
+  });
+
+  it("opens an issue that names the commit and the run, and says what to do", () => {
+    const { status, calls } = report({
+      open: [{ number: 6, title: `${TITLE}, or so` }],
+    });
+    expect(status).toBe(0);
+    expect(calls).toHaveLength(2);
+    const [list, create] = calls;
+    expect(list.slice(0, 8)).toEqual([
+      "issue",
+      "list",
+      "--state",
+      "open",
+      "--author",
+      "app/github-actions",
+      "--search",
+      `"${TITLE}" in:title`,
+    ]);
+    expect(create.slice(0, 5)).toEqual([
+      "issue",
+      "create",
+      "--title",
+      TITLE,
+      "--body",
+    ]);
+    const body = create[5];
+    expect(body).toContain("\n- Deployed commit: c0, from v1.2.3\n");
+    expect(body).toContain("https://example.test/run/1");
+    expect(body).toContain("infra/hosted/README.md");
+    for (const workflow of ["pages_deploy.yaml", "release.yaml"]) {
+      const { name } = workflowDocument(
+        REPO_ROOT,
+        `${WORKFLOW_DIR}/${workflow}`,
+      ).jobs["start-served-assets-check"];
+      expect(body).toContain(`re-run its job "${name}"`);
+    }
+  });
+
+  it("comments on the open issue of the same title", () => {
+    const { status, calls } = report({ open: [{ number: 7, title: TITLE }] });
+    expect(status).toBe(0);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].slice(0, 4)).toEqual(["issue", "comment", "7", "--body"]);
+    expect(calls[1][4]).toContain("https://example.test/run/1");
+  });
+
+  it("passes with a warning when the issue cannot be written", () => {
+    const open = [{ number: 7, title: TITLE }];
+    for (const [failing, issues, commands] of [
+      ["list", [], ["list"]],
+      ["create", [], ["list", "create"]],
+      ["comment", open, ["list", "comment"]],
+    ]) {
+      const { status, stdout, calls } = report({ open: issues, failing });
+      expect(status).toBe(0);
+      expect(calls.map(([, command]) => command)).toEqual(commands);
+      expect(stdout).toMatch(/^::warning::.* could not be written\. /m);
+    }
+    expect(step["continue-on-error"]).toBe(true);
+    expect(step["timeout-minutes"]).toBeLessThan(
+      jobs.report["timeout-minutes"],
+    );
   });
 });

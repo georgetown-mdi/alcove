@@ -2028,7 +2028,7 @@ jobs:
         run: node scripts/check-served-security-txt.mjs
 
   # As in pages_deploy.yaml: starts the check of the files the deployed pages
-  # name. No job here waits on this one.
+  # name. Only the report of a refused start waits on this one.
   start-served-assets-check:
     name: Start the check of the files the site's pages name
     needs: pages
@@ -2037,8 +2037,11 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+    outputs:
+      report: ${{ steps.start.outputs.report }}
     steps:
       - name: Start the check
+        id: start
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -2048,7 +2051,20 @@ jobs:
           if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
             -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
             echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+            if [ "${GITHUB_REF_NAME}" != "staging" ]; then
+              echo "report=true" >>"$GITHUB_OUTPUT"
+            fi
           fi
+
+  # As in pages_deploy.yaml: a refused start opens an issue, and this run
+  # passes whether or not the issue is written.
+  report-unstarted-check:
+    name: Report that the check did not start
+    needs: start-served-assets-check
+    if: ${{ !cancelled() && needs.start-served-assets-check.outputs.report == 'true' }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report_unstarted_site_check.yaml
 
   # The release's image builds on the same matrix, on Ubuntu 26.04. A dispatch
   # can come from any branch, so this job holds no write permission by design.
