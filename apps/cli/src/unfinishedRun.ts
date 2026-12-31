@@ -22,7 +22,8 @@ import {
 const ABOUT_TO_SEND = "about to send data to the partner at ";
 const RECORD_WRITTEN =
   "exchange record written for the run that was about to send at ";
-const NOT_SENT = "no data was sent by the run that was about to send at ";
+const NOT_SENT =
+  "the send did not start for the run that was about to send at ";
 
 const TIME = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z`;
 
@@ -171,17 +172,37 @@ export function earlierVersionNotePath(run: {
 export function readEarlierVersionNote(
   notePath: string,
 ): { startedAt?: string } | undefined {
+  let fd: number;
   try {
-    if (!fs.statSync(notePath).isFile()) return undefined;
+    // Non-blocking, so a FIFO at this path does not hold the run.
+    fd = fs.openSync(
+      notePath,
+      fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0),
+    );
   } catch {
-    return undefined;
+    return isRegularFile(notePath) ? {} : undefined;
   }
   try {
+    if (!fs.fstatSync(fd).isFile()) return undefined;
     const startedAt = new RegExp(`^About to send at: (${TIME})\\r?$`, "m").exec(
-      fs.readFileSync(notePath, "utf8"),
+      fs.readFileSync(fd, "utf8"),
     )?.[1];
     return { startedAt };
   } catch {
     return {};
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // Best-effort: the read result does not depend on the close.
+    }
+  }
+}
+
+function isRegularFile(filePath: string): boolean {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
   }
 }

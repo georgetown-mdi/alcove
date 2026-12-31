@@ -47,9 +47,9 @@ Two conditions on the path are refused on the first attempt, naming the path wit
 
 A run that is killed, or loses power, writes no exchange record, even where it had already sent your data. What it leaves is a line in its log, written just before it starts sending: `about to send data to the partner at <time> (exchange <id>)`. **If you keep an account of what you disclose, keep a log**: give every run the same `--log-file`, or keep what it writes to `stderr`.
 
-- **What to look for.** Once a run has saved its exchange record, its log has the line `exchange record written for the run that was about to send at <time>`, and where nothing was sent, `no data was sent by the run that was about to send at <time>`. An `about to send` line with neither after it means that data may have gone out that no record shows. A run that completes but cannot save its record (exit 73) leaves the same.
+- **What to look for.** Once a run has saved its exchange record, its log has the line `exchange record written for the run that was about to send at <time>`, and where the send did not start, `the send did not start for the run that was about to send at <time>`. An `about to send` line with neither after it means that data may have gone out that no record shows. A run that completes but cannot save its record (exit 73) leaves the same.
 - **What to do.** Check that the run is not still going. If you keep an account of what you disclose, add that run to it. Then run the exchange again, unless that run ended with exit code 73 ([Exit 73](#exit-73-the-exchange-completed-a-local-write-did-not)).
-- **What reports it.** The next run with the same `--log-file` warns of it and goes on, in its log and as an [`unfinishedRun`](spec/CLI_EVENTS.md#warning-sources) event. With no `--log-file`, or once the log was rotated, nothing reports it: look in the log yourself.
+- **What reports it.** The next run with the same `--log-file` warns of it and goes on, in its log at every `--log-level` but `silent`, and as an [`unfinishedRun`](spec/CLI_EVENTS.md#warning-sources) event. With no `--log-file`, or once the log was rotated, nothing reports it: look in the log yourself.
 
 A run with `--log-level silent` writes no such line, and one with `--no-record` is never reported. The lines in full: [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#a-run-that-is-killed).
 

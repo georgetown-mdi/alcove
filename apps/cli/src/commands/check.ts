@@ -1084,8 +1084,7 @@ export interface CheckOptions {
  * its time limit, and what was learned of the relays where a run uses them and
  * they were to be asked. The common ID columns no linkage key reads are
  * returned beside the problems, not as one, as is what to report of signed
- * receipts, the note an earlier run left beside the key file, and the settings
- * a run does not use.
+ * receipts and the settings a run does not use.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
  * written, and the signing identity is loaded only where the configuration

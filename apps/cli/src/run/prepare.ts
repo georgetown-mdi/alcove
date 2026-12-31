@@ -82,7 +82,7 @@ import {
   unfinishedRunInLog,
   unfinishedRunNotice,
 } from "../unfinishedRun";
-import { normalizeLogFilePath } from "../util/logging";
+import { logToDisk, normalizeLogFilePath } from "../util/logging";
 import {
   emitTo,
   openEventStream,
@@ -692,7 +692,8 @@ export async function preflightRun(options: {
 /**
  * Warn of an earlier run of this exchange that may have sent its payload with
  * no record saved, from this run's `--log-file` or from the note an earlier
- * version left, which is then removed.
+ * version left. The warning is written at every `--log-level` but `silent`, and
+ * the note is removed once it was written or sent to an event stream.
  */
 function warnOfUnfinishedRun(params: {
   connection: ProtocolConnectionConfig;
@@ -701,13 +702,17 @@ function warnOfUnfinishedRun(params: {
   identity: string | undefined;
   logFile: string | undefined;
   log: ReturnType<typeof getLogger>;
+  loggerName: string;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
+  hasEventStream: boolean;
 }): void {
-  const { connection, keyStore, logFile, log, emit } = params;
-  const warn = (startedAt: string | undefined): void => {
+  const { connection, keyStore, logFile, log, loggerName, emit } = params;
+  // Returns whether the warning went anywhere.
+  const warn = (startedAt: string | undefined): boolean => {
     const notice = unfinishedRunNotice(startedAt);
-    log.warn(notice);
+    const logged = logToDisk(log, loggerName, notice, "warn");
     emit((e) => e.warning("unfinishedRun", notice));
+    return logged || params.hasEventStream;
   };
   const loggedAt =
     logFile === undefined
@@ -716,8 +721,7 @@ function warnOfUnfinishedRun(params: {
   if (loggedAt !== undefined) warn(loggedAt);
   const notePath = earlierVersionNotePath(params);
   const note = readEarlierVersionNote(notePath);
-  if (note === undefined) return;
-  warn(note.startedAt);
+  if (note === undefined || !warn(note.startedAt)) return;
   try {
     fs.rmSync(notePath, { force: true });
   } catch (err) {
@@ -772,7 +776,9 @@ export async function prepareTransport(
     fileSyncRuntime: FileSyncRuntimeOptions;
     settingOptions: ReadonlySet<string> | undefined;
     log: ReturnType<typeof getLogger>;
+    loggerName: string;
     emit: (fn: (e: EventStreamEmitter) => void) => void;
+    hasEventStream: boolean;
   },
 ): Promise<void> {
   const {
@@ -793,7 +799,9 @@ export async function prepareTransport(
     fileSyncRuntime,
     settingOptions,
     log,
+    loggerName,
     emit,
+    hasEventStream,
   } = params;
   if (
     connection.channel !== "filedrop" &&
@@ -902,7 +910,9 @@ export async function prepareTransport(
       identity: prepared.linkageTerms.identity,
       logFile,
       log,
+      loggerName,
       emit,
+      hasEventStream,
     });
   if (connection.channel === "webrtc") {
     // The file-sync construction below has no webrtc counterpart: on this

@@ -297,10 +297,12 @@ export function configureLogFile(logFilePath: string): LogSink {
   }
 
   let isStderr: boolean;
+  let regular: boolean;
   try {
     const file = fs.fstatSync(fd);
     isStderr = isSameFileAsStderr(file);
-    if (file.isFile()) {
+    regular = file.isFile();
+    if (regular) {
       // The `chmod` child would resolve a descriptor path against its own
       // descriptors, not this process's, so it cannot reach this file.
       if (!namesDescriptorPath(normalized))
@@ -330,7 +332,7 @@ export function configureLogFile(logFilePath: string): LogSink {
   }
 
   const loss: LogFileLoss = { path: normalized, lost: 0, reported: 0 };
-  const active: ActiveLogFile = { loss, isStderr, fd };
+  const active: ActiveLogFile = { loss, isStderr, regular, fd };
   activeLogFile = active;
   return installLogSink(
     (line, methodName) => {
@@ -340,19 +342,8 @@ export function configureLogFile(logFilePath: string): LogSink {
       } catch (err) {
         // loglevel is redirected into this descriptor, so a mid-run write failure
         // (e.g. the disk filling) cannot be reported through the logger, and must
-        // not throw out of a log call into the exchange. The first failure is
-        // reported on stderr as it happens; later ones are counted for the
-        // summary takeLogFileLossReport gives.
-        loss.lost++;
-        if (loss.lost === 1)
-          writeStderrLine(
-            redactAndRenderWarning(
-              messageWithOperatorText`log file ${operatorSuppliedText(normalized)} write error: `,
-            ) +
-              sanitizeErrorForDisplay(err) +
-              ". Lines that cannot be written to it are counted, and the " +
-              "count is reported before the command ends.\n",
-          );
+        // not throw out of a log call into the exchange.
+        countLostLine(loss, err);
       }
     },
     () => {
@@ -499,6 +490,7 @@ interface LogFileLoss {
 interface ActiveLogFile {
   loss: LogFileLoss;
   isStderr: boolean;
+  regular: boolean;
   fd: number;
 }
 
@@ -519,6 +511,21 @@ export function takeLogFileLossReport():
     : summarizeLogFileLoss(activeLogFile.loss);
 }
 
+// The first lost line is reported on stderr as it happens; later ones are
+// counted for the summary takeLogFileLossReport gives.
+function countLostLine(loss: LogFileLoss, err: unknown): void {
+  loss.lost++;
+  if (loss.lost === 1)
+    writeStderrLine(
+      redactAndRenderWarning(
+        messageWithOperatorText`log file ${operatorSuppliedText(loss.path)} write error: `,
+      ) +
+        sanitizeErrorForDisplay(err) +
+        ". Lines that cannot be written to it are counted, and the " +
+        "count is reported before the command ends.\n",
+    );
+}
+
 function summarizeLogFileLoss(
   loss: LogFileLoss,
 ): { notice: MessageWithOperatorText; lostLines: number } | undefined {
@@ -535,24 +542,46 @@ function summarizeLogFileLoss(
 }
 
 /**
- * Log `line` as `log` logs one at `info`, but at every `--log-level` except
- * `silent`, and flush a `--log-file` to disk before returning.
+ * Log `line` as `log` logs one at `level`, but at every `--log-level` except
+ * `silent`, and flush a `--log-file` to disk before returning. A flush that
+ * fails counts as a lost line. Returns false where `silent` wrote nothing.
  */
 export function logToDisk(
   log: ReturnType<typeof getLogger>,
   loggerName: string,
   line: string,
-): void {
-  if (log.getLevel() >= logLibrary.levels.SILENT) return;
-  const prefix = formatLogPrefix(new Date().toISOString(), "info", loggerName);
-  getDiagnosticSink()?.("info", prefix, [line]);
-  if (activeLogFile === undefined) return;
+  level: "info" | "warn" = "info",
+): boolean {
+  if (log.getLevel() >= logLibrary.levels.SILENT) return false;
+  const prefix = formatLogPrefix(new Date().toISOString(), level, loggerName);
+  const file = activeLogFile;
+  const lostBefore = file?.loss.lost;
+  getDiagnosticSink()?.(level, prefix, [line]);
+  // A line the write already lost is counted once.
+  if (file?.regular !== true || file.loss.lost !== lostBefore) return true;
   try {
-    fs.fsyncSync(activeLogFile.fd);
-    fsyncParentDir(activeLogFile.loss.path);
-  } catch {
-    // Best-effort: a pipe or a terminal cannot be flushed, and a failed write
-    // is reported by the sink.
+    flushIfSupported(() => fs.fsyncSync(file.fd));
+    // A folder this account cannot read cannot be opened to be flushed.
+    flushIfSupported(() => fsyncParentDir(file.loss.path), ["EACCES", "EPERM"]);
+  } catch (err) {
+    countLostLine(file.loss, err);
+  }
+  return true;
+}
+
+// What a flush answers on a file system that does not have the call.
+const UNSUPPORTED_FLUSH_CODES = ["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"];
+
+function flushIfSupported(
+  flush: () => void,
+  alsoIgnored: readonly string[] = [],
+): void {
+  try {
+    flush();
+  } catch (err) {
+    const { code = "" } = err as NodeJS.ErrnoException;
+    if (!UNSUPPORTED_FLUSH_CODES.includes(code) && !alsoIgnored.includes(code))
+      throw err;
   }
 }
 

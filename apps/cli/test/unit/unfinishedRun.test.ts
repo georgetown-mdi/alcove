@@ -3,6 +3,7 @@
 // run that is killed is driven as a process in
 // test/integration/backendAgnostic/killedRunLog.test.ts.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -179,6 +180,9 @@ async function runA(options: {
   inactivityTimeoutMs?: number;
   /** False for a run without `--log-file`. */
   givesLogFile?: boolean;
+  /** False for a run without `--event-stream`. */
+  givesEventStream?: boolean;
+  logLevel?: logLibrary.LogLevelNumbers;
 }): Promise<{
   status: "fulfilled" | "rejected";
   /** The `unfinishedRun` warnings. */
@@ -190,6 +194,8 @@ async function runA(options: {
     writeRecord = true,
     inactivityTimeoutMs = BUDGET_MS,
     givesLogFile = true,
+    givesEventStream = true,
+    logLevel = logLibrary.levels.ERROR,
   } = options;
   fs.rmSync(dropDir, { recursive: true, force: true });
   fs.mkdirSync(dropDir);
@@ -219,25 +225,26 @@ async function runA(options: {
       verbosity: -1,
       loggerName: `test-${party}`,
       ...(givesLogFile && { logFile }),
-      ...(party === "a" && {
-        fileSyncRuntime: {
-          eventStream: new Proxy({} as EventStreamEmitter, {
-            get: (_target, name) =>
-              name === "warning"
-                ? (source: string, message: string) => {
-                    if (source === "unfinishedRun") warned.push(message);
-                  }
-                : () => {},
-          }),
-        },
-      }),
+      ...(party === "a" &&
+        givesEventStream && {
+          fileSyncRuntime: {
+            eventStream: new Proxy({} as EventStreamEmitter, {
+              get: (_target, name) =>
+                name === "warning"
+                  ? (source: string, message: string) => {
+                      if (source === "unfinishedRun") warned.push(message);
+                    }
+                  : () => {},
+            }),
+          },
+        }),
     });
   };
   // The party already waiting in the folder is the responder.
   const [first, second] =
     role === "responder" ? (["a", "b"] as const) : (["b", "a"] as const);
   const { close } = configureLogging({
-    logLevel: logLibrary.levels.ERROR,
+    logLevel,
     logFile: givesLogFile ? logFile : path.join(tmpDir, "other.log"),
     name: "test-a",
   });
@@ -264,6 +271,13 @@ const recordsWritten = (): number =>
     .length;
 
 const logged = (): string => fs.readFileSync(logFile, "utf8");
+
+/** How often a run without `--log-file` wrote `notice` as a warning. */
+const warnedInLog = (notice: string): number =>
+  fs
+    .readFileSync(path.join(tmpDir, "other.log"), "utf8")
+    .split("\n")
+    .filter((line) => line.includes("[WARN]") && line.endsWith(notice)).length;
 
 /** When party A's one run in the log was about to send. */
 function sentAt(): string {
@@ -352,7 +366,7 @@ describe("the line a run logs before its payload", () => {
       };
       expect((await runA({})).status).toBe("rejected");
       expect(logged()).toContain(
-        `no data was sent by the run that was about to send at ${sentAt()} (`,
+        `the send did not start for the run that was about to send at ${sentAt()} (`,
       );
       expect(recordsWritten()).toBe(0);
 
@@ -392,6 +406,11 @@ describe("the line a run logs before its payload", () => {
       const notice = unfinishedRunNotice(sentAt());
       mockState.recordWriteFails = false;
       expect((await runA({})).warned).toEqual([notice]);
+      expect(
+        logged()
+          .split("\n")
+          .filter((line) => line.includes("[WARN]") && line.endsWith(notice)),
+      ).toHaveLength(1);
     },
     TEST_MS * 2,
   );
@@ -496,6 +515,32 @@ describe("a note an earlier version left", () => {
     TEST_MS * 2,
   );
 
+  test.each([
+    ["error", false, 1, true],
+    ["info", true, 1, true],
+    ["silent", false, 0, false],
+    ["silent", true, 0, true],
+  ] as const)(
+    "is removed only where the warning reached somebody (--log-level %s, event stream: %s)",
+    async (level, givesEventStream, inLog, removed) => {
+      fs.writeFileSync(quickNoteA, earlierNote());
+      const notice = unfinishedRunNotice(EARLIER);
+
+      const next = await runA({
+        givesLogFile: false,
+        givesEventStream,
+        logLevel:
+          logLibrary.levels[level.toUpperCase() as Uppercase<typeof level>],
+      });
+
+      expect(next.status).toBe("fulfilled");
+      expect(next.warned).toEqual(givesEventStream ? [notice] : []);
+      expect(warnedInLog(notice)).toBe(inLog);
+      expect(fs.existsSync(quickNoteA)).toBe(!removed);
+    },
+    TEST_MS,
+  );
+
   test(
     "by another exchange in the same folder, or found by a run that writes no record, stays",
     async () => {
@@ -520,6 +565,14 @@ describe("a note an earlier version left", () => {
     );
     expect(readEarlierVersionNote(outA)).toBeUndefined();
   });
+
+  test.skipIf(process.platform === "win32")(
+    "is not read from a FIFO at its path, which does not hold the run",
+    () => {
+      execFileSync("mkfifo", [quickNoteA]);
+      expect(readEarlierVersionNote(quickNoteA)).toBeUndefined();
+    },
+  );
 
   test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     "is reported where its file cannot be read",

@@ -2489,7 +2489,9 @@ export async function runProtocol(
       fileSyncRuntime,
       settingOptions,
       log,
+      loggerName,
       emit,
+      hasEventStream: eventStream !== undefined,
     });
   } catch (err) {
     emitMetrics();

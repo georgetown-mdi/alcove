@@ -57,7 +57,6 @@ export const WARNING_SOURCES_WITH_OWN_TEXT = [
   "persistenceLoss",
   "logFileLoss",
   "runFilesInSharedFolder",
-  "unfinishedRun",
 ] as const satisfies ReadonlyArray<WarningSource>;
 
 /** Whether `source` is one of {@link WARNING_SOURCES_WITH_OWN_TEXT}. */
