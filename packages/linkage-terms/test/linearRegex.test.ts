@@ -111,6 +111,11 @@ describe("RE2 vs JavaScript class semantics", () => {
       expect(compileLinearRegex("^.$").matchGroups(ch)).not.toBeNull();
     }
   });
+
+  test("a class ending in [: holds both characters", () => {
+    expect(compileLinearRegex("[[:]").replaceAll("a[b:c]", "")).toBe("abc]");
+    expect(compileLinearRegex("[a[:]+").extractFirst("b[a:]")).toBe("[a:");
+  });
 });
 
 // --- Replacement-string semantics --------------------------------------------
@@ -459,6 +464,85 @@ describe("regex operations under a scan budget", () => {
   );
 
   test.each(["replaceAll", "split"] as const)(
+    "%s is charged for looking for a required literal only where the engine does",
+    (operation) => {
+      // The engine looks for the literals a match needs before it searches, and
+      // remembers within one operation where it found them: the first two
+      // searches read to the "b" at the end of the value, each later one only
+      // the "c" it matches, and the last the "a1b".
+      const pattern = "(?:a\\d+b|c)";
+      const value = "c".repeat(50) + "a1b";
+      const re = compileLinearRegex(pattern);
+      const budget = scanBudget(WORK_BUDGET_PER_ROW);
+      if (operation === "replaceAll") re.replaceAll(value, "", budget);
+      else re.split(value, budget);
+      const spanned = 53 + 52 + 48 + 3;
+      expect(budget.charged).toBe(
+        spanned * patternWeightedSize(pattern) -
+          value.length * ONE_CHARACTER_PATTERN_WEIGHT,
+      );
+    },
+  );
+
+  test("the search that loads a match's groups is charged up to the match's end", () => {
+    // The match is the leading "1" alone, settled only once the optional part
+    // has read to the end of the value for a "#". The search that loads its
+    // group stops at the match's end.
+    const pattern = "(\\d)(?:[^#]*#)?";
+    const value = "1" + "a".repeat(20);
+    const budget = scanBudget(WORK_BUDGET_PER_ROW);
+    expect(compileLinearRegex(pattern).matchGroups(value, budget)).toEqual([
+      "1",
+      "1",
+    ]);
+    const weightedSize = patternWeightedSize(pattern);
+    expect(budget.charged).toBe(
+      value.length * (weightedSize - ONE_CHARACTER_PATTERN_WEIGHT) +
+        weightedSize,
+    );
+  });
+
+  test.each([
+    "(?:a\\d+b|c)",
+    "(?:(?:a.*b|c.*d){20}|e)",
+    "(?:(?:ab|cd){2}|x)",
+    "(\\d)(?:[^#]*#)?",
+  ])(
+    "the charge under %s does not depend on what was searched before",
+    (pattern) => {
+      const re = compileLinearRegex(pattern);
+      const value = "c1ex".repeat(20) + "a1b";
+      const other = "a1b" + "xe#cd".repeat(30);
+      const operations = [
+        (input: string, budget?: ScanBudget) =>
+          re.replaceAll(input, "$&", budget),
+        (input: string, budget?: ScanBudget) => re.split(input, budget),
+        (input: string, budget?: ScanBudget) => re.extractFirst(input, budget),
+        (input: string, budget?: ScanBudget) => re.test(input, budget),
+        (input: string, budget?: ScanBudget) => re.matchGroups(input, budget),
+      ];
+      for (const operation of operations) {
+        const charge = () => {
+          const budget = scanBudget(WORK_BUDGET_PER_ROW);
+          operation(value, budget);
+          return budget.charged;
+        };
+        const first = charge();
+        expect(first).toBeGreaterThan(0);
+        expect(charge()).toBe(first);
+        for (const before of operations) {
+          before(other, scanBudget(WORK_BUDGET_PER_ROW));
+          expect(charge()).toBe(first);
+          before(value);
+          expect(charge()).toBe(first);
+          expect(() => before(value, scanBudget(1))).toThrow(BudgetCrossed);
+          expect(charge()).toBe(first);
+        }
+      }
+    },
+  );
+
+  test.each(["replaceAll", "split"] as const)(
     "%s with the weight-87 rescanning shape at 4096 characters crosses the budget",
     (operation) => {
       const re = compileLinearRegex(RESCANNING_PATTERN);
@@ -490,8 +574,8 @@ describe("regex operations under a scan budget", () => {
     },
   );
 
-  // re2js reads the value only where it accepts it as a string; a value it
-  // read as a copy, or refused, would leave the budget uncharged here.
+  // re2js is handed a plain string, and each search is pointed at the counted
+  // value instead; a search left on the plain string would go uncharged here.
   test.each([
     ["(?:b|c)d", "replaceAll"],
     ["(?:b|c)d", "split"],

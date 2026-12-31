@@ -198,6 +198,9 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
 - **Browser SSH client library (`@microsoft/dev-tunnels-ssh`).** The web app's SSH client reaches past its main entry. It is declared in `apps/web/package.json` at an exact version, one of the two exceptions to the ranges above (the other is `typescript-7`), and pulled out of the routine Dependabot batch into the reviewed `crypto` group (`.github/dependabot.yml`). See [Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)](#upgrading-the-browser-ssh-client-microsoftdev-tunnels-ssh).
 - **Regex engine (`re2js`).** Not pinned: `packages/linkage-terms/package.json` declares
   a range, and minor and patch updates arrive in the routine Dependabot batch.
+  The bound on what a search may cost replaces a method of the compiled pattern
+  (`CountedRegex` in `packages/linkage-terms/src/linearRegex.ts`), so an update
+  that changes how `re2js` reads a value can fail that package's tests.
   Each release reads what `re2js` changed since the previous one
   ([RELEASES.md](../RELEASES.md#read-what-re2js-changed)).
 - **PSI crypto addon (`@openmined/psi.js`).** Pinned by construction: Alcove's
