@@ -221,6 +221,12 @@ describe("every column of the input", () => {
     expect(add).toEqual({ metadata: inferMetadata(columns, []) });
   });
 
+  test("keeps every column as inferred beside an SSN read for its last four digits", () => {
+    const columns = ["client_id", "ssn", "email"];
+    const { add } = saved([SSN4], {}, columns, { all: true });
+    expect(add).toEqual({ metadata: inferMetadata(columns, []) });
+  });
+
   test("lists a common ID that labels the rows as matched on", () => {
     const { add } = saved([SSN], {}, ["medicaid_id", "ssn", "notes"], {
       all: true,

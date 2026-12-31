@@ -186,7 +186,7 @@ function columnsToSave(
   const cleaned = recognized.filter((column) => !isUncleaned(column));
   if (cleaned.length < recognized.length) {
     const metadata = listed(cleaned);
-    if (readsTheSame(metadata)) return metadata;
+    if (!metadata.some(isUncleaned) && readsTheSame(metadata)) return metadata;
   }
   const metadata = listed(recognized);
   return foundColumns.size === 0 || readsTheSame(metadata)

@@ -2628,6 +2628,10 @@ treats it as follows:
 A second field of a type that a saved transformation already covers, agreed
 later, keeps the identity transformation: add its entry to the `standardization`
 block, or remove both blocks and run again.
+Where the `metadata` lists an `ssn` column beside a `standardization`, an `ssn4`
+field agreed later is not read from that column, and a run with no other column
+for the field stops before it connects: add a column of the last four digits to
+the input, or remove both blocks and run again.
 
 ## See also
 

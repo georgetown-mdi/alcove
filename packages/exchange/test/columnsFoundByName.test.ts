@@ -507,12 +507,14 @@ describe("a run after the one that saved its columns and cleaning", () => {
       };
       const first = unlessStopped(spec);
       if (first === undefined) continue;
+      const all = seed % 2 === 0;
       const { add } = columnSettingsToSave(
         terms,
         first.columnSettingsUsed!,
         rows,
-        seed % 2 === 0,
+        all,
       );
+      const savedColumns = add.metadata ?? [];
 
       for (const field of [...SOURCES.map((source) => source.field), MEMBER]) {
         if (terms.linkageFields.some(({ type }) => type === field.type))
@@ -528,6 +530,20 @@ describe("a run after the one that saved its columns and cleaning", () => {
         };
         const later = unlessStopped({ ...spec, ...add, linkageTerms });
         if (later === undefined) {
+          const stopsUnsaved =
+            unlessStopped({ ...spec, linkageTerms }) === undefined;
+          const lastFourBesideSsn =
+            field.type === "ssn4" &&
+            savedColumns.some(({ type }) => type === "ssn");
+          const listedAsPayload =
+            all &&
+            savedColumns.some(
+              ({ type, role }) => type === field.type && role === "payload",
+            );
+          expect(
+            stopsUnsaved || lastFourBesideSsn || listedAsPayload,
+            label,
+          ).toBe(true);
           seen.stopped++;
           continue;
         }
