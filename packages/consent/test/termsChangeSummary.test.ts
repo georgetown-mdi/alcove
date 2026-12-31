@@ -617,6 +617,60 @@ describe("what a terms change says", () => {
     );
   });
 
+  describe("a redacted field name is said to be left out", () => {
+    const withMember = (constraints?: LinkageField["constraints"]) => ({
+      ...BASE,
+      linkageFields: [
+        ...BASE.linkageFields,
+        {
+          name: "-----BEGIN PRIVATE KEY----- abc",
+          type: "common_id" as const,
+          ...(constraints !== undefined && { constraints }),
+        },
+      ],
+    });
+    const field = 'Common ID "[redacted private key]"';
+    const cut =
+      " Part of this is not shown here. Ask your partner for the rest.";
+
+    test("where its rules are written differently", () => {
+      expect(summaryOf(withMember(), withMember({})).changed).toEqual([
+        `The rules for ${field} are written differently, with the same effect.${cut}`,
+      ]);
+    });
+
+    test("where its excluded values are listed differently", () => {
+      expect(
+        summaryOf(
+          withMember({ exclude: ["a", "b"] }),
+          withMember({ exclude: ["b", "a"] }),
+        ).changed,
+      ).toEqual([
+        `The excluded values for ${field} are listed differently, but they are the same values.${cut}`,
+      ]);
+    });
+  });
+
+  test("lists written differently are said so beside a change of who receives", () => {
+    const { payload: _payload, ...unlisted } = BASE;
+    const before: LinkageTerms = {
+      ...unlisted,
+      output: { expectsOutput: false, shareWithPartner: true },
+    };
+    const after: LinkageTerms = {
+      ...unlisted,
+      output: { expectsOutput: true, shareWithPartner: true },
+      payload: {},
+    };
+    const summary = summaryOf(before, after);
+    expect(summary.received).toEqual([
+      "With these terms, you can receive columns from your partner.",
+    ]);
+    expect(summary.other).toEqual([
+      "The lists of columns are written differently, with the same columns.",
+    ]);
+  });
+
   test("the one sound-alike code there is is not named, and any other is", () => {
     const { linkageKeys } = BASE;
     const addedWith = (params: Record<string, unknown> | undefined) =>

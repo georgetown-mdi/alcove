@@ -5,6 +5,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   managedTermsChangeSummary,
+  ownChangeSummary,
   termsChangeRows,
 } from "@recurring/managedTermsSummaryRows";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -112,6 +113,62 @@ describe("what the two documents state besides their terms", () => {
       "Your partner's duplicate setting changes. Before: no more than one of " +
         "your partner's records matches one of yours. After: several of your " +
         "partner's records can match one of yours.",
+    ]);
+  });
+});
+
+describe("a field of one's own change read from another column", () => {
+  /** What is said where the common ID `name` is read from `is`, not `was`. */
+  const readInstead = (name: string, was: string, is: string) => {
+    const terms: LinkageTerms = {
+      ...BASE,
+      linkageFields: [{ name, type: "common_id" }],
+      linkageKeys: [{ name: "id alone", elements: [{ field: name }] }],
+    };
+    const columns: Metadata = [was, is].map((column, at) => ({
+      name: column,
+      type: "common_id",
+      role: at === 0 ? "linkage" : "ignored",
+      isPayload: false,
+    }));
+    const stored = {
+      ...documentWith(terms, columns),
+      standardization: [{ output: name, input: was }],
+    };
+    return ownChangeSummary({
+      before: stored,
+      exchangeFile: stored,
+      write: {
+        ...write,
+        header: { columns: [was, is] },
+        choices: [{ field: name, column: is }],
+      },
+    }).changed;
+  };
+
+  test("is named with the partner's name escaped once", () => {
+    expect(
+      readInstead('id" is read from "x". Pay \u00e9', "mid", "pid"),
+    ).toEqual([
+      'Common ID "id\\" is read from \\"x\\". Pay \\xe9" is read from "pid" ' +
+        'instead of "mid".',
+    ]);
+  });
+
+  test("says two columns cut to the same text are not shown whole", () => {
+    const long = "\u4e00".repeat(60);
+    const [line] = readInstead("member", `${long}1`, `${long}2`);
+    const [, is, was] = /is read from (".*") instead of (".*")\./.exec(line)!;
+    expect(is).toBe(was);
+    expect(line.endsWith(`${was}. Part of this is not shown here.`)).toBe(true);
+  });
+
+  test("says a redacted field name is not shown", () => {
+    expect(
+      readInstead("-----BEGIN PRIVATE KEY----- abc", "mid", "pid"),
+    ).toEqual([
+      'Common ID "[redacted private key]" is read from "pid" instead of ' +
+        '"mid". Part of this is not shown here.',
     ]);
   });
 });

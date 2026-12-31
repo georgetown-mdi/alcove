@@ -7,13 +7,14 @@
 import {
   quoted,
   sameOrder,
+  sentence,
   shown,
-  shownWhole,
   termsChangeSummary,
   withoutAskingPartner,
 } from "@alcove/consent/termsChangeSummary";
 import { displayText } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { managedFieldLines } from "@psi/managed/managedTermsFieldChoices";
 import { managedSendingChange } from "@psi/managed/managedTermsDecision";
 
@@ -21,6 +22,7 @@ import { fieldLineLabels } from "./managedTermsFieldListModel";
 
 import type {
   KeyOrderText,
+  Shown,
   TermsChangeSummary,
 } from "@alcove/consent/termsChangeSummary";
 import type { ConfigRow } from "./managedDetailModel";
@@ -83,10 +85,9 @@ export function ownChangeSummary(decision: DecidedTerms): OwnChangeSummary {
   return {
     added: added.map(withoutAskingPartner),
     removed: removed.map(withoutAskingPartner),
-    changed: [
-      ...ownColumnChanges(decision),
-      ...[...changed, ...other].map(withoutAskingPartner),
-    ],
+    changed: [...ownColumnChanges(decision), ...changed, ...other].map(
+      withoutAskingPartner,
+    ),
   };
 }
 
@@ -113,7 +114,13 @@ function ownColumnChanges({
         line.field.name === field.name && line.field.type === field.type,
     );
     if (was === undefined) return [];
-    const label = shownWhole(labels[index]);
+    // A label longer than its type's plain words holds the field's name.
+    const label: Shown = {
+      words: labels[index],
+      cut:
+        labels[index] !== SEMANTIC_TYPE_LABELS[field.type] &&
+        quoted(field.name).cut,
+    };
     const words =
       column !== was.column
         ? column === undefined
@@ -126,7 +133,7 @@ function ownColumnChanges({
             dates.format !== was.dates.format
           ? shown`The dates for ${label} are read as ${quoted(dates.format)} instead of ${quoted(was.dates.format)}.`
           : undefined;
-    return words === undefined ? [] : [words.words];
+    return words === undefined ? [] : [sentence(words)];
   });
 }
 

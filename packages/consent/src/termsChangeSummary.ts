@@ -89,7 +89,7 @@ export interface Shown {
 }
 
 /** This app's own `text`, in full. */
-export const shownWhole = (text: string): Shown => ({
+const shownWhole = (text: string): Shown => ({
   words: sanitizeForDisplay(text, { maxLength: Number.MAX_SAFE_INTEGER }),
   cut: false,
 });
@@ -158,7 +158,7 @@ export function withoutAskingPartner(line: Displayable): Displayable {
 }
 
 /** `line`, saying so where part of it is not shown. */
-function sentence(line: Shown): Displayable {
+export function sentence(line: Shown): Displayable {
   return line.cut
     ? displayText`${line.words} ${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`
     : line.words;
@@ -332,7 +332,9 @@ const CONSTRAINT_CHANGES: {
     const added = only(after, before);
     const dropped = only(before, after);
     return added.length + dropped.length === 0
-      ? displayText`The excluded values for ${field.words} are listed differently, but they are the same values.`
+      ? sentence(
+          shown`The excluded values for ${field} are listed differently, but they are the same values.`,
+        )
       : sentence(
           shown`The excluded values for ${field} change. Added: ${firstOf(added)}. Dropped: ${firstOf(dropped)}.`,
         );
@@ -435,7 +437,9 @@ function changedField(
     ...(rules.length > 0
       ? rules
       : [
-          displayText`The rules for ${field.words} are written differently, with the same effect.`,
+          sentence(
+            shown`The rules for ${field} are written differently, with the same effect.`,
+          ),
         ]),
   ];
 }
@@ -1114,9 +1118,11 @@ export function termsChangeSummary(
   const sent = sentChanges(before.payload?.send, after.payload?.send, sending);
   const received = receivedChanges(before, after);
   const other = otherChanges(before, after);
+  // A list that differs has a sentence of its own, so this is a `payload`
+  // stated empty on one side and absent on the other.
   if (
     !same(before.payload, after.payload) &&
-    sent.length + received.length === 0
+    same(before.payload ?? {}, after.payload ?? {})
   )
     other.push(
       displayText`The lists of columns are written differently, with the same columns.`,
