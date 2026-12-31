@@ -2097,7 +2097,7 @@ The exchange's page then offers **Apply**, which saves the kept terms, and
 page checks your input file first, as for [a terms
 update](#changing-the-terms-of-a-saved-exchange), and offers **Apply** only where
 your columns cover them. After Decline, scheduled runs stop the same way until
-one of you applies the other's terms. A run in progress keeps the terms it
+one of you accepts the other's terms. A run in progress keeps the terms it
 started with, and the exchange holds the applied terms after it.
 
 **Accept** and **Apply** turn off `include_matching_key` where the new terms

@@ -723,118 +723,131 @@ function columnListDetails(
   ];
 }
 
-/** The names each list of columns has that the other does not, and how such a
- * column is shown: its name, with the description that comes or goes with it. */
-function columnNameChanges(
-  before: ReadonlyArray<PayloadColumn> = [],
-  after: ReadonlyArray<PayloadColumn> = [],
-) {
-  const only = (
-    list: ReadonlyArray<PayloadColumn>,
-    other: ReadonlyArray<PayloadColumn>,
-  ) => list.filter((column) => !other.some(({ name }) => name === column.name));
-  const [added, dropped] = [only(after, before), only(before, after)];
-  const descriptions = new Map(
-    [...added, ...dropped].map(({ name, description }) => [name, description]),
+/** Columns by name, each with its description where it has one. */
+const columnsText = (columns: ReadonlyArray<PayloadColumn>): Shown =>
+  listed(
+    columns.map(({ name, description }) =>
+      description === undefined
+        ? quoted(name)
+        : shown`${quoted(name)} (described as ${quoted(description, WARNING_MESSAGE_MAX_DISPLAY_LENGTH)})`,
+    ),
   );
-  const columns = (names: ReadonlyArray<string>): Shown =>
-    listed(
-      names.map((name) => {
-        const description = descriptions.get(name);
-        return description === undefined
-          ? quoted(name)
-          : shown`${quoted(name)} (described as ${quoted(description, WARNING_MESSAGE_MAX_DISPLAY_LENGTH)})`;
-      }),
-    );
-  return {
-    added: added.map(({ name }) => name),
-    dropped: dropped.map(({ name }) => name),
-    columns,
-    /** What `named` says of `names`, or nothing where there are none. */
-    saysOf: (
-      names: ReadonlyArray<string>,
-      named: (names: Shown) => Shown,
-    ): Array<Displayable> =>
-      names.length === 0 ? [] : [sentence(named(columns(names)))],
-  };
+
+/** What `says` states of `columns`, or nothing where there are none. */
+const saysOf = (
+  columns: ReadonlyArray<PayloadColumn>,
+  says: (columns: Shown) => Shown,
+): Array<Displayable> =>
+  columns.length === 0 ? [] : [sentence(says(columnsText(columns)))];
+
+/** One of this party's columns, sent or listed, before and after. What the
+ * terms ask for is undefined where they state no list. */
+interface SentColumnState {
+  sentBefore: boolean;
+  sentAfter: boolean;
+  askedBefore: boolean | undefined;
+  askedAfter: boolean | undefined;
 }
 
-/** What this party sends, and what the partner's terms ask of it. Each column
- * is in one sentence, chosen by whether it is sent before and after as well as
- * by whether it is asked for. */
+/** The sentences on what this party sends, in the order shown. */
+const SENT_COLUMN_SENTENCES = {
+  starts: (columns: Shown) =>
+    shown`With these terms, your partner also receives these columns from you: ${columns}.`,
+  startsUnasked: (columns: Shown) =>
+    shown`With these terms, your partner also receives these columns from you, which the new terms do not ask for: ${columns}.`,
+  stops: (columns: Shown) =>
+    shown`With these terms, your partner no longer receives these columns from you: ${columns}.`,
+  stopsAsked: (columns: Shown) =>
+    shown`With these terms, your partner no longer receives these columns from you, which the new terms ask for: ${columns}.`,
+  staysSent: (columns: Shown) =>
+    shown`Accepting does not stop sending these columns: ${columns}.`,
+  staysUnsent: (columns: Shown) =>
+    shown`Accepting does not start sending these columns: ${columns}.`,
+  askedSent: (columns: Shown) =>
+    shown`The new terms ask you for these columns: ${columns}. You already send them.`,
+  askedUnsent: (columns: Shown) =>
+    shown`The new terms ask you for these columns: ${columns}. Accepting does not start sending them.`,
+  unaskedSent: (columns: Shown) =>
+    shown`The new terms do not ask you for these columns: ${columns}. Accepting does not stop sending them.`,
+  unaskedUnsent: (columns: Shown) =>
+    shown`The new terms do not ask you for these columns: ${columns}. You do not send them.`,
+};
+type SentColumnSentence = keyof typeof SENT_COLUMN_SENTENCES;
+
+/** The one sentence a column in this state is named in, or none where nothing
+ * about it changes. */
+function sentColumnSentence({
+  sentBefore,
+  sentAfter,
+  askedBefore,
+  askedAfter,
+}: SentColumnState): SentColumnSentence | undefined {
+  if (sentAfter && !sentBefore)
+    return askedAfter === false ? "startsUnasked" : "starts";
+  if (sentBefore && !sentAfter)
+    return askedAfter === true ? "stopsAsked" : "stops";
+  if (askedAfter === undefined) {
+    if (askedBefore !== true) return undefined;
+    return sentAfter ? "staysSent" : "staysUnsent";
+  }
+  if (askedAfter === askedBefore) return undefined;
+  if (askedAfter) return sentAfter ? "askedSent" : "askedUnsent";
+  // Terms that start to state a list also say what they do not ask for.
+  if (sentAfter) return "unaskedSent";
+  return askedBefore === true ? "unaskedUnsent" : undefined;
+}
+
+/** What this party sends, and what the partner's terms ask of it. */
 function sentChanges(
   decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
 ): Array<Displayable> {
   const listBefore = decision.before.linkageTerms.payload?.send;
   const listAfter = decision.exchangeFile.linkageTerms.payload?.send;
   const { starts, stops, stays } = managedSendingChange(decision);
-  const {
-    added: asked,
-    dropped,
-    saysOf,
-  } = columnNameChanges(listBefore, listAfter);
-  // Terms that start to say what is asked for also say what is not.
-  const unasked =
-    listBefore === undefined && listAfter !== undefined
-      ? [...starts, ...stays].filter((name) => !asked.includes(name))
-      : dropped;
-  const outOf =
-    (...lists: Array<ReadonlyArray<string>>) =>
-    (name: string) =>
-      !lists.some((list) => list.includes(name));
-  const askedSentences = (
-    names: ReadonlyArray<string>,
-    asks: string,
-    ending: Record<"sent" | "notSent", string>,
-  ) => {
-    const left = names.filter(outOf(starts, stops));
-    return (["sent", "notSent"] as const).flatMap((state) =>
-      saysOf(
-        left.filter((name) => stays.includes(name) === (state === "sent")),
-        (columns) =>
-          shown`The new terms ${shownWhole(asks)} you for these columns: ${columns}. ${shownWhole(ending[state])}`,
-      ),
-    );
-  };
+  const columnIn = (
+    list: ReadonlyArray<PayloadColumn> | undefined,
+    name: string,
+  ) => list?.find((column) => column.name === name);
+  const named = new Map<SentColumnSentence, Array<PayloadColumn>>();
+  for (const name of new Set([
+    ...starts,
+    ...stops,
+    ...stays,
+    ...[...(listAfter ?? []), ...(listBefore ?? [])].map(
+      (column) => column.name,
+    ),
+  ])) {
+    const [was, is] = [columnIn(listBefore, name), columnIn(listAfter, name)];
+    const says = sentColumnSentence({
+      sentBefore: stops.includes(name) || stays.includes(name),
+      sentAfter: starts.includes(name) || stays.includes(name),
+      askedBefore: listBefore && was !== undefined,
+      askedAfter: listAfter && is !== undefined,
+    });
+    if (says === undefined) continue;
+    // A description comes or goes with the column's place in the list.
+    const column =
+      was === undefined || is === undefined
+        ? (was ?? is ?? { name })
+        : { name };
+    named.set(says, [...(named.get(says) ?? []), column]);
+  }
   return [
-    ...saysOf(
-      starts.filter(outOf(unasked)),
-      (columns) =>
-        shown`With these terms, your partner also receives these columns from you: ${columns}.`,
-    ),
-    ...saysOf(
-      starts.filter((name) => unasked.includes(name)),
-      (columns) =>
-        shown`With these terms, your partner also receives these columns from you, which the new terms do not ask for: ${columns}.`,
-    ),
-    ...saysOf(
-      stops.filter(outOf(asked)),
-      (columns) =>
-        shown`With these terms, your partner no longer receives these columns from you: ${columns}.`,
-    ),
-    ...saysOf(
-      stops.filter((name) => asked.includes(name)),
-      (columns) =>
-        shown`With these terms, your partner no longer receives these columns from you, which the new terms ask for: ${columns}.`,
-    ),
     ...(listBefore !== undefined && listAfter === undefined
       ? [
           displayText`The new terms do not say which columns your partner expects from you.`,
         ]
       : []),
     ...(listBefore === undefined &&
-    listAfter !== undefined &&
-    asked.length + unasked.length === 0
+    listAfter?.length === 0 &&
+    starts.length + stays.length === 0
       ? [displayText`The new terms ask you for no columns.`]
       : []),
-    ...askedSentences(asked, "ask", {
-      sent: "You already send them.",
-      notSent: "Accepting does not start sending them.",
-    }),
-    ...askedSentences(unasked, "do not ask", {
-      sent: "Accepting does not stop sending them.",
-      notSent: "You do not send them.",
-    }),
+    ...(
+      Object.keys(SENT_COLUMN_SENTENCES) as Array<SentColumnSentence>
+    ).flatMap((says) =>
+      saysOf(named.get(says) ?? [], SENT_COLUMN_SENTENCES[says]),
+    ),
     ...(listBefore !== undefined && listAfter !== undefined
       ? columnListDetails(listBefore, listAfter)
       : []),
@@ -849,10 +862,12 @@ function receivedChanges(
     output.expectsOutput && algorithm !== "psi-c";
   const listBefore = before.payload?.receive;
   const listAfter = after.payload?.receive;
-  const { added, dropped, columns, saysOf } = columnNameChanges(
-    listBefore,
-    listAfter,
-  );
+  const only = (
+    list: ReadonlyArray<PayloadColumn> = [],
+    other: ReadonlyArray<PayloadColumn> = [],
+  ) => list.filter((column) => !other.some(({ name }) => name === column.name));
+  const added = only(listAfter, listBefore);
+  const dropped = only(listBefore, listAfter);
   const turned =
     receives(before) === receives(after)
       ? []
@@ -869,12 +884,12 @@ function receivedChanges(
           ? []
           : [
               sentence(
-                shown`Your partner's terms no longer say which columns they send you. Before: ${columns(dropped)}.`,
+                shown`Your partner's terms no longer say which columns they send you. Before: ${columnsText(dropped)}.`,
               ),
             ]
         : [
             sentence(
-              shown`Your partner's terms now say which columns they send you: ${columns(added)}.`,
+              shown`Your partner's terms now say which columns they send you: ${columnsText(added)}.`,
             ),
           ]),
     ];
@@ -914,10 +929,11 @@ const duplicateMatches = (
   deduplicate: boolean,
 ) => words[deduplicate ? "allowed" : "notAllowed"];
 
-/** The order the keys run in, which count-only terms state and do not use. */
+/** How the keys run. Count-only terms run them in order, each over all
+ * records, whichever strategy they declare (docs/spec/PSI_C.md). */
 function strategyText({ algorithm, linkageStrategy }: LinkageTerms): Shown {
   return algorithm === "psi-c"
-    ? shown`not used, since only the count is revealed`
+    ? shown`Keys run in order, each over all records`
     : shownWhole(
         LINKAGE_STRATEGY_OPTION_COPY[linkageStrategy].description.replace(
           /\.$/,
@@ -955,9 +971,9 @@ const OTHER_TERMS: {
   ],
   linkageStrategy: (before, after) => [
     before.algorithm === "psi-c" && after.algorithm === "psi-c"
-      ? displayText`The order in which linkage keys run is written differently, with no effect while only the count is revealed.`
+      ? displayText`How the linkage keys run is written differently, with no effect while only the count is revealed.`
       : changes(
-          shown`The order in which linkage keys run changes`,
+          shown`How the linkage keys run changes`,
           strategyText(before),
           strategyText(after),
         ),

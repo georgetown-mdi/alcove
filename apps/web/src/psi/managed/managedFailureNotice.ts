@@ -946,7 +946,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
             notification: {
               step:
                 "Open this app to review their terms, or send them a terms " +
-                "update with yours. Runs stop until one of you applies the " +
+                "update with yours. Runs stop until one of you accepts the " +
                 "other's.",
             },
             recurs: false,
@@ -960,7 +960,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
               step:
                 "Open this app and run it again to accept their terms, or " +
                 "send them a terms update with yours. Runs stop until one of " +
-                "you applies the other's.",
+                "you accepts the other's.",
             },
             group: "run-again",
             recurs: false,

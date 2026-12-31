@@ -216,19 +216,132 @@ describe("what a terms change says", () => {
       ]);
   });
 
-  test("columns the terms drop are not said to be sent still where none are", () => {
+  describe("one column is said once, by what is sent and asked for", () => {
+    const also = "With these terms, your partner also receives these columns";
+    const noLonger =
+      "With these terms, your partner no longer receives these columns";
+    const starts = `${also} from you: "visits".`;
+    const stops = `${noLonger} from you: "visits".`;
+    const startsUnasked = `${also} from you, which the new terms do not ask for: "visits".`;
+    const stopsAsked = `${noLonger} from you, which the new terms ask for: "visits".`;
+    const asks = 'The new terms ask you for these columns: "visits".';
+    const doesNotAsk =
+      'The new terms do not ask you for these columns: "visits".';
+    const saysNothing =
+      "The new terms do not say which columns your partner expects from you.";
+    const asksForNone = "The new terms ask you for no columns.";
+
+    type Asked = "no list" | "not listed" | "listed";
+    type Sending = "starts" | "stops" | "sent" | "not sent";
+    const said: Record<
+      `${Asked}, then ${Asked}`,
+      Record<Sending, Array<string>>
+    > = {
+      "no list, then no list": {
+        starts: [starts],
+        stops: [stops],
+        sent: [],
+        "not sent": [],
+      },
+      "no list, then not listed": {
+        starts: [startsUnasked],
+        stops: [asksForNone, stops],
+        sent: [`${doesNotAsk} Accepting does not stop sending them.`],
+        "not sent": [asksForNone],
+      },
+      "no list, then listed": {
+        starts: [starts],
+        stops: [stopsAsked],
+        sent: [`${asks} You already send them.`],
+        "not sent": [`${asks} Accepting does not start sending them.`],
+      },
+      "not listed, then no list": {
+        starts: [saysNothing, starts],
+        stops: [saysNothing, stops],
+        sent: [saysNothing],
+        "not sent": [saysNothing],
+      },
+      "not listed, then not listed": {
+        starts: [startsUnasked],
+        stops: [stops],
+        sent: [],
+        "not sent": [],
+      },
+      "not listed, then listed": {
+        starts: [starts],
+        stops: [stopsAsked],
+        sent: [`${asks} You already send them.`],
+        "not sent": [`${asks} Accepting does not start sending them.`],
+      },
+      "listed, then no list": {
+        starts: [saysNothing, starts],
+        stops: [saysNothing, stops],
+        sent: [
+          saysNothing,
+          'Accepting does not stop sending these columns: "visits".',
+        ],
+        "not sent": [
+          saysNothing,
+          'Accepting does not start sending these columns: "visits".',
+        ],
+      },
+      "listed, then not listed": {
+        starts: [startsUnasked],
+        stops: [stops],
+        sent: [`${doesNotAsk} Accepting does not stop sending them.`],
+        "not sent": [`${doesNotAsk} You do not send them.`],
+      },
+      "listed, then listed": {
+        starts: [starts],
+        stops: [stopsAsked],
+        sent: [],
+        "not sent": [],
+      },
+    };
+
+    const terms = (asked: string, shareWithPartner: boolean): LinkageTerms => ({
+      ...BASE,
+      output: { expectsOutput: true, shareWithPartner },
+      payload: {
+        ...BASE.payload,
+        ...(asked !== "no list" && {
+          send: asked === "listed" ? [{ name: "visits" }] : [],
+        }),
+      },
+    });
+    test.each(
+      Object.entries(said).flatMap(([lists, bySending]) =>
+        Object.entries(bySending).map(
+          ([sending, sentences]) => [lists, sending, sentences] as const,
+        ),
+      ),
+    )("%s; %s", (lists, sending, sentences) => {
+      const [before, after] = lists.split(", then ");
+      const column: Metadata[number] =
+        sending === "not sent"
+          ? { name: "visits", type: "other", role: "ignored", isPayload: false }
+          : { name: "visits", type: "other", role: "payload", isPayload: true };
+      expect(
+        summaryOf(
+          terms(before, sending !== "starts"),
+          terms(after, sending !== "stops"),
+          [column],
+        ).sent,
+      ).toEqual(sentences);
+    });
+  });
+
+  test("columns in the same state share a sentence", () => {
     const listing = (...names: Array<string>): LinkageTerms => ({
       ...BASE,
       payload: { ...BASE.payload, send: names.map((name) => ({ name })) },
     });
-    expect(summaryOf(listing("visits"), listing()).sent).toEqual([
-      'The new terms do not ask you for these columns: "visits". You do not ' +
-        "send them.",
-    ]);
-    expect(summaryOf(listing("visits"), BASE).sent).toEqual([
-      "The new terms do not say which columns your partner expects from you.",
-      'The new terms do not ask you for these columns: "visits". You do not ' +
-        "send them.",
+    expect(
+      summaryOf(listing("visits"), listing("county", "visits", "notes")).sent,
+    ).toEqual([
+      'The new terms ask you for these columns: "county", "notes". Accepting ' +
+        "does not start sending them.",
+      "The columns are listed in a different order.",
     ]);
   });
 
@@ -280,7 +393,7 @@ describe("what a terms change says", () => {
     }
   });
 
-  test("the order the keys run in is said to change only where a run would use it", () => {
+  test("how the keys run is said to change only where a run would use the strategy", () => {
     const terms = (
       algorithm: LinkageTerms["algorithm"],
       linkageStrategy: LinkageTerms["linkageStrategy"],
@@ -293,7 +406,7 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(terms("psi", "cascade"), terms("psi", "single-pass")).other,
     ).toEqual([
-      "The order in which linkage keys run changes. Before: Keys run in " +
+      "How the linkage keys run changes. Before: Keys run in " +
         "order; a record matched by an earlier key is settled and never " +
         "re-exposed to later, broader keys. After: All keys run over all " +
         "records at once.",
@@ -301,15 +414,21 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(terms("psi-c", "cascade"), terms("psi-c", "single-pass")).other,
     ).toEqual([
-      "The order in which linkage keys run is written differently, with no " +
+      "How the linkage keys run is written differently, with no " +
         "effect while only the count is revealed.",
     ]);
     expect(
       summaryOf(terms("psi", "single-pass"), terms("psi-c", "cascade")).other,
     ).toContain(
-      "The order in which linkage keys run changes. Before: All keys run " +
-        "over all records at once. After: not used, since only the count is " +
-        "revealed.",
+      "How the linkage keys run changes. Before: All keys run over all " +
+        "records at once. After: Keys run in order, each over all records.",
+    );
+    expect(
+      summaryOf(terms("psi-c", "single-pass"), terms("psi", "cascade")).other,
+    ).toContain(
+      "How the linkage keys run changes. Before: Keys run in order, each " +
+        "over all records. After: Keys run in order; a record matched by an " +
+        "earlier key is settled and never re-exposed to later, broader keys.",
     );
   });
 
@@ -653,6 +772,8 @@ function sendingFaults(
     [/ Accepting does not stop sending them\.$/, true, true],
     [/ Accepting does not start sending them\.$/, false, false],
     [/ You do not send them\.$/, false, false],
+    [/^Accepting does not stop sending these columns: /, true, true],
+    [/^Accepting does not start sending these columns: /, false, false],
   ];
   const named: Array<string> = [];
   for (const line of sent) {
@@ -778,7 +899,7 @@ function expectedOf(
     [keyof LinkageTerms, keyof TermsChangeSummary | "any", RegExp]
   > = [
     ["algorithm", "other", /^The matching method changes/],
-    ["linkageStrategy", "other", /^The order in which linkage keys run/],
+    ["linkageStrategy", "other", /^How the linkage keys run/],
     ["date", "other", /^The date of the terms changes/],
     ["deduplicate", "other", /^Your duplicate setting changes/],
     ["identity", "other", /^Your name in the terms changes/],
