@@ -76,6 +76,18 @@ export function unfiledDisclosureKey(id: string): [string, string] {
   return [id, UNFILED_DISCLOSURE_KEY_PART];
 }
 
+/** The id of the exchange whose note is stored under `key`, or `undefined`
+ * where `key` is not one {@link unfiledDisclosureKey} makes. */
+export function unfiledDisclosureKeyExchange(
+  key: IDBValidKey,
+): string | undefined {
+  if (!Array.isArray(key) || key.length !== 2) return undefined;
+  const [id, part] = key;
+  return typeof id === "string" && part === UNFILED_DISCLOSURE_KEY_PART
+    ? id
+    : undefined;
+}
+
 /**
  * One run whose disclosure record never reached the accounting, as it sits at
  * rest. The retained record is not validated here, so a record a later format

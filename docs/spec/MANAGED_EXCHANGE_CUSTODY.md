@@ -869,7 +869,9 @@ so no older build drops it silently, or leak into the artifact. Keeping them sib
 exporter reads
 only the record. Removing a managed exchange removes the record and its sibling
 state together (see [Removing a managed
-exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)).
+exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)), and state left by
+an earlier build under a removed exchange's id is [cleared at app
+start](MANAGED_EXCHANGE_RUNS.md#what-is-cleared-at-app-start).
 
 The sibling entry, unlike the record, is strict: a member its shape does not
 name rejects the whole entry. An entry this build cannot parse -- a member its
@@ -1100,12 +1102,15 @@ and none where it is a pair, and the pending terms decision is kept.
 exchange's single-writer lock with `ifAvailable` before it reads anything, as
 a re-invite and a relay enrollment do, so while a run of the exchange holds
 that lock in any context the replace refuses and nothing is written. Under
-the lock, one strict-durability transaction over the record, sibling and
-disclosure stores
+the lock, one strict-durability transaction over the record, sibling,
+disclosure and [sign-in](CREDENTIAL_STORAGE.md#a-saved-exchanges-sftp-sign-in)
+stores
 reads the stored record, refuses where it is gone, no longer has the import's
 agreed terms and side, or no longer holds what the reconciliation that chose it
 read (`ManagedReplaceTarget`): the secret, and for a record that runs over SFTP
-the host, port, username, relay and host-key pins. Otherwise it writes the
+the host, port, username, relay and host-key pins. It refuses too where the
+question did not say what the replace does to the saved sign-in (below).
+Otherwise it writes the
 record, its sibling entry, and the merged accounting a backup brings. That
 reconciliation is the one the resubmitted import runs once the operator has
 answered, so the compare refuses a re-invite, or an edit of the server, landing
@@ -1121,6 +1126,20 @@ port, username, relay or pins differ from it, or where only one of the two runs
 over SFTP here (`chosenStoredCopy`, `managedPairRecognition.ts`). The folder is
 not compared, nor is any setting outside the SFTP connection. The page says the
 exchange was deleted or changed and to choose the file again, which asks afresh.
+
+**A saved sign-in the question did not name is neither removed nor kept for a
+new server key.** A sign-in can be saved, replaced or forgotten in another tab
+while the question is open. The operator's answer carries what the question said
+of it (`signInRemoved`, `signInKeptForNewServerKey`), and the replace works out
+the same statement from the record and the sign-in it reads in its own
+transaction (`managedSignInChange.ts`). Where the two differ it writes nothing
+(`"sign-in-changed"`), and the import reconciles again without the answer and
+puts the question over what is stored by then. An answer that carries no
+statement stands for a question that said nothing of a sign-in. Stated limit: the
+statement holds the kind of sign-in alone, so a password saved in place of
+another is not told apart, and one saved since that the replace keeps, where the
+import pins no new server key, is kept without asking again, since the question
+would read the same.
 
 **Which copy is the newer is the operator's call, and the question states
 what the rotation histories show.** A copy whose `rotationHistory` holds the

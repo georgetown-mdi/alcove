@@ -296,8 +296,7 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
     refused: on(RECORDS, "put"),
     act: (record) =>
       persistManagedExchangeReinvite(
-        record.id,
-        record.sharedSecret,
+        runnableManagedExchangeOrRefuse(record),
         reinvite(generateSharedSecret()),
       ),
   },
@@ -566,8 +565,7 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await dropManagedExchangePreviousSecret(record.id, rotated);
     const reinvited = generateSharedSecret();
     await persistManagedExchangeReinvite(
-      record.id,
-      rotated,
+      runnableManagedExchangeOrRefuse((await getManagedExchange(record.id))!),
       reinvite(reinvited),
     );
     await persistManagedExchangeRelayRegistrar(record.id, undefined);
@@ -610,8 +608,8 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await deleteManagedExchange(record.id);
     await clearManagedExchanges();
 
-    // One transaction for each of the forty-one calls above.
-    expect(fake.transactions).toHaveLength(41);
+    // One transaction for each of the forty-two calls above.
+    expect(fake.transactions).toHaveLength(42);
     for (const { mode, options, outcome, storeNames } of fake.transactions) {
       expect(outcome, storeNames.join()).toBe("complete");
       expect(options, `${mode} over ${storeNames.join()}`).toEqual(
@@ -846,8 +844,11 @@ describe("the secret refusals are made inside the transaction, in their order", 
 
     await expect(
       persistManagedExchangeReinvite(
-        configuration.id,
-        generateSharedSecret(),
+        {
+          ...configuration,
+          side: "inviter",
+          sharedSecret: generateSharedSecret(),
+        },
         reinvite(generateSharedSecret()),
       ),
     ).rejects.toThrow(/configuration only/);

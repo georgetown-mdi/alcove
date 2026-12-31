@@ -51,6 +51,7 @@ import { expectConsole } from "./expectedConsole";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The fast re-invite recovery, driven against the real store: a re-invite rotates the
@@ -60,12 +61,13 @@ import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 // can show after the operator has recovered. A run of the exchange refuses the
 // re-invite on the run+rotate lock.
 
-/** The secret the stored record holds, which a re-invite writes over. */
-async function storedSecret(id: string): Promise<string> {
+/** The stored record, which a re-invite is composed over. */
+async function storedRecord(
+  id: string,
+): Promise<RunnableManagedExchangeRecord> {
   const stored = await getManagedExchange(id);
-  if (stored?.sharedSecret === undefined)
-    throw new Error("the fixture holds no secret");
-  return stored.sharedSecret;
+  if (stored === undefined) throw new Error("the fixture is not stored");
+  return runnableManagedExchangeOrRefuse(stored);
 }
 
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
@@ -112,8 +114,7 @@ describe("persistManagedExchangeReinvite drops the consumed failure", () => {
     await markManagedExchangeImported(record.id, new Date().toISOString());
 
     const rotated = await persistManagedExchangeReinvite(
-      record.id,
-      await storedSecret(record.id),
+      await storedRecord(record.id),
       {
         sharedSecret: generateSharedSecret(),
         expires: null,
@@ -143,15 +144,11 @@ describe("persistManagedExchangeReinvite drops the consumed failure", () => {
       Date.now(),
     );
 
-    await persistManagedExchangeReinvite(
-      record.id,
-      await storedSecret(record.id),
-      {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-        signalingServer: { host: "signaling.example.org" },
-      },
-    );
+    await persistManagedExchangeReinvite(await storedRecord(record.id), {
+      sharedSecret: generateSharedSecret(),
+      expires: null,
+      signalingServer: { host: "signaling.example.org" },
+    });
 
     const stored = await getManagedExchange(record.id);
     const local = await getManagedLocalState(record.id);
@@ -166,11 +163,14 @@ describe("persistManagedExchangeReinvite drops the consumed failure", () => {
       newExchange({ sharedSecret: undefined }),
     );
     await expect(
-      persistManagedExchangeReinvite(record.id, generateSharedSecret(), {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-        signalingServer: { host: "signaling.example.org" },
-      }),
+      persistManagedExchangeReinvite(
+        { ...record, side: "inviter", sharedSecret: generateSharedSecret() },
+        {
+          sharedSecret: generateSharedSecret(),
+          expires: null,
+          signalingServer: { host: "signaling.example.org" },
+        },
+      ),
     ).rejects.toThrow(/configuration only/);
     expect((await getManagedExchange(record.id))?.sharedSecret).toBeUndefined();
   });
@@ -315,11 +315,14 @@ describe("a re-invite while a run holds the run+rotate lock", () => {
     const created = await createManagedExchange(newExchange());
     const before = await getManagedExchange(created.id);
     await expect(
-      persistManagedExchangeReinvite(created.id, generateSharedSecret(), {
-        sharedSecret: generateSharedSecret(),
-        expires: null,
-        signalingServer: { host: "signaling.example.org" },
-      }),
+      persistManagedExchangeReinvite(
+        { ...created, side: "inviter", sharedSecret: generateSharedSecret() },
+        {
+          sharedSecret: generateSharedSecret(),
+          expires: null,
+          signalingServer: { host: "signaling.example.org" },
+        },
+      ),
     ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
     expect(await getManagedExchange(created.id)).toEqual(before);
   });
@@ -368,8 +371,7 @@ describe("a re-invite of an exchange enrolled at a relay registrar", () => {
     const now = new Date();
 
     const rotated = await persistManagedExchangeReinvite(
-      enrolled.id,
-      enrolled.sharedSecret,
+      enrolled,
       {
         sharedSecret: generateSharedSecret(),
         expires: null,
@@ -413,8 +415,7 @@ describe("a re-invite of an exchange enrolled at a relay registrar", () => {
     const registrar = registrarAnswering([]);
 
     const rotated = await persistManagedExchangeReinvite(
-      enrolled.id,
-      enrolled.sharedSecret,
+      enrolled,
       {
         sharedSecret: generateSharedSecret(),
         expires: null,
@@ -454,8 +455,7 @@ describe("a re-invite of an exchange enrolled at a relay registrar", () => {
     const created = await createManagedExchange(newExchange());
     let asked = false;
     const rotated = await persistManagedExchangeReinvite(
-      created.id,
-      await storedSecret(created.id),
+      await storedRecord(created.id),
       {
         sharedSecret: generateSharedSecret(),
         expires: null,

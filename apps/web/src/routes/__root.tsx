@@ -16,6 +16,7 @@ import { AppShellStatus } from "@components/AppShellStatus";
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { NotFound } from "@components/NotFound";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
+import { RemovedExchangePrune } from "@components/RemovedExchangePrune";
 import { ScheduledExchangeRunner } from "@components/ScheduledExchangeRunner";
 import { rootDocumentHead } from "@utils/documentHead";
 
@@ -54,6 +55,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
       <AppShellStatus />
       <ScheduledExchangeRunner />
       <PendingInvitationPrune />
+      <RemovedExchangePrune />
       {children}
       <TanStackRouterDevtools position="bottom-right" />
       <Scripts />

@@ -669,6 +669,18 @@ another window or tab of this app, or the installed app, which closing that
 window ends, or, for a scheduled run, turning the schedule off, which ends
 that window after its current attempt. Ending the run restores the controls.
 
+An edit of the exchange takes no lock, so one can land in another tab while the
+invitation is being composed. **The invitation handed over and the stored record
+name the same connection.** The write that stores the fresh secret compares, in
+its own transaction, the stored record with the one the invitation was composed
+over: the document with its connection and terms, the relays, the registrar, the
+signing identity and `tokenMaxAgeDays`. Where they differ it writes nothing, the
+invitation is dropped before anything shows it, and another is composed over the
+edited record under the same lock. After five compositions, each followed by an
+edit, the re-invite fails and the record keeps its secret
+(`reinviteManagedExchange`, `managedReinviteDriver.ts`). An edit made after the
+write is not covered: the invitation then names the connection as it was.
+
 ## The parked results of a scheduled run
 
 A run with nobody present builds the same results file an attended run builds and
@@ -958,6 +970,36 @@ takes a run's writes. A run whose exchange is removed before it stores its next
 secret fails, at that write at the latest. A first run also fails at the store of
 the partner's certificate or of the filled list of columns to receive. A run past
 those writes ends as it would have, and raises no notice that a write failed.
+The confirmation of a removal says, while a run holds the exchange's lock in any
+context, that the run may still send data and that this browser will hold no
+record of it. The page reads the lock on opening the question and every 400 ms
+after, and says nothing where the browser does not answer that query.
+
+### What is cleared at app start
+
+A build that did not look for the record before a run's write could leave an
+entry under the id of a removed exchange. At app start, one readwrite
+transaction over the record store and the five stores beside it reads the keys
+of all six and deletes every entry whose exchange id no record is stored under:
+the local state, the accounting of disclosures and the unfiled-run note, the
+parked results, the SFTP sign-in and the TURN token
+(`pruneRemovedExchangeEntries`, `managedExchangeStore.ts`).
+
+- **Nothing is deleted on a failed read.** A database that does not open, or a
+  read or a transaction that fails, deletes nothing, and the next start tries
+  again.
+- **An exchange being saved loses nothing.** Its record and what is saved with
+  it are written in one transaction, which runs before this one or after it, and
+  every later write beside the record looks for the record first.
+- **A record this build cannot read counts as stored**, since its key is
+  compared and its value is not parsed.
+- **Only an entry keyed by an exchange id is deleted.** A key of any other
+  shape is left, and the signing identities, which belong to no exchange, are not
+  read.
+
+The clearing runs only where the browser lists the database among those it
+holds, so a page load in a browser that saved no exchange creates none. A
+browser that cannot list its databases clears nothing.
 
 ## See also
 

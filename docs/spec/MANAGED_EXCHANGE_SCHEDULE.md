@@ -185,6 +185,18 @@ On wake, before attempting anything, the runner applies one catch-up rule:
 - A record whose runs [a setting holds](MANAGED_EXCHANGE_RECORD.md#a-setting-no-run-can-use)
   at the wake moves `nextWindow` the same way, and each elapsed, unattempted
   window passes as `"unattempted"`: no miss, and no `lastRun`.
+- **A held window never counts, whenever the next wake is.** A hold is read from
+  the stored values and not stored, so a wake after it is lifted could not tell
+  a held window from one the runtime slept through. The write that lifts a hold
+  -- a corrected setting, a confirmed host key, an import over the record --
+  therefore moves `nextWindow` itself, in the same transaction, past every window
+  closed by then, each passing as `"unattempted"` (`withHeldWindowsPassed`,
+  `managedRecordSchedule.ts`). A window still open then is left to be attempted.
+  Stated limits: a window that closed before the hold began and that no wake has
+  read yet passes uncounted with the held ones, as it does at a wake under the
+  hold; and a hold that ends with no write, because a later build accepts the
+  stored value, moves nothing, so a wake that first reads the schedule after
+  that counts the windows.
 
 A window is **unattempted** when no run bookkeeping falls inside it. A
 `"succeeded"` entry stamped after a window closed and before the next one opens
@@ -553,8 +565,8 @@ entry outranks, the schedule advance has none and cannot contend with it.
 
 Three records are passed over rather than attempted, each leaving its window
 with no disposition at all -- the wake that finds the window elapsed counts it
-exactly as one this runtime slept through, but for a held record's, which it
-[counts as no miss](#catch-up-on-wake):
+exactly as one this runtime slept through, but for a held record's, which
+[never counts as a miss](#catch-up-on-wake):
 
 - One with no persisted `workingDirectoryHandle`, which has no unattended read
   of the input at all.

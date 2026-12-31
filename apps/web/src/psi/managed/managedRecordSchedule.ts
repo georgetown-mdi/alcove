@@ -1,6 +1,7 @@
 /**
- * The changes the scheduled runner makes to a saved exchange record at the end
- * of a window.
+ * The changes to a saved exchange record's schedule bookkeeping: the scheduled
+ * runner's at the end of a window, and that of a write lifting what held the
+ * runs.
  */
 
 import {
@@ -11,6 +12,8 @@ import {
   withRecordedRun,
   withRunStandingCondition,
 } from "./managedRecordLastRun";
+import { catchUpManagedSchedule } from "./managedSchedule";
+import { managedScheduledRunHold } from "./managedRunHold";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -129,4 +132,43 @@ export function applyManagedExchangeScheduleAdvance(
       withRecordedRun(advanced, advance.lastRun),
     );
   return parseManagedExchangeRecord(advanced);
+}
+
+/**
+ * `after`, the record a write is about to store over `before`, with every
+ * window that closed by `nowMs` passed as `"unattempted"` where the write lifts
+ * what held `before`'s scheduled runs ({@link managedScheduledRunHold}): no
+ * miss, and no `lastRun`. A hold is read from the stored values and never
+ * stored, so once it is gone a later look at the schedule could not tell these
+ * windows from ones this app slept through
+ * (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Catch-up on wake").
+ *
+ * `after` is returned as it is where the write lifts no hold, or where the
+ * schedule's instants admit no walk, which must not keep the correction from
+ * being stored.
+ */
+export function withHeldWindowsPassed<TRecord extends ManagedExchangeRecord>(
+  before: ManagedExchangeRecord,
+  after: TRecord,
+  nowMs: number = Date.now(),
+): TRecord {
+  const { schedule, lastRun } = after;
+  if (
+    schedule === undefined ||
+    managedScheduledRunHold(before) === undefined ||
+    managedScheduledRunHold(after) !== undefined
+  )
+    return after;
+  try {
+    const caughtUp = catchUpManagedSchedule(
+      schedule,
+      lastRun,
+      nowMs,
+      "unattempted",
+    );
+    return { ...after, schedule: caughtUp.schedule };
+  } catch (error) {
+    if (error instanceof RangeError) return after;
+    throw error;
+  }
 }

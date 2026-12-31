@@ -1110,6 +1110,38 @@ describe("importing a configuration with its key file", () => {
     expect(deps.installed).toHaveLength(0);
   });
 
+  test("a replace that finds the saved sign-in changed asks again over what is stored, installing nothing", async () => {
+    const { configuration, key, record } = exportedPair();
+    const copies = [
+      { id: record.id, label: "Riverbend", state: "runs-here" },
+    ] as const;
+    for (const again of [
+      { kind: "stored-copy", copies },
+      { kind: "no-match" },
+    ] as const) {
+      const deps = recordingDeps(again, { kind: "sign-in-changed" });
+      deps.reconcile.mockResolvedValueOnce({
+        kind: "replace",
+        id: record.id,
+        sharedSecret: STORED_SECRET,
+      });
+      const error = await rejectionOf(() =>
+        importManagedCommandLinePair(configuration, key, deps, {
+          into: { id: record.id },
+        }),
+      );
+      expect(error).toMatchObject(
+        again.kind === "stored-copy"
+          ? { name: "ManagedImportStoredCopyError", copies }
+          : { name: "ManagedImportChosenCopyError", reason: "changed" },
+      );
+      expect(deps.reconcile).toHaveBeenCalledTimes(2);
+      expect(deps.reconcile.mock.calls[1][2]).toBeUndefined();
+      expect(deps.replace).toHaveBeenCalledOnce();
+      expect(deps.installed).toHaveLength(0);
+    }
+  });
+
   test("a malformed key file reaches no store step", async () => {
     const { configuration } = exportedPair();
     const deps = recordingDeps();

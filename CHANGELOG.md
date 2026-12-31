@@ -27,7 +27,8 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ### Fixed
 
-- In the web app, removing a recurring exchange while one of its runs is under way leaves nothing of that run in the browser. Before, the run could still store its results or its disclosure record after the removal.
+- In the web app, removing a recurring exchange while one of its runs is under way leaves nothing of that run in the browser. Before, the run could still store its results or its disclosure record after the removal; what such a run left is cleared when the app next starts.
+- In the web app, a recurring exchange's scheduled window that passes while a setting or an SFTP server's fingerprint holds its runs is never counted as missed. Before, it was counted if you corrected the setting or trusted the fingerprint before the app next checked the schedule. See `docs/MANAGED_EXCHANGE.md`.
 
 ## [0.9.0-beta.3] - 2026-12-28
 

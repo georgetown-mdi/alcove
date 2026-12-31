@@ -618,11 +618,11 @@ describe("removing what is remembered", () => {
           await readManagedSftpCredential(record),
         );
         const copy = managedStoredCopy(record);
-        const asked = withSignInChanges(
+        const asked = await withSignInChanges(
           [copy],
           buildManagedExchangeRecord(imported),
         );
-        expect(await asked).toEqual([
+        expect(asked).toEqual([
           !kept
             ? { ...copy, signInRemoved: method }
             : imported === OTHER_KEY
@@ -630,7 +630,7 @@ describe("removing what is remembered", () => {
               : copy,
         ]);
         const outcome = await replaceManagedExchangeFromImport(
-          managedReplaceTarget(record),
+          managedReplaceTarget(record, asked[0]),
           new Date().toISOString(),
           runnableManagedExchangeOrRefuse(buildManagedExchangeRecord(imported)),
           "command-line",
@@ -660,7 +660,7 @@ test("an import that pins the first key of a server the copy was edited to says 
   ]);
   expect(await asked({ hostKeyFingerprint: undefined })).toEqual([copy]);
   const outcome = await replaceManagedExchangeFromImport(
-    managedReplaceTarget(edited),
+    managedReplaceTarget(edited, { signInKeptForNewServerKey: "first" }),
     new Date().toISOString(),
     runnableManagedExchangeOrRefuse(
       buildManagedExchangeRecord(sftpExchange({ host })),
@@ -716,6 +716,98 @@ test("a yes to an import whose question was asked before the server was edited c
     into: again.copy,
   });
   expect(await storedSignIn(saved.id)).toBeDefined();
+});
+
+describe("an import answered after the saved sign-in changed", () => {
+  const remember = (record: ManagedExchangeRecord) =>
+    rememberManagedSftpCredential(record, { password: PASSWORD });
+  const makeKey = (record: ManagedExchangeRecord) =>
+    storeBrowserMadeKey(record.id);
+  const forget = (record: ManagedExchangeRecord) =>
+    forgetManagedSftpCredential(record.id);
+  type Change = (record: ManagedExchangeRecord) => Promise<unknown>;
+  const anotherServer = () => sftpExchange({ host: "new.example.org" });
+  const anotherKey = () => sftpExchange({ hostKeyFingerprint: OTHER_PIN });
+
+  test.each<
+    [string, () => NewManagedExchange, Change | undefined, Change, object]
+  >([
+    [
+      "removes a password saved since",
+      anotherServer,
+      undefined,
+      remember,
+      { signInRemoved: "password" },
+    ],
+    [
+      "removes another kind of sign-in",
+      anotherServer,
+      remember,
+      makeKey,
+      { signInRemoved: "browser-key" },
+    ],
+    ["has no sign-in left to remove", anotherServer, remember, forget, {}],
+    [
+      "keeps a password saved since for a new server key",
+      anotherKey,
+      undefined,
+      remember,
+      { signInKeptForNewServerKey: "changed" },
+    ],
+  ])(
+    "asks again and changes nothing where it %s",
+    async (_name, imported, before, since, stated) => {
+      const saved = await savedAs(sftpExchange());
+      await before?.(saved);
+      const { backup, copy } = await askedAboutBackup(imported());
+      await since(saved);
+      const signIn = await storedSignIn(saved.id);
+
+      const answered = importManagedExchangeFile(backup, undefined, {
+        into: copy,
+      });
+
+      await expect(answered).rejects.toMatchObject({
+        name: "ManagedImportLiveCopyError",
+        copies: [{ ...managedStoredCopy(saved), ...stated }],
+      });
+      expect(await listManagedExchanges()).toEqual([saved]);
+      expect(await storedSignIn(saved.id)).toEqual(signIn);
+
+      const { copies } = (await answered.catch(
+        (error: unknown) => error,
+      )) as ManagedImportLiveCopyError;
+      const { record } = await importManagedExchangeFile(backup, undefined, {
+        into: copies[0],
+      });
+      expect(record.id).toBe(saved.id);
+      expect(record.sharedSecret).not.toBe(saved.sharedSecret);
+    },
+  );
+
+  test("the store's replace writes nothing over a sign-in the question did not name", async () => {
+    const saved = await savedAs(sftpExchange());
+    await remember(saved);
+    for (const source of ["backup", "command-line"] as const)
+      expect(
+        await replaceManagedExchangeFromImport(
+          managedReplaceTarget(saved),
+          new Date().toISOString(),
+          buildManagedExchangeRecord(anotherServer()),
+          source,
+        ),
+      ).toEqual({ kind: "sign-in-changed" });
+    expect(await getManagedExchange(saved.id)).toEqual(saved);
+    expect(await storedSignIn(saved.id)).toBeDefined();
+  });
+
+  test("keeps a password saved since without asking again, where the question would read the same", async () => {
+    const saved = await savedAs(sftpExchange());
+    const { backup, copy } = await askedAboutBackup(sftpExchange());
+    await remember(saved);
+    await importManagedExchangeFile(backup, undefined, { into: copy });
+    expect(await storedSignIn(saved.id)).toBeDefined();
+  });
 });
 
 test.each<[string, (id: string) => Promise<unknown>]>([

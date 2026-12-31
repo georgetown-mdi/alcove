@@ -729,10 +729,10 @@ describe("the re-invite driver's relays", () => {
 });
 
 describe("the re-invite driver's lock", () => {
-  test("reads the record under the lock and writes over the secret that read holds", async () => {
+  test("reads the record under the lock and writes over what that read holds", async () => {
     const stored = inviterRecord();
     const steps: Array<string> = [];
-    const persisted: Array<string> = [];
+    const persisted: Array<RunnableManagedExchangeRecord> = [];
     await reinviteManagedExchange(stored.id, undefined, {
       ...driverDeps(stored),
       withLock: async (_id, step, options) => {
@@ -745,9 +745,9 @@ describe("the re-invite driver's lock", () => {
         steps.push("read");
         return Promise.resolve(stored);
       },
-      persistRotation: (_id, expectedSecret) => {
+      persistRotation: (composedOver) => {
         steps.push("persist");
-        persisted.push(expectedSecret);
+        persisted.push(composedOver);
         return Promise.resolve(stored);
       },
     });
@@ -757,7 +757,7 @@ describe("the re-invite driver's lock", () => {
       "persist",
       "release",
     ]);
-    expect(persisted).toEqual([stored.sharedSecret]);
+    expect(persisted).toEqual([stored]);
   });
 
   test("requests the lock queued when asked, as after a stop", async () => {

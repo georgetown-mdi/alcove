@@ -101,6 +101,7 @@ import { PARTNER_NAME_NOTE } from "./managedDetailModel";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedBackupImportedNotices } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
+import { useManagedRunInFlight } from "./useManagedRunInFlight";
 import { useStoreRefresh } from "./useStoreRefresh";
 
 import type { Dispatch, SetStateAction } from "react";
@@ -576,7 +577,8 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
  * file of one a scheduled run wrote ({@link removedBackupNote}). Deletion
  * removes everything the
  * browser holds for the exchange in one step ({@link deleteManagedExchange}),
- * local and unilateral, so the confirm says the partner is not notified.
+ * local and unilateral, so the confirm says the partner is not notified. While a
+ * run is under way it also says what that run may still do ({@link RunUnderWayNote}).
  * Exported so the per-exchange detail surface reuses this one confirm component. */
 export function DeleteExchangeButton({
   id,
@@ -656,6 +658,7 @@ export function DeleteExchangeButton({
               export the accounting first if you need them.
             </p>
           )}
+          <RunUnderWayNote id={id} />
           <p className={`${styles.small} ${styles.sub}`}>
             This only removes your copy: your partner is not notified, and their
             own copy stands until they remove it or you re-invite.
@@ -666,6 +669,26 @@ export function DeleteExchangeButton({
         <p className={`${styles.small} ${styles.sub}`}>{backupNote}</p>
       )}
     </AsyncConfirmButton>
+  );
+}
+
+/** What the removal of the exchange `id` leaves to a run of it under way, in
+ * this window or another: nothing stops the run, which can still reach its data
+ * exchange, and it stores nothing once the exchange is gone. It mounts only with
+ * the open confirm, so nothing reads the run lock before the question is asked;
+ * the region is there first, so a run found by a later reading is announced. */
+function RunUnderWayNote({ id }: { id: string }) {
+  const { inFlight } = useManagedRunInFlight(id, false);
+  return (
+    <div role="status">
+      {inFlight && (
+        <p>
+          A run of this exchange is under way. It may still send data to your
+          partner after you remove the exchange, and this browser will hold no
+          record of that run.
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -16,16 +16,20 @@ import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browse
 import {
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
-  getManagedExchange,
   requestPersistentStorage,
   runTransaction,
 } from "./managedExchangeStore";
 import {
   managedSftpRunTarget,
+  parseManagedExchangeRecord,
   safeParseManagedExchangeRecord,
   sameSftpAccountAndRelay,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
+import {
+  managedSignInChange,
+  storedSftpCredential,
+} from "./managedSignInChange";
 
 import type {
   BrowserSshCredential,
@@ -87,39 +91,6 @@ function recordRefusal(
     : { kind: "account-changed" };
 }
 
-function isPrivateKey(value: unknown): value is CryptoKey {
-  return (
-    value instanceof CryptoKey && value.type === "private" && !value.extractable
-  );
-}
-
-/** The sign-in a stored value holds, or undefined where it holds none a run
- * can use. The value an earlier build stored for its own key names no
- * `method`. */
-function credentialOf(raw: unknown): ManagedSftpCredential | undefined {
-  const { method, password, kind, privateKey, publicKey, publicKeyBlob } =
-    (raw ?? {}) as Record<string, unknown>;
-  if (method === "password")
-    return typeof password === "string" && password !== ""
-      ? { method, password }
-      : undefined;
-  if (!isPrivateKey(privateKey)) return undefined;
-  if (method === "key-file")
-    return publicKeyBlob instanceof Uint8Array
-      ? {
-          method,
-          kind: kind as KeyFileKind,
-          privateKey,
-          publicKeyBlob: new Uint8Array(publicKeyBlob),
-        }
-      : undefined;
-  return method === undefined &&
-    publicKey instanceof CryptoKey &&
-    publicKey.type === "public"
-    ? { method: "browser-key", privateKey, publicKey }
-    : undefined;
-}
-
 /** What this browser remembers for `record`'s exchange to sign in with. */
 export async function readManagedSftpCredential(
   record: ManagedExchangeRecord,
@@ -135,7 +106,7 @@ export async function readManagedSftpCredential(
         if (refusal !== undefined) return refusal;
         const raw: unknown = kept.result;
         if (raw === undefined) return { kind: "none" };
-        const credential = credentialOf(raw);
+        const credential = storedSftpCredential(raw);
         return credential === undefined
           ? { kind: "unusable" }
           : { kind: "held", credential };
@@ -201,24 +172,31 @@ export async function forgetManagedSftpCredential(id: string): Promise<void> {
   );
 }
 
-/** Where `imported` pins a server key that `stored` does not, whether `stored`
- * pins another or none; undefined where it pins no such key. */
-function newServerKey(
-  stored: ManagedExchangeRecord,
-  imported: ManagedExchangeRecord,
-): ManagedStoredCopy["signInKeptForNewServerKey"] {
-  const pins = (record: ManagedExchangeRecord) =>
-    [
-      managedSftpRunTarget(record)?.connection.server.hostKeyFingerprint ?? [],
-    ].flat();
-  const held = new Set(pins(stored));
-  if (pins(imported).every((pin) => held.has(pin))) return undefined;
-  return held.size === 0 ? "first" : "changed";
+/** The record stored under `id` and the raw value saved beside it to sign in
+ * with, read together. */
+async function readRecordAndSignIn(
+  id: string,
+): Promise<{ stored: ManagedExchangeRecord | undefined; signIn: unknown }> {
+  return await runTransaction(
+    [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME],
+    "readonly",
+    ({ store }) => {
+      const record = store(MANAGED_EXCHANGE_STORE_NAME).get(id);
+      const signIn = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).get(id);
+      return () => ({
+        stored:
+          record.result === undefined
+            ? undefined
+            : parseManagedExchangeRecord(record.result),
+        signIn: signIn.result as unknown,
+      });
+    },
+  );
 }
 
 /**
  * `copies` with what replacing each one with `imported` does to the sign-in
- * saved for it: removes it ({@link ManagedStoredCopy.signInRemoved}), or keeps
+ * saved for it: removes it ({@link ManagedSignInChange.signInRemoved}), or keeps
  * it for a server key the copy does not pin
  * ({@link ManagedStoredCopy.signInKeptForNewServerKey}). A copy that cannot be
  * read is returned as it was: this only adds to the import's question.
@@ -230,16 +208,10 @@ export async function withSignInChanges(
   return await Promise.all(
     copies.map(async (copy) => {
       try {
-        const stored = await getManagedExchange(copy.id);
-        if (stored === undefined) return copy;
-        const kept = sameSftpAccountAndRelay(stored, imported);
-        const serverKey = newServerKey(stored, imported);
-        if (kept && serverKey === undefined) return copy;
-        const read = await readManagedSftpCredential(stored);
-        if (read.kind !== "held") return copy;
-        return kept
-          ? { ...copy, signInKeptForNewServerKey: serverKey }
-          : { ...copy, signInRemoved: read.credential.method };
+        const { stored, signIn } = await readRecordAndSignIn(copy.id);
+        return stored === undefined
+          ? copy
+          : { ...copy, ...managedSignInChange(stored, imported, signIn) };
       } catch {
         return copy;
       }

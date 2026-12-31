@@ -1047,7 +1047,7 @@ describe("a backup replaces the saved copy it is chosen for", () => {
     // re-invite landing since stored another, and the replace writes nothing.
     const { stale, newer } = await staleCopyAndNewerBackup();
     const reinvited = generateSharedSecret();
-    await persistManagedExchangeReinvite(stale.id, stale.sharedSecret, {
+    await persistManagedExchangeReinvite(stale, {
       sharedSecret: reinvited,
       expires: null,
       signalingServer: { host: "signaling.example.org" },

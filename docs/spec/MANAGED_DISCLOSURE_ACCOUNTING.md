@@ -407,7 +407,9 @@ exchange is cleared, so no id of an exchange the browser no longer holds is kept
 A run whose exchange was removed before its note was written notes nothing: a
 flag it raised is dropped again where the database holds no record under the id.
 Where the database does not answer that question either, the flag stands, holding
-the id alone.
+the id alone, until an [app
+start](MANAGED_EXCHANGE_RUNS.md#what-is-cleared-at-app-start) that finds the
+database and no record under the id drops it.
 A run named only by that flag can never be filed: that is the limit of what is
 recoverable, and the surface states it rather than offering a remedy.
 
