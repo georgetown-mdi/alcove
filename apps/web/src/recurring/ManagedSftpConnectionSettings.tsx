@@ -180,8 +180,12 @@ export function ManagedSftpConnectionSettings({
   const inputs = useRef<
     Partial<Record<keyof SftpSettingsText, HTMLInputElement | null>>
   >({});
-  // The folders the last press of the folder switch took away.
-  const foldersSetAside = useRef<SftpFoldersText>(undefined);
+  // The folders the last press of the folder switch took away, and the stored
+  // ones the form showed then. A folder typed since drops them.
+  const foldersSetAside = useRef<{
+    folders: SftpFoldersText;
+    seed: SftpFoldersText;
+  }>(undefined);
   useAppShellUpdateHold(checkingKey, "edits");
   // Read once a save has settled, during which a run can have started.
   const runUnderWayNow = useRef(runUnderWay);
@@ -205,6 +209,8 @@ export function ManagedSftpConnectionSettings({
 
   function edit(fields: Partial<SftpSettingsText>) {
     form.edit(fields);
+    if ("path" in fields || "outboundPath" in fields)
+      foldersSetAside.current = undefined;
     setSaved(undefined);
     setCheck(undefined);
   }
@@ -220,7 +226,8 @@ export function ManagedSftpConnectionSettings({
 
   /** Take the folder field's text, or the press that opens or closes it. A
    * press leaves no error on a folder, and the next one brings back the folders
-   * this one took away. */
+   * this one took away, unless a folder was typed or the stored ones the form
+   * shows changed in between. */
   function editOwnFolder(outboundPath: string | undefined) {
     const pressed =
       (outboundPath === undefined) !== (values.outboundPath === undefined);
@@ -231,10 +238,20 @@ export function ManagedSftpConnectionSettings({
     const { path: _path, outboundPath: _outboundPath, ...others } = errors;
     setReadErrors(others);
     const { path: shownPath, outboundPath: shownOutboundPath } = values;
-    edit(sftpFoldersSwitched(values, seedText, foldersSetAside.current));
+    const aside = foldersSetAside.current;
+    const current =
+      aside?.seed.path === seedText.path &&
+      aside.seed.outboundPath === seedText.outboundPath;
+    edit(
+      sftpFoldersSwitched(
+        values,
+        seedText,
+        current ? aside.folders : undefined,
+      ),
+    );
     foldersSetAside.current = {
-      path: shownPath,
-      outboundPath: shownOutboundPath,
+      folders: { path: shownPath, outboundPath: shownOutboundPath },
+      seed: { path: seedText.path, outboundPath: seedText.outboundPath },
     };
   }
 

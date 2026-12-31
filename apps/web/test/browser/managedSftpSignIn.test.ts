@@ -2258,6 +2258,49 @@ describe("a saved SFTP exchange's folders", () => {
       .toHaveValue(expect.stringContaining("\nFolder: /next\n"));
   });
 
+  /** The section over `record` alone, shown again as another tab changes it. */
+  function showSettings(record: ManagedExchangeRecord): void {
+    app.render(
+      createElement(ManagedSftpConnectionSettings, {
+        record,
+        signInSaved: false,
+        browserKeySaved: false,
+        checkingKey: false,
+        runUnderWay: false,
+        onSave: () => Promise.reject(new Error("no save is expected")),
+        onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
+      }),
+    );
+  }
+
+  test("switched, typed in, and switched again, keep what was typed", async () => {
+    showSettings(buildManagedExchangeRecord(offlineExchange()));
+    await separateButton().click();
+    await oneButton().click();
+    await userEvent.fill(oneFolder(), "/new");
+    await separateButton().click();
+    await expect.element(theirFolder()).toHaveValue("/new");
+    await expect.element(ownFolder()).toHaveValue("");
+  });
+
+  test.each(["before", "after"])(
+    "bring back nothing older than a folder another tab saved %s the switch back",
+    async (when) => {
+      const record = buildManagedExchangeRecord(offlineExchange());
+      const moved = applyManagedExchangeLocalEdits(record, {
+        sftpSettings: { path: "/moved" },
+      });
+      showSettings(record);
+      await separateButton().click();
+      if (when === "before") showSettings(moved);
+      await oneButton().click();
+      if (when === "after") showSettings(moved);
+      await expect.element(oneFolder()).toHaveValue("/moved");
+      await separateButton().click();
+      await expect.element(theirFolder()).toHaveValue("/moved");
+    },
+  );
+
   test("keep a switch made while a save is under way", async () => {
     const record = buildManagedExchangeRecord(offlineExchange());
     let settle: (saved: ManagedExchangeRecord) => void = () => {};
