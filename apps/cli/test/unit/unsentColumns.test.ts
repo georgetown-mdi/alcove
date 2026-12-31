@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   defaultStepsForType,
@@ -18,10 +19,17 @@ import { shellWord } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import { resolveExchangeInputs } from "@alcove/exchange/exchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
+import {
+  resolveExchangeInputs,
+  undeclaredColumnsForOwnResult,
+} from "@alcove/exchange/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -76,6 +84,12 @@ const VALUES: Record<string, (row: number) => string> = {
   contact: (row) => `(212) 555-030${Math.max(row, 5)}`,
   email: (row) => `P${Math.max(row, 5)}@Example.org`,
   city: () => "Boston",
+  ssn4: (row) => `678${Math.max(row, 5)}`,
+  id: (row) => `r${row}`,
+  cin: (row) => `c${row}`,
+  case_id: (row) => `212555040${row}`,
+  program: (row) => `p${row}`,
+  city_notes: (row) => `b${row}`,
   notes: (row) => `n${row}`,
 };
 const ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -282,7 +296,7 @@ describe("adding the lines sends the columns and changes nothing of what is matc
       title: "a standardization block alone",
       listed: ["ssn"],
       blocks: "standardization",
-      entries: EVERY_COLUMN,
+      entries: [...EVERY_COLUMN, ["notes", "other", "ignored"]],
       cleaning: ["ssn4"],
     },
     {
@@ -406,6 +420,288 @@ describe("adding the lines sends the columns and changes nothing of what is matc
   });
 });
 
+/** Cells each cleaning treats in its own way. */
+const CELLS = [
+  " o'neil jr. ",
+  "12/13/1965",
+  "13/12/1965",
+  "223-45-6785",
+  "6785",
+  "(212) 555-0101",
+  "P5@Example.org ",
+];
+
+/** The column each field reads, and what its steps make of {@link CELLS}. */
+const boundFields = ({ prepared }: Awaited<ReturnType<typeof run>>) =>
+  prepared.linkageTerms.linkageFields.map(({ name }) => {
+    const field = prepared.dataset.getField(name);
+    return {
+      field: name,
+      column: field?.inputColumn,
+      cleaned: CELLS.map((cell) => field?.evaluateCell(cell)),
+    };
+  });
+
+/** The result file of a run whose every row matches, under `selection`. */
+const ownResult = (
+  { prepared }: Awaited<ReturnType<typeof run>>,
+  selection: "all" | "disclosed",
+) =>
+  buildOutputTable(
+    [ROWS, ROWS],
+    prepared.rawRows,
+    prepared.metadata,
+    { columns: [], rowIndices: [], rows: [] },
+    selection,
+    undeclaredColumnsForOwnResult(prepared),
+  );
+
+interface BindingCase {
+  title: string;
+  header: string[];
+  sent: string[];
+  /** Columns the metadata block does not list, beside the ones sent. */
+  unlisted?: string[];
+  /** Fields the terms have beside the built-in ones, each with its type and,
+   * where a stated cleaning entry reads one for it, its column. */
+  fields?: [name: string, type: LinkageField["type"], reads?: string][];
+  /** Whether the case needs a metadata block, without which a stated entry
+   * cannot read the column inference labels the rows by. */
+  metadataBlock?: true;
+  /** The columns some fields read, where the case is about which. */
+  reads: Record<string, string>;
+}
+
+const NAMES = ["first_name", "last_name", "dob"];
+
+const BINDING_CASES: BindingCase[] = [
+  {
+    title: "a column found for its field",
+    header: [...NAMES, "ssn", "phone"],
+    sent: ["phone"],
+    reads: { phone_number: "phone" },
+  },
+  {
+    title: "a column behind the found one of its type",
+    header: [...NAMES, "ssn", "phone", "mobile"],
+    sent: ["mobile"],
+    unlisted: ["phone"],
+    reads: { phone_number: "phone" },
+  },
+  {
+    title: "a column ahead of another of its type",
+    header: [...NAMES, "ssn", "mobile", "phone"],
+    sent: ["mobile"],
+    unlisted: ["phone"],
+    reads: { phone_number: "mobile" },
+  },
+  {
+    title: "two columns of one type",
+    header: [...NAMES, "ssn", "mobile", "phone"],
+    sent: ["phone", "mobile"],
+    reads: { phone_number: "mobile" },
+  },
+  {
+    title: "a column two fields of one type read",
+    header: [...NAMES, "ssn", "phone", "mobile"],
+    sent: ["phone"],
+    unlisted: ["mobile"],
+    fields: [["alt_phone", "phone_number"]],
+    reads: { phone_number: "phone", alt_phone: "phone" },
+  },
+  {
+    title: "a column a stated entry reads, behind the found one of its type",
+    header: [...NAMES, "ssn", "phone", "mobile"],
+    sent: ["mobile"],
+    unlisted: ["phone"],
+    fields: [["alt_phone", "phone_number", "mobile"]],
+    reads: { phone_number: "phone", alt_phone: "mobile" },
+  },
+  {
+    title: "a column a stated entry reads, found for another field too",
+    header: [...NAMES, "ssn", "mobile", "phone"],
+    sent: ["mobile"],
+    unlisted: ["phone"],
+    fields: [["alt_phone", "phone_number", "mobile"]],
+    reads: { phone_number: "mobile", alt_phone: "mobile" },
+  },
+  {
+    title: "an unrecognized column a stated entry reads",
+    header: [...NAMES, "ssn", "phone", "contact", "notes"],
+    sent: ["notes"],
+    fields: [["alt_phone", "phone_number", "contact"]],
+    reads: { phone_number: "phone", alt_phone: "contact" },
+  },
+  {
+    title: "an SSN beside a column of its last four digits",
+    header: [...NAMES, "ssn", "ssn4"],
+    sent: ["ssn"],
+    unlisted: ["ssn4"],
+    reads: { ssn: "ssn", ssn4: "ssn4" },
+  },
+  {
+    title: "an ID a stated entry reads, beside a common ID no key reads",
+    header: [...NAMES, "ssn", "phone", "cin", "case_id"],
+    sent: ["case_id"],
+    fields: [["alt_phone", "phone_number", "case_id"]],
+    metadataBlock: true,
+    reads: { alt_phone: "case_id" },
+  },
+  {
+    title: "columns Alcove does not recognize, and two IDs",
+    header: ["program", "id", ...NAMES, "ssn", "city_notes", "case_id"],
+    sent: ["program"],
+    reads: { ssn: "ssn" },
+  },
+];
+
+describe.each([
+  { metadata: false, standardization: false },
+  { metadata: false, standardization: true },
+  { metadata: true, standardization: false },
+  { metadata: true, standardization: true },
+])(
+  "adding the lines leaves each field its column and cleaning (blocks: metadata $metadata, standardization $standardization)",
+  (blocks) => {
+    test.each(
+      BINDING_CASES.filter(
+        ({ fields = [], metadataBlock }) =>
+          (blocks.metadata || metadataBlock === undefined) &&
+          // Only a standardization block states an entry.
+          (blocks.standardization ||
+            fields.every(([, , column]) => column === undefined)),
+      ),
+    )("$title", async ({ header, sent, unlisted = [], fields = [], reads }) => {
+      const stated = fields.filter(([, , column]) => column !== undefined);
+      writeInput(header);
+      const inferred = inferMetadata(header, []);
+      const defaults = getDefaultLinkageTerms("Agency B", inferred);
+      const linkageTerms: LinkageTerms = {
+        ...defaults,
+        linkageFields: [
+          ...defaults.linkageFields,
+          ...fields.map(([name, type]) => ({ name, type }) as LinkageField),
+        ],
+        linkageKeys: [
+          ...defaults.linkageKeys,
+          ...fields.map(([name]) => ({
+            name,
+            elements: [{ field: name }, { field: "last_name" }],
+          })),
+        ],
+        payload: { send: sent.map((name) => ({ name })) },
+      };
+      const metadata = inferred.filter(
+        ({ name }) => !sent.includes(name) && !unlisted.includes(name),
+      );
+      const standardization: Standardization = [
+        ...getDefaultStandardization(
+          blocks.metadata ? metadata : inferred,
+          linkageTerms,
+          { dateInputFormat: "MM/DD/YYYY" },
+        ).filter(({ output }) => !stated.some(([name]) => name === output)),
+        ...stated.map(([output, type, column]) => ({
+          output,
+          input: column!,
+          steps: defaultStepsForType(type)!,
+        })),
+      ];
+      writeConfig({
+        linkageTerms,
+        ...(blocks.metadata && { metadata }),
+        ...(blocks.standardization && { standardization }),
+      });
+
+      const before = await run();
+      expect(
+        Object.fromEntries(
+          boundFields(before).map(({ field, column }) => [field, column]),
+        ),
+      ).toMatchObject(reads);
+      const written = fs.readFileSync(proposal, "utf8");
+      fs.writeFileSync(
+        config,
+        withProposalPasted(fs.readFileSync(config, "utf8"), written),
+      );
+      expect(written).not.toContain("If your input file");
+
+      const after = await run();
+      expect(boundFields(after)).toEqual(boundFields(before));
+      expect(matchedOn(after).values).toEqual(matchedOn(before).values);
+      expect([...disclosedColumnNames(after.prepared.metadata)].sort()).toEqual(
+        [...sent].sort(),
+      );
+      const rowLabel = ({ prepared }: typeof before) =>
+        prepared.metadata.find(({ role }) => role === "identifier")?.name;
+      expect(rowLabel(after)).toBe(rowLabel(before));
+      if (blocks.metadata) return;
+      expect(ownResult(after, "all")).toEqual(ownResult(before, "all"));
+      expect(ownResult(before, "disclosed").headers).toHaveLength(2);
+      expect(ownResult(after, "disclosed").headers.slice(2).sort()).toEqual(
+        [...sent].sort(),
+      );
+    });
+  },
+);
+
+test.each([{ standardization: false }, { standardization: true }])(
+  "a date of birth the run found counts toward the values it drops once listed (standardization block: $standardization)",
+  async ({ standardization }) => {
+    const sameFirstName = VALUES.first_name;
+    VALUES.first_name = () => "Ada";
+    try {
+      const metadata = INFERRED.filter(({ name }) => name !== "dob");
+      writeConfig({
+        linkageTerms: { ...TERMS, payload: { send: [{ name: "dob" }] } },
+        metadata,
+        ...(standardization && {
+          standardization: getDefaultStandardization(metadata, TERMS),
+        }),
+      });
+      writeInput(COLUMNS);
+      const before = await run();
+      fs.writeFileSync(
+        config,
+        withProposalPasted(
+          fs.readFileSync(config, "utf8"),
+          fs.readFileSync(proposal, "utf8"),
+        ),
+      );
+      const after = await run();
+      expect(boundFields(after)).toEqual(boundFields(before));
+      expect(before.prepared.dataset.keyValues("ssn", 0)).toHaveLength(1);
+      expect(after.prepared.dataset.keyValues("ssn", 0)).toEqual([]);
+    } finally {
+      VALUES.first_name = sameFirstName;
+    }
+  },
+);
+
+test("a column with an empty name beside a metadata block does not stop the lines", async () => {
+  writeConfig(listing(["notes"]));
+  const [header, ...rows] = fs.readFileSync(input, "utf8").trim().split("\n");
+  fs.writeFileSync(
+    input,
+    [`${header},`, ...rows.map((row) => `${row},x`)].join("\n"),
+  );
+  await run();
+  expect(fs.readFileSync(proposal, "utf8")).toContain("- name: notes\n");
+});
+
+test("a whole block leaves out a column whose name no configuration loads", async () => {
+  writeConfig({ linkageTerms: TERMS });
+  const long = "x".repeat(MAX_NAME_LENGTH + 1);
+  const [header, ...rows] = fs.readFileSync(input, "utf8").trim().split("\n");
+  fs.writeFileSync(
+    input,
+    [`${header},${long}`, ...rows.map((row) => `${row},x`)].join("\n"),
+  );
+  await run();
+  const written = fs.readFileSync(proposal, "utf8");
+  expect(written).toContain("- name: notes\n");
+  expect(written).not.toContain("xx");
+});
+
 const listing = (names: string[]) => ({
   linkageTerms: {
     ...TERMS,
@@ -511,6 +807,7 @@ describe("a name a partner chose", () => {
           input: name,
           steps: [],
         })),
+        undeclaredColumns: [],
       },
       { path: configPath, metadataBlock: INFERRED, standardizationBlock: [] },
       writeFileOwnerOnly,
@@ -563,6 +860,13 @@ describe("a name a partner chose", () => {
     expect(text).toContain("  - name: REPLACE_WITH_NAME\n");
     expect(text).toContain("  - name: after\n");
     expect(text).not.toContain("BEGIN");
+  });
+
+  test("that is the text of that placeholder gets no such note", () => {
+    edit(["REPLACE_WITH_NAME"], config);
+    const text = fs.readFileSync(proposal, "utf8");
+    expect(text).toContain("  - name: REPLACE_WITH_NAME\n");
+    expect(text).not.toContain("private key");
   });
 
   test.skipIf(process.platform === "win32")(

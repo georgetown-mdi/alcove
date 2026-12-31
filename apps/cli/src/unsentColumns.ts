@@ -20,9 +20,12 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { shellWord, shownPath } from "@alcove/party-files/commandLine";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { derivedFieldSteps } from "@alcove/standardization/standardization";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { configBlockText } from "./configTemplate";
@@ -68,6 +71,10 @@ export function runConfigurationOf(
 export interface RunColumns {
   metadata: Metadata;
   standardization: Standardization | undefined;
+  /** The columns of the input file that `metadata` does not name, or
+   * `undefined` where no input file was read, so that a column was found only
+   * among the names the configuration and the terms give. */
+  undeclaredColumns: ReadonlyArray<string> | undefined;
 }
 
 /** The most columns listed one a line; the rest are counted. */
@@ -179,16 +186,18 @@ function isWritten(write: () => void): boolean {
 const NAME_PLACEHOLDER = `${CONFIG_PLACEHOLDER_PREFIX}NAME`;
 
 /**
- * The entries `alcove init` would write for `unlisted`, in printable ASCII,
- * each block's beneath a comment saying where it goes. A column has the role
- * the run gives it, so that the run goes on matching on the same columns. The
- * entries go last in the block, since the first column of a type is the one
- * matched on. Beside a `standardization` block, a field the run reads from such
- * a column takes the run's cleaning entry too, without which it is matched on
- * uncleaned.
+ * The entries that send `unlisted`, in printable ASCII, each block's beneath a
+ * comment saying where it goes. A column has the role the run gives it, so that
+ * each field goes on reading the same column. Beside a `standardization` block,
+ * a field the run reads from such a column takes the run's cleaning entry too,
+ * without which it is matched on uncleaned. Without that block, a listed `ssn`
+ * would also serve an `ssn4` field, so the `ssn4` column the run found is listed
+ * with it.
  *
  * A configuration with no `metadata` block takes one that lists every column of
- * the run, since nothing is inferred beside a block.
+ * the input, since nothing is inferred beside a block and a column it leaves
+ * out is not written under `include_own_columns: all`. One whose name is over
+ * the length a configuration loads is left out.
  */
 function linesToAdd(
   unlisted: ReadonlyArray<string>,
@@ -202,19 +211,24 @@ function linesToAdd(
     unlisted.map((name): [string, ColumnMetadata] => [
       name,
       {
-        ...(inRun.get(name) ?? {
-          name,
-          type: inferMetadataForEveryColumn([name], [])[0].type,
-          role: read.has(name) ? "linkage" : "payload",
-        }),
+        ...(inRun.get(name) ?? entryOfUnnamed(name, read.has(name), "payload")),
         isPayload: true,
       },
     ]),
   );
+  const undeclared = (): [string, ColumnMetadata][] =>
+    (run.undeclaredColumns ?? [])
+      .filter((name) => name.length <= MAX_NAME_LENGTH)
+      .map((name) => [name, entryOfUnnamed(name, read.has(name), "ignored")]);
   const columns =
     metadataBlock === undefined
-      ? [...new Map([...inRun, ...sent]).values()]
-      : [...sent.values()];
+      ? [...new Map([...inRun, ...undeclared(), ...sent]).values()]
+      : [
+          ...(standardizationBlock === undefined
+            ? foundBesideTheirSource(run.metadata, metadataBlock, sent)
+            : []),
+          ...sent.values(),
+        ];
   const added = new Set(columns.map(({ name }) => name));
   const cleaned = new Set(standardizationBlock?.map(({ output }) => output));
   const cleaning =
@@ -224,12 +238,29 @@ function linesToAdd(
           ({ output, input }) => !cleaned.has(output) && added.has(input),
         );
 
-  const shown = (name: string): string =>
-    redactPrivateKeyMaterial(name) === name ? name : NAME_PLACEHOLDER;
-  const metadata = columns.map((column) => ({
-    ...column,
-    name: shown(column.name),
-  }));
+  let nameReplaced = false;
+  const shown = (name: string): string => {
+    if (redactPrivateKeyMaterial(name) === name) return name;
+    nameReplaced = true;
+    return NAME_PLACEHOLDER;
+  };
+  const metadata = columns
+    .map((column) => {
+      const comments =
+        run.undeclaredColumns === undefined && inRun.has(column.name)
+          ? otherColumnComments(
+              column,
+              read.has(column.name),
+              columns,
+              cleaning.filter(({ input }) => input === column.name).length,
+            )
+          : [];
+      return [
+        ...comments.map((comment) => `  # ${comment}`),
+        entriesOf({ metadata: [{ ...column, name: shown(column.name) }] }),
+      ].join("\n");
+    })
+    .join("\n");
   const standardization = cleaning.map((entry) => ({
     ...entry,
     output: shown(entry.output),
@@ -242,17 +273,109 @@ function linesToAdd(
   const parts = [
     metadataBlock === undefined
       ? `# Add this at the end of ${shownConfig}, as its metadata block:\n` +
-        configBlockText({ metadata })
-      : atEndOf("metadata") + entriesOf({ metadata }),
+        `metadata:\n${metadata}`
+      : atEndOf("metadata") + metadata,
     ...(standardization.length === 0
       ? []
       : [atEndOf("standardization") + entriesOf({ standardization })]),
   ];
   const lines = parts.join("\n\n");
-  return lines.includes(NAME_PLACEHOLDER)
+  return nameReplaced
     ? `# In place of ${NAME_PLACEHOLDER}, type the name, which Alcove does not ` +
         `show because it looks like a private key.\n\n${lines}`
     : lines;
+}
+
+/** The type a column's name gives it. */
+function typeByName(name: string): SemanticType {
+  return inferMetadataForEveryColumn([name], [])[0].type;
+}
+
+/**
+ * The entry, not sent, of a column the run's metadata does not name, which is
+ * matched on only where a cleaning entry reads it (`isRead`) and otherwise has
+ * the role `unread`. One that is read has the type `other`, so that no other
+ * field of the type its name gives reads it too. An ID keeps its type, which
+ * counts when a common ID is chosen to label the rows
+ * (`withCommonIdAsRowLabel`).
+ */
+function entryOfUnnamed(
+  name: string,
+  isRead: boolean,
+  unread: "payload" | "ignored",
+): ColumnMetadata {
+  const type = typeByName(name);
+  const isId = type === "identifier" || type === "common_id";
+  return {
+    name,
+    type: isRead && !isId ? "other" : type,
+    role: isRead ? "linkage" : unread,
+    isPayload: false,
+  };
+}
+
+/** The columns of `runMetadata` that `metadataBlock` does not list and `sent`
+ * does not send, whose field would be derived from a column of `sent` once
+ * that one is listed. */
+function foundBesideTheirSource(
+  runMetadata: Metadata,
+  metadataBlock: Metadata,
+  sent: ReadonlyMap<string, ColumnMetadata>,
+): Metadata {
+  const listed = new Set(metadataBlock.map(({ name }) => name));
+  const sources = [...sent.values()].filter(({ role }) => role === "linkage");
+  return runMetadata.filter(
+    ({ name, type }) =>
+      !listed.has(name) &&
+      !sent.has(name) &&
+      sources.some(
+        (source) => derivedFieldSteps(type, source.type) !== undefined,
+      ),
+  );
+}
+
+/**
+ * What to change where the input file, which was not read, has another column
+ * for the field that `column` was found for by its name. `isRead` is whether a
+ * cleaning entry of the configuration reads `column` for a further field,
+ * `columns` are all the ones listed, and `cleaningEntries` counts the entries
+ * to add that read it.
+ */
+function otherColumnComments(
+  column: ColumnMetadata,
+  isRead: boolean,
+  columns: Metadata,
+  cleaningEntries: number,
+): string[] {
+  const { name, type } = column;
+  const [entry, those, them] =
+    cleaningEntries === 1
+      ? ["entry", "that entry", "it"]
+      : ["entries", "those entries", "them"];
+  const cleaned = cleaningEntries > 0;
+  const otherListed = columns.some(
+    (other) => other.name !== name && typeByName(other.name) === type,
+  );
+  return [
+    `If your input file has another column for ${type} and that is the one to ` +
+      `match on, set the ${isRead ? "type to other" : "role to payload"} here` +
+      (cleaned
+        ? ` and leave out the ${entry} for this column in the ` +
+          "standardization part"
+        : "") +
+      ".",
+    ...(otherListed
+      ? [
+          `If that column is listed here too, give it the type ${type} and the ` +
+            "role linkage" +
+            (cleaned
+              ? `, and set the input of ${those} to its name instead of ` +
+                `leaving ${them} out`
+              : "") +
+            ".",
+        ]
+      : []),
+  ];
 }
 
 /** The entries of the one block `block` holds, without the block's own key. */

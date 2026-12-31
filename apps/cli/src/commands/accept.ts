@@ -20,6 +20,7 @@ import {
   disclosedColumnNames,
   inferMetadata,
   termsStatingPayloadSendForRequest,
+  undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -1209,6 +1210,10 @@ function acceptedDataSpec(params: {
               rows === undefined
                 ? withDateFormatToFillIn(keptRun?.standardization)
                 : keptRun?.standardization,
+            undeclaredColumns:
+              rows === undefined
+                ? undefined
+                : undeclaredColumnNames(rows.columns, runMetadata),
           },
         }
       : undefined;

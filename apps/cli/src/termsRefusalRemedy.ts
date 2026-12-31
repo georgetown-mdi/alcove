@@ -260,7 +260,11 @@ export function markUnsentColumnsAskedFor<E>(
     metadata,
     rawRows,
     foundColumns,
-  }: Pick<PreparedExchange, "metadata" | "rawRows" | "foundColumns">,
+    undeclaredColumns = [],
+  }: Pick<
+    PreparedExchange,
+    "metadata" | "rawRows" | "foundColumns" | "undeclaredColumns"
+  >,
   writeOwnerOnly: WriteOwnerOnly,
 ): E {
   const refused = termsRefusalUnsentColumns(err);
@@ -281,7 +285,11 @@ export function markUnsentColumnsAskedFor<E>(
     names.some((name) => !Object.hasOwn(firstRow, name));
   const { edit, lines } = sendColumnsEdit(
     names,
-    { metadata, standardization: foundColumns?.standardization },
+    {
+      metadata,
+      standardization: foundColumns?.standardization,
+      undeclaredColumns,
+    },
     configuration,
     writeOwnerOnly,
   );

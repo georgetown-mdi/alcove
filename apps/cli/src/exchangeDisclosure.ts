@@ -13,6 +13,7 @@ import {
   disclosedColumnNames,
   inferredRecordIdentifierStatement,
   rowLabelRenameWarning,
+  undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
@@ -300,7 +301,11 @@ export function renderExchangeDisclosure(
     displayUnsentListedColumns(
       emit,
       configuration,
-      { metadata, standardization },
+      {
+        metadata,
+        standardization,
+        undeclaredColumns: undeclaredColumnNames(inputColumns, metadata),
+      },
       inputColumns,
     );
   if (run === "quickExchange") {
