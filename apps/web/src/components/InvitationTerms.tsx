@@ -43,6 +43,7 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
+import { OWN_DUPLICATE_MATCHES } from "@alcove/consent/termsSettingLabels";
 import { oneFieldTermsMark } from "@alcove/consent/oneFieldKey";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
@@ -59,7 +60,6 @@ import {
 import {
   DEDUPLICATE_CONTROL_DESCRIPTION,
   DEDUPLICATE_CONTROL_LABEL,
-  OWN_DUPLICATE_MATCHES,
 } from "@psi/deduplicateChoice";
 import { SINGLE_PASS_TERMS_STATEMENT } from "@psi/linkageStrategyChoice";
 import { acceptorMaySetDeduplicate } from "@psi/acceptInvitation";

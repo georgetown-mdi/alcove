@@ -19,6 +19,7 @@ import {
   displayText,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { OWN_DUPLICATE_MATCHES } from "@alcove/consent/termsSettingLabels";
 import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
@@ -30,10 +31,6 @@ import {
   MISSING_INPUT_CLAUSE,
   recordedRelayStep,
 } from "@psi/managed/managedFailureNotice";
-import {
-  DUPLICATE_MATCHES_LABEL,
-  OWN_DUPLICATE_MATCHES,
-} from "@psi/deduplicateChoice";
 import {
   MAX_RELAY_URL_LENGTH,
   RELAY_URL_FIELD_LABELS,
@@ -47,6 +44,7 @@ import {
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import { builtInCleaningMatch, isBuiltInCleaning } from "@psi/builtInCleaning";
 import { countedNoun, dateTimeLabel } from "@psi/formatting";
+import { DUPLICATE_MATCHES_LABEL } from "@psi/deduplicateChoice";
 import { blankColumnsClause } from "@psi/blankColumns";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";

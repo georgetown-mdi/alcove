@@ -1,7 +1,7 @@
 /**
  * The display labels the exchange screens share: file sizes, invitation
- * lifetimes and their expiry, the matching method, and the direction the matched
- * results go. Pure string building over values the caller already holds.
+ * lifetimes and their expiry, and the matching method's control. Pure string
+ * building over values the caller already holds.
  */
 
 import {
@@ -9,10 +9,6 @@ import {
   hasExpiryInstantPassed,
 } from "@alcove/exchange-file/invitation";
 import { formatCount } from "@alcove/failure-causes/formatCount";
-
-import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-
-import type { OutputDirection } from "./authoring/advancedInvite";
 
 /** A byte count as a compact size label, e.g. `8.4 MB`, `512 KB`, `2.1 GB`. The
  * ladder floors at 1 KB and runs to GB, since CLI-scale console inputs reach
@@ -110,22 +106,8 @@ export function invitationUsable(expiresIso: string, now: Date): boolean {
   });
 }
 
-/** Ledger phrasing for who receives the matched results. */
-export const RESULTS_DIRECTION_LABELS: Record<OutputDirection, string> = {
-  both: "You and your partner",
-  inviter: "Only you",
-  partner: "Only your partner",
-};
-
 /** The label the matching method is chosen under and restated beside. */
 export const MATCHING_METHOD_LABEL = "Matching method";
-
-/** Each matching method's option label, shared by the choice, the
- * check-your-answers row and the messages that name the choice. */
-export const MATCHING_METHOD_LABELS: Record<Algorithm, string> = {
-  psi: "Reveal the matched identifiers (standard)",
-  "psi-c": "Reveal only the count (psi-c)",
-};
 
 /** What choosing the count-only method does and what it is for, shown beside
  * the choice (docs/spec/PSI_C.md, PSI-C). */

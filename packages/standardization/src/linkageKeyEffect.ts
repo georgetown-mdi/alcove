@@ -4,15 +4,14 @@
  * key is undone by it.
  */
 
-import {
-  describeParamFields,
-  descriptorFor,
-} from "@alcove/standardization/standardizationStepParams";
-
 import type {
   LinkageKey,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  describeParamFields,
+  descriptorFor,
+} from "./standardizationStepParams.ts";
 
 /**
  * `key` without the members that change nothing it does: an element name that

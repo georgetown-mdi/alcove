@@ -5,10 +5,11 @@
  * (`keyConditionRefusal`); the refusal text is this app's own.
  */
 
+import { MATCHING_METHOD_LABELS } from "@alcove/consent/termsSettingLabels";
 import { admitsMissingFieldConditionType } from "@alcove/linkage-terms/linkageKeyCondition";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { MATCHING_METHOD_LABEL, MATCHING_METHOD_LABELS } from "../formatting";
+import { MATCHING_METHOD_LABEL } from "../formatting";
 
 import { linkageFieldLabel } from "./linkageFieldLabel";
 

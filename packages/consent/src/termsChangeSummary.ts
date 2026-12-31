@@ -1,17 +1,10 @@
 /**
- * What a partner's changed terms, or this party's own change, change in a saved
- * exchange, one sentence for each difference between the terms it holds and the
- * ones it would store. Every differing part of the two documents has a sentence:
- * one whose details cannot be shown is still named. The partner's text is
- * redacted and escaped here, once.
+ * What a partner's changed terms, or a party's own change of them, change, one
+ * sentence for each difference between two sets of terms. Every differing part
+ * has a sentence: one whose details cannot be shown is still named. The
+ * partner's text is redacted and escaped here, once.
  */
 
-import {
-  FUZZY_COMPARISON_LABELS,
-  fieldLabelsByName,
-  inDisplayQuotes,
-  nameRepeatsCommonIdLabel,
-} from "@alcove/consent/invitationSummary";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   displayText,
@@ -26,21 +19,8 @@ import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/consent/declaredNameBound";
 import { builtInAllowedCharacters } from "@alcove/standardization/builtInLinkageTerms";
-
-import {
-  MATCHING_METHOD_LABELS,
-  RESULTS_DIRECTION_LABELS,
-} from "@psi/formatting";
-import { LINKAGE_STRATEGY_OPTION_COPY } from "@psi/linkageStrategyChoice";
-import { OWN_DUPLICATE_MATCHES } from "@psi/deduplicateChoice";
-import { keyAsRun } from "@psi/linkageKeyEffect";
-import { managedFieldLines } from "@psi/managed/managedTermsFieldChoices";
-import { managedSendingChange } from "@psi/managed/managedTermsDecision";
-
-import { fieldLineLabels } from "./managedTermsFieldListModel";
-
+import { keyAsRun } from "@alcove/standardization/linkageKeyEffect";
 import type {
   LinkageField,
   LinkageKey,
@@ -49,9 +29,44 @@ import type {
   PayloadColumn,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ConfigRow } from "./managedDetailModel";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
+import {
+  FUZZY_COMPARISON_LABELS,
+  fieldLabelsByName,
+  inDisplayQuotes,
+  nameRepeatsCommonIdLabel,
+} from "./invitationSummary.ts";
+import {
+  LINKAGE_STRATEGY_OPTION_COPY,
+  MATCHING_METHOD_LABELS,
+  OWN_DUPLICATE_MATCHES,
+  RESULTS_DIRECTION_LABELS,
+} from "./termsSettingLabels.ts";
+import { MAX_DECLARED_NAMES_SHOWN } from "./declaredNameBound.ts";
+
+/** This party's columns by whether a run sends them to the partner under each
+ * of two sets of terms. */
+export interface ColumnSending {
+  /** Sent under the terms after, and not before. */
+  starts: ReadonlyArray<string>;
+  /** Sent under the terms before, and not after. */
+  stops: ReadonlyArray<string>;
+  /** Sent under both. */
+  stays: ReadonlyArray<string>;
+}
+
+/** Two sets of terms to compare, each as this party holds them, and what the
+ * terms do not state. */
+export interface TermsToCompare {
+  before: LinkageTerms;
+  after: LinkageTerms;
+  /** The partner's own duplicate setting with each, where it is known. */
+  partnerDeduplicate: {
+    before: boolean | undefined;
+    after: boolean | undefined;
+  };
+  sending: ColumnSending;
+}
 
 /** The differences between two sets of terms, a sentence each. */
 export interface TermsChangeSummary {
@@ -68,18 +83,19 @@ export interface TermsChangeSummary {
 }
 
 /** Text ready to show, and whether any of what it stands for was left out. */
-interface Shown {
+export interface Shown {
   words: Displayable;
   cut: boolean;
 }
 
+/** This app's own `text`, in full. */
 const shownWhole = (text: string): Shown => ({
   words: sanitizeForDisplay(text, { maxLength: Number.MAX_SAFE_INTEGER }),
   cut: false,
 });
 
-/** Partner text in quotes, so none of it reads as this page's own words. */
-function quoted(raw: string, maxLength?: number): Shown {
+/** Partner text in quotes, so none of it reads as the app's own words. */
+export function quoted(raw: string, maxLength?: number): Shown {
   const text = redactAndSanitizeForDisplay(
     raw,
     maxLength === undefined ? {} : { maxLength },
@@ -92,7 +108,7 @@ function quoted(raw: string, maxLength?: number): Shown {
 }
 
 /** {@link displayText} over {@link Shown} values. */
-function shown(
+export function shown(
   fixedSpans: TemplateStringsArray,
   ...values: Array<Shown | number>
 ): Shown {
@@ -125,13 +141,13 @@ const namesOf = (names: ReadonlyArray<string>): Shown =>
   listed(names.map((name) => quoted(name)));
 
 const REST_NOT_SHOWN = displayText`Part of this is not shown here.`;
-const NO_WAY_TO_SHOW = displayText`in a way this page cannot show.`;
+const NO_WAY_TO_SHOW = displayText`in a way that cannot be shown here.`;
 /** What each of these is followed by where the change is a partner's. */
 const ASK_FOR_THE_REST = displayText`Ask your partner for the rest.`;
 const ASK_WHAT_CHANGED = displayText`Ask your partner what changed.`;
 
 /** `line` of a change this party made itself, whom no partner can tell more. */
-function withoutAskingPartner(line: Displayable): Displayable {
+export function withoutAskingPartner(line: Displayable): Displayable {
   const asks = [
     displayText`${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`,
     displayText`${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`,
@@ -141,13 +157,8 @@ function withoutAskingPartner(line: Displayable): Displayable {
     : (line.slice(0, line.lastIndexOf(" Ask your partner")) as Displayable);
 }
 
-/** Said of one's own change of the order, on the page that lists the keys in
- * their new one. */
-export const OWN_KEY_ORDER_CHANGE = displayText`The linkage keys run in a new order, listed under Matching keys.`;
-export const OWN_KEYS_PUT_BETWEEN = displayText`Some new linkage keys run before ones you already had. Matching keys lists the order.`;
-
 /** `line`, saying so where part of it is not shown. */
-function sentence(line: Shown): Displayable {
+export function shownSentence(line: Shown): Displayable {
   return line.cut
     ? displayText`${line.words} ${REST_NOT_SHOWN} ${ASK_FOR_THE_REST}`
     : line.words;
@@ -158,7 +169,7 @@ function sentence(line: Shown): Displayable {
 function changes(lead: Shown, before: Shown, after: Shown): Displayable {
   return before.words === after.words
     ? displayText`${lead.words} ${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`
-    : sentence(shown`${lead}. Before: ${before}. After: ${after}.`);
+    : shownSentence(shown`${lead}. Before: ${before}. After: ${after}.`);
 }
 
 /** Whether two values of the terms are the same, a member stated as undefined
@@ -321,8 +332,10 @@ const CONSTRAINT_CHANGES: {
     const added = only(after, before);
     const dropped = only(before, after);
     return added.length + dropped.length === 0
-      ? displayText`The excluded values for ${field.words} are listed differently, but they are the same values.`
-      : sentence(
+      ? shownSentence(
+          shown`The excluded values for ${field} are listed differently, but they are the same values.`,
+        )
+      : shownSentence(
           shown`The excluded values for ${field} change. Added: ${firstOf(added)}. Dropped: ${firstOf(dropped)}.`,
         );
   },
@@ -362,7 +375,9 @@ function constraintText({
 
 function withRules(line: Shown, field: LinkageField): Displayable {
   const rules = constraintText(field);
-  return sentence(rules === undefined ? line : shown`${line} Rules: ${rules}.`);
+  return shownSentence(
+    rules === undefined ? line : shown`${line} Rules: ${rules}.`,
+  );
 }
 
 function addedField(field: LinkageField, { after, nameField }: Compared) {
@@ -424,7 +439,9 @@ function changedField(
     ...(rules.length > 0
       ? rules
       : [
-          displayText`The rules for ${field.words} are written differently, with the same effect.`,
+          shownSentence(
+            shown`The rules for ${field} are written differently, with the same effect.`,
+          ),
         ]),
   ];
 }
@@ -605,28 +622,22 @@ function fieldChanges(compared: Compared): Matching {
 /** What is said where the keys run in another order, or a new one runs before
  * one kept: the names in the order before, as they are called after, and in the
  * order after. */
-type KeyOrderText = (
-  compared: Compared,
+export type KeyOrderText = (
   before: ReadonlyArray<string>,
   after: ReadonlyArray<string>,
 ) => Displayable;
 
-const keyOrdersText: KeyOrderText = ({ before, after }) =>
+const keyOrdersText = ({ before, after }: Compared): Displayable =>
   changes(
     shown`The order of the linkage keys changes`,
     namesOf(before.linkageKeys.map(({ name }) => name)),
     namesOf(after.linkageKeys.map(({ name }) => name)),
   );
 
-const ownKeyOrderText: KeyOrderText = (_, before, after) =>
-  sameOrder(
-    before,
-    after.filter((name) => before.includes(name)),
-  )
-    ? OWN_KEYS_PUT_BETWEEN
-    : OWN_KEY_ORDER_CHANGE;
-
-function keyChanges(compared: Compared, orderText: KeyOrderText): Matching {
+function keyChanges(
+  compared: Compared,
+  orderText: KeyOrderText = () => keyOrdersText(compared),
+): Matching {
   const { before, after, nameKeyField } = compared;
   const keysBefore = new Map(before.linkageKeys.map((key) => [key.name, key]));
   const keysAfter = new Map(after.linkageKeys.map((key) => [key.name, key]));
@@ -664,7 +675,7 @@ function keyChanges(compared: Compared, orderText: KeyOrderText): Matching {
       const written = same({ ...key, name: now.name }, now)
         ? []
         : [
-            sentence(
+            shownSentence(
               shown`The linkage key ${is} is written differently, with the same effect.`,
             ),
           ];
@@ -672,7 +683,7 @@ function keyChanges(compared: Compared, orderText: KeyOrderText): Matching {
         return [
           was.words === is.words
             ? displayText`The name of the linkage key ${was.words} changes ${NO_WAY_TO_SHOW} ${ASK_WHAT_CHANGED}`
-            : sentence(
+            : shownSentence(
                 shown`The linkage key ${was} is now called ${is}. It matches on the same things.`,
               ),
           ...written,
@@ -694,12 +705,12 @@ function keyChanges(compared: Compared, orderText: KeyOrderText): Matching {
   const orderAfter = after.linkageKeys.map(({ name }) => name);
   return {
     added: added.map((key) =>
-      sentence(
+      shownSentence(
         shown`Linkage key ${quoted(key.name)}: ${keyText(key, after, nameKeyField)}.`,
       ),
     ),
     removed: removed.map((key) =>
-      sentence(
+      shownSentence(
         shown`Linkage key ${quoted(key.name)}: ${keyText(key, before, nameKeyField)}.`,
       ),
     ),
@@ -707,14 +718,14 @@ function keyChanges(compared: Compared, orderText: KeyOrderText): Matching {
       ...changed,
       ...(sameOrder(orderBefore, orderAfter)
         ? []
-        : [orderText(compared, orderBefore, orderAfter)]),
+        : [orderText(orderBefore, orderAfter)]),
     ],
   };
 }
 
 /** Whether `after` lists what it shares with `before` in the same order, with
  * everything new after it. */
-function sameOrder(
+export function sameOrder(
   before: ReadonlyArray<string>,
   after: ReadonlyArray<string>,
 ): boolean {
@@ -768,7 +779,7 @@ const saysOf = (
   columns: ReadonlyArray<PayloadColumn>,
   says: (columns: Shown) => Shown,
 ): Array<Displayable> =>
-  columns.length === 0 ? [] : [sentence(says(columnsText(columns)))];
+  columns.length === 0 ? [] : [shownSentence(says(columnsText(columns)))];
 
 /** One of this party's columns, sent or listed, before and after. What the
  * terms ask for is undefined where they state no list. */
@@ -829,11 +840,10 @@ function sentColumnSentence({
 
 /** What this party sends, and what the partner's terms ask of it. */
 function sentChanges(
-  decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
+  listBefore: ReadonlyArray<PayloadColumn> | undefined,
+  listAfter: ReadonlyArray<PayloadColumn> | undefined,
+  { starts, stops, stays }: ColumnSending,
 ): Array<Displayable> {
-  const listBefore = decision.before.linkageTerms.payload?.send;
-  const listAfter = decision.exchangeFile.linkageTerms.payload?.send;
-  const { starts, stops, stays } = managedSendingChange(decision);
   const columnIn = (
     list: ReadonlyArray<PayloadColumn> | undefined,
     name: string,
@@ -913,12 +923,12 @@ function receivedChanges(
         ? listBefore === undefined
           ? []
           : [
-              sentence(
+              shownSentence(
                 shown`Your partner's terms no longer say which columns they send you. Before: ${columnsText(dropped)}.`,
               ),
             ]
         : [
-            sentence(
+            shownSentence(
               shown`Your partner's terms now say which columns they send you: ${columnsText(added)}.`,
             ),
           ]),
@@ -984,8 +994,9 @@ const OTHER_TERMS: {
   output: () => [],
   payload: () => [],
   linkageFields: (before, after) => {
+    // By name alone: a field of a new type in its old place is said already.
     const names = ({ linkageFields }: LinkageTerms) =>
-      linkageFields.map(({ name, type }) => JSON.stringify([name, type]));
+      linkageFields.map(({ name }) => name);
     return sameOrder(names(before), names(after))
       ? []
       : [
@@ -1091,13 +1102,13 @@ function otherChanges(
   );
 }
 
-/** What accepting the terms `decision` is for changes. */
+/** What taking on the terms `after` changes, for a party that held `before`.
+ * `orderText`, where given, is what is said of the order of the keys in place
+ * of both orders. */
 export function termsChangeSummary(
-  decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
-  orderText: KeyOrderText = keyOrdersText,
+  { before, after, partnerDeduplicate, sending }: TermsToCompare,
+  orderText?: KeyOrderText,
 ): TermsChangeSummary {
-  const before = decision.before.linkageTerms;
-  const after = decision.exchangeFile.linkageTerms;
   const compared: Compared = {
     before,
     after,
@@ -1106,18 +1117,19 @@ export function termsChangeSummary(
   };
   const fields = fieldChanges(compared);
   const keys = keyChanges(compared, orderText);
-  const sent = sentChanges(decision);
+  const sent = sentChanges(before.payload?.send, after.payload?.send, sending);
   const received = receivedChanges(before, after);
   const other = otherChanges(before, after);
+  // A list that differs has a sentence of its own, so this is a `payload`
+  // stated empty on one side and absent on the other.
   if (
     !same(before.payload, after.payload) &&
-    sent.length + received.length === 0
+    same(before.payload ?? {}, after.payload ?? {})
   )
     other.push(
       displayText`The lists of columns are written differently, with the same columns.`,
     );
-  const expected = decision.before.expectedPartnerDeduplicate;
-  const stated = decision.exchangeFile.expectedPartnerDeduplicate;
+  const { before: expected, after: stated } = partnerDeduplicate;
   if (expected !== undefined && stated !== undefined && expected !== stated)
     other.push(
       changes(
@@ -1146,113 +1158,4 @@ export function termsChangeSummary(
       displayText`Your partner's duplicate setting is new here: ${duplicateMatches(PARTNER_DUPLICATE_MATCHES, stated).words}.`,
     );
   return { ...summary, differs };
-}
-
-/** What this party's own change to what is matched on adds, removes and
- * changes. */
-export type OwnChangeSummary = Pick<
-  TermsChangeSummary,
-  "added" | "removed" | "changed"
->;
-
-/** What this party's own change `decision` does: to the terms, and to the
- * columns its fields are read from ({@link ownColumnChanges}). */
-export function ownChangeSummary(
-  decision: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">,
-): OwnChangeSummary {
-  const { added, removed, changed, other } = termsChangeSummary(
-    decision,
-    ownKeyOrderText,
-  );
-  return {
-    added: added.map(withoutAskingPartner),
-    removed: removed.map(withoutAskingPartner),
-    changed: [
-      ...ownColumnChanges(decision),
-      ...[...changed, ...other].map(withoutAskingPartner),
-    ],
-  };
-}
-
-/** The fields read from another column, or whose dates are read in another
- * format, than before. */
-function ownColumnChanges({
-  before,
-  exchangeFile,
-  write,
-}: Pick<
-  ManagedTermsDecision,
-  "before" | "exchangeFile" | "write"
->): Array<Displayable> {
-  const { header } = write;
-  if (header === undefined) return [];
-  const linesBefore = managedFieldLines(before, before.linkageTerms, header);
-  const lines = managedFieldLines(
-    before,
-    exchangeFile.linkageTerms,
-    header,
-    write.choices,
-  );
-  const labels = fieldLineLabels(lines.map(({ field }) => field));
-  return lines.flatMap(({ field, column, dates }, index) => {
-    const was = linesBefore.find(
-      (line) =>
-        line.field.name === field.name && line.field.type === field.type,
-    );
-    if (was === undefined) return [];
-    const label = shownWhole(labels[index]);
-    const words =
-      column !== was.column
-        ? column === undefined
-          ? shown`No column is in use for ${label}.`
-          : was.column === undefined
-            ? shown`${label} is read from ${quoted(column)}.`
-            : shown`${label} is read from ${quoted(column)} instead of ${quoted(was.column)}.`
-        : dates !== undefined &&
-            was.dates !== undefined &&
-            dates.format !== was.dates.format
-          ? shown`The dates for ${label} are read as ${quoted(dates.format)} instead of ${quoted(was.dates.format)}.`
-          : undefined;
-    return words === undefined ? [] : [words.words];
-  });
-}
-
-/** The rows showing this party's own change: what it adds, removes and changes,
- * each where there is one. */
-export const ownChangeRows = (summary: OwnChangeSummary): Array<ConfigRow> =>
-  matchingRows(summary);
-
-function matchingRows({ added, removed, changed }: OwnChangeSummary): Array<{
-  label: string;
-  values: ReadonlyArray<Displayable>;
-}> {
-  return [
-    { label: "Added", values: added },
-    { label: "Removed", values: removed },
-    { label: "Changed", values: changed },
-  ].filter(({ values }) => values.length > 0);
-}
-
-const NO_CHANGE = "No change";
-
-/** The rows showing `summary`. What is matched on, sent and received, and who
- * gets the results, each say so where they stay the same. */
-export function termsChangeRows(summary: TermsChangeSummary): Array<ConfigRow> {
-  const always = (
-    label: string,
-    values: ReadonlyArray<Displayable>,
-  ): ConfigRow =>
-    values.length > 0 ? { label, values } : { label, muted: NO_CHANGE };
-  const matching = matchingRows(summary);
-  return [
-    ...(matching.length > 0
-      ? matching
-      : [{ label: "What is matched on", muted: NO_CHANGE }]),
-    always("What you send", summary.sent),
-    always("What you receive", summary.received),
-    always("Who gets the results", summary.results),
-    ...(summary.other.length > 0
-      ? [{ label: "Other terms", values: summary.other }]
-      : []),
-  ];
 }

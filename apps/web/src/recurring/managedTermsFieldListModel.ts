@@ -6,17 +6,21 @@
  */
 
 import {
+  displayText,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
   inDisplayQuotes,
   nameRepeatsCommonIdLabel,
 } from "@alcove/consent/invitationSummary";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import type { ConfigRow } from "./managedDetailModel";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";
 import type { ManagedFieldLine } from "@psi/managed/managedTermsFieldChoices";
@@ -86,15 +90,17 @@ const quotedColumn = (name: string): string => `"${isolatedColumnName(name)}"`;
  * another of them has the same words, or it is a common ID. */
 export function fieldLineLabels(
   fields: ReadonlyArray<LinkageField>,
-): Array<string> {
-  const words = fields.map(({ type }) => SEMANTIC_TYPE_LABELS[type]);
+): Array<Displayable> {
+  const words = fields.map(({ type }) =>
+    sanitizeForDisplay(SEMANTIC_TYPE_LABELS[type]),
+  );
   return fields.map(({ name, type }, index) => {
     const alone =
       words.filter((other) => other === words[index]).length === 1 &&
       (type !== "common_id" || nameRepeatsCommonIdLabel(name));
     return alone
       ? words[index]
-      : `${words[index]} ${inDisplayQuotes(redactAndSanitizeForDisplay(name))}`;
+      : displayText`${words[index]} ${inDisplayQuotes(redactAndSanitizeForDisplay(name))}`;
   });
 }
 

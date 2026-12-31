@@ -29,7 +29,7 @@ import {
   OWN_KEYS_PUT_BETWEEN,
   OWN_KEY_ORDER_CHANGE,
   ownChangeSummary,
-} from "@recurring/managedTermsSummaryModel";
+} from "@recurring/managedTermsSummaryRows";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,

@@ -1,7 +1,7 @@
 {
   "name": "@alcove/consent",
   "version": "0.1.0",
-  "description": "What a person is asked to agree to: the summary of an invitation's terms, and the facts and cautions stated with it",
+  "description": "What a person is asked to agree to: the summary of an invitation's terms, what a partner's changed terms change, and the facts and cautions stated with them",
   "license": "Apache-2.0",
   "author": "Vincent Dorie <vdorie@gmail.com>",
   "private": true,

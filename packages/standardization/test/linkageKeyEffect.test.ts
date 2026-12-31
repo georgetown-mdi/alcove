@@ -3,19 +3,17 @@ import { expect, test } from "vitest";
 import {
   STANDARDIZATION_FUNCTION_NAMES,
   runPipeline,
-} from "@alcove/standardization/standardization";
+} from "../src/standardization.ts";
 import {
   describeParamFields,
   descriptorFor,
-} from "@alcove/standardization/standardizationStepParams";
-
-import { keyAsRun } from "@psi/linkageKeyEffect";
-
+} from "../src/standardizationStepParams.ts";
+import { keyAsRun } from "../src/linkageKeyEffect.ts";
 import type {
   LinkageKey,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ParamField } from "@alcove/standardization/standardizationStepParams";
+import type { ParamField } from "../src/standardizationStepParams.ts";
 
 const VALUES = [
   "",

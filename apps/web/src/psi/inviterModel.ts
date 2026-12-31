@@ -5,6 +5,12 @@
  */
 
 import {
+  LINKAGE_STRATEGY_OPTION_COPY,
+  MATCHING_METHOD_LABELS,
+  OWN_DUPLICATE_MATCHES,
+  RESULTS_DIRECTION_LABELS,
+} from "@alcove/consent/termsSettingLabels";
+import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
 } from "@alcove/standardization/builtInLinkageTerms";
@@ -40,17 +46,13 @@ import {
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
 
-import {
-  DUPLICATE_MATCHES_LABEL,
-  OWN_DUPLICATE_MATCHES,
-} from "./deduplicateChoice";
+import { DUPLICATE_MATCHES_LABEL } from "./deduplicateChoice";
 
 import { directionForOutput } from "./authoring/advancedInviteTypes";
 import { firstProblemNamed } from "./firstProblemNamed";
 
 import {
   LINKAGE_STRATEGY_LABEL,
-  LINKAGE_STRATEGY_OPTION_COPY,
   SINGLE_PASS_TERMS_STATEMENT,
 } from "./linkageStrategyChoice";
 
@@ -70,13 +72,7 @@ import {
   stoppedSendingNotice,
 } from "./inviterEditor";
 
-import {
-  MATCHING_METHOD_LABEL,
-  MATCHING_METHOD_LABELS,
-  RESULTS_DIRECTION_LABELS,
-  countedNoun,
-  lifetimeNoun,
-} from "./formatting";
+import { MATCHING_METHOD_LABEL, countedNoun, lifetimeNoun } from "./formatting";
 
 import type {
   AdvancedField,
