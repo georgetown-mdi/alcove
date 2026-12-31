@@ -1399,7 +1399,9 @@ Diagnostics go to `stderr` and the result to `stdout`, so capture what you need.
 
 Keep the log if you keep an account of what you disclose: a run that is killed writes no exchange record, and its log alone says that it was about to send your data. Given the same `--log-file`, the next run looks for that and warns, at every `--log-level` but `silent` ([Exits 134 and 137](WHEN_A_RUN_FAILS.md#exits-134-and-137-the-run-was-killed)).
 
-A supervisor acts on the [exit code](WHEN_A_RUN_FAILS.md#exit-codes) alone, not on the log text; each code names one action, in that table's last column. Only 69 is retried, a small fixed number of times before the failure goes to a person; 66 from `alcove exchange` waits for the input file. Every other failure code repeats on a retry, and re-running a 73 conducts a second exchange.
+Have your supervisor decide whether to retry by the [exit code](WHEN_A_RUN_FAILS.md#exit-codes): retry a 69 a small fixed number of times and then tell a person, wait for the input file on a 66 from `alcove exchange`, and retry no other failure. Re-running a 73 conducts a second exchange.
+
+The code does not always decide what that person does next, so send them the message too. A retry does not fix some 69s, and a 77 can say to run the same command again. The last column of the [exit code table](WHEN_A_RUN_FAILS.md#exit-codes) gives each case.
 
 #### How long a run waits before it exits
 

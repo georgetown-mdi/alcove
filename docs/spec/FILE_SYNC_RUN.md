@@ -185,7 +185,7 @@ These keep the report of a failed run:
 - An online `alcove invite`, which makes a new invitation at each run, so the accepting side needs the new one, unless it saved its configuration before the run ended.
 - An online run that saved no key to run again from, where the partner may have saved the next secret.
 - An online run that saved its key but not its configuration: its report is about the configuration.
-- A check that fails on the stopped partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
+- A check that fails on the stopped partner's own side, and every other channel. A copy of the secret that is behind has a report of its own. A shared-folder run is among these because no run over a shared folder clears an interrupted one, so a partner that starts again there writes no stop message.
 
 **Delete mode.**
 
