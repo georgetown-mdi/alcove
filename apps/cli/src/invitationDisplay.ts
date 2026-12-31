@@ -1239,17 +1239,25 @@ export interface KeptConfigurationTakeOnSurface {
   /** The acceptance runs the exchange from the two once the take is
    * written. */
   runsExchange?: boolean;
-  /** What that run writes into the configuration on its first contact. */
+  /** What that run writes into the configuration. */
   runWrites?: KeptRunWrites;
 }
 
-/** The records a run from a kept configuration writes on its first contact
- * with the partner, as `alcove exchange` writes them. */
+/** What a run from a kept configuration writes into it, as `alcove exchange`
+ * does: the first two on its first contact with the partner, the others once
+ * it has succeeded. */
 export interface KeptRunWrites {
   /** `signing.partner_fingerprint`, pinned to the partner's certificate. */
   pinsPartner: boolean;
   /** `linkage_terms.payload.receive`, filled from the partner's send set. */
   fillsReceive: boolean;
+  /** Whether this party learns how many matched, and so saves the two below
+   * only where some did. */
+  learnsMatches: boolean;
+  /** `metadata`, which the file lacks: the columns the run matched on. */
+  savesColumns: boolean;
+  /** `standardization`, which the file lacks: how the run cleaned them. */
+  savesCleaning: boolean;
 }
 
 /** What a run from a kept configuration writes into it, on a surface with
@@ -1273,18 +1281,35 @@ function logKeptRunWriteLines(
       "  linkage_terms.payload.receive: set by the exchange to the columns " +
         "your partner sends",
     );
+  const saved = writes?.learnsMatches
+    ? "added if it finds matches"
+    : "added once it completes";
+  if (writes?.savesColumns === true)
+    emit(
+      `  metadata: the columns the exchange matches on, ${saved}, so later ` +
+        "runs use the same ones",
+    );
+  if (writes?.savesCleaning === true)
+    emit(
+      writes.savesColumns
+        ? "  standardization: how it cleans those columns, usually added at " +
+            "the same time"
+        : "  standardization: how the exchange cleans the columns it matches " +
+            `on, usually ${saved}, so later runs clean them the same way`,
+    );
 }
 
 /**
  * What a run from a kept configuration that takes no invitation into it
- * writes there at first contact, under a line naming the configuration;
- * nothing where it writes neither record.
+ * writes there, under a line naming the configuration; nothing where it
+ * writes nothing.
  */
 function logKeptRunWrites(
   emit: ConsentSurfaceSink,
   { configPath, writes }: KeptRunWritesOnSurface,
 ): void {
-  if (!writes.pinsPartner && !writes.fillsReceive) return;
+  const { pinsPartner, fillsReceive, savesColumns, savesCleaning } = writes;
+  if (!pinsPartner && !fillsReceive && !savesColumns && !savesCleaning) return;
   emit(
     `The exchange this acceptance runs writes into the configuration at ${configPath}:`,
   );

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
@@ -13,6 +14,7 @@ import { persistOwnSettings } from "@alcove/party-files/settingsEdit";
 import { refuseLocalWriteFault } from "../../src/commands/provision";
 import {
   persistAcceptedPartnerFingerprint,
+  persistColumnSettings,
   persistExpectedPartnerDeduplicate,
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,
@@ -143,6 +145,15 @@ const WRITERS: readonly Writer[] = [
     name: "alcove exchange: the payload columns filled from the partner's terms",
     source: FILEDROP,
     write: (configPath) => persistFilledPayloadReceive(configPath, ["notes"]),
+  },
+  {
+    name: "alcove exchange: the columns and cleaning a run used",
+    source: FILEDROP,
+    write: (configPath) =>
+      persistColumnSettings(configPath, {
+        metadata: inferMetadata(["ssn"], []),
+        standardization: [{ output: "ssn", input: "ssn" }],
+      }),
   },
 ];
 

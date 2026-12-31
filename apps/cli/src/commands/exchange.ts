@@ -52,6 +52,7 @@ import {
   assertWakeCallFormable,
   wakeProvisionedServer,
 } from "../serverProvision";
+import { saveRunColumns } from "../runColumns";
 import {
   openEventStream,
   reportPersistenceLoss,
@@ -519,6 +520,7 @@ export async function prepareDataset(
       exchangeDataSpec.linkageTerms,
       {
         source: "configuration",
+        ...(configFile !== undefined && { configPath: configFile }),
         blockConsequence: RUN_BLOCK_CONSEQUENCE,
         blockRemedy:
           "or re-establish the exchange with linkage terms the CSV satisfies.",
@@ -1139,6 +1141,7 @@ async function runConfiguredExchange(
 
   const interactive = stdinAnswersPrompts(input);
   const termsStanding = await termsStandingOf(authentication);
+  const writeOutcomeLine = outcomeLineWriter(log, writePlainLine);
   let exchangeError: unknown;
   try {
     await runProtocol({
@@ -1161,6 +1164,14 @@ async function runConfiguredExchange(
           connection.options?.inactivityTimeoutMs !== undefined,
         settingOptions,
         eventStream: openedEventStream,
+        onExchangeSucceeded: (result) =>
+          saveRunColumns({
+            configPath: options.configFile,
+            prepared,
+            result,
+            writeLine: writeOutcomeLine,
+            log,
+          }),
         ...(relayRegistrar !== undefined && {
           onRemoteFollowUp: async () => {
             if (await registerRotatedKey())
@@ -1209,7 +1220,7 @@ async function runConfiguredExchange(
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
       memoryBudgetReported,
-      writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
+      writeOutcomeLine,
     });
   } catch (err) {
     // Capture rather than exit here so the expiry advisory below can run on the

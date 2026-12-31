@@ -544,6 +544,43 @@ export const INFERRED_SECTIONS_HINT = `# metadata and standardization are inferr
 #           char: "0"
 `;
 
+/** {@link INFERRED_SECTIONS_HINT} in a comment as a parse gives it: each line
+ * without its `#`, an empty one as a space where a parse joined comments. */
+const INFERRED_SECTIONS_COMMENT = new RegExp(
+  INFERRED_SECTIONS_HINT.trimEnd()
+    .split("\n")
+    .map((line) =>
+      line === "#"
+        ? " ?"
+        : line.slice(1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    )
+    .join("\n"),
+);
+
+/**
+ * Remove {@link INFERRED_SECTIONS_HINT} from a document that has since gained
+ * the sections. A parse joins it to the comments around it, on whichever node
+ * they follow, and those are kept. An edited hint is left as it is.
+ */
+export function removeInferredSectionsHint(doc: YAML.Document): void {
+  const withoutHint = (
+    comment: string | null | undefined,
+  ): string | null | undefined => {
+    const hint = comment?.match(INFERRED_SECTIONS_COMMENT);
+    if (typeof comment !== "string" || !hint) return comment;
+    const at = hint.index ?? 0;
+    const before = comment.slice(0, at).replace(/\n$/, "");
+    const after = comment.slice(at + hint[0].length).replace(/^\n/, "");
+    return [before, after].filter((part) => part !== "").join("\n") || null;
+  };
+  const strip = (node: YAML.Document | YAML.Node): void => {
+    node.comment = withoutHint(node.comment);
+    node.commentBefore = withoutHint(node.commentBefore);
+  };
+  strip(doc);
+  YAML.visit(doc, { Node: (_key, node) => strip(node) });
+}
+
 /**
  * The comment written after an inferred metadata block naming the input
  * columns it does not declare, each as a commented entry that sends the

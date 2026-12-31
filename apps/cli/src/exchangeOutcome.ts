@@ -86,18 +86,24 @@ export function describeExchangeOutcome(facts: ExchangeOutcomeFacts): string {
   );
 }
 
-/**
- * The warning a completed run logs when nothing matched, or `undefined` when
- * something did or this party received no result to count.
- */
-export function zeroMatchWarning(result: ResultDelivery): string | undefined {
+/** Whether this party's result says that nothing matched. A party that received
+ * no result to count does not know. */
+export function knownToMatchNothing(result: ResultDelivery): boolean {
   const count =
     result.kind === "file" || result.kind === "stdout"
       ? result.matchedRows
       : result.kind === "count"
         ? result.intersectionCount
         : undefined;
-  if (count !== 0) return undefined;
+  return count === 0;
+}
+
+/**
+ * The warning a completed run logs when nothing matched, or `undefined` when
+ * something did or this party received no result to count.
+ */
+export function zeroMatchWarning(result: ResultDelivery): string | undefined {
+  if (!knownToMatchNothing(result)) return undefined;
   return (
     "no records matched. If you expected matches, confirm with your partner " +
     "that you both used the same linkage keys and the intended input files."

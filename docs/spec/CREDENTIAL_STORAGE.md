@@ -147,8 +147,8 @@ directory flush is unreachable.
 Every command that edits an existing `alcove.yaml` writes it through one writer
 (`writeFileInPlace`, `packages/party-files/src/fileUtils.ts`): `alcove config set`,
 `alcove accept` into a kept configuration and its write-back of a take that
-fails, `alcove invite` and `alcove terms update` from a configuration, and the pins
-and records `alcove exchange` writes. The
+fails, `alcove invite` and `alcove terms update` from a configuration, and the pins,
+records, and column and cleaning blocks `alcove exchange` writes. The
 writer keeps what the operator set on the file:
 
 - **A symlink is written through.** The path is resolved, every link followed,

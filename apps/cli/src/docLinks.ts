@@ -68,6 +68,12 @@ export const DECLARE_COLUMN_TYPE_DOC_URL = docsSectionUrl(
   "declaring-a-columns-type",
 );
 
+/** The CLI guide's section on the columns and cleaning a run saves. */
+export const SAVED_COLUMNS_DOC_URL = docsSectionUrl(
+  "CLI",
+  "the-columns-and-cleaning-a-run-saves",
+);
+
 /** The CLI guide's section on a run that matches on the slower engine. */
 export const SLOWER_MATCHING_DOC_URL = docsSectionUrl(
   "CLI",

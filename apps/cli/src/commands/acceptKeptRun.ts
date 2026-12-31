@@ -90,7 +90,7 @@ export interface KeptRun {
   connection: ConnectionConfig;
   /** The kept configuration's data blocks, which the run reads. */
   dataSpec: ExchangeDataSpec;
-  /** What the run writes into the configuration on its first contact. */
+  /** What the run writes into the configuration. */
   writes: KeptRunWrites;
 }
 
@@ -316,13 +316,24 @@ export async function keptRunFor(params: {
     rows,
     connection,
     dataSpec,
-    writes: {
-      pinsPartner:
-        kept.signing?.mode === "certificate" &&
-        !partnerPinIsPresent(kept.signing.partnerFingerprint) &&
-        token.inviterSigningFingerprint === undefined,
-      fillsReceive: payloadReceiveFillsOnFirstRun(kept.linkageTerms),
-    },
+    writes: keptRunWritesInto(kept, token),
+  };
+}
+
+/** What a run over `kept` that accepts `token` writes into that file. */
+export function keptRunWritesInto(
+  kept: ExchangeSpec,
+  token: InvitationToken,
+): KeptRunWrites {
+  return {
+    pinsPartner:
+      kept.signing?.mode === "certificate" &&
+      !partnerPinIsPresent(kept.signing.partnerFingerprint) &&
+      token.inviterSigningFingerprint === undefined,
+    fillsReceive: payloadReceiveFillsOnFirstRun(kept.linkageTerms),
+    learnsMatches: kept.linkageTerms.output.expectsOutput,
+    savesColumns: kept.metadata === undefined,
+    savesCleaning: kept.standardization === undefined,
   };
 }
 

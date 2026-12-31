@@ -2383,8 +2383,18 @@ describe("alcove accept over a kept configuration and its key file", () => {
         signs: false,
         line: "linkage_terms.payload.receive: set by the exchange to the columns your partner sends",
       },
+      {
+        writes: "the columns",
+        signs: false,
+        line: "metadata: the columns the exchange matches on, added if it finds matches, so later runs use the same ones",
+      },
+      {
+        writes: "the cleaning",
+        signs: false,
+        line: "standardization: how it cleans those columns, usually added at the same time",
+      },
     ])(
-      "the first run's write of $writes is named before consent",
+      "the run's write of $writes is named before consent",
       async ({ signs, line }) => {
         const files = keptFiles({
           extra: signs
@@ -2408,6 +2418,60 @@ describe("alcove accept over a kept configuration and its key file", () => {
 
     test.each([
       {
+        when: "the file has its columns",
+        receives: true,
+        listed: true,
+        line: "standardization: how the exchange cleans the columns it matches on, usually added if it finds matches, so later runs clean them the same way",
+      },
+      {
+        when: "the file has its columns and this party receives no result",
+        receives: false,
+        listed: true,
+        line: "standardization: how the exchange cleans the columns it matches on, usually added once it completes, so later runs clean them the same way",
+      },
+      {
+        when: "this party receives no result",
+        receives: false,
+        listed: false,
+        line: "metadata: the columns the exchange matches on, added once it completes, so later runs use the same ones",
+      },
+    ])("what the run saves is named where $when", async (row) => {
+      const output = {
+        expectsOutput: row.receives,
+        shareWithPartner: true,
+      };
+      const files = keptFiles({
+        extra: {
+          linkageTerms: { ...sampleTerms("Agency B"), output },
+          ...(row.listed && {
+            metadata: inferMetadata(
+              ["first_name", "last_name", "dob", "ssn"],
+              [],
+            ),
+          }),
+        },
+      });
+      const { stderr } = await accept(
+        files,
+        takeToken({
+          linkageTerms: {
+            ...sampleTerms("Inviter Org"),
+            output: {
+              expectsOutput: output.shareWithPartner,
+              shareWithPartner: output.expectsOutput,
+            },
+          },
+        }),
+        "yes",
+        online(inputFile()),
+      );
+      const surface = surfaceOf(stderr);
+      expect(surface).toContain(row.line);
+      expect(surface.includes("  metadata: ")).toBe(!row.listed);
+    });
+
+    test.each([
+      {
         writes: "the partner pin",
         line: "signing.partner_fingerprint: set by the exchange to the fingerprint your partner presents at first contact",
       },
@@ -2415,8 +2479,16 @@ describe("alcove accept over a kept configuration and its key file", () => {
         writes: "the receive list",
         line: "linkage_terms.payload.receive: set by the exchange to the columns your partner sends",
       },
+      {
+        writes: "the columns",
+        line: "metadata: the columns the exchange matches on, added if it finds matches, so later runs use the same ones",
+      },
+      {
+        writes: "the cleaning",
+        line: "standardization: how it cleans those columns, usually added at the same time",
+      },
     ])(
-      "a webrtc run with no key to take names the first run's write of $writes before consent",
+      "a webrtc run with no key to take names the run's write of $writes before consent",
       async ({ line }) => {
         const files = keptFiles({
           webrtc: true,
@@ -2443,6 +2515,81 @@ describe("alcove accept over a kept configuration and its key file", () => {
           `The exchange this acceptance runs writes into the configuration at ${files.configFile}:`,
         );
         expect(surface).toContain(line);
+      },
+    );
+
+    const SAVED_COLUMNS_LINE =
+      "  metadata: the columns the exchange matches on, added if it finds " +
+      "matches, so later runs use the same ones";
+    test.each([
+      {
+        states: "neither block",
+        listed: false,
+        cleaned: false,
+        lines: [
+          SAVED_COLUMNS_LINE,
+          "  standardization: how it cleans those columns, usually added at " +
+            "the same time",
+        ],
+      },
+      {
+        states: "the columns",
+        listed: true,
+        cleaned: false,
+        lines: [
+          "  standardization: how the exchange cleans the columns it matches " +
+            "on, usually added if it finds matches, so later runs clean " +
+            "them the same way",
+        ],
+      },
+      {
+        states: "the cleaning",
+        listed: false,
+        cleaned: true,
+        lines: [SAVED_COLUMNS_LINE],
+      },
+      { states: "both blocks", listed: true, cleaned: true, lines: [] },
+    ])(
+      "an online run names the blocks it saves before the question, with a stored key and without: $states stated",
+      async ({ listed, cleaned, lines }) => {
+        const metadata = inferMetadata(
+          ["first_name", "last_name", "dob", "ssn"],
+          [],
+        );
+        const linkageTerms = sampleTerms("Agency B");
+        for (const keyFile of [true, false]) {
+          const files = keptFiles({
+            keyFile,
+            extra: {
+              ...(listed && { metadata }),
+              ...(cleaned && {
+                standardization: getDefaultStandardization(
+                  metadata,
+                  linkageTerms,
+                  { dateInputFormat: "YYYY-MM-DD" },
+                ),
+              }),
+            },
+          });
+          const { exitCalls, stderr } = await accept(
+            files,
+            takeToken(),
+            "no",
+            online(inputFile()),
+          );
+          expect(exitCalls).toEqual([]);
+          expect(stderr).toContain("invitation declined");
+          expect(
+            stderr
+              .split("\n")
+              .filter((line) => /^ {2}(metadata|standardization): /.test(line)),
+          ).toEqual(lines);
+          if (!keyFile)
+            expect(stderr).toContain(
+              `The exchange this acceptance runs writes into the configuration at ${files.configFile}:`,
+            );
+          fs.rmSync(files.keyFile, { force: true });
+        }
       },
     );
 

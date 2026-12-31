@@ -161,7 +161,11 @@ import {
   enrollAtInvitationRelay,
   reportInvitationRelayEnrollment,
 } from "./invitationRelayEnrollment";
-import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
+import {
+  describeExchangeOutcome,
+  zeroMatchWarning,
+  type ResultDelivery,
+} from "./exchangeOutcome";
 import {
   rotationWriteContents,
   warnOfKeyFilesLeftReadable,
@@ -421,6 +425,12 @@ export interface FileSyncRuntimeOptions {
    * a run whose result failed leaves it to the caller.
    */
   onRemoteFollowUp?: () => void | Promise<void>;
+  /**
+   * Called once a run no signal cut short has delivered `result` and written
+   * its other files, before the terminal events. What it does is no part of
+   * the run's outcome: it must not throw, and reports its own failures.
+   */
+  onExchangeSucceeded?: (result: ResultDelivery) => void;
 }
 
 /** What a {@link FileSyncRuntimeOptions.onOutputComplete} hook reports back. */
@@ -2871,6 +2881,8 @@ export async function runProtocol(
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });
     run.outputsWritten = delivered.everyArtifactOnDisk;
+    if (run.signalReceived === undefined)
+      fileSyncRuntime.onExchangeSucceeded?.(delivered.result);
     const kept = run.previousSecretKept;
     if (kept !== undefined) {
       log.warn(kept);

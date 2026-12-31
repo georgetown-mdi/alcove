@@ -259,6 +259,42 @@ export function bestDateInputFormats(
 }
 
 /**
+ * Whether `values` show that they are in the layout `read`, under which `steps`
+ * cleaned them: it is the one {@link inferDateFormatWithCounts} infers, it
+ * parses more than half of the non-empty values, and, unless it starts with the
+ * year, more of them read under it than with its day and month swapped. The
+ * scan is bounded as that one is.
+ */
+export function datesShowLayout(
+  read: string,
+  steps: ReadonlyArray<StandardizationStep>,
+  values: Iterable<string>,
+): boolean {
+  const parsing = dateParsingStepIndex(steps);
+  const [parsesAsRead, parsesSwapped] = [
+    read,
+    read.replace(/MM|DD/g, (part) => (part === "MM" ? "DD" : "MM")),
+  ].map((inputFormat) => {
+    const cleaning = [...steps];
+    const { params, ...step } = steps[parsing];
+    cleaning[parsing] = { ...step, params: { ...params, inputFormat } };
+    return formatParser(inputFormat, cleaning)[1];
+  });
+  const inferrer = createDateFormatInferrer();
+  let moreAsRead = 0;
+  for (const value of values) {
+    moreAsRead += Number(parsesAsRead(value)) - Number(parsesSwapped(value));
+    if (!inferrer.add(value)) break;
+  }
+  const { format, scanned, unparsed } = inferrer.result();
+  return (
+    format === read &&
+    unparsed * 2 < scanned &&
+    (read.startsWith("YYYY") || moreAsRead > 0)
+  );
+}
+
+/**
  * Lazily yields one column's value per row (the empty string when the column is
  * absent from a row), so {@link inferDateFormat} can scan a bounded prefix of a
  * large file without first materializing the whole column. Pair the two:

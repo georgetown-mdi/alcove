@@ -8,6 +8,7 @@ import {
   OUT_OF_SYNC_TOKENS_DOC_URL,
   OWN_SETTINGS_DOC_URL,
   RELAY_CHECK_DOC_URL,
+  SAVED_COLUMNS_DOC_URL,
   NATIVE_SHARE_CHECK_DOC_URL,
   SHARED_FOLDER_CHECK_DOC_URL,
   SLOWER_MATCHING_DOC_URL,
@@ -55,6 +56,11 @@ describe("the CLI's documentation links are full URLs", () => {
       DECLARE_COLUMN_TYPE_DOC_URL,
       "https://alcoveproject.org/docs/CLI#declaring-a-columns-type",
       "Declaring a column's type",
+    ],
+    [
+      SAVED_COLUMNS_DOC_URL,
+      "https://alcoveproject.org/docs/CLI#the-columns-and-cleaning-a-run-saves",
+      "The columns and cleaning a run saves",
     ],
     [
       SLOWER_MATCHING_DOC_URL,

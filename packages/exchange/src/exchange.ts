@@ -157,6 +157,7 @@ import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema"
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StandardizedDataset } from "@alcove/standardization/standardization";
 import type { ColumnSettings } from "@alcove/standardization/columnSettings";
+import type { ColumnSettingsUsed } from "@alcove/standardization/columnSettingsToSave";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { PsiRole } from "./internal/psiRole.ts";
@@ -311,6 +312,12 @@ export interface PreparedExchange {
    * {@link prepareForExchange}; absent where it found none.
    */
   foundColumns?: ColumnSettings["found"];
+  /**
+   * The columns and cleaning this run reads its input by, beside the blocks
+   * the exchange spec states, for a caller that saves the ones it lacks
+   * (`columnSettingsToSave`). Set by {@link prepareForExchange}.
+   */
+  columnSettingsUsed?: ColumnSettingsUsed;
   /**
    * The original parsed CSV rows, retained for payload extraction after
    * linkage. Held in memory from ingestion through the end of
@@ -635,6 +642,8 @@ export function resolveExchangeInputs(
   columnSettings?: ColumnSettings,
 ): {
   metadata: Metadata;
+  /** `metadata` before a common ID column was made the record identifier. */
+  metadataBeforeRowLabel: Metadata;
   metadataInferred: boolean;
   linkageTerms: LinkageTerms;
   /** The authored standardization, `undefined` where there is none. */
@@ -659,6 +668,7 @@ export function resolveExchangeInputs(
       linkageTerms,
       standardization,
     ),
+    metadataBeforeRowLabel: metadata,
     metadataInferred,
     linkageTerms,
     standardization,
@@ -743,6 +753,7 @@ export function prepareForExchange(
 
   const {
     metadata,
+    metadataBeforeRowLabel,
     metadataInferred,
     linkageTerms,
     standardization: authoredStandardization,
@@ -1033,6 +1044,21 @@ export function prepareForExchange(
     undeclaredColumns,
     metadataInferred,
     ...(foundColumns !== undefined && { foundColumns }),
+    columnSettingsUsed: {
+      stated: {
+        metadata: exchangeDataSpec.metadata,
+        standardization: exchangeDataSpec.standardization,
+      },
+      columnNames,
+      metadata: metadataBeforeRowLabel,
+      // A field no key reads has a cleaning entry for the common ID column too.
+      standardization:
+        authoredStandardization ??
+        getDefaultStandardization(metadataBeforeRowLabel, linkageTerms, {
+          dateInputFormat,
+        }),
+      found: columnSettings?.found ?? { metadata: [], standardization: [] },
+    },
     dataset,
     rawRows,
     rowCount: rawRows.length,

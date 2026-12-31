@@ -1522,7 +1522,7 @@ Purely local, like [`retention_disposition`](#retention_disposition): not a link
 | Value | Columns written |
 |-------|-----------------|
 | `disclosed` | The columns you send to your partner: the ones your metadata marks `is_payload: true` with a role other than `ignored` |
-| `all` | With a `metadata` block, every column the block declares, matching, payload, and ignored alike, and one the run [found by name](#a-field-no-listed-column-serves), but not a column it leaves [undeclared](#input-metadata). With no `metadata` block, every column of your input file |
+| `all` | With a `metadata` block, every column the block declares, matching, payload, and ignored alike, and one the run [found by name](#a-field-no-listed-column-serves), but not a column it leaves [undeclared](#input-metadata). With no `metadata` block, every column of your input file. The `metadata` block a run [saves](CLI.md#the-columns-and-cleaning-a-run-saves) under this value lists every column of that file, so later runs return the same ones; to return a column added to the file after that, add it to the block |
 
 Your identifier column is left out of both, since the result's first column already holds it.
 
@@ -1666,7 +1666,7 @@ about:
 
 ## Input metadata
 
-Optional field-level descriptions of the input dataset. If omitted, semantic types are inferred from column names. If no column is the record identifier (**Identifiers**, below), output row indices reference positions in the input file.
+Optional field-level descriptions of the input dataset. If omitted, semantic types are inferred from column names, and the first successful `alcove exchange` saves the columns it inferred here ([The columns and cleaning a run saves](CLI.md#the-columns-and-cleaning-a-run-saves)). If no column is the record identifier (**Identifiers**, below), output row indices reference positions in the input file.
 
 What a party sends is exactly what its metadata declares:
 
@@ -1750,7 +1750,7 @@ When you accept terms with a new linkage field, your `metadata` block may list n
 
 - It looks only among the columns the block does not list. A column the block lists keeps the use the block gives it, so one listed as `ignored` or `payload` is not matched on.
 - The column it finds is matched on and never sent, and gets the default cleaning of its type, whether or not the configuration has a `standardization` block. The display before the run names it on the `matched on` line.
-- Nothing is written to the configuration: each run looks again. To settle the choice, list the column in the `metadata` block with `role: linkage` and, where the configuration has a `standardization` block, add the field's entry there. Where `linkage_terms.payload.send` names the column, the run writes both entries for you to add ([CLI.md](CLI.md#a-column-your-terms-send-and-your-configuration-does-not)).
+- The column is not written into a `metadata` or `standardization` block the configuration has, nor into one the run [saves](CLI.md#the-columns-and-cleaning-a-run-saves) beside it: each run looks again. To settle the choice, list the column in the `metadata` block with `role: linkage` and, where the configuration has a `standardization` block, add the field's entry there. Where `linkage_terms.payload.send` names the column, the run writes both entries for you to add ([CLI.md](CLI.md#a-column-your-terms-send-and-your-configuration-does-not)).
 
 For a field a key matches on, the run stops before it connects (exit 64), naming the field and what to change, where the file has no such column, where the block lists the column for another use, or where two `common_id` columns could each be the field's. It also stops where the file lacks a column the block lists for a field, or the one a transformation names: it does not take another in its place.
 
@@ -1762,7 +1762,7 @@ The web app does not look for a column this way: when a partner changes the term
 
 ## Data standardizing transformations
 
-Optional per-column transformations applied before linkage keys are built. Each transformation reads one input column, applies a sequence of steps, and writes the result under a linkage field name: its `output` must match the `name` of a field in `linkage_terms.linkage_fields`.
+Optional per-column transformations applied before linkage keys are built. Where the configuration has no `standardization` block, a run cleans each column by the default of its type, and a successful `alcove exchange` saves that cleaning here ([The columns and cleaning a run saves](CLI.md#the-columns-and-cleaning-a-run-saves)). Each transformation reads one input column, applies a sequence of steps, and writes the result under a linkage field name: its `output` must match the `name` of a field in `linkage_terms.linkage_fields`.
 
 ```yaml
 standardization:
@@ -2060,10 +2060,10 @@ The cells:
 | `format_version` | authored (written by `alcove init`, `alcove invite`, and `alcove accept`, or by `alcove config set`) | not applicable | carried |
 | `about` | carried | carried (shown under Other settings, which can remove it) | carried |
 | **[Input metadata](#input-metadata)** | | | |
-| `metadata` (`name`, `type`, `role`, `is_payload`) | authored (inferred) | authored | carried with a notice |
+| `metadata` (`name`, `type`, `role`, `is_payload`) | authored (inferred, or saved by a successful run) | authored | carried with a notice |
 | `metadata` (`description`) | carried | carried with a notice | carried with a notice |
 | **[Data standardizing transformations](#data-standardizing-transformations)** | | | |
-| `standardization` | authored (inferred) | authored | carried with a notice |
+| `standardization` | authored (inferred, or saved by a successful run) | authored | carried with a notice |
 
 A refused cell has one of these reasons:
 

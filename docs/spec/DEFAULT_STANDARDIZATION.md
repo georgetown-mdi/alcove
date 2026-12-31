@@ -942,6 +942,23 @@ use the `MM/DD/YYYY` default.
 | `"1/1/1901"` | `null` |
 | `"01/01/1985"` | `"19850101"` |
 
+#### Saving the cleaning of dates
+
+A run adds a `standardization` block to a configuration that has none
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
+only where every date column the block would name shows that it is in the
+layout the run read it by, and where the `metadata` beside it lists no
+[column that is not cleaned](#columns-a-run-saves). Otherwise no part of the block is added; a
+`metadata` block the configuration lacks is still added. A column shows its
+layout where all of these hold over the values inference scans:
+
+- Inference yields that layout.
+- The layout parses more than half of the scanned values, those no candidate
+  parses counted among them.
+- Unless the layout starts with the year, more values produce a date under it
+  than under the same layout with `MM` and `DD` swapped. This count applies the
+  pipeline's screens, which inference does not.
+
 ### `common_id`
 
 ```yaml
@@ -2576,11 +2593,45 @@ the one field this rule adds is an `ssn4` read from an `ssn` column.
 The rule is local.
 It decides which of this party's columns is read, and changes neither the terms
 nor what is sent, so the partner's version need not have it.
-Nothing is written to the specification.
+The column found is not written to the specification, nor into a block a
+successful run saves there
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves)).
 The web application's runs do not apply it: a field with no column that a key
 matches on stops the run, and where only a key's condition reads the field, the
 run counts every record as having no valid value for it
 ([Managed exchange runs](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)).
+
+#### Columns a run saves
+
+A column is not cleaned, below, where the `metadata` lists it with
+`role: linkage` and no transformation, authored or saved, reads it for a field
+of the column's type.
+Beside a `standardization`, a field agreed on such a column later would keep the
+identity transformation, so a run that saves the blocks a specification lacks
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves))
+treats it as follows:
+
+- A saved `metadata` leaves out every such column, or, under
+  `include_own_columns: all`, lists it with `role: payload` and
+  `is_payload: false`. It does so only where the next run over the same input
+  would read the same: the same column, column type, and cleaning for each
+  field, the same columns for
+  [counting distinct people](#counting-distinct-people) and for the last name a
+  first name is compared with, and the same row labels. Otherwise it lists them
+  all as inferred. The columns for counting people are compared whether or not
+  a transformation counts them, so the first `date_of_birth` column never gets
+  `role: payload`, under which a key agreed later whose condition alone reads
+  the date of birth would count every record as having none.
+- A `standardization` is saved only where the `metadata` beside it, authored or
+  saved, lists no such column. Otherwise a later run cleans by the defaults.
+
+A second field of a type that a saved transformation already covers, agreed
+later, keeps the identity transformation: add its entry to the `standardization`
+block, or remove both blocks and run again.
+Where the `metadata` lists an `ssn` column beside a `standardization`, an `ssn4`
+field agreed later is not read from that column, and a run with no other column
+for the field stops before it connects: add a column of the last four digits to
+the input, or remove both blocks and run again.
 
 ## See also
 

@@ -176,6 +176,7 @@ import {
   exchangeOnlyFlagsSet,
   keptPreparationSpec,
   keptRunFor,
+  keptRunWritesInto,
   noExchangeFlagsLine,
   type ExchangeOnlyFlags,
   type KeptRun,
@@ -211,6 +212,7 @@ import {
   KEPT_SETTING_LABEL,
   renderDialedBroker,
   type ConsentSurfaceSink,
+  type KeptRunWrites,
 } from "../invitationDisplay";
 import {
   readConnectionCredentials,
@@ -896,6 +898,9 @@ interface OnlineAcceptReady extends AcceptReadyShared {
    * SFTP server and no `--server-provision` replaces the block.
    */
   keptProvision?: ServerProvision;
+  /** What the run writes into the kept configuration; absent where none is
+   * kept. */
+  keptRunWrites?: KeptRunWrites;
 }
 
 /**
@@ -1122,6 +1127,7 @@ function acceptedDataSpec(params: {
   rows: Awaited<ReturnType<typeof loadInputRows>> | undefined;
   /** This acceptance keeps a configuration already at the path. */
   keepsConfiguration: boolean;
+  configFile: string;
   keptBlocks: ReturnType<typeof keptDataBlocks>;
   requestedColumns: ReadonlyArray<string>;
   csvDelimiter: string | undefined;
@@ -1136,6 +1142,7 @@ function acceptedDataSpec(params: {
     myIdentity,
     rows,
     keepsConfiguration,
+    configFile,
     keptBlocks,
     requestedColumns,
     csvDelimiter,
@@ -1191,7 +1198,7 @@ function acceptedDataSpec(params: {
         rows.columns,
         myTerms,
         keepsConfiguration
-          ? INVITATION_PREFLIGHT_MESSAGING
+          ? { ...INVITATION_PREFLIGHT_MESSAGING, configPath: configFile }
           : FIRST_ACCEPT_PREFLIGHT_MESSAGING,
         kept?.standardization,
         kept?.metadata,
@@ -2295,6 +2302,7 @@ async function validateOnlineAccept(
     myIdentity,
     rows,
     keepsConfiguration: reuseExistingConfig,
+    configFile: options.configFile,
     keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,
@@ -2488,6 +2496,9 @@ async function validateOnlineAccept(
       options.serverProvision === undefined && {
         keptProvision: startModeProvisionOf(connection),
       }),
+    ...(keptConfig !== undefined && {
+      keptRunWrites: keptRunWritesInto(keptConfig, token),
+    }),
   };
 }
 
@@ -2599,6 +2610,7 @@ async function validateOfflineAccept(
     myIdentity,
     rows,
     keepsConfiguration: reuseExistingConfig,
+    configFile: options.configFile,
     keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,
@@ -3779,6 +3791,8 @@ export async function handler(argv: Arguments): Promise<void> {
       const runsExchangeThrough =
         ready.mode === "endpointRun" ? ready.brokerAuthority : undefined;
       const keptRun = ready.mode === "offline" ? ready.keptRun : undefined;
+      const keptRunWrites =
+        ready.mode === "online" ? ready.keptRunWrites : keptRun?.writes;
       const endpointDirectories =
         ready.mode !== "endpointRun" && ready.endpointDirectories !== undefined
           ? {
@@ -3839,11 +3853,11 @@ export async function handler(argv: Arguments): Promise<void> {
                 ...(keptRun !== undefined && { runWrites: keptRun.writes }),
               },
             }
-          : keptRun !== undefined
+          : keptRunWrites !== undefined
             ? {
                 keptRunWrites: {
                   configPath: configPathOnSurface,
-                  writes: keptRun.writes,
+                  writes: keptRunWrites,
                 },
               }
             : {}),
