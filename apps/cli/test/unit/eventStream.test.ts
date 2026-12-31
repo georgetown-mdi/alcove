@@ -60,6 +60,7 @@ import {
   openEventStream,
   reportPersistenceLoss,
 } from "../../src/eventStream";
+import { markPartnerMayHaveRestarted } from "../../src/failureRemedy";
 import {
   INTERNAL_FAULT_NEXT_STEP,
   PARTNER_REFUSED_NEXT_STEP,
@@ -731,6 +732,18 @@ test.each([
   expect(exitCodeForError(err)).toBe(70);
   expect(buildErrorEvent(err, "run").internalFault).toBe(true);
   expect(buildErrorEvent(err, "run").exitCode).toBe(70);
+});
+
+test("only a marked failure, through its cause chain, says that the partner may have started again", () => {
+  const refused = new ConnectionError("the message was refused", "security");
+  expect("partnerMayHaveRestarted" in buildErrorEvent(refused, "run")).toBe(
+    false,
+  );
+  markPartnerMayHaveRestarted(refused);
+  expect(
+    buildErrorEvent(new Error("the run failed", { cause: refused }), "run")
+      .partnerMayHaveRestarted,
+  ).toBe(true);
 });
 
 test.each([

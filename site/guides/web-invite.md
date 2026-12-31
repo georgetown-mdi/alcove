@@ -160,7 +160,7 @@ The page waits for your partner, 10 minutes with **Live, in this browser** and u
 If your partner has not connected by then, the page shows **Your partner did not connect**. Agree on a time, then choose **Keep waiting** to listen again.
 Once the invitation has expired, choose **Start over with a fresh invitation** and send the new one.
 If you reload the page, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
-With **Over SFTP, in this browser**, enter your SFTP password or choose your private key file first; the page does not keep either. If your partner had already started, the page tells you to ask them to start again with the same invitation, even if their app says to get a new one.
+With **Over SFTP, in this browser**, enter your SFTP password or choose your private key file first; the page does not keep either. If your partner had already started, the page tells you to ask them to start again with the same invitation.
 
 The exchange starts when your partner chooses **Start exchange**.
 

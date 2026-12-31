@@ -84,6 +84,7 @@ import {
 } from "./util/exit";
 import { asciiSafeJsonText } from "./util/jsonLine";
 import { takeLogFileLossReport } from "./util/logging";
+import { partnerMayHaveRestarted } from "./failureRemedy";
 import { termsChangeNotTakenOf } from "./termsChangeNotTaken";
 import { markedTermsStanding } from "./termsStanding";
 
@@ -453,6 +454,9 @@ export function buildErrorEvent(
       : {}),
     ...(exitCode === INTERNAL_FAULT_EXIT_CODE
       ? { internalFault: true as const }
+      : {}),
+    ...(partnerMayHaveRestarted(error)
+      ? { partnerMayHaveRestarted: true as const }
       : {}),
     exitCode,
     ...termsChangeFieldOf(error),

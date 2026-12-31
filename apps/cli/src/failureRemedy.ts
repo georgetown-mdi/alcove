@@ -1672,6 +1672,10 @@ export type RunEnding = (
        * run but an online invite: a partner that starts again sends one
        * (`partnerStoppedKeyExchange`). */
       readonly partnerStoppedKeyExchange?: boolean;
+      /** The run refused an unencrypted message after its key exchange over
+       * SFTP, as a partner that starts again leaves one, and what it holds can
+       * run again (`unencryptedMessageRefused`). */
+      readonly unencryptedMessageRefused?: boolean;
       /** The SFTP server presented a host key this side refused. The failure's
        * own step says what to do about the server. */
       readonly hostKeyRefused?: boolean;
@@ -1868,6 +1872,11 @@ function configurationInPlaceStep(
       `invitation, ${startOver}. Otherwise, retry with 'alcove exchange'.`
     );
   }
+  if (ending.kind === "failed" && ending.unencryptedMessageRefused === true)
+    return (
+      `${UNENCRYPTED_MESSAGE_SEEN} The ${both}. Run 'alcove exchange'. If ` +
+      "that run fails too, start again from a new invitation."
+    );
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? laterRunLine(state)
     : `the ${both}; retry with 'alcove exchange' to recover without re-inviting.`;
@@ -1947,23 +1956,46 @@ const authenticationFailedStep = (
   ending: Extract<RunEnding, { kind: "failed" }>,
 ): string =>
   ending.partnerStoppedKeyExchange === true
-    ? partnerStoppedKeyExchangeStep(kind, onlineSetup)
+    ? runAgainAfterMessageStep(STOPPED_KEY_EXCHANGE_SEEN, kind, onlineSetup)
     : (ending.partnerNotVerified === true
         ? `${failureCauseSentence({ kind: "partner-not-verified" })} A retry `
         : "Authentication failed, and a retry ") +
       `with this ${keyStoreWords(kind).noun} fails the same way. ` +
       newSecretStep(kind, onlineSetup);
 
-/** What this side saw of the abort, which nothing authenticates, then the
- * step. */
-function partnerStoppedKeyExchangeStep(
+/** What this side saw of an abort that ended its key exchange. */
+const STOPPED_KEY_EXCHANGE_SEEN =
+  "A message in the exchange folder ended this run before the two sides " +
+  "had verified each other, as can happen when your partner starts their " +
+  "run again.";
+
+/** What this side saw of an unencrypted message after its key exchange. */
+const UNENCRYPTED_MESSAGE_SEEN =
+  "This run read a message in the exchange folder that it could not accept, " +
+  "as can happen when your partner starts their run again.";
+
+const PARTNER_MAY_HAVE_RESTARTED = annotationKey<true>(
+  "partner may have restarted",
+);
+
+/** Record on `err` that a message in the exchange folder ended the run, for
+ * which the run's own line says to run again. */
+export function markPartnerMayHaveRestarted<E extends object>(err: E): E {
+  return annotate(err, PARTNER_MAY_HAVE_RESTARTED, true);
+}
+
+/** Whether {@link markPartnerMayHaveRestarted} marked `err` or a link of its
+ * cause chain. */
+export function partnerMayHaveRestarted(err: unknown): boolean {
+  return annotationOf(err, PARTNER_MAY_HAVE_RESTARTED) === true;
+}
+
+/** What this side saw of a message nothing authenticates, then the step. */
+function runAgainAfterMessageStep(
+  happened: string,
   kind: KeyStoreKind,
   onlineSetup: AuthenticatingSetup | undefined,
 ): string {
-  const happened =
-    "A message in the exchange folder ended this run before the two sides " +
-    "had verified each other, as can happen when your partner starts their " +
-    "run again.";
   const same =
     onlineSetup === undefined
       ? `with the same ${keyStoreWords(kind).noun}`
@@ -2002,8 +2034,25 @@ export function keyFileStateStep(
     "This side had not saved the next shared secret when " +
     `${interrupted ? "the exchange was interrupted" : "this error occurred"}, ` +
     "and your partner may already have saved it";
+  const messageRefused =
+    ending.kind === "failed" && ending.unencryptedMessageRefused === true;
+  // A partner running again on an invitation holds the secret this run began
+  // with, which a run that saved the next one may no longer be able to use.
+  if (messageRefused && setup === undefined && state.standing !== "unchanged")
+    return (
+      `${UNENCRYPTED_MESSAGE_SEEN} ` +
+      `${state.standing === "partner-may-lead" ? `${behind}.` : saved} ` +
+      `Retry the exchange with the same ${noun}; if authentication fails on ` +
+      "retry, ask your partner for a new invitation."
+    );
   switch (state.standing) {
     case "unchanged":
+      if (messageRefused)
+        return runAgainAfterMessageStep(
+          UNENCRYPTED_MESSAGE_SEEN,
+          state.keyStoreKind,
+          setup,
+        );
       return ending.kind === "failed" && ending.authenticationFailed === true
         ? authenticationFailedStep(state.keyStoreKind, setup, ending)
         : undefined;

@@ -471,6 +471,10 @@ export class RelayedTerminalError extends Error {
   /** On a refusal of a partner certificate other than the pin, the pin and
    * the presented fingerprint, where the event states two canonical ones. */
   partnerCertificate: DivergentPartnerCertificate | undefined = undefined;
+  /** Whether the CLI says that a message in the exchange folder ended the run,
+   * as a partner that starts again can cause, so the same exchange can run
+   * again. */
+  partnerMayHaveRestarted = false;
   /** Whether the run ended because it was cancelled, which the console states
    * on the terminal event it makes for one. */
   cancelled = false;
@@ -1548,6 +1552,7 @@ export function relayedTerminalErrorOf(
     };
   if (Number.isSafeInteger(event.exitCode))
     error.exitCode = event.exitCode as number;
+  error.partnerMayHaveRestarted = event.partnerMayHaveRestarted === true;
   error.cancelled = event.cancelled === true;
   return error;
 }
