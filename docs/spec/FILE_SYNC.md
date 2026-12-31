@@ -102,7 +102,7 @@ The phases of a run and the directory contents legal in each, the session lifeti
 
 ## Message delivery and teardown
 
-The contract every channel owes, and how a terminal failure is tagged, are in [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#message-delivery-and-teardown). The file-based channels, SFTP and shared folder, meet it with a durable send and a draining close. A send writes the message as a file in the shared folder and does not resolve until that write and its atomic rename into place are durable. Because the sender's close also deletes the files it is responsible for, the close first waits for the peer to consume the last sent file, then cleans up. The drain, its bound, and the closes that take none, such as every close in retain mode, are specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close); no other file-based close may skip the drain.
+The contract every channel owes, and how a terminal failure is tagged, are in [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#message-delivery-and-teardown). The file-based channels, SFTP and shared folder, meet it with a durable send and a draining close. A send writes the message as a file in the shared folder and does not resolve until that write, and its atomic rename into place unless [`write_without_renaming`](FILE_SYNC_RUN.md#writing-without-renaming) is set, are durable. Because the sender's close also deletes the files it is responsible for, the close first waits for the peer to consume the last sent file, then cleans up. The drain, its bound, and the closes that take none, such as every close in retain mode, are specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close); no other file-based close may skip the drain.
 
 ## Invariants
 
