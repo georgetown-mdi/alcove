@@ -389,8 +389,9 @@ export interface VerdictViewModel {
 // ambiguity the report's own type docs require (recordVerification.ts): a commitment
 // mismatch means the record was altered OR the keys/input/result do not belong to
 // this exchange -- cryptographically indistinguishable -- so it never asserts
-// "tampered" alone. A failure holding no commitment mismatch at all takes
-// RESULT_SIZE_ONLY_HEADLINE below, where there is nothing to be ambiguous about.
+// "tampered" alone. The two failures that the record alone explains take
+// RESULT_SIZE_ONLY_HEADLINE and RECORD_TERMS_HEADLINE below, where there is
+// nothing to be ambiguous about.
 const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
   {
     verified: {

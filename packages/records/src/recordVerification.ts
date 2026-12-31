@@ -153,16 +153,15 @@ interface RecordVerificationInputs {
 }
 
 /**
- * Whether an alteration of the record is the only explanation a failed
- * {@link RecordVerificationReport} leaves: the recorded result size
+ * Whether the recorded result size alone shows the record was altered: it
  * disagrees with the pairing the record itself commits to, while
  * everything else checked out (terms hash re-derived, every commitment
- * verified). Every other failure keeps a hedge a commitment mismatch
- * cannot lift: it cannot tell an altered record from a re-supplied file
- * that does not belong to this exchange. Only a result-size mismatch is
- * unambiguous, because such a file would have failed the table's own
+ * verified). A re-supplied file that does not belong to this exchange
+ * cannot cause this, because it would have failed the table's own
  * commitment first (see docs/spec/EXCHANGE_RECORD.md, "What verification
- * binds about the result size").
+ * binds about the result size"). The record's own terms not giving its
+ * hash is the other failure that shows alteration
+ * ({@link recordTermsDoNotGiveItsHash}).
  *
  * Requires the association-table commitment itself to be `verified`
  * (not merely absent from a report with no mismatches), and requires
