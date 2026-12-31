@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { shellWord } from "@alcove/party-files/commandLine";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { resolveExchangeInputs } from "@alcove/exchange/exchange";
@@ -14,6 +16,7 @@ import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 
 import { buildTemplateData } from "../../src/commands/init";
 import { renderConfigTemplate } from "../../src/configTemplate";
+import { columnSettingsFor } from "../../src/dataSpec";
 import { prepareDataset } from "../../src/commands/exchange";
 import { sendColumnsEdit } from "../../src/unsentColumns";
 import { captureStdio } from "../loggingTestSupport";
@@ -104,9 +107,9 @@ test.each([
     step:
       "set is_payload: true for each in the metadata block of alcove.yaml, " +
       "adding an entry with type: phone_number and role: linkage for phone, " +
-      "so that it goes on being matched on. Give each other column a role " +
-      "other than ignored, adding an entry with role: payload for one it " +
-      "does not list. Without them,",
+      "so that it goes on being matched on. Give every other column a role " +
+      "other than ignored, and add an entry with role: payload for one the " +
+      "block does not list. Without them,",
   },
 ])(
   "a column found by name and matched on takes its entry with role: linkage ($listed)",
@@ -120,6 +123,7 @@ test.each([
     );
     const shown = await shownBeforeRun({ linkageTerms, metadata });
     expect(shown).toContain(step);
+    expect(shown).not.toContain("standardization block");
 
     const followed = [
       ...metadata,
@@ -133,6 +137,67 @@ test.each([
     const after = await shownBeforeRun({ linkageTerms, metadata: followed });
     expect(after).not.toContain("linkage_terms lists");
     expect(after).toMatch(/matched on.*: .*[Pp]hone/);
+  },
+);
+
+test.each([
+  {
+    listed: ["phone"],
+    step:
+      "so that it goes on being matched on, and add an entry for the field, " +
+      "with its steps, to the standardization block. Without it,",
+  },
+  {
+    listed: ["phone", "notes"],
+    step:
+      "for one the block does not list. For phone, add an entry for the " +
+      "field, with its steps, to the standardization block. Without them,",
+  },
+])(
+  "beside a standardization block, following the step keeps the found column's cleaning ($listed)",
+  async ({ listed, step }) => {
+    const linkageTerms = {
+      ...TERMS,
+      payload: { send: listed.map((name) => ({ name })) },
+    };
+    const metadata = INFERRED.filter(
+      ({ name }) => name !== "phone" && name !== "notes",
+    );
+    const standardization = getDefaultStandardization(metadata, linkageTerms, {
+      dateInputFormat: "YYYY-MM-DD",
+    });
+    const spec = { linkageTerms, metadata, standardization };
+    const rows = { rawRows: [], columns: COLUMNS };
+    const cleaningOfPhone = (entries: Standardization | undefined) =>
+      entries?.filter(({ input }) => input === "phone");
+    const before = columnSettingsFor(spec, rows)!;
+    expect(cleaningOfPhone(before.standardization)![0].steps).not.toHaveLength(
+      0,
+    );
+
+    const shown = await shownBeforeRun(spec);
+    expect(shown).toContain(step);
+
+    const followed = {
+      linkageTerms,
+      metadata: [
+        ...metadata,
+        ...listed.map((name) => ({
+          name,
+          type:
+            name === "phone" ? ("phone_number" as const) : ("other" as const),
+          role: name === "phone" ? ("linkage" as const) : ("payload" as const),
+          isPayload: true,
+        })),
+      ],
+      standardization: shown.includes("to the standardization block")
+        ? [...standardization, ...before.found.standardization]
+        : standardization,
+    };
+    expect(
+      cleaningOfPhone(columnSettingsFor(followed, rows)!.standardization),
+    ).toEqual(cleaningOfPhone(before.standardization));
+    expect(await shownBeforeRun(followed)).not.toContain("linkage_terms lists");
   },
 );
 

@@ -27,13 +27,14 @@ export interface ConfigurationFile {
 export interface RunConfiguration extends ConfigurationFile {
   linkageTerms: LinkageTerms;
   metadataBlock: Metadata | undefined;
+  hasStandardizationBlock?: boolean;
 }
 
 /** The {@link RunConfiguration} of `spec`, read from `path` by a run that
  * reads its input by `csvDelimiter`, or `undefined` where it states no
  * terms. */
 export function runConfigurationOf(
-  spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata">,
+  spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata" | "standardization">,
   path: string,
   csvDelimiter: string | undefined,
 ): RunConfiguration | undefined {
@@ -44,6 +45,7 @@ export function runConfigurationOf(
         path,
         csvDelimiter,
         metadataBlock: spec.metadata,
+        hasStandardizationBlock: spec.standardization !== undefined,
       };
 }
 
@@ -101,7 +103,9 @@ interface SendColumnsStep {
  * How `configuration` comes to send `names`, none of which `metadata`, the
  * run's own, sends. A column the file's block ignores or has no entry for needs
  * a role as well. One it has no entry for and the run matches on, found by its
- * name, takes `role: linkage`, so that the run goes on matching on it.
+ * name, takes `role: linkage`, so that the run goes on matching on it, and
+ * beside a `standardization` block an entry there, without which it is matched
+ * on uncleaned.
  *
  * A configuration with no `metadata` block first takes the one `alcove init`
  * writes, which lists every column the run inferred and holds the others as
@@ -160,14 +164,23 @@ function sendColumnsStep(
     : found.length === 0
       ? ", with a role other than ignored, adding an entry with role: " +
         "payload for one it does not list"
-      : ". Give each other column a role other than ignored, adding an " +
-        "entry with role: payload for one it does not list";
+      : ". Give every other column a role other than ignored, and add an " +
+        "entry with role: payload for one the block does not list";
+  const cleaningStep =
+    found.length === 0 || !configuration.hasStandardizationBlock
+      ? ""
+      : (needsRole
+          ? `. For ${found.map(({ name }) => shownName(name)).join(" and ")}, `
+          : ", and ") +
+        "add an entry for the field, with its steps, to the standardization " +
+        "block";
   return {
     edit:
       `set is_payload: true for ${pronoun} in the metadata block of ` +
       shownConfig +
       foundStep +
-      otherStep,
+      otherStep +
+      cleaningStep,
   };
 }
 
