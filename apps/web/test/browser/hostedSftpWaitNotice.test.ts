@@ -126,7 +126,7 @@ async function typeAccount(): Promise<void> {
 
 /** Trust the server's key and expect the notice. */
 async function expectNoticeOnceTrusted(): Promise<void> {
-  await page.getByRole("button", { name: "Trust this key" }).click();
+  await page.getByRole("button", { name: "Trust this fingerprint" }).click();
   await expect
     .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
     .toBeVisible();

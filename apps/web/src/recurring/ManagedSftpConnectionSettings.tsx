@@ -10,14 +10,17 @@ import {
   SftpUsernameField,
 } from "@components/SftpServerFields";
 import {
+  managedSftpHostKeyPins,
   managedSftpRunTarget,
   sameSftpServer,
 } from "@psi/managed/managedExchangeRecord";
 import { BusyButton } from "@components/BusyButton";
 import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
+import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
 import { StatusRegion } from "@components/StatusRegion";
 import { awaitsSftpServerKey } from "@psi/managed/managedRunHold";
 import { hostedSftpPasted } from "@exchange/hostedSftpConnection";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import styles from "@styles/app.module.css";
@@ -61,6 +64,7 @@ export function ManagedSftpConnectionSettings({
   browserKeySaved,
   checkingKey,
   runUnderWay,
+  runnable,
   onSave,
   onCheckServerKey,
 }: {
@@ -73,10 +77,12 @@ export function ManagedSftpConnectionSettings({
   checkingKey: boolean;
   /** Whether a run started on this page is under way. */
   runUnderWay: boolean;
+  /** Whether nothing but the server's key keeps the exchange from running. */
+  runnable: boolean;
   onSave: (
     edits: ManagedExchangeLocalEditsSource,
   ) => Promise<ManagedExchangeRecord>;
-  onCheckServerKey: () => Promise<ManagedSftpKeyCheck["kind"]>;
+  onCheckServerKey: () => Promise<ManagedSftpKeyCheck>;
 }) {
   const form = useSeededForm(record, sftpSettingsTextFrom);
   const { values } = form;
@@ -89,7 +95,8 @@ export function ManagedSftpConnectionSettings({
   const [saved, setSaved] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [check, setCheck] = useState<
-    | { kind: "same" | "confirmed" | "changed" }
+    | ManagedSftpKeyCheck
+    | { kind: "not-saved" }
     | { kind: "failed"; reason: string }
   >();
   const inputs = useRef<
@@ -106,6 +113,8 @@ export function ManagedSftpConnectionSettings({
   const awaitsKey = awaitsSftpServerKey(record);
   const unread = check?.kind === "failed" ? check : undefined;
   const settingsChanged = check?.kind === "changed";
+  const notSaved = check?.kind === "not-saved";
+  const savedCount = managedSftpHostKeyPins(record).length;
   const removesSignIn =
     signInSaved && values.username.trim() !== seedText.username;
 
@@ -127,10 +136,13 @@ export function ManagedSftpConnectionSettings({
   async function checkKey() {
     setCheck(undefined);
     try {
-      const kind = await onCheckServerKey();
-      setCheck(kind === "declined" ? undefined : { kind });
+      setCheck(await onCheckServerKey());
     } catch (error) {
-      setCheck({ kind: "failed", reason: serverKeyUnreadReason(error) });
+      setCheck(
+        error instanceof ManagedSftpServerKeyNotSavedError
+          ? { kind: "not-saved" }
+          : { kind: "failed", reason: serverKeyUnreadReason(error) },
+      );
     }
   }
 
@@ -229,8 +241,19 @@ export function ManagedSftpConnectionSettings({
           </p>
         )}
         {check?.kind === "same" && (
-          <p className={`${styles.small} ${styles.statusLineOk}`}>
-            The server&apos;s fingerprint is the same as the saved one.
+          <p
+            className={`${styles.small} ${styles.statusLineOk} ${styles.wrapLongText}`}
+          >
+            The fingerprint of {sanitizeForDisplay(check.host)} is the same as{" "}
+            {check.saved > 1 ? "one of the saved ones" : "the saved one"}.
+            {runnable && " You can run this exchange."}
+          </p>
+        )}
+        {check?.kind === "declined" && savedCount > 0 && (
+          <p className={styles.small}>
+            {savedCount > 1
+              ? "The saved fingerprints were kept."
+              : "The saved fingerprint was kept."}
           </p>
         )}
       </StatusRegion>
@@ -266,12 +289,23 @@ export function ManagedSftpConnectionSettings({
           here, then check again.
         </Alert>
       )}
-      {unread === undefined && !settingsChanged && (
+      {notSaved && (
+        <Alert
+          role="alert"
+          color="error"
+          title="The server's fingerprint was not saved"
+          mt="sm"
+        >
+          Nothing was changed. Try again.
+        </Alert>
+      )}
+      {unread === undefined && !settingsChanged && !notSaved && (
         <Text mt="md" className={styles.small}>
           {awaitsKey
             ? "You have not trusted this server's fingerprint yet, so no run " +
               "signs in to it. "
-            : "Each run checks the server against its saved fingerprint. "}
+            : "Each run checks the server against its saved " +
+              `fingerprint${savedCount > 1 ? "s" : ""}. `}
           {runUnderWay
             ? "You can check it here once the run on this page has ended."
             : awaitsKey &&

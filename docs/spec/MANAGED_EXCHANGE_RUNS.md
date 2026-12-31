@@ -97,15 +97,13 @@ says nothing of the partner: it is never recorded as `"auth"`, raises no standin
 condition and offers no re-invite, and its text is about the server and the
 relay.
 
-
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
   `turnKeyFailure`, a `"no-direct-connection"`, `"sftp-sign-in"`,
   `"sftp-sign-in-key-unusable"`, or `"sftp-sign-in-missing"` entry, and a `"transport"` entry holding
   `defaultRelayOff`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
-  of its remedy. For `"sftp-server-key-changed"` it states the whole text the
-  exchange's page shows. It states no remedy for `"transport"` without
+  of its remedy. It states no remedy for `"transport"` without
   `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry with neither `oversizedInput` nor `missingInput`. A
   lapsed secret takes the line instead, as does a standing condition where it
   supplies the tier ([The standing condition](#the-standing-condition)). A
@@ -210,8 +208,10 @@ signs in with, and sets the entry aside too, until the next run records its own.
 - **`"sftp-server-key-changed"`: what was sent.** A run whose connection dropped
   checks the server's key again as it reconnects
   ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
-  It had signed in by then, so the entry holds `acceptedBefore`, and the page, the
-  list and the notification say that the run may already have sent data.
+  It had signed in by then, so the entry holds `acceptedBefore`, and the page says
+  that the run may already have sent data. The list and the notification name the
+  failure and send the person to the page. They show neither fingerprint and say
+  nothing of what was sent.
 - **`"sftp-server-key-changed"`: a limit.** Only a key that was read and matches no
   pin is this kind. A key the check could not read is refused too, and keeps the
   kind it had, `"auth"`. A server that presents one of the pins again needs no
@@ -278,7 +278,7 @@ written `false`.
 | `refusedInRound` | `"partner-set-too-large"`, `"partner-refused-set"` | `true` on every entry a current build writes | The run history states *Not known*. A `"partner-set-too-large"` entry without it states *Terms* |
 | `turnKeyFailure` | `"turn-provider-credential"` | The `provider` whose TURN key stopped the run, and the `reason`: `"no-token"` where this browser held no API token for it, or the status (401, 403, or 404) with which the provider refused the key id or token. It holds neither the key id nor the token | The surfaces state that reason, a missing token in the past tense, and its step. Without it, the run history and the notification name both reasons, and the list says only that the key could not be used |
 | `partnerCertificate` | `"refused-partner-certificate"` | `{pinned, presented}`, the two fingerprints (`FINGERPRINT_REGEX`) the refusal compared | [Trusting a refused certificate](#trusting-a-refused-certificate) |
-| `changedServerKey` | `"sftp-server-key-changed"` | `{saved, presented, acceptedBefore}`: the pins the server was checked by, one or more, and the fingerprint it presented (`HOST_KEY_FINGERPRINT_REGEX`), with `acceptedBefore` `true` where the server had presented a saved key earlier in the same run, or the data exchange had begun | The surfaces show both sides, up to three of `saved` by name. With `acceptedBefore` they say that the run may have sent data, and without it that nothing was sent |
+| `changedServerKey` | `"sftp-server-key-changed"` | `{saved, presented, acceptedBefore}`: the pins the server was checked by, one or more, and the fingerprint it presented (`HOST_KEY_FINGERPRINT_REGEX`), with `acceptedBefore` `true` where the server had presented a saved key earlier in the same run, or the data exchange had begun | The page shows both sides, up to three of `saved` by name. With `acceptedBefore` it says that the run may have sent data, and without it that nothing was sent |
 | `filesIgnoredPastAgeMs` | `"other-run-files"` | A positive integer of milliseconds: the age past which a run ignores every one of the files, where the refusal stated it | The alert and the notification state that age, and without it no wait |
 | `noDirectConnectionRelay` | `"no-direct-connection"` | What the run had of a relay: `"turn"`, `"websocket"`, `"left-out"` (the allowed relays left it out), or `"none"` | The surfaces name the relay setting that value needs changed. Without it they read `"none"` |
 | `defaultRelayOff` | `"no-direct-connection"`, and `"transport"` where the connection did not open | `true` where the site offers its own relay server and the run left it off | The surfaces say to turn that relay on, whatever `noDirectConnectionRelay` holds. The notification says it for `"no-direct-connection"` alone, since it does not follow `"transport"` |

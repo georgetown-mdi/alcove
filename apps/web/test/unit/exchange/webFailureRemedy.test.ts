@@ -7,7 +7,6 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_RELAY_SETTINGS,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
-  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
@@ -647,10 +646,11 @@ test.each(["inviter", "acceptor"] as const)(
 
 test("the SFTP host-key, server and file causes take the remedy this app can act on, and none for those a browser does not raise", () => {
   expect(webRemedyForCause({ kind: "sftp-host-key-not-pinned" })).toBe(
-    "Open the exchange, run it once, and trust the server's key when asked.",
+    "Open the exchange, run it once, and trust the server's fingerprint when asked.",
   );
   expect(webRemedyForCause({ kind: "sftp-host-key-not-trusted" })).toBe(
-    SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+    "Check the server's fingerprint with its administrator, then run again " +
+      "and trust it if the two match.",
   );
   expect(webRemedyForCause({ kind: "sftp-lock-file-not-created" })).toBe(
     SFTP_LOCK_FILE_NOT_CREATED_REMEDY,

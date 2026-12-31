@@ -682,14 +682,14 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
     const signInKeptForNewServerKey = "changed";
     for (const reason of [liveCopyImportReason, storedCopyImportReason]) {
       expect(reason([{ ...copy, signInKeptForNewServerKey }])).toContain(
-        " Replacing it changes the server key its runs accept and keeps the SFTP sign-in saved for it. Replace the exchange only if the SFTP server's administrator confirms that the server's key has changed. ",
+        " Replacing it changes the server fingerprint its runs accept and keeps the SFTP sign-in saved for it. Replace the exchange only if the SFTP server's administrator confirms that the server's fingerprint has changed. ",
       );
       const several = reason([
         copy,
         { ...copy, id: "b", label: "Riverbend", signInKeptForNewServerKey },
       ]);
       expect(several).toContain(
-        'Replacing "Riverbend" changes the server key its runs accept',
+        'Replacing "Riverbend" changes the server fingerprint its runs accept',
       );
       expect(several).not.toContain("Replacing listed exchange 1 changes");
     }
@@ -703,7 +703,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
     (_name, reason, source) => {
       const signInKeptForNewServerKey = "first";
       const said = (named: string) =>
-        ` Replacing ${named} takes the server key in ${source} and keeps the SFTP sign-in saved for it. The saved copy trusts no key yet. To check the key yourself first, ${source === "the file" ? "keep the saved copy" : "cancel"}, choose Check the server's fingerprint on its page, then import ${source} again. `;
+        ` Replacing ${named} takes the server fingerprint in ${source} and keeps the SFTP sign-in saved for it. The saved copy trusts no fingerprint yet. To check the fingerprint yourself first, ${source === "the file" ? "keep the saved copy" : "cancel"}, choose Check the server's fingerprint on its page, then import ${source} again. `;
       const one = reason([{ ...copy, signInKeptForNewServerKey }]);
       expect(one).toContain(said("it"));
       const several = reason([

@@ -3544,7 +3544,8 @@ describe("records the tick leaves alone", () => {
     });
     expect(notice).toMatchObject({
       kind: "setting-held",
-      title: "Scheduled runs are held until you trust the SFTP server's key",
+      title:
+        "Scheduled runs are held until you trust the SFTP server's fingerprint",
       tag: `${changed.id}|setting-held:sftp-server-key`,
     });
 

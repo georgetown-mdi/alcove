@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import { CHECK_SERVER_KEY_LABEL } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
@@ -10,7 +9,6 @@ import {
   TIER_EVIDENCE_NOW as NOW,
   PRESENTED_FINGERPRINT,
 } from "../../utils/managedFailureTierEvidence";
-import { SFTP_RECORD_FINGERPRINT } from "../../utils/sftpNoShow";
 
 import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
 
@@ -227,14 +225,9 @@ const TIERS: Record<
   "sftp-server-key-changed": [
     ["The SFTP server's fingerprint has changed", "none"],
     ["failed", "missed"],
-    "The SFTP server sftp.example.org presented the fingerprint " +
-      `${PRESENTED_FINGERPRINT}, and the one saved with this exchange is ` +
-      `${SFTP_RECORD_FINGERPRINT}. Alcove did not sign in, and nothing was ` +
-      "sent. Ask the server's administrator for its current fingerprint. " +
-      `If it is the one presented, choose "${CHECK_SERVER_KEY_LABEL}" ` +
-      "under Connection settings on this exchange's page. If it is not, " +
-      "the SFTP relay may lead to another server: ask whoever runs the " +
-      "relay.",
+    "The SFTP server's fingerprint is not the saved one. Ask its " +
+      "administrator for the current one, then open this exchange's page in " +
+      "this app.",
   ],
   "other-run-files": [
     RUN_AGAIN,

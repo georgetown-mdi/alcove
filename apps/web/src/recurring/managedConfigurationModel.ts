@@ -387,8 +387,8 @@ export function sftpCredentialNote(
   const hostKeyLine = "the server's host_key_fingerprint";
   if (noCredential && noHostKey)
     return (
-      "This configuration names no SFTP credential and no host key. Before " +
-      `you run it, add ${credentialLine} - and ${hostKeyLine}.`
+      "This configuration names no SFTP credential and no server " +
+      `fingerprint. Before you run it, add ${credentialLine} - and ${hostKeyLine}.`
     );
   if (noCredential)
     return (
@@ -396,7 +396,7 @@ export function sftpCredentialNote(
       `${credentialLine}.`
     );
   return (
-    "This configuration names no SFTP host key. Before you run it, add " +
+    "This configuration names no SFTP server fingerprint. Before you run it, add " +
     `${hostKeyLine} under connection.server.`
   );
 }

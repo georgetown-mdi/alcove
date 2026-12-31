@@ -57,7 +57,7 @@ This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been use
   - open menus, most dialogs, and sections that start closed and that no test opens, such as the web application's signed receipt settings.
 - **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
   - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
-  - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings, other than allowing a column to be blank;
+  - running a saved recurring exchange, its question about an SFTP server's fingerprint included, and its schedule and settings, other than allowing a column to be blank;
   - resuming an open invitation;
   - an exchange's connection settings, the SFTP relay setting, and signing key, and giving an SFTP password or key file again after a failed run;
   - the optional matching and data cleaning screens, other than opening them and turning matching keys on and off.

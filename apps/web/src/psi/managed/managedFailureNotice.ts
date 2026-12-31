@@ -42,6 +42,7 @@ import {
   savedRelayStep,
 } from "../transport/relayStep";
 import { dateTimeLabel } from "../formatting";
+import { namedFingerprints } from "../transport/browserSsh/browserHostKeyMismatch";
 import { turnKeyFailureText } from "../transport/providerTurn";
 
 import {
@@ -723,17 +724,6 @@ function otherRunFilesRecordedText(
   };
 }
 
-/** The most saved fingerprints a failure names; an import can hold more. */
-const MAX_NAMED_FINGERPRINTS = 3;
-
-function namedFingerprints(saved: ReadonlyArray<string>): string {
-  const named = saved.slice(0, MAX_NAMED_FINGERPRINTS);
-  const left = saved.length - named.length;
-  return new Intl.ListFormat("en").format(
-    left === 0 ? named : [...named, `${left} more`],
-  );
-}
-
 /** The SFTP server `record` names, whose host its partner may have
  * supplied, as a sentence starts with it. */
 function sftpServerName(record: ManagedExchangeRecord): string {
@@ -746,13 +736,21 @@ function sftpServerName(record: ManagedExchangeRecord): string {
   );
 }
 
+/** Whether `record` still holds the fingerprints `changed` was refused over,
+ * so its next run is refused the same way. */
+export function changedServerKeyStands(
+  record: ManagedExchangeRecord,
+  changed: ManagedChangedServerKey,
+): boolean {
+  return sameHostKeyPins(managedSftpHostKeyPins(record), changed.saved);
+}
+
 /**
- * The SFTP server presented a key other than the saved ones. One text for the
- * alert, the notification and the list. While `record` still holds the
- * fingerprints `changed` was refused over, it shows both sides and names the
- * control that replaces them; once it holds others, or `changed` is not known,
- * the step is the next run. What was sent is stated only where the entry
- * shows it.
+ * The SFTP server presented a key other than the saved ones. While `record`
+ * still holds the fingerprints `changed` was refused over, it shows both sides
+ * and names the control that replaces them; once it holds others, or `changed`
+ * is not known, the step is the next run. What was sent is stated only where
+ * the entry shows it.
  */
 export function changedServerKeyText(
   record: ManagedExchangeRecord,
@@ -774,7 +772,7 @@ export function changedServerKeyText(
         "dropped. Alcove did not sign in again, but the run may already " +
         "have sent data."
       : "Alcove did not sign in, and nothing was sent.";
-  if (!sameHostKeyPins(managedSftpHostKeyPins(record), changed.saved))
+  if (!changedServerKeyStands(record, changed))
     return {
       cause: `${cause} ${sent}`,
       step:
@@ -787,6 +785,10 @@ export function changedServerKeyText(
     changed.saved.length === 1
       ? "the one saved with this exchange is"
       : "the ones saved with this exchange are";
+  const notSaved =
+    changed.saved.length === 1
+      ? "is not the saved one"
+      : "is not one of the saved ones";
   return {
     title: "The SFTP server's fingerprint has changed",
     cause:
@@ -798,6 +800,12 @@ export function changedServerKeyText(
       `the one presented, choose "${CHECK_SERVER_KEY_LABEL}" under ` +
       "Connection settings on this exchange's page. If it is not, the SFTP " +
       "relay may lead to another server: ask whoever runs the relay.",
+    notification: {
+      cause: `The SFTP server's fingerprint ${notSaved}.`,
+      step:
+        "Ask its administrator for the current one, then open this " +
+        "exchange's page in this app.",
+    },
     sent: "unstated",
     recurs: false,
     tag: changed.presented,

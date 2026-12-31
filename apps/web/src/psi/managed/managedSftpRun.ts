@@ -39,6 +39,7 @@ import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { ManagedExchangeHeldError } from "./managedExchangeRun";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { awaitsSftpServerKey } from "./managedRunHold";
+import { sameSftpServerRelayAndPins } from "./managedRecordConnection";
 
 import type {
   BrowserSshCredential,
@@ -143,32 +144,48 @@ async function runCredential(
   }
 }
 
-/** How a check of a saved exchange's SFTP server key ended: `same` where the
- * server presented a saved key, `confirmed` where the person's yes made the
- * presented key the saved one, `declined` where they said no, and `changed`
- * where the record's server, port, relay or saved key was another by the time
- * they said yes. */
+/** How a check of a saved exchange's SFTP server key ended: `same` where
+ * `host` presented one of the `saved` keys, `confirmed` where the person's yes
+ * made the presented key the saved one, `declined` where they said no, and
+ * `changed` where the record's server, port, relay or saved key was another by
+ * the time the key was read or they said yes. */
 export type ManagedSftpKeyCheck =
-  | { kind: "same" | "confirmed"; record: ManagedExchangeRecord }
+  | { kind: "same"; host: string; saved: number }
+  | { kind: "confirmed"; record: ManagedExchangeRecord }
   | { kind: "declined" | "changed" };
+
+/** The person said yes to the key a check showed, and this browser could not
+ * store it. The stored record is as it was. */
+export class ManagedSftpServerKeyNotSavedError extends Error {
+  override readonly name = "ManagedSftpServerKeyNotSavedError";
+  constructor(options: ErrorOptions) {
+    super("The SFTP server's fingerprint could not be saved.", options);
+  }
+}
+
+async function storedExchange(id: string): Promise<ManagedExchangeRecord> {
+  const record = await getManagedExchange(id);
+  if (record === undefined)
+    throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-stored"]);
+  return record;
+}
 
 /**
  * Read the key the SFTP server of the stored exchange `id` presents, without
  * signing in. One that matches no saved key is shown to the person, beside the
  * saved ones where there are any, and replaces them on a yes.
  *
- * @throws {UsageError} where the exchange is no longer stored or no longer runs
+ * @throws {UsageError} where the exchange is no longer stored or does not run
  *   over SFTP.
+ * @throws {ManagedSftpServerKeyNotSavedError} where the store refused the key.
  * @throws what the probe throws when it reads no key.
  */
 export async function checkManagedSftpServerKey(
   id: string,
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"],
 ): Promise<ManagedSftpKeyCheck> {
-  const record = await getManagedExchange(id);
-  if (record === undefined)
-    throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-stored"]);
-  const target = managedSftpRunTarget(record);
+  const dialed = await storedExchange(id);
+  const target = managedSftpRunTarget(dialed);
   if (target === undefined)
     throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
   const { browserSftpHostKeyProbe } =
@@ -176,9 +193,12 @@ export async function checkManagedSftpServerKey(
   const presented = await browserSftpHostKeyProbe({
     relayUrl: target.relayUrl,
   })(target.connection);
+  const record = await storedExchange(id);
+  if (!sameSftpServerRelayAndPins(record, dialed)) return { kind: "changed" };
   const saved = managedSftpHostKeyPins(record);
-  if (saved.includes(presented.fingerprint)) return { kind: "same", record };
   const { host, port } = target.connection.server;
+  if (saved.includes(presented.fingerprint))
+    return { kind: "same", host, saved: saved.length };
   const trusted = await confirmPresentedKey(
     presented,
     port === undefined ? { host } : { host, port },
@@ -189,7 +209,9 @@ export async function checkManagedSftpServerKey(
     id,
     presented.fingerprint,
     record,
-  );
+  ).catch((cause: unknown) => {
+    throw new ManagedSftpServerKeyNotSavedError({ cause });
+  });
   return replaced === undefined
     ? { kind: "changed" }
     : { kind: "confirmed", record: replaced };

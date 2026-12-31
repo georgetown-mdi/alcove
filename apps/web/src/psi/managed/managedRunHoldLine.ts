@@ -11,7 +11,7 @@ import { RELAY_URL_FIELD_LABELS } from "../transport/ownRelaySetting";
 import type { HeldSftpField, ManagedRunHold } from "./managedRunHold";
 
 const SERVER_KEY_HOLD =
-  "Scheduled runs are held until you trust the SFTP server's key";
+  "Scheduled runs are held until you trust the SFTP server's fingerprint";
 
 /** The title of what a saved exchange shows, or notifies, while its runs are
  * held. */

@@ -13,12 +13,15 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
+  ManagedSftpServerKeyNotSavedError,
   checkManagedSftpServerKey,
   openManagedSftpRunConnection,
 } from "@psi/managed/managedSftpRun";
 import {
   createManagedExchange,
   getManagedExchange,
+  persistManagedExchangeHostKeyPin,
+  replaceManagedExchangeHostKeyPin,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
@@ -294,10 +297,93 @@ describe("a check of the server's key", () => {
     const { confirmPresentedKey } = question();
     expect(
       await checkManagedSftpServerKey(record.id, confirmPresentedKey),
-    ).toEqual({ kind: "same", record: await stored(record.id) });
+    ).toEqual({ kind: "same", host: OLD, saved: 1 });
     expect(confirmPresentedKey).not.toHaveBeenCalled();
     expect(await stored(record.id)).toEqual(record);
     expect(dials).toEqual([{ host: OLD, signedIn: false }]);
+  });
+
+  /** A dial during which `change` is stored, as another tab does it. */
+  function dialWhile(change: () => Promise<unknown>) {
+    dialing.dial = () => {
+      const client = dialServer();
+      return new Proxy(client, {
+        get: (target, name: keyof FileTransportClient) =>
+          name === "connect"
+            ? async (options: Record<string, unknown>) => {
+                await change();
+                return target.connect(options);
+              }
+            : (target[name] as unknown),
+      });
+    };
+  }
+
+  test.each<[string, (id: string) => Promise<unknown>]>([
+    ["the server", (id) => edit(id, { host: NEW })],
+    ["the port", (id) => edit(id, { port: 2222 })],
+    [
+      "the relay",
+      (id) => edit(id, { relayUrl: "wss://relay.example.net/sftp" }),
+    ],
+    [
+      "the saved key",
+      async (id) => {
+        const other = await computeHostKeyFingerprint(CHANGED);
+        await replaceManagedExchangeHostKeyPin(id, other, await stored(id));
+      },
+    ],
+  ])(
+    "says neither that the key is the saved one nor asks, where %s is changed while it reads",
+    async (_name, change) => {
+      const { id } = await saved(true);
+      dialWhile(() => change(id));
+      const { confirmPresentedKey } = question();
+      expect(await checkManagedSftpServerKey(id, confirmPresentedKey)).toEqual({
+        kind: "changed",
+      });
+      expect(confirmPresentedKey).not.toHaveBeenCalled();
+    },
+  );
+
+  test("finds the saved key where another setting is changed while it reads", async () => {
+    const { id } = await saved(true);
+    dialWhile(() => edit(id, { path: "/other", username: "lakeside" }));
+    expect((await checkManagedSftpServerKey(id, yes)).kind).toBe("same");
+    expect(managedSftpRunTarget(await stored(id))?.connection.server.path).toBe(
+      "/other",
+    );
+  });
+
+  test("counts the saved keys the server presented one of", async () => {
+    const { id } = await saved(false);
+    for (const key of [hostKeys[OLD], CHANGED])
+      await persistManagedExchangeHostKeyPin(
+        id,
+        await computeHostKeyFingerprint(key),
+        { host: OLD },
+      );
+    expect(await checkManagedSftpServerKey(id, yes)).toEqual({
+      kind: "same",
+      host: OLD,
+      saved: 2,
+    });
+  });
+
+  test("says that a key the store refused was not saved", async () => {
+    const before = await saved(true);
+    presents(OLD, CHANGED);
+    const failing = checkManagedSftpServerKey(before.id, () => {
+      vi.stubGlobal("indexedDB", {
+        open: () => {
+          throw new Error("the store is closed");
+        },
+      });
+      return Promise.resolve(true);
+    });
+    await expect(failing).rejects.toThrow(ManagedSftpServerKeyNotSavedError);
+    vi.stubGlobal("indexedDB", fake.factory);
+    expect(await stored(before.id)).toEqual(before);
   });
 
   test("shows a changed key beside the saved one, and replaces that one alone on a yes", async () => {

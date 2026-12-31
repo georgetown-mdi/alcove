@@ -477,7 +477,7 @@ async function createInScreen(
   await expect
     .element(dialog)
     .toMatchTextContent(target.hostKeyFingerprints.ed25519 ?? "");
-  await page.getByRole("button", { name: "Trust this key" }).click();
+  await page.getByRole("button", { name: "Trust this fingerprint" }).click();
   return await shownInvitation();
 }
 
@@ -558,7 +558,7 @@ async function acceptInScreen(
 
   const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
   await expect.element(dialog).toMatchTextContent(fingerprint);
-  await page.getByRole("button", { name: "Trust this key" }).click();
+  await page.getByRole("button", { name: "Trust this fingerprint" }).click();
 }
 
 afterEach(async () => {
@@ -777,7 +777,7 @@ async function resumeInScreen(
   await expect
     .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }))
     .toMatchTextContent(target.hostKeyFingerprints.ed25519 ?? "");
-  await page.getByRole("button", { name: "Trust this key" }).click();
+  await page.getByRole("button", { name: "Trust this fingerprint" }).click();
 }
 
 /** The names under the shared directory. */

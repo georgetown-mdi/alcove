@@ -19,6 +19,7 @@ import {
 } from "@exchange/hostedSftpConnection";
 import {
   HOST_KEY_CONFIRM_TITLE,
+  HOST_KEY_REPLACE_TITLE,
   HOST_KEY_TRUST_EFFECT,
   useHostKeyConfirmation,
 } from "@exchange/HostKeyConfirmDialog";
@@ -351,7 +352,7 @@ describe("the first-use check of the server's key", () => {
   }
 
   async function trustThroughDialog(
-    button: "Trust this key" | "Do not trust it",
+    button: "Trust this fingerprint" | "Do not trust it",
   ) {
     mountHarness();
     const trust = establishBrowserHostKeyTrust(
@@ -384,7 +385,7 @@ describe("the first-use check of the server's key", () => {
   }
 
   test("pins the key the server presented on the operator's yes, for the run only", async () => {
-    const outcome = await trustThroughDialog("Trust this key");
+    const outcome = await trustThroughDialog("Trust this fingerprint");
     expect(outcome).toMatchObject({
       value: {
         newPin: PRESENTED.fingerprint,
@@ -395,6 +396,46 @@ describe("the first-use check of the server's key", () => {
     });
     expect(persistedText()).not.toContain(PRESENTED.fingerprint);
   });
+
+  test.each([
+    {
+      saved: [`SHA256:${"A".repeat(43)}`],
+      says: [
+        "a fingerprint other than the saved one.",
+        "If they do not, keep the saved one and ask whoever runs the SFTP relay: it may lead to another server.",
+        "The new fingerprint takes the place of the saved one.",
+        "Saved fingerprintSHA256:",
+      ],
+      keep: "Keep the saved fingerprint",
+    },
+    {
+      saved: [`SHA256:${"A".repeat(43)}`, `SHA256:${"B".repeat(43)}`],
+      says: [
+        "a fingerprint other than the saved ones.",
+        "If they do not, keep the saved ones and ask whoever runs the SFTP relay: it may lead to another server.",
+        "The new fingerprint replaces all the saved ones. If several machines share this address, runs that reach another one will stop.",
+        "Saved fingerprintsSHA256:",
+      ],
+      keep: "Keep the saved fingerprints",
+    },
+  ])(
+    "asks whether a new fingerprint replaces $saved.length saved",
+    async ({ saved, says, keep }) => {
+      mountHarness();
+      const kept = confirm(PRESENTED, SERVER, saved);
+      const dialog = page.getByRole("dialog", { name: HOST_KEY_REPLACE_TITLE });
+      for (const text of [...says, ...saved, PRESENTED.fingerprint])
+        await expect.element(dialog).toMatchTextContent(text);
+      await dialog.getByRole("button", { name: keep, exact: true }).click();
+      await expect(kept).resolves.toBe(false);
+
+      const replaced = confirm(PRESENTED, SERVER, saved);
+      await dialog
+        .getByRole("button", { name: "Use the new fingerprint" })
+        .click();
+      await expect(replaced).resolves.toBe(true);
+    },
+  );
 
   test("wraps a fingerprint and a server name wider than the dialog", async () => {
     const fingerprint = `SHA256:${"W".repeat(200)}`;
@@ -434,7 +475,9 @@ describe("the first-use check of the server's key", () => {
     const second = confirm(REPLACING, SERVER);
     await expect(first).resolves.toBe(false);
     await expect.element(dialog).toMatchTextContent(REPLACING.fingerprint);
-    await dialog.getByRole("button", { name: "Trust this key" }).click();
+    await dialog
+      .getByRole("button", { name: "Trust this fingerprint" })
+      .click();
     await expect(second).resolves.toBe(true);
   });
 

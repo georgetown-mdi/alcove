@@ -85,6 +85,38 @@ function recordWithHostKeyPin(
   });
 }
 
+/** What names the server a record's runs reach, and the keys it may present. */
+type SftpServerFields = Pick<
+  ManagedExchangeRecord,
+  "exchangeFile" | "sftpRelayUrl"
+>;
+
+function sameSftpServerAndRelay(
+  one: SftpServerFields,
+  other: SftpServerFields,
+): boolean {
+  const target = managedSftpRunTarget(one);
+  const otherTarget = managedSftpRunTarget(other);
+  return (
+    target !== undefined &&
+    otherTarget !== undefined &&
+    sameSftpServer(target.connection.server, otherTarget.connection.server) &&
+    sameSftpRelay(target, otherTarget)
+  );
+}
+
+/** Whether both records run over SFTP here and name one host, port and relay
+ * and the same pins. */
+export function sameSftpServerRelayAndPins(
+  one: SftpServerFields,
+  other: SftpServerFields,
+): boolean {
+  return (
+    sameSftpServerAndRelay(one, other) &&
+    sameHostKeyPins(managedSftpHostKeyPins(one), managedSftpHostKeyPins(other))
+  );
+}
+
 /**
  * Make `fingerprint` the one host key the record's SFTP server may present, in
  * place of every pin it holds: the person's answer to the question that showed
@@ -100,16 +132,10 @@ function recordWithHostKeyPin(
 export function applyManagedExchangeReplacedHostKeyPin(
   record: ManagedExchangeRecord,
   fingerprint: string,
-  shown: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  shown: SftpServerFields,
 ): ManagedExchangeRecord | undefined {
   const target = managedSftpRunTarget(record);
-  const shownTarget = managedSftpRunTarget(shown);
-  if (
-    target === undefined ||
-    shownTarget === undefined ||
-    !sameSftpServer(target.connection.server, shownTarget.connection.server) ||
-    !sameSftpRelay(target, shownTarget)
-  )
+  if (target === undefined || !sameSftpServerAndRelay(record, shown))
     return undefined;
   const pins = managedSftpHostKeyPins(record);
   if (sameHostKeyPins(pins, [fingerprint])) return record;

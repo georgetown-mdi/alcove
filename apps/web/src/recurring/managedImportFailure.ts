@@ -282,18 +282,18 @@ function signInChanges(
             : `"${label}"`;
       if (signInKeptForNewServerKey === "first")
         return (
-          ` Replacing ${named} takes the server key in ${source} and ` +
-          "keeps the SFTP sign-in saved for it. The saved copy trusts no key " +
-          "yet. To check the key yourself first, " +
+          ` Replacing ${named} takes the server fingerprint in ${source} and ` +
+          "keeps the SFTP sign-in saved for it. The saved copy trusts no fingerprint " +
+          "yet. To check the fingerprint yourself first, " +
           (source === "the file" ? "keep the saved copy" : "cancel") +
           `, choose ${CHECK_SERVER_KEY_LABEL} on its page, then import ` +
           `${source} again.`
         );
       if (signInRemoved === undefined)
         return (
-          ` Replacing ${named} changes the server key its runs accept and ` +
+          ` Replacing ${named} changes the server fingerprint its runs accept and ` +
           "keeps the SFTP sign-in saved for it. Replace the exchange only if " +
-          "the SFTP server's administrator confirms that the server's key has " +
+          "the SFTP server's administrator confirms that the server's fingerprint has " +
           "changed."
         );
       return (

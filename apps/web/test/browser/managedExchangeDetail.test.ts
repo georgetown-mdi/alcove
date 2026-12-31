@@ -204,6 +204,7 @@ function managedDetail({
     onRecheckRunLock: () => undefined,
     reinviteFailure: undefined,
     runUnderWay: false,
+    runnable: true,
     ...props,
     host: {
       fileUnfiled: () => Promise.resolve(),
@@ -215,7 +216,7 @@ function managedDetail({
       clearParked: () => Promise.resolve(),
       saveLocalFields: () => Promise.resolve(props.record),
       checkingSftpServerKey: false,
-      checkSftpServerKey: () => Promise.resolve("declined" as const),
+      checkSftpServerKey: () => Promise.resolve({ kind: "declined" as const }),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,

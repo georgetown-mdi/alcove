@@ -415,13 +415,13 @@ describe("an SFTP server with no confirmed key", () => {
     expect(hold).toEqual({ setting: "sftp-server-key" });
     if (hold === undefined) return;
     expect(runHoldTitle(hold)).toBe(
-      "Scheduled runs are held until you trust the SFTP server's key",
+      "Scheduled runs are held until you trust the SFTP server's fingerprint",
     );
     expect(runHoldMessage(hold, stored)).toBe(
       `Under Connection settings on this page, choose ${CHECK_SERVER_KEY_LABEL}.`,
     );
     expect(savedExchangeRow(stored, undefined, NOW).runHoldLine).toBe(
-      "Scheduled runs are held until you trust the SFTP server's key. Check it under Connection settings on the exchange's page.",
+      "Scheduled runs are held until you trust the SFTP server's fingerprint. Check it under Connection settings on the exchange's page.",
     );
   });
 

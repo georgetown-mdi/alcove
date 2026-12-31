@@ -65,8 +65,10 @@ import { BrowserSshRelayClosedError } from "@psi/transport/browserSsh/browserSsh
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedSftpConnectionSettings } from "@recurring/ManagedSftpConnectionSettings";
+import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
+import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
@@ -1200,7 +1202,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await expect
         .element(
           page.getByText(
-            "Scheduled runs are held until you trust the SFTP server's key",
+            "Scheduled runs are held until you trust the SFTP server's fingerprint",
           ),
         )
         .toBeInTheDocument();
@@ -1436,6 +1438,9 @@ describe("a saved exchange whose server's key is not confirmed", () => {
           .getByRole("button", { name: "Keep the saved fingerprint" })
           .click();
         await expect.element(replaceDialog()).not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("The saved fingerprint was kept."))
+          .toBeInTheDocument();
         expect(managedSftpHostKeyPins(await stored(id))).toEqual([savedKey]);
 
         await openReplaceDialog([savedKey, changedKey]);
@@ -1481,9 +1486,12 @@ describe("a saved exchange whose server's key is not confirmed", () => {
         await present("saved");
         await checkKeyButton().click();
         await expect
-          .element(page.getByText(/fingerprint is the same as the saved one/), {
-            timeout: 30_000,
-          })
+          .element(
+            page.getByText(
+              `The fingerprint of ${server.serverHost} is the same as the saved one. You can run this exchange.`,
+            ),
+            { timeout: 30_000 },
+          )
           .toBeInTheDocument();
         expect(page.getByRole("dialog").query()).toBeNull();
         expect(managedSftpHostKeyPins(await stored(id))).toEqual([savedKey]);
@@ -1567,15 +1575,18 @@ describe("a saved SFTP exchange's Connection settings", () => {
       browserKeySaved: false,
       checkingKey: false,
       runUnderWay: false,
+      runnable: true,
       onSave: () => Promise.reject(new Error("no save is expected")),
-      onCheckServerKey: () => Promise.resolve("declined" as const),
+      onCheckServerKey: () => Promise.resolve({ kind: "declined" as const }),
       ...overrides,
     });
   }
 
   test("asks nothing of a server saved as a run starts, until the run has ended", async () => {
     const before = buildManagedExchangeRecord(offlineExchange());
-    const onCheckServerKey = vi.fn(() => Promise.resolve("declined" as const));
+    const onCheckServerKey = vi.fn(() =>
+      Promise.resolve({ kind: "declined" as const }),
+    );
     let settle: (saved: ManagedExchangeRecord) => void = () => {};
     const onSave = vi.fn(
       () => new Promise<ManagedExchangeRecord>((resolve) => (settle = resolve)),
@@ -1629,6 +1640,81 @@ describe("a saved SFTP exchange's Connection settings", () => {
         "The server's fingerprint could not be readThe SFTP relay could not reach the SFTP server. Nothing was changed. If the SFTP relay url or the server above is wrong, correct it and save. Then choose Check the server's fingerprint.",
       );
     expect(page.getByText(/You have not trusted/).query()).toBeNull();
+  });
+
+  /** A record whose server holds `count` saved fingerprints. */
+  function recordWithPins(count: number): ManagedExchangeRecord {
+    let record = buildManagedExchangeRecord(offlineExchange());
+    for (const letter of ["A", "E"].slice(0, count))
+      record =
+        applyManagedExchangeHostKeyPin(record, `SHA256:${letter.repeat(43)}`, {
+          host: "sftp.example.org",
+        }) ?? record;
+    expect(managedSftpHostKeyPins(record)).toHaveLength(count);
+    return record;
+  }
+
+  test.each([
+    [1, true, "the saved one. You can run this exchange."],
+    [1, false, "the saved one."],
+    [2, true, "one of the saved ones. You can run this exchange."],
+  ])(
+    "names the server a check found one of %i saved fingerprints at, and says to run only where nothing else is in the way (%s)",
+    async (saved, runnable, end) => {
+      app.render(
+        settingsSection({
+          record: recordWithPins(saved),
+          runnable,
+          onCheckServerKey: () =>
+            Promise.resolve({ kind: "same", host: "sftp.example.org", saved }),
+        }),
+      );
+      await checkKeyButton().click();
+      await expect
+        .element(page.getByText(/^The fingerprint of/))
+        .toHaveTextContent(
+          `The fingerprint of sftp.example.org is the same as ${end}`,
+        );
+    },
+  );
+
+  test.each([
+    [1, "The saved fingerprint was kept."],
+    [2, "The saved fingerprints were kept."],
+  ])(
+    "says after a no that what was saved was kept, with %i saved",
+    async (saved, text) => {
+      app.render(settingsSection({ record: recordWithPins(saved) }));
+      await checkKeyButton().click();
+      await expect
+        .element(page.getByRole("status").getByText(text))
+        .toBeInTheDocument();
+    },
+  );
+
+  test("says after a no that nothing was kept where none was saved", async () => {
+    app.render(settingsSection());
+    await checkKeyButton().click();
+    await expect
+      .element(page.getByText(/You have not trusted this server's fingerprint/))
+      .toBeInTheDocument();
+    expect(page.getByText(/(was|were) kept/).query()).toBeNull();
+  });
+
+  test("says that a new fingerprint was not saved, not that it was not read", async () => {
+    app.render(
+      settingsSection({
+        record: recordWithPins(1),
+        onCheckServerKey: () =>
+          Promise.reject(new ManagedSftpServerKeyNotSavedError({})),
+      }),
+    );
+    await checkKeyButton().click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        "The server's fingerprint was not savedNothing was changed. Try again.",
+      );
   });
 
   test("says that a key Alcove made goes with the old username for good", async () => {

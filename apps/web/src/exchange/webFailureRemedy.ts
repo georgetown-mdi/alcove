@@ -11,7 +11,6 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
-  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
@@ -339,8 +338,10 @@ const WEB_FAILURE_REMEDIES: {
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   // A scheduled run is held before it raises this (managedScheduledRunHold).
   "sftp-host-key-not-pinned": () =>
-    "Open the exchange, run it once, and trust the server's key when asked.",
-  "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+    "Open the exchange, run it once, and trust the server's fingerprint when asked.",
+  "sftp-host-key-not-trusted": () =>
+    "Check the server's fingerprint with its administrator, then run again " +
+    "and trust it if the two match.",
   // The browser states the probe's own failure.
   "sftp-host-key-not-read": undefined,
   "sftp-host-key-changed": () => BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
@@ -396,9 +397,9 @@ const WEB_FAILURE_REMEDIES: {
   "final-message-unconfirmed": () => FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY,
 };
 
-/** The title over a run whose SFTP server's host key matched no pin; shared
- * by the one-shot exchange and the console. */
-export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
+/** The title over a run whose SFTP server's host key matched no pin. */
+export const HOST_KEY_MISMATCH_TITLE =
+  "The SFTP server's fingerprint does not match";
 
 export { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
 

@@ -221,7 +221,7 @@ export interface ManagedRunSurfaceHost {
   checkingSftpServerKey: boolean;
   /** Read the key of the stored exchange's SFTP server and ask the operator
    * whether to trust it; rejects where it was not read. */
-  checkSftpServerKey: () => Promise<ManagedSftpKeyCheck["kind"]>;
+  checkSftpServerKey: () => Promise<ManagedSftpKeyCheck>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
    * without an intervening await: the browser grants a folder only under the
    * operator's own gesture. Resolves unchanged where they dismissed the picker,
@@ -1067,17 +1067,16 @@ export function useManagedRunSurface(
     return updated;
   }
 
-  async function checkSftpServerKey(): Promise<ManagedSftpKeyCheck["kind"]> {
+  async function checkSftpServerKey(): Promise<ManagedSftpKeyCheck> {
     setCheckingSftpServerKey(true);
     try {
       const checked = await checkManagedSftpServerKey(
         id,
         confirmPresentedKey ?? (() => Promise.resolve(false)),
       );
-      if (checked.kind === "same" || checked.kind === "confirmed")
-        adoptRecord(checked.record);
-      if (checked.kind === "changed") refresh();
-      return checked.kind;
+      if (checked.kind === "confirmed") adoptRecord(checked.record);
+      if (checked.kind === "same" || checked.kind === "changed") refresh();
+      return checked;
     } finally {
       setCheckingSftpServerKey(false);
     }

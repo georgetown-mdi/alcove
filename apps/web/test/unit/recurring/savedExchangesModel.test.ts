@@ -12,7 +12,6 @@ import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
-import { recordedRunFailure } from "@recurring/managedRunLaunchModel";
 
 import {
   SFTP_RECORD_FIELDS,
@@ -255,7 +254,18 @@ describe("savedExchangeRow", () => {
     },
   );
 
-  test("a changed SFTP server key says on the row what the page says", () => {
+  test.each([
+    [
+      "names the page to check it on",
+      SFTP_RECORD_FINGERPRINT,
+      "check it on the exchange's page",
+    ],
+    [
+      "says to run again once the saved one is another",
+      `SHA256:${"C".repeat(43)}`,
+      "you have since changed the saved server or fingerprint, so run this exchange again",
+    ],
+  ])("a changed SFTP server key %s", (_name, refusedOver, step) => {
     const at = "2026-07-10T09:00:00.000Z";
     const stored = record({
       ...SFTP_RECORD_FIELDS,
@@ -264,15 +274,13 @@ describe("savedExchangeRow", () => {
         outcome: "failed",
         failureKind: "sftp-server-key-changed",
         changedServerKey: {
-          saved: [SFTP_RECORD_FINGERPRINT],
+          saved: [refusedOver],
           presented: PRESENTED_FINGERPRINT,
         },
       },
     });
-    const page = recordedRunFailure(stored, undefined, NOW, false);
-    expect(page?.message).toContain(PRESENTED_FINGERPRINT);
     expect(savedExchangeRow(stored, undefined, NOW).status).toBe(
-      `The SFTP server's fingerprint has changed (${dateTimeLabel(new Date(at))}). ${page?.message}`,
+      `Last run stopped: the SFTP server's fingerprint has changed (${dateTimeLabel(new Date(at))}); ${step}`,
     );
   });
 

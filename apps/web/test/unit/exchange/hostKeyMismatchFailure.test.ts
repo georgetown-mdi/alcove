@@ -2,11 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import {
   AuthenticationError,
+  HostKeyRefusedError,
   asConnectionError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
-  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -69,6 +69,22 @@ describe("a browser SFTP host-key mismatch", () => {
       expect(failure.retry).toBe("withheld");
     },
   );
+
+  test("shows the presented fingerprint and those the exchange expects", () => {
+    const presented = `SHA256:${"A".repeat(43)}`;
+    const pinned = ["B", "C"].map((letter) => `SHA256:${letter.repeat(43)}`);
+    const refusal = markStatesItsOwnNextStep(
+      markFailureCause(
+        new HostKeyRefusedError("SFTP host-key verification failed", {
+          changedKey: { pinned, presented, acceptedBefore: false },
+        }),
+        { kind: "sftp-host-key-changed", presented },
+      ),
+    );
+    expect(failureFor("security", refusal, { seat: "inviter" }).message).toBe(
+      `The SFTP server presented the fingerprint ${presented}, and this exchange expects ${pinned[0]} and ${pinned[1]}. This run stopped without accepting it. The change may be a planned one or an attack, and only the server's administrator can say which. ${BROWSER_HOST_KEY_MISMATCH_GUIDANCE}`,
+    );
+  });
 
   test("leaves another self-explaining security refusal its invitation title", () => {
     const refusal = markStatesItsOwnNextStep(
@@ -161,9 +177,9 @@ describe("a browser SFTP sign-in refusal", () => {
       name: "a declined first-use question",
       error: () => new BrowserHostKeyFirstUseRefusedError(),
       message:
-        failureCauseSentence({ kind: "sftp-host-key-not-trusted" }) +
-        " " +
-        SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+        "The SFTP server's fingerprint was not trusted, so this run did not " +
+        "sign in, and saved no fingerprint. Check the server's fingerprint " +
+        "with its administrator, then run again and trust it if the two match.",
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
       step: sameForBothSeats({
         retry: "offered",
