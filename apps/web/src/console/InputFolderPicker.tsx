@@ -11,8 +11,7 @@ import type { JobInputsResult } from "@psi/jobClient/workInputClient";
 /** What the aria-live status region announces once the listing resolves. */
 function inputFolderLiveMessage(listing: JobInputsResult | "loading"): string {
   if (listing === "loading") return "";
-  if (listing.kind !== "listing" || !listing.listing.readable)
-    return "Your input folder could not be read.";
+  if (listing.kind !== "listing" || !listing.listing.readable) return "";
   const count = listing.listing.files.length;
   return count === 0
     ? "Your input folder has no input files."
@@ -64,6 +63,7 @@ function renderInputFolderListing(
         color="error"
         title="Could not read your input folder"
         action={refresh}
+        refreshing={refreshing}
       >
         Check that the console is still running, that your input folder is
         there, and that the console has permission to read it, then refresh.

@@ -1,11 +1,12 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Button } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
 
 import { BusyButton } from "./BusyButton";
 import { QuestionDialog } from "./QuestionDialog";
+import { SpokenAlert } from "./SpokenAlert";
 import { focusHeadingAbove } from "./focusWhenGone";
 
 import type { ReactNode } from "react";
@@ -113,15 +114,9 @@ export function AsyncConfirmButton({
         says={children}
       >
         {failed && (
-          <Alert
-            role="alert"
-            color="error"
-            title={failureTitle}
-            mt="sm"
-            mb="sm"
-          >
+          <SpokenAlert color="error" title={failureTitle} mt="sm" mb="sm">
             {failureText}
-          </Alert>
+          </SpokenAlert>
         )}
         <div
           className={`${styles.savedRowActions} ${styles.savedRowActionsBelow}`}

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
-  Alert,
   Badge,
   Button,
   Group,
@@ -27,6 +26,7 @@ import {
 } from "@psi/jobClient/workInputClient";
 
 import { FirstRows } from "@components/FirstRows";
+import { SpokenAlert } from "@components/SpokenAlert";
 
 import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 
@@ -86,16 +86,17 @@ const PROFILE_UNAVAILABLE_COPY: Record<
   },
 };
 
-/** The listing settle copy for the aria-live status region. */
+/** The listing settle copy for the aria-live status region. A failure's notice
+ * speaks for itself, here and for the profile. */
 function listingLiveMessage(listing: JobInputsResult | "loading"): string {
   if (listing === "loading") return "";
   if (listing.kind === "disabled")
     return "This console was started without a folder.";
-  if (listing.kind === "error") return "The file listing could not be loaded.";
+  if (listing.kind === "error") return "";
   const { files, configured, readable } = listing.listing;
   const folder = listedFolderName(listing.listing);
   if (!configured) return "No input folder is configured on this console.";
-  if (!readable) return `Could not read ${folder}.`;
+  if (!readable) return "";
   if (files.length === 0) return `No usable files in ${folder}.`;
   return `Loaded ${files.length} ${files.length === 1 ? "file" : "files"} from ${folder}.`;
 }
@@ -115,8 +116,7 @@ function profileLiveMessage(
 ): string {
   if (profile === undefined) return "";
   if (profile === "loading") return "Reading the file on the console.";
-  if (profile.kind !== "profile")
-    return PROFILE_UNAVAILABLE_COPY[profile.reason].title + ".";
+  if (profile.kind !== "profile") return "";
   return "The file has been read. Check it before using it.";
 }
 
@@ -342,6 +342,7 @@ function ListingView({
         color="error"
         title="Could not list your folder"
         action={refreshButton}
+        refreshing={refreshing}
       >
         The console did not answer. Check that it is still running, then try
         again.
@@ -377,6 +378,7 @@ function ListingView({
         color="error"
         title={`Could not read ${folder}`}
         action={refreshButton}
+        refreshing={refreshing}
       >
         {`Check that ${folder} is there and that the console has permission ` +
           "to read it, then refresh."}
@@ -578,14 +580,13 @@ function ConfirmPanel({
     const copy = PROFILE_UNAVAILABLE_COPY[profile.reason];
     return (
       <Stack gap="sm">
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertCircle aria-hidden />}
           title={<span {...STAGE_HEADING}>{copy.title}</span>}
         >
           {copy.body}
-        </Alert>
+        </SpokenAlert>
         <Group>
           <Button variant="light" size="xs" onClick={onRetry}>
             Try again

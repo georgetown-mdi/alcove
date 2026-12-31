@@ -75,6 +75,12 @@ export const QUIET_ERROR_ALERTS = [
     reason: "the page gives it the focus as it appears, which speaks it",
   },
   {
+    file: "apps/web/src/components/SpokenAlert.tsx",
+    component: "SpokenAlert",
+    title: "{titleRow}",
+    reason: "the SpokenText beside it speaks the title, if any, and the text",
+  },
+  {
     file: "apps/web/src/recurring/ManagedRunSurface.tsx",
     component: "ManagedRunSurface",
     title: "{stopShown.title}",

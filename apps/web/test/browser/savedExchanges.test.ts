@@ -983,9 +983,11 @@ describe("saved list route: delete is a fully supported, always-available action
     // The failure is visible, the modal stays open, and the row is still listed.
     await expect
       .element(
-        page.getByText("Removing it from this browser failed", {
-          exact: false,
-        }),
+        page
+          .getByText("Removing it from this browser failed", {
+            exact: false,
+          })
+          .first(),
       )
       .toBeInTheDocument();
     // The row's own label span still stands (exact, so the modal's "Delete
@@ -1008,9 +1010,11 @@ describe("saved list route: delete is a fully supported, always-available action
       .click();
     await expect
       .element(
-        page.getByText("Removing it from this browser failed", {
-          exact: false,
-        }),
+        page
+          .getByText("Removing it from this browser failed", {
+            exact: false,
+          })
+          .first(),
       )
       .toBeInTheDocument();
 

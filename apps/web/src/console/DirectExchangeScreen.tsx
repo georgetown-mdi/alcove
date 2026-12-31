@@ -29,6 +29,7 @@ import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { TopBar } from "@exchange/TopBar";
 import { WorkShell } from "@exchange/WorkShell";
 import { serverJobPeerWindowBody } from "@exchange/RunSurface";
@@ -339,15 +340,14 @@ export function DirectExchangeScreen() {
               <RecoveredExchangePanel />
             )}
             {fileRefusal !== undefined && (
-              <Alert
-                role="alert"
+              <SpokenAlert
                 color="error"
                 icon={<IconAlertCircle aria-hidden />}
                 title={fileRefusal.title}
                 mb="md"
               >
                 {fileRefusal.message}
-              </Alert>
+              </SpokenAlert>
             )}
             {fileNotice !== undefined && (
               <Alert

@@ -413,10 +413,12 @@ describe("the relay registration section while a run holds the exchange", () => 
 
       await expect
         .element(
-          page.getByText(
-            "A run of this exchange started before the request was sent, " +
-              "so nothing changed. Try again once the run ends.",
-          ),
+          page
+            .getByText(
+              "A run of this exchange started before the request was sent, " +
+                "so nothing changed. Try again once the run ends.",
+            )
+            .first(),
         )
         .toBeInTheDocument();
       await expect

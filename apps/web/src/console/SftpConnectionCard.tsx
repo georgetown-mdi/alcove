@@ -1,11 +1,12 @@
 import { useState } from "react";
 
-import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { BusyButton } from "@components/BusyButton";
+import { SpokenAlert } from "@components/SpokenAlert";
 import styles from "@styles/app.module.css";
 
 import { EMPTY_SFTP_FORM, sftpFormFromConnection } from "./sftpConnectionForm";
@@ -81,13 +82,9 @@ export function SftpConnectionCard({
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [saved, setSaved] = useState<SftpConnectionProjection>();
-  // Once the form has been open, a refusal comes back as a new alert, which
-  // speaks for itself.
-  const [formWasOpened, setFormWasOpened] = useState(false);
   const { triggerRef } = usePickerFocus(formOpen);
   const openForm = () => {
     setSaved(undefined);
-    setFormWasOpened(true);
     setFormOpen(true);
   };
 
@@ -101,12 +98,7 @@ export function SftpConnectionCard({
     directRefusal !== undefined ? "refused" : "ready";
   const ready = status === "ready";
 
-  const announcement = (
-    <SavedConnectionAnnouncement
-      saved={saved}
-      refusal={formWasOpened ? undefined : directRefusal}
-    />
-  );
+  const announcement = <SavedConnectionAnnouncement saved={saved} />;
 
   if (connection !== null && !formOpen)
     return (
@@ -125,14 +117,13 @@ export function SftpConnectionCard({
           </Text>
         </Group>
         {directRefusal !== undefined && (
-          <Alert
-            role="alert"
+          <SpokenAlert
             color="error"
             icon={<IconAlertTriangle aria-hidden />}
             title={directRefusal.title}
           >
             {directRefusal.message}
-          </Alert>
+          </SpokenAlert>
         )}
         <Text size="sm" c="dimmed">
           The connection is not verified until the exchange runs. Alcove checks

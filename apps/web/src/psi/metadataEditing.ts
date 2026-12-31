@@ -59,7 +59,7 @@ export const SEMANTIC_TYPE_LABELS: Record<SemanticType, string> = {
   first_name: "First name",
   last_name: "Last name",
   date_of_birth: "Date of birth",
-  identifier: "Unique record identifier",
+  identifier: "Record identifier",
   phone_number: "Phone number",
   email_address: "Email address",
   street_number: "Street number",

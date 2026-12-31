@@ -51,9 +51,9 @@ test("a rejected step keeps the confirm open with the failure, and a retry that 
 
   await dialog.getByRole("button", { name: "Clear them" }).click();
   await expect
-    .element(dialog.getByRole("alert"))
+    .element(dialog.getByRole("status"))
     .toHaveTextContent(
-      "Nothing was clearedThe records were not removed. Nothing changed; try again.",
+      "Nothing was cleared. The records were not removed. Nothing changed; try again.",
     );
   await expect.element(dialog).toBeVisible();
   expect(attempts).toEqual(["rejected"]);

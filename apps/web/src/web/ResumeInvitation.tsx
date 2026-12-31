@@ -1,13 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  Alert,
-  Box,
-  Button,
-  FileButton,
-  Group,
-  PasswordInput,
-} from "@mantine/core";
+import { Box, Button, FileButton, Group, PasswordInput } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -33,7 +26,7 @@ import {
 } from "@psi/transport/providerTurn";
 import { BusyButton } from "@components/BusyButton";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
-import { alertRoleFor } from "@theme";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { dateTimeLabel } from "@psi/formatting";
 import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
@@ -389,30 +382,28 @@ export function ResumeInvitationOffer({
         </Button>
       </Group>
       {identityMissing && identityRefusal !== undefined && (
-        <Alert
+        <SpokenAlert
           color="error"
-          role={alertRoleFor("error")}
           icon={<IconAlertCircle aria-hidden />}
           title={identityRefusal.title}
           mt="sm"
         >
           {identityRefusal.message}
-        </Alert>
+        </SpokenAlert>
       )}
       <p className={styles.small}>
         Discarding it means your partner&apos;s link will not connect. You can
         then create a new invitation below.
       </p>
       {alert !== undefined && (
-        <Alert
+        <SpokenAlert
           color="error"
-          role={alertRoleFor("error")}
           icon={<IconAlertCircle aria-hidden />}
           title={alert.title}
           mt="sm"
         >
           {alert.message}
-        </Alert>
+        </SpokenAlert>
       )}
     </section>
   );

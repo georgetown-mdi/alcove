@@ -811,8 +811,12 @@ describe("a registration a PeerJS error ends", () => {
             title: "The coordination server refused this connection",
             message:
               "The coordination server refused this side's API key. " +
-              "Whoever creates the invitation can change the Coordination " +
-              "server under Connection settings and send a new invitation.",
+              (role === "inviter"
+                ? "Choose Start over with a fresh invitation, change the " +
+                  "Coordination server under Connection settings, and send " +
+                  "your partner the new invitation."
+                : "Ask your partner for a new invitation that uses another " +
+                  "coordination server."),
           },
         );
       },

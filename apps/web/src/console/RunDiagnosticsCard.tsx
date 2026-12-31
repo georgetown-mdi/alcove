@@ -13,8 +13,13 @@ import {
   runDiagnosticsProblems,
   runDiagnosticsWithControl,
 } from "@psi/runDiagnosticsModel";
+
+import {
+  AFTER_EVERY_LINE_MS,
+  useSpokenAfterOthers,
+} from "../components/useDeferredAnnouncement";
 import { DisclosureSection } from "../components/DisclosureSection";
-import { useSpokenAfterOthers } from "../components/useDeferredAnnouncement";
+import { SpokenAlert } from "../components/SpokenAlert";
 
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 
@@ -63,11 +68,13 @@ export function RunDiagnosticsCard({
     ? heldDraft
     : { ...heldDraft, sweepExchangeFiles: false };
   const problems = runDiagnosticsProblems(draft);
-  // The host states these problems beside its button at the same moment.
+  // The problems below and beside the host's button are spoken first: the last
+  // line said is the one heard whole.
   const spokenWarning = useSpokenAfterOthers(
     draft.sweepExchangeFiles && !draft.sweepConfirmed
       ? SWEEP_CONFIRMATION_NOTICE
       : "",
+    AFTER_EVERY_LINE_MS,
   );
   const set = <TField extends keyof RunDiagnosticsDraft>(
     key: TField,
@@ -155,8 +162,7 @@ export function RunDiagnosticsCard({
         )}
 
         {problems.length > 0 && (
-          <Alert
-            role="alert"
+          <SpokenAlert
             color="error"
             icon={<IconAlertTriangle aria-hidden />}
             title="This run cannot start yet"
@@ -166,7 +172,7 @@ export function RunDiagnosticsCard({
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
-          </Alert>
+          </SpokenAlert>
         )}
       </Stack>
     </DisclosureSection>

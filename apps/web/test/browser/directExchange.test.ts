@@ -585,10 +585,12 @@ describe("direct exchange confirm and start", () => {
     await page.getByRole("button", { name: "Use this file" }).click();
 
     await expect
-      .element(page.getByText("This file has an unnamed column"))
+      .element(page.getByText("This file has an unnamed column").first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("That name held nothing but", { exact: false }))
+      .element(
+        page.getByText("That name held nothing but", { exact: false }).first(),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByText("trailing comma", { exact: false }))
@@ -732,7 +734,9 @@ describe("direct exchange confirm and start", () => {
 
     await expect
       .element(
-        page.getByText(CSV_DELIMITER_SINGLE_COLUMN_REMEDY, { exact: false }),
+        page
+          .getByText(CSV_DELIMITER_SINGLE_COLUMN_REMEDY, { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
     await expect
@@ -801,7 +805,9 @@ describe("direct exchange confirm and start", () => {
 
     await expect
       .element(
-        page.getByText(CSV_DELIMITER_SINGLE_COLUMN_REMEDY, { exact: false }),
+        page
+          .getByText(CSV_DELIMITER_SINGLE_COLUMN_REMEDY, { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
     await expect
@@ -854,7 +860,9 @@ describe("direct exchange confirm and start", () => {
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
-        page.getByText(CSV_DELIMITER_SINGLE_COLUMN_REMEDY, { exact: false }),
+        page
+          .getByText(CSV_DELIMITER_SINGLE_COLUMN_REMEDY, { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
 

@@ -34,6 +34,7 @@ import {
 } from "./useDeferredAnnouncement";
 import { AsyncConfirmButton } from "./AsyncConfirmButton";
 import { BusyButton } from "./BusyButton";
+import { SpokenAlert } from "./SpokenAlert";
 import { StatusRegion } from "./StatusRegion";
 import { focusHeadingWhenGone } from "./focusWhenGone";
 import { triggerBlobDownload } from "./blobDownload";
@@ -288,14 +289,9 @@ export function SigningIdentities({
         />
       )}
       {refusal !== undefined && (
-        <Alert
-          color="error"
-          role={alertRoleFor("error")}
-          title={refusal.title}
-          mb="sm"
-        >
+        <SpokenAlert color="error" title={refusal.title} mb="sm">
           {refusal.message}
-        </Alert>
+        </SpokenAlert>
       )}
       <NewIdentityForm
         name={name}
@@ -426,10 +422,11 @@ function IdentityRow({
 
 /**
  * What a status region says of a new identity's offer, which is outside the
- * region: that the key was made and what can only be done now, then each save
- * of its file. The region is empty before each, so that a sentence in the words
- * of the last one is a change, and the sentence comes after the page's other
- * lines, such as the one saying that the invitation can be created.
+ * region: that the key was made and what can only be done now, then each start
+ * of its file's download, whose end the browser does not report. The region is
+ * empty before each, so that a sentence in the words of the last one is a
+ * change, and the sentence comes after the page's other lines, such as the one
+ * saying that the invitation can be created.
  */
 export function useSpokenIdentityOffer(
   offered: OfferedIdentity | undefined,
@@ -442,7 +439,7 @@ export function useSpokenIdentityOffer(
   if (offered === undefined || due !== occurrence) return "";
   return offered.timesSaved === 0
     ? `The signing key "${offered.identity.name}" was made. To use it outside this browser, save it to a file. You can only do this now.`
-    : `The signing key "${offered.identity.name}" was saved to a file. Keep the file private.`;
+    : `The download of the signing key "${offered.identity.name}" was started. Check that it reached your downloads folder, and keep the file private.`;
 }
 
 /**
@@ -471,8 +468,9 @@ export function NewIdentityFileOffer({
       {written ? (
         <>
           <p className={styles.small}>
-            Find the file in your browser&apos;s downloads. Keep it private:
-            anyone with it can sign as you.
+            The download was started. Check that the file reached your downloads
+            folder before you choose Done. Keep it private: anyone with it can
+            sign as you.
           </p>
           <p className={styles.small}>
             On the command line machine, make the file readable only by you, set{" "}

@@ -61,6 +61,7 @@ import {
   useHostKeyConfirmation,
 } from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
@@ -480,14 +481,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   so keep it where only you can read it.
                 </p>
                 {exportFailed && (
-                  <Alert
-                    role="alert"
+                  <SpokenAlert
                     color="error"
                     title="Could not save the backup"
                     mb="sm"
                   >
                     Nothing changed here; try again.
-                  </Alert>
+                  </SpokenAlert>
                 )}
                 {accountingLeftOut && <BackupLeftOutAccountingAlert />}
                 <BackupMissingDisclosureAlert note={missingDisclosure} />

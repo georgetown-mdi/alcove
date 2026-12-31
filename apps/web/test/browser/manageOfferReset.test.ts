@@ -181,7 +181,7 @@ describe("the recurring-save offer after a refused deposit", () => {
     // is refused over the header and the offer names the column.
     await saveButton().click();
     await expect
-      .element(page.getByText("Column 5", { exact: false }))
+      .element(page.getByText("Column 5", { exact: false }).first())
       .toBeInTheDocument();
     await expect.element(saveButton()).toBeDisabled();
 
@@ -218,7 +218,7 @@ describe("the acceptor's offer after a refused deposit", () => {
     // is refused over the header and the offer names the column.
     await saveButton().click();
     await expect
-      .element(page.getByText("Column 3", { exact: false }))
+      .element(page.getByText("Column 3", { exact: false }).first())
       .toBeInTheDocument();
     await expect.element(saveButton()).toBeDisabled();
 

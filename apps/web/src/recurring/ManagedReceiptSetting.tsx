@@ -4,6 +4,7 @@ import { Alert } from "@mantine/core";
 
 import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
 import { BusyButton } from "@components/BusyButton";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { getSigningIdentity } from "@psi/signingIdentityStore";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
@@ -134,15 +135,14 @@ export function ManagedReceiptSetting({
         <p className={`${styles.small} ${styles.sub}`}>{partnerNote}</p>
       )}
       {failed && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           title="That could not be saved"
           mt="sm"
           mb="sm"
         >
           The receipt setting was not saved. Nothing changed; try again.
-        </Alert>
+        </SpokenAlert>
       )}
       <StatusRegion>
         {saved && !failed && (

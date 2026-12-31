@@ -1367,7 +1367,9 @@ describe("the hosted inviter screen with a private key file", () => {
       await expect.element(retry, { timeout: 30_000 }).toBeInTheDocument();
       await expect
         .element(
-          page.getByText(/Choose a private key file to sign in with instead/),
+          page
+            .getByText(/Choose a private key file to sign in with instead/)
+            .first(),
         )
         .toBeInTheDocument();
       await signInWithKeyFile(keyFile.text);

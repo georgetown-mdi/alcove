@@ -320,7 +320,12 @@ describe("the list", () => {
     ).toBe("success");
     await expect
       .element(
-        page.getByText("Find the file in your browser", { exact: false }),
+        page.getByText(
+          "The download was started. Check that the file reached your " +
+            "downloads folder before you choose Done. Keep it private: " +
+            "anyone with it can sign as you.",
+          { exact: true },
+        ),
       )
       .toBeInTheDocument();
     await expect
@@ -399,13 +404,12 @@ describe("the list", () => {
     );
     await expect
       .element(
-        page
-          .getByRole("alert")
-          .getByText(
-            "This file's private key is damaged or does not match its " +
-              "certificate. Choose the signing key file the key was made with, " +
-              "or make a new key.",
-          ),
+        page.getByRole("status").filter({
+          hasText:
+            "The signing key was not added. This file's private key is " +
+            "damaged or does not match its certificate. Choose the signing " +
+            "key file the key was made with, or make a new key.",
+        }),
       )
       .toBeInTheDocument();
 
@@ -469,7 +473,9 @@ describe("the list", () => {
     );
     await expect
       .element(
-        page.getByRole("alert").getByText(OVERSIZE_IDENTITY_FILE_MESSAGE),
+        page
+          .getByRole("status")
+          .filter({ hasText: OVERSIZE_IDENTITY_FILE_MESSAGE }),
       )
       .toBeInTheDocument();
     await expect.element(saveControl).toBeInTheDocument();
@@ -481,10 +487,8 @@ describe("the list", () => {
     await expect
       .element(
         page
-          .getByRole("alert")
-          .getByText("This file is not a signing key file.", {
-            exact: false,
-          }),
+          .getByRole("status")
+          .filter({ hasText: "This file is not a signing key file." }),
       )
       .toBeInTheDocument();
     await expect
@@ -576,7 +580,7 @@ describe("the list", () => {
     const madeText = (name: string) =>
       `The signing key "${name}" was made. To use it outside this browser, save it to a file. You can only do this now.`;
     const savedText = (name: string) =>
-      `The signing key "${name}" was saved to a file. Keep the file private.`;
+      `The download of the signing key "${name}" was started. Check that it reached your downloads folder, and keep the file private.`;
     const makeButton = page.getByRole("button", {
       name: "Make a new signing key",
     });

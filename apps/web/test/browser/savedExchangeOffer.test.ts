@@ -697,7 +697,7 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
     await field().fill("not an invitation");
     await use().click();
     await expect
-      .element(page.getByText("The invitation was not read"))
+      .element(page.getByText("The invitation was not read").first())
       .toBeInTheDocument();
   });
 

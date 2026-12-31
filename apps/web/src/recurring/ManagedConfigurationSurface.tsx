@@ -6,6 +6,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { DisclosureSection } from "@components/DisclosureSection";
 import { RunCommandLines } from "@components/RunCommandLines";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import { updateManagedExchangeLocalFields } from "@psi/managed/managedExchangeStore";
@@ -186,15 +187,14 @@ function ConfigurationExportPanel({
   );
   if (state.kind === "refused")
     return (
-      <Alert
-        role="alert"
+      <SpokenAlert
         color="error"
         title="This configuration cannot be exported"
         mt="sm"
         mb="sm"
       >
         {state.reason}
-      </Alert>
+      </SpokenAlert>
     );
   const { composed, lines } = state;
   const configFile = composed.config;

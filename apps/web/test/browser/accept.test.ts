@@ -1002,9 +1002,9 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
     );
-    const refusal = page
-      .getByRole("alert")
-      .filter({ hasText: "Could not read your file" });
+    const refusal = page.getByRole("group", {
+      name: "Could not read your file",
+    });
     await expect.element(refusal).toHaveFocus();
     // The same refusal of a second press, by key, takes the focus again.
     const accept = page.getByRole("button", { name: "Accept and continue" });
@@ -1109,9 +1109,7 @@ describe("acceptor screen: the separator changed while the file is read", () => 
 
     await separator().selectOptions(";");
     await expect
-      .element(
-        page.getByRole("alert").filter({ hasText: "Could not read your file" }),
-      )
+      .element(page.getByRole("group", { name: "Could not read your file" }))
       .toBeInTheDocument();
     await flushPendingUpdates();
     await expect.element(separator()).toHaveFocus();
@@ -1125,9 +1123,7 @@ describe("acceptor screen: the separator changed while the file is read", () => 
 
     csvLoadHarness.resolve?.(Promise.reject(new Error("torn mid-read")));
     await expect
-      .element(
-        page.getByRole("alert").filter({ hasText: "Could not read your file" }),
-      )
+      .element(page.getByRole("group", { name: "Could not read your file" }))
       .toBeInTheDocument();
     await flushPendingUpdates();
     await expect.element(name).toHaveFocus();
@@ -4093,7 +4089,7 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
       payload: { send: [{ name: "dose" }] },
     });
     await expect
-      .element(page.getByText("Cannot accept this invitation"))
+      .element(page.getByText("Cannot accept this invitation").first())
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
       "payload.receive must be empty when expects_output is false",

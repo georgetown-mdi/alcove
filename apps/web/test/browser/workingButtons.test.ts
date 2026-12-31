@@ -374,7 +374,7 @@ test.each([
   await expectWorkingWithFocus(label, true);
   answer();
   await expect
-    .element(page.getByText("The signing key was not added"))
+    .element(page.getByText("The signing key was not added").first())
     .toBeInTheDocument();
   await expectWorkingWithFocus(label, false);
 });

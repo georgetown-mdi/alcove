@@ -13,6 +13,7 @@ import {
   consoleSharedFolderPair,
 } from "@psi/sharedFolderWords";
 import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import styles from "@styles/app.module.css";
@@ -272,14 +273,13 @@ export function DirectServerSection({
       <RunDiagnosticsCard draft={runDiagnostics} onChange={onRunDiagnostics} />
 
       {splitDirectoryProblem !== undefined && (
-        <Alert
-          role="alert"
+        <SpokenAlert
           color="error"
           icon={<IconAlertTriangle aria-hidden />}
           title={SPLIT_RETAIN_REQUIRED_TITLE}
         >
           {splitDirectoryProblem}
-        </Alert>
+        </SpokenAlert>
       )}
 
       <Group>

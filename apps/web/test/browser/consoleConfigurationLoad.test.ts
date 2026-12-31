@@ -2124,7 +2124,7 @@ describe("the open configuration over the files it is derived across", () => {
 
     release();
     const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).toBeInTheDocument();
     await expect.element(busy).not.toBeInTheDocument();
     await expect.element(start).toBeDisabled();
     expect(configReads).toHaveLength(reads + 1);
@@ -2147,14 +2147,14 @@ describe("the open configuration over the files it is derived across", () => {
 
     await page.getByRole("button", { name: "Start over" }).click();
     const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).toBeInTheDocument();
     await expect.element(start).toBeDisabled();
     expect(configReads.length).toBe(reads);
 
     await page
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
-    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).not.toBeInTheDocument();
     await expect.element(start).toBeEnabled();
     expect(configReads.length).toBe(reads + 1);
   });
@@ -2196,7 +2196,7 @@ describe("the open configuration over the files it is derived across", () => {
 
     await page.getByRole("button", { name: "Start over" }).click();
     const { title } = UNCONFIRMED_WRITE_ALERTS["partner-certificate"];
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).toBeInTheDocument();
     await expect.element(start).toBeDisabled();
     await expectPinShown(pinned);
     expect(configReads).toHaveLength(reads);
@@ -2205,7 +2205,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
     await expectPinShown(presented);
-    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).not.toBeInTheDocument();
     await expect.element(start).toBeEnabled();
     expect(createdBodies).toHaveLength(1);
   });
@@ -2375,7 +2375,7 @@ describe("the open configuration over the files it is derived across", () => {
     );
     release();
     const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).toBeInTheDocument();
     await expect.element(startOpened()).toBeDisabled();
     expect(configReads).toHaveLength(1);
 
@@ -2512,7 +2512,7 @@ describe("the open configuration over the files it is derived across", () => {
   }
 
   const unconfirmedApply = () =>
-    page.getByText(UNCONFIRMED_WRITE_ALERTS["terms-apply"].title);
+    page.getByText(UNCONFIRMED_WRITE_ALERTS["terms-apply"].title).first();
 
   const reopenButton = () =>
     page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
@@ -2888,7 +2888,7 @@ describe("the open configuration over the files it is derived across", () => {
       await save.click();
       await flushPendingUpdates();
       expect(savedBodies).toHaveLength(saves);
-      const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS);
+      const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS).first();
       await expect.element(notSaved).toBeVisible();
       await page
         .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
@@ -2949,7 +2949,7 @@ describe("the open configuration over the files it is derived across", () => {
     expect(termsUpdateAnswer.requests).toBe(0);
     const saves = savedBodies.length;
     await startOpened().click();
-    const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS);
+    const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS).first();
     await expect.element(notSaved).toBeVisible();
     expect(savedBodies).toHaveLength(saves);
     expect(createdBodies).toHaveLength(1);
@@ -3568,7 +3568,7 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeDisabled();
     await expect.element(removeAccount).toBeDisabled();
     release();
-    await expect.element(page.getByText(refusal)).toBeInTheDocument();
+    await expect.element(page.getByText(refusal).first()).toBeInTheDocument();
     await expect.element(field).not.toHaveAttribute("readonly");
     await expect.element(removeAccount).toBeEnabled();
     await page.getByRole("button", { name: "Done" }).click();
@@ -3622,7 +3622,7 @@ describe("the open configuration over the files it is derived across", () => {
     await remove.click();
     await saveChanges().click();
     await expect
-      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title).first())
       .toBeInTheDocument();
     const release = holdAnswers(readHold);
     await reopenButton().click();
@@ -3763,7 +3763,9 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(page.getByText("Your changes were not saved to alcove.yaml"))
+      .element(
+        page.getByText("Your changes were not saved to alcove.yaml").first(),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText(refusal).first()).toBeInTheDocument();
     expect(createdBodies).toEqual([]);
@@ -4665,7 +4667,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(page.getByText(OPENED_SAVED_NOT_STARTED_TITLE))
+      .element(page.getByText(OPENED_SAVED_NOT_STARTED_TITLE).first())
       .toBeInTheDocument();
     expect(writes).toEqual(["save"]);
   });
@@ -4766,7 +4768,7 @@ describe("the open configuration over the files it is derived across", () => {
   async function startStopsOnce(stop: string): Promise<void> {
     await startButton().click();
     await expect
-      .element(page.getByRole("alert").filter({ hasText: stop }))
+      .element(page.getByRole("status").filter({ hasText: stop }))
       .toBeVisible();
     await expect.element(startButton()).toBeEnabled();
     await flushPendingUpdates();
@@ -5084,7 +5086,7 @@ describe("the open configuration over the files it is derived across", () => {
     release();
     await expect
       .element(
-        page.getByRole("alert").filter({ hasText: SHARED_FOLDER_KEY_STOP }),
+        page.getByRole("status").filter({ hasText: SHARED_FOLDER_KEY_STOP }),
       )
       .toBeVisible();
     await expect
@@ -5117,7 +5119,7 @@ describe("the open configuration over the files it is derived across", () => {
     await changeFolder("/new");
     await startButton().click();
     await expect
-      .element(page.getByRole("alert").filter({ hasText: error }))
+      .element(page.getByRole("status").filter({ hasText: error }))
       .toBeVisible();
     expect(writes).toEqual([]);
     await expectOfferedAgain();
@@ -5142,7 +5144,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(
         page
-          .getByRole("alert")
+          .getByRole("status")
           .filter({ hasText: SHARED_FOLDER_UNCHECKED_STOP }),
       )
       .toBeVisible();
@@ -5355,29 +5357,30 @@ describe("the open configuration over the files it is derived across", () => {
       failingRead.on = true;
       failingRead.answer = answer;
       await startButton().click();
-      const alert = page
-        .getByRole("alert")
+      const spoken = page
+        .getByRole("status")
         .filter({ hasText: OPENED_SAVED_NOT_STARTED_TITLE });
       await expect
-        .element(alert.getByText(message, { exact: true }))
+        .element(page.getByText(message, { exact: true }))
         .toBeVisible();
+      await expect.element(spoken).toMatchTextContent(message);
       await flushPendingUpdates();
       expect(writes).toEqual(["save"]);
       expect(createdBodies).toEqual([]);
-      await alert
-        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
-        .click();
-      const notReopened = page.getByRole("alert").filter({
+      const reopen = page.getByRole("button", {
+        name: REOPEN_CONFIGURATION_LABEL,
+      });
+      await reopen.click();
+      const notReopened = page.getByRole("status").filter({
         hasText: "The console could not open alcove.yaml again",
       });
       await expect
-        .element(notReopened.getByText(reason, { exact: true }))
+        .element(page.getByText(reason, { exact: true }))
         .toBeVisible();
-      await expect.element(alert).not.toBeInTheDocument();
+      await expect.element(notReopened).toMatchTextContent(reason);
+      await expect.element(spoken).not.toBeInTheDocument();
       failingRead.on = false;
-      await notReopened
-        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
-        .click();
+      await reopen.click();
       await expect.element(notReopened).not.toBeInTheDocument();
       await startRuns();
       expect(createdBodies).toEqual([
@@ -5722,7 +5725,7 @@ describe("the open configuration over the files it is derived across", () => {
     laterSaveAnswer.answer = { status: 500, body: {} };
     await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
     await expect
-      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title).first())
       .toBeInTheDocument();
     await expect.element(use).toBeDisabled();
     await expect
@@ -5793,7 +5796,9 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(page.getByText("Your changes were not saved to alcove.yaml"))
+      .element(
+        page.getByText("Your changes were not saved to alcove.yaml").first(),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText(refusal).first()).toBeInTheDocument();
     await expect
@@ -6371,7 +6376,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await changeTerms();
       await page.getByRole("button", { name: action }).click();
       await expect
-        .element(page.getByText("A transform step cannot be built"))
+        .element(page.getByText("A transform step cannot be built").first())
         .toBeInTheDocument();
       expect(savedBodies).toEqual([]);
       expect(createdBodies).toEqual([]);
@@ -7247,7 +7252,9 @@ describe("the review step of an opened configuration's run", () => {
     laterSaveRefusal.body = { error: "The file changed since you opened it." };
     await startButton().click();
     await expect
-      .element(page.getByText("Your changes were not saved to alcove.yaml"))
+      .element(
+        page.getByText("Your changes were not saved to alcove.yaml").first(),
+      )
       .toBeInTheDocument();
     expect(warned.query()).toBeNull();
     expect(createdBodies).toEqual([]);
@@ -7644,7 +7651,9 @@ describe("the review step of an opened configuration's run", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.body))
+      .element(
+        statusSaying(TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.body).first(),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
@@ -7879,7 +7888,7 @@ describe("the review step of an opened configuration's run", () => {
     await userEvent.fill(days, "45");
     await releaseApply();
     const { title } = UNCONFIRMED_WRITE_ALERTS["terms-apply"];
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).toBeInTheDocument();
     await expect.element(startButton()).toBeDisabled();
     await expect.element(applyButton()).toBeDisabled();
     await expect
@@ -7904,17 +7913,19 @@ describe("the review step of an opened configuration's run", () => {
     });
     await reopen.click();
     await expect
-      .element(page.getByText(/console could not read your working folder/))
+      .element(
+        page.getByText(/console could not read your working folder/).first(),
+      )
       .toBeInTheDocument();
     expect(configReads.length).toBe(reads + 1);
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).toBeInTheDocument();
     await expect.element(startButton()).toBeDisabled();
     await expect.element(days).toHaveValue("45");
 
     failingRead.on = false;
     await reopen.click();
     await expect.element(appliedKeysLine()).toBeInTheDocument();
-    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(page.getByText(title).first()).not.toBeInTheDocument();
     await expect.element(startButton()).toBeEnabled();
     await expect
       .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
@@ -7944,13 +7955,15 @@ describe("the review step of an opened configuration's run", () => {
       await expect.poll(() => savedBodies.length).toBe(1);
       await applyButton().click();
       await expect.poll(() => applyTermsRoute.requests).toBe(1);
-      const unconfirmed = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title);
+      const unconfirmed = page
+        .getByText(UNCONFIRMED_WRITE_ALERTS.save.title)
+        .first();
       const reads = configReads.length;
       releaseSave();
       if (!together) await expect.element(unconfirmed).toBeInTheDocument();
       await releaseApply();
       await expect
-        .element(page.getByText(TERMS_APPLY_APPLIED_UNOPENED_TEXT))
+        .element(page.getByText(TERMS_APPLY_APPLIED_UNOPENED_TEXT).first())
         .toBeInTheDocument();
       expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
       await expect.element(unconfirmed).toBeInTheDocument();
@@ -8042,7 +8055,7 @@ describe("the review step of an opened configuration's run", () => {
     const reads = configReads.length;
     release();
     await expect
-      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title).first())
       .toBeInTheDocument();
     await expect.element(startButton()).toBeDisabled();
     expect(configReads.length).toBe(reads);
@@ -8078,7 +8091,7 @@ describe("the review step of an opened configuration's run", () => {
       const create = page.getByRole("button", { name: /^Create invitation/ });
       await expect.element(create).toBeInTheDocument();
       release();
-      const alert = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title);
+      const alert = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title).first();
       await expect.element(alert).toBeInTheDocument();
       const main = page.getByRole("button", {
         name: /^(Create invitation|Start exchange)/,
@@ -8086,7 +8099,9 @@ describe("the review step of an opened configuration's run", () => {
       await expect.element(main).toBeDisabled();
       await reopen.click();
       await expect
-        .element(page.getByText(/close the configuration on the file step/))
+        .element(
+          page.getByText(/close the configuration on the file step/).first(),
+        )
         .toBeInTheDocument();
       await expect.element(alert).toBeInTheDocument();
 
@@ -8190,7 +8205,7 @@ describe("the review step of an opened configuration's run", () => {
       const reads = configReads.length;
       await action().click();
       await expect
-        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title))
+        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title).first())
         .toBeInTheDocument();
       await expect.element(startButton()).toBeDisabled();
       expect(configReads.length).toBe(reads);
@@ -8200,10 +8215,37 @@ describe("the review step of an opened configuration's run", () => {
         .click();
       await expect.element(startButton()).toBeEnabled();
       await expect
-        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title))
+        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title).first())
         .not.toBeInTheDocument();
     },
   );
+
+  test("an opening again that fails the way the last one did is spoken again", async () => {
+    await goToReview({}, undefined, undefined, undefined, {
+      saveAnswerLost: true,
+    });
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    const reopen = page.getByRole("button", {
+      name: REOPEN_CONFIGURATION_LABEL,
+    });
+    const spoken = page
+      .getByRole("status")
+      .filter({ hasText: UNCONFIRMED_WRITE_ALERTS.save.title });
+    const timeout = 5000;
+    failingRead.on = true;
+    await reopen.click();
+    await expect
+      .element(spoken, { timeout })
+      .toMatchTextContent("The console could not read your working folder.");
+    const region = spoken.element();
+    const said = region.textContent;
+
+    const release = holdAnswers(readHold);
+    await reopen.click();
+    await expect.poll(() => region.textContent).toBe("");
+    release();
+    await expect.poll(() => region.textContent, { timeout }).toBe(said);
+  });
 
   test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {
     await goToReview();

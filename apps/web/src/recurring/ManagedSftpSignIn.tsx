@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Alert, Button, Checkbox, Group, Text } from "@mantine/core";
+import { Button, Checkbox, Group, Text } from "@mantine/core";
 
 import {
   KEPT_SIGN_IN_NOTE,
@@ -21,6 +21,7 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 import { SftpSignInFields } from "@web/SftpSignInFields";
+import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import { givenSignInOutdatedText } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
@@ -498,14 +499,9 @@ export function ManagedSftpSignIn({
         )
       )}
       {writeFailure !== undefined && (
-        <Alert
-          role="alert"
-          color="error"
-          title={SIGN_IN_NOT_CHANGED_TITLE}
-          mt="sm"
-        >
+        <SpokenAlert color="error" title={SIGN_IN_NOT_CHANGED_TITLE} mt="sm">
           {writeFailure}
-        </Alert>
+        </SpokenAlert>
       )}
       <StatusRegion>
         {done !== undefined && (

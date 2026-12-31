@@ -62,6 +62,7 @@ import {
 import { BusyButton } from "../components/BusyButton";
 import { DisclosureSection } from "../components/DisclosureSection";
 import { NamedStepNumberInput } from "../components/NamedStepNumberInput";
+import { SpokenAlert } from "../components/SpokenAlert";
 import { StatusRegion } from "../components/StatusRegion";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
@@ -809,8 +810,7 @@ export function ReceiptsCard({
         )}
 
         {problems.length > 0 && (
-          <Alert
-            role="alert"
+          <SpokenAlert
             color="error"
             icon={<IconAlertTriangle aria-hidden />}
             title="These settings cannot be used"
@@ -820,7 +820,7 @@ export function ReceiptsCard({
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
-          </Alert>
+          </SpokenAlert>
         )}
       </Stack>
     </DisclosureSection>

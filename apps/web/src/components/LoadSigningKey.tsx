@@ -1,7 +1,5 @@
-import { Alert, FileButton } from "@mantine/core";
+import { FileButton } from "@mantine/core";
 import { useRef } from "react";
-
-import { alertRoleFor } from "@theme";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
@@ -11,6 +9,7 @@ import {
 } from "@psi/signingIdentityStore";
 
 import { BusyButton } from "./BusyButton";
+import { SpokenAlert } from "./SpokenAlert";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 
@@ -75,12 +74,8 @@ export function LoadSigningKeyButton({
 /** Why a signing key was not made or loaded. */
 export function SigningKeyRefusal({ message }: { message: string }) {
   return (
-    <Alert
-      color="error"
-      role={alertRoleFor("error")}
-      title="The signing key was not added"
-    >
+    <SpokenAlert color="error" title="The signing key was not added">
       {message}
-    </Alert>
+    </SpokenAlert>
   );
 }

@@ -549,18 +549,14 @@ describe("the file chooser's announcements", () => {
     [
       "a folder that could not be read",
       { kind: "entries", configured: true, readable: false, entries: [] },
-      "Could not read the folder that holds alcove.yaml",
+      "",
     ],
     [
       "no file in the folder",
       { kind: "entries", configured: true, readable: true, entries: [] },
       "No files in the folder that holds alcove.yaml",
     ],
-    [
-      "a listing that did not come back",
-      { kind: "error" },
-      "Could not list the folder that holds alcove.yaml",
-    ],
+    ["a listing that did not come back", { kind: "error" }, ""],
     [
       "one file",
       {

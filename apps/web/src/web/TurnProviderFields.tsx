@@ -27,7 +27,8 @@ export const TURN_PROVIDER_INTRO =
  * kept. */
 export const TURN_PROVIDER_TOKEN_AT_REST =
   "The token is saved in this browser, where anyone who can open this " +
-  "browser profile can read it. Use a TURN key made for this browser alone.";
+  "browser profile, or copy its files, can read it. Use a TURN key made for " +
+  "this browser alone.";
 
 /** What the token field of a one-off exchange states instead. */
 export const TURN_PROVIDER_TOKEN_ONE_OFF =

@@ -18,7 +18,7 @@ Alcove, in the version this report is published with. The first release to inclu
 
 ## Report Date
 
-December 29, 2026
+December 31, 2026
 
 ## Product Description
 
@@ -155,7 +155,7 @@ Notes: This table answers for the web application and the console only.
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | Error messages say what happened and what to do about it. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
-| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, a finished run and its number of matches, failures, saved settings, a new signing key, and copying are announced without moving focus or by moving it to the message, and NVDA spoke them. VoiceOver spoke most of those it had missed, after they were fixed, the title and the reason of a stopped run among them. It did not speak a new signing key made on the web application's page that creates an invitation. That has been fixed since, and VoiceOver then spoke it. Known fault: of some other error notices, those that appear without taking the focus, VoiceOver speaks the title and not the reason, which is in the text below it. |
+| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, a finished run and its number of matches, failures, saved settings, a new signing key, and copying are announced without moving focus or by moving it to the message, and NVDA spoke them. VoiceOver spoke most of those it had missed, after they were fixed, the title and the reason of a stopped run among them. It did not speak a new signing key made on the web application's page that creates an invitation. That has been fixed since, and VoiceOver then spoke it. Of some other error notices, those that appear without taking the focus, it spoke the title and not the reason, which is in the text below it. That has been changed since and checked by tests only, so it has not been shown that a screen reader speaks the reason. |
 
 ## Evidence
 

@@ -23,6 +23,7 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useSavedExchangeSigning } from "@web/savedExchangeSigning";
 
 import { BusyButton } from "@components/BusyButton";
+import { SpokenAlert } from "@components/SpokenAlert";
 import styles from "@styles/app.module.css";
 
 import {
@@ -334,9 +335,9 @@ export function NoticeAlert({
       );
     case "expired":
       return (
-        <Alert role="alert" color="error" title="The invitation has expired">
+        <SpokenAlert color="error" title="The invitation has expired">
           {PARTNER_REINVITE_EXPIRED}
-        </Alert>
+        </SpokenAlert>
       );
     case "in-use":
       return (
@@ -346,17 +347,13 @@ export function NoticeAlert({
       );
     case "used-before":
       return (
-        <Alert
-          role="alert"
-          color="error"
-          title="The invitation was used before"
-        >
+        <SpokenAlert color="error" title="The invitation was used before">
           {PARTNER_REINVITE_USED_BEFORE}
-        </Alert>
+        </SpokenAlert>
       );
     case "unreadable":
       return (
-        <Alert role="alert" color="error" title="The invitation was not read">
+        <SpokenAlert color="error" title="The invitation was not read">
           {partnerReinviteUnreadableParagraphs(notice).map(
             (paragraph, index) => (
               <p
@@ -367,13 +364,13 @@ export function NoticeAlert({
               </p>
             ),
           )}
-        </Alert>
+        </SpokenAlert>
       );
     case "failed":
       return (
-        <Alert role="alert" color="error" title="The invitation was not used">
+        <SpokenAlert color="error" title="The invitation was not used">
           {notice.message}
-        </Alert>
+        </SpokenAlert>
       );
   }
 }

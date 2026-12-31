@@ -50,6 +50,7 @@ import { AppPage } from "@components/AppPage";
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
 import { BusyButton } from "@components/BusyButton";
 import { SigningIdentities } from "@components/SigningIdentities";
+import { SpokenAlert } from "@components/SpokenAlert";
 import styles from "@styles/app.module.css";
 
 import {
@@ -1293,7 +1294,7 @@ function ImportFailure({ failure }: { failure: ImportFailureAlert }) {
   const shown = { title: failure.title, children: failure.reason, mb: "sm" };
   switch (failure.color) {
     case "error":
-      return <Alert {...shown} color="error" role="alert" />;
+      return <SpokenAlert {...shown} color="error" />;
     case "warn":
       return <Alert {...shown} color="warn" role="presentation" />;
     case "info":

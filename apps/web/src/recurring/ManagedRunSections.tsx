@@ -10,6 +10,7 @@ import { dateLabel } from "@psi/formatting";
 import { deriveManagedBackupState } from "@psi/managed/managedBackupState";
 
 import { BusyButton } from "@components/BusyButton";
+import { SpokenAlert } from "@components/SpokenAlert";
 import styles from "@styles/app.module.css";
 import { useHashTarget } from "@components/useHashTarget";
 
@@ -93,8 +94,7 @@ const BACKUP_HOLDS_ACCOUNTING_NOTE =
  * too large for the file. */
 export function BackupLeftOutAccountingAlert() {
   return (
-    <Alert
-      role="alert"
+    <SpokenAlert
       color="warn"
       title="The latest backup does not contain the accounting of disclosures"
       mb="sm"
@@ -102,7 +102,7 @@ export function BackupLeftOutAccountingAlert() {
       The accounting was too large for a backup file. The backup still restores
       the exchange. If this exchange&apos;s page lists the disclosures, export
       them there as CSV to keep a copy.
-    </Alert>
+    </SpokenAlert>
   );
 }
 
@@ -174,14 +174,9 @@ export function BackupPanel({
       <p className={styles.small}>{runElsewhereNotice(scheduleOn)}</p>
       <p className={styles.small}>{COMMAND_LINE_LEAVES_ACCOUNTING_NOTE}</p>
       {failed && (
-        <Alert
-          role="alert"
-          color="error"
-          title="Could not save the backup"
-          mb="sm"
-        >
+        <SpokenAlert color="error" title="Could not save the backup" mb="sm">
           Nothing changed here; try again.
-        </Alert>
+        </SpokenAlert>
       )}
       {accountingLeftOut && <BackupLeftOutAccountingAlert />}
       <BackupMissingDisclosureAlert note={missingDisclosure} />

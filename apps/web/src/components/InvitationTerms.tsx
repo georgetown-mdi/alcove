@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 
 import {
-  Alert,
   Checkbox,
   Collapse,
   Group,
@@ -49,6 +48,7 @@ import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { ColumnChips } from "@components/ColumnChips";
 import { LessCertainInfo } from "@components/LessCertainInfo";
+import { SpokenAlert } from "@components/SpokenAlert";
 
 import {
   ACCEPTED_INVITATION_ALLOWED_RELAYS_SCOPE,
@@ -1564,15 +1564,14 @@ export function InvitationTerms({
                 alone, not on the control: a pair the caller refuses is stated
                 whether or not this invitation admits a control. */}
               {acceptorDeduplicate?.refusal !== undefined && (
-                <Alert
-                  role="alert"
+                <SpokenAlert
                   color="error"
                   icon={<IconAlertCircle aria-hidden />}
                   title="These two settings cannot run together"
                   mt="xs"
                 >
                   {acceptorDeduplicate.refusal}
-                </Alert>
+                </SpokenAlert>
               )}
               {/* What the INVITING party's deduplicate reveals, and whose
                 records are grouped to reveal it. Shared wording with the CLI

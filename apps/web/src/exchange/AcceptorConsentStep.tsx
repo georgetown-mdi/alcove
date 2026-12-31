@@ -164,17 +164,15 @@ export function AcceptorConsentStep({
         </FocusedAlert>
       )}
       {parseAlert !== undefined && (
-        <Alert
+        <FocusedAlert
           ref={parseAlertRef}
-          tabIndex={-1}
-          role="alert"
           color="error"
           title={parseAlert.title}
           icon={<IconAlertCircle aria-hidden />}
           mt="md"
         >
           <span style={{ whiteSpace: "pre-line" }}>{parseAlert.message}</span>
-        </Alert>
+        </FocusedAlert>
       )}
       {sanitizedNotice !== undefined && (
         <Alert

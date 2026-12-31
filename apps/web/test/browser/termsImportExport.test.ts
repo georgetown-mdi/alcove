@@ -49,6 +49,8 @@ const pasteBox = () =>
     name: "Paste a JSON or YAML linkage-terms document to import",
   });
 const importButton = () => page.getByRole("button", { name: "Import" });
+const spokenRefusal = () =>
+  page.getByRole("status").filter({ hasText: "Could not import" });
 
 afterEach(app.unmount);
 
@@ -58,7 +60,7 @@ describe("TermsImportExport", () => {
     await userEvent.fill(pasteBox(), "not json or yaml: [");
     await userEvent.click(importButton());
     await expect
-      .element(page.getByText("Could not import these terms"))
+      .element(page.getByText("Could not import these terms").first())
       .toBeInTheDocument();
 
     await userEvent.type(pasteBox(), " ");
@@ -73,7 +75,7 @@ describe("TermsImportExport", () => {
     await userEvent.fill(pasteBox(), "not json or yaml: [");
     await userEvent.click(importButton());
     await expect
-      .element(page.getByText("Could not import these terms"))
+      .element(page.getByText("Could not import these terms").first())
       .toBeInTheDocument();
 
     await userEvent.clear(pasteBox());
@@ -184,11 +186,10 @@ describe("TermsImportExport checks the draft a paste produces", () => {
     await userEvent.fill(pasteBox(), JSON.stringify(document));
     await userEvent.click(importButton());
     await expect
-      .element(page.getByText("Could not import these terms"))
-      .toBeInTheDocument();
-    expect(page.getByRole("status").element().textContent).toMatch(
-      /^These terms set custom constraints on one or more linkage fields/,
-    );
+      .element(spokenRefusal())
+      .toMatchTextContent(
+        /^Could not import these terms\. These terms set custom constraints on one or more linkage fields/,
+      );
   }
 
   test("refuses a pasted cleaning that declares a field with custom constraints", async () => {
@@ -258,16 +259,15 @@ describe("TermsImportExport checks the draft a paste produces", () => {
     );
     await userEvent.click(importButton());
     await expect
-      .element(page.getByText("Could not import these terms"))
-      .toBeInTheDocument();
-    expect(page.getByRole("status").element().textContent).toBe(
-      "ssn4: these terms declare it as a Social Security number field, but " +
-        "your columns build a field of that name as a Last 4 of Social " +
-        "Security number field, so the terms are refused. The name ssn4 " +
-        "cannot name a Social Security number field, because it is the " +
-        "standard name of a Last 4 of Social Security number field. Rename " +
-        "the field in the configuration, then paste the configuration again.",
-    );
+      .element(spokenRefusal())
+      .toHaveTextContent(
+        "Could not import these terms. ssn4: these terms declare it as a Social Security number field, but " +
+          "your columns build a field of that name as a Last 4 of Social " +
+          "Security number field, so the terms are refused. The name ssn4 " +
+          "cannot name a Social Security number field, because it is the " +
+          "standard name of a Last 4 of Social Security number field. Rename " +
+          "the field in the configuration, then paste the configuration again.",
+      );
     expect(imported).toEqual([]);
   });
 

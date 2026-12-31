@@ -69,7 +69,7 @@ describe("manage-exchange offer refusal", () => {
     );
 
     await expect
-      .element(page.getByText("Column 2", { exact: false }))
+      .element(page.getByText("Column 2", { exact: false }).first())
       .toBeInTheDocument();
     await expect
       .element(
@@ -110,7 +110,9 @@ describe("manage-exchange offer refusal", () => {
 
     await expect
       .element(
-        page.getByText("Your one-off exchange is unaffected", { exact: false }),
+        page
+          .getByText("Your one-off exchange is unaffected", { exact: false })
+          .first(),
       )
       .toBeInTheDocument();
     await expect
