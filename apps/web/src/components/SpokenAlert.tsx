@@ -33,16 +33,11 @@ export function SpokenAlert({
 }) {
   const titleRef = useRef<HTMLSpanElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const titleRow =
+    title === undefined ? undefined : <span ref={titleRef}>{title}</span>;
   return (
     <>
-      <Alert
-        {...others}
-        color={color}
-        role="presentation"
-        title={
-          title === undefined ? undefined : <span ref={titleRef}>{title}</span>
-        }
-      >
+      <Alert {...others} color={color} role="presentation" title={titleRow}>
         <div ref={bodyRef}>{children}</div>
         {controls}
       </Alert>

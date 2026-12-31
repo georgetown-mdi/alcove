@@ -77,8 +77,8 @@ export const QUIET_ERROR_ALERTS = [
   {
     file: "apps/web/src/components/SpokenAlert.tsx",
     component: "SpokenAlert",
-    title: "{<span ref={titleRef}>{title}</span>}",
-    reason: "the SpokenText beside it speaks the title and the text",
+    title: "{titleRow}",
+    reason: "the SpokenText beside it speaks the title, if any, and the text",
   },
   {
     file: "apps/web/src/recurring/ManagedRunSurface.tsx",
