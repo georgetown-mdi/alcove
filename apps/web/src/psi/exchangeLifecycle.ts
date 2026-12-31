@@ -791,6 +791,7 @@ export async function runExchangeLifecycle<
         : {}),
     });
     abortMarkerLive = false;
+    acquired.onExchangeCompleted?.();
     // The privacy-sensitive exchange has succeeded here. A failure building the
     // local results file is an "output" failure, never an "exchange" one, so the
     // user is not told to re-run a PSI exchange that in fact already completed.

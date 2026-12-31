@@ -166,6 +166,8 @@ The exchange starts when your partner chooses **Start exchange**.
 
 If the page shows **Your networks did not allow a direct connection**, ask your partner to turn on a relay, then choose **Try again** and keep the page open: the same invitation works. If they cannot, choose **Start over with a fresh invitation**, turn one on as in step 4, and send the new invitation.
 
+With **Over SFTP, in this browser**, if the page shows **A message in the folder ended this run**, your partner may have started their side again: choose **Try again** to run with the same invitation. If that run ends the same way, choose **Start over with a fresh invitation** and send the new one.
+
 You should see: **Exchange complete** with the downloads below.
 
 ## What you get

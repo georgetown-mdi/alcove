@@ -1668,9 +1668,9 @@ export type RunEnding = (
       readonly authenticationFailed?: boolean;
       /** The partner check is what failed, not another security check. */
       readonly partnerNotVerified?: boolean;
-      /** An abort that states nothing ended the key exchange over SFTP, on a
-       * run that is not known to be the inviting side's: an inviting partner
-       * that starts again sends one (`partnerStoppedKeyExchange`). */
+      /** An abort that states nothing ended the key exchange over SFTP, on any
+       * run but an online invite: a partner that starts again sends one
+       * (`partnerStoppedKeyExchange`). */
       readonly partnerStoppedKeyExchange?: boolean;
       /** The SFTP server presented a host key this side refused. The failure's
        * own step says what to do about the server. */

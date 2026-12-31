@@ -33,7 +33,7 @@ type KeptRun = { id: string; partnerId?: string };
 /** A record as the page keeps it, over `kept`. */
 function recordOver(kept: { run?: KeptRun }): SftpRunRecord {
   return {
-    interrupted: () => kept.run,
+    interrupted: () => Promise.resolve(kept.run),
     began: (id) => (kept.run = { id }),
     partnerMet: (id, partnerId) => (kept.run = { id, partnerId }),
     nothingLeft: (id) => {
@@ -240,6 +240,30 @@ describe("a browser SFTP run whose session dropped", () => {
       await exchanges(resumed);
     });
   }
+
+  test("records and starts nothing where it is cancelled while its record is read", async () => {
+    const stop = new AbortController();
+    let answer = (): void => undefined;
+    const began = vi.fn();
+    const interrupted = vi.fn(
+      () =>
+        new Promise<undefined>((resolve) => {
+          answer = () => resolve(undefined);
+        }),
+    );
+    const run = open({
+      runRecord: { ...recordOver({}), interrupted, began },
+      signal: stop.signal,
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(interrupted).toHaveBeenCalledOnce();
+    stop.abort(new Error("stopped"));
+    answer();
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    await expect(run).rejects.toThrow("stopped");
+    expect(began).not.toHaveBeenCalled();
+    expect([...files.keys()]).toEqual([]);
+  });
 
   test("is forgotten where the operator stopped it over a live session", async () => {
     const kept: { run?: KeptRun } = {};

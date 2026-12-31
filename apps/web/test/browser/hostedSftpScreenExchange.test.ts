@@ -27,6 +27,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import {
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE,
   PARTNER_RUN_ENDED_RUN_NOTICE,
 } from "@psi/runWarnings";
 import {
@@ -34,7 +35,6 @@ import {
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
-import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { connectionRows } from "@recurring/managedDetailModel";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -119,10 +119,13 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
  * them all, since a reload here keeps the page's memory, where the next run
  * waits for this one's close. `atPartner` cuts it as its
  * run meets the partner, and `atWrite` before that run's write of this number,
- * counted from its hello. */
+ * counted from its hello. Only the party in `seat` is cut, and `met` is
+ * whether its run has met the partner. */
 const reloadedPage = vi.hoisted(() => ({
+  seat: "inviter",
   cut: undefined as (() => void) | undefined,
   gone: undefined as (() => void) | undefined,
+  met: false,
   atPartner: false,
   atWrite: undefined as number | undefined,
 }));
@@ -139,28 +142,33 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
     ...actual,
     openSftpRunConnection: (
       options: Parameters<typeof actual.openSftpRunConnection>[0],
-    ) =>
-      actual.openSftpRunConnection({
+    ) => {
+      const cuttable =
+        (options.meetYoungestPartnerHello === true) ===
+        (reloadedPage.seat === "acceptor");
+      return actual.openSftpRunConnection({
         ...options,
-        // Only the inviter's page is reloaded, and only it keeps a run.
-        ...(options.runRecord !== undefined && {
+        ...(cuttable && {
           transport: (transportOptions) =>
             cuttableTransport(new BrowserSftpTransport(transportOptions)),
         }),
-        ...(options.runRecord !== undefined && {
-          runRecord: {
-            ...options.runRecord,
-            partnerMet: (id: string, partnerId: string) => {
-              options.runRecord?.partnerMet(id, partnerId);
-              if (reloadedPage.atPartner) reloadedPage.cut?.();
+        ...(cuttable &&
+          options.runRecord !== undefined && {
+            runRecord: {
+              ...options.runRecord,
+              partnerMet: (id: string, partnerId: string) => {
+                options.runRecord?.partnerMet(id, partnerId);
+                reloadedPage.met = true;
+                if (reloadedPage.atPartner) reloadedPage.cut?.();
+              },
             },
-          },
-        }),
+          }),
         connection: {
           ...options.connection,
           options: { ...options.connection.options, pollIntervalMs: 200 },
         },
-      }),
+      });
+    },
   };
 });
 
@@ -553,6 +561,8 @@ async function acceptInScreen(
 
 afterEach(async () => {
   cutAfterStore.controller = undefined;
+  reloadedPage.seat = "inviter";
+  reloadedPage.met = false;
   reloadedPage.atPartner = false;
   reloadedPage.atWrite = undefined;
   partnerApp.unmount();
@@ -728,12 +738,20 @@ describe("the hosted inviter screen against a real SFTP server", () => {
     );
 });
 
-/** Load the invite page as a reload does, in the tab whose run was cut. */
-async function reload(): Promise<void> {
+const partnerMet = () =>
+  expect.poll(() => reloadedPage.met, { timeout: 60_000 }).toBe(true);
+
+/** Close the page whose run was cut. */
+function closeCutPage(): void {
   app.unmount();
   reloadedPage.gone?.();
   reloadedPage.atPartner = false;
   reloadedPage.atWrite = undefined;
+}
+
+/** Load the invite page as a reload does, in the tab whose run was cut. */
+async function reload(): Promise<void> {
+  closeCutPage();
   app.render(createElement(InviterScreen));
   await expect
     .element(
@@ -770,7 +788,7 @@ const FILE_HANDLINGS = [
   ["in separate folders", "separate-folders"],
 ] as const;
 
-describe("an invitation over SFTP offered back after a reload", () => {
+describe("an SFTP run cut by a reload or a dropped connection", () => {
   async function startTarget(
     fileHandling: CliSftpFileHandling | undefined,
   ): Promise<SshTarget> {
@@ -863,11 +881,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
           ...(fileHandling !== undefined && { fileHandling }),
         });
         cleanups.push(() => commands.stopCliSftpParty(cli.id));
-        await expect
-          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
-            timeout: 60_000,
-          })
-          .toContain('"partnerId":');
+        await partnerMet();
         await dropAndRetry(target);
         const ended = await commands.cliSftpPartyOutcome(cli.id);
         expect(ended.exitCode, ended.output).not.toBe(0);
@@ -931,7 +945,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
         });
         cleanups.push(() => commands.stopCliSftpParty(cli.id));
         await expectCompletedWith(cli.id);
-        expect(sessionStorage.length).toBe(0);
+        await expect.poll(() => sessionStorage.length).toBe(0);
         const left = await sharedNames(target);
         if (fileHandling === undefined) expect(left).toEqual([]);
         else expect(left).toContain(firstHello);
@@ -969,11 +983,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
           ...(fileHandling !== undefined && { fileHandling }),
         });
         cleanups.push(() => commands.stopCliSftpParty(cli.id));
-        await expect
-          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
-            timeout: 60_000,
-          })
-          .toContain('"partnerId":');
+        await partnerMet();
         if ("atWrite" in cutAt)
           await new Promise((resolve) => setTimeout(resolve, 5_000));
 
@@ -997,6 +1007,127 @@ describe("an invitation over SFTP offered back after a reload", () => {
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );
 
+  passwordTest(
+    "clears the hello of a run on an invitation the operator discarded, once a new one waits in the same folder",
+    async () => {
+      const target = await startTarget(undefined);
+      await createInScreen(target);
+      const first = await nextHello(target);
+      reloadedPage.cut?.();
+      await reload();
+      await page.getByRole("button", { name: "Discard invitation" }).click();
+      expect(await sharedNames(target)).toEqual([first]);
+
+      app.unmount();
+      writeSftpRelaySetting(undefined);
+      const encoded = await createInScreen(target);
+      const second = await nextHello(target, first);
+      expect(await sharedNames(target)).toEqual([second]);
+      const cli = await commands.startCliSftpParty(target.id, {
+        seat: "acceptor",
+        invitation: encoded,
+        remotePath: target.remoteRoot,
+      });
+      cleanups.push(() => commands.stopCliSftpParty(cli.id));
+      await expectCompletedWith(cli.id);
+      expect(await sharedNames(target)).toEqual([]);
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "clears the hello of an accepting run whose connection dropped, on Try again and after a reload, and completes the exchange",
+    async () => {
+      const target = await startTarget(undefined);
+      const saved = await saveFileInScreen(
+        target,
+        { path: target.remoteRoot },
+        false,
+      );
+      const accept = () =>
+        acceptInScreen(
+          saved.invitation,
+          target.username,
+          target.hostKeyFingerprints.ed25519 ?? "",
+        );
+      reloadedPage.seat = "acceptor";
+      await accept();
+      const first = await nextHello(target);
+      await dropAndRetry(target);
+      const second = await nextHello(target, first);
+      expect(await sharedNames(target)).toEqual([second]);
+
+      reloadedPage.cut?.();
+      closeCutPage();
+      await accept();
+      const third = await nextHello(target, second);
+      expect(await sharedNames(target)).toEqual([third]);
+
+      const cli = await commands.startCliSftpParty(target.id, {
+        seat: "saved-inviter",
+        remotePath: target.remoteRoot,
+        ...saved,
+      });
+      cleanups.push(() => commands.stopCliSftpParty(cli.id));
+      await expectCompletedWith(cli.id);
+      expect(await sharedNames(target)).toEqual([]);
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  for (const [name, fileHandling, next, cutAt] of [
+    ...FILE_HANDLINGS.flatMap(([handling, value]) => [
+      [handling, value, "on Try again", undefined] as const,
+      [handling, value, "after a reload", { atPartner: true }] as const,
+    ]),
+    [
+      "in one folder, its files removed, once the exchange was encrypted",
+      undefined,
+      "after a reload",
+      { atWrite: 4 },
+    ],
+  ] as const)
+    passwordTest(
+      `ends the run of an inviter a cut accepting run left, ${next}, and completes with its next one ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "inviter",
+          remotePath: target.remoteRoot,
+          sftpRelay: target.relayUrl,
+          ...(fileHandling !== undefined && { fileHandling }),
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        const accept = () =>
+          acceptInScreen(
+            cli.invitation ?? "",
+            target.username,
+            target.hostKeyFingerprints.ed25519 ?? "",
+          );
+        reloadedPage.seat = "acceptor";
+        Object.assign(reloadedPage, cutAt);
+        await accept();
+        await partnerMet();
+        if (cutAt === undefined) await dropAndRetry(target);
+        else {
+          if ("atWrite" in cutAt)
+            await new Promise((resolve) => setTimeout(resolve, 5_000));
+          closeCutPage();
+          await accept();
+        }
+        const ended = await commands.cliSftpPartyOutcome(cli.id);
+        expect(ended.exitCode, ended.output).not.toBe(0);
+        expect(ended.killedOnDeadline).toBe(false);
+        await expect
+          .element(page.getByText(PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE))
+          .toBeInTheDocument();
+
+        await commands.rerunCliSftpParty(cli.id);
+        await expectCompletedWith(cli.id);
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
   for (const [name, fileHandling] of FILE_HANDLINGS)
     passwordTest(
       `tells a web partner whose run the reload ended to try again, which completes the exchange ${name}`,
@@ -1010,11 +1141,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
           target.hostKeyFingerprints.ed25519 ?? "",
           partnerApp,
         );
-        await expect
-          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
-            timeout: 60_000,
-          })
-          .toContain('"partnerId":');
+        await partnerMet();
 
         await reload();
         await resumeInScreen(target);

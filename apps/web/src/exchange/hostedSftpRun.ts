@@ -12,6 +12,7 @@ import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefault
 
 import {
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE,
   PARTNER_RUN_ENDED_RUN_NOTICE,
 } from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
@@ -22,6 +23,7 @@ import { untilAborted } from "@psi/untilAborted";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
 import { NO_SFTP_SIGN_IN, emptySftpSignIn, sftpCredential } from "./sftpSignIn";
+import { keptSftpRunRecord } from "./keptSftpRuns";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 import { useServerRefusalNotice } from "./ServerRefusalNotice";
 
@@ -32,7 +34,6 @@ import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
-import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
 import type { SftpSignIn } from "./sftpSignIn";
 
 /** What a confirmed server key is kept for. */
@@ -263,8 +264,6 @@ export interface HostedSftpRunOptions {
   /** This run accepts the invitation, so it meets the inviter's waiting file
    * however old it is. */
   accepting?: boolean;
-  /** Where the page keeps this run, so that a reload can wait again. */
-  runRecord?: SftpRunRecord;
 }
 
 /**
@@ -274,9 +273,10 @@ export interface HostedSftpRunOptions {
  * opened key and meet the partner in the exchange's folders. The wait for the
  * partner ends at the file-sync peer wait or the invitation's expiry, whichever
  * is first. A server that refuses the relay's connection at either dial is
- * tried again (`serverRefusalRetry`). With a `runRecord`, it first waits for
- * the close of the run before it, which shows its failure while its close still
- * writes to the folder. The SSH client loads here, on the first SFTP run.
+ * tried again (`serverRefusalRetry`). It first waits for the close of the run
+ * before it in the same folder, which shows its failure while its close still
+ * writes there, and clears what that run left (`keptSftpRunRecord`). The SSH
+ * client loads here, on the first SFTP run.
  *
  * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would
  *   start at or after the invitation's expiry.
@@ -284,17 +284,15 @@ export interface HostedSftpRunOptions {
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
   invitation: { basis: object; expires: string | undefined },
-  {
-    signal,
-    onRunNotice,
-    onWaitUntil,
-    accepting,
-    runRecord,
-  }: HostedSftpRunOptions,
+  { signal, onRunNotice, onWaitUntil, accepting = false }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
   const credential = sftpCredential(hosted.signIn);
-  if (runRecord !== undefined)
-    await untilAborted(runRecord.earlierClosed(), signal);
+  const runRecord = await keptSftpRunRecord({
+    connection: hosted.connection,
+    relayUrl: hosted.relayUrl,
+    accepting,
+  });
+  await untilAborted(runRecord.earlierClosed(), signal);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
   const endpoint = { relayUrl: hosted.relayUrl, ...credential };
@@ -346,10 +344,15 @@ export async function openHostedSftpRun(
         Math.max(1, waitUntil - Date.now()),
       ),
       signal,
-      meetYoungestPartnerHello: accepting === true,
+      meetYoungestPartnerHello: accepting,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
-      ...(runRecord !== undefined && { runRecord }),
-      onPartnerRunEnded: () => onRunNotice(PARTNER_RUN_ENDED_RUN_NOTICE),
+      runRecord,
+      onPartnerRunEnded: () =>
+        onRunNotice(
+          accepting
+            ? PARTNER_RUN_ENDED_ACCEPTING_RUN_NOTICE
+            : PARTNER_RUN_ENDED_RUN_NOTICE,
+        ),
     });
   });
   if (!signal.aborted) hosted.onSignedIn?.(connection, credential);

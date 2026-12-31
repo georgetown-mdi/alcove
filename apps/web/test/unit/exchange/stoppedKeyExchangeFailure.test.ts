@@ -67,16 +67,20 @@ describe("a key exchange the other side's abort ended", () => {
   );
 
   test.each(["initiator", "responder"] as const)(
-    "over SFTP keeps the partner check's copy for the inviter, as the %s",
+    "over SFTP offers the inviter the retry beside a fresh invitation, as the %s",
     async (role) => {
       const error = await stoppedByPartner(role);
-      expect(
-        failureFor("security", error, { channel: "sftp", seat: "inviter" }),
-      ).toMatchObject({
-        category: "security",
-        retry: "withheld",
-        title: "Could not verify your partner",
+      const failure = failureFor("security", error, {
+        channel: "sftp",
+        seat: "inviter",
       });
+      expect(failure).toMatchObject({
+        category: "exchange",
+        retry: "offered",
+        title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+        freshInvitationBesideRetry: true,
+      });
+      expect(failure.retryStep).toContain("Start over with a fresh invitation");
     },
   );
 
@@ -95,17 +99,20 @@ describe("a key exchange the other side's abort ended", () => {
   );
 });
 
-test("different secrets keep the partner check's copy on both sides over SFTP", async () => {
-  const failures = await differentSecrets();
-  for (const error of failures)
-    expect(
-      failureFor("security", error, { channel: "sftp", seat: "acceptor" }),
-    ).toMatchObject({
-      category: "security",
-      retry: "withheld",
-      title: "Could not verify your partner",
-    });
-});
+test.each(["acceptor", "inviter"] as const)(
+  "different secrets keep the partner check's copy over SFTP for the %s",
+  async (seat) => {
+    const failures = await differentSecrets();
+    for (const error of failures)
+      expect(
+        failureFor("security", error, { channel: "sftp", seat }),
+      ).toMatchObject({
+        category: "security",
+        retry: "withheld",
+        title: "Could not verify your partner",
+      });
+  },
+);
 
 test("an abort that states something keeps the copy it had over SFTP", () => {
   expect(

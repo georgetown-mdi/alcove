@@ -1719,15 +1719,11 @@ function securityContent(
       offersStartPage: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
-  // Only the inviting side ends its partner's run this way, so the inviter's
-  // seat keeps the copy below. Nothing authenticates the abort, so this copy
+  // What a partner that starts again sends (docs/spec/FILE_SYNC_RUN.md, What
+  // the stopped partner reports). Nothing authenticates the abort, so this copy
   // states only that a message ended the run. The exchange category offers the
   // retry and keeps the invitation.
-  if (
-    channel === "sftp" &&
-    seat === "acceptor" &&
-    partnerStoppedKeyExchange(error)
-  )
+  if (channel === "sftp" && partnerStoppedKeyExchange(error))
     return {
       category: "exchange",
       title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
@@ -1737,7 +1733,10 @@ function securityContent(
         "was sent.",
       retryStep:
         "Choose Try again to run with the same invitation. If that run ends " +
-        "the same way, ask your partner for a new invitation.",
+        (seat === "inviter"
+          ? "the same way, choose Start over with a fresh invitation."
+          : "the same way, ask your partner for a new invitation."),
+      ...(seat === "inviter" && { freshInvitationBesideRetry: true as const }),
     };
   // The authenticated key exchange failed closed: this connection could not
   // be confirmed as the invited partner. Not retryable -- a silent retry
@@ -1760,8 +1759,8 @@ function securityContent(
   };
 }
 
-/** The accepting side's title where an abort that states nothing ended an SFTP
- * run's key exchange. */
+/** The title where an abort that states nothing ended an SFTP run's key
+ * exchange. */
 export const PARTNER_STOPPED_KEY_EXCHANGE_TITLE =
   "A message in the folder ended this run";
 

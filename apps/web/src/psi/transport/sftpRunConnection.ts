@@ -77,23 +77,24 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
    * its age and has no other to meet. */
   onPartnerFileTooOld?: () => void;
   /** Where the page keeps its run, so that what one left when a reload or a
-   * lost connection cut it is cleared before the next meets the partner. */
+   * lost connection cut it is cleared before the next meets the partner. It
+   * holds runs of this side in the connection's own folders alone. */
   runRecord?: SftpRunRecord;
   /** Called where the interrupted run had met the partner, whose own run was
    * therefore ended. */
   onPartnerRunEnded?: () => void;
 };
 
-/** What a page keeps of its SFTP run, for the next one on the same
- * invitation. */
+/** What a page keeps of its SFTP run, for the next one in the same folder. */
 export interface SftpRunRecord {
-  /** The last run on the invitation that may have left files on the server, or
-   * a partner waiting for it: its id, and that of the partner it met. */
-  interrupted: () => { id: string; partnerId?: string } | undefined;
+  /** The last run that may have left files on the server, or a partner waiting
+   * for it: its id, and that of the partner it met. */
+  interrupted: () => Promise<{ id: string; partnerId?: string } | undefined>;
   /** Takes a run's id before it writes its first file. */
   began: (id: string) => void;
   partnerMet: (id: string, partnerId: string) => void;
-  /** Takes the id of a run whose close found nothing left to clear. */
+  /** Takes the id of a run whose close found nothing left to clear, or whose
+   * exchange completed. */
   nothingLeft: (id: string) => void;
   /** Takes a promise that settles once a connection opened on the record has
    * closed, whose close may still write and drop the record. */
@@ -232,7 +233,8 @@ export async function openSftpRunConnection(
   try {
     await fileSync.open(connection);
     onSignedIn?.();
-    const interrupted = runRecord?.interrupted();
+    const interrupted = await runRecord?.interrupted();
+    signal.throwIfAborted();
     if (interrupted !== undefined) {
       const outcome = await fileSync.clearInterruptedRun({
         ...interrupted,
@@ -266,6 +268,9 @@ export async function openSftpRunConnection(
       release: () => {},
       handshakeRole,
       channel: "sftp",
+      ...(runRecord !== undefined && {
+        onExchangeCompleted: () => runRecord.nothingLeft(fileSync.id),
+      }),
       ...(observedHostKey !== undefined && { observedHostKey }),
       abortMarker: {
         arm: async (sessionKey, role) => {
