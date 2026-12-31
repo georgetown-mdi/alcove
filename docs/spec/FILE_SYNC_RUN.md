@@ -178,7 +178,7 @@ After either report the web app offers **Try again** and keeps the invitation, t
 
 **What the reports rest on.** A message nothing authenticates, and after the key exchange one the run does not parse. Whoever can write in the directory can cause either report, and gains only another run with the same invitation or key file, which must pass the same key exchange. After the key exchange the report also covers a partner whose own check of the last handshake message failed, which leaves the same abort: the next run then ends the same way.
 
-The page that starts again waits on the invitation's secret. A CLI run stopped after it saved the next secret ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)) completes with that page only while its key file still holds the one before; stopped later, its next run reports that its partner holds an older copy, and only a new invitation completes the exchange.
+The page that starts again waits on the invitation's secret. A CLI run stopped after it saved the next secret ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)) completes with that page only while its key file still holds the one before; stopped later, its next run reports that the other side used a shared secret it has replaced, naming a partner that started again first ([What the current side says](SHARED_SECRET_ROTATION.md#what-the-current-side-says)), and only a new invitation completes the exchange.
 
 These keep the report of a failed run:
 

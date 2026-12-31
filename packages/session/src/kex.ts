@@ -1132,6 +1132,10 @@ export interface KexCandidates {
   previous?: Uint8Array<ArrayBuffer>;
   /** The verifiers of the secrets this side retired, newest first. */
   history: CheckedHistory;
+  /** Whether this side cannot rule out that the newest of them is the
+   * invitation's own secret, which only the words of a
+   * {@link PartnerCopyBehindError} depend on. */
+  newestMayBeInvitation?: boolean;
 }
 
 type KexSchedule = Awaited<ReturnType<typeof computeKexKeys>>;
@@ -1315,6 +1319,17 @@ async function failOnResponderReply(
   throw markPartnerAbortedKeyExchange(new AuthenticationError(GENERIC_FAILURE));
 }
 
+// The failure on a peer whose proof matched this side's history at `matchedAt`.
+function partnerCopyBehind(
+  candidates: KexCandidates,
+  matchedAt: number,
+): PartnerCopyBehindError {
+  return new PartnerCopyBehindError(
+    matchedAt,
+    matchedAt === 1 && candidates.newestMayBeInvitation === true,
+  );
+}
+
 // The abort an initiator sends when neither of the responder's tags verifies:
 // its own proof, and a behind notice where the responder's proof matched this
 // side's history. Throws the failure the run ends with.
@@ -1356,7 +1371,7 @@ async function initiatorFailsWithHistory(
     };
   }
   await sendAbort(conn, abort);
-  if (matchedAt !== undefined) throw new PartnerCopyBehindError(matchedAt);
+  if (matchedAt !== undefined) throw partnerCopyBehind(candidates, matchedAt);
   return failOnResponderReply(conn, verifier, shares);
 }
 
@@ -1397,7 +1412,9 @@ async function responderFailsOnAbort(
   }
   const sent = await sendAbort(conn, reply);
   if (matchedAt !== undefined)
-    throw markPartnerAbortedKeyExchange(new PartnerCopyBehindError(matchedAt));
+    throw markPartnerAbortedKeyExchange(
+      partnerCopyBehind(candidates, matchedAt),
+    );
   if (abort.behindNotice !== undefined) {
     const { count, tag } = abort.behindNotice;
     const received = decodeBase64Url(tag);
