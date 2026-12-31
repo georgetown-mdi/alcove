@@ -2,16 +2,20 @@
 // finds the rest by name (`columnSettingsForInput`). Over generated files and
 // configurations: every field the stated blocks serve is read exactly as a run
 // without the finding reads it, a found field as a run with no stated blocks
-// reads it, and what the partner is sent does not change.
+// reads it, and what the partner is sent does not change. A run whose missing
+// blocks have been saved (`columnSettingsToSave`) reads every field as the run
+// before it did.
 
 import { describe, expect, test } from "vitest";
 import {
   disclosedColumnNames,
   inferMetadata,
+  ownResultColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { columnSettingsForInput } from "@alcove/standardization/columnSettings";
+import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import {
   matchedFieldColumns,
@@ -25,7 +29,10 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
-import { prepareForExchange } from "../src/exchange.ts";
+import {
+  prepareForExchange,
+  undeclaredColumnsForOwnResult,
+} from "../src/exchange.ts";
 import type { ExchangeDataSpec, PreparedExchange } from "../src/exchange.ts";
 
 const ROWS = 24;
@@ -337,4 +344,128 @@ describe("a run that finds the columns its configuration does not state", () => 
     expect(seen.unchanged).toBeGreaterThan(100);
     expect(servedDropped).toBeGreaterThan(100);
   });
+});
+
+describe("a run after the one that saved its columns and cleaning", () => {
+  /** `generated` with a second column of some types ahead of the first, and an
+   * ID column ahead of them all. */
+  const withColumnsAdded = (generated: Case, seed: number): Case => {
+    const random = mulberry32(seed + 10_000);
+    const added = SOURCES.flatMap(({ columns: names, values }) =>
+      names
+        .filter((name) => !generated.columns.includes(name))
+        .filter(() => random() < 0.5)
+        .map((name) => [name, values] as const),
+    );
+    return {
+      ...generated,
+      columns: [
+        "case_id",
+        ...added.map(([name]) => name),
+        ...generated.columns,
+      ],
+      rows: generated.rows.map((row, at) => ({
+        case_id: `c${at}`,
+        ...Object.fromEntries(
+          added.map(([name, values]) => [
+            name,
+            values[Math.floor(random() * values.length)],
+          ]),
+        ),
+        ...row,
+      })),
+    };
+  };
+
+  test("reads the same columns, cleaned alike, under the same row labels", () => {
+    const seen = { neither: 0, columns: 0, cleaning: 0, notSaved: 0 };
+    let added = 0;
+    for (let seed = 1; seed <= 1500; seed++) {
+      const generated = generate(seed);
+      const { terms, columns, rows } = generated;
+      const spec: ExchangeDataSpec =
+        seed % 3 === 0
+          ? { linkageTerms: terms, allowedBlankColumns: columns }
+          : generated.spec;
+      const states =
+        spec.metadata === undefined
+          ? spec.standardization === undefined
+            ? "neither"
+            : "cleaning"
+          : spec.standardization === undefined
+            ? "columns"
+            : undefined;
+      if (states === undefined) continue;
+      let first: PreparedExchange;
+      try {
+        first = prepare(generated, spec, true);
+      } catch (error) {
+        expect(error).toBeInstanceOf(LinkageTermsUnsatisfiableError);
+        continue;
+      }
+      const label = `seed ${seed}`;
+      const all = seed % 2 === 0;
+      const { add, unsettledDateColumns, columnByField } = columnSettingsToSave(
+        terms,
+        first.columnSettingsUsed!,
+        rows,
+        all,
+      );
+      for (const block of ["metadata", "standardization"] as const)
+        if (spec[block] !== undefined)
+          expect(add, label).not.toHaveProperty(block);
+      expect(add.standardization !== undefined, label).toBe(
+        spec.standardization === undefined && unsettledDateColumns.length === 0,
+      );
+      const found =
+        first.foundColumns?.standardization.map(({ output }) => output) ?? [];
+      for (const field of found) {
+        expect(columnByField.has(field), label).toBe(false);
+        expect(
+          add.standardization?.some(({ output }) => output === field) ?? false,
+          label,
+        ).toBe(false);
+      }
+      for (const { isPayload } of add.metadata ?? [])
+        expect(isPayload, label).toBe(false);
+      if (spec.metadata === undefined && add.metadata === undefined) {
+        expect(found.length, label).toBeGreaterThan(0);
+        seen.notSaved++;
+        continue;
+      }
+      seen[states]++;
+
+      // A field found by name is looked for again among the columns there are.
+      const later =
+        found.length === 0 ? withColumnsAdded(generated, seed) : generated;
+      if (found.length === 0) added++;
+      const second = prepare(later, { ...spec, ...add }, true);
+      for (const { name } of terms.linkageFields)
+        expect(valuesOf(second, name), `${label} ${name}`).toEqual(
+          valuesOf(first, name),
+        );
+      const rowLabel = ({ metadata }: PreparedExchange) =>
+        metadata.find(({ role }) => role === "identifier")?.name;
+      expect(rowLabel(second), label).toBe(rowLabel(first));
+      expect(disclosedColumnNames(second.metadata), label).toEqual(
+        disclosedColumnNames(first.metadata),
+      );
+      if (all)
+        expect(ownResult(second), label).toEqual(
+          expect.arrayContaining(ownResult(first)),
+        );
+    }
+    expect(seen.neither).toBeGreaterThan(100);
+    expect(seen.columns).toBeGreaterThan(50);
+    expect(seen.cleaning).toBeGreaterThan(50);
+    expect(seen.notSaved).toBeGreaterThan(0);
+    expect(added).toBeGreaterThan(100);
+  });
+
+  const ownResult = (prepared: PreparedExchange): string[] =>
+    ownResultColumnNames(
+      prepared.metadata,
+      "all",
+      undeclaredColumnsForOwnResult(prepared),
+    );
 });

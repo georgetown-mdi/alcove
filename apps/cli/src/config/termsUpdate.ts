@@ -1,23 +1,20 @@
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   snakeizeKeyForDisplay,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
-import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import {
   describeConfigSchemaError,
   type SchemaIssue,
 } from "@alcove/party-files/configDocument";
 import {
-  configFileLabel,
   configFileRefusal,
   editConfigInPlace,
   normalizeKeyPathSpelling,
   writeConfigInPlace,
 } from "@alcove/party-files/configInPlaceEdit";
 
-import { parseSensitiveYaml } from "../sensitiveFile";
+import { editedConfigLoadError } from "./editedConfigLoad";
 
 /**
  * The fields {@link persistTermsUpdate} writes. `expectedPartnerDeduplicate`
@@ -46,7 +43,7 @@ export function persistTermsUpdate(
   write: TermsUpdateWrite,
 ): void {
   const serialized = termsUpdateDocument(configPath, write);
-  const loadError = termsUpdateLoadError(configPath, serialized);
+  const loadError = editedConfigLoadError(configPath, serialized);
   if (loadError !== undefined)
     throw configFileRefusal(
       configPath,
@@ -69,7 +66,7 @@ export function termsUpdateInvalidTerm(
   configPath: string,
   write: TermsUpdateWrite,
 ): string | undefined {
-  const loadError = termsUpdateLoadError(
+  const loadError = editedConfigLoadError(
     configPath,
     termsUpdateDocument(configPath, write),
   );
@@ -131,18 +128,4 @@ function termsUpdateDocument(
       write: false,
     },
   );
-}
-
-function termsUpdateLoadError(configPath: string, serialized: string): unknown {
-  try {
-    const document = parseSensitiveYaml(
-      serialized,
-      configFileLabel(configPath),
-    );
-    takeInjectedAuth(document);
-    parseExchangeSpec(document);
-    return undefined;
-  } catch (err) {
-    return err;
-  }
 }

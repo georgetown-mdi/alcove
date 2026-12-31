@@ -54,6 +54,7 @@ import {
 } from "./protocol";
 import { preflightRun } from "./run/prepare";
 import type { EventStreamEmitter } from "./eventStream";
+import { saveRunColumns } from "./runColumns";
 import { startModeProvisionAsRead, wakeServerThrough } from "./serverProvision";
 import {
   payloadReceiveFillConfirmation,
@@ -347,6 +348,8 @@ function writeConfig(
  *   reconciled it with the invitation and the URL, and is not rewritten whole.
  *   The acceptance's record of the partner's declared deduplicate is edited
  *   into it, and a lost write of that record also leaves the exchange running.
+ *   A run that succeeds adds the columns and cleaning it used where the config
+ *   states none ({@link saveRunColumns}).
  * - Each of those two losses reports through {@link reportPersistenceLoss}:
  *   the human log states the cause, the machine-interface stream sends a
  *   `warning`, and the process exits `PERSISTENCE_LOSS_EXIT_CODE` rather than
@@ -480,6 +483,10 @@ export async function runOnlineBootstrap(
     },
   ) as ProtocolConnectionConfig;
 
+  const writeOutcomeLine = outcomeLineWriter(
+    getLogger(params.loggerName),
+    params.writePlainLine,
+  );
   const runResult = await runProtocol({
     connection: liveConnection,
     auth: issued === undefined ? auth : { ...auth, expires: issued.expires },
@@ -503,10 +510,7 @@ export async function runOnlineBootstrap(
     arrivalWait: issued === undefined ? "exchange" : "online-invitation",
     invitationWaitEnd: issued?.waitEnd,
     onSignalingRegistered: params.onSignalingRegistered,
-    writeOutcomeLine: outcomeLineWriter(
-      getLogger(params.loggerName),
-      params.writePlainLine,
-    ),
+    writeOutcomeLine,
     onlineSetup: {
       keptHostKeyPin: params.keptHostKeyPin,
       configPath: params.configPath,
@@ -532,6 +536,16 @@ export async function runOnlineBootstrap(
           ),
         }),
       eventStream,
+      ...(params.reuseExistingConfig === true && {
+        onExchangeSucceeded: (result) =>
+          saveRunColumns({
+            configPath: params.configPath,
+            prepared: params.prepared,
+            result,
+            writeLine: writeOutcomeLine,
+            log: getLogger(params.loggerName),
+          }),
+      }),
     },
     recordPayloadReceiveFill: (columns) =>
       persistFilledPayloadReceive(params.configPath, columns),

@@ -90,7 +90,7 @@ export interface KeptRun {
   connection: ConnectionConfig;
   /** The kept configuration's data blocks, which the run reads. */
   dataSpec: ExchangeDataSpec;
-  /** What the run writes into the configuration on its first contact. */
+  /** What the run writes into the configuration. */
   writes: KeptRunWrites;
 }
 
@@ -322,6 +322,8 @@ export async function keptRunFor(params: {
         !partnerPinIsPresent(kept.signing.partnerFingerprint) &&
         token.inviterSigningFingerprint === undefined,
       fillsReceive: payloadReceiveFillsOnFirstRun(kept.linkageTerms),
+      savesColumns: kept.metadata === undefined,
+      savesCleaning: kept.standardization === undefined,
     },
   };
 }

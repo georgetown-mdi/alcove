@@ -2576,7 +2576,9 @@ the one field this rule adds is an `ssn4` read from an `ssn` column.
 The rule is local.
 It decides which of this party's columns is read, and changes neither the terms
 nor what is sent, so the partner's version need not have it.
-Nothing is written to the specification.
+The column found is not written to the specification, nor into a block a
+successful run saves there
+([The columns and cleaning a run saves](../CLI.md#the-columns-and-cleaning-a-run-saves)).
 The web application's runs do not apply it: a field with no column that a key
 matches on stops the run, and where only a key's condition reads the field, the
 run counts every record as having no valid value for it

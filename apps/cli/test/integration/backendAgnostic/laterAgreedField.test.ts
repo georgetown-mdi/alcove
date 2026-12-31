@@ -117,7 +117,10 @@ const files = (party: string) => [
 ];
 
 /** The column and cleaning blocks our configuration file states. */
-function columnBlocks(): unknown {
+function columnBlocks(): {
+  metadata?: Array<{ name: string }>;
+  standardization?: Array<{ output: string }>;
+} {
   const { metadata, standardization } = parse(
     fs.readFileSync(at("ours.yaml"), "utf8"),
   );
@@ -190,26 +193,53 @@ function resultOf(party: string): string[][] {
 }
 
 test.each([
-  { stated: "columns and cleaning", metadata: true, standardization: true },
-  { stated: "columns only", metadata: true, standardization: false },
-  { stated: "neither", metadata: false, standardization: false },
+  {
+    stated: "columns and cleaning",
+    blocks: { metadata: true, standardization: true },
+    after: { columns: STORED_COLUMNS, cleaned: ["ssn"] },
+  },
+  {
+    stated: "columns only",
+    blocks: { metadata: true, standardization: false },
+    after: { columns: STORED_COLUMNS, cleaned: ["ssn"] },
+  },
+  {
+    stated: "neither",
+    blocks: { metadata: false, standardization: false },
+    after: {
+      columns: [...STORED_COLUMNS, "email"],
+      cleaned: ["ssn", "email"],
+    },
+  },
 ])(
-  "a field the partner added is found, cleaned, and matched on: $stated stated",
-  async (blocks) => {
+  "a field the partner added is found, cleaned, and matched on, and written into no block already stated: $stated stated",
+  async ({ blocks, after }) => {
     provision(blocks);
     await takePartnersTerms();
     const stated = columnBlocks();
 
-    const shown = await runBoth();
-    expect(shown).toMatch(/matched on.*: .*email/);
+    for (const run of ["first", "second"]) {
+      for (const party of ["ours", "theirs"])
+        fs.rmSync(at(`${party}-out`), { recursive: true, force: true });
+      const shown = await runBoth();
+      if (run === "first") expect(shown).toMatch(/matched on.*: .*email/);
 
-    const [header, ...rows] = resultOf("ours");
-    expect(rows.map(([own]) => own).sort()).toEqual(["a1", "a2"]);
-    expect(header.join()).not.toContain("email");
-    const [theirHeader, ...theirRows] = resultOf("theirs");
-    expect(theirRows).toHaveLength(2);
-    expect(theirHeader.join()).not.toContain("email");
-    expect(columnBlocks()).toEqual(stated);
+      const [header, ...rows] = resultOf("ours");
+      expect(rows.map(([own]) => own).sort(), run).toEqual(["a1", "a2"]);
+      expect(header.join()).not.toContain("email");
+      const [theirHeader, ...theirRows] = resultOf("theirs");
+      expect(theirRows).toHaveLength(2);
+      expect(theirHeader.join()).not.toContain("email");
+
+      const { metadata, standardization } = columnBlocks();
+      expect(metadata?.map(({ name }) => name)).toEqual(after.columns);
+      expect(standardization?.map(({ output }) => output)).toEqual(
+        after.cleaned,
+      );
+      if (blocks.metadata) expect(metadata).toEqual(stated.metadata);
+      if (blocks.standardization)
+        expect(standardization).toEqual(stated.standardization);
+    }
   },
   90_000,
 );

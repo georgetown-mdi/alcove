@@ -215,7 +215,8 @@ that promises, and what it does not, is bounded:
   Alcove writes for those settings, not with an arbitrary hand-authored file.
 - **An in-place edit does not go through this writer.** `alcove config set`,
   like the other commands that edit an existing `alcove.yaml` in place
-  (recording a pin, applying a terms update), changes the parsed document
+  (recording a pin, saving a run's columns and
+  cleaning, applying a terms update), changes the parsed document
   itself (`editConfigInPlace`, `packages/party-files/src/configInPlaceEdit.ts`): every line
   it does not change keeps its bytes and comments. The console's save of an
   opened configuration makes the same edit, on any channel, so it keeps them

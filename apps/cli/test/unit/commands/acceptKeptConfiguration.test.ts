@@ -2383,8 +2383,18 @@ describe("alcove accept over a kept configuration and its key file", () => {
         signs: false,
         line: "linkage_terms.payload.receive: set by the exchange to the columns your partner sends",
       },
+      {
+        writes: "the columns",
+        signs: false,
+        line: "metadata: if the exchange succeeds, added with the columns it matched on",
+      },
+      {
+        writes: "the cleaning",
+        signs: false,
+        line: "standardization: if the exchange succeeds, added with how it cleaned the columns it matched on",
+      },
     ])(
-      "the first run's write of $writes is named before consent",
+      "the run's write of $writes is named before consent",
       async ({ signs, line }) => {
         const files = keptFiles({
           extra: signs
@@ -2415,8 +2425,16 @@ describe("alcove accept over a kept configuration and its key file", () => {
         writes: "the receive list",
         line: "linkage_terms.payload.receive: set by the exchange to the columns your partner sends",
       },
+      {
+        writes: "the columns",
+        line: "metadata: if the exchange succeeds, added with the columns it matched on",
+      },
+      {
+        writes: "the cleaning",
+        line: "standardization: if the exchange succeeds, added with how it cleaned the columns it matched on",
+      },
     ])(
-      "a webrtc run with no key to take names the first run's write of $writes before consent",
+      "a webrtc run with no key to take names the run's write of $writes before consent",
       async ({ line }) => {
         const files = keptFiles({
           webrtc: true,
