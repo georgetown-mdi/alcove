@@ -343,7 +343,8 @@ test.each([
 test("top-level help names examples that are never sent, and states no rule", async () => {
   const usage =
     "A quick exchange never sends a column whose name Alcove recognizes, " +
-    "such as name, address, ssn, phone, id, or case_number. It sends " +
+    "such as client_name, home_address, guardian_phone, ssn, id, or " +
+    "case_number. It sends " +
     "your partner every other column for each matched record. The display " +
     "before the run lists the columns sent and the ones held back. To send " +
     "one held back, rename it to a name Alcove does not recognize, or set " +
@@ -353,11 +354,25 @@ test("top-level help names examples that are never sent, and states no rule", as
   expect(flat.split(usage)).toHaveLength(3);
   expect(flat).not.toMatch(/ends? in|ending in|counts as _/);
   const metadata = inferMetadata(
-    ["name", "address", "ssn", "phone", "id", "case_number", "notes"],
+    [
+      "client_name",
+      "home_address",
+      "guardian_phone",
+      "ssn",
+      "id",
+      "case_number",
+      "caseworker_name",
+      "school_address",
+      "provider_phone",
+    ],
     [],
     { mode: "direct" },
   );
-  expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
+  expect(disclosedColumnNames(metadata)).toEqual([
+    "caseworker_name",
+    "school_address",
+    "provider_phone",
+  ]);
 });
 
 test.each([

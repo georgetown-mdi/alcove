@@ -2298,11 +2298,11 @@ Each party's own version decides which of its columns it recognizes, so in
 direct mode a partner on such a version sends these columns.
 
 This goes by the header alone.
-A header that is a code (`PID.5.1`), a question (`What is your name?`), or an
-ID name not recognized as one (`SSID`), and one with a word that is not listed
-(`DOB mm/dd/yyyy`), is sent in direct mode, whatever the column holds, unless
-its ending is that of an identifier name or one of the SSN and date of birth
-names below that are held back whatever stands before them.
+A header that is a code (`PID.5.1`), a question (`What is your name?`), a
+misspelling (`Mohter Name`), or an ID name not recognized as one (`VisitID`),
+and one with a word that is not listed (`DOB mm/dd/yyyy`), is sent in direct
+mode, whatever the column holds, unless its ending is that of an identifier name
+or one of the endings below that are held back whatever stands before them.
 The list a run shows before it starts is where the person running it sees each
 column sent and each one held back.
 
@@ -2315,9 +2315,11 @@ a space, so `PAT_NAME`, `HomeAddress1`, `Address (Mailing)`, and
 A last part in brackets is also read as left out, so `DOB (mm/dd/yyyy)` and
 `Given Name(s)` are held back as `DOB` and `Given Name`, and `Address (Work)` as
 `Address`.
-A word for the person can take an `s`, plural or possessive, as in
+A word of the `person`, `mother`, or `relative` part can take an `s`, plural or
+possessive, as in
 `Clients Last Name` or
-`Patient's Name`.
+`Patient's Name`, unless it ends the form: `Dependents`, as often a count, is
+not held back.
 A name in the tables above keeps its type there, and an identifier name
 ([Names outside the tables](#names-outside-the-tables)), such as
 `PAT_PHONE_NUMBER` or `EmployeeID`, stays one.
@@ -2353,7 +2355,23 @@ A name in the tables above keeps its type there, and an identifier name
 | `zip` | `zip`, `zip_code`, `zip_5`, `postal_code`, `post_code` |
 | `birthplace` | `birth_city`, `city_of_birth`, `birth_place`, `place_of_birth`, `brth_city`, `brth_place` |
 | `birth_date` | `brth_dte`, `date_of_brth`, `dt_of_brth` |
+| `mother` | `mother`, `mom`, `mum`, `mthr`, `maternal` |
+| `mmn` | `mmn` |
+| `before_marriage` | `before_marriage`, `before_first_marriage`, `prior_to_marriage`, `prior_to_first_marriage` |
+| `relative` | `mother`, `father`, `parent`, `parents`, `guardian`, `guardians`, `parent_guardian`, `parent_or_guardian`, `guardian_parent`, `mother_guardian`, `father_guardian`, `mom`, `mum`, `dad`, `mthr`, `fthr`, `grdn`, `spouse`, `husband`, `wife`, `spouse_partner`, `spouse_or_partner`, `domestic_partner`, `sibling`, `brother`, `sister`, `son`, `daughter`, `grandparent`, `grandmother`, `grandfather`, `grandchild`, `grandson`, `granddaughter`, `aunt`, `uncle`, `cousin`, `niece`, `nephew`, `relative`, `family_member`, `family_contact`, `dependent`, `dependant`, `next_of_kin`, `nok`, `emergency_contact`, `emerg_contact`, `emer_contact`, `emrg_contact` |
+| `kind` | `primary`, `secondary`, `first`, `second`, `other`, `alternate`, `alt`, `legal`, `custodial`, `non_custodial`, `absent`, `foster`, `step`, `biological`, `bio`, `birth`, `natural`, `adoptive`, `putative`, `alleged`, `maternal`, `paternal`, `former`, `ex` |
+| `of` | `of` |
+| `emergency` | `emergency`, `emerg`, `emer`, `emrg` |
+| `relative_name` | `name`, `names`, `nm`, `nam`, `full_name`, `full_nm`, `legal_name`, `fn`, `ln`, `mi`, `middle`, `middle_name`, `middle_nm`, `middle_initial`, `initials`, `maiden`, `maiden_name`, `maiden_nm`, `maiden_last_name`, `former_name`, `birth_name`, `name_at_birth`, `last_name_at_birth`, `alias`, `nickname`, `preferred_name` |
+| `id_name` | `uid`, `unique_id`, `unique_identifier`, `unique_identification_code`, `state_id`, `state_identifier`, `uic`, `ssid`, `sasid`, `lasid`, `suid`, `sid`, `gtid`, `ncid`, `emplid`, `lunch_pin`, `hmisid`, `afcarsid`, `stfcid`, `lalvoterid`, `hicn`, `mbi`, `edipi`, `itin`, `tin`, `oln`, `dln`, `license_plate`, `lic_plate`, `driver_license`, `driver_s_license`, `driver_licence`, `driver_s_licence`, `driver_lic`, `driver_s_lic`, `passport` |
+| `id_word` | `id`, `mrn`, `identifier` |
+| `state` | `state` |
+| `record` | `record`, `case`, `client`, `patient`, `member`, `membership`, `account`, `acct`, `person`, `participant`, `subject`, `customer`, `student`, `employee`, `household`, `claim`, `policy`, `file`, `ref`, `reference`, `chart`, `mr`, `id`, `encounter`, `admission`, `enrollment`, `registration`, `order`, `invoice`, `ticket`, `serial` |
+| `document` | `alien`, `dl`, `hic`, `identification`, `license`, `medicaid`, `medicare`, `voter_reg`, `voter_registration` |
+| `number_ending` | `no`, `num`, `nbr` |
 | `matched` | each name the tables above list for a matched type |
+| `identifying` | each name the tables above list for a matched type but `state` and `county` |
+| `phone_or_email` | each name the tables above list for `phone_number` or `email_address` |
 
 | Held back type | Forms |
 | -------------- | ----- |
@@ -2368,6 +2386,9 @@ A name in the tables above keeps its type there, and an identifier name
 | `physical_zip` | `person? physical address? zip` |
 | `birth_city` | `person? birthplace` |
 | `person_detail` | `person? matched`, `person? last nm`, `person? last name`, `person? first nm`, `person? first name`, `person last`, `person first`, `person? birth_date` |
+| `mothers_maiden_name` | `person? kind? mother maiden part?`, `maiden part? of? kind? mother`, `person? kind? mother part at_birth`, `person? kind? mother part before_marriage`, `person? mmn` |
+| `relative_detail` | `person? kind? relative`, `person? kind? relative number`, `person? kind? relative number? identifying number?`, `identifying of? kind? relative number?`, `person? kind? relative number? relative_name number?`, `relative_name of? kind? relative number?`, `person? kind? relative number? last and? first initial? name?`, `person? kind? relative number? first initial? and? last name?`, `person? kind? relative number? birth_date`, `person? kind? relative number? time? place? address line? number?`, `time? place? address of? kind? relative number?`, `person? kind? relative number? mailing address? city`, `person? kind? relative number? mailing address? zip`, `person? kind? relative number? physical address? city`, `person? kind? relative number? physical address? zip`, `person? kind? relative number? place? area`, `person? kind? relative number? id_name`, `person? kind? relative number? id_word`, `person? emergency number? phone_or_email number?`, `person? emergency number? name` |
+| `id_number` | `person? id_name`, `person? id_name number_ending`, `state? person id_word`, `person? record number_ending`, `person? document number_ending` |
 
 A name that ends in an `ssn`, `ssn4`, or `date_of_birth` name of the tables
 above is held back too, whatever stands before it, such as `MOTHER_DOB` or
@@ -2378,13 +2399,32 @@ digits, as in `motherssn` and `MotherDate of Birth`: `jobdate` is not a birth
 date, though it ends in `bdate`.
 The name `social` is left out, since it ends other words.
 
-Another person's name or address, such as `parent_name` or `provider_address`,
+A name that ends in `num` or `nbr` after a separator, or in `Num` or `Nbr`
+after a lowercase letter, is held back too, whatever stands before it, as the
+same name ending in `number` is a record number
+([Names outside the tables](#names-outside-the-tables)): `case_num`,
+`BookingNum`, and `visit_num`.
+Like every held back name, and unlike a record number, it never indexes the
+records.
+
+The name, address, phone, email, SSN, ID number, or birth date of a parent,
+guardian, spouse, other relative, dependent, next of kin, or emergency contact
+is held back, as in `Parent1_Email`, `Phone (Mother)`, `Guardian SSID`, and
+`Mother's Maiden Name`.
+The word for the relative alone, such as `Mother` or `Next of Kin`, is read as
+that person's name.
+A fact about the relative that identifies nobody, such as
+`guardian_relationship`, `mother_age`, or `guardian_county`, is sent.
+
+The name, address, or phone of a staff member or an organization, such as
+`provider_name`, `caseworker_name`, `physician_phone`, or `employer_address`,
 is not held back, nor is a name that is as often no person's, such as
 `file_name`, `school_name`, `ip_address`, `address_type`, or `address_verified`,
 a work or billing address, or `add` or `mi` alone.
 In direct mode each is sent.
-Where the word for that person is one of the `person` words, or is in brackets
-at the end, the column is held back, as `Contact Name` and `Name (Parent)` are.
+Where the word for the staff member is one of the `person` words, or is in
+brackets at the end, the column is held back, as `Employee Name` and
+`Name (Provider)` are.
 The `person` part has more words than the
 [words for the person](#names-after-a-word-for-the-person) the tables match on.
 A name of a matched type after one of the others, such as `PAT_FIRST_NAME`, is
@@ -2408,8 +2448,7 @@ The tables leave out a name that is as likely to be something else, since
 inferring it would match on the wrong value or hold back a column meant to be
 sent:
 
-- Another person's name or phone: `parent_last_name`, `mother_first_name`,
-  `mothers_maiden_name`, `guardian_phone`, `provider_last_name`.
+- A staff member's name or phone: `provider_last_name`, `caseworker_phone`.
 - Part of a value: `birth_day`, `birth_month`, `birth_year`, `last4`, `zip4`.
 - A word or abbreviation with other common meanings: `number`, `date`,
   `given`, `family`, `fn`, `ln`, `soc`, `ss`, `st`, `ph`, `mail`,
@@ -2480,8 +2519,9 @@ The id-name list holds the lookup keys `clientid`, `personid`, `personalid`,
 It has the id form of each name on the run-together record-number list but
 `idno`, whose id form, `idid`, names nothing. The names are matched whole, so
 an unseparated id name that is not on the list, such as `VisitID`, is not an
-`identifier` column and is sent in direct mode; a `metadata` block that
-declares it holds it back.
+`identifier` column and is sent in direct mode unless it is a
+[held back name](#held-back-names), such as `SSID` or `ChildID`; a `metadata`
+block that declares it holds it back.
 
 The run-together record-number list holds the lookup keys `recordno`,
 `caseno`, `clientno`, `patientno`, `memberno`, `membershipno`, `accountno`,
@@ -2495,7 +2535,8 @@ The record-number rule has two limits:
 
 - An all-capitals or all-lowercase header with an unseparated `no` whose
   lookup key is not on the list, such as `VISITNO`, is not a record number and
-  is sent in direct mode; a `metadata` block that declares it holds it back.
+  is sent in direct mode unless it is a [held back name](#held-back-names), such
+  as `PASSPORTNO`; a `metadata` block that declares it holds it back.
 - A name ending in a record-number suffix that the tables do not list is a
   record number whatever its column holds, such as `fax_number`: it is not
   sent, and it can index the records as any record number can.

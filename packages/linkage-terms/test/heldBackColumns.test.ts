@@ -45,13 +45,16 @@ const TYPES_EVERY_VERSION_READS = [
 const wordsOf = (token: string) => HELD_BACK_NAME_PARTS[token.replace("?", "")];
 
 /** Every name of a form, its words joined by `_`, with the first and last word
- * for the person: a test of its own has every one of those. */
-const namesOf = (order: string): string[] =>
-  order.split(" ").reduce<string[]>(
+ * of each part `sampled` accepts. */
+const combinationsOf = (
+  tokens: string[],
+  sampled: (token: string) => boolean,
+): string[] =>
+  tokens.reduce<string[]>(
     (names, token) => {
       const words = wordsOf(token);
-      const used = token.startsWith("person")
-        ? [words[0], words.at(-1)!]
+      const used = sampled(token)
+        ? [...new Set([words[0], words.at(-1)!])]
         : words;
       return names.flatMap((name) => [
         ...(token.endsWith("?") ? [name] : []),
@@ -61,10 +64,42 @@ const namesOf = (order: string): string[] =>
     [""],
   );
 
+// An arbitrary working value, over the count of every form sampled only in the
+// words for the person.
+const MAX_COMBINATIONS = 100_000;
+
+/** Every name of a form, with the first and last word for the person: a test
+ * of its own has every one of those. A form with more names than
+ * {@link MAX_COMBINATIONS} has every word of each part in turn, beside the
+ * first and last word of each part it cannot leave out. */
+const namesOf = (order: string): string[] => {
+  const tokens = order.split(" ");
+  const isPerson = (token: string) => token.startsWith("person");
+  const count = tokens.reduce(
+    (product, token) =>
+      product *
+      ((isPerson(token) ? 2 : wordsOf(token).length) +
+        (token.endsWith("?") ? 1 : 0)),
+    1,
+  );
+  if (count <= MAX_COMBINATIONS) return combinationsOf(tokens, isPerson);
+  return tokens.flatMap((token) =>
+    combinationsOf(
+      tokens.filter((other) => other === token || !other.endsWith("?")),
+      (other) => other !== token,
+    ),
+  );
+};
+
 const inTable = (name: string) => Object.hasOwn(ALIAS_TYPE_META_MAP, name);
 
 // The types whose own name is no name a column has.
-const TYPES_NOT_NAMES = ["other_name", "person_detail"];
+const TYPES_NOT_NAMES = [
+  "other_name",
+  "person_detail",
+  "relative_detail",
+  "id_number",
+];
 
 // One name of each form with every part, and one with the fewest, and the types'
 // own names. The last word of each part, since the tables match on the first
@@ -362,10 +397,111 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Client Mobile",
     "Patient\u2019s SSN",
     "Child First Name",
-    "Spouse DOB",
     "Subscriber DOB",
+    "Phone (Mother)",
     "visits #ssn",
     "DOB (mm/dd/yyyy)",
+  ],
+  mothers_maiden_name: [
+    "Mother's Maiden Name",
+    "Mother\u2019s Maiden Name",
+    "Mothers Maiden Name",
+    "mother_maiden_name",
+    "MothersMaidenName",
+    "MOTHER_MAIDEN_NM",
+    "Mother Maiden",
+    "Mother's Maiden Last Name",
+    "Mom's Maiden Name",
+    "Maternal Maiden Name",
+    "Maiden Name of Mother",
+    "Patient Mother's Maiden Name",
+    "Mother's Last Name at Birth",
+    "Mother's Name Prior to First Marriage",
+    "MMN",
+  ],
+  relative_detail: [
+    "Mother",
+    "Next of Kin",
+    "Guardian",
+    "Legal Guardian",
+    "Parent/Guardian",
+    "Parent(s)",
+    "Dependent",
+    "Spouse",
+    "EMERG_CONTACT_1",
+    "Patient Next of Kin",
+    "Parent Name",
+    "MOTHERS_NAME",
+    "Father's Name",
+    "Mother_First",
+    "Guardian_FN",
+    "Mother MI",
+    "Spouse Last, First",
+    "Name of Mother",
+    "Foster Parent Name",
+    "Sibling Name",
+    "Dependent 2 Name",
+    "Emergency Contact Name",
+    "Emergency Contact (Name)",
+    "Student Mother Name",
+    "Guardian Address",
+    "Guardian 1 Home Address",
+    "Parent Mailing Address 2",
+    "Address of Guardian",
+    "Parent Zip",
+    "Guardian Mailing City",
+    "Next of Kin City State Zip",
+    "Guardian Phone",
+    "dayphone_mother",
+    "NOK Phone",
+    "Spouse DOB",
+    "Parent/Guardian 2 Phone",
+    "Emerg_Phone_1",
+    "Emergency Contact 2 Cell",
+    "GuardianEmail",
+    "Parent1_Email",
+    "Guardian SSID",
+    "MotherID",
+    "MOM_MRN",
+    "Father's Driver's License",
+  ],
+  id_number: [
+    "Clients Unique Identifier",
+    "Client Uid",
+    "StudentUniqueId",
+    "student.stateID",
+    "CHILDID",
+    "Student Identifier",
+    "SSID",
+    "SASID",
+    "UIC",
+    "GTID",
+    "SID",
+    "ncid",
+    "OLN",
+    "EMPLID",
+    "EDIPI",
+    "ITIN",
+    "TIN",
+    "AFCARSID",
+    "StFCID",
+    "LALVOTERID",
+    "Lunch PIN",
+    "Driver's License",
+    "DRIVER_LICENSE",
+    "DriversLicense",
+    "License Plate",
+    "PASSPORT",
+    "PASSPORTNO",
+    "voter_reg_num",
+    "BENE_HIC_NUM",
+    "MSIS_IDENTIFICATION_NUM",
+    "ALIEN_NUM",
+    "case_num",
+    "CASENUM",
+    "case_nbr",
+    "Member ID Num",
+    "visit_num",
   ],
 };
 
@@ -395,16 +531,51 @@ test.each<[string, SemanticType]>([
   ["work_address", "other"],
   ["work_address_1", "other"],
   ["billing_address", "other"],
-  ["parent_address", "other"],
   ["provider_address", "other"],
+  ["employer_address", "other"],
   ["file_name", "other"],
   ["school_name", "other"],
   ["provider_name", "other"],
   ["program_name", "other"],
-  ["parent_name", "other"],
-  ["emergency_contact_name", "other"],
-  ["mothers_maiden_name", "other"],
-  ["mother_name", "other"],
+  ["caseworker_name", "other"],
+  ["Case Manager Name", "other"],
+  ["physician_phone", "other"],
+  ["Supervisor Email", "other"],
+  ["Teacher", "other"],
+  ["Guardian ad Litem Name", "other"],
+  ["Partner Agency Name", "other"],
+  ["Partner Name", "other"],
+  ["Dep Name", "other"],
+  ["Parent Organization Name", "other"],
+  ["Parent Company", "other"],
+  ["Emergency Unit", "other"],
+  ["Emergency", "other"],
+  ["guardian_relationship", "other"],
+  ["Next of Kin Relationship", "other"],
+  ["mother_age", "other"],
+  ["guardian_county", "other"],
+  ["Mother Birth Country", "other"],
+  ["Parent Education Level", "other"],
+  ["Lives With Mother", "other"],
+  ["Dependents", "other"],
+  ["Siblings", "other"],
+  ["num_dependents", "other"],
+  ["Mohter Name", "other"],
+  ["PID.5.1", "other"],
+  ["UserID", "other"],
+  ["ProjectID", "other"],
+  ["VisitID", "other"],
+  ["Provider NPI", "other"],
+  ["Provider TIN", "other"],
+  ["Has Passport", "other"],
+  ["passport_expiration_date", "other"],
+  ["license_type", "other"],
+  ["DL_STATE", "other"],
+  ["voter_status", "other"],
+  ["num", "other"],
+  ["phone_num", "phone_number"],
+  ["apt_nbr", "unit"],
+  ["guardian_phone_number", "identifier"],
   ["current_state", "other"],
   ["res_state", "other"],
   ["name_suffix", "other"],
@@ -436,6 +607,53 @@ test.each<[string, SemanticType]>([
   expect(metadata[0].type).toBe(type);
   expect(disclosedColumnNames(metadata)).toEqual(
     type === "other" ? [name] : [],
+  );
+});
+
+test.each(["CaseNum", "VisitNbr", "BookingNum", "Case Num.", "#VisitNum"])(
+  "%j, a number in camel case or behind a #, is held back",
+  (header) => {
+    expect(directEntry(header)).toEqual(heldBackEntry(header));
+  },
+);
+
+describe("a relative's detail or an ID number", () => {
+  const HEADERS = [
+    ...HELD_BACK_HEADERS.mothers_maiden_name,
+    ...HELD_BACK_HEADERS.relative_detail,
+    ...HELD_BACK_HEADERS.id_number,
+  ];
+
+  test("labels no row, and leaves the label to a file's id column", () => {
+    const metadata = inferMetadata([...HEADERS, "client_id"], [], {
+      mode: "direct",
+    });
+    expect(
+      metadata.filter(({ role }) => role !== "ignored").map(({ name }) => name),
+    ).toEqual(["client_id"]);
+  });
+
+  test("is undeclared outside direct mode, so it is matched on in no exchange", () => {
+    expect(inferMetadata(HEADERS, [])).toEqual([]);
+    expect(
+      inferMetadataForEveryColumn(HEADERS, []).filter(
+        ({ type, role, isPayload }) =>
+          type !== "other" || role !== "ignored" || isPayload,
+      ),
+    ).toEqual([]);
+  });
+});
+
+test("every word for a relative is held back before a name and a phone, and after one", () => {
+  const names = wordsOf("relative").flatMap((word) => [
+    word,
+    `${word} 2`,
+    `${word}'s last name`,
+    `${word} phone`,
+    `phone ${word}`,
+  ]);
+  expect(names.map(directEntry).filter(({ isPayload }) => isPayload)).toEqual(
+    [],
   );
 });
 

@@ -1145,6 +1145,26 @@ describe("the way to send a held back column", () => {
     ).toContain("    - address_text");
   });
 
+  test("is stated beneath a relative's details and ID numbers, which label no row", () => {
+    const header = [
+      "first_name",
+      "last_name",
+      "Mother's Maiden Name",
+      "EMPLID",
+      "provider_name",
+      "case_num",
+    ];
+    const lines = renderedForHeader(header, undefined, "quickExchange");
+    const at = lines.indexOf(
+      "  held back (enforced): Mother's Maiden Name, EMPLID, case_num",
+    );
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at + 1, at + 3)).toEqual(REMEDY);
+    expect(lines).toContain("    - provider_name");
+    expect(lines.join("\n")).not.toContain("Renaming");
+    expect(lines.join("\n")).toContain("none found");
+  });
+
   test("says what renaming the column that labels the rows does, escaped", () => {
     expect(
       renderedForHeader(

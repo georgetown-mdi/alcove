@@ -134,13 +134,13 @@ export const QUICK_EXCHANGE_USAGE =
   "command, alcove runs a quick exchange through the server or shared\n" +
   "folder at URL; the options below are the quick exchange's. A quick\n" +
   "exchange never sends a column whose name Alcove recognizes, such as\n" +
-  "name, address, ssn, phone, id, or case_number. It sends your partner\n" +
-  "every other column for each matched record. The display before the\n" +
-  "run lists the columns sent and the ones held back. To send one held\n" +
-  "back, rename it to a name Alcove does not recognize, or set the\n" +
-  "exchange up from a configuration ('alcove init'). Each step waits up to\n" +
-  "one poll interval (--polling-frequency), so even a small practice run\n" +
-  "takes a minute or more.";
+  "client_name, home_address, guardian_phone, ssn, id, or case_number. It\n" +
+  "sends your partner every other column for each matched record. The\n" +
+  "display before the run lists the columns sent and the ones held back.\n" +
+  "To send one held back, rename it to a name Alcove does not recognize,\n" +
+  "or set the exchange up from a configuration ('alcove init'). Each step\n" +
+  "waits up to one poll interval (--polling-frequency), so even a small\n" +
+  "practice run takes a minute or more.";
 
 /**
  * The refusal of a quick exchange at a `ws://` or `wss://` URL: the parties
@@ -197,12 +197,12 @@ export function builder(cmd: Argv): Argv {
               "Linkage terms are inferred from each party's input file. No\n" +
               "configuration files are required or written unless --save is given.\n" +
               "A quick exchange never sends a column whose name Alcove\n" +
-              "recognizes, such as name, address, ssn, phone, id, or\n" +
-              "case_number. It sends your partner every other column for each\n" +
-              "matched record. The display before the run lists the columns sent\n" +
-              "and the ones held back. To send one held back, rename it to a\n" +
-              "name Alcove does not recognize, or set the exchange up from a\n" +
-              "configuration ('alcove init'), which also chooses the other\n" +
+              "recognizes, such as client_name, home_address, guardian_phone,\n" +
+              "ssn, id, or case_number. It sends your partner every other column\n" +
+              "for each matched record. The display before the run lists the\n" +
+              "columns sent and the ones held back. To send one held back, rename\n" +
+              "it to a name Alcove does not recognize, or set the exchange up\n" +
+              "from a configuration ('alcove init'), which also chooses the other\n" +
               "columns sent. Each step waits up to one poll interval\n" +
               "(--polling-frequency), so even a small practice run takes a\n" +
               "minute or more.\n" +
