@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setImmediate as nextLoopTurn } from "node:timers/promises";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -83,39 +84,63 @@ const unreadMessages = (): string[] =>
 
 const messageIsUnread = (): boolean => unreadMessages().length > 0;
 
+const partnerOf = (party: Party): Party =>
+  party === "usera" ? "userb" : "usera";
+
+/**
+ * Follows two runs by what each has said, for a fault placed by the exchange's
+ * own order rather than by time. A run writes a line before it sends the
+ * request that follows it, so once `readOutput` resolves, every line written
+ * before a request in hand has been read: one turn of the event loop reads what
+ * both pipes already hold, and a second covers a request handled early in the
+ * turn that received it.
+ */
+const followRuns = (runs: Record<Party, RunningCli>) => {
+  const said = (party: Party, line: string): boolean =>
+    runs[party].stderrSoFar().includes(line);
+  return {
+    said,
+    aboutToSend: (party: Party): boolean =>
+      said(party, "about to send data to the partner"),
+    readOutput: async (): Promise<void> => {
+      await nextLoopTurn();
+      await nextLoopTurn();
+    },
+  };
+};
+
 test.each(["name", "failure"] as const)(
   "a folder look answered with %s as a finished run closes keeps the last message for the partner",
   async (answer) => {
     const runs = { usera: start("usera"), userb: start("userb") };
-    const aboutToSend = (party: Party): boolean =>
-      runs[party].stderrSoFar().includes("about to send data to the partner");
-    // The party whose disclosure comes second sends the last message.
+    const { said: hasSaid, aboutToSend, readOutput } = followRuns(runs);
+    // The party whose disclosure comes second sends the last message. It sends
+    // once it has read the other's, so at the look that finds that one the
+    // other alone is about to send.
     let firstToSend: Party | undefined;
     let answered = false;
     let lookedAgain!: () => void;
     const afterTheFault = new Promise<void>((resolve) => {
       lookedAgain = resolve;
     });
-    server.inject.answerInstead = ({ op, username }) => {
+    server.inject.answerInstead = async ({ op, username }) => {
       if (op !== "OPENDIR") return undefined;
+      await readOutput();
       const party = username as Party;
-      const other = party === "usera" ? "userb" : "usera";
-      if (aboutToSend(party) && !aboutToSend(other)) firstToSend = party;
-      if (
-        firstToSend === undefined ||
-        !aboutToSend("usera") ||
-        !aboutToSend("userb")
-      )
+      if (aboutToSend("usera") !== aboutToSend("userb"))
+        firstToSend = aboutToSend("usera") ? "usera" : "userb";
+      if (!aboutToSend("usera") || !aboutToSend("userb")) return undefined;
+      if (party === firstToSend) {
+        // Held, so that the last message stays unread until after the fault.
+        if (messageIsUnread()) await afterTheFault;
         return undefined;
-      if (party === firstToSend)
-        return messageIsUnread()
-          ? afterTheFault.then(() => undefined)
-          : undefined;
+      }
       if (answered) {
         lookedAgain();
         return undefined;
       }
-      if (resultsOf(party).length === 0 || !messageIsUnread()) return undefined;
+      if (!hasSaid(party, "stopping polling") || !messageIsUnread())
+        return undefined;
       answered = true;
       return answer;
     };
@@ -149,6 +174,7 @@ test.each(["name", "failure"] as const)(
 test.each([
   ["OPENDIR", "name", "a reply this run cannot use"],
   ["OPENDIR", "ok", "a reply this run cannot use"],
+  ["READDIR", "attrs", "a reply this run cannot use"],
   ["READDIR", "ok", "got no answer within 3 seconds"],
   ["READDIR", "truncated-name-then-drop", "got no answer within 3 seconds"],
 ] as const)(
@@ -215,23 +241,31 @@ test("the lock file's open answered with attrs ends the run as a failure", async
 
 test("a folder look answered with name after messages have started ends the run as a failure and removes its files", async () => {
   const runs = { usera: start("usera"), userb: start("userb") };
-  const aboutToSend = (party: Party): boolean =>
-    runs[party].stderrSoFar().includes("about to send data to the partner");
+  const { aboutToSend, readOutput } = followRuns(runs);
   let faulted: Party | undefined;
   let itsId: string | undefined;
-  server.inject.answerInstead = ({ op, username }) => {
-    const party = username as Party;
+  let release!: () => void;
+  const afterTheFault = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.inject.answerInstead = async ({ op, username }) => {
     if (op !== "OPENDIR" || faulted !== undefined) return undefined;
-    // Only the first to send has a message in the folder until the other does.
-    if (
-      !aboutToSend(party) ||
-      aboutToSend(party === "usera" ? "userb" : "usera")
-    )
+    await readOutput();
+    if (faulted !== undefined) return undefined;
+    const party = username as Party;
+    // The second to send does so only once it has read the first's message, so
+    // holding its looks keeps that message, the only one then, in the folder
+    // until the first looks again.
+    if (aboutToSend(partnerOf(party)) && !aboutToSend(party)) {
+      await afterTheFault;
       return undefined;
+    }
+    if (!aboutToSend(party)) return undefined;
     const [message] = unreadMessages();
     if (message === undefined) return undefined;
     faulted = party;
     itsId = message.slice(0, UUID_LENGTH);
+    release();
     return "name";
   };
   const run = await runOf(runs, () => faulted);
