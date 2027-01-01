@@ -168,8 +168,8 @@ export async function rendererRssBytes(browserPid?: number): Promise<number> {
   return largest;
 }
 
-// MemAvailable from /proc/meminfo, or undefined where the host has none.
-function hostMemAvailableBytes(): number | undefined {
+/** MemAvailable from /proc/meminfo, or undefined where the host has none. */
+export function hostMemAvailableBytes(): number | undefined {
   try {
     const match = /^MemAvailable:\s+(\d+) kB$/m.exec(
       readFileSync("/proc/meminfo", "utf8"),

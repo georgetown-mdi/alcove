@@ -21,6 +21,7 @@ import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 import {
   bundle,
   disableFeaturesSwitchWith,
+  hostMemAvailableBytes,
   loadPartnerLibrary,
   rendererRssBytes,
   startBenchServer,
@@ -69,16 +70,10 @@ import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.pag
 // outcome, the matched pairs or each side's failure and its catalog cause.
 // Times in the record are milliseconds from the start of the round.
 //
-// A tab that crashes loses its memory, so every 30 s Node reads what the
-// measured page has added to its record since the last read, and writes the
-// record from what it read when the page crashes or the round fails. The read
-// leaves the timers being measured as they are: Node starts it, as a
-// `Runtime.evaluate` over CDP, so the page sets no timer for it that the
-// throttling would slow or batch with the layer's; unlike Playwright's
-// `page.evaluate`, it is not marked as a user gesture; and it is one short
-// task on the main thread, which the Long Tasks would show if it took over
-// 50 ms. The engine operation under way, and a longest step that had not
-// ended, are as of the last read.
+// A tab that crashes loses its memory, so every 30 s Node reads what the page
+// added to its record, and writes the record from that when the page crashes
+// or the round fails. The engine operation under way, and a longest step that
+// had not ended, are as of the last read.
 //
 // Node also samples the measured renderer's resident set and the host's
 // available memory every second. After a crash the last resident set given is
@@ -108,6 +103,8 @@ const THROTTLING_SWITCHES = [
 
 /** How long the bench waits on a page answering for its records. */
 const TELEMETRY_WAIT_MS = 60_000;
+
+const HIDDEN_WAIT_MS = 10_000;
 
 const FLUSH_INTERVAL_MS = 30_000;
 
@@ -146,6 +143,8 @@ function withTimeout<T>(run: Promise<T>, ms: number): Promise<T | undefined> {
  * The measured page's record, as far as its reads have brought it. `read`
  * asks for what the page added since the last one that answered, and resolves
  * to whether this one did; a read asked for while one is pending is that one.
+ * It reads with `Runtime.evaluate`: `page.evaluate` would mark each read in
+ * the round as a user gesture, and a timer in the page would be throttled.
  */
 function pageRecordReader(session: CDPSession): {
   read: (sample: boolean) => Promise<boolean>;
@@ -196,18 +195,6 @@ function pageRecordReader(session: CDPSession): {
     record: () => (latest === undefined ? undefined : { ...latest, ...lists }),
     readAtMs,
   };
-}
-
-// MemAvailable from /proc/meminfo, or undefined where the host has none.
-function hostMemAvailableBytes(): number | undefined {
-  try {
-    const match = /^MemAvailable:\s+(\d+) kB$/m.exec(
-      readFileSync("/proc/meminfo", "utf8"),
-    );
-    return match ? Number(match[1]) * 1024 : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 interface MemoryFigures {
@@ -369,6 +356,26 @@ async function endFocusEmulation(page: Page): Promise<void> {
     );
 }
 
+/**
+ * Resolves once `page` answers that it is hidden. Polled from Node:
+ * `waitForFunction` polls on animation frames, which a hidden page does not run.
+ */
+async function waitUntilHidden(page: Page): Promise<void> {
+  const deadline = Date.now() + HIDDEN_WAIT_MS;
+  let state: DocumentVisibilityState | undefined;
+  while (Date.now() < deadline) {
+    state = await withTimeout(
+      page.evaluate(() => document.visibilityState),
+      deadline - Date.now(),
+    );
+    if (state === "hidden") return;
+    await delay(100);
+  }
+  throw new Error(
+    `the measured page is not hidden: its visibility is ${state ?? "unknown"}`,
+  );
+}
+
 function matchesOverlap(outcome: RoundOutcome, overlap: number): boolean {
   return (
     outcome.pairs.length === overlap &&
@@ -509,6 +516,7 @@ async function main(): Promise<void> {
     await endFocusEmulation(page);
     const cover = await context.newPage();
     await cover.bringToFront();
+    await waitUntilHidden(page);
     hiddenAtMs = Date.now();
 
     const settle =
@@ -577,7 +585,11 @@ async function main(): Promise<void> {
   });
   console.log(JSON.stringify(record));
   if (out) appendFileSync(out, `${JSON.stringify(record)}\n`);
-  if (record.error !== undefined || !record.outcome.matched)
+  if (
+    record.error !== undefined ||
+    !record.outcome.matched ||
+    record.visibility?.hiddenThroughLongestStep === false
+  )
     process.exitCode = 1;
 
   // Closed after the record is written, which a close that hangs cannot lose.
@@ -625,7 +637,10 @@ function composeRecord(inputs: RecordInputs) {
   const unfinished =
     page === undefined ||
     underWay === undefined ||
-    page.steps.some((step) => step.startMs === underWay.startMs)
+    page.steps.some(
+      (step) =>
+        step.name === underWay.name && step.startMs === underWay.startMs,
+    )
       ? []
       : [
           {
