@@ -19,8 +19,8 @@ import {
 } from "@psi/authoring/advancedInvite";
 
 import {
-  DEFAULT_RELAY_SWITCH_HELP,
   DEFAULT_RELAY_ON_LEAD,
+  DEFAULT_RELAY_SWITCH_HELP,
   ExchangeConnectionSettings,
   RELAY_INTRO,
   RELAY_OPERATOR_DISCLOSURE,
@@ -430,7 +430,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
           siteServer: SERVER,
           startsOpen: true,
           build: () => ({
-            kind: "opt-in",
+            kind: "opt-in" as const,
             relay: {
               turnUrl: "turn:relay.example.org",
               registrarUrl: "https://registrar.example.org",
