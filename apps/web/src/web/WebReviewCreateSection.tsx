@@ -122,6 +122,8 @@ export function WebReviewCreateSection({
    * holds the create. Absent where they are not offered. */
   connectionSettings?: {
     values: ConnectionSettingsText;
+    /** This site's own coordination server, as the field starts. */
+    siteServer: string;
     errors: ExchangeConnectionErrors;
     ownRelay: OwnRelay | undefined;
     fixed: boolean;
@@ -191,6 +193,7 @@ export function WebReviewCreateSection({
       chooserCopy={chooserCopy}
       gates={gates}
       createLabel={CREATE_INVITATION_LABEL}
+      signsReceipt={offeredSigning?.kind === "on"}
       transportSettings={
         <>
           {transport === "browser" && (
@@ -203,7 +206,7 @@ export function WebReviewCreateSection({
                     fixed={connectionSettings.fixed}
                     onChange={connectionSettings.onChange}
                     turnKey={connectionSettings.turnKey}
-                    showServer
+                    siteServer={connectionSettings.siteServer}
                   />
                   <DefaultRelayNotice
                     ownRelay={connectionSettings.ownRelay}

@@ -31,6 +31,7 @@ import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import { createAppMount, flushPendingUpdates } from "../browser/renderApp";
 import { captureDownloads } from "../browser/captureDownloads";
+import { openConnectionSettings } from "../browser/connectionSettings";
 
 import { BROWSER_CSV, BROWSER_IDENTITY, CLI_PAIRS } from "./browserPeer";
 import { CLI_IDENTITY } from "./legTypes";
@@ -272,6 +273,7 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
       .element(page.getByRole("heading", { level: 1 }))
       .toHaveTextContent("Review & create");
 
+    await openConnectionSettings();
     await userEvent.fill(
       page.getByRole("textbox", { name: "Coordination server" }),
       started.signalingUrl,

@@ -50,7 +50,7 @@ Change **How it is used** only as you agreed ([What each of you sends](./agree-o
 
 <!--@include: ./_tables.md#column-use-->
 
-Under **Your own columns in the result**, leave **Nothing of mine - my partner's values only** unless you want more of your own columns in your result file. It changes nothing your partner sees.
+Under **Your own result file**, leave **Nothing of mine - my partner's values only** unless you want more of your own columns in your result file. Nothing in that section changes what your partner sees.
 Choose **Continue to review & create**.
 
 ### 4. Review & create

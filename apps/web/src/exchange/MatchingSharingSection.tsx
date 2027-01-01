@@ -25,6 +25,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
+import { OWN_RESULT_FILE_LOCAL_NOTICE } from "@psi/ownColumnsModel";
 import { outputForDirection } from "@psi/authoring/advancedInviteTypes";
 
 import styles from "@styles/app.module.css";
@@ -73,14 +74,14 @@ const SEMANTIC_TYPES = Object.keys(SEMANTIC_TYPE_LABELS) as Array<SemanticType>;
  * where the residual lands, and the notice is driven in
  * test/browser/inviterSharing.test.ts.
  *
- * The own-columns choice ({@link OwnColumnsChoiceField}) closes the step: this
- * is the one step about columns, and it is the only one every build and every
- * transport shows, so a choice about which columns the operator KEEPS belongs
- * beside the choice of which ones they SEND. It sits after the send summary
- * rather than inside the grid, since it is one file-level choice and not a
- * third value on the per-column disclosure axis. The matched-key choice
- * ({@link MatchingKeyField}) follows it: the other choice about what the
- * operator's own result file contains.
+ * "Your own result file" closes the step: the own-columns choice
+ * ({@link OwnColumnsChoiceField}) and the matched-key one
+ * ({@link MatchingKeyField}), with one statement that neither changes anything
+ * for the partner. This is the one step about columns, and the only one every
+ * build and every transport shows, so which columns the operator keeps belongs
+ * beside which ones they send. The section follows the send summary rather than
+ * the grid's rows, since its choices are about the whole file. A count-only
+ * exchange writes no result file, so the section is not rendered for it.
  */
 export function MatchingSharingSection({
   algorithm,
@@ -101,6 +102,7 @@ export function MatchingSharingSection({
   onMatchingKey,
   blankColumns,
   announcement,
+  raisedProblems,
   onContinue,
 }: {
   algorithm: Algorithm;
@@ -145,6 +147,10 @@ export function MatchingSharingSection({
   /** The notice from the last edit on this step, announced politely and
    * rendered under the table; empty when that edit changed nothing else. */
   announcement: string;
+  /** The problems the last edit raised, which the work column lists whole above
+   * the heading: what is announced of them, and the line shown in its place
+   * under the table. Absent where the edit raised none. */
+  raisedProblems?: { announced: string; shown: string } | undefined;
   onContinue: () => void;
 }) {
   const setToSend = disclosedColumnNames(openedTerms?.metadata ?? metadata);
@@ -323,6 +329,15 @@ export function MatchingSharingSection({
         aria-atomic="true"
       >
         {announcement}
+        {raisedProblems !== undefined && (
+          <>
+            {announcement !== "" && " "}
+            <VisuallyHidden component="span">
+              {raisedProblems.announced}
+            </VisuallyHidden>
+            <span aria-hidden>{raisedProblems.shown}</span>
+          </>
+        )}
       </p>
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
         {summaryAnnouncement}
@@ -373,18 +388,28 @@ export function MatchingSharingSection({
           </p>
         </div>
       )}
-      {ownColumns !== undefined && (
-        <OwnColumnsChoiceField
-          metadata={ownColumnsMetadata}
-          choice={ownColumns}
-          onChange={onOwnColumns}
-        />
+      {matchingKey.withheld !== "count-only" && (
+        <>
+          <h2>Your own result file</h2>
+          {ownColumns !== undefined && (
+            <>
+              <p className={`${styles.small} ${styles.sub}`}>
+                {OWN_RESULT_FILE_LOCAL_NOTICE}
+              </p>
+              <OwnColumnsChoiceField
+                metadata={ownColumnsMetadata}
+                choice={ownColumns}
+                onChange={onOwnColumns}
+              />
+            </>
+          )}
+          <MatchingKeyField
+            chosen={matchingKey.chosen}
+            withheld={matchingKey.withheld}
+            onChange={onMatchingKey}
+          />
+        </>
       )}
-      <MatchingKeyField
-        chosen={matchingKey.chosen}
-        withheld={matchingKey.withheld}
-        onChange={onMatchingKey}
-      />
       <div className={styles.workFoot}>
         <Button onClick={onContinue}>Continue to review &amp; create</Button>
       </div>

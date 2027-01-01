@@ -116,7 +116,7 @@ function catalogKeyNames(
 }
 
 function rulesSelected(editor: InviterEditor, csv: AcquiredCsv): string {
-  const row = answersRows(editor, csv, "browser", "browser").find(
+  const row = answersRows(editor, csv).find(
     (entry) => entry.label === "Rules selected",
   );
   if (row === undefined) throw new Error("no Rules selected row");

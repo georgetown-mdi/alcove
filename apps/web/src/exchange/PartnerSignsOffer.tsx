@@ -61,10 +61,6 @@ export function SigningKeysHeld({
         </Text>
       ))}
       {children}
-      <Text size="sm" c="dimmed">
-        Send your partner the fingerprint of the key you sign with, so they can
-        check that the key is yours.
-      </Text>
     </PartnerSignsOffer>
   );
 }

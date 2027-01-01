@@ -868,11 +868,6 @@
   white-space: nowrap;
 }
 
-.setAbove {
-  color: var(--app-faint);
-  font-size: 13px;
-}
-
 .fieldset {
   border: 0;
   padding: 0;

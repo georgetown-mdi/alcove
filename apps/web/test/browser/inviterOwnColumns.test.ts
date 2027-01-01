@@ -11,22 +11,29 @@ import "@mantine/core/styles.css";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
+  MATCHING_KEY_LABEL,
+  MATCHING_KEY_WITHHELD_COPY,
+} from "@psi/matchingKeyModel";
+import {
   OWN_COLUMNS_EMPTY_ALL_NOTICE,
   OWN_COLUMNS_EMPTY_DISCLOSED_NOTICE,
   OWN_COLUMNS_LABELS,
-  OWN_COLUMNS_LOCAL_NOTICE,
+  OWN_RESULT_FILE_LOCAL_NOTICE,
 } from "@psi/ownColumnsModel";
 import { MatchingSharingSection } from "@exchange/MatchingSharingSection";
 
 import { createAppMount } from "./renderApp";
 import { readyDisclosures } from "./collapsePanels";
 
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
-// The own-columns control as the operator meets it on step 2: its three states,
-// what each says the result file will hold, the statement that the choice is
-// local, and its absence where the exchange gives this party no result table.
+// The "Your own result file" section as the operator meets it on step 2: the
+// own-columns control's three states and what each says the result file will
+// hold, the matched-key choice beside it, the statement that both are local,
+// and what is left of the section where the exchange gives this party no
+// result table.
 
 const app = createAppMount();
 
@@ -52,6 +59,7 @@ const linkageOnlyMetadata = inferMetadata(
 async function mount(
   ownColumns: OwnColumnsChoice | undefined,
   columns: Metadata = metadata,
+  withheld?: MatchingKeyUnavailableReason,
 ) {
   const chosen: Array<OwnColumnsChoice> = [];
   app.render(
@@ -67,7 +75,7 @@ async function mount(
       onCommonIdName: () => undefined,
       ownColumns,
       onOwnColumns: (choice: OwnColumnsChoice) => chosen.push(choice),
-      matchingKey: { chosen: false, withheld: undefined },
+      matchingKey: { chosen: false, withheld },
       onMatchingKey: () => undefined,
       announcement: "",
       onContinue: () => undefined,
@@ -87,6 +95,12 @@ function keptColumns(): Array<string> {
   if (kept === undefined) return [];
   return [...kept.querySelectorAll("li")].map((item) => item.textContent);
 }
+
+const sectionHeading = () =>
+  page.getByRole("heading", { name: "Your own result file" });
+
+const matchingKeyBox = () =>
+  page.getByRole("checkbox", { name: MATCHING_KEY_LABEL });
 
 afterEach(() => {
   app.unmount();
@@ -140,9 +154,39 @@ describe("the own-columns control's states", () => {
     expect(chosen).toEqual(["all"]);
   });
 
-  test("the control says the choice is local, where it is made", async () => {
+  test("one section holds both choices and says once that they are local", async () => {
     await mount("none");
-    expect(app.container.textContent).toContain(OWN_COLUMNS_LOCAL_NOTICE);
+    await expect.element(sectionHeading()).toBeVisible();
+    await expect.element(matchingKeyBox()).toBeEnabled();
+    expect(
+      app.container.textContent.split(OWN_RESULT_FILE_LOCAL_NOTICE),
+    ).toHaveLength(2);
+    expect(
+      [...app.container.querySelectorAll("h2")].map(
+        (heading) => heading.textContent,
+      ),
+    ).toEqual([
+      "What the exchange produces",
+      "How each column is used",
+      "Your own result file",
+    ]);
+  });
+
+  test("single-pass matching says why the matched-key choice is off", async () => {
+    await mount("none", metadata, "single-pass");
+    await expect.element(matchingKeyBox()).toBeDisabled();
+    expect(app.container.textContent).toContain(
+      MATCHING_KEY_WITHHELD_COPY["single-pass"],
+    );
+  });
+
+  test("a count-only exchange, which writes no result file, shows no section", async () => {
+    await mount(undefined, metadata, "count-only");
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toBeInTheDocument();
+    expect(sectionHeading().query()).toBeNull();
+    expect(matchingKeyBox().query()).toBeNull();
   });
 
   test("`all` over an identifier-only file says the file holds nothing else", async () => {
@@ -170,10 +214,21 @@ describe("the own-columns control's states", () => {
     );
   });
 
-  test("an exchange with no result table for this party offers no control", async () => {
-    await mount(undefined);
+  test("an exchange with no result table for this party offers no control and says why", async () => {
+    await mount(undefined, metadata, "no-output");
+    expect(
+      page
+        .getByLabelText(
+          "What your result file holds beside your partner's values",
+        )
+        .query(),
+    ).toBeNull();
+    await expect.element(matchingKeyBox()).toBeDisabled();
+    expect(app.container.textContent).toContain(
+      MATCHING_KEY_WITHHELD_COPY["no-output"],
+    );
     expect(app.container.textContent).not.toContain(
-      "Your own columns in the result",
+      OWN_RESULT_FILE_LOCAL_NOTICE,
     );
     // The step's own sharing choices are untouched by the control's absence.
     expect(app.container.textContent).toContain("Matching & sharing");

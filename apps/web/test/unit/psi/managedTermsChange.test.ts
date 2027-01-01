@@ -385,8 +385,8 @@ describe("the matched-key column a partner's terms change turns off", () => {
     continuable: false,
   } satisfies TermsChange;
   const TURNED_OFF_NOTICE =
-    "This change also turns off the setting to name the linkage key each " +
-    "match was made on, because the new terms use the single-pass linkage " +
+    "This change also turns off the setting to show which matching key " +
+    "made each match, because the new terms use the single-pass linkage " +
     "strategy, where the party that sends its records first is not told " +
     "which key matched.";
 

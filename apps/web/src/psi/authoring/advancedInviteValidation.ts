@@ -799,8 +799,8 @@ export function validateAdvancedInvite(
   // clears.
   if (countOnlyTransmitsColumn(terms.algorithm, draft.metadata))
     errors.payload =
-      "A count-only exchange sends no data columns to your partner, but some " +
-      "columns are set to be sent. Set those columns so they are not sent, or " +
+      "Some columns are set to be sent to your partner, but a count-only " +
+      "exchange sends none. Set those columns so they are not sent, or " +
       REVEAL_IDENTIFIERS_INSTEAD;
 
   const canGenerate =

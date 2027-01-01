@@ -1062,8 +1062,8 @@ describe("applying a partner's terms update", () => {
     expect(reading.matchingKeyTurnedOff).toBe("single-pass");
     expect(termsLead("update", true, reading.matchingKeyTurnedOff)).toBe(
       `${termsLead("update", true)} ` +
-        "This change also turns off the setting to name the linkage key each " +
-        "match was made on, because the new terms use the single-pass " +
+        "This change also turns off the setting to show which matching key " +
+        "made each match, because the new terms use the single-pass " +
         "linkage strategy, where the party that sends its records first is " +
         "not told which key matched.",
     );
@@ -1076,8 +1076,8 @@ describe("applying a partner's terms update", () => {
       "includeMatchingKey",
     );
     expect(termsUpdateAppliedText(reading)).toBe(
-      `${TERMS_UPDATE_APPLIED_TEXT} The setting to name the linkage key each ` +
-        "match was made on was turned off, because the new terms use the " +
+      `${TERMS_UPDATE_APPLIED_TEXT} The setting to show which matching key ` +
+        "made each match was turned off, because the new terms use the " +
         "single-pass linkage strategy, where the party that sends its " +
         "records first is not told which key matched.",
     );

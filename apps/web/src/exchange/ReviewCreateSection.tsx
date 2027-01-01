@@ -99,6 +99,7 @@ export function ReviewCreateSection({
   makesInvitation = true,
   continuesOpenedExchange = false,
   openedTerms,
+  signsReceipt = false,
 }: ReviewCreateStep & {
   /** What the step says first, spoken where it changes while the step is
    * shown. */
@@ -128,6 +129,8 @@ export function ReviewCreateSection({
   /** The opened configuration's terms, which the proposal restates in place of
    * the steps' while the steps leave them unchanged. */
   openedTerms?: StatedTerms;
+  /** Whether the run signs a receipt, which the proposal then states. */
+  signsReceipt?: boolean;
 }) {
   const online = useOnlineStatus();
   const disabledFor = (candidate: Transport): boolean =>
@@ -272,7 +275,9 @@ export function ReviewCreateSection({
               {transport === "webrtc" && transportSettings}
             </div>
           )}
-          <p className={`${styles.small} ${styles.sub}`}>{capabilityNote}</p>
+          {capabilityNote !== undefined && (
+            <p className={`${styles.small} ${styles.sub}`}>{capabilityNote}</p>
+          )}
         </fieldset>
       )}
       {keptSettings}
@@ -297,18 +302,10 @@ export function ReviewCreateSection({
                     : "Check your answers before saving your changes"}
               </caption>
               <tbody>
-                {answersRows(
-                  editor,
-                  csv,
-                  transport,
-                  transportRunMode(available, transport),
-                  {
-                    makesInvitation,
-                    ...(openedTerms !== undefined
-                      ? { stated: openedTerms }
-                      : {}),
-                  },
-                ).map((row) => (
+                {answersRows(editor, csv, {
+                  signsReceipt,
+                  ...(openedTerms !== undefined ? { stated: openedTerms } : {}),
+                }).map((row) => (
                   <tr key={row.label}>
                     <th scope="row">{row.label}</th>
                     <td className={row.mono === true ? styles.mono : undefined}>
@@ -330,7 +327,7 @@ export function ReviewCreateSection({
                       ))}
                     </td>
                     <td className={styles.answersChange}>
-                      {row.changeTarget !== undefined ? (
+                      {row.changeTarget !== undefined && (
                         <button
                           type="button"
                           className={styles.stepLink}
@@ -344,11 +341,7 @@ export function ReviewCreateSection({
                             {row.label.toLowerCase()}
                           </span>
                         </button>
-                      ) : row.setAbove === true ? (
-                        <span className={styles.setAbove}>
-                          Set above on this step
-                        </span>
-                      ) : null}
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -2551,14 +2551,6 @@ function ledgerHowItRuns(): string | null | undefined {
   return row?.nextElementSibling?.textContent;
 }
 
-/** The check-your-answers table's How it runs value. */
-function answersHowItRuns(): string | null | undefined {
-  const row = Array.from(document.querySelectorAll("tr")).find(
-    (candidate) => candidate.querySelector("th")?.textContent === "How it runs",
-  );
-  return row?.querySelector("td")?.textContent;
-}
-
 describe("console inviter names its transport in How it runs", () => {
   const CASES = [
     {
@@ -2592,9 +2584,8 @@ describe("console inviter names its transport in How it runs", () => {
       stubJobApi(api);
       app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
-      // The default card, never picked: the rows follow what the chooser shows.
+      // The default card, never picked: the row follows what the chooser shows.
       await expect.element(page.getByLabelText(card)).toBeChecked();
-      expect(answersHowItRuns()).toBe(label);
       expect(ledgerHowItRuns()).toBe(label);
 
       await page

@@ -657,8 +657,7 @@ export function ReceiptsCard({
                                 : signingKeyFolderShown(identityFolder)
                           })`
                         : ""}
-                    . Send your partner this fingerprint, so they can check that
-                    the key is yours.
+                    .
                   </Text>
                 )}
               </StatusRegion>

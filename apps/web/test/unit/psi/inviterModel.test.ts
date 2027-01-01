@@ -82,6 +82,7 @@ import {
   openedTermsStated,
   problemsAboveAnnouncement,
   raisedProblemsAnnouncement,
+  raisedProblemsPointer,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
@@ -657,7 +658,7 @@ describe("review and create", () => {
       seededSending("Dana Okafor", csv, "program_code"),
       86400,
     );
-    const rows = answersRows(editor, csv, "browser", "browser");
+    const rows = answersRows(editor, csv);
     const byLabel = new Map(rows.map((row) => [row.label, row]));
     expect(byLabel.get("Your name or agency")?.value).toBe("Dana Okafor");
     expect(byLabel.get("Your name or agency")?.changeTarget).toBe("file");
@@ -677,15 +678,32 @@ describe("review and create", () => {
       /^\d+ keys?, tried in order$/,
     );
     expect(byLabel.get("Matching keys")?.changeTarget).toBe("keys");
-    expect(byLabel.get("Invitation duration")?.value).toBe("1 day");
-    expect(byLabel.get("Invitation duration")?.setAbove).toBe(true);
     expect(byLabel.get("Matching method")?.value).toBe(
       "Reveal the matched identifiers (standard)",
     );
     expect(byLabel.get("Matching method")?.changeTarget).toBe("columns");
     expect(byLabel.get("Results go to")?.value).toBe("You and your partner");
     expect(byLabel.get("Results go to")?.changeTarget).toBe("columns");
-    expect(byLabel.get("How it runs")?.value).toBe("Live, in this browser");
+  });
+
+  test("check-your-answers restates no setting of its own step but a signed receipt", () => {
+    const editor = editorFromCsv("Dana Okafor", csv);
+    const unsigned = answersRows(editor, csv).map((row) => row.label);
+    expect(unsigned).not.toContain("Invitation duration");
+    expect(unsigned).not.toContain("How it runs");
+    expect(unsigned).not.toContain("Signed receipt");
+
+    const signed = answersRows(editor, csv, { signsReceipt: true });
+    expect(signed.map((row) => row.label)).toEqual([
+      ...unsigned,
+      "Signed receipt",
+    ]);
+    const row = rowOf(signed, "Signed receipt");
+    expect(row.value).toBe("On");
+    expect(row.changeTarget).toBeUndefined();
+    expect(statements(row)).toEqual([
+      "You and your partner both sign it. The exchange stops if your partner does not sign.",
+    ]);
   });
 
   test("check-your-answers says when several records can match and when the cleaning was edited", () => {
@@ -699,7 +717,7 @@ describe("review and create", () => {
         standardization: [{ ...first, steps: [] }, ...others],
       },
     };
-    const rows = answersRows(edited, csv, "browser", "browser");
+    const rows = answersRows(edited, csv);
     expect(rowOf(rows, "Duplicate matches").value).toBe(
       "Several of your records can match one partner record",
     );
@@ -708,7 +726,7 @@ describe("review and create", () => {
 
   test("leaving a column out, or sending it, does not read as cleaning of one's own", () => {
     const cleaningOf = (editor: InviterEditor) =>
-      rowOf(answersRows(editor, csv, "browser", "browser"), "Cleaning").value;
+      rowOf(answersRows(editor, csv), "Cleaning").value;
     const seeded = editorFromCsv("Dana", csv);
     const fields = seeded.draft.standardization.length;
     expect(cleaningOf(seeded)).toBe(
@@ -737,9 +755,10 @@ describe("review and create", () => {
       seededSending("Dana Okafor", csv, "program_code"),
       "inviter",
     );
-    expect(
-      rowOf(answersRows(editor, csv, "browser", "browser"), "Columns shared"),
-    ).toMatchObject({ value: "None", mono: false });
+    expect(rowOf(answersRows(editor, csv), "Columns shared")).toMatchObject({
+      value: "None",
+      mono: false,
+    });
     expect(
       inviterLedgerRows(editor, "browser", "browser").find(
         ({ label }) => label === "You will send",
@@ -749,10 +768,7 @@ describe("review and create", () => {
 
   test("check-your-answers states no legal agreement as optional, and an attached one by its reference", () => {
     const editor = editorFromCsv("Dana", csv);
-    const none = rowOf(
-      answersRows(editor, csv, "browser", "browser"),
-      "Legal agreement",
-    );
+    const none = rowOf(answersRows(editor, csv), "Legal agreement");
     expect(none.value).toBe(NO_LEGAL_AGREEMENT);
     expect(none.mono).toBe(false);
     expect(none.changeTarget).toBe("agreement");
@@ -763,17 +779,14 @@ describe("review and create", () => {
       expirationDate: "2027-01-01",
       expirationDateIncomplete: false,
     });
-    const row = rowOf(
-      answersRows(attached, csv, "browser", "browser"),
-      "Legal agreement",
-    );
+    const row = rowOf(answersRows(attached, csv), "Legal agreement");
     expect(row.value).toBe("MOU-2025-0042");
     expect(row.mono).toBe(true);
   });
 
   test("check-your-answers restates a count-only method", () => {
     const editor = editorWithAlgorithm(editorFromCsv("Dana", csv), "psi-c");
-    const row = answersRows(editor, csv, "browser", "browser").find(
+    const row = answersRows(editor, csv).find(
       (entry) => entry.label === "Matching method",
     );
     expect(row?.value).toBe("Reveal only the count (psi-c)");
@@ -783,7 +796,7 @@ describe("review and create", () => {
     const editor = editorWithKeyed(editorFromCsv("Dana", csv), (draft) =>
       addElement(addKey(removeAllKeys(draft), "first_name"), 0, "last_name"),
     );
-    const rows = answersRows(editor, csv, "browser", "browser");
+    const rows = answersRows(editor, csv);
     expect(rows.flatMap((row) => row.notes ?? [])).toEqual([]);
     expect(rowOf(rows, "Linkage strategy").value).toBe("Cascade");
     expect(rowOf(rows, "Matching keys").value).toBe("1 key, tried in order");
@@ -793,10 +806,7 @@ describe("review and create", () => {
     "check-your-answers states the %s missing-field condition under the keys",
     (algorithm) => {
       const editor = conditionKeysEditor(algorithm);
-      const notes = rowOf(
-        answersRows(editor, csv, "browser", "browser"),
-        "Matching keys",
-      ).notes;
+      const notes = rowOf(answersRows(editor, csv), "Matching keys").notes;
       const keyName = buildAdvancedTerms(editor.draft).linkageKeys[1].name;
       expect(notes).toEqual([
         {
@@ -817,7 +827,7 @@ describe("review and create", () => {
       expect(validateAdvancedInvite(editor.draft, editor.seed).errors).toEqual(
         {},
       );
-      const rows = answersRows(editor, csv, "browser", "browser");
+      const rows = answersRows(editor, csv);
       expect(statements(rowOf(rows, "Matching method"))).toEqual([
         COUNT_ONLY_DISCLOSURE_STATEMENT,
       ]);
@@ -832,7 +842,7 @@ describe("review and create", () => {
       conditionKeysEditor("psi"),
       "single-pass",
     );
-    const rows = answersRows(editor, csv, "browser", "browser");
+    const rows = answersRows(editor, csv);
     expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
     expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([
       SINGLE_PASS_TERMS_STATEMENT,
@@ -846,7 +856,7 @@ describe("review and create", () => {
       conditionKeysEditor("psi-c"),
       "single-pass",
     );
-    const rows = answersRows(editor, csv, "browser", "browser");
+    const rows = answersRows(editor, csv);
     expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
     expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
     expect(rowOf(rows, "Matching keys").value).toBe("2 keys, tried in order");
@@ -861,15 +871,6 @@ describe("review and create", () => {
       entry.message.includes("Who receives the matched results"),
     );
     expect(problem?.target).toBe("columns");
-  });
-
-  test("a run that makes no invitation restates no duration", () => {
-    const editor = editorFromCsv("Dana Okafor", csv);
-    const labels = answersRows(editor, csv, "browser", "browser", {
-      makesInvitation: false,
-    }).map((row) => row.label);
-    expect(labels).not.toContain("Invitation duration");
-    expect(labels).toContain("Results go to");
   });
 
   test("a minted expiry replaces the relative lifetime in the ledger", () => {
@@ -1437,73 +1438,60 @@ describe("transport choice", () => {
       transport: "browser",
       runMode: "browser",
       ledger: "Browser",
-      answer: "Live, in this browser",
       cli: false,
     },
     {
       transport: "sftp",
       runMode: "browser",
       ledger: "SFTP, in this browser",
-      answer: "SFTP, in this browser",
       cli: true,
     },
     {
       transport: "sftp",
       runMode: "save-file",
       ledger: "SFTP (command-line tool)",
-      answer: "SFTP (command-line tool)",
       cli: true,
     },
     {
       transport: "sftp",
       runMode: "server-job",
       ledger: "SFTP (command-line tool)",
-      answer: "SFTP (command-line tool)",
       cli: true,
     },
     {
       transport: "filedrop",
       runMode: "save-file",
       ledger: "Shared folder (command-line tool)",
-      answer: "Shared folder (command-line tool)",
       cli: true,
     },
     {
       transport: "webrtc",
       runMode: "server-job",
       ledger: "WebRTC (command-line tool)",
-      answer: "WebRTC (command-line tool)",
       cli: false,
     },
   ] satisfies Array<{
     transport: Transport;
     runMode: TransportRunMode;
     ledger: string;
-    answer: string;
     cli: boolean;
   }>)(
-    "choosing $transport run as $runMode names it in the ledger and answers",
-    ({ transport, runMode, ledger, answer, cli }) => {
+    "choosing $transport run as $runMode names it in the ledger",
+    ({ transport, runMode, ledger, cli }) => {
       const editor = editorWithTransport(editorFromCsv("Dana", csv), transport);
       expect(editor.transport).toBe(transport);
       expect(isCliTransport(transport)).toBe(cli);
       expect(
         transportRow(inviterLedgerRows(editor, transport, runMode)).value,
       ).toBe(ledger);
-      expect(
-        transportRow(answersRows(editor, csv, transport, runMode)).value,
-      ).toBe(answer);
     },
   );
 
-  test("the rows name the transport they are given over an unset editor", () => {
+  test("the row names the transport it is given over an unset editor", () => {
     const editor = editorFromCsv("Dana", csv);
     expect(
       transportRow(inviterLedgerRows(editor, "filedrop", "save-file")).value,
     ).toBe("Shared folder (command-line tool)");
-    expect(
-      transportRow(answersRows(editor, csv, "sftp", "browser")).value,
-    ).toBe("SFTP, in this browser");
   });
 
   test("a sealed session refuses the transport mutator", () => {
@@ -1815,9 +1803,7 @@ describe("transport chooser copy by deployment", () => {
     );
     expect(copy.filedropDescription).toContain("Saves an exchange file");
     expect(copy.browserDescription).toContain("Your browsers connect directly");
-    expect(copy.capabilityNote).toBe(
-      "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove console or command-line tool.",
-    );
+    expect(copy.capabilityNote).toBeUndefined();
   });
 
   test("a console build with a rendezvous mount runs the shared-directory exchange here", () => {
@@ -1846,9 +1832,6 @@ describe("transport chooser copy by deployment", () => {
     expect(opened.webrtcDescription).toContain(
       "Unavailable while a configuration from your folder is open",
     );
-    expect(
-      transportChooserCopy(false, false, false).capabilityNote,
-    ).not.toContain("WebRTC");
   });
 
   test("an open configuration's channel keeps its copy, and every other card says how to change channel", () => {
@@ -1984,15 +1967,13 @@ describe("transport chooser copy by deployment", () => {
     );
   });
 
-  test("a hosted save-a-file choice returns SFTP to the command-line copy, and the capability note still states what this browser can run", () => {
+  test("a hosted save-a-file choice returns SFTP to the command-line copy", () => {
     const copy = transportChooserCopy(false, false, false, true);
     expect(copy.sftpLabel).toBe(
       "Over SFTP, run by the Alcove command-line tool",
     );
     expect(copy.sftpDescription).toContain("Saves an exchange file");
-    expect(copy.capabilityNote).toBe(
-      "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove console or command-line tool.",
-    );
+    expect(copy.capabilityNote).toBeUndefined();
   });
 
   test("an unconfigured console SFTP invites authoring, run here", () => {
@@ -2272,7 +2253,7 @@ describe("customize tabs", () => {
       "identifier-sent",
     ).editor;
     expect(reviewValidation(remarked).errors.payload).toMatch(
-      /^A count-only exchange sends no data columns/,
+      /^Some columns are set to be sent to your partner, but a count-only exchange sends none\./,
     );
   });
 
@@ -2341,7 +2322,7 @@ describe("customize tabs", () => {
       const countOnly = editorWithAlgorithm(before, "psi-c");
       expect(commonId(countOnly)).toEqual(commonId(sent()));
       expect(reviewValidation(countOnly).errors.payload).toMatch(
-        /^A count-only exchange sends no data columns/,
+        /^Some columns are set to be sent to your partner, but a count-only exchange sends none\./,
       );
     });
 
@@ -2416,6 +2397,9 @@ describe("customize tabs", () => {
     expect(raisedProblemsAnnouncement([], listed)).toBe(
       `A problem above must be resolved before you can create. The problem: ${listed[0].message}`,
     );
+    expect(raisedProblemsPointer([], listed)).toBe(
+      "Your last change caused a problem. See Problems at the top of this page.",
+    );
     // Over the seed, which sends no column, the change stops sending nothing.
     const fresh = editorWithDeduplicate(editorFromCsv("Dana", withId), true);
     const freshCountOnly = editorWithAlgorithm(fresh, "psi-c");
@@ -2449,6 +2433,8 @@ describe("customize tabs", () => {
     const [{ message }] = listed;
 
     expect(raisedProblemsAnnouncement([message], listed)).toBe("");
+    expect(raisedProblemsPointer([message], listed)).toBe("");
+    expect(raisedProblemsPointer(undefined, listed)).toBe("");
     expect(raisedProblemsAnnouncement(["Cleared.", message], listed)).toBe("");
     expect(raisedProblemsAnnouncement([message], [])).toBe("");
     // No edit was made since the step was shown.
@@ -2478,7 +2464,7 @@ describe("customize tabs", () => {
     const after = spineProblems(editorWithAlgorithm(countOnly, "psi"));
     expect(before).toHaveLength(1);
     expect(after).toHaveLength(1);
-    expect(before[0].message).toContain("A count-only exchange sends no data");
+    expect(before[0].message).toContain("a count-only exchange sends none");
     expect(after[0].message).toContain("you chose that only you receive");
     expect(raisedProblemsAnnouncement(messagesOf(before), after)).toBe(
       `A problem above must be resolved before you can create. The problem: ${after[0].message}`,
@@ -2496,6 +2482,9 @@ describe("customize tabs", () => {
     );
     expect(raisedProblemsAnnouncement(["Listed before."], listed)).toBe(
       "2 problems above must be resolved before you can create. The first: Raised.",
+    );
+    expect(raisedProblemsPointer(["Listed before."], listed)).toBe(
+      "Your last change caused 2 problems. See Problems at the top of this page.",
     );
   });
 
@@ -3400,7 +3389,7 @@ describe("the terms an opened configuration states in place of the draft's", () 
     const facts = inviterRailFacts(editor, undefined, stated);
     expect(facts.map(({ fact }) => fact)).toContain(keyCount);
 
-    const rows = answersRows(editor, uncovered, "sftp", "server-job", {
+    const rows = answersRows(editor, uncovered, {
       stated,
     });
     expect(
@@ -3433,10 +3422,7 @@ describe("the terms an opened configuration states in place of the draft's", () 
       editor,
     );
     expect(
-      rowOf(
-        answersRows(editor, uncovered, "sftp", "server-job", { stated }),
-        "Columns shared",
-      ).value,
+      rowOf(answersRows(editor, uncovered, { stated }), "Columns shared").value,
     ).toBe("None");
     expect(
       inviterLedgerRows(

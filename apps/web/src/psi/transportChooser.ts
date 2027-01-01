@@ -25,7 +25,7 @@ import type { ExchangeDriverSelection } from "./exchangeDriverSelection";
  * tab; `webrtc` is the console's WebRTC
  * exchange, which the command-line tool runs on the console. The value is
  * editor state so it survives a trip into a Customize tab and reflects into
- * the ledger's How-it-runs row and the review answers.
+ * the ledger's How-it-runs row.
  */
 export type Transport = "browser" | "sftp" | "filedrop" | "webrtc";
 
@@ -33,15 +33,6 @@ export type Transport = "browser" | "sftp" | "filedrop" | "webrtc";
  * {@link transportLedgerLabel} names an SFTP exchange run in this browser. */
 export const TRANSPORT_LEDGER_LABELS: Record<Transport, string> = {
   browser: "Browser",
-  sftp: "SFTP (command-line tool)",
-  filedrop: "Shared folder (command-line tool)",
-  webrtc: "WebRTC (command-line tool)",
-};
-
-/** The review answers-table phrasing for each {@link Transport};
- * {@link transportAnswerLabel} names an SFTP exchange run in this browser. */
-export const TRANSPORT_ANSWER_LABELS: Record<Transport, string> = {
-  browser: "Live, in this browser",
   sftp: "SFTP (command-line tool)",
   filedrop: "Shared folder (command-line tool)",
   webrtc: "WebRTC (command-line tool)",
@@ -58,17 +49,6 @@ export function transportLedgerLabel(
   return transport === "sftp" && runMode === "browser"
     ? SFTP_IN_BROWSER_LABEL
     : TRANSPORT_LEDGER_LABELS[transport];
-}
-
-/** The review answers-table How-it-runs row for `transport` run as
- * `runMode`. */
-export function transportAnswerLabel(
-  transport: Transport,
-  runMode: TransportRunMode,
-): string {
-  return transport === "sftp" && runMode === "browser"
-    ? SFTP_IN_BROWSER_LABEL
-    : TRANSPORT_ANSWER_LABELS[transport];
 }
 
 /** The top bar's short transport note for each {@link Transport}, shown once
@@ -241,23 +221,10 @@ function transportNounsByRunMode(
     .map((option) => TRANSPORT_RUN_NOUN[option.transport]);
 }
 
-/** The capability note, regenerated from {@link availableTransports} facts so the
- * copy cannot drift from which transports run here, save a file for the CLI, or are
- * a disabled roadmap capability. A hosted build's note states what this browser
- * can run, from `hostedCapability`, the matrix without the operator's choice to
- * save a file for SFTP, which the SFTP card states. */
-function capabilityNoteFor(
-  consoleBuild: boolean,
-  available: AvailableTransports,
-  hostedCapability: AvailableTransports,
-): string {
-  if (!consoleBuild) {
-    const inBrowser = `This browser runs ${joinNouns(transportNounsByRunMode(hostedCapability, "browser"))} exchanges`;
-    const cli = transportNounsByRunMode(hostedCapability, "save-file");
-    return cli.length === 0
-      ? `${inBrowser}.`
-      : `${inBrowser}; ${joinNouns(cli)} exchanges run in the Alcove console or command-line tool.`;
-  }
+/** The console's capability note, regenerated from {@link availableTransports}
+ * facts so the copy cannot drift from which transports run here, save a file for
+ * the CLI, or are a disabled roadmap capability. */
+function consoleCapabilityNote(available: AvailableTransports): string {
   const here = transportNounsByRunMode(available, "server-job");
   const cli = transportNounsByRunMode(available, "save-file");
   const parts: Array<string> = [];
@@ -313,7 +280,8 @@ export interface TransportChooserCopy {
   sftpDescription: string;
   webrtcLabel: string;
   webrtcDescription: string;
-  capabilityNote: string;
+  /** Absent on a hosted build, whose cards each say where they run. */
+  capabilityNote: string | undefined;
 }
 
 /**
@@ -410,10 +378,6 @@ export function transportChooserCopy(
         ? "Runs the alcove.yaml you opened here, connecting to your partner through the coordination server and any relay it names, shown below. Your file is read on this console, not uploaded from your browser."
         : (openedChannelDisables("webrtc") ??
           "Runs the exchange here, connecting to your partner through the coordination server you set below, and through the relay you set there when a direct connection fails. Your partner accepts in the Alcove web app or with the command-line tool. Your file is read on this console, not uploaded from your browser."),
-    capabilityNote: capabilityNoteFor(
-      consoleBuild,
-      available,
-      availableTransports(consoleBuild, sftpConfigured, rendezvousConfigured),
-    ),
+    capabilityNote: consoleBuild ? consoleCapabilityNote(available) : undefined,
   };
 }

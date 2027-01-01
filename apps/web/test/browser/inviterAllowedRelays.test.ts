@@ -32,7 +32,11 @@ import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 import { parkWebSocketRelayConnection } from "@psi/transport/websocketRelayConnection";
 
-import { removeOwnRelay, setOwnRelay } from "./connectionSettings";
+import {
+  openConnectionSettings,
+  removeOwnRelay,
+  setOwnRelay,
+} from "./connectionSettings";
 import { createAppMount } from "./renderApp";
 
 import { lifecycleCall, lifecycleCalls, parkedRelays } from "./moduleMocks";
@@ -495,6 +499,7 @@ describe("InviterScreen: the review's Connection settings", () => {
 
   test("start from this site's coordination server, and the invitation names the one entered", async () => {
     await openReview();
+    await openConnectionSettings();
     await expect
       .poll(() => (serverField().element() as HTMLInputElement).value)
       .toMatch(new RegExp(`^${scheme()}://.+/api/$`));
@@ -515,6 +520,7 @@ describe("InviterScreen: the review's Connection settings", () => {
 
   test("a refused address holds the create", async () => {
     await openReview();
+    await openConnectionSettings();
     await userEvent.fill(serverField(), "https://app.example.org/");
     await expect.element(createButton()).toBeDisabled();
     expect(pageText()).toContain("Resolve the connection settings above");

@@ -17,6 +17,12 @@ export type BrowserSigningChoice =
   | { kind: "off" }
   | { kind: "on"; identity: BrowserSigningIdentity | undefined };
 
+/** What a signed receipt asks of both parties, said where it is turned on and
+ * where the exchange is reviewed. */
+export const SIGNED_RECEIPT_EFFECT =
+  "You and your partner both sign it. The exchange stops if your partner " +
+  "does not sign.";
+
 /** An exchange that signs nothing: the setting's starting value. */
 export const BROWSER_SIGNING_OFF: BrowserSigningChoice = { kind: "off" };
 

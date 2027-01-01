@@ -988,7 +988,10 @@ certificate, the ML-DSA-87 key. The code is
   an ECDSA-only one where it cannot. It stores the private keys imported from
   that file not extractable. The signed-receipt setting calls it when the
   operator turns the setting on and the store lists no entries, usable or not,
-  and when they press its button for a new one. Turning it on makes none where
+  and when they press its button for a new one. The sentence beside the setting
+  that says so shows once the store has been listed: it is absent until that
+  first listing returns, and where another tab deletes the last identity after
+  it. Turning it on makes none where
   the listing fails or the party name is blank. An identity still being made when the operator turns the setting off is
   stored, not chosen, and its file is not offered. The page
   holds the file's text, the one readable copy of the private keys, only to

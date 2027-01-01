@@ -28,6 +28,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
+import { openConnectionSettings } from "./connectionSettings";
 import { runClickHandler } from "./heldButton";
 
 /**
@@ -184,6 +185,7 @@ test("with this party's key in the browser, a TURN key with no token holds Conti
   (await createSigningIdentity(NAME)).file.discard();
   await openInvitation();
   await expect.element(next()).toBeEnabled();
+  await openConnectionSettings();
   await page.getByRole("button", { name: "Set a Cloudflare TURN key" }).click();
   await userEvent.fill(
     page.getByLabelText(TURN_PROVIDER_KEY_ID_LABEL, { exact: true }),

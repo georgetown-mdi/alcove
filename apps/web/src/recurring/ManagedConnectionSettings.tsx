@@ -185,7 +185,7 @@ export function ManagedConnectionSettings({
           errorProps={{ role: "alert" }}
           onChange={(event) => edit({ server: event.currentTarget.value })}
         />
-        <p className={styles.small}>{RELAY_INTRO}</p>
+        {!offersSwitch && <p className={styles.small}>{RELAY_INTRO}</p>}
         {offersSwitch && (
           <Switch
             label={DEFAULT_RELAY_SWITCH_LABEL}

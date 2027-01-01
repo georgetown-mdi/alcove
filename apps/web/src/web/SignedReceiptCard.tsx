@@ -13,6 +13,7 @@ import {
 
 import {
   IDENTITY_LIST_FAILED_MESSAGE,
+  SIGNED_RECEIPT_EFFECT,
   browserSigningFingerprint,
   browserSigningProblem,
 } from "@psi/browserSigning";
@@ -45,6 +46,9 @@ import type {
 } from "@psi/signingIdentityStore";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { OfferedIdentity } from "@components/SigningIdentities";
+
+/** What turning the receipt on does where this browser holds no key. */
+const MAKES_KEY_LINE = "Turning this on makes your signing key.";
 
 /** How long a copied fingerprint's button says so. */
 const COPIED_MS = 1500;
@@ -118,6 +122,7 @@ export function SignedReceiptCard({
   const [refusal, setRefusal] = useState<string>();
   const [listFailed, setListFailed] = useState(false);
   const [noneUsable, setNoneUsable] = useState(false);
+  const [holdsNone, setHoldsNone] = useState(false);
   const [making, setMaking] = useState(false);
   const [busy, setBusy] = useState<"choose" | "make" | "load">();
   const spokenOffer = useSpokenIdentityOffer(
@@ -143,7 +148,10 @@ export function SignedReceiptCard({
     try {
       entries = await listSigningIdentities();
     } catch {
-      if (!unmounted.current) setListFailed(true);
+      if (!unmounted.current) {
+        setListFailed(true);
+        setHoldsNone(false);
+      }
       return undefined;
     }
     if (unmounted.current) return undefined;
@@ -151,6 +159,7 @@ export function SignedReceiptCard({
     const usable = usableIdentities(entries);
     setIdentities(usable);
     setNoneUsable(entries.length > 0 && usable.length === 0);
+    setHoldsNone(entries.length === 0);
     return entries;
   }, []);
 
@@ -300,7 +309,11 @@ export function SignedReceiptCard({
       <Stack gap="md" mt="sm">
         <Checkbox
           label="Sign a receipt"
-          description="You and your partner both sign it. The exchange stops if your partner does not sign. Turning this on makes your signing key if this browser has none."
+          description={
+            holdsNone && choice.kind === "off"
+              ? `${SIGNED_RECEIPT_EFFECT} ${MAKES_KEY_LINE}`
+              : SIGNED_RECEIPT_EFFECT
+          }
           checked={choice.kind === "on"}
           disabled={fixed}
           onChange={(event) => {
@@ -379,12 +392,6 @@ export function SignedReceiptCard({
                 </CopyButton>
               </Group>
             )}
-            {chosen !== undefined && (
-              <Text size="sm" c="dimmed">
-                Send your partner this fingerprint, so they can check that the
-                key is yours.
-              </Text>
-            )}
             {nameProblem !== undefined && (
               <Text size="sm" c="error">
                 {nameProblem}
@@ -394,6 +401,7 @@ export function SignedReceiptCard({
               <Group gap="sm">
                 <BusyButton
                   variant="default"
+                  className={styles.wrapLabel}
                   busy={busy === "make"}
                   disabled={busy !== undefined || partyName === ""}
                   onClick={() => {

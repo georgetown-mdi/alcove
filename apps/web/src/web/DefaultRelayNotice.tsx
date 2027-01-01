@@ -47,7 +47,8 @@ export const OWN_DEFAULT_RELAY_NOTICE_LEAD =
  * or, where the build offers it switched off and the exchange's switch is
  * off, where `invitationRelay`, an accepted invitation's, or `ownRelay`, the
  * exchange's own, names it (`defaultRelayForRun`). Renders nothing where the
- * run uses none, or where the switch is on, since the switch states it.
+ * run uses none, or where the switch is on, since
+ * `ExchangeConnectionSettings` states it then, open or closed.
  */
 export function DefaultRelayNotice({
   build = defaultRelayBuild,

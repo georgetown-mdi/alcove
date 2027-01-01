@@ -8,8 +8,8 @@ import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
 /**
- * The pure model behind the authoring surface's "Name the key each match was
- * made on" control: whether the exchange being authored can write the column,
+ * The pure model behind the authoring surface's "Show which matching key made
+ * each match" control: whether the exchange being authored can write the column,
  * why not where it cannot, and the config field the choice contributes. No
  * React and no I/O.
  *
@@ -55,18 +55,12 @@ export function matchingKeyField(
 }
 
 /** The control's label. */
-export const MATCHING_KEY_LABEL = "Name the linkage key each match was made on";
+export const MATCHING_KEY_LABEL = "Show which matching key made each match";
 
 /** What the control adds, stated at the control. */
 export const MATCHING_KEY_DESCRIPTION =
   "Adds a last column, matched_on_key, to your result file, so a match made " +
   "on your most precise key can be told from one made on a later, looser key.";
-
-/** What the control says the setting does NOT do. */
-export const MATCHING_KEY_LOCAL_NOTICE =
-  "This choice changes only the result file this run writes for you. Your " +
-  "partner is sent nothing extra, sees no change in what they agree to, and " +
-  "their own result file is untouched.";
 
 /** Why the control is unavailable, in the order the library grades the reasons:
  * what happened, then what to do where the operator can act. */
@@ -134,9 +128,8 @@ export function matchingKeyTurnedOffNotice(
 ): string {
   const lead =
     when === "will"
-      ? "This change also turns off the setting to name the linkage key each " +
-        "match was made on"
-      : "The setting to name the linkage key each match was made on was " +
-        "turned off";
+      ? "This change also turns off the setting to show which matching key " +
+        "made each match"
+      : "The setting to show which matching key made each match was turned off";
   return `${lead}, because ${MATCHING_KEY_TURNED_OFF_BECAUSE[reason]}.`;
 }

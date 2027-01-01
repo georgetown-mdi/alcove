@@ -8,10 +8,10 @@ import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
- * The pure model behind the authoring surface's "Your own columns in the
- * result" control: the three states the operator chooses between, whether the
- * exchange being authored can act on the choice at all, and the config field
- * the choice contributes. No React and no I/O.
+ * The pure model behind the authoring surface's choice of which of this party's
+ * own columns its result file holds: the three states the operator chooses
+ * between, whether the exchange being authored can act on the choice at all,
+ * and the config field the choice contributes. No React and no I/O.
  *
  * The setting is LOCAL. It selects which of this party's own input columns its
  * OWN result file holds beside the partner's values (the library's
@@ -111,11 +111,11 @@ export function ownColumnsLeadingColumnsNotice(metadata: Metadata): string {
   return `Your result file already begins with ${leading} and your partner's row number.`;
 }
 
-/** What the control says the setting does NOT do, stated at the control rather
- * than left to the reference: the operator is choosing beside a grid whose
- * every other row governs what the partner sees. */
-export const OWN_COLUMNS_LOCAL_NOTICE =
-  "This choice changes only the result file this run writes for you. Your " +
+/** What the two result-file controls, this one and the matched-key one
+ * (`matchingKeyModel.ts`), do NOT do, stated where they are set: the operator
+ * is choosing beside a grid whose every row governs what the partner sees. */
+export const OWN_RESULT_FILE_LOCAL_NOTICE =
+  "These choices change only the result file this run writes for you. Your " +
   "partner is sent nothing extra, sees no change in what they agree to, " +
   "and their own result file is untouched.";
 

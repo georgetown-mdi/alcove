@@ -1570,7 +1570,7 @@ The column is written last, and verification of a result containing it is unaffe
 - a **`single-pass`** exchange, for either party, since the party that sends first receives the resolved matches without the rounds behind them;
 - terms whose [`output`](#linkage_termsoutput) gives you **no result**.
 
-`alcove exchange --include-matching-key` turns the column on for one run and `--no-include-matching-key` turns it off; the flag overrides the key. The web application sets it on its "Matching & sharing" step and writes it into the same artifacts as the own-columns choice, showing the control unavailable, with the reason, where the terms refuse it. The console reads it from an opened configuration and writes it back on a save.
+`alcove exchange --include-matching-key` turns the column on for one run and `--no-include-matching-key` turns it off; the flag overrides the key. The web application sets it on its "Matching & sharing" step and writes it into the same artifacts as the own-columns choice, showing the control unavailable, with the reason, where the terms refuse it, except that the step leaves both controls out for a count-only exchange. The console reads it from an opened configuration and writes it back on a save.
 
 ---
 

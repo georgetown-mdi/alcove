@@ -56,8 +56,8 @@ import { useFinishedRunSecrets } from "@web/useFinishedRunSecrets";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { failureArea, failureBox } from "./failureArea";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
+import { openConnectionSettings, setOwnRelay } from "./connectionSettings";
 import { encodeAcceptToken } from "./acceptFixtures";
-import { setOwnRelay } from "./connectionSettings";
 
 import type * as BrowserRun from "@web/useBrowserRun";
 
@@ -220,6 +220,7 @@ async function expectTokenWrittenNowhere(except?: string) {
 }
 
 async function setTurnKey(token = TOKEN) {
+  await openConnectionSettings();
   await button("Set a Cloudflare TURN key").click();
   await expect.element(keyIdField()).toHaveFocus();
   await userEvent.fill(keyIdField(), KEY_ID);
@@ -231,6 +232,7 @@ async function setTurnKey(token = TOKEN) {
 /** Name a key, with no token unless one is given, and allow a relay other than Cloudflare's, so
  * the run does not mint. */
 async function setKeyLeftOut(token = "") {
+  await openConnectionSettings();
   await button("Set a Cloudflare TURN key").click();
   await userEvent.fill(keyIdField(), KEY_ID);
   await userEvent.tab();
@@ -418,6 +420,7 @@ async function saveAndSearch() {
 describe("an inviter's Cloudflare TURN key", () => {
   test("starts unset, states what it does and where the token goes, and holds the create until both are typed", async () => {
     await openInviterReview();
+    await openConnectionSettings();
     await expect
       .element(page.getByText("No Cloudflare TURN key set."))
       .toBeVisible();
@@ -627,6 +630,7 @@ test("a token typed at the review is dropped once an older invitation is resumed
 describe("an acceptor's Cloudflare TURN key", () => {
   test("holds Continue, saying why, until its token is typed", async () => {
     await openAcceptorReview();
+    await openConnectionSettings();
     await button("Set a Cloudflare TURN key").click();
     await userEvent.fill(keyIdField(), KEY_ID);
     await expect

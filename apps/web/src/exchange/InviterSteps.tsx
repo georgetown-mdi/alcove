@@ -48,6 +48,7 @@ import {
   methodChangeNotice,
   problemsWithoutBlankColumns,
   raisedProblemsAnnouncement,
+  raisedProblemsPointer,
   reviewValidation,
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
@@ -298,16 +299,11 @@ export function InviterSteps({
     applyStepEdit(next, methodChangeNotice(before, next));
   }
 
-  const stepAnnouncement = [
-    announcement,
-    raisedProblemsAnnouncement(
-      problemsBeforeEdit,
-      editRegionProblems,
-      createAction,
-    ),
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
+  const raisedProblemsAnnounced = raisedProblemsAnnouncement(
+    problemsBeforeEdit,
+    editRegionProblems,
+    createAction,
+  );
 
   // Moving between sections replaces the whole work column, so focus is sent
   // to the incoming h1 (they have tabIndex -1) or a screen-reader user is
@@ -513,7 +509,18 @@ export function InviterSteps({
                     ),
                 },
               })}
-              announcement={stepAnnouncement}
+              announcement={announcement}
+              raisedProblems={
+                raisedProblemsAnnounced === ""
+                  ? undefined
+                  : {
+                      announced: raisedProblemsAnnounced,
+                      shown: raisedProblemsPointer(
+                        problemsBeforeEdit,
+                        editRegionProblems,
+                      ),
+                    }
+              }
               onContinue={() => goTo("review")}
             />
           )}

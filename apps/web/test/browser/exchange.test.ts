@@ -858,8 +858,27 @@ describe("inviter screen", () => {
     await expect
       .poll(politeText)
       .toMatch(
-        /^A problem above must be resolved before you can create\. The problem: A count-only exchange sends no data columns/m,
+        /^A problem above must be resolved before you can create\. The problem: Some columns are set to be sent to your partner, but a count-only exchange sends none\./m,
       );
+    // On screen the problem is stated once, above the heading, and the line
+    // under the table points there.
+    await expect
+      .element(
+        page.getByText(
+          "Your last change caused a problem. See Problems at the top of this page.",
+        ),
+      )
+      .toBeVisible();
+    const statements = page
+      .getByText(/a count-only exchange sends none/)
+      .elements()
+      .filter((element) => element.getBoundingClientRect().width > 1);
+    expect(statements).toHaveLength(1);
+    expect(
+      document
+        .querySelector('section[aria-label="Problems"]')
+        ?.contains(statements[0]),
+    ).toBe(true);
     await expect
       .element(page.getByRole("region", { name: "Problems" }))
       .toBeInTheDocument();
@@ -920,7 +939,7 @@ describe("inviter screen", () => {
     await expect.poll(politeText).not.toContain("above must be resolved");
     await expect
       .element(problems)
-      .toMatchTextContent("A count-only exchange sends no data columns");
+      .toMatchTextContent("but a count-only exchange sends none");
     await page
       .getByRole("radio", {
         name: "Reveal the matched identifiers (standard)",
@@ -1156,14 +1175,9 @@ describe("inviter screen", () => {
     expect(radios).toHaveLength(3);
     expect(radios[0].checked).toBe(true);
     expect(radios.every((radio) => !radio.disabled)).toBe(true);
-    // The channel-capability rule stays on the chooser fine print.
-    await expect
-      .element(
-        page.getByText("This browser runs live and SFTP exchanges;", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+    expect(
+      page.getByText("This browser runs", { exact: false }).query(),
+    ).toBeNull();
 
     // The direction problem refuses to arm the create button, and the
     // answers table's Change link returns to the step that holds the choice.
