@@ -53,6 +53,11 @@ export interface RecurringPartner {
     beforeSending?: () => void | Promise<void>,
   ) => Promise<void>;
   /**
+   * Run as the accepting party that sends its terms first, so that where they
+   * differ from the other party's, the other party is the one to answer.
+   */
+  sendTermsFirst: (sharedSecret: string) => Promise<void>;
+  /**
    * Run as a party of the same exchange, resolving once it has read the whole
    * payload the other party sent. It then sends its own, or holds, so that the
    * other party's run stays past its send.
@@ -105,10 +110,14 @@ export function createRecurringPartner(
     connections.push(connection);
     return connection;
   };
-  const run: RecurringPartner["run"] = async (sharedSecret, beforeSending) => {
+  const runAs = async (
+    role: "initiator" | "responder",
+    sharedSecret: string,
+    beforeSending?: () => void | Promise<void>,
+  ): Promise<void> => {
     const auth = await authenticateExchange(
-      await listen(sharedSecret),
-      "responder",
+      await (role === "responder" ? listen : dial)(sharedSecret),
+      role,
       sharedSecret,
     );
     const prepared = prepareManagedRerunExchange(
@@ -126,7 +135,7 @@ export function createRecurringPartner(
       ],
       ["ssn", "first_name", "last_name", "date_of_birth"],
     );
-    await runExchange(auth.connection, "responder", prepared, {
+    await runExchange(auth.connection, role, prepared, {
       psiLibrary: await loadWebPsiEngine(),
       psiEngineFactory: browserPsiEngineFactory(),
       rotation: releasableTermsRotation({
@@ -137,8 +146,11 @@ export function createRecurringPartner(
       beforePayloadSend: () => beforeSending?.(),
     });
   };
+  const run: RecurringPartner["run"] = (sharedSecret, beforeSending) =>
+    runAs("responder", sharedSecret, beforeSending);
   return {
     run,
+    sendTermsFirst: (sharedSecret) => runAs("initiator", sharedSecret),
     readThePayload: (sharedSecret, then) =>
       new Promise((resolve, reject) => {
         run(sharedSecret, () => {

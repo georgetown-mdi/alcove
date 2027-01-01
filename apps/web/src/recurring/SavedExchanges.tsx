@@ -98,6 +98,10 @@ import {
   savedExchangesFailedCauses,
 } from "./savedExchangesRecovery";
 import {
+  PARTNER_NAME_NOTE,
+  withUnverifiedPartnerName,
+} from "./managedDetailModel";
+import {
   attendedRunsUnderWay,
   dropRunsOfRemovedExchange,
   subscribeAttendedRuns,
@@ -109,7 +113,6 @@ import {
 } from "./managedImportFiles";
 import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
-import { PARTNER_NAME_NOTE } from "./managedDetailModel";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedBackupImportedNotices } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -495,7 +498,7 @@ function rowName({ label, partnerName }: SavedExchangeRow): string {
  * a label, since the note beside the heading is not part of the control. */
 function rowControlName(row: SavedExchangeRow): string {
   return row.label === "" && row.partnerName !== undefined
-    ? `${exchangeName("")} with ${row.partnerName}, a name not verified`
+    ? `${exchangeName("")} ${withUnverifiedPartnerName(row.partnerName)}`
     : rowName(row);
 }
 

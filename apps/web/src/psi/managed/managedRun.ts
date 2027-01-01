@@ -600,8 +600,10 @@ export class ManagedPartnerDataUnusableError extends Error {
  * the constraints on the order and the guards:
  *
  * - The refusals read before the `aborted` check are ones a teardown cannot
- *   raise. {@link isPartnerProtocolRefusal} is read after it, since a stopped
- *   run's teardown can cut a frame short and raise that refusal.
+ *   raise, and a `TermsChangeRefusedError`, which a stop raises by withdrawing
+ *   the question, records `cancelled` where `aborted`.
+ *   {@link isPartnerProtocolRefusal} is read after it, since a stopped run's
+ *   teardown can cut a frame short and raise that refusal.
  * - {@link isPartnerStopAtMatchingStart} is read before
  *   {@link isPartnerProtocolRefusal}, which holds for it too.
  * - {@link isPartnerStoppedSigning} is read before
@@ -678,8 +680,9 @@ export function rerunFailureLastRun(
       ...failedRun(at, "failed", "too-large"),
       ...tooLargeReadingOf(error),
     };
+  // A stop withdraws the run's question, which refuses the change too.
   if (error instanceof TermsChangeRefusedError)
-    return failedRun(at, "failed", "terms-change");
+    return failedRun(at, "failed", aborted ? "cancelled" : "terms-change");
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return {
       ...failedRun(at, "failed", "partner-set-too-large"),

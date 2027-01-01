@@ -78,6 +78,7 @@ import {
   subscribeAttendedRuns,
 } from "./attendedRuns";
 import { askAboutServerKey } from "./managedRunQuestions";
+import { lastRunPartnerName } from "./managedDetailModel";
 import { launchAttendedRun } from "./attendedRunLauncher";
 import { termsProposalFailureText } from "./managedTermsChangeModel";
 import { useManagedRunInFlight } from "./useManagedRunInFlight";
@@ -708,7 +709,10 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     try {
       const checked = await checkManagedSftpServerKey(
         id,
-        askAboutServerKey(record?.label ?? ""),
+        askAboutServerKey({
+          label: record?.label ?? "",
+          partnerName: lastRunPartnerName(surfaceState.reads.accounting.read),
+        }),
       );
       if (checked.kind === "confirmed") adoptRecord(checked.record);
       if (checked.kind === "same" || checked.kind === "changed") refresh();

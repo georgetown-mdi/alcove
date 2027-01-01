@@ -276,6 +276,13 @@ export function lastRunPartnerName(
     : sanitizeForDisplay(name);
 }
 
+/** A partner's name from the last run here, as it follows what it is about
+ * where {@link PARTNER_NAME_NOTE} does not go with it: told from a label, which
+ * the operator gave. */
+export function withUnverifiedPartnerName(name: Displayable): string {
+  return `with ${name}, a name not verified`;
+}
+
 /**
  * The partner's name row, from the newest run in the exchange's accounting of
  * disclosures: the exchange file names only this party, so nothing holds the

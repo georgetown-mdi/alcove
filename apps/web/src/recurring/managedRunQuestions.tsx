@@ -8,8 +8,10 @@ import { askOverPages } from "@utils/questionOverPages";
 import styles from "@styles/app.module.css";
 
 import { TermsChangeQuestion } from "./ManagedTermsChange";
+import { withUnverifiedPartnerName } from "./managedDetailModel";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ManagedTermsWeighed } from "@psi/managed/managedTermsDecision";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
@@ -28,29 +30,39 @@ export interface ManagedTermsChangeQuestion {
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;
 }
 
-/** The exchange a question is about, named by its label, which the operator
- * gave it. */
-function AboutExchange({ label }: { label: string }) {
+/** What names the exchange a question is about. */
+export interface AskedExchange {
+  /** The operator's own name for it, empty where they gave none. */
+  label: string;
+  /** The partner's name from the last run here, escaped for display. */
+  partnerName: Displayable | undefined;
+}
+
+/** The exchange a question is about, named by its label, or where it has none,
+ * by its partner's name. */
+function AboutExchange({ label, partnerName }: AskedExchange) {
   return (
     <Text size="sm" mb="sm" className={styles.wrapLongText}>
-      {label === ""
-        ? "This is about an exchange you have not named."
-        : `This is about your exchange "${label}".`}
+      {label !== ""
+        ? `This is about your exchange "${label}".`
+        : partnerName !== undefined
+          ? `This is about your exchange ${withUnverifiedPartnerName(partnerName)}.`
+          : "This is about an exchange you have not named."}
     </Text>
   );
 }
 
 /** Ask, over whichever page is open, whether to take on the terms the partner
- * of the exchange `label` proposed. `withdrawn` answers no. */
+ * of `exchange` proposed. `withdrawn` answers no. */
 export function askAboutTermsChange(
-  label: string,
+  exchange: AskedExchange,
   question: ManagedTermsChangeQuestion,
   withdrawn: AbortSignal,
 ): Promise<boolean> {
   return askOverPages(
     (answer) => (
       <TermsChangeQuestion
-        about={<AboutExchange label={label} />}
+        about={<AboutExchange {...exchange} />}
         {...question}
         onAnswer={answer}
       />
@@ -61,11 +73,11 @@ export function askAboutTermsChange(
 
 /**
  * Ask, over whichever page is open, whether to trust the key an SFTP server of
- * the exchange `label` presented, for `establishBrowserHostKeyTrust` and
+ * `exchange` presented, for `establishBrowserHostKeyTrust` and
  * `checkManagedSftpServerKey`. `withdrawn` answers no.
  */
 export function askAboutServerKey(
-  label: string,
+  exchange: AskedExchange,
   withdrawn?: AbortSignal,
 ): BrowserHostKeyTrustDeps["confirmPresentedKey"] {
   return (presented, server, saved = []) =>
@@ -74,7 +86,7 @@ export function askAboutServerKey(
         <HostKeyQuestion
           asked={{ presented, server, saved }}
           trustEffect={SAVED_HOST_KEY_TRUST_EFFECT}
-          about={<AboutExchange label={label} />}
+          about={<AboutExchange {...exchange} />}
           onAnswer={answer}
         />
       ),

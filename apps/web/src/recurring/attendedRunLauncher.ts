@@ -26,6 +26,7 @@ import { ManagedExchangeHeldError } from "@psi/managed/managedExchangeRun";
 import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { managedRunHold } from "@psi/managed/managedRunHold";
+import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchange } from "@psi/managed/managedExchangeRecord";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -47,6 +48,7 @@ import {
   stoppedRunFailure,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
+import { lastRunPartnerName } from "./managedDetailModel";
 import { managedRunInProgress } from "./managedRunModel";
 import { stoppedRunRecordNote } from "./attendedFolderWriteModel";
 
@@ -125,6 +127,14 @@ async function conduct(
     // page's own record stands in, and the run's own gates decide.
     launched =
       reread !== undefined && runnableManagedExchange(reread) ? reread : record;
+    // What a question about this run calls an exchange with no label.
+    const asked = {
+      label: launched.label,
+      partnerName:
+        launched.label === ""
+          ? lastRunPartnerName(await readDisclosureAccounting(launched.id))
+          : undefined,
+    };
     attended.signal.throwIfAborted();
     if (managedRunHold(launched) !== undefined) {
       attended.recordRead({ type: "record-adopted", record: launched });
@@ -178,13 +188,13 @@ async function conduct(
       onServerRefusalWait: (wait) =>
         dispatch({ type: "server-refusal-wait", wait }),
       confirmPresentedKey: askAboutServerKey(
-        launched.label,
+        asked,
         attended.questionsWithdrawn,
       ),
       // Asked in a dialog while the partner's run waits at the terms exchange.
       decideTermsChange: (change, weighed, kept) =>
         askAboutTermsChange(
-          launched.label,
+          asked,
           {
             change,
             weighed,

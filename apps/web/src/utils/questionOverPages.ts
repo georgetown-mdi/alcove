@@ -23,20 +23,37 @@ export interface QuestionOverPages {
  * that opens beneath it leaves the focus there. */
 export const OVER_PAGES_ATTRIBUTE = "data-over-pages";
 
+/** How long after a question comes to the front the person's answer to it is
+ * ignored, so that the second click of a double click, or a click or key press
+ * meant for the page below, answers nothing. A withdrawal does not wait. */
+export const ANSWER_DELAY_MS = 500;
+
 let asked: ReadonlyArray<QuestionOverPages> = [];
 let nextKey = 1;
+let frontSince = 0;
 let focusedBefore: Element | null = null;
 const listeners = new Set<() => void>();
 
 function setAsked(next: ReadonlyArray<QuestionOverPages>): void {
+  if (next[0] !== asked[0]) frontSince = performance.now();
   asked = next;
   for (const listener of listeners) listener();
 }
 
+/** Put the focus back on the text of the question on screen, where
+ * `QuestionDialog` opens it. A click that was ignored has left it on the button
+ * clicked, where one key press would answer. */
+function focusQuestionText(): void {
+  document
+    .querySelector<HTMLElement>(`[${OVER_PAGES_ATTRIBUTE}] [data-autofocus]`)
+    ?.focus();
+}
+
 /**
  * Ask a question, after every one asked before it, and resolve to its answer.
- * An abort of `withdrawn` answers no, and a question asked after one is
- * answered no unasked.
+ * The person's answer counts once the question has been at the front for
+ * {@link ANSWER_DELAY_MS}. An abort of `withdrawn` answers no at once, and a
+ * question asked after one is answered no unasked.
  */
 export function askOverPages(
   render: RenderQuestion,
@@ -47,13 +64,17 @@ export function askOverPages(
       resolve(false);
       return;
     }
-    const answer = (yes: boolean) => {
+    const settle = (yes: boolean) => {
       if (!asked.includes(question)) return;
       withdrawn?.removeEventListener("abort", withdraw);
       setAsked(asked.filter((other) => other !== question));
       resolve(yes);
     };
-    const withdraw = () => answer(false);
+    const answer = (yes: boolean) => {
+      if (performance.now() - frontSince >= ANSWER_DELAY_MS) settle(yes);
+      else focusQuestionText();
+    };
+    const withdraw = () => settle(false);
     const question: QuestionOverPages = { key: nextKey++, render, answer };
     withdrawn?.addEventListener("abort", withdraw);
     if (asked.length === 0) focusedBefore = document.activeElement;

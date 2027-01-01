@@ -16,6 +16,7 @@ import "@mantine/core/styles.css";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
@@ -36,23 +37,28 @@ import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { QuestionsOverPages } from "@components/QuestionsOverPages";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { focusHeadingOnNavigation } from "@utils/focusHeadingOnNavigation";
 import { launchAttendedRun } from "@recurring/attendedRunLauncher";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+
+import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { acceptorTerms } from "./acceptFixtures";
 import { expectConsole } from "./expectedConsole";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
+import { untilAnswerable } from "./answerableQuestion";
 
 import type * as ManagedRunDriver from "@psi/managed/managedRunDriver";
 
 /**
  * What a run asks while the person uses another page of the app, under the real
  * router: the question shows there, names its exchange, and only a button, the
- * Close button, Escape or the run's own end answers it.
+ * Close button, Escape or the run's own end answers it, the person's own answer
+ * only once the question has shown for a moment.
  */
 
 interface DriverRun {
@@ -92,9 +98,11 @@ afterEach(async () => {
   await clearManagedExchanges();
 });
 
-/** Start a run of a new exchange, and return it once it is under way. */
+/** Start a run of a new exchange, and return it once it is under way.
+ * `partnerIdentity` is what an earlier run here recorded the partner as. */
 async function startRun(
   label: string,
+  partnerIdentity?: string,
 ): Promise<DriverRun & { id: string; again: () => void }> {
   const record = runnableManagedExchangeOrRefuse(
     await createManagedExchange({
@@ -107,6 +115,11 @@ async function startRun(
       sharedSecret: generateSharedSecret(),
     }),
   );
+  if (partnerIdentity !== undefined)
+    await appendDisclosureRecordToStore(
+      record.id,
+      await disclosureRecord({ partnerIdentity }),
+    );
   const again = () =>
     launchAttendedRun({
       record,
@@ -264,6 +277,7 @@ describe.each<[string, Ask, string, string]>([
     await expect.element(dialog()).toHaveAccessibleName(title);
     expect(asked.answer).toBeUndefined();
 
+    await untilAnswerable();
     await page.getByRole("button", { name: yes }).click();
     await expect.poll(() => asked.answer).toBe(true);
     await expect.element(dialog()).not.toBeInTheDocument();
@@ -279,21 +293,113 @@ describe.each<[string, Ask, string, string]>([
     const asked = ask(run);
     await expect.poll(() => dialog().query() !== null).toBe(true);
     await expect.poll(focusInDialog).toBe(true);
+    await untilAnswerable();
 
     await userEvent.keyboard("{Escape}");
 
     await expect.poll(() => asked.answer).toBe(false);
     await expect.element(button).toHaveFocus();
   });
-});
 
-test("a question of an exchange with no name says so", async () => {
-  const run = await startRun("");
-  await showApp("/");
-  askAboutTerms(run);
-  await expect
-    .element(page.getByText("This is about an exchange you have not named."))
-    .toBeInTheDocument();
+  test("takes no answer from the person as it comes up, and takes one after", async () => {
+    const run = await startRun("Riverbend quarterly");
+    await showApp("/");
+    const asked = ask(run);
+    await expect.element(dialog()).toBeInTheDocument();
+
+    // The DOM's own click, so that all three land well within the delay.
+    for (const name of [yes, "Close"])
+      (
+        page.getByRole("button", { name }).element() as HTMLButtonElement
+      ).click();
+    await expect.poll(focusInDialog).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await flushPendingUpdates();
+    await expect.element(dialog()).toHaveAccessibleName(title);
+    expect(asked.answer).toBeUndefined();
+
+    await untilAnswerable();
+    await page.getByRole("button", { name: yes }).click();
+    await expect.poll(() => asked.answer).toBe(true);
+  });
+
+  test("is answered no at once where it is withdrawn as it comes up", async () => {
+    const run = await startRun("Riverbend quarterly");
+    await showApp("/");
+    const asked = ask(run);
+    await expect.element(dialog()).toBeInTheDocument();
+
+    stopAttendedRun(run.id);
+
+    await expect.poll(() => asked.answer, { timeout: 200 }).toBe(false);
+  });
+
+  test("a double click answers the first question and not the one behind it", async () => {
+    const first = await startRun("Riverbend quarterly");
+    const second = await startRun("Lakeside monthly");
+    await showApp("/");
+    const firstAsked = ask(first);
+    const secondAsked = ask(second);
+    await expect.element(names("Riverbend quarterly")).toBeInTheDocument();
+    await untilAnswerable();
+
+    await page.getByRole("button", { name: yes }).dblClick();
+
+    await expect.element(names("Lakeside monthly")).toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(firstAsked.answer).toBe(true);
+    expect(secondAsked.answer).toBeUndefined();
+    await expect.element(dialog()).toHaveAccessibleName(title);
+    await expect
+      .poll(() => document.activeElement?.textContent)
+      .toContain('This is about your exchange "Lakeside monthly".');
+    await untilAnswerable();
+    await userEvent.keyboard("{Enter}");
+    await flushPendingUpdates();
+    expect(secondAsked.answer).toBeUndefined();
+  });
+
+  test("names an exchange by its label where the partner's name is known too", async () => {
+    const run = await startRun("Riverbend quarterly", "Lakeside Clinic");
+    await showApp("/");
+    ask(run);
+
+    await expect.element(names("Riverbend quarterly")).toBeInTheDocument();
+    expect(dialog().element().textContent).not.toContain("Lakeside Clinic");
+  });
+
+  test("names an exchange with no label by its partner's name, not verified, escaped and cut", async () => {
+    const name = `River\u202ebend ${"x".repeat(900)}`;
+    const shown = sanitizeForDisplay(name);
+    expect(shown).toContain("River\\u202ebend");
+    expect(shown.length).toBeLessThan(name.length);
+    const run = await startRun("", name);
+    await showApp("/");
+    ask(run);
+
+    await expect
+      .element(
+        page.getByText(
+          `This is about your exchange with ${shown}, a name not verified.`,
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("says an exchange with no label and no partner's name is not named", async () => {
+    const run = await startRun("");
+    await showApp("/");
+    ask(run);
+
+    await expect
+      .element(
+        page.getByText("This is about an exchange you have not named.", {
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+  });
 });
 
 test("the questions of two runs are asked one after the other, each answered for its own", async () => {
@@ -305,6 +411,7 @@ test("the questions of two runs are asked one after the other, each answered for
 
   await expect.element(names("Riverbend quarterly")).toBeInTheDocument();
   expect(names("Lakeside monthly").query()).toBeNull();
+  await untilAnswerable();
   await page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }).click();
 
   await expect.element(names("Lakeside monthly")).toBeInTheDocument();
@@ -312,6 +419,7 @@ test("the questions of two runs are asked one after the other, each answered for
   await expect.poll(focusInDialog).toBe(true);
   expect(firstAsked.answer).toBe(true);
   expect(secondAsked.answer).toBeUndefined();
+  await untilAnswerable();
   await page.getByRole("button", { name: "Do not trust it" }).click();
   await expect.poll(() => secondAsked.answer).toBe(false);
   await expect.element(heading("First page")).toHaveFocus();

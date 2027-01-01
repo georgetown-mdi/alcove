@@ -751,16 +751,19 @@ describe("the run's answer to a partner terms change", () => {
 describe("the run's bookkeeping", () => {
   const at = Date.parse("2026-09-29T02:00:00.000Z");
 
-  test("records a refused terms change as its own kind", () => {
+  test.each([
+    ["as its own kind", false, "terms-change"],
+    ["as cancelled where the run was stopped", true, "cancelled"],
+  ])("records a refused terms change %s", (_name, aborted, failureKind) => {
     const refusal = new TermsChangeRefusedError("x", {
       received: { added: ["county"], removed: [] },
       sent: undefined,
       partnerDeduplicate: undefined,
       otherTerms: [],
     });
-    expect(rerunFailureLastRun(refusal, at, false, true)).toMatchObject({
+    expect(rerunFailureLastRun(refusal, at, aborted, true)).toMatchObject({
       outcome: "failed",
-      failureKind: "terms-change",
+      failureKind,
     });
   });
 

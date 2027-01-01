@@ -19,11 +19,16 @@ import "@mantine/core/styles.css";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
+  DECLINE_TERMS_CHANGE_LABEL,
+  TERMS_CHANGE_QUESTION_TITLE,
+} from "@recurring/managedTermsChangeModel";
+import {
   attendedRun,
   attendedRunsUnderWay,
   dropRunsOfRemovedExchange,
   heldRuns,
   resetAttendedRuns,
+  stopAttendedRun,
 } from "@recurring/attendedRuns";
 import {
   clearManagedExchanges,
@@ -34,6 +39,7 @@ import {
 import { parkRunResults, readParkedResults } from "@psi/parkedResultsStore";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { QuestionsOverPages } from "@components/QuestionsOverPages";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 import { appShellUpdateHeldHere } from "@utils/appShellUpdateHold";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -49,6 +55,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { storedText } from "./storedText";
+import { untilAnswerable } from "./answerableQuestion";
 
 import type * as ManagedRunDriver from "@psi/managed/managedRunDriver";
 import type * as WorkingDirectory from "@psi/managed/managedWorkingDirectory";
@@ -658,3 +665,76 @@ test(
     for (const value of ROW_VALUES) expect(stored).not.toContain(value);
   },
 );
+
+/** Run an exchange whose partner's terms differ, and return its id once the run
+ * asks about them. */
+async function runUntilItAsksAboutTerms(): Promise<string> {
+  const sharedSecret = generateSharedSecret();
+  const { id } = await createManagedExchange({
+    label: "Riverbend quarterly",
+    exchangeFile: composeManagedExchangeFile({
+      connection: endpoint,
+      linkageTerms: {
+        ...PARTNER_TERMS,
+        linkageKeys: PARTNER_TERMS.linkageKeys.slice(1),
+      },
+    }),
+    side: "inviter",
+    sharedSecret,
+    workingDirectoryHandle: await folderWithInput(),
+  });
+  app.render([
+    createElement(ManagedRunSurface, { id, key: "page" }),
+    createElement(QuestionsOverPages, { key: "questions" }),
+  ]);
+  void partner.sendTermsFirst(sharedSecret).catch(() => undefined);
+  await pressRun();
+  await expect
+    .element(page.getByRole("dialog", { name: TERMS_CHANGE_QUESTION_TITLE }), {
+      timeout: 20_000,
+    })
+    .toBeInTheDocument();
+  return id;
+}
+
+describe("a run that asks about its partner's terms", () => {
+  test("is recorded as cancelled where it is stopped as it asks", async () => {
+    const id = await runUntilItAsksAboutTerms();
+
+    // The dialog covers the page's own stop control.
+    stopAttendedRun(id);
+
+    await runOver(id);
+    await expect
+      .element(page.getByText("You stopped this run", { exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText("Some of your columns may have been sent.", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(page.getByRole("dialog").query()).toBeNull();
+    const stored = await getManagedExchange(id);
+    expect(stored?.lastRun).toMatchObject({
+      outcome: "failed",
+      failureKind: "cancelled",
+    });
+    expect(stored?.rotationInFlightSince).toBeUndefined();
+  });
+
+  test("is recorded as a terms change where the person declines them", async () => {
+    const id = await runUntilItAsksAboutTerms();
+    await untilAnswerable();
+
+    await page
+      .getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL })
+      .click();
+
+    await runOver(id);
+    await expect
+      .poll(async () => (await getManagedExchange(id))?.lastRun)
+      .toMatchObject({ outcome: "failed", failureKind: "terms-change" });
+  });
+});

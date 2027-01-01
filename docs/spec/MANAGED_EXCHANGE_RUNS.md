@@ -435,7 +435,7 @@ A partner whose linkage terms changed since the last run is met at the terms exc
 
 - **Attended, accepted.** The record's `exchangeFile` takes the partner's terms in one field-scoped store write (`persistManagedRunTermsChange`, through `applyManagedExchangeTermsChange` in `managedRecordTerms.ts`), awaited before the run continues, so before any key or payload moves. The write is made only while the stored record holds the terms the run ran; where an operator's terms write moved the record past them, it writes nothing, the operator's write stands, and a run that can continue goes on. The apply below is also written only while its result is the document the question was made from (`sameManagedTermsDocument`). Where the apply writes nothing, the run keeps the proposal and refuses as an unattended one does, and its message states that the exchange changed after the question. Where the run can continue (`TermsChange.continuable`), the write is the command line's attended one: `linkageTerms` becomes the library's adopted terms, whose `payload.receive` is the partner's send set, and `expectedPartnerDeduplicate` is left as it was. Where it cannot -- a change to terms the run was prepared under, or to the partner's `deduplicate` -- the write is the apply below, and the library then refuses the run; the run's bookkeeping records nothing for it, since nothing about the exchange failed and the next run holds the new terms.
 - **Attended, not covered.** Where the write would be the apply below, the change is first weighed over the input file this run reads ([The columns a terms change matches on](#the-columns-a-terms-change-matches-on)). Where it cannot be accepted, there is nothing to answer: the run keeps the proposal as an unattended one does before it asks, so a tab closed on the question loses nothing. The question then states the reason, and whether the terms were kept for the page, and only stops the run. Whatever the answer, the run refuses.
-- **Attended, declined.** Nothing is written. The run refuses with a `TermsChangeRefusedError` and records a `"terms-change"` failure.
+- **Attended, declined.** Nothing is written. The run refuses with a `TermsChangeRefusedError` and records a `"terms-change"` failure. A stop withdraws the question, which refuses the same way, and a run the operator stopped records `"cancelled"` instead, whether or not the change could be accepted.
 - **Unattended.** The run keeps the partner's terms as the record's `termsProposal` local sibling ([The backup and import markers](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)), replacing an earlier one, refuses with a `TermsChangeRefusedError`, and records a `"terms-change"` failure, which earns a [between-visit notification](MANAGED_EXCHANGE_RECORD.md#the-between-visit-notification-opt-in). A proposal the store does not keep leaves the refusal standing, its message stating the store failure.
 
 **Applying a kept proposal.** The next visit shows the kept change with Accept and Decline, both offered while a run is in flight. Accept takes no lock -- a run in flight runs the terms it read when it took the [run+rotate lock](MANAGED_EXCHANGE_CUSTODY.md#the-secret-is-a-linear-resource), its own terms writes leave the applied ones stored ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)), and the next run holds them -- reads the stored proposal again, and applies that one only where its `proposedAt` is the one the operator reviewed, compared once more inside the transaction that writes the record; no proposal stored, or another one, refuses and writes nothing, and the one stored stays. The write compares the stored secret with the one the record held when the proposal was read, and refuses without writing where a run's rotation or a re-invite replaced it since ([Single-owner invariant](MANAGED_EXCHANGE_CUSTODY.md#single-owner-invariant)). It is applied only as the panel showed it, over the input file where it was decided over one ([The columns a terms change matches on](#the-columns-a-terms-change-matches-on)). It then writes, in one write, this party's own `metadata` and `standardization` under the new terms as that section states; `linkageTerms` derived from the partner's terms as an acceptance derives them (`deriveAcceptedLinkageTerms`), keeping this party's `identity` and `deduplicate`, with `payload.receive` the partner's send set; and `expectedPartnerDeduplicate` the partner's stated `deduplicate`. A `lastRun` holding a `"terms-change"` failure is dropped in the same write, as a re-invite drops the failure it recovers: the change it refused is the one applied. The proposal is removed in the same transaction. The connection, the schedule, and every other setting are left as stored. Decline removes the proposal reviewed, refusing where another one is stored, and writes nothing else, so the next run refuses the same way until the partner's terms match the record's again.
@@ -765,12 +765,19 @@ read it.
   one.
 - **Its questions show over every page.** The partner's changed terms and an SFTP
   server's key are asked in a dialog that the app's root draws on whichever page
-  is open (`apps/web/src/utils/questionOverPages.ts`), and the dialog names the
-  exchange. Its buttons, its Close button and Escape answer it, and the last two
-  answer no. Opening another page does not answer it, and neither does a click
-  outside it. A question waits for the one asked before it, of whichever run.
-  The end of the run's exchange with the partner, a stop, and the exchange's
-  removal each withdraw the question, which answers no.
+  is open (`apps/web/src/utils/questionOverPages.ts`). It names the exchange by
+  its label, or where it has none by the partner's name from the last run here,
+  said to be a name not verified, or says that the exchange is not named. Its
+  buttons, its Close button and Escape answer it, and the last two answer no.
+  Opening another page does not answer it, and neither does a click outside it.
+  A question waits for the one asked before it, of whichever run. The end of the
+  run's exchange with the partner, a stop, and the exchange's removal each
+  withdraw the question, which answers no.
+- **An answer counts only once the question has shown for half a second**
+  (`ANSWER_DELAY_MS`), so that the second click of a double click, or a click or
+  key press meant for the page below, answers nothing. The focus opens on the
+  question's text, not on a button, and goes back there after an answer that did
+  not count. A withdrawal does not wait.
 
 **An attended run holds its files in its window.** The same store holds each
 run's files in memory: the results, the record, the keys and the signed receipt
