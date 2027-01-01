@@ -2394,7 +2394,7 @@ A name in the tables above keeps its type there, and an identifier name
 | `physical_zip` | `person? physical address? zip` |
 | `birth_city` | `person? birthplace` |
 | `person_detail` | `person? matched`, `person? last nm`, `person? last name`, `person? first nm`, `person? first name`, `person last`, `person first`, `person short_name`, `person? birth_date`, `child held ordinal` |
-| `relative_detail` | `person? kind? relative`, `person? kind? relative ordinal`, `person? kind? relative ordinal? relative_held ordinal?`, `relative_held ordinal? of? kind? relative ordinal?`, `person? emergency ordinal? phone_or_email ordinal?`, `person? emergency ordinal? name`, `person? mmn` |
+| `relative_detail` | `person? kind? kind? relative`, `person? kind? kind? relative ordinal`, `person? kind? kind? relative ordinal? relative_held ordinal?`, `person? kind? kind? relative ordinal? held number_ending ordinal`, `relative_held ordinal? of? kind? kind? relative ordinal?`, `held number_ending ordinal? of? kind? kind? relative ordinal?`, `person? emergency ordinal? phone_or_email ordinal?`, `person? emergency ordinal? name`, `person? mmn` |
 | `id_number` | `person? id_name`, `state? person id_word`, `person? record number_ending`, `person? document number_ending` |
 
 A name that ends in an `ssn`, `ssn4`, or `date_of_birth` name of the tables
@@ -2410,21 +2410,37 @@ A name that ends in a `number_ending` word, such as `num` or `nbr`, is held back
 where what stands before that word is a held back name, an identifier name, or a
 name of a matched type but `state` and `county`: `guardian_phone_num` and
 `Member ID Num` are, and `provider_phone_num` and `visit_num` are sent.
+The number of a state or a county is a code, and is sent after a word for the
+person too, as `client_state_num` and `mbr_county_num` are, unless the name is a
+record number, as `client_state_number` is.
+With the relative or its number at the end, as in `Passport Number Mother` or
+`Mother Email Num 2`, what stands before the `number_ending` word must be a
+`held` part.
 
 A column about a relative, a guardian, a dependent, next of kin, or an emergency
 contact is held back where the same column about the person is.
-The word for the relative is taken off the name, with its `kind` and its
-`ordinal`, and what is left is the `relative_held` part, as in `Dependent 5 Phone`,
+The word for the relative is taken off the name, with up to two `kind` words and
+its `ordinal`, and what is left is the `relative_held` part, as in `Dependent 5 Phone`,
 `Mother's Maiden Name`, or `Phone (Mother)`.
 With nothing left, as in `Mother` or `Next of Kin`, the name is read as that
 person's.
 Two things differ from the person's column: a relative's work address is held
-back, its city and ZIP code too, and a relative's state or county is sent, as is a fact such as
+back, its city and ZIP code too, and a relative's state or county is sent, its
+number too (`Mother County Number`), as is a fact such as
 `guardian_relationship` or `mother_age`.
+With the relative in brackets at the end, as in `State (Mother)`, a state or
+county is held back, since the name is also read as `State`, which is matched on.
 
-In direct mode, a column about a relative never indexes the records: an
-identifier name with the word for the relative first, such as `mother_id` or
-`guardian_phone_number`, is held back.
+In direct mode, an identifier name of one of the `relative_detail` forms, such
+as `guardian_phone_number`, does not index the records: it is held back.
+So is any other identifier name that starts with the word for the relative, such
+as `mother_id` or `mother_visit_number`, except the number of a state or county.
+Only a `person` word and up to two `kind` words can stand before that word, as
+in `Primary Legal Guardian ID`, and a separator or a capital letter must set it
+apart from what follows.
+Without these, as in `enrolled_mother_id`, `MOTHERVISITNUMBER`, or
+`motherprovider_id`, the name is read as any other identifier name is, and the
+column can index the records.
 An ID name that is not recognized as one is sent with a number or the relative
 at the end, since it is as often a staff member's or an organization's:
 `Child School ID 1`, `Mother Provider ID 1`, and `Case Manager ID Guardian` are.

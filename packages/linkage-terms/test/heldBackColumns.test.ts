@@ -437,6 +437,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Child Record ID 1",
     "visits #ssn",
     "DOB (mm/dd/yyyy)",
+    "State (Mother)",
   ],
   relative_detail: [
     "Mother's Maiden Name",
@@ -523,6 +524,18 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Mother Case ID 2",
     "Account ID Guardian",
     "Father's Driver's License",
+    "Primary Legal Guardian",
+    "Primary Legal Guardian Phone",
+    "Secondary Legal Guardian Email",
+    "Former Foster Parent Name",
+    "Primary Custodial Parent Address",
+    "Phone (Primary Legal Guardian)",
+    "Driver's License Number Father",
+    "Driver's License Number of Father",
+    "Passport Number Mother",
+    "SSID Number Mother",
+    "email_num_mother",
+    "Mother Email Num 2",
   ],
   id_number: [
     "Clients Unique Identifier",
@@ -633,6 +646,13 @@ test.each<[string, SemanticType]>([
   ["Provider ID Mother", "other"],
   ["Case Manager ID Guardian", "other"],
   ["Mother Provider ID 1", "other"],
+  ["Provider ID Number Mother", "other"],
+  ["Provider Phone Num Mother", "other"],
+  ["Mother County Number", "other"],
+  ["#mother_county_number", "other"],
+  ["MotherStateNumber", "other"],
+  ["County Number Mother", "other"],
+  ["Primary Legal Guardian County", "other"],
   ["Sister School ID 2", "other"],
   ["Child 1 Work City", "other"],
   ["Has Passport", "other"],
@@ -651,6 +671,12 @@ test.each<[string, SemanticType]>([
   ["visit_num", "other"],
   ["dependents_num", "other"],
   ["county_num", "other"],
+  ["client_state_num", "other"],
+  ["client_county_num", "other"],
+  ["mbr_state_num", "other"],
+  ["mbr_county_num", "other"],
+  ["bene_state_num", "other"],
+  ["bene_county_num", "other"],
   ["Number of Parents", "other"],
   ["Mother Alive Yes/No", "other"],
   ["In Home No Father", "other"],
@@ -764,8 +790,44 @@ describe("a column about a relative", () => {
       ).toEqual([]);
   }, 60_000);
 
+  test("is held back after any two words for the kind of relative", () => {
+    const kinds = wordsOf("kind");
+    const names = kinds
+      .flatMap((kind) => kinds.map((other) => `${kind}_${other}_guardian`))
+      .flatMap((relative) => [
+        relative,
+        `${relative}_phone`,
+        `${relative}_id`,
+        `phone_${relative}`,
+      ]);
+    expect(
+      names.filter((name) => directEntry(name).role !== "ignored"),
+    ).toEqual([]);
+  });
+
+  test("is held back with a number ending wherever the relative stands", () => {
+    const names = wordsOf("number_ending").flatMap((ending) =>
+      HELD.flatMap((name) => [
+        `mother_${name}_${ending}_2`,
+        `${name}_${ending}_mother`,
+        `${name}_${ending}_2_of_mother_2`,
+      ]),
+    );
+    expect(names.filter(isSent)).toEqual([]);
+  });
+
   test("is sent where it is a state, a county or another fact", () => {
-    const facts = ["state", "county", "age", "relationship", "education"];
+    const facts = [
+      "state",
+      "county",
+      "state_num",
+      "county_num_2",
+      "state_number",
+      "county_number",
+      "age",
+      "relationship",
+      "education",
+    ];
     const names = RELATIVES.flatMap((relative) =>
       facts.map((fact) => `${relative}_${fact}`),
     );
@@ -803,20 +865,26 @@ describe("a column about a relative", () => {
     "MotherCaseNumber",
     "Parent Medicaid ID",
     "Mother Provider ID",
+    "Primary Legal Guardian ID",
   ])("%j labels no row in direct mode", (header) => {
     expect(directEntry(header)).toEqual(heldBackEntry(header));
   });
 
-  test("labels the rows outside direct mode, where it is an identifier name", () => {
-    expect(inferMetadata(["notes", "mother_id"], [])).toEqual([
-      {
-        name: "mother_id",
-        type: "identifier",
-        role: "identifier",
-        isPayload: false,
-      },
-    ]);
-  });
+  test.each(["mother_id", "Primary Legal Guardian ID", "Mother County Number"])(
+    "labels the rows outside direct mode, where %j is an identifier name",
+    (name) => {
+      expect(inferMetadata(["notes", name], [])).toEqual([
+        { name, type: "identifier", role: "identifier", isPayload: false },
+      ]);
+    },
+  );
+
+  test.each(["MOTHERVISITNUMBER", "motherprovider_id", "enrolled_mother_id"])(
+    "is not read from %j, which labels the rows",
+    (name) => {
+      expect(directEntry(name).role).toBe("identifier");
+    },
+  );
 
   test("is not one whose first letters only spell a relative", () => {
     for (const header of ["sonoma_case_number", "MomentumID_No", "dadeno_id"])

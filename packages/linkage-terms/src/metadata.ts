@@ -1456,10 +1456,12 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta | HeldBackTypeMeta> = [
   {
     type: "relative_detail",
     orders: [
-      "person? kind? relative",
-      "person? kind? relative ordinal",
-      "person? kind? relative ordinal? relative_held ordinal?",
-      "relative_held ordinal? of? kind? relative ordinal?",
+      "person? kind? kind? relative",
+      "person? kind? kind? relative ordinal",
+      "person? kind? kind? relative ordinal? relative_held ordinal?",
+      "person? kind? kind? relative ordinal? held number_ending ordinal",
+      "relative_held ordinal? of? kind? kind? relative ordinal?",
+      "held number_ending ordinal? of? kind? kind? relative ordinal?",
       "person? emergency ordinal? phone_or_email ordinal?",
       "person? emergency ordinal? name",
       "person? mmn",
@@ -1621,11 +1623,16 @@ const RELATIVE_WORK_ORDERS: ReadonlyArray<string> = [
   "work address? zip",
 ];
 
-/** Whether `words` are the `held` part. A state or a county alone identifies
- * nobody. */
+/** Whether `words` are a state or a county, which alone identifies nobody and
+ * whose number is a code. */
+function isStateOrCounty(words: string): boolean {
+  return isOfOrder(words, "person? state_or_county");
+}
+
+/** Whether `words` are the `held` part. */
 function isHeldPart(words: string): boolean {
   return (
-    !isOfOrder(words, "person? state_or_county") &&
+    !isStateOrCounty(words) &&
     HELD_ORDERS.some((order) => isOfOrder(words, order))
   );
 }
@@ -1718,7 +1725,7 @@ const HELD_BACK_NAME_ENDING_PATTERN = new RegExp(
 const NUMBER_ENDING_PATTERN = new RegExp(`_?${anyOf(NUMBER_ENDINGS)}$`);
 
 const RELATIVE_FIRST_PATTERN = new RegExp(
-  `^${orderPatterns("person? kind? relative ordinal?").join("")}(?<=_)`,
+  `^${orderPatterns("person? kind? kind? relative ordinal?").join("")}(?<=_)`,
 );
 
 /** The held back type of the whole of `words`, or of its ending. */
@@ -1733,17 +1740,14 @@ function heldBackTypeOfWords(words: string): HeldBackType | undefined {
 
 /** The held back type of `words`, a name ending in a {@link NUMBER_ENDINGS}
  * word, by what stands before that word: a held back name, an identifier name,
- * or a matched one but a state's or county's, whose number is a code. */
+ * or a matched one but a state's or county's. */
 function heldBackTypeOfNumbered(words: string): HeldBackType | undefined {
   const numbered = words.replace(NUMBER_ENDING_PATTERN, "");
-  if (numbered === words) return undefined;
-  const typeMeta = tableTypeMeta(numbered);
-  if (typeMeta?.type === "state" || typeMeta?.type === "county")
-    return undefined;
+  if (numbered === words || isStateOrCounty(numbered)) return undefined;
   const type = heldBackTypeOfWords(numbered);
   if (type === "relative_detail") return type;
   return type !== undefined ||
-    typeMeta !== undefined ||
+    tableTypeMeta(numbered) !== undefined ||
     isUnlistedIdentifierColumn(numbered, numbered)
     ? "id_number"
     : undefined;
@@ -1785,13 +1789,31 @@ function isRelativeColumn(name: string): boolean {
   if (
     heldBackType(lookupName) === "relative_detail" ||
     (isUnlistedIdentifierColumn(name, lookupName) &&
-      [name, name.replace(/([\p{Ll}\p{N}])(?=\p{Lu})/gu, "$1_")]
-        .map((reading) => punctuationAsUnderscore(columnNameLookupKey(reading)))
-        .some((words) => RELATIVE_FIRST_PATTERN.test(words)))
+      camelCaseReadings(name).some((words) =>
+        RELATIVE_FIRST_PATTERN.test(words),
+      ))
   )
     return true;
   const bareName = nameAfterNumberSign(name);
   return bareName !== undefined && isRelativeColumn(bareName);
+}
+
+/** Whether a {@link isRelativeColumn} is the number of a relative's state or
+ * county (`Mother County Number`), sent as the state or county is. */
+function isRelativeStateOrCountyNumber(name: string): boolean {
+  return camelCaseReadings(nameAfterNumberSign(name) ?? name).some((words) =>
+    isOfOrder(
+      words,
+      "person? kind? kind? relative ordinal? person? state_or_county number_ending",
+    ),
+  );
+}
+
+/** The words of `name`, as written and with its camel case parted. */
+function camelCaseReadings(name: string): Array<string> {
+  return [name, name.replace(/([\p{Ll}\p{N}])(?=\p{Lu})/gu, "$1_")].map(
+    (reading) => punctuationAsUnderscore(columnNameLookupKey(reading)),
+  );
 }
 
 /**
@@ -2065,7 +2087,8 @@ function recognizedOrHeldBack(name: string): TypeMetaMapped | undefined {
  * back and a `#` before a name can be left out, as it is in `#idno`, a record
  * number, before `number_id` is read as a name held back. */
 function directTypeMeta(name: string): TypeMetaMapped | undefined {
-  if (isRelativeColumn(name)) return HELD_BACK;
+  if (isRelativeColumn(name))
+    return isRelativeStateOrCountyNumber(name) ? undefined : HELD_BACK;
   const typeMeta = recognizedOrHeldBack(name);
   return typeMeta === undefined || typeMeta === HELD_BACK
     ? (typeMetaBehindNumberSign(name) ?? typeMeta)
