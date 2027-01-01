@@ -31,6 +31,7 @@
 # Usage: check-libc-floor.sh <addon.node> <glibc|musl> [max_glibc=2.28]
 
 set -euo pipefail
+# No pipe into grep -q: under pipefail its early exit can read as no match.
 
 f="${1:?usage: check-libc-floor.sh <addon.node> <glibc|musl> [max_glibc]}"
 libc="${2:?expected libc: glibc or musl}"
@@ -57,13 +58,13 @@ exported=$(readelf --dyn-syms --wide "$f" | awk '$7 != "UND" && ($5 == "GLOBAL" 
 undef=$(readelf --dyn-syms --wide "$f" | awk '$7 == "UND" {print $8}' | sed 's/@.*//' | grep -v '^$' | sort -u || true)
 
 # It must actually be a Node addon.
-if ! echo "$exported" | grep -qx 'napi_register_module_v1'; then
+if ! grep -qx 'napi_register_module_v1' <<<"$exported"; then
   say "FAIL: does not export napi_register_module_v1 -- not a Node addon"; fail=1
 fi
 
 # One protected function is enough to pass: readelf reads an addon of any
 # architecture, but cannot count the functions that make the call.
-if ! echo "$undef" | grep -qx '__stack_chk_fail'; then
+if ! grep -qx '__stack_chk_fail' <<<"$undef"; then
   say "FAIL: does not name __stack_chk_fail -- built without -fstack-protector-strong"; fail=1
 fi
 
@@ -93,12 +94,12 @@ fi
 
 # No dynamic C++ runtime -- three ways it could sneak in:
 #   (a) versioned libstdc++ symbols;
-if echo "$syms" | grep -qE 'GLIBCXX_|CXXABI_'; then
+if grep -qE 'GLIBCXX_|CXXABI_' <<<"$syms"; then
   say "FAIL: dynamic libstdc++ symbols (GLIBCXX_/CXXABI_) present"; fail=1
 fi
 #   (b) re-exported operator new/delete. Match only the Itanium manglings
 #       _Znw/_Zna/_Zdl/_Zda, not the broader ^_Zn/^_Zd (operator!=, operator*, ...).
-if echo "$exported" | grep -qE '^_Znw|^_Zna|^_Zdl|^_Zda'; then
+if grep -qE '^_Znw|^_Zna|^_Zdl|^_Zda' <<<"$exported"; then
   say "FAIL: re-exports C++ operator new/delete -- version script regressed"; fail=1
 fi
 #   (c) UNDEFINED C++ runtime symbols would resolve from the host at load. Allow
@@ -121,7 +122,7 @@ libc_names=$(for lib in libc.so.6 libm.so.6 'ld-linux*.so.*'; do
   # shellcheck disable=SC2086  # the loader's name differs by architecture
   readelf --dyn-syms --wide /lib/"$(uname -m)"-linux-gnu/$lib
 done | awk '$7 != "UND" {print $8}' | sed 's/@.*//' | sort -u || true)
-if ! echo "$libc_names" | grep -qx 'malloc'; then
+if ! grep -qx 'malloc' <<<"$libc_names"; then
   say "FAIL: cannot read this machine's glibc names"; fail=1
 fi
 hostnames=$(echo "$undef" \
@@ -141,7 +142,7 @@ case "$libc" in
 esac
 while IFS= read -r n; do
   [ -z "$n" ] && continue
-  if ! echo "$n" | grep -qE "$allow"; then
+  if ! grep -qE "$allow" <<<"$n"; then
     say "FAIL: NEEDED '$n' is not a permitted $libc library"; fail=1
   fi
 done <<EOF
@@ -162,7 +163,7 @@ case "$libc" in
     fi
     ;;
   musl)
-    if echo "$syms" | grep -qE 'GLIBC_'; then
+    if grep -qE 'GLIBC_' <<<"$syms"; then
       say "FAIL: musl build references glibc versioned symbols: $(echo "$syms" | paste -sd, -)"; fail=1
     else
       say "OK: no glibc symbols"
