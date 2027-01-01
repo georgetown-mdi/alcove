@@ -19,15 +19,21 @@ type SummaryParts = {
   ]: ReadonlyArray<Displayable>;
 };
 
+/** A {@link TermsChangeRow} that holds sentences. */
+type FilledTermsChangeRow = TermsChangeRow & {
+  values: ReadonlyArray<Displayable>;
+};
+
 /** What is matched on that a change adds, removes and changes, each where there
  * is one. */
 export function matchingChangeRows({
   added,
   removed,
   changed,
-}: Pick<SummaryParts, "added" | "removed" | "changed">): Array<
-  TermsChangeRow & { values: ReadonlyArray<Displayable> }
-> {
+}: Pick<
+  SummaryParts,
+  "added" | "removed" | "changed"
+>): Array<FilledTermsChangeRow> {
   return [
     { label: "Added", values: added },
     { label: "Removed", values: removed },
