@@ -153,6 +153,7 @@ async function main(): Promise<void> {
       }, SAMPLE_INTERVAL_MS),
     );
   });
+  stopped.catch(() => undefined);
   const unlessStopped = <T>(run: Promise<T>): Promise<T> =>
     Promise.race([run, stopped]);
 

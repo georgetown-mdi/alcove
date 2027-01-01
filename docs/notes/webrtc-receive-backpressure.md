@@ -27,7 +27,7 @@ Two things would bring the decision back:
 ## The question
 
 A data channel pushes frames to its receiver.
-Alcove queues each delivered frame in `QueuedMessageConnection` until the consumer reads it, and refuses a frame past the queue's bound rather than pausing the sender ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The inbound queue": seven frames' bytes on the command-line application, six in the browser).
+Alcove queues each delivered frame in `QueuedMessageConnection` until the consumer reads it, and refuses a frame past the queue's bound rather than pausing the sender ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The inbound queue": nine frames' bytes on the command-line application, seven in the browser).
 A reader that falls that far behind in a large round fails the run.
 A receiver could make its sender wait at one of two layers:
 
