@@ -20,13 +20,14 @@ Two things would bring the decision back:
 
 - A reported slow-reader failure.
 - A browser tab running out of memory before its queue bound fires.
-  That bound is 1,610,612,736 bytes (about 1.6 GB, `BROWSER_QUEUE_BYTE_CAPACITY` in TRANSPORT_BOUNDS.md).
-  A panel raised the risk; it is not measured.
+  That bound is 1,879,048,192 bytes (about 1.9 GB, `BROWSER_QUEUE_BYTE_CAPACITY` in TRANSPORT_BOUNDS.md).
+  A panel raised the risk.
+  Measured in Chromium on one host with 25.4 GB of memory, the bound fired and the tab stayed alive; a host with less memory, a phone and other browsers are not measured ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "A full queue in a browser tab").
 
 ## The question
 
 A data channel pushes frames to its receiver.
-Alcove queues each delivered frame in `QueuedMessageConnection` until the consumer reads it, and refuses a frame past the queue's bound rather than pausing the sender ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The inbound queue": seven frames' bytes on the command-line application, six in the browser).
+Alcove queues each delivered frame in `QueuedMessageConnection` until the consumer reads it, and refuses a frame past the queue's bound rather than pausing the sender ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The inbound queue": nine frames' bytes on the command-line application, seven in the browser).
 A reader that falls that far behind in a large round fails the run.
 A receiver could make its sender wait at one of two layers:
 

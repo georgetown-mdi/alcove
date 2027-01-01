@@ -1,7 +1,8 @@
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { loadavg } from "node:os";
 import { promisify } from "node:util";
 
 import PSI from "@openmined/psi.js";
@@ -9,12 +10,29 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 
 import type { AddressInfo } from "node:net";
+import type { CDPSession } from "playwright";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-// What the browser PSI round benches (browserSameSizeRound.ts and
-// browserWrappedRound.ts) share: bundling a page or the shipped PSI worker,
-// the local server set bytes move through, the renderer's resident set, and
-// the worker's V8 heap read from V8's collection trace.
+// What the browser memory benches (browserSameSizeRound.ts,
+// browserWrappedRound.ts and browserFullQueue.ts) share: bundling a page or the
+// shipped PSI worker, the local server set bytes move through, the renderer's
+// resident set, the page's memory sampled through a run, and the worker's V8
+// heap read from V8's collection trace.
+
+/** The value after `--name` on the bench's command line, or `fallback`. */
+export function flagValue(name: string, fallback: string): string {
+  const index = process.argv.indexOf(`--${name}`);
+  return index >= 0 ? (process.argv[index + 1] ?? fallback) : fallback;
+}
+
+/** A page that runs one bundled script. */
+export function pageHtml(title: string, script: string): string {
+  return `<!doctype html>
+<meta charset="utf-8" />
+<title>${title}</title>
+<script type="module" src="${script}"></script>
+`;
+}
 
 /**
  * Prepended to the worker bundle so a bench can read the engine's linear
@@ -148,6 +166,117 @@ export async function rendererRssBytes(browserPid?: number): Promise<number> {
     )
       largest = Math.max(largest, rssBytes);
   return largest;
+}
+
+// MemAvailable from /proc/meminfo, or undefined where the host has none.
+function hostMemAvailableBytes(): number | undefined {
+  try {
+    const match = /^MemAvailable:\s+(\d+) kB$/m.exec(
+      readFileSync("/proc/meminfo", "utf8"),
+    );
+    return match ? Number(match[1]) * 1024 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The measured page's peaks in one phase of the run. */
+export interface PhasePeaks {
+  peakRendererRssBytes?: number;
+  /** DevTools' `usedSize`: the page's V8 heap in use. */
+  peakV8HeapUsedBytes?: number;
+  /** DevTools' `backingStorageSize`: the bytes the page's ArrayBuffers hold. */
+  peakArrayBufferBytes?: number;
+  /** The page's own `performance.memory.usedJSHeapSize`. */
+  peakUsedJSHeapSizeBytes?: number;
+}
+
+/**
+ * Samples a page's V8 heap, its ArrayBuffers, its renderer's resident set and
+ * the host's available memory every `intervalMs`, until {@link stop}, keeping
+ * each peak by the `phase` it was read in. `browserPid` names the browser whose
+ * renderer is read.
+ */
+export class PageMemorySampler {
+  phase: string;
+  readonly phases = new Map<string, PhasePeaks>();
+  peakV8PlusArrayBufferBytes = 0;
+  hostMemAvailableMinBytes: number | undefined;
+  loadAverageOneMinuteMax = loadavg()[0];
+  private readonly browserPid: number;
+  private readonly timer: ReturnType<typeof setInterval>;
+  private sampling = false;
+
+  constructor(
+    cdp: CDPSession,
+    browserPid: number,
+    phase: string,
+    intervalMs: number,
+  ) {
+    this.browserPid = browserPid;
+    this.phase = phase;
+    this.timer = setInterval(() => {
+      if (this.sampling) return;
+      this.sampling = true;
+      void this.sample(cdp)
+        .catch(() => undefined)
+        .finally(() => {
+          this.sampling = false;
+        });
+    }, intervalMs);
+  }
+
+  /** Raises one peak of a phase; a phase no sample landed in has no figure. */
+  raise(phase: string, figure: keyof PhasePeaks, bytes: number): void {
+    const peaks = this.phases.get(phase) ?? {};
+    peaks[figure] = Math.max(peaks[figure] ?? 0, bytes);
+    this.phases.set(phase, peaks);
+  }
+
+  async sampleRendererRss(): Promise<void> {
+    const bytes = await rendererRssBytes(this.browserPid);
+    // No renderer to read, as for a sample in flight when the browser closes.
+    if (bytes > 0) this.raise(this.phase, "peakRendererRssBytes", bytes);
+  }
+
+  peakOverPhases(figure: keyof PhasePeaks): number {
+    return Math.max(
+      0,
+      ...[...this.phases.values()].map((peaks) => peaks[figure] ?? 0),
+    );
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
+  }
+
+  private async sample(cdp: CDPSession): Promise<void> {
+    const available = hostMemAvailableBytes();
+    if (available !== undefined)
+      this.hostMemAvailableMinBytes = Math.min(
+        this.hostMemAvailableMinBytes ?? available,
+        available,
+      );
+    this.loadAverageOneMinuteMax = Math.max(
+      this.loadAverageOneMinuteMax,
+      loadavg()[0],
+    );
+    await Promise.all([
+      this.sampleRendererRss(),
+      cdp.send("Runtime.getHeapUsage").then((usage) => {
+        this.raise(this.phase, "peakV8HeapUsedBytes", usage.usedSize);
+        this.raise(
+          this.phase,
+          "peakArrayBufferBytes",
+          usage.backingStorageSize,
+        );
+        this.peakV8PlusArrayBufferBytes = Math.max(
+          this.peakV8PlusArrayBufferBytes,
+          usage.usedSize + usage.backingStorageSize,
+        );
+      }),
+    ]);
+  }
 }
 
 /**

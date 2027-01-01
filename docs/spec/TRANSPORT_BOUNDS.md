@@ -574,7 +574,7 @@ An abort among frames the restore dropped is not read, a stated limit of the res
 From the restore on, the queue holds no more than the bound it was built with, as through the rest of the run.
 Measured through whole exchanges in parts at a lowered frame bound, in both handshake orders, signed and unsigned, a conforming sender had queued at most one frame by the restore: the one part of its empty payload, 28 bytes before encryption, which it sends right after the reply when it is the handshake initiator and is sent no association table ([PROTOCOL.md, Linkage strategies: cascade and single-pass](PROTOCOL.md#linkage-strategies-cascade-and-single-pass), "Withholding the sender's table from a blind helper").
 In every other case the sender awaits a message from the receiver, so nothing is queued.
-For a browser party the value-slot ceiling of 8,388,608 holds the reply cap to 696,254,722 bytes, which takes five frames and the frame in hand, within the browser bound of six.
+For a browser party the value-slot ceiling of 8,388,608 holds the reply cap to 696,254,722 bytes, which takes five frames and the frame in hand, within the browser bound of seven.
 `packages/psi/test/singlePassParts.test.ts` runs a reply in parts queued behind a receiver that reads nothing until the whole reply is sent, past the count-only bound at a lowered frame bound, to completion, fails the connection when a partner sends past the raised bound, with that overflow reported at the restore when the reply leaves frames past the built bound, and fails it at the restore when a partner keeps frames queued past the built bound through the reply.
 It also runs a conforming exchange in parts on a queue at the count-only bound to completion in both handshake orders, with the sender's table sent and withheld.
 Two streams no agreed term bounds are read as they arrive.
@@ -593,6 +593,27 @@ The browser's data channel and WebSocket relay path take the browser bound.
 The suites of both transports hold a structured, a string and a binary frame to the length each was received at (`apps/cli/test/unit/connection/webrtcMessageConnection.test.ts`, `apps/web/test/unit/psi/peerMessageConnection.test.ts`).
 `apps/cli/test/integration/webrtc/inboundQueueCapacity.test.ts` runs the crossing over real data channels at a lowered receive bound, with sets taking three parts there, and holds it within the bound derived at that receive bound and over one frame less.
 `apps/cli/test/integration/webrtc/inboundQueueStreams.test.ts` runs a cascade with a payload over real data channels against a queue smaller than its mapped-element list and its payload rows, and the exchange completes whole.
+
+**A full queue in a browser tab.**
+Measured 2027-01-01 with `apps/web/test/bench/browserFullQueue.ts` on the product code of commit 01ab87c62, in the development container (aarch64 Linux, 10 CPUs, 25.4 GB of memory) in Playwright 1.66.1's Chrome for Testing 161.0.8219.4 run headless without Chromium's sandbox, three runs a case.
+A page on the web app's data-channel connection in the application wrap read nothing while a second Chromium sent it binary frames of 267,532,415 bytes, the largest PSI set part, back to back at 45 to 50 MB/s.
+Seven frames, 1,872,728,802 bytes as received, are the most of that size the browser bound holds.
+They were all queued at each ArrayBuffer peak before reading, and at each resident-set peak before reading but two, where six were queued and the seventh was arriving.
+In each run with an eighth frame the connection failed with the `unread-messages-over-limit` cause, and the page stayed alive, read the seven queued frames whole and then got that failure.
+In each run with seven, all seven decrypted and arrived whole, in 2.4 to 4.7 s.
+No page crashed.
+
+| Phase | ArrayBuffers, peak | V8 heap, peak | Renderer resident set, peak | Host's available memory, lowest in the run |
+| --- | --- | --- | --- | --- |
+| At rest, connected, before the first frame (all six runs) | 2.3 MB | 3.7 MB | 159.5 to 166.0 MB | not recorded apart |
+| Eight frames sent: filling and failed | 2,410.1 to 2,950.7 MB | 10.3 to 10.8 MB | 2,602.0 to 2,921.5 MB | 17.8 to 18.0 GB |
+| Eight frames sent: reading the seven queued | 2,410.1 MB | 4.0 to 4.1 MB | 2,635.8 to 2,638.5 MB | the same runs |
+| Seven frames sent: filling and full | 2,677.6 MB | 10.2 to 10.7 MB | 2,205.8 to 2,341.0 MB | 17.8 to 18.6 GB |
+| Seven frames sent: reading them | 1,875.0 to 2,142.5 MB | 4.0 to 4.1 MB | 2,110.5 to 2,388.2 MB | the same runs |
+
+Figures were sampled every 250 ms, so a shorter peak can be missed, and the host's figure includes the sending browser.
+The page ran no PSI engine and dropped each frame as it read it.
+Not measured: another browser, a phone, a host with less memory, a renderer in Chromium's sandbox, or a real network.
 
 The web read reaches past the public `DataConnection` API into a PeerJS internal, and the structural scan parses the `peerjs-js-binarypack` wire format directly, so the bound rests on dependency assumptions a `peerjs` or `peerjs-js-binarypack` upgrade could silently break; they, the runtime check that encodes the first, and what to re-verify on a bump are in [WEBRTC_STACK.md, Upgrading the PeerJS stack](WEBRTC_STACK.md#upgrading-the-peerjs-stack-peerjs--peerjs-js-binarypack).
 
