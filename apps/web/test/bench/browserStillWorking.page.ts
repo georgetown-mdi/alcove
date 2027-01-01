@@ -1,7 +1,5 @@
-import {
-  createBrowserPsiEngineFactory,
-  encodePsiWorkerInit,
-} from "../../src/psi/workers/psiCryptoController";
+import { createPooledBrowserPsiEngineFactory } from "../../src/psi/workers/psiWorkerPool";
+import { encodePsiWorkerInit } from "../../src/psi/workers/psiCryptoController";
 
 import { partyLog, runStillWorkingRound, wrapAsApp } from "./stillWorkingParty";
 import { dial } from "./wrappedRoundParty";
@@ -13,18 +11,22 @@ import type {
   PartyResult,
   StepTime,
 } from "./stillWorkingParty";
+import type {
+  PsiCryptoWorker,
+  SpawnPsiCryptoWorker,
+} from "../../src/psi/workers/psiCryptoController";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 import type { PsiEngine } from "@alcove/psi/psiEngine";
 import type { RoundSide } from "./wrappedRoundParty";
 
 // The measured page of browserStillWorking.ts, bundled by it: the web app's own
-// worker-backed PSI engine in one PSI round of `@alcove/psi`'s participant
-// through the library's still-working layer, over a PeerJS data channel opened
-// as the web app opens one. The bench hides this page for the round. Beside the
-// frames and steps the round logs, the page records every Long Task on its main
-// thread, its page lifecycle events, and its visibility on a timer of its own,
-// which a hidden page's throttling slows as it slows the layer's.
+// PSI engine, on as many workers as it runs in this browser and role, in one PSI
+// round of `@alcove/psi`'s participant through the library's still-working
+// layer, over a PeerJS data channel opened as the web app opens one. The bench
+// hides this page for the round. Beside the frames and steps the round logs, the
+// page records every Long Task on its main thread, its page lifecycle events,
+// and its visibility on a timer of its own, which a hidden page's throttling
+// slows as it slows the layer's.
 
 /** The lists of the page's record, which only grow. */
 export interface PageLists {
@@ -100,13 +102,19 @@ let connection: MessageConnection | undefined;
 
 const probe: StillWorkingProbe = {
   makeEngine(side) {
-    engine = createBrowserPsiEngineFactory(
-      (init) =>
-        new Worker("/worker.js", {
-          type: "module",
-          name: encodePsiWorkerInit(init),
-        }) as unknown as PsiCryptoWorker,
-    )(side.role, side.id, side.mode);
+    const spawn: SpawnPsiCryptoWorker = (init) =>
+      new Worker("/worker.js", {
+        type: "module",
+        name: encodePsiWorkerInit(init),
+      }) as unknown as PsiCryptoWorker;
+    engine = createPooledBrowserPsiEngineFactory(spawn, navigator)(
+      side.role,
+      side.id,
+      side.mode,
+      side.role === "starter"
+        ? { local: side.starterElements, partner: side.joinerElements }
+        : { local: side.joinerElements, partner: side.starterElements },
+    );
   },
   async connect(brokerPort, sharedSecret, sessionKey) {
     connection = await wrapAsApp(

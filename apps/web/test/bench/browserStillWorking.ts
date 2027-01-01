@@ -21,8 +21,10 @@ import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 import {
   bundle,
   disableFeaturesSwitchWith,
+  flagValue,
   hostMemAvailableBytes,
   loadPartnerLibrary,
+  pageHtml,
   rendererRssBytes,
   startBenchServer,
 } from "./browserRoundMemory.ts";
@@ -45,9 +47,10 @@ import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.pag
 // the web app's PeerJS connection (openPeerMessageConnection, with the web
 // app's own timeouts) wrapped in @alcove/session's EncryptedMessageConnection,
 // each through the layer a WebRTC exchange's PSI phase runs through. The
-// measured page's engine is the web app's worker-backed WebAssembly engine; the
-// partner is `@alcove/psi`'s participant in a second Chromium driving a Node
-// engine on the native addon where one ships, as in browserWrappedRound.ts.
+// measured page's engine is the web app's own WebAssembly engine, on as many
+// workers as it runs in this browser and role; the partner is `@alcove/psi`'s
+// participant in a second Chromium driving a Node engine on the native addon
+// where one ships, as in browserWrappedRound.ts.
 //
 // The measured browser runs headed, without the switches Playwright adds that
 // turn off a hidden page's timer throttling and backgrounding, and attached
@@ -66,9 +69,10 @@ import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.pag
 // and the partner read, and the largest gap between them through the PSI phase
 // and through the measured page's longest step; the main thread's Long Tasks;
 // the page's lifecycle events and `document.wasDiscarded`; its visibility,
-// sampled on a timer in the page; each side's engine operations; and the
-// outcome, the matched pairs or each side's failure and its catalog cause.
-// Times in the record are milliseconds from the start of the round.
+// sampled on a timer in the page; each side's engine operations; the number of
+// workers the measured page started; and the outcome, the matched pairs or each
+// side's failure and its catalog cause. Times in the record are milliseconds
+// from the start of the round.
 //
 // A tab that crashes loses its memory, so every 30 s Node reads what the page
 // added to its record, and writes the record from that when the page crashes
@@ -117,19 +121,6 @@ const TOP_LONG_TASKS = 5;
 // text, so a call to one in a page function resolves in that page.
 declare function stillWorkingProbe(): StillWorkingProbe;
 declare function stillWorkingPartnerProbe(): StillWorkingPartnerProbe;
-
-function flagValue(name: string, fallback: string): string {
-  const index = process.argv.indexOf(`--${name}`);
-  return index >= 0 ? (process.argv[index + 1] ?? fallback) : fallback;
-}
-
-function pageHtml(title: string, script: string): string {
-  return `<!doctype html>
-<meta charset="utf-8" />
-<title>${title}</title>
-<script type="module" src="${script}"></script>
-`;
-}
 
 function withTimeout<T>(run: Promise<T>, ms: number): Promise<T | undefined> {
   const deadline = new AbortController();
@@ -461,6 +452,8 @@ async function main(): Promise<void> {
   });
   page.on("close", () => note("close"));
   page.on("load", () => note("load"));
+  let workersStarted = 0;
+  page.on("worker", () => workersStarted++);
   partnerPage.on("pageerror", (error) =>
     note(`partner page error: ${String(error)}`),
   );
@@ -569,6 +562,7 @@ async function main(): Promise<void> {
     overlap,
     partnerBackend,
     browserVersion: browser.version(),
+    workersStarted,
     wallMs,
     roundStartMs,
     hiddenAtMs,
@@ -606,6 +600,7 @@ interface RecordInputs {
   readonly overlap: number;
   readonly partnerBackend: "native" | "wasm";
   readonly browserVersion: string;
+  readonly workersStarted: number;
   readonly wallMs: number;
   readonly roundStartMs: number;
   readonly hiddenAtMs: number | undefined;
@@ -737,6 +732,7 @@ function composeRecord(inputs: RecordInputs) {
     overlap: inputs.overlap,
     partnerBackend: inputs.partnerBackend,
     browserVersion: inputs.browserVersion,
+    workersStarted: inputs.workersStarted,
     headless: false,
     throttlingSwitchesRemoved: THROTTLING_SWITCHES,
     stillWorkingIntervalMs: STILL_WORKING_INTERVAL_MS,
