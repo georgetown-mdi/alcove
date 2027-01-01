@@ -2,11 +2,8 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import {
-  PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON,
-  prepareForExchange,
-  runExchange,
-} from "../src/exchange.ts";
+import { PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON } from "@alcove/connection/partnerAbortFrame";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import {

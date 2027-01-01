@@ -23,6 +23,7 @@ import {
   PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
   PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
   UNNAMED_PARTY_ABORT_REASON,
+  abortOnFailure,
   sendAbort,
   type AbortReasonAfterTerms,
 } from "@alcove/connection/partnerAbortFrame";
@@ -246,25 +247,17 @@ export async function assertReceiptBindingsOrAbort(
   partnerTerms: LinkageTerms,
   certificate: CertificateBody,
 ): Promise<{ local: string; partner: string }> {
-  let namedParties: { local: string; partner: string };
-  try {
-    namedParties = assertSignedReceiptNamesBothParties(
-      localTerms,
-      partnerTerms,
-    );
-  } catch (err) {
-    await sendAbort(conn, [UNNAMED_PARTY_ABORT_REASON]);
-    throw err;
-  }
-  try {
+  const namedParties = await abortOnFailure(
+    conn,
+    UNNAMED_PARTY_ABORT_REASON,
+    () => assertSignedReceiptNamesBothParties(localTerms, partnerTerms),
+  );
+  await abortOnFailure(conn, CERTIFICATE_DIVERGENCE_ABORT_REASON, () =>
     assertLocalCertificateAuthorizesAgreedIdentity(
       certificate,
       namedParties.local,
-    );
-  } catch (err) {
-    await sendAbort(conn, [CERTIFICATE_DIVERGENCE_ABORT_REASON]);
-    throw err;
-  }
+    ),
+  );
   return namedParties;
 }
 
@@ -682,11 +675,8 @@ export async function resolvePartnerCertificateOrAbort(
     false,
   );
   const adopted = await computeCertificateFingerprint(partnerCertificate);
-  try {
-    await resolution.onPartnerCertificatePinned?.(adopted, selfSignature);
-  } catch (err) {
-    await sendAbort(conn, [PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON]);
-    throw err;
-  }
+  await abortOnFailure(conn, PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON, () =>
+    resolution.onPartnerCertificatePinned?.(adopted, selfSignature),
+  );
   return adopted;
 }

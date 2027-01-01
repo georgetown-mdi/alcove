@@ -50,6 +50,21 @@ export function partyFansOut(
 }
 
 /**
+ * Whether one of this party's records can hold several candidates for a key:
+ * the agreed terms declare the width ({@link partyFansOut}), or this party's
+ * own cleaning fans out, which a `localFanOutFactor` over 1 states.
+ */
+export function localPartyFansOut(
+  agreedKeyCount: number,
+  effectiveKeyCount: number,
+  localFanOutFactor: number,
+): boolean {
+  return (
+    partyFansOut(agreedKeyCount, { effectiveKeyCount }) || localFanOutFactor > 1
+  );
+}
+
+/**
  * The accepted byte size of the single-pass reply, identical on both parties:
  * the receiver's read gate and the sender's send-time check. Its terms and integer
  * arithmetic are fixed in docs/spec/SINGLE_PASS_CEILING.md (The

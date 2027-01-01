@@ -9,8 +9,8 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import {
+  abortOnFailure,
   PSI_RESPONSE_LENGTH_ABORT_REASON,
-  sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
@@ -33,15 +33,16 @@ export function asResponseLengthRefusal(
  * `conn` before the refusal propagates. Any other failure propagates
  * unchanged.
  */
-export async function abortOnResponseLengthRefusal<T>(
+export function abortOnResponseLengthRefusal<T>(
   conn: MessageConnection,
   step: () => T | Promise<T>,
 ): Promise<T> {
-  try {
-    return await step();
-  } catch (error) {
-    if (annotationOf(error, RESPONSE_LENGTH_REFUSAL, { ownOnly: true }))
-      await sendAbort(conn, [PSI_RESPONSE_LENGTH_ABORT_REASON]);
-    throw error;
-  }
+  return abortOnFailure(
+    conn,
+    (err) =>
+      annotationOf(err, RESPONSE_LENGTH_REFUSAL, { ownOnly: true })
+        ? PSI_RESPONSE_LENGTH_ABORT_REASON
+        : undefined,
+    step,
+  );
 }

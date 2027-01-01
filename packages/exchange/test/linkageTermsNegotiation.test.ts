@@ -22,10 +22,8 @@ import {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
-import {
-  assertPresentedDeduplicateMatchesInvitation,
-  resolveLinkageCardinality,
-} from "../src/exchange.ts";
+import { assertPresentedDeduplicateMatchesInvitation } from "../src/internal/termsRefusals.ts";
+import { resolveLinkageCardinality } from "../src/exchange.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   AcceptedTermsShapeError,

@@ -9,9 +9,9 @@ import {
   runsSinglePassLink,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
+  abortOnFailure,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-  sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
 import {
   candidatesWithinWidth,
@@ -149,36 +149,39 @@ export async function assertFirstRoundWithinPartnerCeiling(
 ): Promise<void> {
   const options: FirstRoundCheckOptions = { onProgress };
   const ceiling = Math.min(partnerReceiveCeiling, MAX_PSI_DECODE_ELEMENTS);
-  try {
-    await assertFirstRoundFits(input, options, [isReceiver], {
-      exceeds: (elementCount) => elementCount > ceiling,
-      tooLarge: (valueCount, scope) =>
-        setOverLimitError({
-          kind: "set-over-limit",
-          stage: "after-terms",
-          ...(valueCount > MAX_PSI_DECODE_ELEMENTS
-            ? ({
-                limit: "set-maximum",
-                limitValues: MAX_PSI_DECODE_ELEMENTS,
-              } as const)
-            : ({ limit: "partner-ceiling", limitValues: ceiling } as const)),
-          valueCount,
-          scope,
-        }),
-      uncounted: (failure) =>
-        setOverLimitError(
-          { kind: "set-over-limit", stage: "after-terms", limit: "uncounted" },
-          { cause: failure },
-        ),
-    });
-  } catch (err) {
-    await sendAbort(conn, [
+  await abortOnFailure(
+    conn,
+    (err) =>
       err instanceof RoundSetLimitError && err.reason !== "uncounted"
         ? PSI_SET_TOO_LARGE_ABORT_REASON
         : PSI_SET_REFUSED_ABORT_REASON,
-    ]);
-    throw err;
-  }
+    () =>
+      assertFirstRoundFits(input, options, [isReceiver], {
+        exceeds: (elementCount) => elementCount > ceiling,
+        tooLarge: (valueCount, scope) =>
+          setOverLimitError({
+            kind: "set-over-limit",
+            stage: "after-terms",
+            ...(valueCount > MAX_PSI_DECODE_ELEMENTS
+              ? ({
+                  limit: "set-maximum",
+                  limitValues: MAX_PSI_DECODE_ELEMENTS,
+                } as const)
+              : ({ limit: "partner-ceiling", limitValues: ceiling } as const)),
+            valueCount,
+            scope,
+          }),
+        uncounted: (failure) =>
+          setOverLimitError(
+            {
+              kind: "set-over-limit",
+              stage: "after-terms",
+              limit: "uncounted",
+            },
+            { cause: failure },
+          ),
+      }),
+  );
 }
 
 // How often the count reads the clock, in records, and the least time between
