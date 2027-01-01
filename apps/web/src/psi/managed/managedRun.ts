@@ -84,8 +84,8 @@ import {
   managedInputFailureKind,
 } from "./managedInputGuard";
 import {
-  ManagedTermsChangeAnsweredError,
   ManagedTermsChangeTakenOnError,
+  termsChangeAnswered,
 } from "./managedTermsProposal";
 import { RotationPersistError, failedRun, missedRun } from "./managedRunRotate";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
@@ -604,8 +604,8 @@ export class ManagedPartnerDataUnusableError extends Error {
  *
  * - The refusals read before the `aborted` check are ones a teardown cannot
  *   raise. A `TermsChangeRefusedError` records `terms-change`, or `cancelled`
- *   where `aborted`, which covers a question a stop withdrew; a
- *   {@link ManagedTermsChangeAnsweredError} records `terms-change` either way.
+ *   where `aborted`, which covers a question a stop withdrew; one
+ *   {@link termsChangeAnswered} holds for records `terms-change` either way.
  *   {@link isPartnerProtocolRefusal} is read after the `aborted` check, since a
  *   stopped run's teardown can cut a frame short and raise that refusal.
  * - {@link isPartnerStopAtMatchingStart} is read before
@@ -688,9 +688,7 @@ export function rerunFailureLastRun(
     return failedRun(
       at,
       "failed",
-      aborted && !(error instanceof ManagedTermsChangeAnsweredError)
-        ? "cancelled"
-        : "terms-change",
+      aborted && !termsChangeAnswered(error) ? "cancelled" : "terms-change",
     );
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return {

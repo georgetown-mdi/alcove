@@ -53,9 +53,15 @@ export class ManagedTermsChangeTakenOnError extends Error {
   }
 }
 
-/** A refusal of an attended run's terms change whose question no stop had
- * answered: it stays a terms change where a stop follows. */
-export class ManagedTermsChangeAnsweredError extends TermsChangeRefusedError {}
+const answeredRefusals = new WeakSet<TermsChangeRefusedError>();
+
+/** Whether `error` refuses an attended run's terms change whose question no
+ * stop had answered: it stays a terms change where a stop follows. */
+export function termsChangeAnswered(error: unknown): boolean {
+  return (
+    error instanceof TermsChangeRefusedError && answeredRefusals.has(error)
+  );
+}
 
 /** The proposal a run refusing `change` at `at` keeps: the partner's terms and
  * how they differ, each part of the delta present where the library states it.
@@ -269,11 +275,11 @@ export interface ManagedTermsRunInput {
  * once the stored exchange holds the partner's terms.
  *
  * `stop` is the run's stop signal, read as each question is answered. Where no
- * stop was asked by then, the refusal is a
- * {@link ManagedTermsChangeAnsweredError}, recorded as a terms change whatever
- * follows. One whose question a stop withdrew is recorded as cancelled. An
- * unattended one is recorded as a terms change, or as cancelled where the run
- * was stopped ({@link ./managedRun.ts}).
+ * stop was asked by then, {@link termsChangeAnswered} holds for the refusal,
+ * which is recorded as a terms change whatever follows. One whose question a
+ * stop withdrew is recorded as cancelled. An unattended one is recorded as a
+ * terms change, or as cancelled where the run was stopped
+ * ({@link ./managedRun.ts}).
  *
  * Attended, a change this run stops for is weighed over `inputOf`, the run's
  * own input. One that may not be accepted is kept for the exchange's page
@@ -305,17 +311,14 @@ export function managedTermsChangeHandler(
     );
   /** Call as soon as a question is answered: a stop asked by then is what
    * answered it. */
-  const answeredRefusal = (): typeof TermsChangeRefusedError =>
-    stop?.aborted === true
-      ? TermsChangeRefusedError
-      : ManagedTermsChangeAnsweredError;
+  const answeredBeforeStop = (): boolean => stop?.aborted !== true;
   const refusal = (
     { delta }: TermsChange,
     reason: string,
     keepFailure: unknown,
-    Refusal: typeof TermsChangeRefusedError,
-  ): TermsChangeRefusedError =>
-    new Refusal(
+    answered: boolean,
+  ): TermsChangeRefusedError => {
+    const refused = new TermsChangeRefusedError(
       keepFailure === undefined
         ? reason
         : `${reason}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
@@ -324,6 +327,9 @@ export function managedTermsChangeHandler(
               : String(keepFailure)),
       delta,
     );
+    if (answered) answeredRefusals.add(refused);
+    return refused;
+  };
   return async (change) => {
     const input = decideTermsChange === undefined ? undefined : inputOf();
     let write = managedTermsChangeWrite(change);
@@ -341,17 +347,17 @@ export function managedTermsChangeHandler(
         ? TERMS_CHANGE_NOT_SUPPLIED_REASON
         : TERMS_CHANGE_UNATTENDED_REASON;
       const keepFailure = await keep(change);
-      let Refusal = TermsChangeRefusedError;
+      let answered = false;
       if (decideTermsChange !== undefined) {
         await decideTermsChange(change, weighed, keepFailure === undefined);
-        Refusal = answeredRefusal();
+        answered = answeredBeforeStop();
       }
-      throw refusal(change, reason, keepFailure, Refusal);
+      throw refusal(change, reason, keepFailure, answered);
     }
     const takeOn = await decideTermsChange(change, weighed, false);
-    const Refusal = answeredRefusal();
+    const answered = answeredBeforeStop();
     if (!takeOn)
-      throw refusal(change, TERMS_CHANGE_DECLINED_REASON, undefined, Refusal);
+      throw refusal(change, TERMS_CHANGE_DECLINED_REASON, undefined, answered);
     const written = await persistManagedRunTermsChange(
       expected,
       write,
@@ -363,7 +369,7 @@ export function managedTermsChangeHandler(
         change,
         TERMS_CHANGE_NOT_SAVED_REASON,
         await keep(change),
-        Refusal,
+        answered,
       );
     }
     expected.linkageTerms = written.exchangeFile.linkageTerms;

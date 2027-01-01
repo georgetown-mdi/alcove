@@ -84,8 +84,6 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   ],
   "apps/web/src/psi/managed/managedTermsProposal.ts :: managedTermsChangeHandler > refusal":
     [TERMS_CHANGE],
-  "apps/web/src/psi/managed/managedTermsProposal.ts :: managedTermsChangeHandler":
-    [TERMS_CHANGE],
   // The partner's single-pass reply frame cannot be read.
   "packages/psi/src/singlePassReplyCodec.ts :: decodeInt32LE": [PARTNER],
   "packages/psi/src/singlePassReplyCodec.ts :: decodeSinglePassReply": [

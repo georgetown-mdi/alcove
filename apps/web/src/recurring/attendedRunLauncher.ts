@@ -36,9 +36,9 @@ import { failedRunRecordOffer } from "@psi/runOutputs";
 import { runResultsFileName } from "@psi/parkedResults";
 
 import {
-  ManagedTermsChangeAnsweredError,
   ManagedTermsChangeTakenOnError,
   managedTermsChangeWrite,
+  termsChangeAnswered,
 } from "@psi/managed/managedTermsProposal";
 
 import { askAboutServerKey, askAboutTermsChange } from "./managedRunQuestions";
@@ -326,9 +326,7 @@ async function conduct(
     }
     // A stop after the person's own answer leaves the run a refused terms
     // change, as its record says.
-    const stopped =
-      attended.signal.aborted &&
-      !(error instanceof ManagedTermsChangeAnsweredError);
+    const stopped = attended.signal.aborted && !termsChangeAnswered(error);
     // The raw error can embed partner-/server-controlled bytes and displays as an
     // internal message, so it stays in the dev-gated console; the surface shows
     // the classified copy, and the escaped error where the state's placement
