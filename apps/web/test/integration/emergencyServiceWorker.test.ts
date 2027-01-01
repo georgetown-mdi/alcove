@@ -44,6 +44,9 @@ const TAKEOVER_MS = 30_000;
 /** Chromium puts off its look for a new worker while the current one is busy,
  * for tens of seconds on a loaded machine. */
 const LOOK_MS = 60_000;
+/** Visits made for Chromium to keep a page for Back, which it can decline to do
+ * under load. An arbitrary working value. */
+const KEPT_PAGE_VISITS = 5;
 /** Requested by the emergency worker as the tests serve it. */
 const MOVED_PATH = "/moved";
 
@@ -602,7 +605,8 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       await context.close();
       context = await keepingBrowser.newContext();
       const tab = await openWithHarmfulScript();
-      /** Go back to /verify, and say whether its old document came back. */
+      /** Go back to /verify, and say whether its old document came back and,
+       * where the browser dropped it, why. */
       const goBack = async () => {
         await tab.evaluate(() => history.back()).catch(() => undefined);
         await expect
@@ -610,19 +614,46 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
             timeout: TAKEOVER_MS,
           })
           .toBe("/verify");
-        return tab.evaluate(() => "kept" in window);
+        return tab.evaluate(() => {
+          const [navigation] = performance.getEntriesByType(
+            "navigation",
+          ) as Array<
+            PerformanceNavigationTiming & { notRestoredReasons?: unknown }
+          >;
+          return "kept" in window
+            ? { kept: true }
+            : { kept: false, dropped: navigation.notRestoredReasons ?? null };
+        });
       };
-      await tab.locator('a[href="/verify"]').first().click();
-      await tab.waitForURL("**/verify");
-      await tab.evaluate(() => Object.assign(window, { kept: true }));
-      await andLook(() => tab.goto(`${host.origin}/quick`));
-      expect(await goBack()).toBe(true);
+      /** Follow the link to /verify, leave, and go back, and wait for the look
+       * a document loaded in the old one's place causes. */
+      const visitAndGoBack = async () => {
+        await tab.locator('a[href="/verify"]').first().click();
+        await tab.waitForURL("**/verify");
+        await tab.evaluate(() => Object.assign(window, { kept: true }));
+        await andLook(() => tab.goto(`${host.origin}/quick`));
+        const looks = requestsFor(WORKER_PATH);
+        const back = await goBack();
+        if (!back.kept) await requested(WORKER_PATH, looks + 1);
+        return back;
+      };
+      let back = await visitAndGoBack();
+      for (let visit = 1; back.dropped && visit < KEPT_PAGE_VISITS; visit++) {
+        await andLook(() => tab.goto(`${host.origin}/`));
+        await expect
+          .poll(async () => (await stateOf(tab))?.harmful, {
+            timeout: TAKEOVER_MS,
+          })
+          .toBe(true);
+        back = await visitAndGoBack();
+      }
+      expect(back).toEqual({ kept: true });
 
       // With the header, the page would be gone without the worker's message.
       await takeOverOn(() => open("/quick"), 2, normalHeaders);
       await expectClean(tab);
 
-      expect(await goBack()).toBe(false);
+      expect(await goBack()).toMatchObject({ kept: false });
       await expectClean(tab);
     } finally {
       await keepingBrowser.close();
