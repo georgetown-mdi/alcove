@@ -218,6 +218,7 @@ export function WebInviterScreen() {
     demoActive,
     editor,
     exchangeFiles,
+    fileChosenAt,
     intakeAlert,
     invitation,
     inviterAllowedRelays,
@@ -617,14 +618,14 @@ export function WebInviterScreen() {
   async function readFile(
     file: File,
     delimiter: string | undefined,
-    seed?: { name: string },
+    from: { seedName?: string; fileChosenAt?: number } = {},
   ) {
     // The sample seed has its own inviter name so step 1 lands complete; a
     // real drop keeps whatever the operator typed. Read before the dispatch so
     // the derived editor's identity and the name field agree.
-    const identity = seed?.name ?? name;
+    const identity = from.seedName ?? name;
     chosenFile.current = file;
-    dispatch({ type: "read-started", seedName: seed?.name });
+    dispatch({ type: "read-started", ...from });
     const outcome = await csvRead.read(file, delimiter, (read) => {
       const csv: AcquiredCsv = {
         fileName: file.name,
@@ -689,7 +690,7 @@ export function WebInviterScreen() {
       choice: INITIAL_CSV_DELIMITER_CHOICE,
     });
     void readFile(sampleInviterFile(), undefined, {
-      name: SAMPLE_INVITER_NAME,
+      seedName: SAMPLE_INVITER_NAME,
     });
   }
 
@@ -935,7 +936,13 @@ export function WebInviterScreen() {
                 onDelimiterChange={changeDelimiter}
                 reading={reading}
                 acquired={acquired}
-                onFile={(file) => void readFile(file, csvDelimiter)}
+                onFile={(file, { dropped, chosenAt }) =>
+                  void readFile(
+                    file,
+                    csvDelimiter,
+                    dropped ? {} : { fileChosenAt: chosenAt },
+                  )
+                }
                 readFirstRows={readFirstRows}
                 onLoadSample={loadSample}
               />
@@ -947,6 +954,7 @@ export function WebInviterScreen() {
             linkable={linkable}
             usesDefaults={editor !== undefined && editor.draft.keys.length > 0}
             alert={intakeAlert}
+            fileChosenAt={fileChosenAt}
             notice={sanitizedNotice}
             onContinue={() => {
               if (fileReady) goTo("columns");

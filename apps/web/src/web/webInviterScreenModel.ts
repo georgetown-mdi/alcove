@@ -31,6 +31,9 @@ export interface WebInviterScreenState extends InviterScreenState {
   sourceFile: File | undefined;
   /** Whether a parse is in flight. */
   reading: boolean;
+  /** When the file last read was chosen in a file dialog, on the
+   * `performance.now()` clock: undefined where no dialog was open. */
+  fileChosenAt: number | undefined;
   /** The save surface's authored rendezvous fields. */
   saveFields: SaveExchangeFields;
   /** The terms the save surface saves, as they stood when it was opened. They
@@ -74,6 +77,7 @@ export const WEB_INVITER_SCREEN_INITIAL: WebInviterScreenState = {
   ...INVITER_SCREEN_INITIAL,
   sourceFile: undefined,
   reading: false,
+  fileChosenAt: undefined,
   saveFields: EMPTY_SAVE_FIELDS,
   saveTerms: undefined,
   savedExchange: undefined,
@@ -93,7 +97,7 @@ export type WebInviterScreenAction =
   | InviterScreenAction
   /** A read began, over a dropped file or the sample seed (which names the party
    * it seeds, so step 1 lands complete). */
-  | { type: "read-started"; seedName?: string }
+  | { type: "read-started"; seedName?: string; fileChosenAt?: number }
   /** A read settled into a file and the draft terms seeded from it. */
   | {
       type: "file-acquired";
@@ -226,6 +230,7 @@ function applyAction(
         demoActive: action.seedName !== undefined,
         ...(action.seedName !== undefined ? { name: action.seedName } : {}),
         reading: true,
+        fileChosenAt: action.fileChosenAt,
         intakeAlert: undefined,
         sanitizedNotice: undefined,
         // So the next file's announcement is spoken where it is the same.

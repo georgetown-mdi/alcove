@@ -14,6 +14,8 @@ import {
 import { BrowserSshKeyFileError } from "@psi/transport/browserSsh/browserSshErrors";
 
 import { BusyButton } from "@components/BusyButton";
+import { SpokenText } from "@components/SpokenText";
+import { fileDialogWaitMs } from "@components/useDeferredAnnouncement";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -88,7 +90,9 @@ interface SignInFieldProps<TMethod extends SftpSignIn["method"]> {
 /**
  * The person's private key file, opened as it is chosen. A file that needs a
  * passphrase stays chosen, unopened, while the passphrase is asked for. The
- * file and the passphrase are held here alone, until the file is open.
+ * file and the passphrase are held here alone, until the file is open. The
+ * passphrase field takes the focus, and a refused file is spoken, once the file
+ * dialog has closed.
  */
 function KeyFileField({
   signIn,
@@ -103,6 +107,8 @@ function KeyFileField({
   const [opening, setOpening] = useState<"file" | "passphrase">();
   const [refusal, setRefusal] = useState<string>();
   const reading = useRef<AbortController>(undefined);
+  const chosenAt = useRef<number>(undefined);
+  const refusalText = useRef<HTMLParagraphElement>(null);
   const resetChoice = useRef<() => void>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const passphraseField = useRef<HTMLInputElement>(null);
@@ -110,8 +116,12 @@ function KeyFileField({
 
   useEffect(() => () => reading.current?.abort(), []);
   useEffect(() => {
-    if (locked !== undefined && focusNotMovedFrom(chooseButton.current))
-      passphraseField.current?.focus();
+    if (locked === undefined) return;
+    const timer = setTimeout(() => {
+      if (focusNotMovedFrom(chooseButton.current))
+        passphraseField.current?.focus();
+    }, fileDialogWaitMs(chosenAt.current));
+    return () => clearTimeout(timer);
   }, [locked]);
 
   /** Take the passphrase controls off the page. The focus moves only from one
@@ -160,6 +170,7 @@ function KeyFileField({
   function choose(file: File | null) {
     if (file === null) return;
     resetChoice.current?.();
+    chosenAt.current = performance.now();
     setLocked(undefined);
     setPassphrase("");
     onChange({ method: "key-file" });
@@ -257,7 +268,10 @@ function KeyFileField({
         </form>
       )}
       {refusal !== undefined && locked === undefined && (
-        <Input.Error role="alert">{refusal}</Input.Error>
+        <>
+          <Input.Error ref={refusalText}>{refusal}</Input.Error>
+          <SpokenText parts={[refusalText]} />
+        </>
       )}
       {error !== undefined && <Input.Error role="alert">{error}</Input.Error>}
     </Stack>

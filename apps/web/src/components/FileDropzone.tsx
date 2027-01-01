@@ -6,7 +6,10 @@ import { Dropzone } from "@mantine/dropzone";
 
 import styles from "@styles/app.module.css";
 
-import { AFTER_FILE_DIALOG_MS } from "./useDeferredAnnouncement";
+import {
+  AFTER_FILE_DIALOG_MS,
+  fileDialogWaitMs,
+} from "./useDeferredAnnouncement";
 
 import type { DropzoneProps } from "@mantine/dropzone";
 
@@ -16,6 +19,8 @@ export interface FileChoice {
   name: string;
   /** When it was chosen, on the `performance.now()` clock. */
   chosenAt: number;
+  /** Whether it was dropped on the zone, so that no file dialog was open. */
+  dropped: boolean;
 }
 
 /**
@@ -68,10 +73,7 @@ function useChosenSpoken({
     const wait =
       readFrom === undefined || refusal !== undefined
         ? AFTER_FILE_DIALOG_MS
-        : Math.max(
-            0,
-            readFrom.chosenAt + AFTER_FILE_DIALOG_MS - performance.now(),
-          );
+        : fileDialogWaitMs(readFrom.chosenAt);
     const timer = setTimeout(() => {
       refusalsSpoken.current = refusals;
       const said = refusal === undefined ? [] : [refusal];
@@ -215,7 +217,8 @@ export function FileDropzone({
           setHeldByInput(false);
         },
       }}
-      onDrop={(files) => {
+      // Mantine's type leaves out the event, which the zone below it passes on.
+      onDrop={(files, event?: { type: string }) => {
         const file = files.at(0);
         if (file === undefined) return;
         // A pick under the chosen name changes nothing the effect watches.
@@ -224,7 +227,11 @@ export function FileDropzone({
           fileInput()?.files?.item(0)?.name === chosenName
         )
           setHeldByInput(true);
-        const choice = { name: file.name, chosenAt: performance.now() };
+        const choice = {
+          name: file.name,
+          chosenAt: performance.now(),
+          dropped: event?.type === "drop",
+        };
         setPicked(choice);
         onFile(file, choice);
       }}

@@ -1,8 +1,11 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 
-import { AFTER_EVERY_LINE_MS } from "@components/useDeferredAnnouncement";
+import {
+  AFTER_EVERY_LINE_MS,
+  AFTER_FILE_DIALOG_MS,
+} from "@components/useDeferredAnnouncement";
 import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { YourFileSection } from "@exchange/YourFileSection";
 
@@ -11,6 +14,7 @@ import { createElement } from "react";
 import { page } from "vitest/browser";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 const app = createAppMount();
 
@@ -20,7 +24,10 @@ afterEach(() => {
 
 const refusal = { title: "Could not read your file", message: "It is empty." };
 
-function render(alert: typeof refusal | undefined): void {
+function render(
+  alert: typeof refusal | undefined,
+  fileChosenAt?: number,
+): void {
   app.render(
     createElement(YourFileSection, {
       name: "",
@@ -33,6 +40,7 @@ function render(alert: typeof refusal | undefined): void {
       linkable: false,
       usesDefaults: false,
       alert,
+      fileChosenAt,
       notice: undefined,
       onContinue: () => {},
     }),
@@ -77,5 +85,51 @@ describe("the inviter's file step, when the file is refused", () => {
     await expect
       .poll(spoken)
       .toContain("Could not read your file. It is empty.");
+  });
+
+  test("after a file dialog the alert is shown at once, takes the focus once the dialog has closed, and is spoken by nothing else", async () => {
+    render(undefined);
+    await expect.element(browse()).toBeVisible();
+    (browse().element() as HTMLElement).focus();
+    const status = listenForStatus();
+    onTestFinished(status.stop);
+    const chosenAt = performance.now();
+    render(refusal, chosenAt);
+    await expect.element(alert()).toBeVisible();
+    expect(document.activeElement).toBe(browse().element());
+    await expect.element(alert(), { timeout: 3000 }).toHaveFocus();
+    expect(performance.now() - chosenAt).toBeGreaterThanOrEqual(
+      AFTER_FILE_DIALOG_MS,
+    );
+    await new Promise((resolve) =>
+      setTimeout(resolve, 2 * AFTER_EVERY_LINE_MS),
+    );
+    expect(status.heard()).toEqual([]);
+  });
+
+  test("a person who moves to the name while the dialog closes keeps their place, and the alert is spoken once", async () => {
+    render(undefined);
+    await expect.element(browse()).toBeVisible();
+    (browse().element() as HTMLElement).focus();
+    const status = listenForStatus();
+    onTestFinished(status.stop);
+    render(refusal, performance.now());
+    await expect.element(alert()).toBeVisible();
+    (field().element() as HTMLElement).focus();
+    const heard = ["Could not read your file. It is empty."];
+    await expect.poll(status.heard, { timeout: 5000 }).toEqual(heard);
+    await expect.element(field()).toHaveFocus();
+    await flushPendingUpdates();
+    expect(status.heard()).toEqual(heard);
+  });
+
+  test("a file that took longer to read than the dialog to close waits no further", async () => {
+    render(undefined);
+    await expect.element(browse()).toBeVisible();
+    (browse().element() as HTMLElement).focus();
+    const shownAt = performance.now();
+    render(refusal, shownAt - AFTER_FILE_DIALOG_MS);
+    await expect.element(alert()).toHaveFocus();
+    expect(performance.now() - shownAt).toBeLessThan(AFTER_FILE_DIALOG_MS);
   });
 });

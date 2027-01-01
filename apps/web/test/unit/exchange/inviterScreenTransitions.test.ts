@@ -151,6 +151,7 @@ describe("the web app's screen after one action", () => {
     ...SHARED_HELD,
     sourceFile: FILE,
     reading: true,
+    fileChosenAt: 1200,
     saveFields: { ...EMPTY_SAVE_FIELDS, host: "sftp.example.org" },
     saveTerms: HELD_EDITOR,
     savedExchange: SAVED,
@@ -179,6 +180,18 @@ describe("the web app's screen after one action", () => {
       "a read begun",
       { type: "read-started" },
       {
+        fileChosenAt: undefined,
+        demoActive: false,
+        intakeAlert: undefined,
+        sanitizedNotice: undefined,
+        editorAnnouncement: "",
+      },
+    ],
+    [
+      "a read begun of a file chosen in a file dialog",
+      { type: "read-started", fileChosenAt: 3400 },
+      {
+        fileChosenAt: 3400,
         demoActive: false,
         intakeAlert: undefined,
         sanitizedNotice: undefined,

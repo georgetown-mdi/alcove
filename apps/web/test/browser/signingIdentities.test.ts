@@ -36,6 +36,7 @@ import {
   SIGNING_IDENTITY_STORE_NAME,
   openManagedExchangeDatabase,
 } from "@psi/managed/managedExchangeStore";
+import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { SigningIdentities } from "@components/SigningIdentities";
 
 import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
@@ -623,6 +624,7 @@ describe("the list", () => {
 
     const [, a] = certVectors;
     const loadedText = 'Loaded "Bureau of B, Office of Linkage".';
+    const chosenAt = performance.now();
     expect(
       await saidUpTo(loadedText, () =>
         userEvent.upload(
@@ -631,6 +633,9 @@ describe("the list", () => {
         ),
       ),
     ).toEqual([loadedText]);
+    expect(performance.now() - chosenAt).toBeGreaterThanOrEqual(
+      AFTER_FILE_DIALOG_MS,
+    );
     status.stop();
   });
 

@@ -68,6 +68,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 // function, so they pin that those sinks have the same form step 2's chips do,
 // not what that form is; the literal FSI/PDI expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts.
+import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -2823,6 +2824,53 @@ describe("inviter screen", () => {
         page.getByRole("button", { name: "Continue to matching & sharing" }),
       )
       .toBeDisabled();
+  });
+
+  describe("the focus on the notice of a refused file", () => {
+    const unnamed = () =>
+      new File(["a,,b\n1,2,3\n"], "unnamed.csv", { type: "text/csv" });
+    const notice = () =>
+      page.getByRole("group", { name: "This file has an unnamed column" });
+    const input = () =>
+      document.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+    test("waits for the file dialog the file was chosen in to close", async () => {
+      app.render(createElement(InviterScreen));
+      await expect.poll(input).not.toBeNull();
+      input().focus();
+      const chosenAt = performance.now();
+      await userEvent.upload(page.elementLocator(input()), unnamed());
+      await expect.element(notice()).toBeVisible();
+      await expect.element(notice(), { timeout: 3000 }).toHaveFocus();
+      expect(performance.now() - chosenAt).toBeGreaterThanOrEqual(
+        AFTER_FILE_DIALOG_MS,
+      );
+    });
+
+    test("does not wait for a file dropped on the page", async () => {
+      app.render(createElement(InviterScreen));
+      await expect.poll(input).not.toBeNull();
+      const focusedAt = new Promise<number>((resolve) =>
+        document.addEventListener("focusin", () => resolve(performance.now()), {
+          once: true,
+        }),
+      );
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(unnamed());
+      const droppedAt = performance.now();
+      page
+        .getByText("Drag your CSV here, or select to browse")
+        .element()
+        .dispatchEvent(
+          new DragEvent("drop", {
+            dataTransfer,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      await expect.element(notice()).toHaveFocus();
+      expect((await focusedAt) - droppedAt).toBeLessThan(AFTER_FILE_DIALOG_MS);
+    });
   });
 
   test("a failed re-read discards the prior file; a good re-read swaps it", async () => {

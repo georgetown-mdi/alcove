@@ -8,6 +8,15 @@ export const ARRIVAL_DELAY_MS = 250;
  * closed by then, and the button the focus is back on has been read. */
 export const AFTER_FILE_DIALOG_MS = 1000;
 
+/** How much of {@link AFTER_FILE_DIALOG_MS} is left for a file chosen in a file
+ * dialog at `chosenAt`, on the `performance.now()` clock: none where no dialog
+ * was open. */
+export function fileDialogWaitMs(chosenAt: number | undefined): number {
+  return chosenAt === undefined
+    ? 0
+    : Math.max(0, chosenAt + AFTER_FILE_DIALOG_MS - performance.now());
+}
+
 /** How long after a file is chosen the page speaks of what the choice made
  * ready: the file's name is spoken first. */
 export const AFTER_FILE_NAMED_MS = 2 * AFTER_FILE_DIALOG_MS;

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert } from "@mantine/core";
 import { useMergedRef } from "@mantine/hooks";
 
-import { ARRIVAL_DELAY_MS } from "./useDeferredAnnouncement";
+import { ARRIVAL_DELAY_MS, fileDialogWaitMs } from "./useDeferredAnnouncement";
 import { SpokenText } from "./SpokenText";
 
 import type { AlertProps } from "@mantine/core";
@@ -20,10 +20,14 @@ import type { StatusColour } from "@theme";
 export function FocusedAlert({
   color,
   ref,
+  fileChosenAt,
   ...others
 }: Omit<AlertProps, "color" | "role" | "tabIndex"> & {
   color: StatusColour;
   ref: Ref<HTMLDivElement>;
+  /** Where the page waits {@link fileDialogWaitMs} before it gives the focus:
+   * when the file was chosen. Where the focus is, is looked at after that. */
+  fileChosenAt?: number | undefined;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const node = useMergedRef(box, ref);
@@ -31,7 +35,7 @@ export function FocusedAlert({
   useEffect(() => {
     const timer = setTimeout(
       () => setFocusElsewhere(!box.current?.contains(document.activeElement)),
-      ARRIVAL_DELAY_MS,
+      fileDialogWaitMs(fileChosenAt) + ARRIVAL_DELAY_MS,
     );
     return () => clearTimeout(timer);
   }, []);

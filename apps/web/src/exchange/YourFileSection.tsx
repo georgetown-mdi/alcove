@@ -5,6 +5,7 @@ import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
 import { FocusedAlert } from "@components/FocusedAlert";
 import { SpokenReadyLine } from "@components/SpokenReadyLine";
+import { fileDialogWaitMs } from "@components/useDeferredAnnouncement";
 import { focusIsOnCsvDelimiter } from "@components/CsvDelimiterField";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
@@ -43,6 +44,7 @@ export function YourFileSection({
   linkable,
   usesDefaults,
   alert,
+  fileChosenAt,
   notice,
   onContinue,
 }: {
@@ -63,6 +65,9 @@ export function YourFileSection({
    * states them, nor where the file builds none. */
   usesDefaults: boolean;
   alert: AlertContent | undefined;
+  /** When the file {@link alert} is about was chosen in a file dialog, on the
+   * `performance.now()` clock. Left out where no dialog was open. */
+  fileChosenAt?: number | undefined;
   /** An advisory about the read file the operator should see but need not act on
    * before continuing -- the boundary's column-name sanitation. Rendered beside
    * {@link alert}, which is the refusal slot. */
@@ -72,9 +77,24 @@ export function YourFileSection({
   const narrow = useNarrowViewport();
   const nameRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
+  // VoiceOver speaks of the closing file dialog over a notice focused as it
+  // closes.
   useEffect(() => {
-    if (!focusIsOnCsvDelimiter() && document.activeElement !== nameRef.current)
-      alertRef.current?.focus();
+    if (alert === undefined) return;
+    const takeFocus = () => {
+      if (
+        !focusIsOnCsvDelimiter() &&
+        document.activeElement !== nameRef.current
+      )
+        alertRef.current?.focus();
+    };
+    const wait = fileDialogWaitMs(fileChosenAt);
+    if (wait === 0) {
+      takeFocus();
+      return;
+    }
+    const timer = setTimeout(takeFocus, wait);
+    return () => clearTimeout(timer);
   }, [alert]);
 
   // A delimiter the rule refuses reads nothing: the intake closes and Continue
@@ -109,6 +129,7 @@ export function YourFileSection({
           icon={<IconAlertCircle />}
           mt="md"
           ref={alertRef}
+          fileChosenAt={fileChosenAt}
         >
           {/* sanitizeErrorForDisplay separates a cause chain with newlines;
               pre-line preserves them (its documented rendering contract). */}
