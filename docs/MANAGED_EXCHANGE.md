@@ -2719,9 +2719,9 @@ so and links to where it is chosen.
 Removing a managed exchange is always available, and it removes **everything the
 browser holds for it in one step**: the record, the secret, the working-folder
 grant, the schedule, the run history, its [accounting of
-disclosures](#the-accounting-of-disclosures), and any [results a scheduled run
-kept](#where-a-scheduled-runs-results-go), with any record files and keys kept
-with them. The files this window holds of runs you started go too. The confirmation says to download those results and files and export
+disclosures](#the-accounting-of-disclosures), any [results a scheduled run
+kept](#where-a-scheduled-runs-results-go), and any kept record files and keys.
+The files this window holds of runs you started go too. The confirmation says to download those results and files and export
 the accounting first if they must be kept. For an
 exchange whose page cannot open, because part of its saved state cannot be read,
 the confirmation says the accounting cannot be read and is removed with the

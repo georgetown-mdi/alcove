@@ -813,18 +813,6 @@ describe("the exchange record of a scheduled run", () => {
     warn.mockRestore();
   });
 
-  test("is kept in this browser with the results where no folder is held", async () => {
-    disclosing((config) => Promise.resolve(matchedRun(config)));
-
-    await runAttempt(RECORD);
-
-    expect(mockedPark).toHaveBeenCalledTimes(1);
-    const [, kept] = mockedPark.mock.calls[0];
-    expect(kept.recordFiles).toEqual(exchangeRecordFiles(audit));
-    expect(kept).not.toHaveProperty("fallback");
-    expect(kept).not.toHaveProperty("recordNotWritten");
-  });
-
   test("is not kept where the results are too large to keep", async () => {
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     mockedTooLarge.mockResolvedValue(undefined);
@@ -833,16 +821,14 @@ describe("the exchange record of a scheduled run", () => {
     );
 
     await runAttempt(grantedFolder({ permission: "prompt" }).record);
-    await runAttempt(RECORD);
 
     expect(mockedPark).not.toHaveBeenCalled();
-    expect(mockedTooLarge).toHaveBeenCalledTimes(2);
-    for (const [, entry] of mockedTooLarge.mock.calls)
-      expect(entry).not.toHaveProperty("recordFiles");
+    expect(mockedTooLarge).toHaveBeenCalledTimes(1);
+    expect(mockedTooLarge.mock.calls[0][1]).not.toHaveProperty("recordFiles");
     warn.mockRestore();
   });
 
-  test("is not kept in this browser where the folder took it", async () => {
+  test("is not kept in this browser where the folder took it, or none is held", async () => {
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     disclosing((config) => Promise.resolve(matchedRun(config)));
     const resultsRefused = grantedFolder({
@@ -854,9 +840,11 @@ describe("the exchange record of a scheduled run", () => {
 
     await runAttempt(resultsRefused.record);
     await runAttempt(grantedFolder().record);
+    await runAttempt(RECORD);
 
-    expect(mockedPark).toHaveBeenCalledTimes(1);
-    expect(mockedPark.mock.calls[0][1]).not.toHaveProperty("recordFiles");
+    expect(mockedPark).toHaveBeenCalledTimes(2);
+    for (const [, kept] of mockedPark.mock.calls)
+      expect(kept).not.toHaveProperty("recordFiles");
     expect(mockedWrittenNote).toHaveBeenCalledTimes(1);
     expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
       "recordFiles",

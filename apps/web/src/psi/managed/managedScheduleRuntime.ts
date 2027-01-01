@@ -557,7 +557,7 @@ async function runUnattendedAttempt(
  * A run that signed a receipt delivers it by the same rule in a write of its
  * own ({@link deliverUnattendedReceipt}), so the two can land in different
  * places, and the entry records where each went. Its exchange record goes into
- * the folder first, and where the folder does not hold it whole the entry of the
+ * the folder first, and where the folder did not take it whole the entry of the
  * results holds its files ({@link storeWithRecordFiles}). A run
  * with no results table -- a count-only run, or one whose agreed terms give this
  * party no output -- delivers only that record and receipt: there is no results
@@ -575,10 +575,9 @@ async function deliverUnattendedResults(
   const id = record.id;
   const runAt = result.lastRun.at;
   const stampedAt = runFilesStamp(disclosed?.audit, runAt);
-  const { recordState, unwritten } = await deliverUnattendedRecord(
-    record,
-    disclosed,
-  );
+  const recordState = await deliverUnattendedRecord(record, disclosed);
+  const unwritten =
+    recordState.recordNotWritten === undefined ? undefined : disclosed?.audit;
   const receipt = await deliverUnattendedReceipt(
     record,
     outputs.receipt,
@@ -632,10 +631,10 @@ async function deliverUnattendedResults(
     unwritten,
   );
   if (fallback === undefined) return;
-  // The folder did not take the results, so what is left is this browser -- which holds a
-  // result only up to its own bound. Above it nothing is kept and nothing is
-  // shortened: the state goes in the rows' place, naming the folder outcome
-  // whose remedy the operator is owed.
+  // The folder did not take the results, so what is left is this browser --
+  // which holds a result only up to its own bound. Above it nothing is kept and
+  // nothing is shortened: the state goes in the rows' place, naming the folder
+  // outcome whose remedy the operator is owed.
   if (!resultFitsParkedBound(csv.size)) {
     await recordResultsTooLargeToPark(id, runAt, csv.size, details, fallback);
     return;
@@ -667,7 +666,7 @@ async function deliverUnattendedResults(
 
 /**
  * Store the entry of a completed run's results through `store`, with both files
- * of the run's exchange record where the folder does not hold both, `unwritten`:
+ * of the run's exchange record where the folder did not take both, `unwritten`:
  * the two stay together whichever of them the folder took. Where the store does
  * not take them, the entry is tried once more alone, so the record never costs
  * the operator the rows or the note of where they are.
@@ -714,7 +713,7 @@ async function deliverFailedRunRecord(
   record: ManagedExchangeRecord,
   disclosed: DisclosedRun,
 ): Promise<void> {
-  const { recordState } = await deliverUnattendedRecord(record, disclosed);
+  const recordState = await deliverUnattendedRecord(record, disclosed);
   if (recordState.recordNotWritten === undefined) return;
   const { createdAt, outcome } = disclosed.audit.record;
   await noteRecordNotWritten(record.id, {
@@ -738,44 +737,34 @@ type RunRecordState = Pick<
   "recordNotWritten" | "disclosureNotFiled"
 >;
 
-/** Where a run's exchange record went: what the run's entry says of it, and the
- * record itself where no folder holds both its files. */
-interface UnattendedRecordDelivery {
-  recordState: RunRecordState;
-  unwritten?: BuiltExchangeRecord;
-}
-
-/** Write the run's exchange record into the working folder, and report where it
- * went. Never rejects. */
+/** Write the run's exchange record into the working folder, and report what its
+ * entry says of that record. Never rejects. */
 async function deliverUnattendedRecord(
   record: ManagedExchangeRecord,
   disclosed: DisclosedRun | undefined,
-): Promise<UnattendedRecordDelivery> {
-  if (disclosed === undefined) return { recordState: {} };
-  const { audit, filed } = disclosed;
-  const outcome = await writeUnattendedRecordToFolder(record, audit);
+): Promise<RunRecordState> {
+  if (disclosed === undefined) return {};
+  const recordNotWritten = await writeUnattendedRecordToFolder(
+    record,
+    disclosed.audit,
+  );
   return {
-    recordState: {
-      ...(outcome === "ungranted" || outcome === "write-failed"
-        ? { recordNotWritten: outcome }
-        : {}),
-      ...(filed ? {} : { disclosureNotFiled: true }),
-    },
-    ...(outcome === "written" ? {} : { unwritten: audit }),
+    ...(recordNotWritten !== undefined ? { recordNotWritten } : {}),
+    ...(disclosed.filed ? {} : { disclosureNotFiled: true }),
   };
 }
 
 /**
  * Write one run's exchange record and its verification keys into the working
- * folder, reporting whether the folder holds them both and, where it does not,
- * why. Never rejects.
+ * folder, reporting why the folder does not hold them both:
+ * `undefined` where it does, or where no folder is held. Never rejects.
  */
 async function writeUnattendedRecordToFolder(
   record: ManagedExchangeRecord,
   audit: BuiltExchangeRecord,
-): Promise<ParkedResultsFallback | "written" | "no-folder"> {
+): Promise<ParkedResultsFallback | undefined> {
   const write = await writeRunRecordToWorkingFolder(record, audit);
-  if (write.kind === "written" || write.kind === "no-folder") return write.kind;
+  if (write.kind === "written" || write.kind === "no-folder") return undefined;
   log.warn(
     `scheduled managed exchange ${record.id}: the run's exchange record ` +
       `and its keys were not both written to the working folder:`,

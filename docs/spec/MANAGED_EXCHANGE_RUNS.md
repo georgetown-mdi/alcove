@@ -727,10 +727,6 @@ produced until the operator returns for it or the retention releases it.
 | A grant held, write throws | Parks the results | The results, and that the write to the folder failed |
 | No grant held | Parks the results | The results |
 
-The last row is a fallback no scheduled run reaches: the scheduler starts none
-for an exchange with no folder, which its input is read from
-(`managedWindowReadiness`, `apps/web/src/psi/managed/managedWindowReadiness.ts`).
-
 The permission is queried, never requested: a run with nobody present has nobody
 to answer a prompt, so a grant that is not already in force is the second row,
 not a prompt nobody sees. Neither a failed write nor a failed park may restate
@@ -829,7 +825,7 @@ projects and what it keeps" below:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
-| Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt`, optional `recordFiles` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held. `recordFiles` is present where no folder holds both of the run's record files and this browser stored them |
+| Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt`, optional `recordFiles` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held. `recordFiles` is present where the folder did not take both of the run's record files and this browser stored them |
 | Written | `kind: "written"`, `fileName`, `directoryName` (the granted folder's own name, the leaf a handle reports -- no path is disclosed to the app), optional `matchedRecordCount`, optional `receipt`, optional `recordFiles` | The run's results are in the granted folder; this entry is the note saying where, and holds no rows. `recordFiles` is present where the folder did not take both of the run's record files and this browser stored them |
 | Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
@@ -866,10 +862,10 @@ linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file),
 
 **The record files are parked on a results entry or a written one.**
 `recordFiles` is `{record, keys}`, each `{fileName, content}`: the name the folder
-would have given the file, and its whole text. It is written where no folder holds
-both files, and always holds both, so a folder that took the keys and refused the
-record leaves the pair whole here and a second copy of the keys there. The rows
-stay where they landed. A results entry an earlier version of the
+would have given the file, and its whole text. It is written where the folder did
+not take both files, and always holds both, so a folder that took the keys and
+refused the record leaves the pair whole here and a second copy of the keys
+there. The rows stay where they landed. A results entry an earlier version of the
 app kept also holds `terms`, the [agreed-terms
 file](EXCHANGE_RECORD.md#agreed-terms-file) of its version 1 record, and the page
 offers it beside them. No other shape has the field, so the files are kept only
@@ -881,7 +877,7 @@ for a completed run whose results are kept, here or in the folder:
 - **The results come first.** Where the store refuses the entry with
   `recordFiles`, the run writes it once more without, and the next visit says that
   the run may not be checkable. Such an entry has `recordNotWritten` and no
-  `recordFiles`; where no folder was held it has neither, nor a `fallback`.
+  `recordFiles`.
 - **What the next visit says.** Where the results went, and that the two files are
   here; where a write failed, also that the folder may hold a copy of the keys.
 - **They go with the entry**: at the retention, by the clear, and with the

@@ -119,10 +119,10 @@ export interface ParkedRunResults extends ParkedRunEntry {
   fallback?: ParkedResultsFallback;
   /** Where the run's signed receipt went, where it signed one. */
   receipt?: RunReceiptDelivery;
-  /** The run's exchange record and its verification keys, where no folder holds
-   * them both and this browser stored them. With the input the keys can show
-   * which rows matched, so only this shape and {@link WrittenRunResults}, whose
-   * results are kept, have this field. */
+  /** The run's exchange record and its verification keys, where the folder did
+   * not take them both and this browser stored them. With the input the keys can
+   * show which rows matched, so only this shape and {@link WrittenRunResults},
+   * whose results are kept, have this field. */
   recordFiles?: KeptRecordFiles;
 }
 

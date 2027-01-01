@@ -18,7 +18,6 @@ import "@mantine/core/styles.css";
 
 import {
   buildExchangeRecord,
-  serializeExchangeRecord,
   serializeVerificationKeys,
 } from "@alcove/records/exchangeRecord";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -39,7 +38,6 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
 import { readParkedResults } from "@psi/parkedResultsStore";
 import { runResultsFileName } from "@psi/parkedResults";
-import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -423,46 +421,6 @@ describe(
       app.render(createElement(ManagedRunSurface, { id }));
       await clearWhatIsKept();
       expect(await readParkedResults(id)).toEqual({ kind: "none" });
-    });
-
-    test("is offered with the results of a run that had no folder", async () => {
-      // The scheduler starts no run without a folder, so this starts one where
-      // the scheduler would.
-      const { id, saved } = await saveScheduledExchange();
-      const { workingDirectoryHandle, ...record } =
-        runnableManagedExchangeOrRefuse(saved);
-      if (workingDirectoryHandle === undefined) throw new Error("no folder");
-      await browserScheduleTickSeams(new AbortController().signal).runAttempt({
-        record,
-        source: {
-          kind: "folder",
-          directory: workingDirectoryHandle,
-          attendance: "unattended",
-        },
-        peerWaitTimeoutMs: 1_000,
-        onDataExchangeStart: () => undefined,
-        onStoredSecret: () => undefined,
-        onDefaultRelayEnrollment: () => undefined,
-      });
-
-      app.render(createElement(ManagedRunSurface, { id }));
-      await expect
-        .element(
-          page.getByText(
-            "2 matched records, ready to download. Its record and the " +
-              "record's keys are ready to download too.",
-          ),
-        )
-        .toBeInTheDocument();
-      const { record: kept, keys } = stub.audit as BuiltExchangeRecord;
-      expect(
-        (await takeDownloads([RECORD_BUTTON, KEYS_BUTTON])).map(
-          (file) => file.text,
-        ),
-      ).toEqual([
-        serializeExchangeRecord(kept),
-        serializeVerificationKeys(keys),
-      ]);
     });
   },
 );

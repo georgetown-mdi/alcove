@@ -734,7 +734,7 @@ describe("managed exchange detail schedule entry", () => {
     expect(
       page
         .getByText(
-          "Where a scheduled run's results go when the folder cannot take them",
+          "Where a scheduled run's files go when the folder cannot take them",
         )
         .query(),
     ).toBe(null);

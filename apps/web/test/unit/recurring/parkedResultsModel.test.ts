@@ -104,10 +104,7 @@ describe("the rows a returning operator reads", () => {
         "you chose (Riverbend results).",
     );
     expect(kept.summary).toBe(
-      "Results ready to download. Its signed receipt is ready to download. " +
-        "Its record and the record's keys were not kept, so you may be unable " +
-        "to check this run later. The accounting of disclosures shows what the " +
-        "run disclosed.",
+      "Results ready to download. Its signed receipt is ready to download.",
     );
     expect(alone.summary).toBe(
       "This run left no results file for you. Its signed receipt is ready " +
@@ -233,33 +230,6 @@ describe("the rows a returning operator reads", () => {
     expect(kept("ungranted")).toBe(
       where + "Choose the folder again so later runs can write there.",
     );
-  });
-
-  test("say whether the record files of a run with no folder are here with its results", () => {
-    const file = { fileName: "alcove-record-a.json", content: "{}" };
-    const summary = (extra: object) =>
-      parkedResultsRows({
-        version: PARKED_RESULTS_VERSION,
-        entries: [
-          {
-            kind: "results",
-            runAt: LATER,
-            fileName: "alcove-results-b.csv",
-            csv: new Blob(["id\n1\n"], { type: "text/csv" }),
-            ...extra,
-          },
-        ],
-      })[0].summary;
-    expect(summary({ recordFiles: { record: file, keys: file } })).toBe(
-      "Results ready to download. Its record and the record's keys are ready " +
-        "to download too.",
-    );
-    expect(summary({ disclosureNotFiled: true })).toBe(
-      "Results ready to download. Its record and the record's keys were not " +
-        "kept, so you may be unable to check this run later.",
-    );
-    // Results the folder refused alone: it holds the record files.
-    expect(summary({ fallback: "write-failed" })).not.toContain("record's");
   });
 
   test("claim nothing of the accounting for a run whose record it refused", () => {
@@ -581,8 +551,7 @@ describe("the row shown for a run written to the granted folder", () => {
 
   test("says nothing about a folder for results kept here with no grant held", () => {
     const row = parkedResultsRows(results())[1];
-    expect(row.summary).toContain("42 matched records, ready to download.");
-    expect(row.summary).not.toContain("folder");
+    expect(row.summary).toBe("42 matched records, ready to download.");
   });
 });
 

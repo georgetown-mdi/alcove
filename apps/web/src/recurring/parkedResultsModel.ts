@@ -83,7 +83,7 @@ export const PARKED_RESULTS_SCHEDULE_NOTE =
 
 /** The title over {@link PARKED_RESULTS_SCHEDULE_NOTE}. */
 export const PARKED_RESULTS_SCHEDULE_TITLE =
-  "Where a scheduled run's results go when the folder cannot take them";
+  "Where a scheduled run's files go when the folder cannot take them";
 
 /** What the section holding parked results says about them: that they are
  * unencrypted, which this section states even with the schedule off, how long
@@ -372,19 +372,6 @@ export function keptRecordFiles(
   return "recordFiles" in entry ? entry.recordFiles : undefined;
 }
 
-/** What a row says about the record of a run that had no folder: that its files
- * are here with the results, or what their loss costs and where else the
- * disclosure is shown, where the accounting took it. */
-function recordWithoutFolderSummary(entry: ParkedRunResults): string {
-  if (entry.recordFiles !== undefined)
-    return "Its record and the record's keys are ready to download too.";
-  return [
-    "Its record and the record's keys were not kept, so you may be unable to " +
-      "check this run later.",
-    ...(entry.disclosureNotFiled === true ? [] : [ACCOUNTING_SHOWS_DISCLOSURE]),
-  ].join(" ");
-}
-
 /** What a row says about a run whose record the folder did not take whole: where
  * its files are kept, or else what that costs, for a run whose
  * record could be checked at all, and where else the disclosure is shown, where
@@ -428,17 +415,15 @@ function receiptSummary(receipt: RunReceiptDelivery): string {
 }
 
 /** What a row says about a run: its results, its signed receipt where the run
- * signed one, and its record where no folder took it. */
+ * signed one, and its record where the folder did not take it. */
 function rowSummary(entry: ParkedResultsEntry): string {
   const receipt = "receipt" in entry ? entry.receipt : undefined;
   return [
     resultsSummary(entry),
     ...(receipt === undefined ? [] : [receiptSummary(receipt)]),
-    ...(entry.recordNotWritten !== undefined
-      ? [recordNotWrittenSummary(entry, entry.recordNotWritten)]
-      : entry.kind === "results" && entry.fallback === undefined
-        ? [recordWithoutFolderSummary(entry)]
-        : []),
+    ...(entry.recordNotWritten === undefined
+      ? []
+      : [recordNotWrittenSummary(entry, entry.recordNotWritten)]),
   ].join(" ");
 }
 
