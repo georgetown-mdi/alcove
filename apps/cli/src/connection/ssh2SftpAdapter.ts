@@ -2835,9 +2835,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // unhandled rejection, and handed back on `error` instead.
   //
   // `holdProcessAlive` decides whether the bound's own timer is ref'd. A wait on a
-  // socket this adapter merely ENDED leaves it unref'd (the unref'd-by-design
-  // SFTP-liveness-timer contract): the half-ended socket is itself a ref'd handle,
-  // so the wait is observable without the timer's help. A wait after the socket
+  // socket this adapter merely ENDED leaves it unref'd: the half-ended socket is
+  // itself a ref'd handle, so the wait is observable without the timer's help. A wait after the socket
   // has been DESTROYED is the deviation: nothing ref'd is left behind it, so an
   // unref'd timer would let the process exit silently before the caller's
   // read-back runs (measured both ways).
@@ -3089,9 +3088,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // The single-attempt body of list(), a pure read re-issued verbatim on recovery.
   private listOnce(path: string): Promise<FileInfo[]> {
     const { sftp } = this.client as unknown as Ssh2SftpClientInternals;
-    if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     const dead = this.deadSessionError("directory listing", path);
     if (dead) return Promise.reject(dead);
+    if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     // SSH_FX_EOF: the SFTP status code ssh2 reports (as err.code) from readdir
     // once the directory is fully read. Used directly rather than via a named
     // import because ssh2 does not expose its status-code table on its public
@@ -3625,6 +3624,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // connect time by the check in connect(). The open-failure status handling
     // is at the point of use below.
     const { sftp } = this.client as unknown as Ssh2SftpClientInternals;
+    const dead = this.deadSessionError("exclusive create", path);
+    if (dead) return Promise.reject(dead);
     if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     // SSH_FXF_WRITE (0x02) | SSH_FXF_CREAT (0x08) | SSH_FXF_EXCL (0x20)
     const EXCL_WRITE_CREATE = 0x2a;

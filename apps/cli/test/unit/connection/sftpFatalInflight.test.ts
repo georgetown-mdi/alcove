@@ -262,4 +262,27 @@ describe("malformed in-flight SFTP reply", () => {
       },
     );
   });
+
+  // ssh2 reads the length prefix as a signed number, so these pass its own
+  // length check and fail inside its parser: the connection ends, and no error
+  // reaches the wrapper's listener.
+  test.each([0x80000000, 0xffffffff])(
+    "a packet length of %i ends the connection at once and the run with it",
+    async (length) => {
+      const adapter = await connectAdapter(srv);
+      adapters.push(adapter);
+      srv.inject.answerInstead = ({ op }) => {
+        if (op !== "READDIR") return undefined;
+        srv.inject.answerInstead = null;
+        return () => {
+          const packet = Buffer.alloc(9);
+          packet.writeUInt32BE(length, 0);
+          return packet;
+        };
+      };
+      const err = await adapter.list(remote()).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UsageError);
+      expect(sanitizeErrorForDisplay(err)).toContain("dropped mid-exchange");
+    },
+  );
 });

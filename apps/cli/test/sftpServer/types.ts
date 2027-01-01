@@ -85,7 +85,8 @@ export interface InjectableRequest {
  * What {@link SftpFaultInjection.answerInstead} sends. `name` and `attrs` are
  * well-formed replies of those types, `ok` and `failure` a status,
  * `truncated-name` a NAME packet cut short, and `truncated-name-then-drop` that
- * packet and then the end of the connection.
+ * packet and then the end of the connection. A function returns the bytes to
+ * send as they stand for the request's id.
  */
 export type InjectedAnswer =
   | "name"
@@ -93,7 +94,8 @@ export type InjectedAnswer =
   | "ok"
   | "failure"
   | "truncated-name"
-  | "truncated-name-then-drop";
+  | "truncated-name-then-drop"
+  | ((reqid: number) => Buffer);
 
 /**
  * Per-request fault hooks the in-process backend exposes so the adversarial

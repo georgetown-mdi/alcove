@@ -2487,6 +2487,30 @@ describe("fatal wrapper-error guard", () => {
     expect(wrapper.open).not.toHaveBeenCalled();
   });
 
+  test.each(["list", "createExclusive"] as const)(
+    "%s states the fatal error after the close that follows it has cleared the session",
+    async (operation) => {
+      const adapter = new SSH2SFTPClientAdapter();
+      const wrapper = makeWrapper();
+      const client: Record<string, unknown> = {
+        sftp: wrapper,
+        connect: vi.fn().mockResolvedValue(undefined),
+        client: noDelayClient(),
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (adapter as any).client = client;
+      await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
+      wrapper.emit("error", new Error("Malformed NAME packet"));
+      client.sftp = undefined;
+
+      const err = await adapter[operation]("/remote/x").catch(
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(TransportOperationStalledError);
+      expect(sanitizeErrorForDisplay(err)).toContain("Malformed NAME packet");
+    },
+  );
+
   test("the remaining server-driven methods short-circuit after a fatal error", async () => {
     // The crash fix's entry guard covers list/get/createExclusive, but put,
     // delete, rename, exists, and the uncapped get() also drive the server and

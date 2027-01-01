@@ -746,12 +746,12 @@ export class QueuedMessageConnection
 
   // Races the transport hand-off against the same inactivity budget that bounds
   // a parked receive(), so a mid-exchange drop during send is a terminal
-  // transport error, not a silent exit 0. Nothing else holds the event loop
+  // transport error, not a process that ends first. Nothing else holds the event loop
   // open during a send: `armIdle` early-returns while no receive() is parked,
   // and every per-operation transport deadline that would otherwise reject an
-  // orphaned write (the CLI SFTP adapter's 60 s bound, file-sync's
+  // orphaned write (the CLI SFTP adapter's 60 s upload window, file-sync's
   // whole-exchange budget) is `.unref()`'d by design, so without this timer the
-  // loop would drain and the process would exit 0 before any of them could fire
+  // loop would drain and the process would end before any of them could fire
   // (see docs/spec/TRANSPORT_LIVENESS.md, "Whole-exchange budget").
   //
   // One ref'd timer, held only while the hand-off is outstanding, keeps the

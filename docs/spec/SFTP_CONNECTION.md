@@ -131,7 +131,7 @@ The SFTP adapter drives the raw ssh2 `SFTPWrapper` directly (for `list()`, `crea
 So a server that returns a malformed SFTP reply packet, or faults the framing layer itself with an over-long packet, reaches ssh2's fatal-error path, which emits `'error'` on a listener-free `EventEmitter`.
 Node escalates that to an uncaught exception, crashing the CLI outright, before the lock-file and temp-file cleanup and the typed exit-code mapping that an orderly failure runs.
 The malformed reply packets are a malformed NAME, HANDLE, DATA, ATTRS, or EXTENDED_REPLY packet, an unknown packet type, and a duplicate VERSION packet after the session is already ready; a malformed *first* VERSION instead rejects `connect()`, whose setup-time listener is still attached then, so it never reaches this listener-free state.
-An over-long or zero-length packet trips the length-prefix check before any request id is consumed.
+An over-long or zero-length packet trips the length-prefix check before any request id is consumed, except one whose declared length is 2^31 or more ([below](#lengths-of-231-or-more-and-replies-of-the-wrong-type)).
 The adapter closes this by attaching a single guarded `'error'` listener to the wrapper at connect time (once per wrapper instance, so a reconnect's fresh wrapper is re-guarded and a repeated connect does not duplicate the listener), so a fatal protocol error is handled rather than fatal.
 
 A handled fatal error leaves the session dead but the process alive.
@@ -140,8 +140,10 @@ What bounds an *in-flight* `list()` or `get()` depends on which request received
 The `NAME` and `DATA` handlers delete it up front (on a defined request id), *before* the parse/check that triggers `doFatalSFTPError`; the `HANDLE` handler deletes it inside its own malformed branch (on a defined request id), immediately before triggering it.
 The placement differs but the net effect is the same: `cleanupRequests` finds nothing left to fail for that request and the in-flight callback never fires - the operation is bounded by the adapter's 60-second wall-clock deadline (`list()`'s deadline or `get()`'s idle window), not by `cleanupRequests`.
 `cleanupRequests` does fail an in-flight callback promptly only in the other cases: a fatal error that arrives on a *different* request id, or a connection-level fault (such as an over-long packet, which faults the framing/length-prefix layer before any request id is consumed), leaves the in-flight request registered for it to fail.
-Either way the in-flight operation is bounded - the 60-second deadline is the bound that covers the realistic in-flight case, so it is required and must not be removed on the assumption that `cleanupRequests` covers in-flight operations.
+The 60-second deadline is the bound that covers the realistic in-flight case, so it is required and must not be removed on the assumption that `cleanupRequests` covers in-flight operations.
+The deadlines on `list()` and `createExclusive()` hold the process open until they settle, so each is reported even where the connection is gone and nothing else keeps the process running ([TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#send-window-liveness-guard)).
 The listener also captures the cause, which bounds the *next* operation: every server-driven method consults this captured error at entry and short-circuits before issuing a request the dead channel can never answer.
+It does so ahead of the check for a closed session, so the operation states the fatal error also after the connection has closed.
 `list`, `get`, `createExclusive`, `put`, `delete`, `rename`, and `exists` reject promptly with the same terminal `TransportOperationStalledError`; `safeDelete`, whose contract forbids rejecting (callers run it in `catch` blocks), instead resolves promptly as a best-effort no-op.
 This entry guard matters beyond saving a deadline wait.
 After a fatal error ssh2 destroys the SFTP channel but the underlying TCP/SSH socket stays up, because a hostile server keeps it alive.
@@ -153,6 +155,27 @@ The one behavior the guard cannot catch is a hostile server that withholds a wri
 It is not left unbounded: each of those operations has its own per-operation bound (the 60-second deadline for `rename`/`delete`/`exists`, the 60-second progress idle window for `put`) that fails the withheld callback terminally, with the whole-exchange budget beneath it as a fallback.
 The best-effort `safeDelete` has the same 60-second deadline so a teardown delete cannot be the soft target left on the coarse budget while every other write op fast-fails, but - because its contract forbids rejecting - it swallows the deadline's stall error and resolves rather than reporting it, bounding the wait without breaking the never-reject guarantee its `catch`-block callers rely on.
 The entry guard's role is to spare the 60-second wait once a fatal error is already known, not to be the sole thing standing between the call and an indefinite hang.
+
+### Lengths of 2^31 or more, and replies of the wrong type
+
+Two kinds of reply do not reach the wrapper's `'error'` listener.
+Where one makes ssh2 throw, ssh2 raises the error on the SSH `Client`, whose `'error'` the adapter handles, so neither ends the process.
+
+**A packet whose declared length is 2^31 or more** passes ssh2's own length check and fails in its parser.
+The connection ends at once, the in-flight request fails with it, and the adapter treats it as a lost session ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#what-is-re-dialed-and-what-stays-terminal)).
+A length of 2^31 or more on a handle or on a NAME packet's entry count is an ordinary malformed packet, as above.
+On a filename, as with any filename length that overruns the packet, it ends the connection too, but ssh2 has already dropped the listing's callback, so the 60-second deadline is what settles the listing.
+
+**A well-formed reply of the wrong type** is one the SFTP protocol does not allow for the request: an open answered with a NAME, an ATTRS, or a STATUS of OK, where only a handle or a failure is an answer.
+ssh2 reports it to the open's callback as a success without a handle.
+
+- `list()` and `createExclusive()` check that the open returned a `Buffer`. Anything else fails the operation at once with the terminal `TransportOperationStalledError`, and no value that is not a handle is passed to ssh2's `close` or `readdir`. The session stays usable, so the run's cleanup goes over it.
+- A `readdir` answered with a STATUS of OK or an ATTRS ends the connection without calling back, so the listing's 60-second deadline settles it.
+- `get()` and `put()` open their files inside the library. A `get()` ends at its 60-second idle window, and a `put()` at once, as a lost session.
+
+Both are driven against the real library in `apps/cli/test/unit/connection/sftpFatalInflight.test.ts`, and as whole runs in `apps/cli/test/integration/backendAgnostic/sftpUnusableReply.test.ts`.
+
+### What these bounds assume of ssh2
 
 The bounds above reach past the public `ssh2-sftp-client` API and drive ssh2 internals directly, so they rest on assumptions about ssh2's internal behavior that an upgrade can silently break.
 Before raising either `ssh2` or `ssh2-sftp-client`, follow the upgrade checklist in [SFTP_STACK.md](SFTP_STACK.md), which names the internal assumptions, the source files to re-read, and the contract-assertion test that fails red on a lifecycle change.

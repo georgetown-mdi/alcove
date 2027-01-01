@@ -697,6 +697,7 @@ function attachSftpHandlers(
   };
 
   const sendInjected = (reqid: number, answer: InjectedAnswer): void => {
+    if (typeof answer === "function") return injectRaw(answer(reqid));
     switch (answer) {
       case "name":
         return sftp.name(reqid, [
