@@ -558,8 +558,9 @@ async function prepareDataset(
  * own; absent when the run chose none. `allowedBlankColumns` is the columns
  * this run allowed to be blank, recorded for the same reason.
  *
- * A column the run held back is saved with `role: payload` and
- * `is_payload: false`, so that setting `is_payload: true` is enough to send it.
+ * A column the run held back, other than the record identifier, is saved with
+ * `role: payload` and `is_payload: false`, so that setting `is_payload: true` is
+ * enough to send it.
  *
  * @internal exported for testing
  */

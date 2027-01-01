@@ -260,7 +260,8 @@ that promises, and what it does not, is bounded:
   with `is_payload: false`, sending it exactly when the file's own pair does.
   Measured in `apps/console/test/serverAndPage/inviterConfigurationLoad.test.ts`.
   A quick exchange with `--save` writes the first pair for
-  [each column it held back](../CLI.md#what-a-quick-exchange-saves).
+  [each column it held back](../CLI.md#what-a-quick-exchange-saves), except the
+  one that labels the rows.
 
 ## Versioning and compatibility policy
 
