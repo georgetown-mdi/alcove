@@ -757,9 +757,11 @@ the record and the keys of one that stopped or failed after it built a record.
 - **What the browser asks.** The window has its leave-page prompt armed while
   the run is under way, its folder writes included, and after that while any file
   it offers is not downloaded. Following a file's link counts as downloading it.
-- **What is stored.** No file, and no value from one. As soon as a file has no
-  place but the window, the run writes one files-not-downloaded entry, below,
-  which names the kinds of file not downloaded. It is rewritten as that set
+- **What is stored.** None of these files. The accounting of disclosures files
+  what the record states, without its agreed terms, as it does for every run
+  that sent. As soon as a file has no place but the window, the run writes one
+  files-not-downloaded entry, below, which holds the run's time and the kinds of
+  file not downloaded. It is rewritten as that set
   changes and removed when the set is empty. A store that refuses the entry,
   because it is full or holds a value this build cannot read, leaves none, and a
   later visit does not say that the files are missing. The page that offers the
