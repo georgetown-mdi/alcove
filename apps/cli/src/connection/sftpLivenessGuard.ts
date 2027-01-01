@@ -48,11 +48,12 @@ export function transportOperationStalledError(
 }
 
 /**
- * The terminal error for an open the server answered with something other than
- * a handle or a failure. `path` takes its own cause link, as in
+ * The terminal error for a request the server answered with a reply of a kind
+ * that the request does not allow: an open with no handle, or a folder read
+ * with no list of names. `path` takes its own cause link, as in
  * {@link transportOperationStalledError}.
  */
-export function unusableOpenReplyError(
+export function unusableReplyError(
   operation: string,
   path: string,
 ): TransportOperationStalledError {

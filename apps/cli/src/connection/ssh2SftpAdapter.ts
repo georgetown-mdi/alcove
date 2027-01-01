@@ -80,7 +80,7 @@ import {
   SFTP_STALL_DEADLINE_MS,
   createBoundedPutSource,
   transportOperationStalledError,
-  unusableOpenReplyError,
+  unusableReplyError,
   withSftpOperationDeadline,
   withSlowOperationNotice,
 } from "./sftpLivenessGuard";
@@ -113,6 +113,7 @@ import {
   watchSubsystemOpen,
 } from "./sftpSubsystemOpen";
 import {
+  isListOfNames,
   resolveEndedTransportCloseSeams,
   resolveForcedCloseSeams,
   resolveTerminalCloseSeam,
@@ -2407,7 +2408,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // awaitBoundedTeardown}: this wait runs over a socket that may already be
   // destroyed -- the state a refused dial leaves -- and nothing ref'd stands
   // behind it there, so an unref'd bound would let a run whose partner withholds
-  // the 'close' exit 0 with everything after end() unrun.
+  // the 'close' end with everything after end() unrun.
   private async drainWireTrace(held: HeldSessionTransition): Promise<void> {
     if (this.wireTrace === undefined) return;
     const seams = resolveForcedCloseSeams(
@@ -3174,7 +3175,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             // from a readdir or close given anything but a Buffer.
             if (!Buffer.isBuffer(openedHandle)) {
               settle(() =>
-                reject(unusableOpenReplyError("directory listing", path)),
+                reject(unusableReplyError("directory listing", path)),
               );
               return;
             }
@@ -3211,13 +3212,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
                   else settle(() => reject(readErr));
                   return;
                 }
-                // `list` is defined whenever readErr is null (the branch above has
-                // already returned otherwise); `?? []` keeps the type accurate and
-                // treats a defensively-missing batch as empty. Apply the two bounds
-                // in the SAME order as LocalFSClient.list(): the entry-count bound
-                // first, then the per-name length bound, so both adapters raise the
-                // same error variant for a directory that breaches both at once.
-                for (const entry of list ?? []) {
+                // ssh2 hands over whatever a reply of another type held, and an
+                // entry with no file name where the name's length overran the
+                // packet.
+                if (!isListOfNames(list)) {
+                  settle(() =>
+                    reject(unusableReplyError("directory listing", path)),
+                  );
+                  return;
+                }
+                // Apply the two bounds in the same order as LocalFSClient.list():
+                // the entry-count bound first, then the per-name length bound, so
+                // both adapters raise the same error variant for a directory that
+                // breaches both at once.
+                for (const entry of list) {
                   if (results.length >= MAX_DIRECTORY_ENTRIES) {
                     settle(() =>
                       reject(
@@ -3695,7 +3703,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // ssh2 hands over whatever a reply of another type held, and throws
           // from a close given anything but a Buffer.
           if (!Buffer.isBuffer(handle)) {
-            reject(unusableOpenReplyError("exclusive create", path));
+            reject(unusableReplyError("exclusive create", path));
             return;
           }
           sftp.close(handle, (closeErr) => {

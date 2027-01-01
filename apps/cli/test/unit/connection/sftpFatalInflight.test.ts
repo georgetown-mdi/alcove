@@ -9,6 +9,7 @@ import {
   describe,
   expect,
   test,
+  vi,
 } from "vitest";
 import {
   DirectoryListingBoundsError,
@@ -22,6 +23,7 @@ import { MAX_FILENAME_BYTES } from "../../../src/connection/listingGuard";
 import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
 import { serverAuth } from "../../sftpServer/testContext";
 import type {
+  InjectableRequest,
   InjectedAnswer,
   InProcessSftpServer,
 } from "../../sftpServer/types";
@@ -47,6 +49,7 @@ const NS = "fatal";
 async function connectAdapter(
   srv: InProcessSftpServer,
   stallDeadlineMs?: number,
+  maxReconnectAttempts = 0,
 ): Promise<SSH2SFTPClientAdapter> {
   const adapter =
     stallDeadlineMs === undefined
@@ -60,7 +63,7 @@ async function connectAdapter(
     host: srv.handle.host,
     port: srv.handle.port,
     ...serverAuth(srv.handle.usera),
-    maxReconnectAttempts: 0,
+    maxReconnectAttempts,
   });
   return adapter;
 }
@@ -191,23 +194,26 @@ describe("malformed in-flight SFTP reply", () => {
     expect(err).toBeInstanceOf(DirectoryListingBoundsError);
   });
 
+  const answerOnce = (
+    op: InjectableRequest["op"],
+    answer: InjectedAnswer,
+  ): void => {
+    srv.inject.answerInstead = (request) => {
+      if (request.op !== op) return undefined;
+      srv.inject.answerInstead = null;
+      return answer;
+    };
+  };
+
+  const expectUnusableReply = (err: unknown, suffix = ""): void => {
+    expect(err).toBeInstanceOf(TransportOperationStalledError);
+    const shown = sanitizeErrorForDisplay(err);
+    expect(shown).toContain("a reply this run cannot use");
+    expect(shown).toContain(remote(suffix));
+  };
+
   describe("an open answered with a well-formed reply of another type", () => {
     const WRONG_TYPES = ["name", "attrs", "ok"] as const;
-
-    const answerOnce = (op: "OPEN" | "OPENDIR", answer: InjectedAnswer) => {
-      srv.inject.answerInstead = (request) => {
-        if (request.op !== op) return undefined;
-        srv.inject.answerInstead = null;
-        return answer;
-      };
-    };
-
-    const expectUnusableReply = (err: unknown, suffix = ""): void => {
-      expect(err).toBeInstanceOf(TransportOperationStalledError);
-      const shown = sanitizeErrorForDisplay(err);
-      expect(shown).toContain("a reply this run cannot use");
-      expect(shown).toContain(remote(suffix));
-    };
 
     // The default 60 s deadline is in force, so only the check on the reply
     // can settle these within the test's own timeout.
@@ -261,6 +267,121 @@ describe("malformed in-flight SFTP reply", () => {
         await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
       },
     );
+  });
+
+  describe("a folder read answered with something other than a list of names", () => {
+    const u32 = (value: number): Buffer => {
+      const bytes = Buffer.alloc(4);
+      bytes.writeUInt32BE(value, 0);
+      return bytes;
+    };
+    const sftpString = (text: string): Buffer =>
+      Buffer.concat([u32(Buffer.byteLength(text)), Buffer.from(text)]);
+    const packet =
+      (type: number, ...body: Buffer[]) =>
+      (reqid: number): Buffer => {
+        const payload = Buffer.concat([
+          Buffer.from([type]),
+          u32(reqid),
+          ...body,
+        ]);
+        return Buffer.concat([u32(payload.length), payload]);
+      };
+    const HANDLE = 102;
+    const DATA = 103;
+    const NAME = 104;
+    const NO_ATTRS = u32(0);
+    const wholeEntry = Buffer.concat([
+      sftpString("x"),
+      sftpString("x"),
+      NO_ATTRS,
+    ]);
+
+    // The default 60 s deadline is in force, so only the check on the reply
+    // can settle these within the test's own timeout.
+    test.each<[string, InjectedAnswer]>([
+      ["attrs", "attrs"],
+      ["a handle", packet(HANDLE, sftpString("h"))],
+      ["data", packet(DATA, sftpString("d"))],
+      [
+        "a file name length past the packet, with bytes after it that parse",
+        packet(NAME, u32(1), u32(0xffff), sftpString("x"), NO_ATTRS),
+      ],
+      [
+        "a file name length of 2^31, with bytes after it that parse",
+        packet(NAME, u32(1), u32(0x80000000), sftpString("x"), NO_ATTRS),
+      ],
+      [
+        "such a file name after a whole entry",
+        packet(
+          NAME,
+          u32(2),
+          wholeEntry,
+          u32(0xffff),
+          sftpString("x"),
+          NO_ATTRS,
+        ),
+      ],
+    ])(
+      "list() rejects at once on %s, closes the folder, and the session stays usable",
+      async (_, answer) => {
+        const adapter = await connectAdapter(srv);
+        adapters.push(adapter);
+        srv.sessionControls.requests.reset();
+        answerOnce("READDIR", answer);
+        expectUnusableReply(
+          await adapter.list(remote()).catch((e: unknown) => e),
+        );
+        await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+        // A listing settles before its close reaches the server.
+        await vi.waitFor(() =>
+          expect(
+            srv.sessionControls.requests.read().receivedByOp,
+          ).toMatchObject({ OPENDIR: 2, CLOSE: 2 }),
+        );
+      },
+    );
+
+    // ssh2 drops the callback for these, so the deadline ends the listing.
+    test.each<[string, InjectedAnswer, string]>([
+      ["a status of OK", "ok", "dropped mid-exchange"],
+      [
+        "a file name length past the packet and nothing after it",
+        packet(NAME, u32(1), u32(0xffff)),
+        "Malformed NAME packet",
+      ],
+      [
+        "a file name length of 2^31 and nothing after it",
+        packet(NAME, u32(1), u32(0x80000000)),
+        "Malformed NAME packet",
+      ],
+    ])(
+      "list() ends at its deadline on %s, and the next operation fails at once",
+      async (_, answer, next) => {
+        const adapter = await connectAdapter(srv, 500);
+        adapters.push(adapter);
+        answerOnce("READDIR", answer);
+        const startedAt = Date.now();
+        const err = await adapter.list(remote()).catch((e: unknown) => e);
+        // A timer can fire a millisecond early.
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(499);
+        expect(err).toBeInstanceOf(TransportOperationStalledError);
+        expect(sanitizeErrorForDisplay(err)).toContain("withheld");
+        const after = Date.now();
+        const nextErr = await adapter.list(remote()).catch((e: unknown) => e);
+        expect(Date.now() - after).toBeLessThan(400);
+        expect(sanitizeErrorForDisplay(nextErr)).toContain(next);
+      },
+    );
+
+    test("list() after a status of OK connects again where the run may", async () => {
+      const adapter = await connectAdapter(srv, 500, 1);
+      adapters.push(adapter);
+      answerOnce("READDIR", "ok");
+      const err = await adapter.list(remote()).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(TransportOperationStalledError);
+      await expect(adapter.list(remote())).resolves.toBeInstanceOf(Array);
+    });
   });
 
   // ssh2 reads the length prefix as a signed number, so these pass its own

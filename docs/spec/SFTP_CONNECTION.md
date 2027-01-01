@@ -164,13 +164,19 @@ Where one makes ssh2 throw, ssh2 raises the error on the SSH `Client`, whose `'e
 **A packet whose declared length is 2^31 or more** passes ssh2's own length check and fails in its parser.
 The connection ends at once, the in-flight request fails with it, and the adapter treats it as a lost session ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#what-is-re-dialed-and-what-stays-terminal)).
 A length of 2^31 or more on a handle or on a NAME packet's entry count is an ordinary malformed packet, as above.
-On a filename, as with any filename length that overruns the packet, it ends the connection too, but ssh2 has already dropped the listing's callback, so the 60-second deadline is what settles the listing.
+
+**A filename length that overruns its NAME packet**, one of 2^31 or more included, gives one of two results, by what follows it in the packet.
+
+- Where the bytes after it do not parse as the rest of the entry, or there are none, the packet is an ordinary malformed one, as above: the listing ends at its 60-second deadline, and the next operation fails at once with the fatal error.
+- Where they do parse, ssh2 reports a list with an entry that has no filename, and the check on a folder read below refuses it.
 
 **A well-formed reply of the wrong type** is one the SFTP protocol does not allow for the request: an open answered with a NAME, an ATTRS, or a STATUS of OK, where only a handle or a failure is an answer.
 ssh2 reports it to the open's callback as a success without a handle.
+A DATA reply, which an open does not allow either, is the exception: ssh2 reports it with a `Buffer` that passes the check below, and its bytes are used as the handle, which the server could have sent as one.
 
-- `list()` and `createExclusive()` check that the open returned a `Buffer`. Anything else fails the operation at once with the terminal `TransportOperationStalledError`, and no value that is not a handle is passed to ssh2's `close` or `readdir`. The session stays usable, so the run's cleanup goes over it.
-- A `readdir` answered with a STATUS of OK or an ATTRS ends the connection without calling back, so the listing's 60-second deadline settles it.
+- `list()` and `createExclusive()` check that the open returned a `Buffer`. Anything else fails the operation at once with the terminal `TransportOperationStalledError`, and nothing but a `Buffer` is passed to ssh2's `close` or `readdir`. The session stays usable, so the run's cleanup goes over it.
+- `list()` also checks what each folder read returned: a list, in which every entry has a filename. An ATTRS, a HANDLE, or a DATA reply, or an entry without a filename, fails the listing at once with the same error as an open. The folder's handle is closed, and the session stays usable.
+- A folder read answered with a STATUS of OK makes ssh2 throw before it calls back. The connection ends, so the listing's 60-second deadline settles it, and the adapter treats the connection as a lost session.
 - `get()` and `put()` open their files inside the library. A `get()` ends at its 60-second idle window, and a `put()` at once, as a lost session.
 
 Both are driven against the real library in `apps/cli/test/unit/connection/sftpFatalInflight.test.ts`, and as whole runs in `apps/cli/test/integration/backendAgnostic/sftpUnusableReply.test.ts`.
