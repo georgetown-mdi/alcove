@@ -2111,7 +2111,8 @@ describe("a side that keeps the files and one that deletes them", () => {
 
   test("name no second folder where this side keeps them in one", () => {
     expect(mismatch(true, {})).toBe(
-      "Set retain_files to the same value as your partner's, then run again.",
+      "Ask your partner to keep the exchange files too, or remove " +
+        "retain_files and lockless_rendezvous from alcove.yaml. Then run again.",
     );
     expect(mismatch(true, {}, { settingOptions: FILE_HANDLING_OPTIONS })).toBe(
       "Run again with --retain-files or --no-retain-files, whichever matches " +

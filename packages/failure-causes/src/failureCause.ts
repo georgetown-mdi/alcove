@@ -2752,14 +2752,23 @@ export const DELETE_LEFTOVER_FILES_STEP = `${FOLDER_UNUSED_CHECK} Then delete th
  * The step where the leftover files include ones an exchange kept, which may be
  * a party's record of it: the sweep refuses them, so no step names it. A run
  * that keeps its own files ignores them, so only a run over one folder meets
- * them.
+ * them. `move` and `retry` say how the app showing the step does each.
  */
-export const KEPT_FILES_STEP =
-  "An earlier exchange kept some of these files, and they may be a record of " +
-  "it. Agree with your partner on an empty folder that you both change to, or " +
-  "move these files away once you both agree that nobody needs them there. " +
-  "Then run again. If you changed from two folders to one, your partner has " +
-  "to change too.";
+export function keptFilesStep(move: string, retry: string): string {
+  return (
+    "An earlier exchange kept some of these files, and they may be a record " +
+    "of it. Agree with your partner on an empty folder that you both change " +
+    `to, or ${move} once you both agree that nobody needs them there. Then ` +
+    `${retry}. If you changed from two folders to one, your partner has to ` +
+    "change too."
+  );
+}
+
+/** {@link keptFilesStep} as the command line and the console state it. */
+export const KEPT_FILES_STEP = keptFilesStep(
+  "move these files away",
+  "run again",
+);
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

@@ -768,9 +768,15 @@ const fileHandlingMismatchStep = (
         : "Ask them to use two as well, or change alcove.yaml: " +
           `${FOLDER_CHANGE_KEYS["to-one"]}. Then run again.`)
     );
-  return byOption
-    ? `Run again with --${setting} or --no-${setting}, whichever matches ` +
-        "your partner's setting."
+  if (byOption)
+    return (
+      `Run again with --${setting} or --no-${setting}, whichever matches ` +
+      "your partner's setting."
+    );
+  // A configuration that states retain_files states lockless_rendezvous too.
+  return setting === "retain-files"
+    ? "Ask your partner to keep the exchange files too, or remove " +
+        "retain_files and lockless_rendezvous from alcove.yaml. Then run again."
     : `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
         "partner's, then run again.";
 };

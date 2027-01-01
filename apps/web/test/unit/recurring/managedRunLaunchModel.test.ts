@@ -1171,6 +1171,25 @@ describe("classifyManagedRunFailure: a run over SFTP that found a file under its
     expect(reportedCause).toContain("site-0123456789abcdef-hello-2.json");
   });
 
+  test("as it started over files an exchange kept, says not to delete them", () => {
+    const { message } = shown(
+      markFailureCause(new Error("kept files"), {
+        kind: "shared-name-at-entry",
+        keptFiles: true,
+      }),
+    );
+    expect(message).toBe(
+      `${SHARED_NAME_CAUSE} An earlier exchange kept some of these files, and ` +
+        "they may be a record of it. Agree with your partner on an empty " +
+        "folder that you both change to, or have these files moved on the " +
+        "server once you both agree that nobody needs them there. Then try " +
+        "again. If you changed from two folders to one, your partner has to " +
+        "change too. If this happens again, both sides may have set the same " +
+        "name: ask your partner to change peer_id in their alcove.yaml so " +
+        "they differ.",
+    );
+  });
+
   test("does so beside a partner's file too old for the run too", async () => {
     const shared = failureCauseOf(await sftpSharedNameError());
     if (shared?.kind !== "partner-never-arrived")
@@ -2083,6 +2102,37 @@ describe("classifyManagedRunFailure: another run's files in the folder", () => {
       NOW,
       false,
     );
+
+  const KEPT_STEP =
+    "An earlier exchange kept some of these files, and they may be a record " +
+    "of it. Agree with your partner on an empty folder that you both change " +
+    "to, or have these files moved on the server once you both agree that " +
+    "nobody needs them there. Then try again. If you changed from two folders " +
+    "to one, your partner has to change too.";
+  const marked = (keptFiles: boolean): OtherRunFilesAtEntryError => {
+    const error = refusal();
+    markFailureCause(error, {
+      kind: "other-run-files-at-entry",
+      ...(keptFiles ? { keptFiles: true as const } : {}),
+    });
+    return error;
+  };
+
+  test("over files an exchange kept, says neither to wait nor to delete", () => {
+    const { message } = shown(marked(true));
+    expect(message).toBe(
+      "A file from another run is still in the folder /exchange on the " +
+        `server: a-000001-9.json. ${KEPT_STEP}`,
+    );
+    expect(otherRunFilesCopy(marked(true))?.message).toBe(message);
+  });
+
+  test("over files none of which was kept, says to wait, then to delete", () => {
+    const { message } = shown(marked(false));
+    expect(message).toContain("so wait a minute, then try again.");
+    expect(message).toContain("delete it on the server");
+    expect(message).not.toContain("An earlier exchange kept");
+  });
 
   test("states the one-off run's text, with no report block", () => {
     const error = refusal();

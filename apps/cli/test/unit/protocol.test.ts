@@ -3576,7 +3576,11 @@ test.each([
 );
 
 test.each([
-  { folders: "one", split: false, step: "Set retain_files to the same value" },
+  {
+    folders: "one",
+    split: false,
+    step: "remove retain_files and lockless_rendezvous from alcove.yaml",
+  },
   { folders: "two", split: true, step: "set path in place of inbound_path" },
 ])(
   "a partner that deletes the files this side keeps in $folders folder(s) gets that side's step",

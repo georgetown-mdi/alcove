@@ -620,12 +620,19 @@ const keptFilesMismatchRemedy = (
     };
   }
   const shared = channel === "filedrop";
+  // A file that keeps its files states the lockless rendezvous too, which the
+  // form then holds on; a form filled from scratch follows the first control.
+  const turnOffKeeping =
+    context.openedConfiguration !== undefined
+      ? `turn off "${RETAIN_FILES_LABEL}" and "${LOCKLESS_RENDEZVOUS_LABEL}" ` +
+        `under "${EXCHANGE_FILES_HEADING}"`
+      : `turn off ${KEEP_FILES_CONTROL}`;
   switch (layout) {
     case "one-kept":
       return {
         remedy:
-          "Ask your partner to keep them too, or turn off " +
-          `${KEEP_FILES_CONTROL}. Then try again.`,
+          `Ask your partner to keep them too, or ${turnOffKeeping}. Then try ` +
+          "again.",
       };
     case "two":
       return {
@@ -635,7 +642,7 @@ const keptFilesMismatchRemedy = (
           (shared
             ? ONE_SHARED_FOLDER_STEP
             : "choose Use one folder in the SFTP connection") +
-          ` and turn off ${KEEP_FILES_CONTROL}. Then ` +
+          ` and ${turnOffKeeping}. Then ` +
           (shared ? "run the exchange again." : "try again."),
       };
     case "one":

@@ -66,6 +66,7 @@ import {
   EXCHANGE_FILES_HEADING,
   LOCKLESS_RENDEZVOUS_LABEL,
   RETAIN_FILES_LABEL,
+  exchangeFilesOptions,
 } from "@exchange/exchangeFilesModel";
 import {
   GO_BACK_TO_EDITING,
@@ -91,6 +92,7 @@ import {
   sanitizedFailureMessage,
 } from "@exchange/runFailure";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
+import { exchangeFilesFromOptions } from "@console/loadedConfig";
 
 import type {
   FailureCause,
@@ -2763,6 +2765,8 @@ describe("a console run that failed on a catalog cause", () => {
     const YOU_USE_TWO =
       "Your partner may use one folder while you use two. Ask them to use two as well, or ";
     const KEEP_BOTH = `Ask your partner to keep them too, or turn off ${KEEP}. Then try again.`;
+    const BOTH_CONTROLS = `"${RETAIN_FILES_LABEL}" and "${LOCKLESS_RENDEZVOUS_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
+    const KEEP_BOTH_OPENED = `Ask your partner to keep them too, or turn off ${BOTH_CONTROLS}. Then try again.`;
     const FILE = "change your working folder's alcove.yaml: ";
     const OPENED_FILE = { openedConfiguration: { keyStoreNamed: false } };
     const KEPT = { keptConfiguration: true } as const;
@@ -2802,15 +2806,16 @@ describe("a console run that failed on a catalog cause", () => {
         "sftp",
         "two",
         OPENED_FILE,
-        `${YOU_USE_TWO}choose Use one folder in the SFTP connection and turn off ${KEEP}. Then try again.`,
+        `${YOU_USE_TWO}choose Use one folder in the SFTP connection and turn off ${BOTH_CONTROLS}. Then try again.`,
       ],
+      ["sftp", "one, kept", OPENED_FILE, KEEP_BOTH_OPENED],
       [
         "filedrop",
         "two",
         OPENED_FILE,
         `${YOU_USE_TWO}${FILE}${TO_ONE}try again.`,
       ],
-      ["filedrop", "one, kept", OPENED_FILE, KEEP_BOTH],
+      ["filedrop", "one, kept", OPENED_FILE, KEEP_BOTH_OPENED],
       [
         "filedrop",
         "one",
@@ -2860,6 +2865,23 @@ describe("a console run that failed on a catalog cause", () => {
           expect(failure.message).not.toContain("SFTP");
       },
     );
+  });
+
+  test("turning off both controls, and not the first alone, leaves an opened file's run on default file handling", () => {
+    const opened = exchangeFilesFromOptions({
+      retainFiles: true,
+      locklessRendezvous: true,
+    });
+    expect(exchangeFilesOptions({ ...opened, retainFiles: false })).toEqual({
+      locklessRendezvous: true,
+    });
+    expect(
+      exchangeFilesOptions({
+        ...opened,
+        retainFiles: false,
+        locklessRendezvous: "off",
+      }),
+    ).toEqual({ locklessRendezvous: false });
   });
 
   test("a mismatch over the lockless rendezvous names its control", () => {

@@ -995,15 +995,15 @@ function classifyLaunchState(
             wholeMessage(fileTooOld.message),
           );
     }
-    case "shared-name":
+    case "shared-name": {
+      const cause = failureCauseOf(error);
       return failureState(
         benign,
-        sharedNameText(
-          failureCauseOf(error)?.kind === "shared-name-at-entry"
-            ? "at-entry"
-            : "waiting",
-        ),
+        cause?.kind === "shared-name-at-entry"
+          ? sharedNameText("at-entry", cause.keptFiles)
+          : sharedNameText("waiting"),
       );
+    }
     case "too-large":
       return isSetTooLargeError(error)
         ? failureState(benign, wholeMessage(webFailureMessage(error)))

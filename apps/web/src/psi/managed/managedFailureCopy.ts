@@ -18,6 +18,7 @@ import {
   failureCauseSentence,
   formatFileAge,
   formatWaitDuration,
+  keptFilesStep,
 } from "@alcove/failure-causes/failureCause";
 import {
   OtherRunFilesAtEntryError,
@@ -593,9 +594,17 @@ function folderOnServer(folder: string): string {
     : `the folder ${redactAndSanitizeForDisplay(folder)}`;
 }
 
+/** The step where the files found include ones an exchange kept, which no wait
+ * clears and no one is told to delete. */
+export const WEB_KEPT_FILES_STEP = keptFilesStep(
+  "have these files moved on the server",
+  "try again",
+);
+
 /** The copy for a browser SFTP run refused because the exchange folder holds
  * files of another run. The web app deletes no such file, so the steps are the
- * wait and the server. `undefined` for any other failure.
+ * wait and the server, or {@link WEB_KEPT_FILES_STEP}. `undefined` for any
+ * other failure.
  */
 export function otherRunFilesCopy(
   error: unknown,
@@ -618,9 +627,13 @@ export function otherRunFilesCopy(
       ? ""
       : `try again once ${one ? "it is" : "they are"} more than ` +
         `${formatWaitDuration(ignoredPastAgeMs)} old. To run sooner, `;
+  const cause = failureCauseOf(error);
   const steps =
-    "A run that has just stopped can take about a minute to clear its files, " +
-    `so wait a minute, then try again. If this happens again, ${pastAge}${byHand}`;
+    cause?.kind === "other-run-files-at-entry" && cause.keptFiles === true
+      ? WEB_KEPT_FILES_STEP
+      : "A run that has just stopped can take about a minute to clear its " +
+        "files, so wait a minute, then try again. If this happens again, " +
+        `${pastAge}${byHand}`;
   return {
     title: one
       ? "A file from another run is in the way"

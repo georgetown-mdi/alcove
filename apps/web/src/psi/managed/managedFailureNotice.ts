@@ -71,6 +71,7 @@ import {
   TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
+  WEB_KEPT_FILES_STEP,
   capitalized,
   partnerSecretNotSavedKeptRemedy,
   reinviteIfRunsKeepFailing,
@@ -387,9 +388,12 @@ const SHARED_NAME_CAUSE =
   "without meeting your partner.";
 
 /** This side found a file with its own name in the exchange folder: as the run
- * started, likelier its own leftover, or while it waited, the partner's. */
+ * started, likelier its own leftover, or while it waited, the partner's.
+ * `keptFiles` where the files found as it started include ones an exchange
+ * kept. */
 export function sharedNameText(
   found: "at-entry" | "waiting",
+  keptFiles = false,
 ): ManagedFailureText {
   const change = "ask your partner to change peer_id in their alcove.yaml";
   return {
@@ -397,10 +401,12 @@ export function sharedNameText(
     ...(found === "at-entry"
       ? {
           group: "fix-here",
-          step:
-            "Check that no one is using this folder, then delete the listed " +
-            "files on the server and run again. " +
-            sameNameAfterLeftoverStep(change),
+          step: `${
+            keptFiles
+              ? WEB_KEPT_FILES_STEP
+              : "Check that no one is using this folder, then delete the " +
+                "listed files on the server and run again."
+          } ${sameNameAfterLeftoverStep(change)}`,
         }
       : {
           group: "ask-partner",
