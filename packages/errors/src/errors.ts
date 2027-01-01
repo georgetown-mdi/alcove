@@ -431,8 +431,9 @@ export class BilateralModeMismatchError extends UsageError {
 
 /**
  * A retain-mode run refused at start-up because its outbound directory holds
- * only this party's own hellos that no partner answered, left by a run that
- * did not finish. The fields let an app state its own remedy; both names are
+ * only hellos that no partner answered. An earlier run of this party's may have
+ * left them, or a partner that reads and writes that one directory may be
+ * waiting on them. The fields let an app state its own remedy; both names are
  * raw, for the display sink to escape.
  */
 export class UnfinishedHelloAtEntryError extends UsageError {
@@ -440,6 +441,12 @@ export class UnfinishedHelloAtEntryError extends UsageError {
   readonly folder: string;
   /** Each hello's file name; at least one. */
   readonly fileNames: ReadonlyArray<string>;
+  /** Those of {@link fileNames} under an id this party writes, which no run
+   * ignores whatever their age. */
+  readonly ownFileNames: ReadonlyArray<string>;
+  /** The youngest hello's age in milliseconds, negative where the server's
+   * clock is ahead. */
+  readonly youngestAgeMs: number;
   /**
    * The age in milliseconds past which a run ignores every one of them, or
    * undefined where some are refused whatever their age.
@@ -450,6 +457,8 @@ export class UnfinishedHelloAtEntryError extends UsageError {
     options: ErrorOptions & {
       folder: string;
       fileNames: ReadonlyArray<string>;
+      ownFileNames: ReadonlyArray<string>;
+      youngestAgeMs: number;
       ignoredPastAgeMs: number | undefined;
     },
   ) {
@@ -457,6 +466,8 @@ export class UnfinishedHelloAtEntryError extends UsageError {
     this.name = "UnfinishedHelloAtEntryError";
     this.folder = options.folder;
     this.fileNames = options.fileNames;
+    this.ownFileNames = options.ownFileNames;
+    this.youngestAgeMs = options.youngestAgeMs;
     this.ignoredPastAgeMs = options.ignoredPastAgeMs;
   }
 }

@@ -1846,7 +1846,7 @@ describe("a saved SFTP exchange's folders", () => {
   const SEND_STEPS =
     "Connection settings saved. Send your partner these steps:";
   const EARLIER_FILES =
-    "This folder can hold files from earlier runs, and a run stops if it finds any. Enter an empty folder, or delete those files first.";
+    "This folder can hold files from earlier runs, and a run stops if it finds any. Enter an empty folder, or agree with your partner to have those files moved away first.";
 
   const separateButton = () =>
     page.getByRole("button", { name: "Use separate folders" });
@@ -2097,9 +2097,9 @@ describe("a saved SFTP exchange's folders", () => {
   describe("changed by one party alone", () => {
     const WAIT_MS = 8_000;
     const PAGE_NO_PARTNER =
-      "Your partner did not connect, so nothing was exchanged and none of your records left this device. Agree on a time with your partner and run it again.";
+      "Your partner did not connect, so nothing was exchanged and none of your records left this device. Agree on a time with your partner and run it again. If your partner was running it too, one of you may use one folder and the other two: check Connection settings on this page.";
     const CLI_NO_PARTNER =
-      "Your partner did not arrive in the shared folder on the SFTP server within 8 seconds.\nCheck that you and your partner use the same server and folder, then run again; --peer-timeout sets how long to wait.";
+      "Your partner did not arrive in the shared folder on the SFTP server within 8 seconds.\nCheck that you and your partner use the same server and folder: one of you may use one folder and the other two. Then run again; --peer-timeout sets how long to wait.";
 
     /** Have each party wait {@link WAIT_MS} for the other. */
     async function shortenWaits(cliId: number): Promise<void> {
@@ -2133,6 +2133,38 @@ describe("a saved SFTP exchange's folders", () => {
       await expect.poll(() => app.container.textContent).toMatch(pageSays);
     }
 
+    /** Run the page while its file waits for the partner, whose command line
+     * writes to the page's folder and reads another, and expect the command
+     * line to take that file for the partner's, not for an earlier run's. */
+    async function expectOwnFileNotCalledLeftover(
+      target: SshTarget,
+      id: string,
+      cliId: number,
+    ): Promise<void> {
+      await commands.runCliSftpPartyCommand(cliId, [
+        "config",
+        "set",
+        "connection.options.ignore_files_older_than_ms=60000",
+      ]);
+      waits.peerTimeoutMs = 3 * WAIT_MS;
+      await openPage(id);
+      const since = Date.now();
+      await runButton().click();
+      await commands.waitForSharedDirectoryHello(target.id);
+      await commands.rerunCliSftpParty(cliId);
+      const { exitCode, output } = await commands.cliSftpPartyOutcome(cliId);
+      expect(
+        await commands.waitForSharedDirectoryHello(target.id),
+      ).toBeTruthy();
+      expect(exitCode, output).toBe(64);
+      expect(output).toMatch(
+        /the folder this side writes to already holds a file, \d+ seconds? old\. Run again once it is more than 1 minute old\. It may be your partner's current file: one of you may use one folder and the other two, so check with them\. Remove it only if no other session is using this path/,
+      );
+      expect(output).not.toContain("did not finish");
+      expect((await recordedRun(id, since)).outcome).toBe("missed");
+      waits.peerTimeoutMs = WAIT_MS;
+    }
+
     passwordTest(
       "from one to two, stop the run on both sides",
       async () => {
@@ -2150,20 +2182,21 @@ describe("a saved SFTP exchange's folders", () => {
         await expectTold(
           id,
           cliId,
-          "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent. Ask your partner to run the exchange with the same file handling as this side, then try again.",
+          "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent. Your partner may use one folder while you use two. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.",
           CLI_NO_PARTNER,
         );
         await toOne(id, shared);
         await partnerToSeparate(cliId, next, shared);
+        await expectOwnFileNotCalledLeftover(target, id, cliId);
         await expectTold(
           id,
           cliId,
-          "Ask your partner to run the exchange with Alcove's default file handling, then try again",
+          "Your partner may use two folders while you use one. Ask them to change back to one and not keep the files, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
           CLI_NO_PARTNER,
           () => commands.waitForSharedDirectoryHello(target.id),
         );
       },
-      2 * RUN_TEST_TIMEOUT_MS,
+      3 * RUN_TEST_TIMEOUT_MS,
     );
 
     passwordTest(

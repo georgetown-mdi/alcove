@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   CLEAR_LEFTOVER_FILES_STEP,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  KEPT_FILES_STEP,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
@@ -65,8 +66,10 @@ import {
   EXCHANGE_FILES_HEADING,
   LOCKLESS_RENDEZVOUS_LABEL,
   RETAIN_FILES_LABEL,
+  exchangeFilesOptions,
 } from "@exchange/exchangeFilesModel";
 import {
+  GO_BACK_TO_EDITING,
   OPEN_CONFIGURATION_LABEL,
   REOPEN_CONFIGURATION_LABEL,
 } from "@console/mountedConfiguration";
@@ -89,6 +92,7 @@ import {
   sanitizedFailureMessage,
 } from "@exchange/runFailure";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
+import { exchangeFilesFromOptions } from "@console/loadedConfig";
 
 import type {
   FailureCause,
@@ -272,6 +276,7 @@ const SAMPLES: {
   "other-run-files-at-entry": [
     { kind: "other-run-files-at-entry" },
     { kind: "other-run-files-at-entry", severalPartnerHellos: true },
+    { kind: "other-run-files-at-entry", keptFiles: true },
   ],
   "key-exchange-timed-out": [
     { kind: "key-exchange-timed-out" },
@@ -1234,6 +1239,7 @@ describe("a console run that failed on a catalog cause", () => {
       }
     expect([...named.button].sort()).toEqual([
       "coordination-key-refused",
+      "file-handling-mismatch",
       "folder-missing",
       "matching-column-blank",
       "no-direct-connection",
@@ -2191,8 +2197,35 @@ describe("a console run that failed on a catalog cause", () => {
       `The exchange directory holds files from another run. ${SWEEP_STEP}`,
       "A shared folder serves one partner, but several partner hello files " +
         `are present. ${SWEEP_STEP}`,
+      `The exchange directory holds files from another run. ${KEPT_FILES_STEP}`,
     ]);
   });
+
+  test.each([
+    ["the run deletes its files", {}],
+    ["the run used a kept alcove.yaml", { keptConfiguration: true }],
+    ["the start page shows it", { onStartPage: true }],
+  ] as const)(
+    "files an exchange kept are neither swept nor deleted where %s",
+    (_, context) => {
+      for (const kind of [
+        "shared-name-at-entry",
+        "other-run-files-at-entry",
+      ] as const) {
+        const { message } = failureFor(
+          "exchange",
+          relayed("the CLI's text", {
+            failureCause: { kind, keptFiles: true },
+            exitCode: 64,
+          }),
+          { channel: "sftp", ...context },
+        );
+        expect(message).toContain(KEPT_FILES_STEP);
+        expect(message).not.toMatch(/delete the listed files/);
+        expect(message).not.toContain(SWEEP_CONTROL_LABEL);
+      }
+    },
+  );
 
   test.each([
     ["the run keeps its files", { retainFiles: true }],
@@ -2725,25 +2758,148 @@ describe("a console run that failed on a catalog cause", () => {
       }
   });
 
-  test.each([
-    [0, `"${RETAIN_FILES_LABEL}"`],
-    [1, `"${LOCKLESS_RENDEZVOUS_LABEL}"`],
-  ] as const)(
-    "a file-handling mismatch (sample %i) names the console's %s control under its heading",
-    (index, control) => {
-      const failure = failureFor(
+  describe("a side that keeps the files and one that deletes them", () => {
+    const KEEP = `"${RETAIN_FILES_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
+    const YOU_USE_ONE =
+      "Your partner may use two folders while you use one. Ask them to change back to one and not keep the files, or ";
+    const YOU_USE_TWO =
+      "Your partner may use one folder while you use two. Ask them to use two as well, or ";
+    const KEEP_BOTH = `Ask your partner to keep them too, or turn off ${KEEP}. Then try again.`;
+    const BOTH_CONTROLS = `${KEEP}, and "${LOCKLESS_RENDEZVOUS_LABEL}" with it unless your partner uses that`;
+    const KEEP_BOTH_OPENED = `Ask your partner to keep them too, or turn off ${BOTH_CONTROLS}. Then try again.`;
+    const FILE = "change your working folder's alcove.yaml: ";
+    const OPENED_FILE = { openedConfiguration: { keyStoreNamed: false } };
+    const KEPT = { keptConfiguration: true } as const;
+    const TO_ONE =
+      "set path in place of inbound_path and outbound_path, and remove retain_files and lockless_rendezvous. Then ";
+    const TO_TWO =
+      "set retain_files, lockless_rendezvous, and timestamp_in_filename to true and, if they use two, set inbound_path and outbound_path in place of path. Then ";
+
+    test.each([
+      [
+        "sftp",
+        "two",
+        {},
+        `${YOU_USE_TWO}choose Use one folder in the SFTP connection and turn off ${KEEP}. Then try again.`,
+      ],
+      ["sftp", "one, kept", {}, KEEP_BOTH],
+      [
+        "sftp",
+        "one",
+        {},
+        `${YOU_USE_ONE}choose Use separate folders in the SFTP connection. If they use one, turn on ${KEEP} instead. Then try again.`,
+      ],
+      [
+        "filedrop",
+        "two",
+        {},
+        `${YOU_USE_TWO}start the console again without its outbound folder (the /rendezvous-out mount, or JOB_RENDEZVOUS_OUTBOUND_DIR) and turn off ${KEEP}. Then run the exchange again.`,
+      ],
+      ["filedrop", "one, kept", {}, KEEP_BOTH],
+      [
+        "filedrop",
+        "one",
+        {},
+        `${YOU_USE_ONE}start the console again with the folder they write to at /rendezvous and yours at /rendezvous-out (or in JOB_RENDEZVOUS_DIR and JOB_RENDEZVOUS_OUTBOUND_DIR) and turn on ${KEEP}. If they use one, turn that on alone. Then run the exchange again.`,
+      ],
+      [
+        "sftp",
+        "two",
+        OPENED_FILE,
+        `${YOU_USE_TWO}choose Use one folder in the SFTP connection and turn off ${BOTH_CONTROLS}. Then try again.`,
+      ],
+      ["sftp", "one, kept", OPENED_FILE, KEEP_BOTH_OPENED],
+      [
+        "filedrop",
+        "two",
+        OPENED_FILE,
+        `${YOU_USE_TWO}${FILE}${TO_ONE}try again.`,
+      ],
+      ["filedrop", "one, kept", OPENED_FILE, KEEP_BOTH_OPENED],
+      [
+        "filedrop",
+        "one",
+        OPENED_FILE,
+        `${YOU_USE_ONE}${FILE}${TO_TWO}try again.`,
+      ],
+      [
+        "sftp",
+        "two",
+        KEPT,
+        `${YOU_USE_TWO}${FILE}${TO_ONE}${GO_BACK_TO_EDITING}.`,
+      ],
+      [
+        "sftp",
+        "one, kept",
+        KEPT,
+        `Ask your partner to keep them too, or remove retain_files from your working folder's alcove.yaml, and lockless_rendezvous with it unless your partner sets that. Then ${GO_BACK_TO_EDITING}.`,
+      ],
+      [
+        "filedrop",
+        "one",
+        KEPT,
+        `${YOU_USE_ONE}${FILE}${TO_TWO}${GO_BACK_TO_EDITING}.`,
+      ],
+    ] as const)(
+      "over %s, with this side's folders %s (%j), names what this console has",
+      (channel, layout, context, remedy) => {
+        const cause = {
+          kind: "file-handling-mismatch",
+          setting: "retain-files",
+          thisSideOn: layout !== "one",
+          channel,
+          ...(layout === "two" ? { separateFolders: true as const } : {}),
+        } as const;
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause: cause, exitCode: 64 }),
+          { channel, ...context },
+        );
+        expect(failure.message).toBe(
+          `${failureCauseSentence(cause)} ${remedy}`,
+        );
+        expect(failure.opensFilesAgain ?? false).toBe(
+          remedy.includes(GO_BACK_TO_EDITING),
+        );
+        if (channel === "filedrop")
+          expect(failure.message).not.toContain("SFTP");
+      },
+    );
+  });
+
+  test("turning off both controls, and not the first alone, leaves an opened file's run on default file handling", () => {
+    const opened = exchangeFilesFromOptions({
+      retainFiles: true,
+      locklessRendezvous: true,
+    });
+    expect(exchangeFilesOptions({ ...opened, retainFiles: false })).toEqual({
+      locklessRendezvous: true,
+    });
+    expect(
+      exchangeFilesOptions({
+        ...opened,
+        retainFiles: false,
+        locklessRendezvous: "off",
+      }),
+    ).toEqual({ locklessRendezvous: false });
+  });
+
+  test("a mismatch over the lockless rendezvous names its control", () => {
+    const cause = {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    } as const;
+    expect(
+      failureFor(
         "exchange",
-        relayed("the CLI's text", {
-          failureCause: SAMPLES["file-handling-mismatch"][index],
-          exitCode: 64,
-        }),
+        relayed("the CLI's text", { failureCause: cause, exitCode: 64 }),
         { channel: "sftp" },
-      );
-      expect(failure.message).toContain(
-        `Set ${control} under "${EXCHANGE_FILES_HEADING}"`,
-      );
-    },
-  );
+      ).message,
+    ).toBe(
+      `${failureCauseSentence(cause)} Set "${LOCKLESS_RENDEZVOUS_LABEL}" under "${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, then try again.`,
+    );
+  });
 
   test("a failed certificate check takes the security category with no retry and a step outside the app, ending without a run-again wording", () => {
     const cause = SAMPLES["coordination-certificate-unverified"][0];
@@ -2833,7 +2989,8 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message).toBe(
       "Your partner did not arrive in the shared folder within 90 seconds. " +
         "Check that you and your partner use the same shared folder and " +
-        "that it is syncing, then try again. " +
+        "that it is syncing: one of you may use one folder and the other " +
+        "two. Then try again. " +
         `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets ` +
         "how long to wait.",
     );
@@ -2872,9 +3029,9 @@ describe("a console run that failed on a catalog cause", () => {
 
   test("an ignored partner hello states its age and names the window and wait controls", () => {
     const IGNORED_HELLO_REMEDY =
-      "If the file this run ignored was your partner's, raise " +
+      "If the file this run ignored was your partner's current one, raise " +
       `"${IGNORE_FILES_OLDER_THAN_LABEL}" under ${CONNECTION_TUNING_HEADING}, ` +
-      `or give both sides the same "${PEER_TIMEOUT_LABEL}", then run again.`;
+      `or give both sides the same "${PEER_TIMEOUT_LABEL}".`;
     const [, , , , ignored, both] = SAMPLES["partner-never-arrived"];
     for (const thisSideNamed of [false, true]) {
       const failure = failureFor(
@@ -2896,8 +3053,10 @@ describe("a console run that failed on a catalog cause", () => {
       expect(failure.message).toBe(
         "Your partner did not arrive in the shared folder within 90 seconds; " +
           "at start-up, this run ignored a partner hello file nobody had " +
-          "answered for 2 hours, past the limit of 90 seconds. " +
-          IGNORED_HELLO_REMEDY,
+          "answered for 2 hours, past the limit of 90 seconds. Check that " +
+          "you and your partner use the same shared folder and that it is " +
+          "syncing: one of you may use one folder and the other two. Then try " +
+          `again. ${IGNORED_HELLO_REMEDY}`,
       );
       expect(failure.message).not.toContain("ignore_files_older_than_ms");
       expect(failure.sharedName).toBeUndefined();
@@ -2949,7 +3108,8 @@ describe("a console run that failed on a catalog cause", () => {
     expect(noShow(filedrop, true).message).toBe(
       "Your partner did not arrive in the shared folder within 90 seconds. " +
         "Check that you and your partner use the same shared folder and " +
-        `that it is syncing, then try again. ${CLAUSE} ` +
+        "that it is syncing: one of you may use one folder and the other " +
+        `two. Then try again. ${CLAUSE} ` +
         `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets ` +
         "how long to wait.",
     );
@@ -2986,7 +3146,8 @@ describe("a console run that failed on a catalog cause", () => {
       "Your partner did not arrive in the shared folder within 90 seconds. " +
         `${BOTH_SWEPT} ` +
         "Check that you and your partner use the same shared folder and " +
-        "that it is syncing, then try again. " +
+        "that it is syncing: one of you may use one folder and the other " +
+        "two. Then try again. " +
         `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets ` +
         "how long to wait.",
     );

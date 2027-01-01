@@ -9,6 +9,7 @@
 
 import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_CONNECTIONS_REFUSED_LINE,
@@ -42,6 +43,7 @@ import {
   savedRelayNotificationStep,
   savedRelayStep,
 } from "../transport/relayStep";
+import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "../transport/browserSftpFileHandlingMismatch";
 import { dateTimeLabel } from "../formatting";
 import { namedFingerprints } from "../transport/browserSsh/browserHostKeyMismatch";
 import { turnKeyFailureText } from "../transport/providerTurn";
@@ -69,6 +71,7 @@ import {
   TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
+  WEB_KEPT_FILES_STEP,
   capitalized,
   partnerSecretNotSavedKeptRemedy,
   reinviteIfRunsKeepFailing,
@@ -92,6 +95,7 @@ import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
 import type {
   BlankMatchingColumn,
+  FailureCauseOfKind,
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import type {
@@ -384,9 +388,12 @@ const SHARED_NAME_CAUSE =
   "without meeting your partner.";
 
 /** This side found a file with its own name in the exchange folder: as the run
- * started, likelier its own leftover, or while it waited, the partner's. */
+ * started, likelier its own leftover, or while it waited, the partner's.
+ * `keptFiles` where the files found as it started include ones an exchange
+ * kept. */
 export function sharedNameText(
   found: "at-entry" | "waiting",
+  keptFiles = false,
 ): ManagedFailureText {
   const change = "ask your partner to change peer_id in their alcove.yaml";
   return {
@@ -394,10 +401,12 @@ export function sharedNameText(
     ...(found === "at-entry"
       ? {
           group: "fix-here",
-          step:
-            "Check that no one is using this folder, then delete the listed " +
-            "files on the server and run again. " +
-            sameNameAfterLeftoverStep(change),
+          step: `${
+            keptFiles
+              ? WEB_KEPT_FILES_STEP
+              : "Check that no one is using this folder, then delete the " +
+                "listed files on the server and run again."
+          } ${sameNameAfterLeftoverStep(change)}`,
         }
       : {
           group: "ask-partner",
@@ -862,6 +871,38 @@ export function transportText(
           onPage: `${DIRECT_CONNECTION_MAY_BE_BLOCKED} ${savedRelayStep("site-relay-off")}`,
         }
       : {}),
+  };
+}
+
+/** The two sides handle the exchange files differently. Two folders need the
+ * files kept, so no other setting, and no run that keeps them in one folder,
+ * shows one folder against two. */
+export function fileHandlingMismatchText(
+  cause: FailureCauseOfKind<"file-handling-mismatch">,
+): ManagedFailureText {
+  const keepsFiles = cause.setting === "retain-files";
+  const step =
+    keepsFiles && !cause.thisSideOn
+      ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
+        "back to one and not keep the files, or choose Use separate folders " +
+        "under Connection settings on this page. Then run the exchange again."
+      : keepsFiles && cause.separateFolders === true
+        ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use ` +
+          "two as well, or choose Use one folder under Connection settings " +
+          "on this page. Then run the exchange again."
+        : keepsFiles
+          ? "Ask your partner to keep the exchange files too, then run the " +
+            "exchange again."
+          : cause.thisSideOn
+            ? "Ask your partner to use the same file handling as this side, " +
+              "then run the exchange again."
+            : "Ask your partner to use Alcove's default file handling, then " +
+              "run the exchange again.";
+  return {
+    title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+    cause: failureCauseSentence(cause),
+    step,
+    recurs: false,
   };
 }
 
@@ -1433,7 +1474,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
+  | "partner-file-too-old"
+  | "earlier-attempt-file"
+  | "file-handling-mismatch"
+  | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -1445,6 +1489,7 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
+  "file-handling-mismatch": { group: "ask-partner", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
 };
 

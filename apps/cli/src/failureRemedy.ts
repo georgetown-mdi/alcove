@@ -39,11 +39,15 @@ import {
   failureCauseOf,
   failureCauseSentence,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
+  FOLDER_CHANGE_KEYS,
+  KEPT_FILES_STEP,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
   metYoungestPartnerFileStep,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_RELAY_SETTINGS,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -245,20 +249,30 @@ const SHARED_PEER_ID_REMEDY =
   "The likely cause is that both parties set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}, then run again.`;
 
-const leftoverFilesStep = ({ retainFiles }: RemedyContext): string =>
-  retainFiles === true ? DELETE_LEFTOVER_FILES_STEP : CLEAR_LEFTOVER_FILES_STEP;
+const foundFilesStep = (
+  { keptFiles }: { readonly keptFiles?: true },
+  { retainFiles }: RemedyContext,
+): string =>
+  keptFiles === true
+    ? KEPT_FILES_STEP
+    : retainFiles === true
+      ? DELETE_LEFTOVER_FILES_STEP
+      : CLEAR_LEFTOVER_FILES_STEP;
 
 // At entry the file is likelier this side's own leftover: two sides with one
 // peer_id never complete a run, so theirs shows at the first one.
-const sharedNameAtEntryRemedy = (context: RemedyContext): string =>
-  `${leftoverFilesStep(context)} ` +
+const sharedNameAtEntryRemedy = (
+  cause: FailureCauseOfKind<"shared-name-at-entry">,
+  context: RemedyContext,
+): string =>
+  `${foundFilesStep(cause, context)} ` +
   "If this happens again, both parties may have set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}.`;
 
 const IGNORED_HELLO_REMEDY =
-  "If the file this run ignored was your partner's, raise " +
+  "If the file this run ignored was your partner's current one, raise " +
   `${IGNORE_FILES_OLDER_THAN_KEY} (or --ignore-files-older-than), or give ` +
-  "both sides the same peer_timeout_ms, then run again.";
+  "both sides the same peer_timeout_ms.";
 
 const PARTNER_STOPS_SIGNING_STEP =
   "ask your partner to stop signing receipts for this exchange";
@@ -723,15 +737,55 @@ export const FILE_HANDLING_OPTIONS: ReadonlySet<string> = new Set(
   Object.keys(FILE_HANDLING_SETTING_KEYS).map((setting) => `--${setting}`),
 );
 
+// Two folders need retain_files, so only a mismatch over that setting can be
+// one folder against two, and a step that changes the setting changes the
+// folders with it.
 const fileHandlingMismatchStep = (
-  { setting }: FailureCauseOfKind<"file-handling-mismatch">,
+  {
+    setting,
+    thisSideOn,
+    separateFolders,
+  }: FailureCauseOfKind<"file-handling-mismatch">,
   { settingOptions }: RemedyContext,
-): string =>
-  settingOptions?.has(`--${setting}`) === true
-    ? `Run again with --${setting} or --no-${setting}, whichever matches ` +
+): string => {
+  const byOption = settingOptions?.has(`--${setting}`) === true;
+  if (setting === "retain-files" && !thisSideOn)
+    return (
+      `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} ` +
+      (byOption
+        ? "Ask them to change back to one and not keep the files, or run " +
+          "again with --retain-files and, if they use two, --outbound-path " +
+          "naming the folder you write to."
+        : "Ask them to change back to one and not keep the files, or change " +
+          `alcove.yaml: ${FOLDER_CHANGE_KEYS["to-two"]}. Then run again.`)
+    );
+  if (setting === "retain-files" && separateFolders === true)
+    return (
+      `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} ` +
+      (byOption
+        ? "Ask them to use two as well, or run again with one folder and " +
+          "--no-retain-files."
+        : settingOptions?.has("--outbound-path") === true
+          ? "Ask them to use two as well, or leave out --outbound-path and " +
+            "change alcove.yaml: remove retain_files and " +
+            "lockless_rendezvous, and if it names inbound_path and " +
+            "outbound_path, set path in their place. Then run again."
+          : "Ask them to use two as well, or change alcove.yaml: " +
+            `${FOLDER_CHANGE_KEYS["to-one"]}. Then run again.`)
+    );
+  if (byOption)
+    return (
+      `Run again with --${setting} or --no-${setting}, whichever matches ` +
       "your partner's setting."
+    );
+  // A configuration that states retain_files states lockless_rendezvous too.
+  return setting === "retain-files"
+    ? "Ask your partner to keep the exchange files too, or remove " +
+        "retain_files from alcove.yaml, and lockless_rendezvous with it unless " +
+        "your partner sets that. Then run again."
     : `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
-      "partner's, then run again.";
+        "partner's, then run again.";
+};
 
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
@@ -776,7 +830,6 @@ const noShowRemedy = (
     return ignoredPartner
       ? `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`
       : SHARED_PEER_ID_REMEDY;
-  if (ignoredPartner) return IGNORED_HELLO_REMEDY;
   if (arrivalWait === "online-invitation")
     return (
       (invitationExpired === undefined
@@ -795,11 +848,14 @@ const noShowRemedy = (
     );
   const check =
     channel === "filedrop"
-      ? "Check that you and your partner use the same folder and that it is syncing"
+      ? "Check that you and your partner use the same folder and that it is " +
+        `syncing: ${ONE_FOLDER_AGAINST_TWO}. Then run again`
       : channel === "sftp"
-        ? "Check that you and your partner use the same server and folder"
-        : "Check that your partner has started their side";
-  const remedy = `${check}, then run again; --peer-timeout sets how long to wait.`;
+        ? "Check that you and your partner use the same server and folder: " +
+          `${ONE_FOLDER_AGAINST_TWO}. Then run again`
+        : "Check that your partner has started their side, then run again";
+  if (ignoredPartner) return `${check}. ${IGNORED_HELLO_REMEDY}`;
+  const remedy = `${check}; --peer-timeout sets how long to wait.`;
   return channel === "webrtc" && fromKeyFile === true
     ? `${remedy} ${OLDER_KEY_FILE_NO_SHOW_REMEDY}`
     : remedy;
@@ -1047,12 +1103,12 @@ export const CLI_FAILURE_REMEDIES: {
   "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
-  "shared-name-at-entry": (_, context) => sharedNameAtEntryRemedy(context),
+  "shared-name-at-entry": sharedNameAtEntryRemedy,
   // In retain mode the refusal over several hellos states its own step.
-  "other-run-files-at-entry": ({ severalPartnerHellos }, context) =>
-    severalPartnerHellos === true && context.retainFiles === true
+  "other-run-files-at-entry": (cause, context) =>
+    cause.severalPartnerHellos === true && context.retainFiles === true
       ? undefined
-      : leftoverFilesStep(context),
+      : foundFilesStep(cause, context),
   "key-exchange-timed-out": (
     { atInactivityLimit, unconfirmedHello },
     context,

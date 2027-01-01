@@ -10,10 +10,14 @@ import {
   BOTH_FILES_LAST_FOUR_STEP,
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  FOLDER_CHANGE_KEYS,
   FOLDER_UNUSED_CHECK,
+  KEPT_FILES_STEP,
   MATCHES_OVER_LIMIT_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -30,6 +34,7 @@ import {
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/failure-causes/failureCause";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
@@ -234,11 +239,11 @@ const sharedLocationCheck = (
   channel: "filedrop" | "sftp" | "webrtc" | undefined,
 ): string =>
   channel === "filedrop"
-    ? "Check that you and your partner use the same shared folder and " +
-      "that it is syncing, then try again."
+    ? "Check that you and your partner use the same shared folder and that " +
+      `it is syncing: ${ONE_FOLDER_AGAINST_TWO}. Then try again.`
     : channel === "sftp"
-      ? "Check that you and your partner use the same server and " +
-        "folder, then try again."
+      ? "Check that you and your partner use the same server and folder: " +
+        `${ONE_FOLDER_AGAINST_TWO}. Then try again.`
       : "Check that your partner has started their side, then try again.";
 
 const SHARED_NAME_TITLE = "Both sides may be using the same name";
@@ -248,18 +253,21 @@ const CHANGE_THIS_NAME = `change "${PEER_ID_LABEL}" under "${EXCHANGE_FILES_HEAD
 const SHARED_NAME_REMEDY = `${sameNameStep(CHANGE_THIS_NAME)}, then run again.`;
 
 // The report beside the alert lists the files. The sweep is refused in retain
-// mode. A run over a kept alcove.yaml takes the mode from that file, and the
-// start page shows neither the mode nor the control, so each takes the removal,
-// which either mode allows.
-const leftoverFilesStep = ({
-  retainFiles,
-  keptConfiguration,
-  onStartPage,
-}: ConsoleRunContext): string =>
-  retainFiles === true || keptConfiguration === true || onStartPage === true
+// mode and over files an exchange kept. A run over a kept alcove.yaml takes the
+// mode from that file, and the start page shows neither the mode nor the
+// control, so each takes the removal, which either mode allows.
+const leftoverFilesStep = (
+  { keptFiles }: { readonly keptFiles?: true },
+  { retainFiles, keptConfiguration, onStartPage }: ConsoleRunContext,
+): string => {
+  if (keptFiles === true) return KEPT_FILES_STEP;
+  return retainFiles === true ||
+    keptConfiguration === true ||
+    onStartPage === true
     ? `${FOLDER_UNUSED_CHECK} Then delete the listed files and run again.`
     : `${FOLDER_UNUSED_CHECK} Then turn on "${SWEEP_CONTROL_LABEL}" under ` +
-      `"${RUN_DIAGNOSTICS_HEADING}", and run again before your partner starts.`;
+        `"${RUN_DIAGNOSTICS_HEADING}", and run again before your partner starts.`;
+};
 
 // An earlier invitation's files stay in the working folder, where alcove
 // invite refuses to create the next one over them.
@@ -553,9 +561,104 @@ const consoleMemoryShortfall = (
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
 const IGNORED_HELLO_REMEDY =
-  "If the file this run ignored was your partner's, raise " +
+  "If the file this run ignored was your partner's current one, raise " +
   `"${IGNORE_FILES_OLDER_THAN_LABEL}" under ${CONNECTION_TUNING_HEADING}, ` +
-  `or give both sides the same "${PEER_TIMEOUT_LABEL}", then run again.`;
+  `or give both sides the same "${PEER_TIMEOUT_LABEL}".`;
+
+const KEEP_FILES_CONTROL = `"${RETAIN_FILES_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
+
+// One wording for both installs: a container mounts its folders, and a native
+// one names them in its settings.
+const ONE_SHARED_FOLDER_STEP =
+  "start the console again without its outbound folder (the " +
+  `${CONSOLE_MOUNT_POINTS.outboundSharedFolder} mount, or ` +
+  "JOB_RENDEZVOUS_OUTBOUND_DIR)";
+const TWO_SHARED_FOLDERS_STEP =
+  "start the console again with the folder they write to at " +
+  `${CONSOLE_MOUNT_POINTS.sharedFolder} and yours at ` +
+  `${CONSOLE_MOUNT_POINTS.outboundSharedFolder} (or in JOB_RENDEZVOUS_DIR ` +
+  "and JOB_RENDEZVOUS_OUTBOUND_DIR)";
+
+// Two folders need "Keep every exchange file", so the side without it uses one.
+// The folders are the form's over SFTP, the console's own over a shared folder,
+// and the file's where the run took its connection from one that no form shows.
+const keptFilesMismatchRemedy = (
+  {
+    thisSideOn,
+    channel,
+    separateFolders,
+  }: FailureCauseOfKind<"file-handling-mismatch">,
+  context: ConsoleRunContext,
+): Omit<ConsoleFailureRemedy, "title"> => {
+  const layout = !thisSideOn
+    ? "one"
+    : separateFolders === true
+      ? "two"
+      : "one-kept";
+  if (
+    context.keptConfiguration === true ||
+    (context.openedConfiguration !== undefined &&
+      channel === "filedrop" &&
+      layout !== "one-kept")
+  ) {
+    const change = {
+      one:
+        `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
+        "back to one and not keep the files, or change your working folder's " +
+        `alcove.yaml: ${FOLDER_CHANGE_KEYS["to-two"]}`,
+      two:
+        `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use two ` +
+        "as well, or change your working folder's alcove.yaml: " +
+        FOLDER_CHANGE_KEYS["to-one"],
+      "one-kept":
+        "Ask your partner to keep them too, or remove retain_files from your " +
+        "working folder's alcove.yaml, and lockless_rendezvous with it unless " +
+        "your partner sets that",
+    }[layout];
+    return {
+      remedy: `${change}. Then ${afterFileEdit(context)}.`,
+      ...opensEditedFile(context),
+    };
+  }
+  const shared = channel === "filedrop";
+  // A file that keeps its files states the lockless rendezvous too, which the
+  // form then holds on; a form filled from scratch follows the first control.
+  const turnOffKeeping =
+    context.openedConfiguration !== undefined
+      ? `turn off ${KEEP_FILES_CONTROL}, and "${LOCKLESS_RENDEZVOUS_LABEL}" ` +
+        "with it unless your partner uses that"
+      : `turn off ${KEEP_FILES_CONTROL}`;
+  switch (layout) {
+    case "one-kept":
+      return {
+        remedy:
+          `Ask your partner to keep them too, or ${turnOffKeeping}. Then try ` +
+          "again.",
+      };
+    case "two":
+      return {
+        remedy:
+          `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use two ` +
+          "as well, or " +
+          (shared
+            ? ONE_SHARED_FOLDER_STEP
+            : "choose Use one folder in the SFTP connection") +
+          ` and ${turnOffKeeping}. Then ` +
+          (shared ? "run the exchange again." : "try again."),
+      };
+    case "one":
+      return {
+        remedy:
+          `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
+          "back to one and not keep the files, or " +
+          (shared
+            ? `${TWO_SHARED_FOLDERS_STEP} and turn on ${KEEP_FILES_CONTROL}. ` +
+              "If they use one, turn that on alone. Then run the exchange again."
+            : "choose Use separate folders in the SFTP connection. If they " +
+              `use one, turn on ${KEEP_FILES_CONTROL} instead. Then try again.`),
+      };
+  }
+};
 
 // After a cut rotation the relay may hold the partner's key, so no step
 // replaces it (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
@@ -756,9 +859,12 @@ const partnerNeverArrived = (
           ? SHARED_NAME_REMEDY
           : `${SHARED_NAME_REMEDY} ${IGNORED_HELLO_REMEDY}`,
     };
-  if (ignoredHello !== undefined)
-    return { title: IGNORED_HELLO_TITLE, remedy: IGNORED_HELLO_REMEDY };
   const check = `${sharedLocationCheck(channel)} `;
+  if (ignoredHello !== undefined)
+    return {
+      title: IGNORED_HELLO_TITLE,
+      remedy: check + IGNORED_HELLO_REMEDY,
+    };
   const names =
     thisSideNamed === true && channel !== "webrtc"
       ? `${SET_NAMES_DIFFER_CLAUSE} `
@@ -874,13 +980,13 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "A message may or may not have reached your partner",
     remedy: CLEAN_DIRECTORY_RESTART_REMEDY,
   }),
-  "shared-name-at-entry": (_, context) => ({
+  "shared-name-at-entry": (cause, context) => ({
     title: "Files from an earlier run may be in the folder",
-    remedy: `${leftoverFilesStep(context)} ${sameNameAfterLeftoverStep(CHANGE_THIS_NAME)}`,
+    remedy: `${leftoverFilesStep(cause, context)} ${sameNameAfterLeftoverStep(CHANGE_THIS_NAME)}`,
   }),
-  "other-run-files-at-entry": (_, context) => ({
+  "other-run-files-at-entry": (cause, context) => ({
     title: "Files from another run are in the way",
-    remedy: leftoverFilesStep(context),
+    remedy: leftoverFilesStep(cause, context),
     connectionMayResolve: true,
   }),
   // A swept run's is consoleSweptHandshakeTimeout's.
@@ -1123,12 +1229,16 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "A file in the shared folder is not a regular file",
     remedy: "Remove it from the shared folder, then try again.",
   }),
-  "file-handling-mismatch": ({ setting }) => ({
+  "file-handling-mismatch": (cause, context) => ({
     title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
-    remedy:
-      `Set "${setting === "retain-files" ? RETAIN_FILES_LABEL : LOCKLESS_RENDEZVOUS_LABEL}" ` +
-      `under "${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, ` +
-      "then try again.",
+    ...(cause.setting === "retain-files"
+      ? keptFilesMismatchRemedy(cause, context)
+      : {
+          remedy:
+            `Set "${LOCKLESS_RENDEZVOUS_LABEL}" under ` +
+            `"${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, ` +
+            "then try again.",
+        }),
   }),
   // The console's command-line tool writes its result to the working folder,
   // never to stdout.

@@ -273,7 +273,9 @@ sign-in** on the exchange's page.
   whose tab closed before your partner arrived leaves a file in the directory
   you write to. A run started before that file is old enough to be ignored,
   usually 1 hour, stops with an alert naming the file and that age. Try again
-  once the file is that old, or delete the file on the server.
+  once the file is that old. It can also be your partner's current file, where
+  they use one folder and you use two, so check with them, and delete it on the
+  server only if no other run is using this folder.
 - **A name both sides use.** An imported `alcove.yaml` keeps its
   [`peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id), this side's name in the
   exchange files. If your partner's is the same, a run cannot meet them. A run
@@ -341,7 +343,8 @@ settings it started with.
   - **Going back to one folder**, the **Folder** field starts empty. Enter an
     empty folder that you can both use. Either of the two folders can hold files
     of earlier runs, and a run stops if it finds any: to use one of them again,
-    delete those files first.
+    agree with your partner that nobody needs those files there, and have them
+    moved away first.
   - **A fixed `peer_id`**, which an imported exchange can hold, gets the date and
     time of each run when you go to separate folders: `site` becomes
     `site-%Y%m%d%H%M%S`. Without them the second run would stop, because its
@@ -349,8 +352,10 @@ settings it started with.
     leaves it so.
 
 Your partner has to change from one folder to two, or back, as well. Until you
-have both done it, a run fails. The folder you write to is the one they read
-from, and the folder they write to is the one you read from. If their account
+have both done it, a run fails
+([what each of you then sees](WHEN_A_RUN_FAILS.md#one-side-on-one-folder-the-other-on-two)).
+The folder you write to is the one they read from, and the folder they write to
+is the one you read from. If their account
 sees the same folders under other paths, they use those. After the save, the page
 shows these steps with your folders filled in, to copy and send:
 

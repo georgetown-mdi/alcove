@@ -10,6 +10,11 @@
  */
 
 import {
+  ONE_FOLDER_AGAINST_TWO,
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
+import {
   OtherRunFilesAtEntryError,
   RoundCapacityError,
   UnfinishedHelloAtEntryError,
@@ -23,10 +28,6 @@ import {
   isTrustBoundaryFailure,
   olderVersionOf,
 } from "@alcove/connection/failureClass";
-import {
-  failureCauseOf,
-  failureCauseSentence,
-} from "@alcove/failure-causes/failureCause";
 import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
@@ -74,6 +75,7 @@ import {
 import {
   changedServerKeyText,
   expiredText,
+  fileHandlingMismatchText,
   managedFailureGroup,
   managedFailureNotice,
   managedFailureText,
@@ -377,7 +379,9 @@ const RELAY_UNANSWERED_FAILURE: ManagedRunFailure = {
  * would not bring the partner. */
 const SFTP_MISSED_FAILURE: ManagedRunFailure = {
   ...MISSED_FAILURE,
-  message: MISSED_MESSAGE,
+  message:
+    `${MISSED_MESSAGE} If your partner was running it too, ` +
+    `${ONE_FOLDER_AGAINST_TWO}: check Connection settings on this page.`,
 };
 
 /**
@@ -722,6 +726,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "file-handling-mismatch": "withheld",
   "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
   "sftp-sessions-cut-off": "withheld",
@@ -990,15 +995,15 @@ function classifyLaunchState(
             wholeMessage(fileTooOld.message),
           );
     }
-    case "shared-name":
+    case "shared-name": {
+      const cause = failureCauseOf(error);
       return failureState(
         benign,
-        sharedNameText(
-          failureCauseOf(error)?.kind === "shared-name-at-entry"
-            ? "at-entry"
-            : "waiting",
-        ),
+        cause?.kind === "shared-name-at-entry"
+          ? sharedNameText("at-entry", cause.keptFiles)
+          : sharedNameText("waiting"),
       );
+    }
     case "too-large":
       return isSetTooLargeError(error)
         ? failureState(benign, wholeMessage(webFailureMessage(error)))
@@ -1133,6 +1138,8 @@ function classifyLaunchState(
       cause: failureCauseSentence(cause),
       step: webRemedyForCause(cause) ?? "",
     });
+  if (liveTransport && cause?.kind === "file-handling-mismatch")
+    return failureState(cause.kind, fileHandlingMismatchText(cause));
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;

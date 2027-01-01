@@ -3517,8 +3517,8 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
   expect(renderFailureForOperator(err)).toBe(
     "Your partner did not arrive in the shared folder within 2 seconds.\n" +
       "Check that you and your partner use the same folder and " +
-      "that it is syncing, then run again; --peer-timeout sets how long to " +
-      "wait.",
+      "that it is syncing: one of you may use one folder and the other two. " +
+      "Then run again; --peer-timeout sets how long to wait.",
   );
 });
 
@@ -3572,6 +3572,64 @@ test.each([
     } finally {
       openSpy.mockRestore();
     }
+  },
+);
+
+test.each([
+  {
+    folders: "one",
+    split: false,
+    partnerLockless: false,
+    step:
+      "remove retain_files from alcove.yaml, and lockless_rendezvous with " +
+      "it unless your partner sets that",
+  },
+  {
+    folders: "one",
+    split: false,
+    partnerLockless: true,
+    step:
+      "remove retain_files from alcove.yaml, and lockless_rendezvous with " +
+      "it unless your partner sets that",
+  },
+  {
+    folders: "two",
+    split: true,
+    partnerLockless: false,
+    step: "set path in place of inbound_path",
+  },
+])(
+  "a partner that deletes the files this side keeps in $folders folder(s), lockless rendezvous $partnerLockless, gets that side's step",
+  async ({ split, partnerLockless, step }) => {
+    const hello = JSON.stringify({
+      locklessRendezvous: partnerLockless,
+      retainFiles: false,
+    });
+    fs.writeFileSync(
+      path.join(dropDir, `partner-hello-${hello.length}.json`),
+      hello,
+    );
+    const keyFilePath = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
+    const outboundPath = path.join(tmpDir, "outbound");
+    fs.mkdirSync(outboundPath);
+    const err: unknown = await runProtocol({
+      connection: {
+        channel: "filedrop",
+        ...(split ? { inboundPath: dropDir, outboundPath } : { path: dropDir }),
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
+      },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+    }).catch((error: unknown) => error);
+    expect(renderFailureForOperator(err)).toContain(step);
   },
 );
 

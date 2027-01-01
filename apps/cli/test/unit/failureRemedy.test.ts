@@ -63,6 +63,7 @@ import {
   CLI_FAILURE_REMEDIES,
   configAppearedLateStep,
   failureRemedy,
+  FILE_HANDLING_OPTIONS,
   keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
@@ -281,6 +282,7 @@ const SAMPLES: {
   "other-run-files-at-entry": [
     { kind: "other-run-files-at-entry" },
     { kind: "other-run-files-at-entry", severalPartnerHellos: true },
+    { kind: "other-run-files-at-entry", keptFiles: true },
   ],
   "key-exchange-timed-out": [
     { kind: "key-exchange-timed-out" },
@@ -730,7 +732,8 @@ test("a file-drop no-show on alcove exchange names --peer-timeout only", () => {
     "Your partner did not arrive in the shared folder in the time this run " +
       "waited.\n" +
       "Check that you and your partner use the same folder and that it is " +
-      "syncing, then run again; --peer-timeout sets how long to wait.",
+      "syncing: one of you may use one folder and the other two. Then run " +
+      "again; --peer-timeout sets how long to wait.",
   );
 });
 
@@ -971,6 +974,12 @@ const SWEEP_STEP =
   "it, or wait for it to end, usually in about 1 hour. Then run one side, " +
   "once, with --sweep-exchange-files before the other starts.";
 const DELETE_STEP = `${FOLDER_CHECK} Then delete the listed files.`;
+const KEPT_STEP =
+  "An earlier exchange kept some of these files, and they may be a record of " +
+  "it. Agree with your partner on an empty folder that you both change to, or " +
+  "move these files away once you both agree that nobody needs them there. " +
+  "Then run again. If you changed from two folders to one, your partner has " +
+  "to change too.";
 
 test("another run's files at entry name the sweep flag, and none where files are kept", () => {
   const steps = SAMPLES["other-run-files-at-entry"].map((cause) =>
@@ -986,16 +995,24 @@ test("another run's files at entry name the sweep flag, and none where files are
   expect(steps).toEqual([
     [SWEEP_STEP, DELETE_STEP],
     [SWEEP_STEP, undefined],
+    [KEPT_STEP, KEPT_STEP],
   ]);
+  expect(KEPT_STEP).not.toMatch(/--[a-z]/);
 });
 
 test.each([
-  ["names the sweep flag", false, SWEEP_STEP],
-  ["names no sweep where files are kept", true, DELETE_STEP],
-])(
+  ["names the sweep flag", false, {}, SWEEP_STEP],
+  ["names no sweep where files are kept", true, {}, DELETE_STEP],
+  [
+    "beside files an exchange kept names an empty folder",
+    false,
+    { keptFiles: true },
+    KEPT_STEP,
+  ],
+] as const)(
   "a file of this side's name at entry %s, ahead of a shared peer_id",
-  (_, retainFiles, step) => {
-    const cause = SAMPLES["shared-name-at-entry"][0];
+  (_, retainFiles, facts, step) => {
+    const cause = { ...SAMPLES["shared-name-at-entry"][0], ...facts };
     const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
     markRemedyContext(err, { retainFiles });
     expect(renderFailureForOperator(err)).toBe(
@@ -1043,8 +1060,9 @@ test("an SFTP no-show names the server and --peer-timeout only", () => {
   expect(rendered(SAMPLES["partner-never-arrived"][1])).toBe(
     "Your partner did not arrive in the shared folder on the SFTP server in " +
       "the time this run waited.\n" +
-      "Check that you and your partner use the same server and folder, then " +
-      "run again; --peer-timeout sets how long to wait.",
+      "Check that you and your partner use the same server and folder: one of " +
+      "you may use one folder and the other two. Then run again; " +
+      "--peer-timeout sets how long to wait.",
   );
 });
 
@@ -1066,9 +1084,11 @@ test("a no-show with a file of this side's name names peer_id and no timeout fla
 test("a no-show after an ignored partner hello names its age and the window", () => {
   const [, , , , ignored, both] = SAMPLES["partner-never-arrived"];
   const remedy =
-    "If the file this run ignored was your partner's, raise " +
-    "ignore_files_older_than_ms (or --ignore-files-older-than), or give " +
-    "both sides the same peer_timeout_ms, then run again.";
+    "Check that you and your partner use the same folder and that it is " +
+    "syncing: one of you may use one folder and the other two. Then run " +
+    "again. If the file this run ignored was your partner's current one, " +
+    "raise ignore_files_older_than_ms (or --ignore-files-older-than), or " +
+    "give both sides the same peer_timeout_ms.";
   expect(rendered(both!, "online-invitation")).not.toContain(
     "ignore_files_older_than_ms (or",
   );
@@ -1080,7 +1100,7 @@ test("a no-show after an ignored partner hello names its age and the window", ()
         remedy,
     );
     expect(rendered(both!, arrivalWait)).toMatch(
-      /^Your partner did not arrive in the shared folder on the SFTP server within 90 seconds, and a file with this side's name appeared in it; at start-up, this run ignored a partner hello file nobody had answered for 2 hours, past the limit of 90 seconds\.\nThe likely cause is that both parties set the same peer_id: .* then run again\. If the file this run ignored was your partner's, .* then run again\.$/,
+      /^Your partner did not arrive in the shared folder on the SFTP server within 90 seconds, and a file with this side's name appeared in it; at start-up, this run ignored a partner hello file nobody had answered for 2 hours, past the limit of 90 seconds\.\nThe likely cause is that both parties set the same peer_id: .* then run again\. If the file this run ignored was your partner's current one, .* the same peer_timeout_ms\.$/,
     );
   }
   expect(rendered(SAMPLES["partner-never-arrived"][0])).not.toContain(
@@ -2041,6 +2061,76 @@ test("a file-handling mismatch names the configuration key that differs", () => 
       thisSideOn: false,
     }),
   ).toContain("lockless_rendezvous");
+});
+
+describe("a side that keeps the files and one that deletes them", () => {
+  const mismatch = (
+    thisSideOn: boolean,
+    facts: { separateFolders?: true },
+    context: Parameters<typeof markRemedyContext>[1] = {},
+  ): string | undefined => {
+    const cause = {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn,
+      ...facts,
+    } as const;
+    const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
+    markRemedyContext(err, context);
+    return nextStepBeneathFailure(err);
+  };
+
+  test("name one folder against two, and every key the change of folders takes", () => {
+    expect(mismatch(true, { separateFolders: true })).toBe(
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "two as well, or change alcove.yaml: set path in place of " +
+        "inbound_path and outbound_path, and remove retain_files and " +
+        "lockless_rendezvous. Then run again.",
+    );
+    expect(mismatch(false, {})).toBe(
+      "Your partner may use two folders while you use one. Ask them to " +
+        "change back to one and not keep the files, or change alcove.yaml: " +
+        "set retain_files, lockless_rendezvous, and timestamp_in_filename to " +
+        "true and, if they use two, set inbound_path and outbound_path in " +
+        "place of path. Then run again.",
+    );
+  });
+
+  test("leave out --outbound-path where that option made the two folders", () => {
+    const settingOptions = new Set(["--outbound-path"]);
+    expect(mismatch(true, { separateFolders: true }, { settingOptions })).toBe(
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "two as well, or leave out --outbound-path and " +
+        "change alcove.yaml: remove retain_files and lockless_rendezvous, and " +
+        "if it names inbound_path and outbound_path, set path in their place. Then run again.",
+    );
+  });
+
+  test("name the options on a run that took the setting from one", () => {
+    const settingOptions = FILE_HANDLING_OPTIONS;
+    expect(mismatch(true, { separateFolders: true }, { settingOptions })).toBe(
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "two as well, or run again with one folder and --no-retain-files.",
+    );
+    expect(mismatch(false, {}, { settingOptions })).toBe(
+      "Your partner may use two folders while you use one. Ask them to " +
+        "change back to one and not keep the files, or run again with " +
+        "--retain-files and, if they use two, --outbound-path naming the " +
+        "folder you write to.",
+    );
+  });
+
+  test("name no second folder where this side keeps them in one", () => {
+    expect(mismatch(true, {})).toBe(
+      "Ask your partner to keep the exchange files too, or remove " +
+        "retain_files from alcove.yaml, and lockless_rendezvous with it " +
+        "unless your partner sets that. Then run again.",
+    );
+    expect(mismatch(true, {}, { settingOptions: FILE_HANDLING_OPTIONS })).toBe(
+      "Run again with --retain-files or --no-retain-files, whichever matches " +
+        "your partner's setting.",
+    );
+  });
 });
 
 test("a results file not written says not to run again, which folder to fix, and what its results take", () => {

@@ -317,10 +317,14 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           seq: toStreamCount(cause.seq),
         }
       : { kind: "message-write-unconfirmed", failure: cause.failure },
-  "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
-  "other-run-files-at-entry": ({ severalPartnerHellos }) => ({
+  "shared-name-at-entry": ({ keptFiles }) => ({
+    kind: "shared-name-at-entry",
+    ...(keptFiles === true ? { keptFiles } : {}),
+  }),
+  "other-run-files-at-entry": ({ severalPartnerHellos, keptFiles }) => ({
     kind: "other-run-files-at-entry",
     ...(severalPartnerHellos === true ? { severalPartnerHellos } : {}),
+    ...(keptFiles === true ? { keptFiles } : {}),
   }),
   "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) => ({
     kind: "key-exchange-timed-out",
@@ -475,10 +479,17 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
       maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
     }),
   }),
-  "file-handling-mismatch": ({ setting, thisSideOn }) => ({
+  "file-handling-mismatch": ({
+    setting,
+    thisSideOn,
+    channel,
+    separateFolders,
+  }) => ({
     kind: "file-handling-mismatch",
     setting,
     thisSideOn,
+    ...(channel !== undefined ? { channel } : {}),
+    ...(separateFolders === true ? { separateFolders } : {}),
   }),
   "result-not-delivered": (cause) =>
     cause.failure === "stalled"
