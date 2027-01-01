@@ -151,7 +151,8 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    Every line here cites a merged PR or the host result path a "Delivered
    by:" line names; an item with neither stays a candidate.
 3. A closing 1-2 line recommendation naming the 2-4 picks for the next
-   session, handoffs included, by user value and unblocking power.
+   session, handoffs included, by user value and unblocking power. Name here
+   any board not searched for owed briefs.
 Do not include issue bodies or full board listings in your return.
 ```
 
@@ -173,9 +174,9 @@ of this session's work and seed its host session as
 `.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions,
 sets out, giving the owner its launch line as soon as the seed is written,
 never behind container work. Then record it on the candidate item with
-`.claude/scripts/edit-issue.mjs` -- a dated line naming the brief's path or
-the Decision item's id, in place of any "Brief owed since" line once its
-brief is written, under the whole-body rule in
+`.claude/scripts/edit-issue.mjs` -- a dated line naming the brief's or seed's
+path or the Decision item's id, in place of any "Brief owed since" line once its
+brief or seed is written, under the whole-body rule in
 `.claude/pm/ruleset.md`, Filing and updating items; a "ruled --" line is no action, but record its board item id the same way. The next shortlist
 keys off a body citing it, so a brief is not written twice. A decision
 line the session does not take becomes a docket entry in the follow-ups pass
