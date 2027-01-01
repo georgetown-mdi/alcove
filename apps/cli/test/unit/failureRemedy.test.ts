@@ -2100,8 +2100,9 @@ describe("a side that keeps the files and one that deletes them", () => {
     const settingOptions = new Set(["--outbound-path"]);
     expect(mismatch(true, { separateFolders: true }, { settingOptions })).toBe(
       "Your partner may use one folder while you use two. Ask them to use " +
-        "two as well, or leave out --outbound-path and remove retain_files " +
-        "and lockless_rendezvous from alcove.yaml. Then run again.",
+        "two as well, or leave out --outbound-path and " +
+        "change alcove.yaml: remove retain_files and lockless_rendezvous, and " +
+        "if it names inbound_path and outbound_path, set path in their place. Then run again.",
     );
   });
 

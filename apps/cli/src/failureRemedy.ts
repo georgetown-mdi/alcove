@@ -766,10 +766,10 @@ const fileHandlingMismatchStep = (
         ? "Ask them to use two as well, or run again with one folder and " +
           "--no-retain-files."
         : settingOptions?.has("--outbound-path") === true
-          ? // Assumes the configuration holds path, which the option split.
-            "Ask them to use two as well, or leave out --outbound-path and " +
-            "remove retain_files and lockless_rendezvous from alcove.yaml. " +
-            "Then run again."
+          ? "Ask them to use two as well, or leave out --outbound-path and " +
+            "change alcove.yaml: remove retain_files and " +
+            "lockless_rendezvous, and if it names inbound_path and " +
+            "outbound_path, set path in their place. Then run again."
           : "Ask them to use two as well, or change alcove.yaml: " +
             `${FOLDER_CHANGE_KEYS["to-one"]}. Then run again.`)
     );
