@@ -105,6 +105,8 @@ fi
 # Every other undefined name must be a Node-API function or a libc one. This
 # machine's glibc lists the libc names for both legs, musl's being among them. A
 # missing BoringSSL function would otherwise come from node's OpenSSL.
+# __stack_chk_guard is named apart: glibc and musl supply it on arm64 alone, and
+# the machine that runs this can be x64.
 libc_names=$(for lib in libc.so.6 libm.so.6 'ld-linux*.so.*'; do
   # shellcheck disable=SC2086  # the loader's name differs by architecture
   readelf --dyn-syms --wide /lib/"$(uname -m)"-linux-gnu/$lib
@@ -113,7 +115,7 @@ if ! echo "$libc_names" | grep -qx 'malloc'; then
   say "FAIL: cannot read this machine's glibc names"; fail=1
 fi
 hostnames=$(echo "$undef" \
-  | grep -vE '^(napi|node_api)_|^__gmon_start__$|^_ITM_(de)?registerTMCloneTable$' \
+  | grep -vE '^(napi|node_api)_|^__stack_chk_guard$|^__gmon_start__$|^_ITM_(de)?registerTMCloneTable$' \
   | grep -vxF "$libc_names" || true)
 if [ -n "$hostnames" ]; then
   say "FAIL: undefined names would resolve from the host process: $(echo "$hostnames" | paste -sd, -)"; fail=1
