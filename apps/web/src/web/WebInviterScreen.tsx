@@ -246,6 +246,8 @@ export function WebInviterScreen() {
 
   // The file chosen last, whether its read has landed, is under way or failed.
   const chosenFile = useRef<File>(undefined);
+  // When the last read ended, set in the same render as what it found.
+  const [fileReadAt, setFileReadAt] = useState<number>();
 
   // The chosen file is read again by the new delimiter: its rows, columns, and
   // the terms derived from them all come out of the parse, so keeping the
@@ -636,6 +638,7 @@ export function WebInviterScreen() {
         rowCount: read.rows.length,
       };
       const seeded = editorFromCsv(identity, csv);
+      setFileReadAt(performance.now());
       dispatch({
         type: "file-acquired",
         acquired: csv,
@@ -649,6 +652,7 @@ export function WebInviterScreen() {
       });
     });
     if (outcome.kind === "superseded") return;
+    if (outcome.kind !== "accepted") setFileReadAt(performance.now());
     if (outcome.kind === "refused")
       // The refusal names the columns the removal left unnamed, the notice
       // every position the read changed; both apply to the same read.
@@ -953,6 +957,7 @@ export function WebInviterScreen() {
             usesDefaults={editor !== undefined && editor.draft.keys.length > 0}
             alert={intakeAlert}
             fileChoice={fileChoice}
+            fileReadAt={fileReadAt}
             notice={sanitizedNotice}
             onContinue={() => {
               if (fileReady) goTo("columns");

@@ -29,11 +29,18 @@ const CUSTOMIZE_NARROW = "open Customize at the top of this page";
 const READY_LINE = "Ready to continue.";
 
 /** How long the notice about a file waits for the focus: until the file dialog
- * has closed and, for a file that is kept, its name has been spoken. */
-function noticeWaitMs(choice: FileChoice | undefined, kept: boolean): number {
-  if (choice === undefined) return 0;
-  if (kept) return fileNamedWaitMs(choice.chosenAt);
-  return choice.dropped ? 0 : fileDialogWaitMs(choice.chosenAt);
+ * has closed and, for a file that is kept, its name has been spoken. The wait
+ * is counted from `readAt`, so none is left for a section shown later. */
+function noticeWaitMs(
+  choice: FileChoice | undefined,
+  kept: boolean,
+  readAt: number = performance.now(),
+): number {
+  if (choice === undefined || (!kept && choice.dropped)) return 0;
+  const waitAtRead = kept
+    ? fileNamedWaitMs(choice.chosenAt, readAt)
+    : fileDialogWaitMs(choice.chosenAt, readAt);
+  return Math.max(0, readAt + waitAtRead - performance.now());
 }
 
 /**
@@ -57,6 +64,7 @@ export function YourFileSection({
   usesDefaults,
   alert,
   fileChoice,
+  fileReadAt,
   notice,
   onContinue,
 }: {
@@ -80,6 +88,9 @@ export function YourFileSection({
   /** The choice, with a drop zone, of the file {@link alert} is about. Left out
    * where the file was not just chosen with one. */
   fileChoice?: FileChoice | undefined;
+  /** When the read of that file ended, on the `performance.now()` clock. Left
+   * out, it ended as the section was shown. */
+  fileReadAt?: number | undefined;
   /** An advisory about the read file the operator should see but need not act on
    * before continuing -- the boundary's column-name sanitation. Rendered beside
    * {@link alert}, which is the refusal slot. */
@@ -89,7 +100,11 @@ export function YourFileSection({
   const narrow = useNarrowViewport();
   const nameRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
-  const focusWaitMs = noticeWaitMs(fileChoice, acquired !== undefined);
+  const focusWaitMs = noticeWaitMs(
+    fileChoice,
+    acquired !== undefined,
+    fileReadAt,
+  );
   // VoiceOver speaks of the closing file dialog over a notice focused as it
   // closes.
   useEffect(() => {

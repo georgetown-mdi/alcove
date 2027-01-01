@@ -2937,6 +2937,23 @@ describe("inviter screen", () => {
         },
       );
 
+      test("leaves the focus on the heading when the step is shown again", async () => {
+        app.render(createElement(InviterScreen));
+        await expect.poll(input).not.toBeNull();
+        await userEvent.upload(page.elementLocator(input()), unmatched());
+        await expect.element(cannotBeMatched()).toHaveFocus();
+        await page.getByRole("button", { name: /^Cleaning/ }).click();
+        await page.getByRole("button", { name: /Your file/ }).click();
+        const heading = page.getByRole("heading", { level: 1 });
+        await expect.element(heading).toMatchTextContent("Your file");
+        await expect.element(heading).toHaveFocus();
+        await expect.element(cannotBeMatched()).toBeVisible();
+        await new Promise((resolve) =>
+          setTimeout(resolve, AFTER_FILE_NAMED_MS),
+        );
+        await expect.element(heading).toHaveFocus();
+      });
+
       test("follows the file's name after a slow read, which is spoken as the read ends", async () => {
         const { at } = await renderNoted();
         csvLoadHarness.defer = true;
