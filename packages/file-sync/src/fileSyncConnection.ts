@@ -415,7 +415,8 @@ export interface FileTransportClient {
   /**
    * Whether the session ended in a way no later operation can get past, so each
    * one rejects without reaching the server. {@link FileSyncConnection.close}
-   * then stops waiting for the partner to read the last message.
+   * then stops waiting for the partner to read the last message. A fatal
+   * protocol error is not such an end where a later operation signs in again.
    */
   endedForGood?: () => boolean;
 }
@@ -1285,27 +1286,33 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           this.inactivityBudgetMs(),
         );
         const deadline = Date.now() + drainTimeoutMs;
-        // Each list() races the time left to `deadline`, not a fresh inactivity
-        // budget, so a late list cannot hold teardown past the drain deadline.
+        // Each list() races the wait's own limit, not a fresh inactivity budget,
+        // so a late list cannot hold teardown past it. One timer, set before any
+        // look: timers of one delay fire in the order set, so it fires ahead of
+        // a look's own limit of the same length, and `limitCame` is whether a
+        // failed look was still unanswered at the limit.
+        let limitCame = false;
+        let limitTimer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<never>((_, reject) => {
+          limitTimer = setTimeout(() => {
+            limitCame = true;
+            reject(
+              new TransportOperationStalledError(
+                `drain of ${lastSentFile} did not complete within the ` +
+                  `${drainTimeoutMs} ms teardown window`,
+              ),
+            );
+          }, drainTimeoutMs);
+          unrefTimer(limitTimer);
+        });
+        void limit.catch(() => {});
         // A failed look leaves the message's state unknown, which does not end
         // the wait: cleanup() would delete a message the peer has not read. A
-        // look the deadline cuts off says nothing, so the last answer stands.
+        // look the limit cuts off says nothing, so the last answer stands.
         let lastSeen = "unknown" as "present" | "gone" | "unknown";
         const look = async (): Promise<void> => {
-          const remaining = Math.max(0, deadline - Date.now());
-          let cutOff = false;
           try {
-            const files = await withTransportBudget(
-              this.client.list(path),
-              remaining,
-              () => {
-                cutOff = true;
-                return new TransportOperationStalledError(
-                  `drain of ${lastSentFile} did not complete within the ` +
-                    `${remaining} ms teardown window`,
-                );
-              },
-            );
+            const files = await Promise.race([this.client.list(path), limit]);
             lastSeen = files.some((f) => f.name === lastSentFile)
               ? "present"
               : "gone";
@@ -1314,7 +1321,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
               `[${this.role}] close: a look for ${lastSentFile} failed: ` +
                 `${redactAndSanitizeForDisplay(errorMessage(err))}`,
             );
-            if (!cutOff) lastSeen = "unknown";
+            if (!limitCame) lastSeen = "unknown";
           }
         };
         // A client that ended for good can neither look again nor delete.
@@ -1334,7 +1341,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
             `[${this.role}] close: waiting up to ${drainTimeoutMs} ms for ` +
               `peer to consume ${lastSentFile} before cleanup`,
           );
-          while (Date.now() < deadline) {
+          while (!limitCame && Date.now() < deadline) {
             await look();
             if (waitIsOver()) break;
             // Not this.wait(): the session signal is already aborted, so it
@@ -1368,6 +1375,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
             );
           }
         }
+        clearTimeout(limitTimer);
       }
 
       // Best-effort: a delete failure must not stop the client from ending.

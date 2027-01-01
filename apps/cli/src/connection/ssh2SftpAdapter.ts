@@ -2952,7 +2952,13 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   /** See {@link FileTransportClient.endedForGood}. */
   endedForGood(): boolean {
-    return this.fatalSftpError !== undefined || this.finalFailure !== undefined;
+    if (this.finalFailure !== undefined) return true;
+    // Where an idle release let the session go, the next operation signs in
+    // again, which clears a fatal error. A session still held is never signed
+    // in again by the wait at close.
+    return (
+      this.fatalSftpError !== undefined && !this.idleReleaseLeftNoSession()
+    );
   }
 
   /** See {@link FileTransportClient.lastReconnectFailure}. */

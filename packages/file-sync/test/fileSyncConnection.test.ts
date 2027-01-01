@@ -3234,11 +3234,13 @@ test("close() does not wait on a client that ended for good", async () => {
 
 // Closes a connection whose last message is unread under a controlled clock.
 // `look` gives what each look at the folder during the wait does, by the time
-// since the close began: serve it, fail it, or never answer it, so that the
-// limit cuts it off.
+// since the close began: serve it, fail it at once or after 300 ms, or never
+// answer it, so that the limit cuts it off.
 async function closeUnderControlledClock(options: {
   limitMs: number;
-  look: (elapsedMs: number) => "served" | "fails" | "unanswered";
+  look: (
+    elapsedMs: number,
+  ) => "served" | "fails" | "unanswered" | "given-up-after-300-ms";
   endedForGood?: () => boolean;
 }): Promise<string[]> {
   const { client } = makeMockClient();
@@ -3260,6 +3262,10 @@ async function closeUnderControlledClock(options: {
         const doing =
           elapsedMs < options.limitMs ? options.look(elapsedMs) : "served";
         if (doing === "unanswered") return new Promise(() => {});
+        if (doing === "given-up-after-300-ms")
+          return new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("the folder look failed")), 300),
+          );
         if (doing === "fails")
           return Promise.reject(new Error("the folder look failed"));
         return list(path);
@@ -3314,6 +3320,36 @@ test("close() says nothing of the last file when the client ended for good durin
   expect(all).toContain("waiting up to 1 second");
   expect(all).not.toContain(NOT_PICKED_UP);
   expect(all).not.toContain(NOT_CHECKED);
+});
+
+test("close() counts a look as cut off when it was unanswered at the limit, its own limit the same length and begun as the wait did", async () => {
+  const startedAt: number[] = [];
+  const lines = await closeUnderControlledClock({
+    limitMs: 1_000,
+    look: (elapsedMs) => {
+      startedAt.push(elapsedMs);
+      return startedAt.length === 1 ? "served" : "unanswered";
+    },
+  });
+  const all = lines.join("\n");
+  expect(startedAt).toEqual([0, 0]);
+  expect(all).toContain(NOT_PICKED_UP);
+  expect(all).not.toContain(NOT_CHECKED);
+});
+
+test("close() says it could not check when the transport gave up a look well before the limit", async () => {
+  let looks = 0;
+  const lines = await closeUnderControlledClock({
+    limitMs: 1_000,
+    look: () => {
+      looks++;
+      if (looks === 1) return "served";
+      return looks === 2 ? "given-up-after-300-ms" : "unanswered";
+    },
+  });
+  const all = lines.join("\n");
+  expect(all).toContain(NOT_CHECKED);
+  expect(all).not.toContain(NOT_PICKED_UP);
 });
 
 test("a close() during another shares its teardown, and does not look at the folder over the client the other ended", async () => {

@@ -144,6 +144,10 @@ The 60-second deadline is the bound that covers the realistic in-flight case, so
 The deadlines on `list()` and `createExclusive()` hold the process open until they settle, so each is reported even where the connection is gone and nothing else keeps the process running ([TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#send-window-liveness-guard)).
 The listener also captures the cause, which bounds the *next* operation: every server-driven method consults this captured error at entry and short-circuits before issuing a request the dead channel can never answer.
 It does so ahead of the check for a closed session, so the operation states the fatal error also after the connection has closed.
+The captured error lasts until the next successful sign-in.
+With one session for the whole exchange, no later operation signs in again.
+With a session for each poll ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)), a listing after the idle release signs in again before it consults the error, and so does each other operation that session recovery covers; `safeDelete` is not one, and stays a no-op until a sign-in succeeds.
+`endedForGood()`, which ends the wait at close early ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close)), follows the same line: a captured fatal error counts unless an idle release has let the session go.
 `list`, `get`, `createExclusive`, `put`, `delete`, `rename`, and `exists` reject promptly with the same terminal `TransportOperationStalledError`; `safeDelete`, whose contract forbids rejecting (callers run it in `catch` blocks), instead resolves promptly as a best-effort no-op.
 This entry guard matters beyond saving a deadline wait.
 After a fatal error ssh2 destroys the SFTP channel but the underlying TCP/SSH socket stays up, because a hostile server keeps it alive.
