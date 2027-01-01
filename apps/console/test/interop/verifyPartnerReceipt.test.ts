@@ -175,6 +175,24 @@ test("a version 1 record takes the terms from the file beside it", async () => {
   }
 });
 
+test("a record whose partner's name was changed fails, and the report names it", async () => {
+  const folder = await workingFolder(localTerms);
+  const recordFile = path.join(folder, "r.json");
+  fs.writeFileSync(
+    recordFile,
+    JSON.stringify({
+      ...(JSON.parse(fs.readFileSync(recordFile, "utf8")) as object),
+      partnerIdentity: "City Hospital",
+    }),
+  );
+  const { verdict, report } = await verify(folder);
+  expect(verdict).toBe("failed");
+  expect(report).toContain(
+    'partner\'s name: DOES NOT MATCH. The record says "City Hospital"; its ' +
+      'terms say "State Education".',
+  );
+});
+
 test("a configuration changed since still fails", async () => {
   const folder = await workingFolder({ ...localTerms, date: "2020-02-02" });
   const { verdict, report } = await verify(folder);

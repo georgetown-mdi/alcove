@@ -37,6 +37,7 @@ import type {
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
 import type { PartnerPayload } from "../src/payloadExchange.ts";
+import type { CommittedPayload } from "@alcove/records/exchangeRecord";
 import type { RetainedResult } from "@alcove/records/recordVerification";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { CSVRow } from "@alcove/csv/file";
@@ -55,6 +56,16 @@ const termsA: LinkageTerms = {
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
 };
 const termsB: LinkageTerms = { ...termsA, identity: "Party B" };
+
+/** Both parties' terms, each stating the columns it sends. */
+function termsSending(sent: CommittedPayload, received: CommittedPayload) {
+  const named = ({ columns }: CommittedPayload) =>
+    columns.map((name) => ({ name }));
+  return {
+    localTerms: { ...termsA, payload: { send: named(sent) } },
+    partnerTerms: { ...termsB, payload: { send: named(received) } },
+  };
+}
 
 // What a party retains is a result FILE, so the round trip below runs through
 // one: buildOutputTable emits RFC 4180 escaped cells, and every writer joins
@@ -104,9 +115,9 @@ async function roundTrip(opts: {
     preparePayload(opts.rawRows, opts.metadata, opts.associationTable),
   );
   const partnerPayloadReceived = toCommittedPayload(opts.partnerPayload);
+  const terms = termsSending(localPayloadSent, partnerPayloadReceived);
   const { record, keys } = await buildExchangeRecord({
-    localTerms: termsA,
-    partnerTerms: termsB,
+    ...terms,
     contributedLinkageFields: ["ssn"],
     outcome: "completed",
     certificateMismatchObserved: false,
@@ -147,10 +158,9 @@ async function roundTrip(opts: {
   });
   const report = await verifyExchangeRecord(record, keys, {
     data,
-    localTerms: termsA,
-    partnerTerms: termsB,
+    ...terms,
   });
-  return { report, warnings, result, record, keys, data };
+  return { report, warnings, result, record, keys, data, terms };
 }
 
 const idMeta: Metadata = [
@@ -949,14 +959,14 @@ describe("a tampered result size fails against the re-supplied pairing", () => {
     resultSize: number,
     viaRecordFile = false,
   ) {
-    const { record, keys, data } = await roundTrip(opts);
+    const { record, keys, data, terms } = await roundTrip(opts);
     const tampered = { ...record, resultSize };
     return verifyExchangeRecord(
       viaRecordFile
         ? parseExchangeRecord(JSON.parse(serializeExchangeRecord(tampered)))
         : tampered,
       keys,
-      { data, localTerms: termsA, partnerTerms: termsB },
+      { data, ...terms },
     );
   }
 

@@ -47,8 +47,13 @@ const termsA: LinkageTerms = {
   deduplicate: false,
   linkageFields: [{ name: "ssn", type: "ssn" }],
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+  payload: { send: [{ name: "dose" }], receive: [{ name: "status" }] },
 };
-const termsB: LinkageTerms = { ...termsA, identity: "Party B" };
+const termsB: LinkageTerms = {
+  ...termsA,
+  identity: "Party B",
+  payload: { send: [{ name: "status" }], receive: [{ name: "dose" }] },
+};
 
 const localPayloadSent: CommittedPayload = {
   columns: ["dose"],

@@ -34,6 +34,7 @@ import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
+import { recordTermsContradictions } from "@alcove/records/recordTermsContradictions";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -73,6 +74,7 @@ import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { RecordTermsContradiction } from "@alcove/records/recordTermsContradictions";
 
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each
@@ -377,6 +379,9 @@ export interface VerdictViewModel {
   /** One row per half the run's own copy of the terms states differently from
    * the source the hash was checked with; empty when there is none. */
   agreedTermsCopy: Array<VerdictRow>;
+  /** One row per thing the record's own fields state otherwise than the terms
+   * it holds; empty when there is none. */
+  recordAgainstTerms: Array<VerdictRow>;
   /** Reconstruction caveats, each composed at the display boundary where it
    * was written. */
   warnings: Array<Displayable>;
@@ -389,9 +394,9 @@ export interface VerdictViewModel {
 // ambiguity the report's own type docs require (recordVerification.ts): a commitment
 // mismatch means the record was altered OR the keys/input/result do not belong to
 // this exchange -- cryptographically indistinguishable -- so it never asserts
-// "tampered" alone. The two failures that the record alone explains take
-// RESULT_SIZE_ONLY_HEADLINE and RECORD_TERMS_HEADLINE below, where there is
-// nothing to be ambiguous about.
+// "tampered" alone. The failures that the record alone explains take
+// RESULT_SIZE_ONLY_HEADLINE, RECORD_TERMS_HEADLINE and
+// RECORD_CONTRADICTS_ITSELF_HEADLINE below.
 const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
   {
     verified: {
@@ -444,14 +449,26 @@ const RECORD_TERMS_HEADLINE: VerdictHeadline = {
     "states, so the record was altered.",
 };
 
+// The failure where the record contradicts itself (recordTermsContradictions):
+// both sides come from the record here too.
+const RECORD_CONTRADICTS_ITSELF_HEADLINE: VerdictHeadline = {
+  tone: "failed",
+  title: "Verification failed",
+  detail:
+    "The exchange record contradicts itself, so it was altered. This check " +
+    "cannot tell which part of it was changed.",
+};
+
 function headlineFor(
   report: RecordVerificationReport,
   recordHoldsTerms: boolean,
 ): VerdictHeadline {
   if (recordAlterationIsTheOnlyExplanation(report))
     return RESULT_SIZE_ONLY_HEADLINE;
-  return recordTermsDoNotGiveItsHash(recordHoldsTerms, report)
-    ? RECORD_TERMS_HEADLINE
+  if (recordTermsDoNotGiveItsHash(recordHoldsTerms, report))
+    return RECORD_TERMS_HEADLINE;
+  return report.recordTermsContradictions !== undefined
+    ? RECORD_CONTRADICTS_ITSELF_HEADLINE
     : HEADLINES[report.outcome];
 }
 
@@ -598,6 +615,19 @@ function agreedTermsCopyRows(
   }));
 }
 
+/** One failed row per contradiction, the same in the record verdict and the
+ * signed verdict. */
+function recordAgainstTermsRows(
+  contradictions: ReadonlyArray<RecordTermsContradiction>,
+): Array<VerdictRow> {
+  return contradictions.map(({ subject, explanation }) => ({
+    label: `The ${subject}`,
+    status: "Does not match",
+    tone: "failed",
+    explanation,
+  }));
+}
+
 const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
   "The signed receipt you loaded holds no copy of either party's linkage " +
   `terms. ${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash.`;
@@ -729,6 +759,9 @@ export function verdictViewModel(
     agreedTermsCopy: agreedTermsCopyRows(
       report.agreedTermsDifferences ?? [],
       copySource,
+    ),
+    recordAgainstTerms: recordAgainstTermsRows(
+      report.recordTermsContradictions ?? [],
     ),
     warnings: [...warnings],
     signatureNote: signedRecordVerified
@@ -902,6 +935,10 @@ export interface SignedVerdictViewModel {
    * one row when its terms do not give the hash in a record loaded without its
    * keys; empty when there is none. */
   agreedTermsCopy: Array<VerdictRow>;
+  /** One row per thing a record loaded without its keys states otherwise than
+   * the terms it holds, as the record verdict shows them; empty when there is
+   * none. */
+  recordAgainstTerms: Array<VerdictRow>;
   /** Whether this receipt is the run whose exchange record was loaded beside it. */
   runBinding: VerdictRow;
   /** What to do about a slot nothing outside the record anchors, and what an
@@ -958,6 +995,15 @@ const SIGNED_RECORD_TERMS_FAILED_HEADLINE: VerdictHeadline = {
     "record you loaded was altered, or one of them is not from the exchange " +
     "or the partner you are checking them against. This check cannot tell " +
     "which.",
+};
+
+// Both sides come from the record, so the receipt is not what is in question.
+const SIGNED_RECORD_CONTRADICTS_ITSELF_HEADLINE: VerdictHeadline = {
+  ...SIGNED_FAILED_HEADLINE,
+  detail:
+    "The exchange record you loaded contradicts itself, so it was altered. " +
+    "This check cannot tell which part of it was changed. The signed " +
+    "receipt's own checks are below.",
 };
 
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
@@ -1389,6 +1435,7 @@ export function signedVerdictViewModel(
   copyFailures: ReadonlyArray<AgreedTermsCopyFailure> = [],
   partnerSource: PartnerAnchorSource = "entered",
   copySource: AgreedTermsCopySource = "file",
+  contradictions: ReadonlyArray<RecordTermsContradiction> = [],
 ): SignedVerdictViewModel {
   const verdict = decideSignedReceiptVerdict(report);
   const termsRow = verdictRow(
@@ -1398,13 +1445,18 @@ export function signedVerdictViewModel(
   );
   return {
     headline:
-      copyFailures.length > 0 && copySource === "record"
-        ? SIGNED_RECORD_TERMS_FAILED_HEADLINE
-        : copyFailures.length > 0 ||
-            (termsSupplied.agreedTermsFileChecked === true &&
-              verdict.termsHash.status === "mismatch")
-          ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
-          : signedHeadline(verdict.headline, partnerSource),
+      contradictions.length > 0 &&
+      copyFailures.length === 0 &&
+      verdict.headline.tone !== "failed"
+        ? SIGNED_RECORD_CONTRADICTS_ITSELF_HEADLINE
+        : contradictions.length > 0 ||
+            (copyFailures.length > 0 && copySource === "record")
+          ? SIGNED_RECORD_TERMS_FAILED_HEADLINE
+          : copyFailures.length > 0 ||
+              (termsSupplied.agreedTermsFileChecked === true &&
+                verdict.termsHash.status === "mismatch")
+            ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
+            : signedHeadline(verdict.headline, partnerSource),
     parties: verdict.parties.map((party) =>
       signedPartyViewModel(party, partnerSource),
     ),
@@ -1416,6 +1468,7 @@ export function signedVerdictViewModel(
           }
         : termsRow,
     agreedTermsCopy: agreedTermsCopyRows(copyFailures, copySource),
+    recordAgainstTerms: recordAgainstTermsRows(contradictions),
     runBinding: runBindingRow(verdict.runBinding),
     guidance: verdict.guidance.map((line) => guidanceLine(line, partnerSource)),
     // Never recomputed: deriving the binder needs the exchange session key.
@@ -1431,7 +1484,8 @@ export function signedVerdictViewModel(
 /**
  * The signed verdict one verification on this page shows for a loaded receipt.
  * With no record verdict beside it, whether no record is loaded or its keys
- * are not, this verdict is the one that checks the run's own copy of the terms:
+ * are not, this verdict is the one that compares a loaded record's fields with
+ * the terms it holds, and that checks the run's own copy of the terms:
  * a record's own hash is then compared with those terms here, apart from the
  * receipt's hash, so each mismatch is reported against its own document.
  */
@@ -1484,5 +1538,8 @@ export async function pageSignedVerdict(sources: {
     copyFailures,
     partnerAnchorSource(anchors),
     agreedTermsCopySource(record),
+    record !== undefined && recordReport === undefined
+      ? recordTermsContradictions(record)
+      : [],
   );
 }

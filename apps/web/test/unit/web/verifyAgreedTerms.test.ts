@@ -36,6 +36,7 @@ import type {
 } from "@alcove/records/exchangeRecord";
 import type { AgreedTermsFile } from "@alcove/records/agreedTerms";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { VerdictRow } from "@web/verifyReceiptModel";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
 
@@ -49,8 +50,13 @@ const LOCAL_TERMS: LinkageTerms = {
   deduplicate: false,
   linkageFields: [{ name: "ssn", type: "ssn" }],
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+  payload: { send: [{ name: "dose" }], receive: [{ name: "clinic" }] },
 };
-const PARTNER_TERMS: LinkageTerms = { ...LOCAL_TERMS, identity: "Party B" };
+const PARTNER_TERMS: LinkageTerms = {
+  ...LOCAL_TERMS,
+  identity: "Party B",
+  payload: { send: [{ name: "clinic" }], receive: [{ name: "dose" }] },
+};
 
 const BINDER = "YmluZGVy";
 
@@ -543,6 +549,9 @@ describe("the terms the exchange record holds", () => {
     "A check below did not match. Either the exchange record was altered, or " +
     "one of the files it was checked with is not from this exchange. This " +
     "check cannot tell which.";
+  const RECORD_CONTRADICTS_ITSELF =
+    "The exchange record contradicts itself, so it was altered. This check " +
+    "cannot tell which part of it was changed.";
 
   const changed = (terms: LinkageTerms): LinkageTerms => ({
     ...terms,
@@ -658,6 +667,105 @@ describe("the terms the exchange record holds", () => {
     }
   });
 
+  const EDITS: Array<
+    [string, (record: ExchangeRecord) => ExchangeRecord, VerdictRow]
+  > = (
+    [
+      [
+        "your name",
+        (record) => ({ ...record, localIdentity: "Party C" }),
+        "The name of the party that wrote the record",
+        'The record says "Party C"; its terms say "Party A".',
+      ],
+      [
+        "the partner's name",
+        (record) => ({ ...record, partnerIdentity: "Party C" }),
+        "The partner's name",
+        'The record says "Party C"; its terms say "Party B".',
+      ],
+      [
+        "the agreement",
+        (record) => ({
+          ...record,
+          governance: {
+            ...record.governance,
+            legalAgreement: { reference: "MOU-8" },
+          },
+        }),
+        "The agreement's reference",
+        'The record says "MOU-8"; its terms state none.',
+      ],
+      [
+        "the columns sent",
+        (record) => ({
+          ...record,
+          governance: {
+            ...record.governance,
+            payloadSent: [{ name: "dose" }, { name: "weight" }],
+          },
+        }),
+        "The columns sent",
+        'The record lists "weight", which its terms do not.',
+      ],
+      [
+        "the columns received",
+        (record) => ({
+          ...record,
+          governance: {
+            ...record.governance,
+            payloadReceived: [{ name: "clinic" }, { name: "income" }],
+          },
+        }),
+        "The columns received",
+        'The record lists "income", which its terms do not.',
+      ],
+    ] as Array<
+      [string, (record: ExchangeRecord) => ExchangeRecord, string, string]
+    >
+  ).map(([name, edit, label, explanation]) => [
+    name,
+    edit,
+    {
+      label,
+      status: "Does not match",
+      tone: "failed",
+      explanation,
+    },
+  ]);
+
+  test.each(EDITS)(
+    "fail the verdict when %s in the record was changed, and name it",
+    async (_name, edit, row) => {
+      const { record, keys } = await buildExchangeRecord(inputs);
+      expect((await recordVerdict(record, keys)).recordAgainstTerms).toEqual(
+        [],
+      );
+      const verdict = await recordVerdict(edit(record), keys);
+      expect(verdict.headline.tone).toBe("failed");
+      expect(verdict.headline.detail).toBe(RECORD_CONTRADICTS_ITSELF);
+      expect(verdict.recordAgainstTerms).toEqual([row]);
+      expect(verdict.termsHash.tone).toBe("verified");
+    },
+  );
+
+  test("blame no terms where only the result size was changed to 0", async () => {
+    const { record, keys } = await buildExchangeRecord({
+      ...inputs,
+      resultSize: 1,
+    });
+    const verdict = await recordVerdict({ ...record, resultSize: 0 }, keys);
+    expect(verdict.headline.detail).toBe(RECORD_CONTRADICTS_ITSELF);
+    expect(verdict.recordAgainstTerms).toEqual([
+      {
+        label: "The columns sent",
+        status: "Does not match",
+        tone: "failed",
+        explanation:
+          'The record lists "dose", but counts no match, and a run with no match sends no columns.',
+      },
+    ]);
+  });
+
   describe("beside a signed receipt, with the record's keys not loaded", () => {
     async function signedVerdict(
       halves: Parameters<typeof withTerms>[1],
@@ -679,6 +787,93 @@ describe("the terms the exchange record holds", () => {
         agreedTermsFile: file,
       });
     }
+
+    const EITHER_ALTERED =
+      "Either the signed receipt or the exchange record you loaded was altered";
+
+    /** The signed verdict on `loaded`, beside the receipt of `signed`'s run. */
+    async function verdictBesideReceipt(
+      signed: ExchangeRecord,
+      loaded: ExchangeRecord,
+    ) {
+      const { receipt, anchors } = await signedReceipt(signed);
+      return pageSignedVerdict({
+        receipt,
+        carriedTermsSetAside: false,
+        anchors,
+        record: loaded,
+        terms: await verificationTerms({ receipt, record: loaded }),
+      });
+    }
+
+    // The receipt's identity checks read the record's two names, so a changed
+    // name fails them as well.
+    const NAME_EDITS = EDITS.slice(0, 2);
+    const OTHER_EDITS = EDITS.slice(2);
+
+    test.each(OTHER_EDITS)(
+      "blame the record alone when %s in it was changed",
+      async (_name, edit, row) => {
+        const { record } = await buildExchangeRecord(inputs);
+        expect(
+          (await verdictBesideReceipt(record, record)).recordAgainstTerms,
+        ).toEqual([]);
+        const view = await verdictBesideReceipt(record, edit(record));
+        expect(view.recordAgainstTerms).toEqual([row]);
+        expect(view.headline.tone).toBe("failed");
+        expect(view.headline.detail).toBe(
+          "The exchange record you loaded contradicts itself, so it was " +
+            "altered. This check cannot tell which part of it was changed. " +
+            "The signed receipt's own checks are below.",
+        );
+        expect(view.headline.detail).not.toContain(EITHER_ALTERED);
+      },
+    );
+
+    test.each(NAME_EDITS)(
+      "name both documents when %s was changed, which the receipt's identity check fails too",
+      async (_name, edit, row) => {
+        const { record } = await buildExchangeRecord(inputs);
+        const view = await verdictBesideReceipt(record, edit(record));
+        expect(view.recordAgainstTerms).toEqual([row]);
+        expect(
+          view.parties.flatMap((party) =>
+            party.rows
+              .filter((each) => each.label === "Asserted identity")
+              .map((each) => each.tone),
+          ),
+        ).toContain("failed");
+        expect(view.headline.detail).toContain(EITHER_ALTERED);
+      },
+    );
+
+    const withAgreement = (record: ExchangeRecord): ExchangeRecord => ({
+      ...record,
+      governance: {
+        ...record.governance,
+        legalAgreement: { reference: "MOU-8" },
+      },
+    });
+
+    test("name both documents where the receipt pairs with another run too", async () => {
+      const { record } = await buildExchangeRecord(inputs);
+      const view = await verdictBesideReceipt(
+        record,
+        withAgreement({ ...record, receiptBinder: "b3RoZXI" }),
+      );
+      expect(view.runBinding.tone).toBe("failed");
+      expect(view.recordAgainstTerms).toHaveLength(1);
+      expect(view.headline.detail).toContain(EITHER_ALTERED);
+    });
+
+    test("name both documents where the record's terms do not give its hash too", async () => {
+      const built = await buildExchangeRecord(inputs);
+      const record = withAgreement(withTerms(built.record, EACH_HALF[0][1]));
+      const view = await verdictBesideReceipt(record, record);
+      expect(view.agreedTermsCopy).toHaveLength(1);
+      expect(view.recordAgainstTerms).toHaveLength(1);
+      expect(view.headline.detail).toContain(EITHER_ALTERED);
+    });
 
     test("pass when they give the hash, whatever file is loaded", async () => {
       for (const file of [undefined, agreedTermsFile(changed(PARTNER_TERMS))]) {

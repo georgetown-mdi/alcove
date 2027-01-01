@@ -994,6 +994,36 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
+  test("a record whose partner's name was changed fails, and the row names it", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    await uploadAt(
+      0,
+      jsonFile(
+        "rec.json",
+        serializeExchangeRecord({ ...record, partnerIdentity: "Party C" }),
+      ),
+    );
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(
+      page.getByRole("button", { name: "Verify", exact: true }),
+    );
+    await expect
+      .element(page.getByText("Verification failed"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("The partner's name: Does not match"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText('The record says "Party C"; its terms say "Party B".'),
+      )
+      .toBeInTheDocument();
+  });
+
   test("a received null the result wrote as an empty cell is named beside the mismatch", async () => {
     // The partner's second value was null when it was committed; the result file
     // writes a null and an empty string the same way, so the re-supply reproduces

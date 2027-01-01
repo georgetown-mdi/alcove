@@ -22,6 +22,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Changed
 
 - The exchange record holds both parties' full terms, column names and matching rules included, and a run no longer writes `alcove-record-<time>.terms.json`. An earlier version of Alcove cannot read a record this version writes. Keep the terms file of an earlier run: its record is still checked with it. See `docs/CLI.md`.
+- Checking an exchange record, on the command line, in the console, or on the web app's Verify page, fails when the names, agreement, or columns it states are not the ones in the terms it holds, and shows what each says. See `docs/CLI.md`.
 - The engine for transform regular expressions, re2js, is updated to 2.13.1, which refuses a pattern with groups nested more than 250 deep and accepts a character class that ends in `[:`, such as `[[:]`. It also corrects how it measures very large patterns, so a few with large counted repeats change between accepted and refused. See `docs/spec/TRANSFORM_REGEX_DIALECT.md`.
 - A quick exchange sends fewer columns: id columns written as one word, such as `CaseID` or `StudentID`, are held back. Any run that infers your columns from the file can label your rows with one. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 - Recurring exchanges in the web app: each run writes its exchange record and the record's verification keys into the exchange's folder, where it has one. Protect that folder as you protect the results. A backup now holds the accounting of disclosures. See `docs/MANAGED_EXCHANGE.md`.
