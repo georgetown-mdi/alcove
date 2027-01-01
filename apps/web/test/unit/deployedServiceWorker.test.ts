@@ -8,11 +8,13 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { build } from "vite";
 
 import {
+  EMERGENCY_BUILD_ID,
   EMERGENCY_WORKER_FILES,
+  emergencyFileNames,
   emergencyServiceWorkerSource,
   emergencyWorkerFiles,
 } from "../../hosted/deployedServiceWorker";
@@ -20,6 +22,7 @@ import {
   serviceWorkerPath,
   serviceWorkerSource,
 } from "../../hosted/serviceWorkerSource";
+import { hostedBuildConfig } from "../../vite.hosted.config";
 import { hostedOutput } from "../integration/prodServer";
 
 import { hostedBuildAvailable } from "./hostedBuildGate";
@@ -92,3 +95,50 @@ test.skipIf(!hostedBuildAvailable())(
     );
   },
 );
+
+// That the two builds then share no file name is held on two real builds, in
+// test/integration/emergencyServiceWorker.test.ts.
+describe("the script and style file names of a hosted build", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  test.each(["", "0123456789abcdef"])(
+    "are left to Vite while no emergency worker is listed, with the build id %j",
+    (buildId) => expect(emergencyFileNames([], buildId)).toEqual({}),
+  );
+
+  test("hold the build id while one is, and the build fails without an id", () => {
+    vi.stubEnv("VITE_SIGNALING_SERVER_URL", "ws://127.0.0.1/api/");
+    const configure = (buildId: string) =>
+      hostedBuildConfig(
+        ["saved/w.js"],
+        buildId,
+      )({ command: "build", mode: "production" });
+
+    expect(() => configure("")).toThrow(/EMERGENCY_BUILD_ID is empty/);
+    const names = {
+      entryFileNames: "assets/[name]-0123456789abcdef-[hash].js",
+      chunkFileNames: "assets/[name]-0123456789abcdef-[hash].js",
+      assetFileNames: "assets/[name]-0123456789abcdef-[hash][extname]",
+    };
+    const { build: page, worker } = configure("0123456789abcdef");
+    expect(page?.rollupOptions?.output).toMatchObject(names);
+    expect(worker?.rollupOptions?.output).toEqual(names);
+  });
+
+  test.skipIf(!hostedBuildAvailable())(
+    "hold the id in the built site only while it deploys the emergency worker",
+    () => {
+      const codeFiles = readdirSync(join(hostedOutput, "assets")).filter(
+        (name) => /\.(?:js|css)$/.test(name),
+      );
+      expect(codeFiles.length).toBeGreaterThan(0);
+      const buildId: string = EMERGENCY_BUILD_ID;
+      const withId = codeFiles.filter(
+        (name) => buildId !== "" && name.includes(`-${buildId}-`),
+      );
+      expect(withId).toEqual(
+        EMERGENCY_WORKER_FILES.length === 0 ? [] : codeFiles,
+      );
+    },
+  );
+});

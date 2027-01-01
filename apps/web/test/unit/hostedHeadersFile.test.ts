@@ -41,7 +41,7 @@ describe("the hosted _headers file", () => {
   });
 
   test.each([{ deployed: ["serviceWorker.js"] }, { deployed: ["saved/w.js"] }])(
-    "asks every path to clear the HTTP cache alone while $deployed is the emergency worker",
+    "asks every path to clear the HTTP cache and cookies alone while $deployed is the emergency worker",
     ({ deployed }) => {
       const emergency = parseHeadersFile(hostedHeadersFileSource(deployed));
       for (const path of [
@@ -53,7 +53,7 @@ describe("the hosted _headers file", () => {
         expect(Object.fromEntries(headersForPath(emergency, path))).toEqual({
           ...Object.fromEntries(headersForPath(rules, path)),
           // "storage", which "*" includes, would delete saved exchanges.
-          "Clear-Site-Data": '"cache"',
+          "Clear-Site-Data": '"cache", "cookies"',
         });
     },
   );

@@ -379,7 +379,9 @@ free loopback port, and serves only the subset of Pages behavior the site
 relies on; the list, and what of it was measured on Pages, is in
 [docs/notes/hosted-static-build.md](notes/hosted-static-build.md#static-host-harness).
 It refuses to start on an output holding `_redirects` or `404.html` at its
-root, and on `_headers` syntax outside that subset. `appShellWarm`,
+root, and on `_headers` syntax outside that subset. `emergencyServiceWorker`
+also makes an emergency build of its own, in a temporary directory, and
+deploys it in place of the normal one. `appShellWarm`,
 `offlineUnvisitedRoute`, `openPageAfterDeploy`, `emergencyServiceWorker`,
 `csvWorkerProd`, `securityHeaders`,
 `contentSecurityPolicyExchange`, the hosted half of `apiNamespace`, and the

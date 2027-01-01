@@ -119,9 +119,10 @@ What shaped it:
 - **It sends each page it moved a message.** Chromium can keep the page a navigation replaces in its back/forward cache and run it again on Back. It drops a kept page that a service worker sends a message to. The message follows the new page's load, so with the message alone a user who goes back before it is sent, within about a second on a loaded machine, runs the script again. In Chromium the header below covers that.
 - **It fetches pages and build files past the HTTP cache.** Build files are served with a one-year lifetime, and a forged upload can give a page one too, so a harmful deploy's copy would otherwise answer for a URL the fixed build still uses. Redirects, fragments, forms, downloads, a 404, and an unknown path's fallback document behaved as they do with no worker. Two things differ: the request has no `Referer`, which the site's own policy leaves out anyway, and a page opened offline shows the browser's error page for a general failure rather than the one for a lost connection.
 - **The normal worker returns under a new storage name.** Its install keeps an entry it finds already stored, so a copy left under the old name would be served.
-- **The host sends `Clear-Site-Data: "cache"` with everything while it is deployed** ([below](#the-clear-site-data-cache-header)).
+- **Its build names every script and style file with an id of its own**, `EMERGENCY_BUILD_ID`, the worker bundles included. A page of that build then loads nothing stored from another build, whether or not the emergency worker is in charge yet. The id is random and new for each incident, since a name that could be worked out from this repository could be stored under ahead of time.
+- **The host sends `Clear-Site-Data: "cache", "cookies"` with everything while it is deployed** ([below](#the-clear-site-data-header)).
 
-Measured in Chromium, headless, through Playwright, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once. Playwright switches the back/forward cache off, so the two rows about it were measured with it switched on, in full Chromium, and the other rows without it. The suite deploys the emergency build's `_headers` with the worker, except in its cases about the worker's own fetches past the HTTP cache, about files left over without the header, and about the message to a page kept for Back.
+Measured in Chromium, headless, through Playwright, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once. Playwright switches the back/forward cache off, so the two rows about it were measured with it switched on, in full Chromium, and the other rows without it. The suite deploys a whole emergency build, its file names and `_headers` with the worker, except in its cases about the worker's own fetches past the HTTP cache, about files left over without the header, and about the message to a page kept for Back.
 
 | The script | What happened |
 | ---------- | ------------- |
@@ -147,11 +148,26 @@ Measured in Chromium, headless, through Playwright, against the built app, on 20
 
 The table is Chromium alone. What Firefox and Safari did with the header is below.
 
-### The `Clear-Site-Data: "cache"` header
+#### The file names and the header together
+
+Measured on 2027-01-01 in the headless shell of Playwright's Chromium build 1260, with a real emergency build. Firefox and Safari are not measured.
+
+| The script | What happened |
+| ---------- | ------------- |
+| Runs in a tab that is then reloaded, in the four cases about cookies | Did not run again; storage empty; saved exchanges kept, also after the return (tested) |
+| Runs in a tab left open, with a second one opened beside it | Did not run in the second. Once the first was closed, the next load cleared the browser (tested) |
+| Runs in a tab left open, and stores itself under the new file names | Ran in tabs opened later, also after every tab was closed. A further deploy under another id, with every tab closed, cleared the browser (run once) |
+| Is in a browser that gets no answer from the site | Not reached: the application opens from its stored files |
+
+Neither part is enough alone. With the header and a normal build's file names, or with the new names and no header, the browser was not cleared in every case.
+
+### The `Clear-Site-Data` header
 
 _Status: built. While `EMERGENCY_WORKER_FILES` lists a file, the build's `_headers` sends the header on every path (`apps/web/hosted/headersFile.ts`)._
 
-A response with this header asks the browser to drop what it has cached for the origin that sent it. It is there for two things the emergency worker does not reach: files in the HTTP cache, and a page the browser keeps for Back. The value is `"cache"` alone, since `"storage"`, and `"*"` which includes it, delete saved exchanges.
+A response with this header asks the browser to drop what it has cached for the origin that sent it. `"cache"` is there for two things the emergency worker does not reach: files in the HTTP cache, and a page the browser keeps for Back. `"cookies"` clears any a script left behind; the application uses none. By the header's [draft](https://www.w3.org/TR/clear-site-data/) it clears them for the whole registered domain. The value never has `"storage"`, or `"*"` which includes it, since they delete saved exchanges.
+
+The measurements below were made with `"cache"` alone in the header.
 
 It goes on every response, not only the worker script's, because of Safari: it dropped a page kept for Back when the header came on the page the takeover loads or on a request that page makes, and not when it came on the script.
 
@@ -238,7 +254,7 @@ Page loads were timed in the built app on a loopback host, the Pages emulator (w
 
 ### What others do about the same limits
 
-A survey on 2026-12-24 looked for a remedy for each limit in SECURITY_DESIGN.md, in its order. Some of its pages were read through summaries, and only the `Clear-Site-Data` values `"cache"` and `"storage"` have been measured here. Every project it found replaces the harmful worker with one that does nothing or deletes its caches, and stops there: [Workbox](https://developer.chrome.com/docs/workbox/remove-buggy-service-workers), [Angular](https://angular.dev/ecosystem/service-workers/devops), and [vite-plugin-pwa](https://vite-pwa-org.netlify.app/guide/unregister-service-worker).
+A survey on 2026-12-24 looked for a remedy for each limit in SECURITY_DESIGN.md, in its order. Some of its pages were read through summaries, and only the `Clear-Site-Data` values `"cache"`, `"cookies"`, and `"storage"` have been measured here. Every project it found replaces the harmful worker with one that does nothing or deletes its caches, and stops there: [Workbox](https://developer.chrome.com/docs/workbox/remove-buggy-service-workers), [Angular](https://angular.dev/ecosystem/service-workers/devops), and [vite-plugin-pwa](https://vite-pwa-org.netlify.app/guide/unregister-service-worker).
 
 | Limit | What the survey found |
 | ----- | --------------------- |

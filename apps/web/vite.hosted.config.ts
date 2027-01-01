@@ -7,7 +7,9 @@ import viteReact from "@vitejs/plugin-react";
 import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 
 import {
+  EMERGENCY_BUILD_ID,
   EMERGENCY_WORKER_FILES,
+  emergencyFileNames,
   emergencyWorkerFiles,
 } from "./hosted/deployedServiceWorker.ts";
 import {
@@ -41,7 +43,10 @@ const template = "hosted/index.html";
 
 const notices = bundleNoticesFile();
 
-const hostedConfig = {
+const hostedConfig = (
+  workerFiles: ReadonlyArray<string>,
+  emergencyBuildId: string,
+) => ({
   root: appRoot,
   plugins: [
     ...deployGraphRecorderFromEnv(),
@@ -55,9 +60,9 @@ const hostedConfig = {
     }),
     viteReact(),
     hostedRouteDocuments(template),
-    hostedHeadersFile(EMERGENCY_WORKER_FILES),
+    hostedHeadersFile(workerFiles),
     hostedSignalingDiscoveryFile(),
-    emergencyWorkerFiles(EMERGENCY_WORKER_FILES),
+    emergencyWorkerFiles(workerFiles),
     clientModuleGraphGuard(),
     notices.client,
   ],
@@ -67,6 +72,9 @@ const hostedConfig = {
       clientModuleGraphGuard(),
       notices.worker,
     ],
+    rollupOptions: {
+      output: emergencyFileNames(workerFiles, emergencyBuildId),
+    },
   },
   resolve: {
     alias: [
@@ -83,10 +91,30 @@ const hostedConfig = {
     chunkSizeWarningLimit: pageChunkSizeWarningLimitKb,
     rollupOptions: {
       input: path.join(appRoot, template),
-      output: zodJitlessChunkOutput,
+      output: {
+        ...zodJitlessChunkOutput,
+        ...emergencyFileNames(workerFiles, emergencyBuildId),
+      },
     },
   },
-};
+});
+
+/** The hosted build with the emergency worker at each of `workerFiles` and
+ * `emergencyBuildId` in its file names (hosted/deployedServiceWorker.ts). */
+export const hostedBuildConfig = (
+  workerFiles: ReadonlyArray<string>,
+  emergencyBuildId: string,
+) =>
+  defineConfig((configEnv) => {
+    requireHostedSignalingServer(configEnv);
+    requireValidDefaultRelay(configEnv);
+    return {
+      ...hostedConfig(workerFiles, emergencyBuildId),
+      define: hostedBuildIdentityDefines(
+        hostedBuildIdentity(process.env, () => gitHeadCommit(appRoot)),
+      ),
+    };
+  });
 
 /**
  * The hosted app as a static site, and its only build: `npm run build`
@@ -101,13 +129,4 @@ const hostedConfig = {
  * would refuse at load (vite.config.ts). The page names the release tag or
  * commit it was built from (hosted/buildIdentity.ts).
  */
-export default defineConfig((configEnv) => {
-  requireHostedSignalingServer(configEnv);
-  requireValidDefaultRelay(configEnv);
-  return {
-    ...hostedConfig,
-    define: hostedBuildIdentityDefines(
-      hostedBuildIdentity(process.env, () => gitHeadCommit(appRoot)),
-    ),
-  };
-});
+export default hostedBuildConfig(EMERGENCY_WORKER_FILES, EMERGENCY_BUILD_ID);
