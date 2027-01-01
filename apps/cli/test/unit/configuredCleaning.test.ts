@@ -156,6 +156,17 @@ describe("a value in an entry's sentence that is not shown whole", () => {
     },
   );
 
+  test("a long name neither set of terms has is stated with no partner to ask", () => {
+    const [sentence] = sentences(
+      [{ ...SSN, output: LONG }, SSN],
+      termsOver({ id: "ssn" }),
+      termsOver({ id: "date_of_birth" }),
+    );
+    expect(sentence).toMatch(
+      new RegExp(`is removed\\. ${CUT.replaceAll(".", "\\.")}$`),
+    );
+  });
+
   test("a short name has no such statement", () => {
     expect(removed("stray")).toMatch(/is removed\.$/);
     expect(replaced("born")).toMatch(/set input_format in that entry\.$/);

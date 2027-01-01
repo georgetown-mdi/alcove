@@ -80,12 +80,14 @@ function entryChangeLine(
 }
 
 /** {@link entryChangeLine}, saying so where part of it is not shown. The
- * partner is asked for the rest only where the field's name is what is cut:
- * the column and the layout are this party's own. */
+ * partner is asked for the rest only where what is cut is the name of a field
+ * the terms have: a name neither set of terms has, the column and the layout
+ * are this party's own. */
 function entryChangeSentence(change: CleaningEntryChange): Displayable {
   const name = quoted(change.field);
   const sentence = shownSentence(entryChangeLine(name, change));
-  return name.cut ? sentence : withoutAskingPartner(sentence);
+  const inTerms = change.hadField || change.type !== undefined;
+  return name.cut && inTerms ? sentence : withoutAskingPartner(sentence);
 }
 
 /** What `change` does to the cleaning, a sentence for each entry. */
