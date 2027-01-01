@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { commands, page, userEvent } from "vitest/browser";
 
@@ -9,6 +9,7 @@ import { createElement, useState } from "react";
 import "@mantine/core/styles.css";
 
 import { NO_SFTP_SIGN_IN, emptySftpSignIn } from "@exchange/sftpSignIn";
+import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { AppPage } from "@components/AppPage";
 import { SftpSignInFields } from "@web/SftpSignInFields";
 import { useRunSecretRetry } from "@web/useRunSecretRetry";
@@ -17,6 +18,7 @@ import { refusedKeyFiles, withBcryptRounds } from "../sshKeyFileCases";
 import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 import type { SftpSignIn } from "@exchange/sftpSignIn";
 
@@ -56,7 +58,10 @@ const chooseButton = () =>
 const passphrase = () => page.getByLabelText("Passphrase", { exact: true });
 const open = () => page.getByRole("button", { name: /^Open key file/ });
 const cancel = () => page.getByRole("button", { name: "Cancel" });
-const status = () => page.getByRole("status");
+/** The region that says whether the chosen file is open. */
+const status = () => page.getByRole("status").first();
+/** The refusal as the page shows it, before the hidden region that speaks it. */
+const refusalShown = (text: string | RegExp) => page.getByText(text).first();
 
 async function choose(text: string, name = "id_example"): Promise<void> {
   await userEvent.upload(
@@ -104,8 +109,8 @@ describe("the choice between a password and a private key file", () => {
 
       await choose("not a key", "clients.csv");
       await expect
-        .element(page.getByRole("alert"))
-        .toMatchTextContent(/^This is not an SSH private key file\./);
+        .element(refusalShown(/^This is not an SSH private key file\./))
+        .toBeVisible();
       expect(held()).toEqual({ method: "key-file" });
       await expect.element(status()).toHaveTextContent("");
     },
@@ -128,10 +133,62 @@ describe("a private key file that is refused", () => {
         commands.makeSshKeyFile(spec),
       );
       await choose(files[refusal].text);
-      await expect.element(page.getByRole("alert")).toMatchTextContent(shown);
+      await expect.element(refusalShown(shown)).toBeVisible();
       expect(passphrase().query()).toBeNull();
       expect(held()).toEqual({ method: "key-file" });
     });
+});
+
+describe("what follows the file dialog waits until it has closed", () => {
+  test("a refused file is shown at once and spoken after that, by no alert", async () => {
+    renderFields();
+    await radio("Private key file").click();
+    await expect.element(chooseButton()).toBeVisible();
+    const spoken = listenForStatus();
+    onTestFinished(spoken.stop);
+    const chosenAt = performance.now();
+    await choose("not a key", "clients.csv");
+    const refused = refusalShown(/^This is not an SSH private key file\./);
+    await expect.element(refused).toBeVisible();
+    expect(page.getByRole("alert").query()).toBeNull();
+    await expect
+      .poll(spoken.heard, { timeout: 3000 })
+      .toEqual([refused.element().textContent]);
+    expect(performance.now() - chosenAt).toBeGreaterThanOrEqual(
+      AFTER_FILE_DIALOG_MS,
+    );
+  });
+
+  keyFileTest("the passphrase field takes the focus after that", async () => {
+    const { text: encrypted } = await encryptedFile();
+    renderFields();
+    await radio("Private key file").click();
+    await userEvent.click(chooseButton());
+    const chosenAt = performance.now();
+    await choose(encrypted);
+    await expect.element(passphrase()).toBeVisible();
+    await expect.element(passphrase(), { timeout: 3000 }).toHaveFocus();
+    expect(performance.now() - chosenAt).toBeGreaterThanOrEqual(
+      AFTER_FILE_DIALOG_MS,
+    );
+  });
+
+  keyFileTest(
+    "a person who moves on before that keeps their place",
+    async () => {
+      const { text: encrypted } = await encryptedFile();
+      renderFields();
+      await radio("Private key file").click();
+      await choose(encrypted);
+      await expect.element(passphrase()).toBeVisible();
+      const other = page.getByLabelText("Server fingerprint");
+      await other.click();
+      await new Promise((resolve) =>
+        setTimeout(resolve, AFTER_FILE_DIALOG_MS + 200),
+      );
+      await expect.element(other).toHaveFocus();
+    },
+  );
 });
 
 describe("a private key file with a passphrase", () => {
@@ -189,11 +246,13 @@ describe("a private key file with a passphrase", () => {
         );
       await userEvent.keyboard("{Enter}");
       await expect
-        .element(page.getByRole("alert"))
-        .toHaveTextContent(
-          "This browser could not read the key file. It may have been moved, " +
-            "deleted or changed since you chose it. Choose it again.",
-        );
+        .element(
+          refusalShown(
+            "This browser could not read the key file. It may have been moved, " +
+              "deleted or changed since you chose it. Choose it again.",
+          ),
+        )
+        .toBeVisible();
       unread.mockRestore();
       expect(passphrase().query()).toBeNull();
       await expect.element(status()).toHaveTextContent("");
@@ -290,21 +349,16 @@ describe("a key file beside a retry", () => {
     app.render(createElement(AppPage, null, createElement(Retry)));
     await expect.element(chooseButton()).toBeVisible();
     await choose("not a key", "clients.csv");
-    const alerts = page.getByRole("alert");
-    await expect
-      .element(alerts)
-      .toMatchTextContent(/^This is not an SSH private key file\./);
+    const refused = refusalShown(/^This is not an SSH private key file\./);
+    await expect.element(refused).toBeVisible();
 
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect.element(alerts.nth(1)).toBeVisible();
     await expect
-      .element(alerts.first())
-      .toMatchTextContent(/^This is not an SSH private key file\./);
-    await expect
-      .element(alerts.nth(1))
+      .element(page.getByRole("alert"))
       .toHaveTextContent(
         "Choose and open your private key file for the SFTP account.",
       );
+    await expect.element(refused).toBeVisible();
     expect(ran).toBe(0);
   });
 });

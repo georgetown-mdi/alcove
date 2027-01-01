@@ -145,12 +145,14 @@ const answerWith = (tokenMaxAgeDays?: number) => ({
 describe("the web app's screen after one action", () => {
   const FILE = new File(["client_id\n1\n"], "clients.csv");
   const NEXT_FILE = new File(["client_id\n1\n"], "clients-july.csv");
+  const NEXT_CHOICE = { name: NEXT_FILE.name, chosenAt: 3400, dropped: true };
   const SAVED = { invitation: HELD_INVITATION, fileName: "alcove.yaml" };
   const held: WebInviterScreenState = {
     ...WEB_INVITER_SCREEN_INITIAL,
     ...SHARED_HELD,
     sourceFile: FILE,
     reading: true,
+    fileChoice: { name: "clients.csv", chosenAt: 1200, dropped: false },
     saveFields: { ...EMPTY_SAVE_FIELDS, host: "sftp.example.org" },
     saveTerms: HELD_EDITOR,
     savedExchange: SAVED,
@@ -179,6 +181,18 @@ describe("the web app's screen after one action", () => {
       "a read begun",
       { type: "read-started" },
       {
+        fileChoice: undefined,
+        demoActive: false,
+        intakeAlert: undefined,
+        sanitizedNotice: undefined,
+        editorAnnouncement: "",
+      },
+    ],
+    [
+      "a read begun of a file chosen with the drop zone",
+      { type: "read-started", fileChoice: NEXT_CHOICE },
+      {
+        fileChoice: NEXT_CHOICE,
         demoActive: false,
         intakeAlert: undefined,
         sanitizedNotice: undefined,

@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -17,11 +17,13 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   DEMO_SITE_LINK_REFUSAL,
   INVITATION_FILE_DOWNLOAD_LABEL,
+  INVITATION_FILE_EMPTY,
   INVITATION_FILE_NAME,
   INVITATION_FILE_NOT_READ_TEXT,
   INVITATION_FILE_SECRET_NOTE,
   heldInvitationFragment,
 } from "@exchange/invitationFile";
+import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { ConsoleInviterExchangeSection } from "@console/ConsoleInviterExchangeSection";
 import { ConsoleLobby } from "@console/ConsoleLobby";
@@ -41,6 +43,7 @@ import {
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
+import { listenForStatus } from "./spokenStatus";
 
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { GeneratedInvitation } from "@psi/invitation";
@@ -349,6 +352,31 @@ describe("the hosted start page's invitation file", () => {
       ),
     );
     await expectReviewOf(token);
+  });
+
+  test("a refused file is shown at once and spoken once the file dialog has closed, by no alert", async () => {
+    app.render(createElement(WebLobby));
+    await expect
+      .element(page.getByRole("button", { name: "Open an invitation file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+    onTestFinished(status.stop);
+
+    const chosenAt = performance.now();
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([""], INVITATION_FILE_NAME, { type: "text/plain" }),
+    );
+    const refusal = INVITATION_FILE_EMPTY;
+    await expect.element(page.getByText(refusal).first()).toBeVisible();
+    expect(page.getByRole("alert").query()).toBeNull();
+    await expect.poll(status.heard, { timeout: 3000 }).toEqual([refusal]);
+    expect(performance.now() - chosenAt).toBeGreaterThanOrEqual(
+      AFTER_FILE_DIALOG_MS,
+    );
+    expect(navigations).toEqual([]);
   });
 });
 

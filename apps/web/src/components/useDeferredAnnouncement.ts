@@ -8,9 +8,32 @@ export const ARRIVAL_DELAY_MS = 250;
  * closed by then, and the button the focus is back on has been read. */
 export const AFTER_FILE_DIALOG_MS = 1000;
 
+/** How much of {@link AFTER_FILE_DIALOG_MS} is left at `askedAt` for a file
+ * chosen in a file dialog at `chosenAt`, both on the `performance.now()` clock:
+ * none where no dialog was open. */
+export function fileDialogWaitMs(
+  chosenAt: number | undefined,
+  askedAt: number = performance.now(),
+): number {
+  return chosenAt === undefined
+    ? 0
+    : Math.max(0, chosenAt + AFTER_FILE_DIALOG_MS - askedAt);
+}
+
 /** How long after a file is chosen the page speaks of what the choice made
  * ready: the file's name is spoken first. */
 export const AFTER_FILE_NAMED_MS = 2 * AFTER_FILE_DIALOG_MS;
+
+/** How long what follows the name of a file chosen at `chosenAt` waits, asked
+ * as the file's read ends: the name is spoken {@link fileDialogWaitMs} from
+ * then, and has its time. */
+export function fileNamedWaitMs(chosenAt: number, readAt?: number): number {
+  return (
+    fileDialogWaitMs(chosenAt, readAt) +
+    AFTER_FILE_NAMED_MS -
+    AFTER_FILE_DIALOG_MS
+  );
+}
 
 /** How long a line that must be heard waits for the others of its page: the
  * columns a page sends are spoken 600 ms after it arrives. */

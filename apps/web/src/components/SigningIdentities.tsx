@@ -30,6 +30,7 @@ import styles from "@styles/app.module.css";
 
 import {
   AFTER_EVERY_LINE_MS,
+  AFTER_FILE_DIALOG_MS,
   useSpokenAfterOthers,
 } from "./useDeferredAnnouncement";
 import { AsyncConfirmButton } from "./AsyncConfirmButton";
@@ -108,6 +109,13 @@ export function SigningIdentities({
   const spokenOffer = useSpokenIdentityOffer(
     outcome.kind === "made" ? outcome : undefined,
   );
+  const loadedText =
+    outcome.kind !== "loaded"
+      ? ""
+      : outcome.added
+        ? `Loaded "${outcome.name}".`
+        : `"${outcome.name}" is already in this browser.`;
+  const spokenLoaded = useSpokenAfterOthers(loadedText, AFTER_FILE_DIALOG_MS);
 
   const reload = useCallback(
     () =>
@@ -267,15 +275,14 @@ export function SigningIdentities({
         </ul>
       )}
       <StatusRegion>
-        {outcome.kind === "loaded" && (
-          <Alert color="success" role="presentation" mb="sm">
-            {outcome.added
-              ? `Loaded "${outcome.name}".`
-              : `"${outcome.name}" is already in this browser.`}
-          </Alert>
-        )}
+        {spokenLoaded !== "" && <VisuallyHidden>{spokenLoaded}</VisuallyHidden>}
         {spokenOffer !== "" && <VisuallyHidden>{spokenOffer}</VisuallyHidden>}
       </StatusRegion>
+      {loadedText !== "" && (
+        <Alert color="success" role="presentation" mb="sm">
+          {loadedText}
+        </Alert>
+      )}
       {outcome.kind === "made" && (
         <NewIdentityFileOffer
           name={outcome.identity.name}

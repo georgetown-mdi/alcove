@@ -22,6 +22,7 @@ import { SampleCsvLinks } from "@exchange/SampleCsvLinks";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { CSVFirstRows } from "@alcove/csv/file";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { FileChoice } from "@components/FileDropzone";
 import type { FileRejection } from "@mantine/dropzone";
 
 const log = getLogger("DroppedFileIntake");
@@ -36,6 +37,7 @@ export function DroppedFileIntake({
   onDelimiterChange,
   reading,
   acquired,
+  readFrom,
   onFile,
   readFirstRows,
   onLoadSample,
@@ -46,8 +48,10 @@ export function DroppedFileIntake({
   onDelimiterChange: (choice: CsvDelimiterChoice) => void;
   reading: boolean;
   acquired: AcquiredCsv | undefined;
+  /** The choice the file last read was read from. */
+  readFrom: FileChoice | undefined;
   /** The dropped or selected file; the host parses it. */
-  onFile: (file: File) => void;
+  onFile: (file: File, choice: FileChoice) => void;
   /** The first rows of {@link acquired}. */
   readFirstRows: () => Promise<CSVFirstRows>;
   /** Seed the synthetic sample into this exchange in place. */
@@ -76,12 +80,13 @@ export function DroppedFileIntake({
       <FileDropzone
         label="Your data file"
         chosenName={acquired?.fileName}
+        readFrom={readFrom}
         prompt="Drag your CSV here, or select to browse"
         maxMb={maxMb}
         disabled={!delimiterUsable}
-        onFile={(file) => {
+        onFile={(file, choice) => {
           setRefusal(undefined);
-          onFile(file);
+          onFile(file, choice);
         }}
         refusal={refusal}
         onReject={handleReject}

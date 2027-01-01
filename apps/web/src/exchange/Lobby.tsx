@@ -8,6 +8,7 @@ import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { AppPage } from "@components/AppPage";
 import { BusyButton } from "@components/BusyButton";
 import { NewTabLink } from "@components/NewTabLink";
+import { SpokenText } from "@components/SpokenText";
 import styles from "@styles/app.module.css";
 
 import { HOME_HEADLINE, HOME_TAGLINE } from "./homeCopy";
@@ -31,6 +32,9 @@ export interface LobbyProps {
   invitation: LobbyInvitation;
   /** The control that opens an invitation file, under the paste field. */
   invitationFileChooser: ReactNode;
+  /** Whether that control opens the system's file dialog. A refused file is
+   * then spoken once the dialog has closed, and not by an alert. */
+  fileDialogOpens?: boolean;
   /** The card for an exchange with no invitation, beside the other two. */
   withoutInvitation?: ReactNode;
   onExampleData: () => void;
@@ -58,6 +62,7 @@ export function Lobby({
   workingFolder,
   invitation,
   invitationFileChooser,
+  fileDialogOpens = false,
   withoutInvitation,
   onExampleData,
   exampleDataPending = false,
@@ -69,6 +74,7 @@ export function Lobby({
 }: LobbyProps) {
   // Focus the field when the fragment names it.
   const invitationFieldRef = useRef<HTMLTextAreaElement>(null);
+  const fileErrorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (window.location.hash === `#${PASTE_INVITATION_FIELD_ID}`)
       invitationFieldRef.current?.focus();
@@ -137,14 +143,18 @@ export function Lobby({
               </p>
               {invitationFileChooser}
               {invitation.fileError !== undefined && (
-                <Text
-                  role="alert"
-                  c="error"
-                  size="sm"
-                  style={{ whiteSpace: "pre-line" }}
-                >
-                  {invitation.fileError}
-                </Text>
+                <>
+                  <Text
+                    ref={fileErrorRef}
+                    role={fileDialogOpens ? undefined : "alert"}
+                    c="error"
+                    size="sm"
+                    style={{ whiteSpace: "pre-line" }}
+                  >
+                    {invitation.fileError}
+                  </Text>
+                  {fileDialogOpens && <SpokenText parts={[fileErrorRef]} />}
+                </>
               )}
             </div>
           </div>

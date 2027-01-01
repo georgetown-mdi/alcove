@@ -20,10 +20,14 @@ import type { StatusColour } from "@theme";
 export function FocusedAlert({
   color,
   ref,
+  focusWaitMs = 0,
   ...others
 }: Omit<AlertProps, "color" | "role" | "tabIndex"> & {
   color: StatusColour;
   ref: Ref<HTMLDivElement>;
+  /** How long after the box appears the page gives it the focus. Where the
+   * focus is, is looked at after that. */
+  focusWaitMs?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const node = useMergedRef(box, ref);
@@ -31,7 +35,7 @@ export function FocusedAlert({
   useEffect(() => {
     const timer = setTimeout(
       () => setFocusElsewhere(!box.current?.contains(document.activeElement)),
-      ARRIVAL_DELAY_MS,
+      focusWaitMs + ARRIVAL_DELAY_MS,
     );
     return () => clearTimeout(timer);
   }, []);

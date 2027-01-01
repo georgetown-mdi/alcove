@@ -3,6 +3,10 @@ import { useEffect, useRef } from "react";
 import { Alert, Button, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
+import {
+  fileDialogWaitMs,
+  fileNamedWaitMs,
+} from "@components/useDeferredAnnouncement";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { focusIsOnCsvDelimiter } from "@components/CsvDelimiterField";
@@ -15,6 +19,7 @@ import { useNarrowViewport } from "./narrowViewport";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { FileChoice } from "@components/FileDropzone";
 import type { ReactNode } from "react";
 
 /** Where the Customize controls are, as each layout shows them. */
@@ -22,6 +27,21 @@ const CUSTOMIZE_WIDE = "use the Customize list in the This exchange panel";
 const CUSTOMIZE_NARROW = "open Customize at the top of this page";
 
 const READY_LINE = "Ready to continue.";
+
+/** How long the notice about a file waits for the focus: until the file dialog
+ * has closed and, for a file that is kept, its name has been spoken. The wait
+ * is counted from `readAt`, so none is left for a section shown later. */
+function noticeWaitMs(
+  choice: FileChoice | undefined,
+  kept: boolean,
+  readAt: number = performance.now(),
+): number {
+  if (choice === undefined || (!kept && choice.dropped)) return 0;
+  const waitAtRead = kept
+    ? fileNamedWaitMs(choice.chosenAt, readAt)
+    : fileDialogWaitMs(choice.chosenAt, readAt);
+  return Math.max(0, readAt + waitAtRead - performance.now());
+}
 
 /**
  * Step 1 of the inviter spine: the inviter's name and file. Presentational --
@@ -43,6 +63,8 @@ export function YourFileSection({
   linkable,
   usesDefaults,
   alert,
+  fileChoice,
+  fileReadAt,
   notice,
   onContinue,
 }: {
@@ -63,6 +85,12 @@ export function YourFileSection({
    * states them, nor where the file builds none. */
   usesDefaults: boolean;
   alert: AlertContent | undefined;
+  /** The choice, with a drop zone, of the file {@link alert} is about. Left out
+   * where the file was not just chosen with one. */
+  fileChoice?: FileChoice | undefined;
+  /** When the read of that file ended, on the `performance.now()` clock. Left
+   * out, it ended as the section was shown. */
+  fileReadAt?: number | undefined;
   /** An advisory about the read file the operator should see but need not act on
    * before continuing -- the boundary's column-name sanitation. Rendered beside
    * {@link alert}, which is the refusal slot. */
@@ -72,9 +100,28 @@ export function YourFileSection({
   const narrow = useNarrowViewport();
   const nameRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
+  const focusWaitMs = noticeWaitMs(
+    fileChoice,
+    acquired !== undefined,
+    fileReadAt,
+  );
+  // VoiceOver speaks of the closing file dialog over a notice focused as it
+  // closes.
   useEffect(() => {
-    if (!focusIsOnCsvDelimiter() && document.activeElement !== nameRef.current)
-      alertRef.current?.focus();
+    if (alert === undefined) return;
+    const takeFocus = () => {
+      if (
+        !focusIsOnCsvDelimiter() &&
+        document.activeElement !== nameRef.current
+      )
+        alertRef.current?.focus();
+    };
+    if (focusWaitMs === 0) {
+      takeFocus();
+      return;
+    }
+    const timer = setTimeout(takeFocus, focusWaitMs);
+    return () => clearTimeout(timer);
   }, [alert]);
 
   // A delimiter the rule refuses reads nothing: the intake closes and Continue
@@ -109,6 +156,7 @@ export function YourFileSection({
           icon={<IconAlertCircle />}
           mt="md"
           ref={alertRef}
+          focusWaitMs={focusWaitMs}
         >
           {/* sanitizeErrorForDisplay separates a cause chain with newlines;
               pre-line preserves them (its documented rendering contract). */}

@@ -65,6 +65,7 @@ export function WebLobby() {
   return (
     <Lobby
       invitation={invitation}
+      fileDialogOpens
       invitationFileChooser={
         <p>
           <FileButton

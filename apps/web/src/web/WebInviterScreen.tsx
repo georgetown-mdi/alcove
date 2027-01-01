@@ -141,6 +141,7 @@ import type {
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "@exchange/saveExchangeModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { FileChoice } from "@components/FileDropzone";
 
 import type {
   DepositedConnection,
@@ -218,6 +219,7 @@ export function WebInviterScreen() {
     demoActive,
     editor,
     exchangeFiles,
+    fileChoice,
     intakeAlert,
     invitation,
     inviterAllowedRelays,
@@ -244,6 +246,8 @@ export function WebInviterScreen() {
 
   // The file chosen last, whether its read has landed, is under way or failed.
   const chosenFile = useRef<File>(undefined);
+  // When the last read ended, set in the same render as what it found.
+  const [fileReadAt, setFileReadAt] = useState<number>();
 
   // The chosen file is read again by the new delimiter: its rows, columns, and
   // the terms derived from them all come out of the parse, so keeping the
@@ -617,14 +621,14 @@ export function WebInviterScreen() {
   async function readFile(
     file: File,
     delimiter: string | undefined,
-    seed?: { name: string },
+    from: { seedName?: string; fileChoice?: FileChoice } = {},
   ) {
     // The sample seed has its own inviter name so step 1 lands complete; a
     // real drop keeps whatever the operator typed. Read before the dispatch so
     // the derived editor's identity and the name field agree.
-    const identity = seed?.name ?? name;
+    const identity = from.seedName ?? name;
     chosenFile.current = file;
-    dispatch({ type: "read-started", seedName: seed?.name });
+    dispatch({ type: "read-started", ...from });
     const outcome = await csvRead.read(file, delimiter, (read) => {
       const csv: AcquiredCsv = {
         fileName: file.name,
@@ -634,6 +638,7 @@ export function WebInviterScreen() {
         rowCount: read.rows.length,
       };
       const seeded = editorFromCsv(identity, csv);
+      setFileReadAt(performance.now());
       dispatch({
         type: "file-acquired",
         acquired: csv,
@@ -647,6 +652,7 @@ export function WebInviterScreen() {
       });
     });
     if (outcome.kind === "superseded") return;
+    if (outcome.kind !== "accepted") setFileReadAt(performance.now());
     if (outcome.kind === "refused")
       // The refusal names the columns the removal left unnamed, the notice
       // every position the read changed; both apply to the same read.
@@ -689,7 +695,7 @@ export function WebInviterScreen() {
       choice: INITIAL_CSV_DELIMITER_CHOICE,
     });
     void readFile(sampleInviterFile(), undefined, {
-      name: SAMPLE_INVITER_NAME,
+      seedName: SAMPLE_INVITER_NAME,
     });
   }
 
@@ -935,7 +941,10 @@ export function WebInviterScreen() {
                 onDelimiterChange={changeDelimiter}
                 reading={reading}
                 acquired={acquired}
-                onFile={(file) => void readFile(file, csvDelimiter)}
+                readFrom={fileChoice}
+                onFile={(file, choice) =>
+                  void readFile(file, csvDelimiter, { fileChoice: choice })
+                }
                 readFirstRows={readFirstRows}
                 onLoadSample={loadSample}
               />
@@ -947,6 +956,8 @@ export function WebInviterScreen() {
             linkable={linkable}
             usesDefaults={editor !== undefined && editor.draft.keys.length > 0}
             alert={intakeAlert}
+            fileChoice={fileChoice}
+            fileReadAt={fileReadAt}
             notice={sanitizedNotice}
             onContinue={() => {
               if (fileReady) goTo("columns");
