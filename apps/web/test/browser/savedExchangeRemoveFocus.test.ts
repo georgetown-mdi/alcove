@@ -25,13 +25,18 @@ import {
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { SavedExchanges, SavedExchangesHome } from "@recurring/SavedExchanges";
+import {
+  beginAttendedRun,
+  heldRuns,
+  resetAttendedRuns,
+} from "@recurring/attendedRuns";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 /** Where the focus goes once a removal takes its button off the page, under the
- * real router. */
+ * real router, and what goes with the exchange. */
 
 const app = createAppMount();
 
@@ -42,6 +47,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
+  resetAttendedRuns();
   await clearManagedExchanges();
 });
 
@@ -111,6 +117,38 @@ describe("removing an exchange", () => {
     renderAt(`/saved/${record.id}`);
     await remove();
     await expectFocusOn("Recurring exchanges");
+  });
+
+  test("drops the files this window holds of its runs, and no other exchange's", async () => {
+    const removed = await createExchange();
+    const kept = await createExchange();
+    for (const { id } of [removed, kept]) {
+      const run = beginAttendedRun(id);
+      run.hold({
+        runAt: new Date().toISOString(),
+        stopped: false,
+        files: [
+          {
+            kind: "result",
+            fileName: "alcove-results.csv",
+            url: URL.createObjectURL(new Blob(["id\nA-19\n"])),
+          },
+        ],
+        toFolder: [],
+        onScreen: false,
+      });
+      run.end();
+    }
+    renderAt(`/saved/${removed.id}`);
+    await expect
+      .element(page.getByRole("link", { name: /Download result/ }))
+      .toBeInTheDocument();
+
+    await remove();
+
+    await expectFocusOn("Recurring exchanges");
+    expect(heldRuns(removed.id)).toEqual([]);
+    expect(heldRuns(kept.id)).toHaveLength(1);
   });
 
   test("that was the last one on the home route gives the focus to the quick path's heading", async () => {

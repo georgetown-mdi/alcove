@@ -9,6 +9,7 @@ import {
   retainParkedResults,
   runReceiptFileName,
   runResultsFileName,
+  withoutRunFilesNote,
 } from "../../../src/psi/parkedResults.js";
 
 import type {
@@ -235,6 +236,7 @@ describe("what a stored set of parked results admits", () => {
         recordNotWritten: "ungranted",
       },
       { kind: "files-not-kept", runAt: RUN_AT },
+      { kind: "files-not-downloaded", runAt: RUN_AT, files: ["result"] },
     ];
     for (const entry of entries) {
       expect(parseParkedResults(results(entry))).toEqual(results(entry));
@@ -265,6 +267,33 @@ describe("what a stored set of parked results admits", () => {
     ])
       expect(() =>
         parseParkedResults(stored({ ...entry, ...extra })),
+      ).toThrow();
+  });
+
+  test("rejects a files-not-downloaded entry that names no file, or holds more than names", () => {
+    const entry = {
+      kind: "files-not-downloaded",
+      runAt: RUN_AT,
+      files: ["result", "record", "keys", "receipt"],
+      fallback: "write-failed",
+      stopped: true,
+    };
+    const stored = (value: object) => ({
+      version: PARKED_RESULTS_VERSION,
+      entries: [value],
+    });
+    expect(parseParkedResults(stored(entry))).toEqual(stored(entry));
+    for (const change of [
+      { files: [] },
+      { files: ["alcove-results.csv"] },
+      { csv: new Blob(["a"]) },
+      { fileName: "alcove-results.csv" },
+      { matchedRecordCount: 1 },
+      { pairTableFactors: { local: 12_345, partner: 678 } },
+      { directoryName: "Riverbend" },
+    ])
+      expect(() =>
+        parseParkedResults(stored({ ...entry, ...change })),
       ).toThrow();
   });
 
@@ -460,6 +489,44 @@ describe("adding a run's entry", () => {
     expect(refused.entries).toEqual([
       { kind: "storage-refused", runAt: RUN_AT },
     ]);
+  });
+
+  test("keeps the run's place where a later run is already recorded", () => {
+    const later = parked("2026-03-08T09:00:00.000Z");
+    const both = appendParkedResults(
+      appendParkedResults(undefined, parked()),
+      later,
+    );
+    const refused = { kind: "storage-refused", runAt: RUN_AT } as const;
+    expect(appendParkedResults(both, refused).entries).toEqual([
+      refused,
+      later,
+    ]);
+  });
+});
+
+describe("removing the note of files that were not downloaded", () => {
+  const note = {
+    kind: "files-not-downloaded",
+    runAt: RUN_AT,
+    files: ["result"],
+  } as const;
+
+  test("leaves nothing where it was the only entry", () => {
+    expect(
+      withoutRunFilesNote(appendParkedResults(undefined, note), RUN_AT),
+    ).toBeUndefined();
+  });
+
+  test("leaves every other run's entry, and another entry of the run's", () => {
+    const later = { ...note, runAt: "2026-03-08T09:00:00.000Z" };
+    const both = appendParkedResults(
+      appendParkedResults(undefined, note),
+      later,
+    );
+    expect(withoutRunFilesNote(both, RUN_AT)?.entries).toEqual([later]);
+    const kept = appendParkedResults(undefined, parked());
+    expect(withoutRunFilesNote(kept, RUN_AT)).toEqual(kept);
   });
 });
 

@@ -871,7 +871,7 @@ export function runHistoryEntries(
 const HELD_UPDATE_REASONS: Readonly<Record<AppUpdateHolder, string>> = {
   run: "an exchange was running",
   file: "a page had an invitation or a file open",
-  results: "a page showed results",
+  results: "a page showed results or a run's files were not downloaded",
   edits: "a change was not saved",
 };
 

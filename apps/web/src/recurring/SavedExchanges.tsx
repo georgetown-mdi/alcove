@@ -99,6 +99,7 @@ import {
 import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
 import { PARTNER_NAME_NOTE } from "./managedDetailModel";
+import { dropRunsOfRemovedExchange } from "./attendedRuns";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedBackupImportedNotices } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -628,6 +629,7 @@ export function DeleteExchangeButton({
         // A rejected delete (transaction abort, quota, a blocked open) leaves
         // the row standing, so the confirm stays open with the failure.
         await deleteManagedExchange(id);
+        dropRunsOfRemovedExchange(id);
         await onDeleted();
       }}
     >

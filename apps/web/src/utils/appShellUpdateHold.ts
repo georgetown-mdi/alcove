@@ -25,7 +25,7 @@ import type { AppUpdateHolder } from "./appUpdateHolder";
 /** The holders a leave-page prompt is armed for. */
 export type AppUpdateHolderAcrossWindows = Extract<
   AppUpdateHolder,
-  "run" | "file"
+  "run" | "file" | "results"
 >;
 
 /** The prefix of every cross-window hold's Web Locks name. */
@@ -48,6 +48,7 @@ export function appUpdateHolderOfHoldLock(
 ): AppUpdateHolderAcrossWindows | undefined {
   if (name === appShellUpdateHoldLockName("run")) return "run";
   if (name === appShellUpdateHoldLockName("file")) return "file";
+  if (name === appShellUpdateHoldLockName("results")) return "results";
   if (
     name === APP_SHELL_UPDATE_HOLD_LOCK_NAME ||
     name.startsWith(`${APP_SHELL_UPDATE_HOLD_LOCK_NAME}:`)

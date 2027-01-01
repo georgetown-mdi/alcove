@@ -307,6 +307,10 @@ export interface ManagedRunDriverConfig {
    * the working folder afterwards. Optional: a caller with no folder omits it,
    * and the keys are dropped. */
   onDisclosureRecord?: OnDisclosureRecord;
+  /** The exchange with the partner has ended, completed or not: what is left
+   * of the run is this party's own closing steps, which an abort would only cut
+   * short. Not called on a run that ended before the data exchange. */
+  onExchangeEnded?: () => void;
   /** What the run's enrollment at the default relay came to, once it ends:
    * the refusal where it failed, `undefined` where it confirmed. Optional: an
    * attended run shows the refusal as a notice and omits it, and a scheduled
@@ -378,6 +382,7 @@ export function runManagedExchangeInBrowser(
     onResolvedMatching,
     onPairTableFactors,
     onDisclosureRecord,
+    onExchangeEnded,
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
@@ -785,6 +790,7 @@ export function runManagedExchangeInBrowser(
           );
           exchangeCompleted = true;
           liveAbortMarker = undefined;
+          onExchangeEnded?.();
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
@@ -825,6 +831,7 @@ export function runManagedExchangeInBrowser(
           return outputs;
         } catch (error) {
           runFailure = error;
+          if (!exchangeCompleted) onExchangeEnded?.();
           // A cancel told the partner in cutRunOnCancel, and the partner's own
           // abort is not echoed.
           if (

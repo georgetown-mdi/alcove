@@ -3,18 +3,22 @@
  * exchange's working folder: the results, the signed receipt, and the run's
  * record with its keys. The completion surface offers each of
  * them as a download either way, so a write that did not land states what
- * happened and points at the downloads rather than standing in for them. A run
- * that stopped after it sent has no downloads, and its notice says so. A run
- * whose page was left leaves an entry for the next visit instead. No React, no
- * I/O.
+ * happened and points at the downloads rather than standing in for them. Files
+ * the folder did not take also leave a note for a later visit, until they are
+ * downloaded. No React, no I/O.
  */
 
+import { RUN_FILE_KINDS } from "@psi/parkedResults";
+
+import type {
+  ParkedResultsFallback,
+  RunFileKind,
+  RunFilesNotDownloaded,
+} from "@psi/parkedResults";
 import type {
   ResultsDelivery,
   RunRecordFolderWrite,
-  RunResultsFolderWrite,
 } from "@psi/managed/managedWorkingDirectory";
-import type { RunFilesNotKept, RunRecordNotWritten } from "@psi/parkedResults";
 
 /** How writing a run's record files into a held folder turned out. */
 export type RunRecordDelivery = Exclude<
@@ -121,57 +125,22 @@ export function attendedFolderWriteNote(
   };
 }
 
-/** What an attended run wrote, or could not, once its page was left. */
-export interface LeftPageRun {
-  /** The instant the run's files are stamped with. */
+/** The note a run leaves for a later visit while `missing`, the files that are
+ * neither in the folder nor downloaded, names any. It holds nothing of them. */
+export function runFilesNote(run: {
   runAt: string;
-  results?: RunResultsFolderWrite;
-  receipt?: RunResultsFolderWrite;
-  record?: RunRecordDelivery;
-  /** Whether the run stopped after it sent, rather than completing. */
   stopped: boolean;
-  /** Whether the accounting of disclosures refused the run's record. */
-  disclosureNotFiled: boolean;
-}
-
-function notWritten<T extends { kind: string }>(
-  write: T | undefined,
-): write is Exclude<T, { kind: "written" }> {
-  return write !== undefined && write.kind !== "written";
-}
-
-/** The one entry a run whose page was left leaves for the next visit, or
- * `undefined` where the folder took every file. It names the files that are
- * missing and holds nothing of them. */
-export function leftPageEntry(
-  run: LeftPageRun,
-): RunRecordNotWritten | RunFilesNotKept | undefined {
-  const { runAt, results, receipt, record } = run;
-  const unfiled = run.disclosureNotFiled
-    ? ({ disclosureNotFiled: true } as const)
-    : {};
-  const recordState = notWritten(record)
-    ? { recordNotWritten: record.kind }
-    : undefined;
-  const missing = [results, receipt].find((write) => notWritten(write));
-  if (missing !== undefined)
-    return {
-      kind: "files-not-kept",
-      runAt,
-      ...(missing.kind === "no-folder" ? {} : { fallback: missing.kind }),
-      ...(notWritten(results) ? { resultsNotKept: true } : {}),
-      ...(notWritten(receipt) ? { receiptNotKept: true } : {}),
-      ...recordState,
-      ...unfiled,
-    };
-  if (recordState === undefined) return undefined;
+  fallback: ParkedResultsFallback | undefined;
+  missing: ReadonlyArray<RunFileKind>;
+}): RunFilesNotDownloaded | undefined {
+  const { runAt, stopped, fallback, missing } = run;
+  if (missing.length === 0) return undefined;
   return {
-    kind: "record-not-written",
+    kind: "files-not-downloaded",
     runAt,
-    ...recordState,
-    ...unfiled,
-    ...(run.stopped ? { stopped: true } : {}),
-    attended: true,
+    files: RUN_FILE_KINDS.filter((kind) => missing.includes(kind)),
+    ...(fallback !== undefined ? { fallback } : {}),
+    ...(stopped ? { stopped: true } : {}),
   };
 }
 
@@ -182,8 +151,8 @@ export const ACCOUNTING_SHOWS_DISCLOSURE =
 
 /** What the surface says about the record files of an attended run that stopped
  * after it sent: a notice where they are in the folder, and a warning where they
- * are not, since a stopped run offers no download of them. `filed` is whether the
- * accounting took the record; where it did not, the run's own warning says so. */
+ * are not. `filed` is whether the accounting took the record; where it did not,
+ * the run's own warning says so. */
 export function stoppedRunRecordNote(
   directoryName: string,
   record: RunRecordDelivery,

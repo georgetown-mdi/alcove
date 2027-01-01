@@ -2,8 +2,6 @@
 
 import { afterEach, beforeEach, expect, inject, test, vi } from "vitest";
 
-import Peer from "peerjs";
-
 import { page } from "vitest/browser";
 
 import { createElement } from "react";
@@ -11,10 +9,6 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { releasableTermsRotation } from "@alcove/exchange/protocolSetup";
-import { runExchange } from "@alcove/exchange/exchange";
 
 import {
   clearManagedExchanges,
@@ -23,31 +17,27 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { authenticateExchange } from "@psi/authenticateExchange";
-import { boundPeerSignaling } from "@psi/transport/signalingBounds";
-import { browserPsiEngineFactory } from "@psi/workers/psiCryptoWorkerClient";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
-import { listenAsInviter } from "@psi/transport/rendezvous";
-import { loadWebPsiEngine } from "@psi/webPsiEngine";
 import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
-import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
-import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { readUnfiledDisclosures } from "@psi/unfiledDisclosureStore";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runMayHaveSentNotice } from "@psi/runWarnings";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { unfiledExchangeFlagged } from "@psi/unfiledDisclosureFlag";
-import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
 import { canReachServer } from "../utils/pspiFixtures.js";
 
+import {
+  MATCHING_INPUT_CSV,
+  PARTNER_TERMS,
+  createRecurringPartner,
+} from "./recurringPartner";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type * as ManagedRunDriverModule from "@psi/managed/managedRunDriver";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
@@ -74,18 +64,10 @@ const endpoint: WebRTCEndpoint = {
   path: "/api/",
 };
 
-const terms = getDefaultLinkageTerms(
-  "County Health Dept",
-  inferMetadata(["ssn", "first_name", "last_name", "date_of_birth"], []),
-);
-
-const INPUT_CSV =
-  "ssn,first_name,last_name,date_of_birth\n536221234,ADA,LOVELACE,01/01/1990\n";
 const FOLDER_NAME = "closed-tab-acceptor";
 
 const app = createAppMount();
-const peers: Array<Peer> = [];
-const connections: Array<MessageConnection> = [];
+const partner = createRecurringPartner(endpoint);
 const tabs: Array<Window> = [];
 
 beforeEach(async () => {
@@ -96,9 +78,7 @@ afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   for (const tab of tabs.splice(0)) tab.close();
-  for (const connection of connections.splice(0))
-    void connection.close().catch(() => undefined);
-  for (const peer of peers.splice(0)) peer.destroy();
+  partner.close();
   await clearManagedExchanges();
   const root = await navigator.storage.getDirectory();
   await root
@@ -115,13 +95,13 @@ async function savedExchange(
     create: true,
   });
   const writable = await file.createWritable();
-  await writable.write(INPUT_CSV);
+  await writable.write(MATCHING_INPUT_CSV);
   await writable.close();
   return createManagedExchange({
     label: "Riverbend quarterly",
     exchangeFile: composeManagedExchangeFile({
       connection: endpoint,
-      linkageTerms: terms,
+      linkageTerms: PARTNER_TERMS,
     }),
     side: "acceptor",
     sharedSecret,
@@ -185,68 +165,6 @@ async function runInItsOwnTab(
   return { tab, running };
 }
 
-/**
- * The partner, in this page: a party of the same exchange that resolves once
- * it has read the whole payload the other tab sent. It then sends its own, or
- * holds, so that the other tab's run stays past its send.
- */
-async function partnerThatReadsThePayload(
-  sharedSecret: string,
-  then: "answers" | "holds",
-): Promise<void> {
-  const peer = await listenAsInviter(sharedSecret, endpoint, {
-    peerFactory: (id, options) => {
-      const built = boundPeerSignaling(
-        new Peer(id, {
-          ...options,
-          config: { ...options.config, iceServers: [] },
-        }),
-      );
-      peers.push(built);
-      return built;
-    },
-  });
-  const connection = await openPeerMessageConnection(
-    await waitForIncomingConnection(peer),
-  );
-  connections.push(connection);
-  const auth = await authenticateExchange(
-    connection,
-    "responder",
-    sharedSecret,
-  );
-  const prepared = prepareManagedRerunExchange(
-    composeManagedExchangeFile({ connection: endpoint, linkageTerms: terms }),
-    [
-      {
-        ssn: "536221234",
-        first_name: "ADA",
-        last_name: "LOVELACE",
-        date_of_birth: "01/01/1990",
-      },
-    ],
-    ["ssn", "first_name", "last_name", "date_of_birth"],
-  );
-  const psiLibrary = await loadWebPsiEngine();
-  await new Promise<void>((resolve, reject) => {
-    runExchange(auth.connection, "responder", prepared, {
-      psiLibrary,
-      psiEngineFactory: browserPsiEngineFactory(),
-      rotation: releasableTermsRotation({
-        inputs: auth.nextSecretInputs,
-        store: () => undefined,
-      }),
-      // The responder reads the partner's payload before it sends its own.
-      beforePayloadSend: () => {
-        resolve();
-        return then === "holds"
-          ? new Promise<void>(() => undefined)
-          : undefined;
-      },
-    }).catch(reject);
-  });
-}
-
 /** What this browser holds of the exchange's runs, read as a later visit
  * reads it. */
 async function heldAfterwards(id: string) {
@@ -271,9 +189,9 @@ test(
     const sharedSecret = generateSharedSecret();
     const record = await savedExchange(sharedSecret);
     const startedAt = Date.now();
-    const partner = partnerThatReadsThePayload(sharedSecret, "holds");
+    const payloadRead = partner.readThePayload(sharedSecret, "holds");
     const { tab } = await runInItsOwnTab(record);
-    await partner;
+    await payloadRead;
 
     tab.close();
     await vi.waitFor(async () => {
@@ -334,9 +252,9 @@ test(
       );
     const sharedSecret = generateSharedSecret();
     const record = await savedExchange(sharedSecret);
-    const partner = partnerThatReadsThePayload(sharedSecret, "answers");
+    const payloadRead = partner.readThePayload(sharedSecret, "answers");
     const { running } = await runInItsOwnTab(record);
-    await partner;
+    await payloadRead;
     await running;
 
     expect(await heldAfterwards(record.id)).toMatchObject({

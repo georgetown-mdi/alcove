@@ -426,22 +426,24 @@ describe("a scheduled run and a waiting app-shell update", () => {
     const shell = await registerShell(true);
     const { seams, attempts } = seamsForDueWindow(dueRecord());
 
-    const releasePrompt = holdAppShellUpdateAcrossWindows("run");
-    await tickManagedSchedules(seams);
-    releasePrompt();
+    for (const holder of ["run", "results"] as const) {
+      const releasePrompt = holdAppShellUpdateAcrossWindows(holder);
+      await tickManagedSchedules(seams);
+      releasePrompt();
+    }
 
     const releaseView = holdAppShellUpdateHere("results");
     await tickManagedSchedules(seams);
     releaseView();
 
-    expect(attempts()).toBe(2);
+    expect(attempts()).toBe(3);
     expect(shell.reload).not.toHaveBeenCalled();
 
     await vi.waitFor(async () => {
       const { held } = await navigator.locks.query();
-      expect(held?.map((lock) => lock.name)).not.toContain(
-        appShellUpdateHoldLockName("run"),
-      );
+      const names = held?.map((lock) => lock.name);
+      expect(names).not.toContain(appShellUpdateHoldLockName("run"));
+      expect(names).not.toContain(appShellUpdateHoldLockName("results"));
     });
     await tickManagedSchedules(seams);
     expect(shell.reload).toHaveBeenCalledTimes(1);
@@ -507,6 +509,7 @@ describe("a scheduled run and a waiting app-shell update", () => {
   test.each<[AppUpdateHolder, () => () => void]>([
     ["run", () => holdAppShellUpdateAcrossWindows("run")],
     ["file", () => holdAppShellUpdateAcrossWindows("file")],
+    ["results", () => holdAppShellUpdateAcrossWindows("results")],
     ["run", () => holdAppShellUpdateHere("run")],
     ["file", () => holdAppShellUpdateHere("file")],
     ["results", () => holdAppShellUpdateHere("results")],
@@ -828,7 +831,7 @@ describe("writing a run's results into the granted folder", () => {
   test("is reached from the scheduled run and the attended run of a recurring exchange, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RESULTS_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: writeUnattendedResultsToFolder",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeFiles",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run",
     ]);
   });
 
@@ -848,7 +851,7 @@ describe("writing a run's results into the granted folder", () => {
   test("writes the signed receipt there from both runs, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RECEIPT_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: deliverUnattendedReceipt",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeFiles",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run",
     ]);
   });
 

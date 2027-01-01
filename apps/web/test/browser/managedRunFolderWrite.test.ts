@@ -22,10 +22,12 @@ import {
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "@recurring/managedCronExportModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { noteUnfiledDisclosureRun } from "@psi/unfiledDisclosureStore";
 import { readParkedResults } from "@psi/parkedResultsStore";
+import { resetAttendedRuns } from "@recurring/attendedRuns";
 
 import { builtDisclosure } from "../utils/disclosureFixtures";
 
@@ -36,6 +38,7 @@ import { holdRunLockElsewhere } from "./runLockReadings";
 
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
+import type * as RunOutputs from "@psi/runOutputs";
 import type * as WorkingDirectory from "@psi/managed/managedWorkingDirectory";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -44,15 +47,18 @@ import type { RunResultsFolderWrite } from "@psi/managed/managedWorkingDirectory
 // An attended run of a recurring exchange writes its results into the working
 // folder the operator granted, under the name a scheduled run would use, and
 // still offers the download, and writes its exchange record there with the
-// record's keys, as a run that stopped after it sent does. A write that does not land is reported beside the download, which stays, or,
-// where the page was left, at the next visit. An exchange holding no folder
-// grant writes nothing. A signed receipt goes with the results.
+// record's keys, as a run that stopped after it sent does. A write that does
+// not land is reported beside the download, which stays, or, where the page was
+// left, on the exchange's page with the files themselves, until the window
+// closes. An exchange holding no folder grant writes nothing. A signed receipt
+// goes with the results.
 
 const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
 const RUN_AT = "2026-03-01T14:00:00.000Z";
 const LABEL = "Riverbend quarterly";
-const RESULTS_LOST_LOG =
-  "the working folder did not take the run's results, and this browser kept no copy";
+// The write's error where a folder already has the file's name.
+const NAME_TAKEN =
+  "TypeMismatchError: The path supplied exists, but was not an entry of requested type.";
 const RECEIPT_JSON = '{"receipt":true}';
 
 vi.mock("@tanstack/react-router", async () =>
@@ -92,10 +98,12 @@ const stub = vi.hoisted(() => ({
 // stamp at a fixed instant so the written name is known.
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
+  const { failedRunRecordOffer } =
+    await vi.importActual<typeof RunOutputs>("@psi/runOutputs");
   return {
     ...actual,
     runManagedExchangeInBrowser: (config: {
-      urls: { create: (blob: Blob) => string };
+      urls: RunOutputs.ObjectUrls;
       onDisclosureRecord?: (audit: BuiltExchangeRecord, filed: boolean) => void;
     }) => {
       if (stub.audit !== undefined)
@@ -110,6 +118,10 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
       const blob = new Blob([RESULTS_CSV], { type: "text/csv" });
       const { holdRun } = stub;
       if (holdRun !== undefined) stub.started?.();
+      const record =
+        stub.audit === undefined
+          ? {}
+          : { record: failedRunRecordOffer(stub.audit, config.urls).downloads };
       const receipt = stub.signs
         ? {
             receipt: {
@@ -126,12 +138,14 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
         exchange:
           stub.intersectionCount !== undefined
             ? {
+                ...record,
                 ...receipt,
                 kind: "counted",
                 intersectionCount: stub.intersectionCount,
                 countReportedByPartner: false,
               }
             : {
+                ...record,
                 ...receipt,
                 kind: "matched",
                 resultsUrl: stub.allocated
@@ -275,6 +289,39 @@ async function runToCompletion(): Promise<void> {
     .toBeInTheDocument();
 }
 
+/** The section offering the files this window holds of earlier runs. */
+const heldFiles = () =>
+  page.getByRole("heading", { level: 2, name: "Files from your runs" });
+
+/** The names of the files the page offers, in order. */
+function offeredFiles(): Array<string> {
+  return [
+    ...app.container.querySelectorAll<HTMLAnchorElement>("a[download]"),
+  ].map((link) => link.download);
+}
+
+/** Follow the page's link to `fileName`, without the browser's own download,
+ * and return what the link holds. */
+async function takeFile(fileName: string): Promise<string> {
+  const link = app.container.querySelector<HTMLAnchorElement>(
+    `a[download="${fileName}"]`,
+  );
+  if (link === null) throw new Error(`no link offers ${fileName}`);
+  const content = await (await fetch(link.href)).text();
+  link.addEventListener("click", (event) => event.preventDefault(), {
+    once: true,
+  });
+  link.click();
+  return content;
+}
+
+/** Whether the browser would ask before this window closes or reloads. */
+function unloadWouldBeConfirmed(): boolean {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 beforeEach(async () => {
   await clearManagedExchanges();
 });
@@ -282,6 +329,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
+  resetAttendedRuns();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   stub.allocated = true;
@@ -323,10 +371,7 @@ describe("an attended run of an exchange holding a folder grant", () => {
   });
 
   test("keeps the download, reports a write that did not land beside it, and leaves a folder already under the results name", async () => {
-    expectConsole(
-      "error",
-      "TypeMismatchError: The path supplied exists, but was not an entry of requested type.",
-    );
+    expectConsole("error", NAME_TAKEN);
     const folder = await opfsFolder("attended-write-fails");
     const fileName = runResultsFileName(LABEL, RUN_AT);
     // A folder already under the results name makes the file write refuse.
@@ -393,10 +438,7 @@ describe("the signed receipt of an attended run holding a folder grant", () => {
   });
 
   test("is stated beside its download where the folder did not take it", async () => {
-    expectConsole(
-      "error",
-      "TypeMismatchError: The path supplied exists, but was not an entry of requested type.",
-    );
+    expectConsole("error", NAME_TAKEN);
     stub.signs = true;
     const folder = await opfsFolder("attended-receipt-refused");
     await folder.getDirectoryHandle(receiptFile, { create: true });
@@ -571,7 +613,7 @@ describe("the exchange record of an attended run holding a folder grant", () => 
       state: { stopped: true },
     },
   ])(
-    "leaves the next visit a note where the page was left and the folder refused it ($outcome)",
+    "is offered at the exchange's page, and noted for a later visit, where the page was left and the folder refused it ($outcome)",
     async ({ outcome, state }) => {
       // Within the retention, which drops an older note at the read.
       const createdAt = new Date().toISOString();
@@ -605,17 +647,50 @@ describe("the exchange record of an attended run holding a folder grant", () => 
           results: {
             entries: [
               {
-                kind: "record-not-written",
+                kind: "files-not-downloaded",
                 runAt: createdAt,
-                recordNotWritten: "write-failed",
-                attended: true,
+                files: ["record", "keys"],
+                fallback: "write-failed",
                 ...state,
               },
             ],
           },
         });
+
+      app.render(createElement(ManagedRunSurface, { id }));
+      await expect.element(heldFiles()).toBeInTheDocument();
+      expect(offeredFiles()).toEqual([
+        `alcove-record-${recordFileStamp(createdAt)}.json`,
+        keysFile,
+      ]);
+      expect(app.container.textContent).toContain(
+        "Not written to your folder. Check that the folder still exists",
+      );
     },
   );
+
+  test("is offered beside the failure where there was no folder for it", async () => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    expectConsole("error", "Error: the channel dropped");
+    stub.audit = await builtDisclosure({
+      createdAt: CREATED_AT,
+      outcome: "receipt-swap-terminated",
+    });
+    stub.fails = new Error("the channel dropped");
+    await renderWith(undefined);
+    await userEvent.upload(
+      page.elementLocator(await inputFileField()),
+      new File(["ssn\n"], "input.csv", { type: "text/csv" }),
+    );
+
+    await runToFailure();
+
+    await expect.element(heldFiles()).toBeInTheDocument();
+    expect(offeredFiles()).toEqual(RECORD_FILES);
+    expect(JSON.parse(await takeFile(RECORD_FILES[0]))).toMatchObject({
+      outcome: "receipt-swap-terminated",
+    });
+  });
 });
 
 describe("an attended run that completes after its page was left", () => {
@@ -661,18 +736,17 @@ describe("an attended run that completes after its page was left", () => {
     return id;
   }
 
-  /** Open the exchange's page again and wait for its note of the run. */
-  async function expectNoteAtNextVisit(
-    id: string,
-    message: string,
-  ): Promise<void> {
-    await expect
-      .poll(() => readParkedResults(id))
-      .toMatchObject({ kind: "parked" });
+  /** Open the exchange's page again and wait for the files it offers. */
+  async function offeredAtNextVisit(id: string): Promise<Array<string>> {
     app.render(createElement(ManagedRunSurface, { id }));
-    await expect
-      .element(page.getByText(message, { exact: false }))
-      .toBeInTheDocument();
+    await expect.element(heldFiles()).toBeInTheDocument();
+    return offeredFiles();
+  }
+
+  /** The names of a run's record files, and then its keys. */
+  function recordFileNames(createdAt: string): [string, string] {
+    const stem = `alcove-record-${recordFileStamp(createdAt)}`;
+    return [`${stem}.json`, `${stem}.keys.json`];
   }
 
   test("writes its results to the folder with its record", async () => {
@@ -695,52 +769,59 @@ describe("an attended run that completes after its page was left", () => {
     expect(await written.text()).toBe(RESULTS_CSV);
     await flushPendingUpdates();
     expect(await readParkedResults(id)).toEqual({ kind: "none" });
+    expect(unloadWouldBeConfirmed()).toBe(false);
   });
 
-  test("says at the next visit that results the folder did not take were not kept, until they are cleared", async () => {
+  test("offers results the folder did not take until the window closes, and asks before it does until they are downloaded", async () => {
+    expectConsole("error", NAME_TAKEN);
     const createdAt = new Date().toISOString();
     stub.audit = await builtDisclosure({ createdAt });
     const folder = await opfsFolder("attended-results-refused-after-leaving");
-    await folder.getDirectoryHandle(runResultsFileName(LABEL, createdAt), {
-      create: true,
-    });
-    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    const resultsFile = runResultsFileName(LABEL, createdAt);
+    await folder.getDirectoryHandle(resultsFile, { create: true });
 
     const id = await completeAfterLeaving(folder);
 
-    await expectNoteAtNextVisit(
-      id,
-      "The run completed, but its results were not kept: writing to the " +
-        "folder you chose failed.",
-    );
-    expect(error).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining(RESULTS_LOST_LOG),
-      expect.objectContaining({ name: "TypeMismatchError" }),
-    );
-    expect(await readParkedResults(id)).toEqual({
-      kind: "parked",
-      results: {
-        version: PARKED_RESULTS_VERSION,
-        entries: [
-          {
-            kind: "files-not-kept",
-            runAt: createdAt,
-            fallback: "write-failed",
-            resultsNotKept: true,
-          },
-        ],
-      },
-    });
+    await expect
+      .poll(() => readParkedResults(id))
+      .toEqual({
+        kind: "parked",
+        results: {
+          version: PARKED_RESULTS_VERSION,
+          entries: [
+            {
+              kind: "files-not-downloaded",
+              runAt: createdAt,
+              files: ["result"],
+              fallback: "write-failed",
+            },
+          ],
+        },
+      });
+    expect(unloadWouldBeConfirmed()).toBe(true);
+    expect(await offeredAtNextVisit(id)).toEqual([resultsFile]);
+    await expect
+      .element(page.getByRole("button", { name: "Run exchange" }))
+      .toBeEnabled();
+    // The note is for a visit that no longer has the files.
+    expect(app.container.textContent).not.toContain("Not downloaded:");
 
-    await page.getByRole("button", { name: "Clear what is kept here" }).click();
-    await page.getByRole("button", { name: "Clear these results" }).click();
+    expect(await takeFile(resultsFile)).toBe(RESULTS_CSV);
+
+    await expect
+      .element(page.getByText("Downloaded", { exact: true }))
+      .toBeInTheDocument();
+    expect(unloadWouldBeConfirmed()).toBe(false);
     await expect.poll(() => readParkedResults(id)).toEqual({ kind: "none" });
+    expect(offeredFiles()).toEqual([resultsFile]);
   });
 
-  test("names every file the folder did not take in one note", async () => {
+  test("names every file the folder did not take in one note, and clears them with it", async () => {
     const createdAt = new Date().toISOString();
-    const keysFile = `alcove-record-${recordFileStamp(createdAt)}.keys.json`;
+    const [recordFile, keysFile] = recordFileNames(createdAt);
     expectConsole("error", `Error: the folder already holds ${keysFile}`);
+    expectConsole("error", NAME_TAKEN);
+    expectConsole("error", NAME_TAKEN);
     stub.audit = await builtDisclosure({ createdAt });
     stub.signs = true;
     const folder = await opfsFolder("attended-all-refused-after-leaving");
@@ -750,49 +831,63 @@ describe("an attended run that completes after its page was left", () => {
       runReceiptFileName(LABEL, createdAt),
     ])
       await folder.getDirectoryHandle(name, { create: true });
-    vi.spyOn(log, "error").mockImplementation(() => undefined);
 
     const id = await completeAfterLeaving(folder);
 
-    await expectNoteAtNextVisit(
-      id,
-      "The run completed, but its results and signed receipt were not kept: " +
-        "writing to the folder you chose failed.",
-    );
-    expect(await readParkedResults(id)).toMatchObject({
-      results: {
-        entries: [
-          {
-            kind: "files-not-kept",
-            runAt: createdAt,
-            resultsNotKept: true,
-            receiptNotKept: true,
-            recordNotWritten: "write-failed",
-          },
-        ],
-      },
-    });
+    await expect
+      .poll(() => readParkedResults(id))
+      .toMatchObject({
+        results: {
+          entries: [
+            {
+              kind: "files-not-downloaded",
+              runAt: createdAt,
+              files: ["result", "record", "keys", "receipt"],
+            },
+          ],
+        },
+      });
+    expect(await offeredAtNextVisit(id)).toEqual([
+      runResultsFileName(LABEL, createdAt),
+      recordFile,
+      keysFile,
+      "alcove-receipt-stub.json",
+    ]);
+    const { href } =
+      app.container.querySelector<HTMLAnchorElement>("a[download]") ??
+      document.createElement("a");
+
+    await page.getByRole("button", { name: "Clear what is kept here" }).click();
+    await expect
+      .element(page.getByText("Files not yet downloaded go too."))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Clear these results" }).click();
+
+    await expect.element(heldFiles()).not.toBeInTheDocument();
+    expect(await readParkedResults(id)).toEqual({ kind: "none" });
+    expect(unloadWouldBeConfirmed()).toBe(false);
+    await expect(fetch(href)).rejects.toThrow();
   });
 
-  test("says at the next visit that a run with no folder kept nothing", async () => {
+  test("offers every file of a run that had no folder", async () => {
     vi.stubGlobal("showDirectoryPicker", undefined);
     const createdAt = new Date().toISOString();
     stub.audit = await builtDisclosure({ createdAt });
 
     const id = await leaveThenComplete(undefined);
 
-    await expectNoteAtNextVisit(
-      id,
-      "left its page before downloading its files. The run completed, but its " +
-        "files were not kept: this browser has no " +
-        "folder for this exchange.",
-    );
-    expect(await stub.written).toEqual({ kind: "no-folder" });
+    await expect
+      .poll(() => readParkedResults(id))
+      .toMatchObject({ results: { entries: [{ runAt: createdAt }] } });
+    expect(await offeredAtNextVisit(id)).toEqual([
+      runResultsFileName(LABEL, createdAt),
+      ...recordFileNames(createdAt),
+    ]);
   });
 
-  test("writes its results where the folder refused its record, and leaves the next visit the note", async () => {
+  test("writes its results where the folder refused its record, and offers the record", async () => {
     const createdAt = new Date().toISOString();
-    const keysFile = `alcove-record-${recordFileStamp(createdAt)}.keys.json`;
+    const [recordFile, keysFile] = recordFileNames(createdAt);
     expectConsole("error", `Error: the folder already holds ${keysFile}`);
     stub.audit = await builtDisclosure({ createdAt });
     const folder = await opfsFolder("attended-refused-after-leaving");
@@ -804,21 +899,41 @@ describe("an attended run that completes after its page was left", () => {
       keysFile,
       runResultsFileName(LABEL, createdAt),
     ]);
-    await expect
-      .poll(() => readParkedResults(id))
-      .toMatchObject({
-        kind: "parked",
-        results: {
-          entries: [
-            {
-              kind: "record-not-written",
-              runAt: createdAt,
-              recordNotWritten: "write-failed",
-              attended: true,
-            },
-          ],
-        },
-      });
+    expect(await offeredAtNextVisit(id)).toEqual([recordFile, keysFile]);
+  });
+
+  test("keeps a first run's files when the exchange is run again", async () => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    const first = new Date(Date.now() - 1000).toISOString();
+    const second = new Date().toISOString();
+    stub.audit = await builtDisclosure({ createdAt: first });
+    const id = await leaveThenComplete(undefined);
+    await offeredAtNextVisit(id);
+
+    stub.holdRun = undefined;
+    stub.audit = await builtDisclosure({ createdAt: second });
+    await userEvent.upload(
+      page.elementLocator(await inputFileField()),
+      new File(["ssn\n"], "input.csv", { type: "text/csv" }),
+    );
+    await runToCompletion();
+
+    // The completion screen offers the first run's files under its own.
+    await expect.element(heldFiles()).toBeInTheDocument();
+    expect(offeredFiles()).toEqual([
+      RESULT_DOWNLOAD_NAME,
+      ...recordFileNames(second),
+      runResultsFileName(LABEL, first),
+      ...recordFileNames(first),
+    ]);
+
+    app.unmount();
+    expect(await offeredAtNextVisit(id)).toEqual([
+      runResultsFileName(LABEL, first),
+      ...recordFileNames(first),
+      runResultsFileName(LABEL, second),
+      ...recordFileNames(second),
+    ]);
   });
 });
 
@@ -870,11 +985,10 @@ describe("the heading of a finished count-only run", () => {
 });
 
 describe("an attended run whose surface is torn down during the folder write", () => {
-  // A write already under way when the operator leaves still lands, and the
-  // surface it belonged to is not updated afterwards.
+  // A write already under way when the operator leaves still lands.
   async function tearDownDuringWrite(
     folder: FileSystemDirectoryHandle,
-  ): Promise<void> {
+  ): Promise<string> {
     let release: () => void = () => undefined;
     stub.hold = new Promise((resolve) => {
       release = resolve;
@@ -896,6 +1010,7 @@ describe("an attended run whose surface is torn down during the folder write", (
     release();
     await stub.written;
     await flushPendingUpdates();
+    return created.id;
   }
 
   test("completes the write", async () => {
@@ -911,20 +1026,44 @@ describe("an attended run whose surface is torn down during the folder write", (
     expect(await written.text()).toBe(RESULTS_CSV);
   });
 
-  test("logs results the folder did not take once the surface is gone", async () => {
+  test("offers results the folder did not take once the page is opened again", async () => {
+    expectConsole("error", NAME_TAKEN);
     const folder = await opfsFolder("attended-write-torn-down-fails");
-    await folder.getDirectoryHandle(runResultsFileName(LABEL, RUN_AT), {
-      create: true,
-    });
-    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    const resultsFile = runResultsFileName(LABEL, RUN_AT);
+    await folder.getDirectoryHandle(resultsFile, { create: true });
 
-    await tearDownDuringWrite(folder);
+    const id = await tearDownDuringWrite(folder);
 
     expect(await stub.written).toMatchObject({ kind: "write-failed" });
-    expect(error).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining(RESULTS_LOST_LOG),
-      expect.objectContaining({ name: "TypeMismatchError" }),
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect.element(heldFiles()).toBeInTheDocument();
+    expect(offeredFiles()).toEqual([resultsFile]);
+    expect(await takeFile(resultsFile)).toBe(RESULTS_CSV);
+  });
+});
+
+describe("the files of a run on its completion screen", () => {
+  test("have the browser ask before the window closes until each is downloaded or in the folder", async () => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    const { id } = await createManagedExchange(newExchange());
+    app.render(createElement(ManagedRunSurface, { id }));
+    await userEvent.upload(
+      page.elementLocator(await inputFileField()),
+      new File(["ssn\n"], "input.csv", { type: "text/csv" }),
     );
+    expect(unloadWouldBeConfirmed()).toBe(false);
+
+    await runToCompletion();
+
+    expect(unloadWouldBeConfirmed()).toBe(true);
+    expect(await takeFile(RESULT_DOWNLOAD_NAME)).toBe(RESULTS_CSV);
+    expect(unloadWouldBeConfirmed()).toBe(false);
+
+    // A downloaded file is still offered after the screen is left.
+    app.unmount();
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect.element(heldFiles()).toBeInTheDocument();
+    expect(offeredFiles()).toEqual([runResultsFileName(LABEL, RUN_AT)]);
   });
 });
 

@@ -106,6 +106,7 @@ import {
 } from "./scheduleEntryModel";
 
 import {
+  CLEAR_HELD_FILES_NOTE,
   CLEAR_PARKED_RESULTS_NOTE,
   KEPT_EARLIER_RECORD_LABEL,
   KEPT_TERMS_FILE_LABEL,
@@ -200,6 +201,7 @@ export function ManagedExchangeDetail({
   unfiledDisclosureRead,
   unrecordedRunFlagged,
   parkedResultsRead,
+  holdsFiles = false,
   onReinviteToChangeTerms,
   recordChanged,
   canReinvite,
@@ -262,6 +264,8 @@ export function ManagedExchangeDetail({
    * accounting read is: a store that did not answer must not render as "no run
    * left anything here". */
   parkedResultsRead: ParkedResultsRead | undefined;
+  /** Whether this window holds a run's file that was not downloaded. */
+  holdsFiles?: boolean;
   /** Enter the fast re-invite flow -- refresh the partnership with a new secret on
    * the SAME terms (it does not change them; a terms change is a new exchange). The
    * inviter mints a fresh invitation; the acceptor's affordance names asking the
@@ -334,6 +338,7 @@ export function ManagedExchangeDetail({
         scheduled={scheduled}
         onRetryRead={retryParkedResultsRead}
         onClear={clearParked}
+        holdsFiles={holdsFiles}
       />
       <ConfigurationView
         record={record}
@@ -1174,6 +1179,7 @@ export function ParkedResultsView({
   scheduled,
   onRetryRead,
   onClear,
+  holdsFiles = false,
 }: {
   read: ParkedResultsRead | undefined;
   /** Whether this exchange has an agreed schedule, so the section stands with
@@ -1183,6 +1189,8 @@ export function ParkedResultsView({
   /** Remove everything this exchange's runs left here. Rejects on a
    * store failure, which the confirm shows while staying open. */
   onClear: () => Promise<void>;
+  /** Whether this window holds a file the clear would drop undownloaded. */
+  holdsFiles?: boolean;
 }) {
   const rows = read?.kind === "parked" ? parkedResultsRows(read.results) : [];
   const shownBefore = useRef(false);
@@ -1289,7 +1297,7 @@ export function ParkedResultsView({
           the read found nothing to clear or did not reach the store, which a
           clear could not speak for either. */}
       {(read?.kind === "parked" || read?.kind === "unreadable") && (
-        <ClearParkedResultsControl onClear={onClear} />
+        <ClearParkedResultsControl onClear={onClear} holdsFiles={holdsFiles} />
       )}
     </div>
   );
@@ -1338,10 +1346,13 @@ function KeptRecordDownloads({ files }: { files: KeptRecordFiles }) {
  * holds no second copy of them. A rejected clear keeps the confirm open with the
  * failure beside it, so nothing reads as a delete that did not happen.
  */
-function ClearParkedResultsControl({
+export function ClearParkedResultsControl({
   onClear,
+  holdsFiles,
 }: {
   onClear: () => Promise<void>;
+  /** Whether this window holds a file the clear would drop undownloaded. */
+  holdsFiles: boolean;
 }) {
   return (
     <AsyncConfirmButton
@@ -1360,6 +1371,7 @@ function ClearParkedResultsControl({
       )}
     >
       <p>{CLEAR_PARKED_RESULTS_NOTE}</p>
+      {holdsFiles && <p>{CLEAR_HELD_FILES_NOTE}</p>}
       <p className={`${styles.small} ${styles.sub}`}>
         Download anything you still want first.
       </p>

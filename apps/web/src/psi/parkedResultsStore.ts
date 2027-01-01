@@ -30,6 +30,7 @@ import {
   appendParkedResults,
   parseParkedResults,
   retainParkedResults,
+  withoutRunFilesNote,
 } from "./parkedResults";
 
 import type {
@@ -37,7 +38,7 @@ import type {
   ParkedResultsEntry,
   ParkedRunResults,
   RefusedRunResults,
-  RunFilesNotKept,
+  RunFilesNotDownloaded,
   RunReceiptOnly,
   RunRecordNotWritten,
   TooLargeRunResults,
@@ -278,18 +279,37 @@ export async function recordRunReceipt(
 
 /**
  * Record what became of the files of a run that left none of them here: that the
- * working folder did not take its exchange record, or that nothing kept the
- * results or signed receipt of a run whose page was left.
+ * working folder did not take its exchange record, or which files only the
+ * window that ran it holds.
  *
  * @throws if the entry cannot be written; the caller reports it to the
  *   diagnostic log.
  */
 export async function recordRunFilesNotWritten(
   id: string,
-  entry: RunRecordNotWritten | RunFilesNotKept,
+  entry: RunRecordNotWritten | RunFilesNotDownloaded,
   now: number = Date.now(),
 ): Promise<void> {
   await appendEntry(id, entry, now);
+}
+
+/**
+ * Remove the note of the run at `runAt` that names files not downloaded, once
+ * every one is. Every other entry stays.
+ *
+ * @throws if the store does not take the write, or holds a value this build
+ *   refuses.
+ */
+export async function dropRunFilesNote(
+  id: string,
+  runAt: string,
+  now: number = Date.now(),
+): Promise<void> {
+  await withStoredResults(id, (raw, store) => {
+    const { retained } = retainedInStore(raw, now);
+    if (retained !== undefined)
+      writeStoredValue(store, id, withoutRunFilesNote(retained, runAt));
+  });
 }
 
 /**

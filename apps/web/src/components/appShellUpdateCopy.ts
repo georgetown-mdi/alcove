@@ -5,7 +5,8 @@ import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 export const UPDATE_HOLD_TEXT: Readonly<Record<AppUpdateHolder, string>> = {
   run: "An exchange is running. The update waits until it ends.",
   file: "A page has an invitation or a file open. Finish with it or leave the page.",
-  results: "A page shows results. Save what you need, then leave the page.",
+  results:
+    "A run's files are on screen or not downloaded. Download what you need, then leave the page.",
   edits: "A change is not saved. Save it or leave the page.",
 };
 
