@@ -33,11 +33,12 @@ export function useUnloadGuard({
 /**
  * Ask the browser to confirm before it unloads the page, while `armed`.
  *
- * {@link useUnloadGuard} arms from the console's own loss condition; every
- * other surface that hosts a live exchange -- the managed re-run and the two
- * console seats -- arms this primitive for the run's length, since an unload
- * (a tab close, typed URL, or the app-shell's Reload button) would otherwise
- * end it for both parties unnoticed. Disarming is the effect's own cleanup.
+ * {@link useUnloadGuard} arms from the console's own loss condition; the two
+ * console seats arm this primitive for the run's length, since an unload (a
+ * tab close, typed URL, or the app-shell's Reload button) would otherwise end
+ * it for both parties unnoticed. A run of a saved exchange arms its prompt
+ * outside any page (`recurring/attendedRuns.ts`). Disarming is the effect's
+ * own cleanup.
  *
  * While armed, the page also holds back the scheduled runner's apply of a
  * waiting app update, in every window, for `holder`: a live exchange unless

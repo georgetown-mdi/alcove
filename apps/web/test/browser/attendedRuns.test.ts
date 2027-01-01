@@ -212,7 +212,23 @@ describe("the files of a run", () => {
 });
 
 describe("clearing what runs left", () => {
-  test("drops the files and their URLs, and a write under way puts nothing back", async () => {
+  test("drops the files and their URLs, and a later download puts nothing back", async () => {
+    const run = beginAttendedRun(id);
+    const files = [runFile("result"), runFile("receipt")];
+    run.hold(completed({ files }));
+    run.end();
+
+    await clearHeldRuns(id, () => clearParkedResults(id));
+    run.downloaded("receipt");
+    await flushPendingUpdates();
+
+    expect(offered()).toEqual([]);
+    expect(await readParkedResults(id)).toEqual(NONE);
+    expect(unloadWouldBeConfirmed()).toBe(false);
+    for (const { url } of files) expect(await revoked(url)).toBe(true);
+  });
+
+  test("leaves a run still writing to the folder, and offers what the folder then refuses", async () => {
     const run = beginAttendedRun(id);
     const files = [runFile("result"), runFile("receipt")];
     run.hold(completed({ files, toFolder: ["result"] }));
@@ -221,13 +237,63 @@ describe("clearing what runs left", () => {
     run.folderRefused(["result"], "write-failed");
     await cleared;
     run.end();
-    run.downloaded("receipt");
+
+    expect(offered()).toEqual([["result", "receipt"]]);
+    await expect.poll(noted).toEqual([["result", "receipt"]]);
+    for (const { url } of files) expect(await revoked(url)).toBe(false);
+  });
+
+  test("notes again the files a run left alone already offered", async () => {
+    const run = beginAttendedRun(id);
+    const files = [runFile("result"), runFile("receipt")];
+    run.hold(completed({ files, toFolder: ["result"] }));
+    await expect.poll(noted).toEqual([["receipt"]]);
+
+    await clearHeldRuns(id, () => clearParkedResults(id));
+    run.folderTook(["result"]);
+    run.end();
+
+    expect(offered()).toEqual([["receipt"]]);
+    await expect.poll(noted).toEqual([["receipt"]]);
+  });
+
+  test("drops an older run's files beside a run still writing", async () => {
+    const older = beginAttendedRun(id);
+    const old = runFile("result");
+    older.hold(
+      completed({
+        runAt: new Date(Date.now() - 1000).toISOString(),
+        files: [old],
+      }),
+    );
+    older.end();
+    const writing = beginAttendedRun(id);
+    writing.hold(
+      completed({ files: [runFile("record")], toFolder: ["record"] }),
+    );
+
+    await clearHeldRuns(id, () => clearParkedResults(id));
+    writing.folderRefused(["record"], "write-failed");
+    writing.end();
+
+    expect(offered()).toEqual([["record"]]);
+    await expect.poll(noted).toEqual([["record"]]);
+    expect(await revoked(old.url)).toBe(true);
+  });
+
+  test("drops the files of a run whose folder writes are answered before it ends", async () => {
+    const run = beginAttendedRun(id);
+    const file = runFile("record");
+    run.hold(completed({ files: [file], toFolder: ["record"] }));
+    run.folderRefused(["record"], "write-failed");
+
+    await clearHeldRuns(id, () => clearParkedResults(id));
+    run.end();
     await flushPendingUpdates();
 
     expect(offered()).toEqual([]);
+    expect(await revoked(file.url)).toBe(true);
     expect(await readParkedResults(id)).toEqual(NONE);
-    expect(unloadWouldBeConfirmed()).toBe(false);
-    for (const { url } of files) expect(await revoked(url)).toBe(true);
   });
 
   test("drops nothing where the store refuses it", async () => {
@@ -273,6 +339,23 @@ describe("removing the exchange", () => {
     expect(await revoked(late.url)).toBe(true);
     expect(await readParkedResults(id)).toEqual(NONE);
     expect(unloadWouldBeConfirmed()).toBe(false);
+  });
+
+  test("drops a run still writing to the folder, and offers nothing it then refuses", async () => {
+    const run = beginAttendedRun(id);
+    const files = [runFile("result"), runFile("receipt")];
+    run.hold(completed({ files, toFolder: ["result"] }));
+
+    await deleteManagedExchange(id);
+    dropRunsOfRemovedExchange(id);
+    run.folderRefused(["result"], "write-failed");
+    run.end();
+    await flushPendingUpdates();
+
+    expect(offered()).toEqual([]);
+    expect(await readParkedResults(id)).toEqual(NONE);
+    expect(unloadWouldBeConfirmed()).toBe(false);
+    for (const { url } of files) expect(await revoked(url)).toBe(true);
   });
 
   test("leaves another exchange's files", () => {

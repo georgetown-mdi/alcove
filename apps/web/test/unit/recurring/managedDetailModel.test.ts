@@ -1422,11 +1422,14 @@ describe("heldAppUpdateLine", () => {
   test.each<[ManagedHeldAppUpdate["holders"], string]>([
     [["run"], "an exchange was running"],
     [["file"], "a page had an invitation or a file open"],
-    [["results"], "a run's files were on screen or not downloaded"],
+    [
+      ["results"],
+      "a run's outcome was on screen, or its files were not downloaded",
+    ],
     [["edits"], "a change was not saved"],
     [
       ["run", "results", "edits"],
-      "an exchange was running, a run's files were on screen or not downloaded, and a change was not saved",
+      "an exchange was running, a run's outcome was on screen, or its files were not downloaded, and a change was not saved",
     ],
   ])("states what held the update for %j", (holders, reasons) => {
     expect(
