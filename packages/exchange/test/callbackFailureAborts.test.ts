@@ -37,7 +37,7 @@ const terms: LinkageTerms = {
 
 const metadata = (noteIsPayload: boolean): Metadata => [
   { name: "first_name", type: "first_name", role: "linkage", isPayload: false },
-  { name: "note", type: "string", role: "payload", isPayload: noteIsPayload },
+  { name: "note", type: "other", role: "payload", isPayload: noteIsPayload },
 ];
 
 const rows = [
