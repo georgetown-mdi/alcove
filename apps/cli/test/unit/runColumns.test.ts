@@ -718,6 +718,51 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       expectSettled(UNSETTLED);
     });
 
+    test("for another reason still names a date layout the lines state and the dates do not show", () => {
+      const terms: LinkageTerms = {
+        ...TERMS,
+        linkageFields: [
+          ...TERMS.linkageFields,
+          { name: "mail", type: "email_address" },
+        ],
+        linkageKeys: [
+          ...TERMS.linkageKeys,
+          { name: "MAIL", elements: [{ field: "mail" }] },
+        ],
+      };
+      const metadata = inferMetadata(["email"], []);
+      fs.writeFileSync(
+        configPath,
+        `${renderConfigTemplate({ linkageTerms: terms })}\n` +
+          `${configBlockText({ metadata })}\n`,
+      );
+      const { printed, warnings, events } = save(
+        ["Ann", "Bob"].map((first_name) => ({
+          email: `${first_name}@example.org`,
+          first_name,
+          ssn: "531247869",
+          dob: "02/03/1980",
+        })),
+      ).finish();
+      expect(warnings).toEqual([]);
+      const notice =
+        "this run found columns by their names and did not save them: SSN " +
+        "(ssn), date of birth (dob). With them listed, the next run would " +
+        "read this file another way, which can change what matches. This run " +
+        "took the dates in dob to be MM/DD/YYYY, and they do not show that " +
+        "this is right. Each run looks for them again until you list them. " +
+        `To list them, add the lines in ${PROPOSED()} to ${configPath}, each ` +
+        "part where its note says. If a layout above is wrong, correct it in " +
+        "input_format there.";
+      expect(printed).toEqual([
+        expect.stringContaining("how this run cleaned the columns"),
+        "  email: email",
+        notice,
+      ]);
+      expect(events).toEqual([`cleaningNotSaved: ${notice}`]);
+      expect(fs.readFileSync(PROPOSED(), "utf8")).toContain("MM/DD/YYYY");
+    });
+
     // The run drops an SSN two people share, and a run that lists the SSN
     // and not the first names cannot tell that two people share it.
     describe("for a file the next run would read another way", () => {
@@ -871,9 +916,9 @@ describe("a column found by its name, in the configuration a run leaves", () => 
       const { printed, warnings } = save().finish();
       expect(printed).toEqual([]);
       expect(warnings).toEqual([
-        "This exchange is complete, but the column it found by its name could " +
-          `not be saved in ${configPath} (EACCES), so a later run may choose ` +
-          "other columns. To stop this warning, make the file and its folder " +
+        "This exchange is complete, but the column it found by its name, date " +
+          `of birth (dob), could not be saved in ${configPath} (EACCES), so ` +
+          "a later run may choose other columns. To stop this warning, make the file and its folder " +
           "writable, or, if you keep it read-only, add the lines in " +
           `${PROPOSED()} to it, each part where its note says.`,
       ]);

@@ -36,7 +36,8 @@ const termsOf = (linkageFields: LinkageField[]): LinkageTerms => ({
   })),
 });
 
-/** What a run under a key on each of `fields` saves over `stated`. */
+/** What a run under a key on each of `fields` saves over `stated`, where the
+ * terms declare `unread` beside them. */
 function saved(
   fields: LinkageField[],
   stated: StatedColumnSettings,
@@ -44,9 +45,18 @@ function saved(
   {
     rows = [],
     all = false,
-  }: { rows?: Record<string, string>[]; all?: boolean } = {},
+    unread = [],
+  }: {
+    rows?: Record<string, string>[];
+    all?: boolean;
+    unread?: LinkageField[];
+  } = {},
 ) {
-  const terms = termsOf(fields);
+  const keyed = termsOf(fields);
+  const terms = {
+    ...keyed,
+    linkageFields: [...keyed.linkageFields, ...unread],
+  };
   const read = columnSettingsForInput(terms, stated, columnNames, rows);
   const metadata = read.metadata ?? inferMetadata(columnNames, []);
   const dates = metadata.find(({ type }) => type === "date_of_birth");
@@ -303,6 +313,53 @@ describe("a column found by name", () => {
       "last4",
     ]);
   });
+
+  test("is not added where its type's only field is one no key reads", () => {
+    const metadata = inferMetadata(["email"], []);
+    const stated = {
+      metadata,
+      standardization: getDefaultStandardization(metadata, termsOf([EMAIL])),
+    };
+    const saves = saved([EMAIL, SSN4], stated, ["email", "ssn"], {
+      unread: [SSN],
+    });
+    expect([saves.add, saves.entries]).toEqual([{}, {}]);
+    expect(saves.foundNotAdded?.why).toEqual({
+      kind: "uncleanedLater",
+      column: "ssn",
+    });
+  });
+
+  test.each([
+    {
+      dob: "01/02/1980",
+      unsettled: [{ column: "dob", readAs: "MM/DD/YYYY" }],
+    },
+    { dob: "12/25/1980", unsettled: [] },
+  ])(
+    "holding dates such as $dob, not added for reading otherwise beside stated columns alone, has unsettled dates $unsettled",
+    ({ dob, unsettled }) => {
+      const saves = saved(
+        [EMAIL, SSN, BORN],
+        { metadata: inferMetadata(["email"], []) },
+        ["email", "first_name", "ssn", "dob"],
+        {
+          rows: ["Ann", "Bob"].map((first_name) => ({
+            email: `${first_name}@example.org`,
+            first_name,
+            ssn: "531247869",
+            dob,
+          })),
+        },
+      );
+      expect(saves.foundNotAdded?.why).toEqual({ kind: "readsOtherwise" });
+      expect(outputs(saves.foundNotAdded?.entries.standardization)).toEqual([
+        "ssn",
+        "born",
+      ]);
+      expect(saves.foundNotAdded?.unsettledDates).toEqual(unsettled);
+    },
+  );
 });
 
 describe("a column to match on that no field is cleaned from", () => {

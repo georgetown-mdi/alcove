@@ -70,8 +70,12 @@ export interface ColumnSettingsToSave extends ColumnSettingsAdded {
    * a cleaning. */
   uncleanedColumns: UncleanedColumn[];
   /** Set where the columns found by name are in neither `add` nor `entries`:
-   * why, and what adds them once those are written. */
-  foundNotAdded?: ColumnSettingsAdded & { why: FoundNotAddedReason };
+   * why, what adds them once those are written, and the date columns whose
+   * layout those lines state though their values do not settle it. */
+  foundNotAdded?: ColumnSettingsAdded & {
+    why: FoundNotAddedReason;
+    unsettledDates: UnsettledDates[];
+  };
 }
 
 /** Why the columns found by name are not added. */
@@ -145,10 +149,12 @@ export function columnSettingsToSave(
     rawRows,
     listEveryColumn,
   );
+  const dates = unsettledDatesOf(found.standardization, rawRows);
   const why = reasonNotToAdd(
     terms,
     used,
     withAdded(stated, { add: withFound.add, entries }),
+    dates,
     rawRows,
   );
   if (why === undefined) return { ...withFound, entries };
@@ -165,6 +171,8 @@ export function columnSettingsToSave(
     entries: {},
     foundNotAdded: {
       why,
+      // A cleaning added whole is one whose dates are all settled.
+      unsettledDates: next.standardization === undefined ? [] : dates,
       add: {
         ...(next.metadata === undefined &&
           withFound.add.metadata !== undefined && {
@@ -204,21 +212,25 @@ export function withAdded(
 }
 
 /** Why a configuration stating `next`, the columns found by name among them,
- * is not what the run saves, or `undefined` where it is. */
+ * is not what the run saves, or `undefined` where it is. `dates` are the found
+ * date columns whose values do not settle their layout. */
 function reasonNotToAdd(
   terms: LinkageTerms,
   { stated, found, columnNames, metadata }: ColumnSettingsUsed,
   next: StatedColumnSettings,
+  dates: UnsettledDates[],
   rawRows: CSVRows,
 ): FoundNotAddedReason | undefined {
-  const dates =
-    stated.standardization === undefined
-      ? []
-      : unsettledDatesOf(found.standardization, rawRows);
-  if (dates.length > 0) return { kind: "unsettledDates", dates };
+  if (stated.standardization !== undefined && dates.length > 0)
+    return { kind: "unsettledDates", dates };
   if (!readsTheSame(terms, stated, next, columnNames, rawRows))
     return { kind: "readsOtherwise" };
-  const fieldTypes = new Set(terms.linkageFields.map(({ type }) => type));
+  const read = new Set(terms.linkageKeys.flatMap(linkageKeyFieldNames));
+  const fieldTypes = new Set(
+    terms.linkageFields
+      .filter(({ name }) => read.has(name))
+      .map(({ type }) => type),
+  );
   const typeOf = new Map(metadata.map(({ name, type }) => [name, type]));
   for (const { input: column } of found.standardization) {
     const type = typeOf.get(column);

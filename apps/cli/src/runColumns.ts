@@ -137,12 +137,17 @@ export function saveRunColumns(params: {
       const failure = { add, entries, err };
       log.warn(
         found.length > 0 && foundNotAdded === undefined
-          ? unsavedFoundText(configPath, failure, found)
+          ? unsavedFoundText(
+              configPath,
+              failure,
+              found,
+              fieldsWithColumns(foundFields(prepared.linkageTerms, found)),
+            )
           : unsavedText(add, err),
       );
       if (foundNotAdded !== undefined)
         foundNotAdded = {
-          why: foundNotAdded.why,
+          ...foundNotAdded,
           ...withUnwrittenBlocks(add, foundNotAdded),
         };
     }
@@ -199,13 +204,14 @@ function withUnwrittenBlocks(
 }
 
 /** Say that the columns found by name, which `fields` names with the field
- * each is read for, are not saved, why, and how to add them, with the lines
- * that do where no file could take them. */
+ * each is read for, are not saved, why, which date layouts the lines that add
+ * them state without the dates showing it, and how to add them, with those
+ * lines where no file could take them. */
 function reportFoundNotAdded(
   configPath: string,
   fields: string,
   isOne: boolean,
-  { why, ...added }: FoundNotAdded,
+  { why, unsettledDates, ...added }: FoundNotAdded,
   writeLine: (line: string) => void,
   eventStream: WarningStream,
 ): void {
@@ -213,12 +219,16 @@ function reportFoundNotAdded(
   const [what, it] = isOne
     ? ["a column by its name", "it"]
     : ["columns by their names", "them"];
+  const alsoDates =
+    why.kind !== "unsettledDates" && unsettledDates.length > 0
+      ? ` ${unsettledLayoutText("This run", unsettledDates)}`
+      : "";
   const notice = (how: string) =>
     markOwnValues(
       `this run found ${what} and did not save ${it}: ${fields}. ` +
-        `${foundNotAddedReason(why, it)} Each run looks for ${it} again ` +
-        `until you list ${it}. To list ${it}, ${how}.` +
-        (why.kind === "unsettledDates"
+        `${foundNotAddedReason(why, it)}${alsoDates} Each run looks for ` +
+        `${it} again until you list ${it}. To list ${it}, ${how}.` +
+        (unsettledDates.length > 0
           ? " If a layout above is wrong, correct it in input_format there."
           : ""),
       [shownPath(configPath), shownPath(proposedColumnsPath(configPath))],
@@ -244,13 +254,7 @@ function foundNotAddedReason(why: FoundNotAddedReason, it: string): string {
         "which can change what matches."
       );
     case "unsettledDates":
-      return (
-        `It took the dates in ` +
-        listedColumnNames(
-          why.dates.map(({ column, readAs }) => `${column} to be ${readAs}`),
-        ) +
-        ", and they do not show that this is right."
-      );
+      return unsettledLayoutText("It", why.dates);
     case "uncleanedLater":
       return (
         `With ${it} listed, a run would not clean ` +
@@ -259,6 +263,16 @@ function foundNotAddedReason(why: FoundNotAddedReason, it: string): string {
       );
   }
 }
+
+const unsettledLayoutText = (
+  subject: string,
+  dates: ReadonlyArray<UnsettledDates>,
+): string =>
+  `${subject} took the dates in ` +
+  listedColumnNames(
+    dates.map(({ column, readAs }) => `${column} to be ${readAs}`),
+  ) +
+  ", and they do not show that this is right.";
 
 /**
  * The columns and cleaning a quick exchange writes into the configuration
@@ -401,6 +415,7 @@ function unsavedFoundText(
   configPath: string,
   { err, ...added }: ColumnSettingsAdded & { err: unknown },
   found: Standardization,
+  fields: string,
 ): string {
   const unwritable = err instanceof ConfigWriteError;
   const { edit, lines } = addLinesEdit(
@@ -410,8 +425,8 @@ function unsavedFoundText(
     unwritable ? "it" : undefined,
   );
   const unsaved =
-    `This exchange is complete, but ${foundColumnsText(found, "it")} could ` +
-    "not be saved";
+    `This exchange is complete, but ${foundColumnsText(found, "it")}, ` +
+    `${redactAndRenderWarning(fields)}, could not be saved`;
   const risk = "so a later run may choose other columns";
   return (
     (unwritable
