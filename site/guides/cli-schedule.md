@@ -120,7 +120,7 @@ Each scheduled run adds its own time-stamped files to the folder, beside earlier
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<time>.csv` | This run's matched records. | Keep private |
-| `alcove-record-<time>.json` | This run's exchange record, with both parties' full terms and no rows. | Keep; not secret |
+| `alcove-record-<time>.json` | This run's exchange record, with both parties' full terms and no rows. | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
 | `exchange.log` | Every run's log lines, appended. | Keep private |
 | `.alcove.key` | The shared secret, rewritten by each successful run. | Keep private |

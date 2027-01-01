@@ -139,7 +139,7 @@ Each scheduled run writes its files into the exchange folder, under that run's t
 | File | What it holds | Share or keep |
 | --- | --- | --- |
 | `alcove-results-<time>.csv` | That run's matched records | Keep private |
-| `alcove-record-<time>.json` | What that run disclosed and both parties' full terms, for your disclosure log | Keep; not secret |
+| `alcove-record-<time>.json` | What that run disclosed and both parties' full terms, for your disclosure log | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
 | `exchange.log` | Every run's log, added to each time | Keep private |
 | `.alcove.key` | The shared secret, replaced at every run | Keep private |

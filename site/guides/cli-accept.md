@@ -187,7 +187,7 @@ More detail: [Everything the terms display can show](../../docs/CLI.md#what-the-
 | `alcove.yaml` | The terms you accepted, and your connection. | Keep; not secret if credentials are `@` file references |
 | `.alcove.key` | The shared secret. It changes after every run. | Keep private |
 | `alcove-results-<time>.csv` | Your matched records: your ID, `partner_row` (your partner's row number for that record, counting from 0), then the columns your partner sends. | Keep private |
-| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; not secret |
+| `alcove-record-<time>.json` | The exchange record of this run, with both parties' full terms and no rows. | Keep; share only with people who may see both parties' terms |
 <!--@include: ./_tables.md#keys-cli-->
 
 If the terms give you no result, or only a count, no results CSV is written, and your record holds no match count unless both of you receive the result. All files: [Install and run](./cli-install.md#what-you-get).
