@@ -753,11 +753,11 @@ const fileHandlingMismatchStep = (
     return (
       `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} ` +
       (byOption
-        ? "Ask them to change back to one, or run again with --retain-files " +
-          "and, if they use two, --outbound-path naming the folder you write " +
-          "to."
-        : "Ask them to change back to one, or change alcove.yaml: " +
-          `${FOLDER_CHANGE_KEYS["to-two"]}. Then run again.`)
+        ? "Ask them to change back to one and not keep the files, or run " +
+          "again with --retain-files and, if they use two, --outbound-path " +
+          "naming the folder you write to."
+        : "Ask them to change back to one and not keep the files, or change " +
+          `alcove.yaml: ${FOLDER_CHANGE_KEYS["to-two"]}. Then run again.`)
     );
   if (setting === "retain-files" && separateFolders === true)
     return (
@@ -765,8 +765,13 @@ const fileHandlingMismatchStep = (
       (byOption
         ? "Ask them to use two as well, or run again with one folder and " +
           "--no-retain-files."
-        : "Ask them to use two as well, or change alcove.yaml: " +
-          `${FOLDER_CHANGE_KEYS["to-one"]}. Then run again.`)
+        : settingOptions?.has("--outbound-path") === true
+          ? // Assumes the configuration holds path, which the option split.
+            "Ask them to use two as well, or leave out --outbound-path and " +
+            "remove retain_files and lockless_rendezvous from alcove.yaml. " +
+            "Then run again."
+          : "Ask them to use two as well, or change alcove.yaml: " +
+            `${FOLDER_CHANGE_KEYS["to-one"]}. Then run again.`)
     );
   if (byOption)
     return (

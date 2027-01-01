@@ -1600,8 +1600,8 @@ export class FileSyncRendezvous {
       // Default strict-empty entry guard: only a single peer hello and the
       // snapshotted foreign files are tolerated; any other protocol file is a
       // terminal usage error.
-      // An own-pattern hello in the outbound half of a split scope can only
-      // be this party's own, so only the inbound half is checked.
+      // A name shared with the partner is looked for only in the inbound half
+      // of a split scope.
       const holdsOwnPatternHello = unexpectedProtocol.some(
         ({ file, dir }) =>
           dir === inboundPath && isOwnPatternHelloName(file.name, deps.isOwnId),

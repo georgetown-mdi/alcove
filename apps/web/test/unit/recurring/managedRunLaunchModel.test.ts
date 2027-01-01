@@ -2026,7 +2026,7 @@ describe("classifyManagedRunFailure: a partner that handles the files differentl
       "retain-files",
       false,
       {},
-      "Your partner may use two folders while you use one. Ask them to change back to one, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
+      "Your partner may use two folders while you use one. Ask them to change back to one and not keep the files, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
     ],
     [
       "one folder whose files it keeps",

@@ -604,8 +604,8 @@ const keptFilesMismatchRemedy = (
     const change = {
       one:
         `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
-        "back to one, or change your working folder's alcove.yaml: " +
-        FOLDER_CHANGE_KEYS["to-two"],
+        "back to one and not keep the files, or change your working folder's " +
+        `alcove.yaml: ${FOLDER_CHANGE_KEYS["to-two"]}`,
       two:
         `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use two ` +
         "as well, or change your working folder's alcove.yaml: " +
@@ -650,7 +650,7 @@ const keptFilesMismatchRemedy = (
       return {
         remedy:
           `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
-          "back to one, or " +
+          "back to one and not keep the files, or " +
           (shared
             ? `${TWO_SHARED_FOLDERS_STEP} and turn on ${KEEP_FILES_CONTROL}. ` +
               "If they use one, turn that on alone. Then run the exchange again."

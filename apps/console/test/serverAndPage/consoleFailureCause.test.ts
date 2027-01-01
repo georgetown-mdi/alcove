@@ -2761,7 +2761,7 @@ describe("a console run that failed on a catalog cause", () => {
   describe("a side that keeps the files and one that deletes them", () => {
     const KEEP = `"${RETAIN_FILES_LABEL}" under "${EXCHANGE_FILES_HEADING}"`;
     const YOU_USE_ONE =
-      "Your partner may use two folders while you use one. Ask them to change back to one, or ";
+      "Your partner may use two folders while you use one. Ask them to change back to one and not keep the files, or ";
     const YOU_USE_TWO =
       "Your partner may use one folder while you use two. Ask them to use two as well, or ";
     const KEEP_BOTH = `Ask your partner to keep them too, or turn off ${KEEP}. Then try again.`;

@@ -884,8 +884,8 @@ export function fileHandlingMismatchText(
   const step =
     keepsFiles && !cause.thisSideOn
       ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
-        "back to one, or choose Use separate folders under Connection " +
-        "settings on this page. Then run the exchange again."
+        "back to one and not keep the files, or choose Use separate folders " +
+        "under Connection settings on this page. Then run the exchange again."
       : keepsFiles && cause.separateFolders === true
         ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use ` +
           "two as well, or choose Use one folder under Connection settings " +

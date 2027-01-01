@@ -2089,10 +2089,19 @@ describe("a side that keeps the files and one that deletes them", () => {
     );
     expect(mismatch(false, {})).toBe(
       "Your partner may use two folders while you use one. Ask them to " +
-        "change back to one, or change alcove.yaml: set retain_files, " +
-        "lockless_rendezvous, and timestamp_in_filename to true and, if they " +
-        "use two, set inbound_path and outbound_path in place of path. Then " +
-        "run again.",
+        "change back to one and not keep the files, or change alcove.yaml: " +
+        "set retain_files, lockless_rendezvous, and timestamp_in_filename to " +
+        "true and, if they use two, set inbound_path and outbound_path in " +
+        "place of path. Then run again.",
+    );
+  });
+
+  test("leave out --outbound-path where that option made the two folders", () => {
+    const settingOptions = new Set(["--outbound-path"]);
+    expect(mismatch(true, { separateFolders: true }, { settingOptions })).toBe(
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "two as well, or leave out --outbound-path and remove retain_files " +
+        "and lockless_rendezvous from alcove.yaml. Then run again.",
     );
   });
 
@@ -2104,8 +2113,9 @@ describe("a side that keeps the files and one that deletes them", () => {
     );
     expect(mismatch(false, {}, { settingOptions })).toBe(
       "Your partner may use two folders while you use one. Ask them to " +
-        "change back to one, or run again with --retain-files and, if they " +
-        "use two, --outbound-path naming the folder you write to.",
+        "change back to one and not keep the files, or run again with " +
+        "--retain-files and, if they use two, --outbound-path naming the " +
+        "folder you write to.",
     );
   });
 
