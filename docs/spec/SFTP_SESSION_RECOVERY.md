@@ -18,6 +18,7 @@ Under the persistent-single-session model this adapter runs by default, that dro
 Mid-exchange session recovery is the robustness floor beneath that model: on a **clean session loss** the adapter transparently re-dials and re-issues the operation before failing terminally.
 It is adapter-local - `@alcove/file-sync`'s rendezvous, `fileSyncConnection`, and `send()` are unchanged.
 The `connection_per_poll` mode is a separate thing that composes with it, releasing the session at the poll loop's idle boundaries rather than holding one for the whole exchange; when that mode's session exists, and the idle stretches one still spans, are in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary).
+A run that holds its session goes over to that mode by itself when it loses the last session it may lose ([The switch to a session for each poll](#the-switch-to-a-session-for-each-poll)).
 What is counted, capped, exempt and bounded is this section's, and the tables below hold it: a new bound, trigger or exemption appends a row rather than a clause to a paragraph.
 
 See [sftp-adapter-state-machine.md](../notes/sftp-adapter-state-machine.md) for the state-machine model these rows project from -- what a session, an idle boundary and an operation each are, and the design decisions behind the accounting.
@@ -31,7 +32,7 @@ A connection that is reset (TCP RST) is the same loss as one that is closed: the
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
 A failure that comes with a lost session loses a numeric `code` (`withoutDisconnectReason` in `apps/cli/src/connection/ssh2SftpAdapter.ts`), and its message stays: ssh2 puts the reason number of a server's `SSH_MSG_DISCONNECT` there, and reason 2, a protocol error, would otherwise read as `SSH_FX_NO_SUCH_FILE` (`apps/cli/test/integration/disconnectReason.test.ts`).
-A limit: a status the server sends together with its disconnect loses its number too, so a repeated `rename` answered that way ends with the server's "No such file", not with the undetermined write described below.
+A limit: a status the server sends together with its disconnect loses its number too, so a repeated `rename` answered that way, a refusal included, ends as [one cut off twice](#the-switch-to-a-session-for-each-poll) does, and the server's answer is stated only beneath it.
 The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as do a host-key mismatch and a failed sign-in on the re-dial itself.
 Which errors are terminal over a session that is gone is decided in `packages/file-sync/src/sftpOperationRecovery.ts` (`failedByLosingItsSession`, `isReadSizeRefusal`); the readings of the session, its transport and the fatal error are the adapter's.
 
@@ -97,13 +98,14 @@ At a `connection_per_poll` cycle's start it ends the exchange rather than skippi
 A poll every few seconds would otherwise offer a refused credential until the inactivity limit, which can lock the account.
 Waiting for a changed password would gain nothing: the run reads its credential when it starts and offers that one on every re-dial, so a new password takes a new run.
 A sign-in that this side's key cannot sign ends the run in the same way, with the signing error and no cause.
+A read before the poll loop, of a partner's hello, ends the run at once on either cause, but repeats a failure that has no cause and after which the transport dials no more, such as that signing error, without a dial until the read's deadline.
 The adapter keeps the failure, and every later operation that would dial, teardown's included, gets it without a dial; the abort marker is then not written.
 Held by `apps/cli/test/integration/refusedSignIn.test.ts` and, against a real `sshd`, `apps/cli/test/integration/droppedSignIn.test.ts`.
 
 ### What each bound protects
 
 **One recovery round per operation invocation.**
-Re-dial once (that one `connect()` internally makes up to `max_reconnect_attempts` dial attempts), re-issue once; if the re-issued operation also hits a clean loss it rejects terminally rather than looping.
+Re-dial once (that one `connect()` internally makes up to `max_reconnect_attempts` dial attempts), re-issue once; if the re-issued operation also hits a clean loss it rejects terminally rather than looping, with [the cause that names the server's limit](#the-switch-to-a-session-for-each-poll).
 The whole operation-plus-re-dial is enclosed by `boundTransport`'s per-operation `inactivityTimeoutMs` budget in `@alcove/file-sync` (a `Promise.race`), so no bespoke total-time timer is added here.
 That package's three tight teardown budgets - the terminal-frame drain and the connection's own final close, both specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close), plus the abort-marker write (`ABORT_MARKER_WRITE_BUDGET_MS`, ~5 s) - are `Promise.race` bounds of the same kind, so a re-dial during teardown cannot overrun them.
 The close is the last of the three to run, and short enough to abandon that package's wait on a teardown re-dial still in flight; and `end()` latches a `closing` flag that suppresses any further re-dial once teardown has begun.
@@ -116,7 +118,8 @@ A new bound appends a row.
 | `max_reconnect_attempts` (dialing loop) | operator, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` | one `connect()` | a server unreachable at dial time |
 | failed sign-ins (refused, not finished by the server, a key this side cannot sign with, or a host key refused at a second key exchange before the sign-in succeeds) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
 | refused host keys (at any key exchange of a run) | 1 | the connection, its teardown included | further connections to a server that has shown a key the pins do not allow |
-| `max_reconnect_attempts` (cumulative mid-exchange) | the same number, a separate tally | the exchange | a session-capping server burning handshakes forever |
+| `max_reconnect_attempts` (cumulative mid-exchange) | the same number, a separate tally | the exchange, until the loss that reaches it | a held session lost again and again: that loss [switches the run to a session for each poll](#the-switch-to-a-session-for-each-poll), and at 0 the first loss ends the run |
+| `SWITCHED_POLL_INTERVAL_BEFORE_KEY_EXCHANGE_MS`, `SWITCHED_POLL_INTERVAL_MS` | 20 s, 45 s; a quarter of `inactivityTimeoutMs` where that is less; the run's own interval where that is longer | two looks at the folder of a run that has switched | a server signed in to at every poll of a short interval, and a partner that takes this side for stopped |
 | `TRANSITION_ACQUIRE_TIMEOUT_MS` | 10 s | one queued session-transition acquire | a transition parked behind another indefinitely |
 | `CLIENT_CLOSE_TIMEOUT_MS` | 5 s | the idle release's `end()` wait, and the terminal close's | a partner that accepts the disconnect and withholds the close |
 | `FORCED_CLOSE_TIMEOUT_MS` | 1 s | either forced destroy (its timer ref'd) | an ssh2 stack that stops settling on a destroyed socket |
@@ -141,20 +144,17 @@ An accounting per arm would spend an operator's configured budget at N times the
 
 **The cumulative budget bounds sessions lost.**
 It is read and spent in the same critical section that charges the loss, under the transition lock, so no further drop can land between the read and the charge.
-What that means for an operator: a drop whose recovery re-dial fails, and a drop the exhausted budget refuses, each spend their unit exactly as a recovered drop does.
-That is what the exhaustion message says, in the unit the budget spends rather than in re-dials it cannot promise were made: it states how many sessions were lost over the whole exchange against the `max_reconnect_attempts` allowance, and that every lost session counts whether its re-dial succeeded, failed, or was refused (`midExchangeReconnectBudgetExhaustedError`, `apps/cli/src/connection/sftpAdapterWarnings.ts`).
-The tally is the ledger's count read at the refusal -- the same counter the end-of-run summary line reports, so the two lines cannot disagree -- and the terminal loss is itself charged before the refusal, which is why the tally can read one past the budget.
-A budget of zero has no allowance to describe as spent, so its own clause names the first drop terminal instead.
-The count is strictly cumulative and never resets on a successful operation, because a server enforcing a session-lifetime cap makes progress every cycle and a reset-on-progress budget would never bound it.
-Once it is spent the next loss raises a terminal `UsageError` naming the exhausted budget and its two remedies instead of re-dialing.
-Measured against a partner dropping every session it opens: a fan of 40 concurrent deletes bought no more handshakes than the budget allowed, the arms draining the transition queue behind the one dial (`apps/cli/test/integration/concurrentOpDropRecovery.test.ts`, which holds it at a budget of one, in-process backend only).
+What that means for an operator: a drop whose recovery re-dial fails spends its unit exactly as a recovered drop does.
+The loss that reaches the budget puts the run in `connection_per_poll` mode ([The switch to a session for each poll](#the-switch-to-a-session-for-each-poll)), which spends none, so no later loss is charged to it.
+Only a budget of zero is therefore ever found spent: the first loss raises a terminal `UsageError` in place of a dial, which says that the setting permits no reconnection and names two remedies, a higher budget and `connection_per_poll` (`midExchangeReconnectBudgetExhaustedError`, `apps/cli/src/connection/sftpAdapterWarnings.ts`).
+The count is strictly cumulative and never resets on a successful operation, because a server enforcing a session-lifetime cap makes progress every cycle and a count that reset on progress would never reach the switch.
+Measured against a partner dropping every session it opens: a fan of 40 concurrent deletes signed in once more, the arms draining the transition queue behind the one dial (`apps/cli/test/integration/concurrentOpDropRecovery.test.ts`, which holds it at a budget of one, in-process backend only).
 
-**The recovery warning escalates on the last permitted re-dial.**
+**The recovery warning is paced, and the switch has a line of its own.**
 The recovered-session line is paced by `SFTP_REDIAL_WARN_INTERVAL` above -- the first loss, then every tenth -- so a long exchange against a session-capping server does not flood the log.
-The default budget is below that interval, so pacing alone would never state the last re-dial; the line is therefore forced out whenever the charge that just landed leaves no allowance, whatever the cadence would have done.
-What differs on that line is one clause, the one reporting the allowance: a re-dial that leaves some states how many further mid-exchange re-dials `max_reconnect_attempts` permits before the exchange fails, and one that leaves none states that it was the last permitted and that the next mid-exchange drop ends the exchange.
-Nothing else about it changes -- same level, same sentences around the clause -- and no line reports the terminal state itself, which reaches the operator as the `UsageError` above rather than as a warning.
-`connection_per_poll`, exempt from the cap, quotes no budget in its own recovered-session line and never escalates it; the line names the inactivity limit instead, which ends a run of failed reconnections as the next paragraph states.
+While the run holds its session, the line states how many further drops `max_reconnect_attempts` allows before the run signs in for each look at the folder.
+The re-dial at which it starts to do so logs the switch's line instead, whatever the cadence would have done.
+`connection_per_poll`, exempt from the cap, quotes no budget in its own recovered-session line; the line names the inactivity limit instead, which ends a run of failed reconnections as the next paragraph states.
 
 **A run of failed reconnections in `connection_per_poll` mode ends a waiting receive at the inactivity limit.**
 A cycle-start re-dial that fails without being fatal skips its poll cycle.
@@ -171,25 +171,17 @@ It keeps the dial's rejection as its cause and holds no failure cause of its own
 Any other failure of the re-dial, and any during a teardown, is reported as it stands.
 Held by `apps/cli/test/unit/connection/sftpServerLost.test.ts`, and against a server that stops by `apps/cli/test/integration/sftpFailureCauses.test.ts`.
 
-**A sibling arm that reaches the check on the unit its own loss spent is refused, not given the dial.**
-The state is reachable only at the cap boundary, and only once the arm that charged their shared loss has failed to re-establish the session: a sibling arriving over a session that charge's re-dial restored never reaches the check at all, finding the session live and re-issuing on it.
-The refusal is what keeps one lost session worth exactly one re-dial round however many operations the drop tore, a dial for the sibling being a second handshake on a unit already charged.
-It costs the operator nothing against reaching the same boundary serially, which is measured rather than argued.
-With one unit left and its re-dial failing, the fan's charging arm reports the dial's own error and the sibling the terminal one.
-Serially the same failure is reported on the operation that charged it and the terminal error on the next operation issued - the same one charged loss, the same dials spent, and no dial past the budget in either.
-What a fan changes is which operation hears the refusal.
-Both readings are consistent with a cumulative bound on sessions lost; the fail-closed one ships, on a budget whose purpose is to bound a partner that keeps taking sessions, and the pair of adapter unit cases that drive the two shapes at a budget of one is what pins it.
-
-**Below the cap, a sibling behind a failed round is refused too.**
-With units left, the budget check passes a sibling arm that arrives after the charging arm's re-dial round failed, so the adapter records which lost session the round was charged for and refuses any later arm over that same loss while no dial has landed since.
+**A sibling arm behind a failed round is refused, not given the dial.**
+One lost session is worth exactly one re-dial round however many operations the drop tore.
+The budget does not refuse a sibling arm that arrives after the charging arm's re-dial round failed, in either session mode, so the adapter records which lost session the round was charged for and refuses any later arm over that same loss while no dial has landed since.
 The refused arm fails with the loss it already had and dials nothing, so a fan of any width torn by one drop spends one round of dial attempts, and an operation issued after it does too.
 A teardown's re-dial is exempt, as it is from the budget.
 An adapter unit case drives a fan of four at a budget of three.
 
 **Two exemptions keep that cap from cutting where it should not**, each for a measured reason the table's row cannot hold.
 `connection_per_poll` is exempt in every phase because the rendezvous that precedes its loop holds one un-heartbeated session across its wait for the partner, so a server cap cuts it there on a wait long enough to outlive the cap.
-The exemption is what lets the rendezvous survive such a drop (measured: the rendezvous re-dials as often as the cap cuts it and the exchange completes, where the held-session default in the same scenario exhausts the budget and fails terminally; `apps/cli/test/integration/ephemeralSessionExchange.test.ts` holds both against the in-process harness server).
-A teardown re-dial - the authenticated abort-marker write and the terminal-frame drain, marked by `@alcove/file-sync`'s `beginTeardown()` signal at `close()` and at the marker write itself - is exempt so the fast-fail marker still lands when the budget is exactly what was just exhausted.
+The exemption is what lets the rendezvous survive such a drop (measured: the rendezvous re-dials as often as the cap cuts it and the exchange completes, where a held-session run that may lose no session ends at the first cut; `apps/cli/test/integration/ephemeralSessionExchange.test.ts` holds both against the in-process harness server).
+A teardown re-dial - the authenticated abort-marker write and the terminal-frame drain, marked by `@alcove/file-sync`'s `beginTeardown()` signal at `close()` and at the marker write itself - is exempt so the fast-fail marker still lands when the run ended on a budget of zero.
 
 Every trigger that ends a session, drives a re-dial, or concludes an idle boundary, and what each does to the operator-facing accounting.
 A new trigger appends a row.
@@ -199,13 +191,14 @@ The boundary totals therefore cover every release that ran to its count -- the r
 | trigger | ends a session | counted in `reconnects` | charged to the cumulative cap | logged | boundary recorded |
 | --- | --- | --- | --- | --- | --- |
 | partner drop tearing an operation, held-session mode | yes | yes | yes | paced | `notReleased` |
-| partner drop tearing an operation, `connection_per_poll` | yes | yes | no (mode exemption) | paced | `notReleased` |
+| partner drop that spends the last unit of the cap, held-session mode: the run switches to a session for each poll | yes | yes | yes, and none after it | once, as the switch | `notReleased` |
+| partner drop tearing an operation, `connection_per_poll`, a run that has switched included | yes | yes | no (mode exemption) | paced | `notReleased` |
 | withheld-close drop (session set over an ended transport) | yes | yes | mode-dependent, as above | paced | `notReleased` |
 | partner drop absorbed at an idle boundary, nothing torn | yes | yes | no | paced | `releasedOverEndedTransport` |
 | peer FIN observed at an idle boundary | yes | yes | no | paced | `notReleased` |
 | session already cleared at idle-release entry | yes | yes | no | paced | `notReleased` |
 | partner drop absorbed by the next cycle-start dial | yes | yes | no | paced | `notReleased`, on the dial's success |
-| partner drop absorbed by a repeat `connect()`, on its first attempt or on a retry after a refusal over the live session | yes | yes | mode-dependent, as above, and capped like any other partner loss: past the cap the dial is closed and the exchange fails | paced | `notReleased`, on the dial's success |
+| partner drop absorbed by a repeat `connect()`, on its first attempt or on a retry after a refusal over the live session | yes | yes | mode-dependent, as above, and capped like any other partner loss: at a cap of zero the dial is closed and the exchange fails | paced | `notReleased`, on the dial's success |
 | deliberate idle release, then the next cycle's dial | yes | no | no | no | `deliberatelyReleased` |
 | forced idle release (close withheld past the bound) | yes | as its entry classification above | as its entry classification above | paced | the entry classification, unchanged |
 | teardown re-dial (abort marker / terminal drain) | yes | no | no (teardown exemption) | no | `notReleased`, on the dial's success |
@@ -229,6 +222,89 @@ No reading that a release took the session may stand over a session that is stil
 So a release that ended nothing, and a dial that established a session and then failed its own post-connect verification (whose failure the cycle-start reconnect reports as a skipped cycle rather than a raise), both leave the next drop classifiable as the drop it is.
 A forced release leaves the entry classification standing, because the forcing says how the boundary concluded rather than who ended the transport beneath it: a boundary forced over a drop the partner had already delivered is counted and logged as that drop, one forced over an ordinary release is counted nowhere, and the forced total spans both.
 Which release outcome each reading comes from, and what session each leaves behind, are in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary).
+
+### The switch to a session for each poll
+
+A server that ends every session after a set time ends a held session again and again, as often as the run outlives that time.
+A run that holds its session therefore lets it go between polls from the last session it may lose, in the CLI and in the web app, attended or scheduled.
+The rule is `packages/file-sync/src/sftpSessionPerPoll.ts`, which both transports call, and what it turns on is the `connection_per_poll` mode as it stands, its exemption from the cap included.
+
+**When it happens.**
+The run switches as it charges the loss that brings its lost sessions to `max_reconnect_attempts`, before it dials for the next one.
+The charge is made once for a session, so a drop that tears several operations counts once here too.
+
+| `max_reconnect_attempts` | the run |
+| --- | --- |
+| 0 | never switches: its first lost session ends it |
+| 1 | switches at its first lost session |
+| 3, the default | switches at its third |
+| any, with `connection_per_poll` set | has the mode from the start, keeps its own poll interval, and says nothing about it |
+
+At 0 the close can still sign in once more for the write of the abort marker, where one is set, and for each listing of the folder, such as the one that waits for the partner to read the last file ([the exemption of a teardown](#what-each-bound-protects)).
+
+The switch lasts for the rest of the run and is stored nowhere, so the next run holds its session again.
+A re-dial that fails at the switch ends the run as it did before, and one that fails at a later poll follows the mode's rules.
+
+**How often it looks at the folder.**
+A switched run waits longer between two looks, so that it signs in less often.
+
+| | interval | what it is held below |
+| --- | --- | --- |
+| until the key exchange is done | 20 s (`SWITCHED_POLL_INTERVAL_BEFORE_KEY_EXCHANGE_MS`) | the partner's wait for each message of the key exchange, 30 s and twice its own interval; and its wait on a lockless hello, which can be as short as 30 s |
+| after it | 45 s (`SWITCHED_POLL_INTERVAL_MS`) | the 60 s a partner that closes waits for its last file to be read, and the 60 s one that clears an interrupted run waits for its stop message to be read |
+
+- The run's own interval is used where it is longer.
+- A quarter of the run's inactivity limit is used where it is shorter than the row, so that a short limit is not reached between two looks.
+- The partner's `inactivity_timeout_ms` is not known to this side. At its default of one hour it is never reached by this interval; a partner that sets one near the interval can take this run for stopped.
+
+The wait for the partner to arrive, before the poll loop, holds one session as the mode does, so a session that ends there is dialed for at the next look.
+
+**What a server can draw from a switched run.**
+A switched run signs in at most once for each look, and once more for each session the server ends.
+A server that takes a sign-in and then starts no SFTP can draw more in place of each of these, as it can in the mode: up to `max_reconnect_attempts` + 1, one round of dials, at a look of the poll loop and at any re-dial after a lost session.
+Where the session had been let go, an operation outside the poll loop, such as a send's own look at the folder, draws up to twice that from the CLI's adapter: one round before the operation, and one after it fails for want of a session. The run then ends.
+The browser transport makes one round there.
+An operation is repeated once at most, so a server that ends every session at once ends the run instead of drawing sign-ins without end.
+A refused sign-in after the switch ends the run, and nothing dials again.
+The host key is checked at every sign-in after the switch, before the credential is offered, and one the pins do not match ends the run in the same way.
+A run that is closing can make a further round of dials over a session already dialed for in vain, one for each operation of its close, such as the write of the abort marker ([A sibling arm behind a failed round](#what-each-bound-protects)).
+
+**A step that no session is long enough for.**
+An operation cut off, repeated on the next session and cut off again is not tried a third time, by the transport or by a read or delete that tries other failures again (`endsRunAtOnce`, `packages/file-sync/src/sftpOperationRecovery.ts`): one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
+It rejects with an error holding the `sftp-sessions-cut-off` failure cause (`sessionLostAgainError`, in the same file), before the switch or after it, and with `connection_per_poll` set.
+The repeat's own failure, with any reason the server gave for its disconnect, is that error's `cause`, and the command line prints it beneath.
+Two kinds of failure of the repeat are returned as they are instead, because the callers act on their class: an [undetermined write](#re-issuing-an-operation) (`TransportWriteIndeterminateError`), which a send reports as a message that may have reached the partner, and a `UsageError`, such as a stall over an ended transport, which ends the run.
+The message of the cause says that the server keeps ending the connection, its remedy is to ask whoever runs the server about its limit, and it names no setting, since none helps.
+
+Either attempt of a `rename` cut off twice may have taken effect, and the partner may have read and removed the file.
+Both transports reject it with the same error as any other operation, and what the run then says depends on the file:
+
+- **A message.** The message loop's `send()` treats it as an undetermined write (`renameCutOffTwice`, in the same file). The run ends with the `message-write-unconfirmed` cause and its advice to start again in a clean directory, its sequence number is not used again, and the server's limit is stated only in the error beneath it. The same holds with [`write_without_renaming`](FILE_SYNC_RUN.md#writing-without-renaming) for a send cut off twice at its one write. Without that setting, a message cut off twice while its temporary file is written has not reached the partner, and the run ends with `sftp-sessions-cut-off`.
+- **A hello, the `joining` sentinel, an acknowledgment, or a file that clears an interrupted run.** None has a sequence number to keep, and the run ends with `sftp-sessions-cut-off`.
+- **The abort marker.** Its failed write is only logged.
+
+**Which failed renames spend the message's sequence number.**
+Only the server's or the folder's own answer, the `rename-refused` cause, leaves the number free (`renameOwnTemp`, `packages/file-sync/src/internal/fileSyncWrite.ts`).
+After every other failure the message may be under its final name, or may have been read and removed, so `send()` refuses every later message of the run.
+Two of those failures are reported as `message-write-unconfirmed`: an undetermined write, and a `rename` cut off twice.
+The others are reported as themselves:
+
+- a stall, as where the server ends both sessions and holds their connections open;
+- a `rename` cut off and not repeated, because `max_reconnect_attempts` is 0 or the re-dial failed.
+
+A repeated `rename` the server answered with a status, its session then lost, is not one cut off twice.
+Where [the rules below](#re-issuing-an-operation) do not make it an undetermined write, the transports differ:
+
+- **The CLI's adapter** rejects with the error that names the limit, over the server's answer. The run ends with `sftp-sessions-cut-off`, and the sequence number is spent.
+- **The browser transport** rejects with the server's answer. The run ends with `rename-refused`, and the sequence number stays free.
+
+A saved exchange records `sftp-sessions-cut-off` as a failure kind of its own ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
+
+**What is said at the switch.**
+One line, once, when the dial it waited for has landed: on the command line at info level and as a `warning` event whose `source` is `sessionPerPoll` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)), which the console shows as information; in the web app [on the run's page](#what-the-page-shows).
+Where that dial lands once the run is closing, nothing is said.
+
+**Held by**: `packages/file-sync/test/sftpSessionPerPoll.test.ts` (the rule and the intervals); `packages/session/test/kexSwitchedPolling.test.ts` (a key exchange with one side looking every 20 s, in either role); `apps/cli/test/integration/sessionLimitSwitch.test.ts` (a run on a server that ends every session, with the partner late; the count of sign-ins; a refused sign-in and another host key after the switch; a file that no session is long enough for; sessions that end, and a sign-in refused, from the first hello read on; and a message whose rename is cut off twice, with the connections closed and with them held open, or cut off by a server then out of reach), in-process backend only; `packages/file-sync/test/fileSyncMessageLoop.test.ts` (which failed renames spend the sequence number, and a delete cut off twice); `packages/file-sync/test/fileSyncRendezvous.test.ts` and `packages/file-sync/test/abortMarkerSubsystem.test.ts` (the reads that end at once); the adapter's and the browser transport's unit cases.
 
 ### Re-issuing an operation
 
@@ -259,7 +335,7 @@ Once a delete of that file has failed, every later attempt at it (`attemptDelete
 - **Anything else,** such as the next message, or one still being written: the file stays, and the first delete counts as done.
 - **No file:** the first delete counts as done.
 - **The read fails:** the delete rejects with that failure, and nothing is deleted. A stall ends the run, except one over an ended transport, which the CLI's adapter takes for a lost session ([What is re-dialed, and what stays terminal](#what-is-re-dialed-and-what-stays-terminal)): it reconnects, within the limit on lost sessions, and the same delete checks a second time. After any other failure the message loop makes its one further attempt, which checks again, and then ends the run.
-- **The check or the repeated delete is cut off too:** the operation rejects with that loss, with no second reconnect of its own. The message loop's one further attempt can reconnect, within the limits on lost sessions.
+- **The check or the repeated delete is cut off too:** the operation rejects with [the cause that names the server's limit](#the-switch-to-a-session-for-each-poll), with no second reconnect of its own, and the message loop ends the run with no further attempt.
 
 The read asks for those bytes alone, whatever the size of the file, in one attempt under the per-operation deadline (60 s), and it never connects again.
 The bytes appear in no log line and no error.
@@ -280,11 +356,12 @@ Probing earlier within recovery does not help either, since the replacement sess
 The runs behind that reach the source-absent state by the landed-and-consumed route; a never-landed write whose source some third party then removed is the same state by another route, and is not staged.
 Separating them would take a durable artifact created by the write or by the consumption -- a change to the write shape or the protocol, not to this recovery.
 So the adapter rejects that state with a distinct error type (`TransportWriteIndeterminateError`) with the re-issue's own error as its `cause`, rather than resolving it (which would report a message that never landed as sent) or propagating the raw `SSH_FX_NO_SUCH_FILE` (which states a non-delivery it cannot know).
+A re-issue that loses its session too leaves the same doubt: the adapter rejects it with the error that names the server's limit, and `send()` treats that as it treats this type ([A step that no session is long enough for](#the-switch-to-a-session-for-each-poll)).
 Every neighbouring state is unchanged: a confirmed destination resolves, a re-issue failing with the source still on the server propagates its own error, and a non-`SSH_FX_NO_SUCH_FILE` failure -- including the code-4 generic failure, the server's answer that the rename did not take effect -- propagates unchanged.
 A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
 The rejection is caller-neutral by design: `rename` is shared machinery, and four writes reach it -- the message loop's `send()`, its ack, the rendezvous `joining` -> `hello` rename, and the abort marker -- which share no recovery.
 So its message names the *file* rather than a message, prescribes no next step, and is not marked with `markStatesItsOwnNextStep`; a caller whose recovery is established restates it as its own marked error holding this one as the `cause`.
-The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under, and `send()` is the one caller that does restate this rejection with a remedy.
+The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under (so is one after [any other rename the server did not answer](#the-switch-to-a-session-for-each-poll)), and `send()` is the one caller that does restate this rejection with a remedy.
 A party [writing without renaming](FILE_SYNC_RUN.md#writing-without-renaming) issues no `rename`, so neither arm above runs for it: each write is a `put` to the final name, and a reply lost to a drop is resolved by probing that destination, never by re-issuing the `put` blind.
 A destination present at the source's full byte length is the write landed, and the `put` resolves without a re-issue.
 A destination present but shorter is a `put` that stopped short, on which no reader has acted (a message reader waits for the byte count its name declares, the hello reader retries a short read, an ack is zero-length, and the sentinel is matched by name and never read), so the truncate-overwrite `put` is re-issued once.
@@ -565,16 +642,17 @@ A refused `sftp` subsystem (`BrowserSshSubsystemRefusedError`) is not: the SSH l
 A fault below SFTP, such as a corrupted SSH record or a text message from the relay, reaches the transport as a closed session, so it is a drop, and the next dial checks the host key again.
 A failure of the run's first connect is never tried again by the transport.
 
-- **One reconnect at a time.** Every operation a drop cut off waits for the same reconnect, and each is then repeated once. An operation whose repeat is cut off too ends with that loss.
+- **One reconnect at a time.** Every operation a drop cut off waits for the same reconnect, and each is then repeated once. An operation whose repeat is cut off too ends with [the cause that names the server's limit](#the-switch-to-a-session-for-each-poll).
 - **An operation issued once the session is gone** sent nothing, so after the reconnect it runs as a first attempt, by none of the repeat rules. Where a drop cuts that attempt off, it is repeated once, as any other is.
 - **What is never repeated:** a `put` from a stream, an append, and `safeDelete()`, but for [the deletions owed](#letting-the-session-go-between-polls) with `connection_per_poll`. None of the three connects again.
 - **A write whose outcome cannot be known** rejects with `TransportWriteIndeterminateError`, by [the shared rules](#re-issuing-an-operation).
 
 ### Letting the session go between polls
 
-Where the exchange's connection sets `connection_per_poll`, the transport ends its session at each idle boundary of the poll loop (`releaseForIdle()`) and dials for the next poll (`ensureConnected()`).
+Where the exchange's connection sets `connection_per_poll`, or once the run [has switched](#the-switch-to-a-session-for-each-poll), the transport ends its session at each idle boundary of the poll loop (`releaseForIdle()`) and dials for the next poll (`ensureConnected()`).
 The web app offers no control for the setting; it comes with an imported configuration.
-Without it neither method does anything, and the session is held.
+Until then neither method does anything, and the session is held.
+What this section says of a run with the setting holds for one that has switched.
 
 **A release takes no time, so nothing can meet it half done.** The transport ends the session itself, without waiting on the server, in one step of the page's event loop.
 A drop is therefore found before the release or not at all, and the CLI's transition lock and its table of boundary outcomes have no counterpart here.
@@ -620,7 +698,7 @@ The run's own host-key check, with the pins the first connect was checked agains
 | --- | --- | --- | --- |
 | Repeated dials | `max_reconnect_attempts` after the first, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` (3) | one reconnect | `redial()` |
 | Pause between dials | 1,000 ms (`SFTP_RECONNECT_DELAY_MS`, `packages/file-sync/src/transportOperationBounds.ts`, the CLI's too) | two dials of one reconnect; with `connection_per_poll`, also from the start of a session the server dropped to the dial after it | `pauseBeforeDial()` |
-| Lost sessions | `max_reconnect_attempts`, a separate tally | the run; a loss once the run is closing is not counted, and none is with `connection_per_poll` | `reconnect()` |
+| Lost sessions | `max_reconnect_attempts`, a separate tally: the loss that reaches it [switches the run](#the-switch-to-a-session-for-each-poll), and at 0 the first ends it | the run, until it switches; a loss once the run is closing is not counted, and none is with `connection_per_poll` | `reconnect()` |
 | Handshake, and the start of SFTP | `server_connect_timeout_ms` each; one that expires at the start of SFTP ends the reconnect, as an `SftpProtocolError` or `SftpPacketTooLargeError` there does | one dial | `establish()` |
 | Refused host keys; failed sign-ins | 1 | the run, its teardown included | `finalRefusal()` |
 | Repeats | 1 | one operation | `recovering()` |
@@ -634,7 +712,8 @@ The removal of this side's files at the close never does, since it uses `safeDel
 ### Where it differs from the CLI's adapter
 
 - **A file of full size can hold a gap.** `put` keeps up to 32 WRITEs in flight ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)), so where the server failed an earlier WRITE and the drop lost its reply, a file at its full size, which the shared rules take as a write that landed, can lack that part. It takes a message of more than one 64 KiB WRITE put straight to its final name, as `write_without_renaming` does; a temporary file is written again whole. The partner does not accept such a message: it is encrypted, so it fails to decrypt or to parse, and the partner's run ends.
-- **A spent limit has no error of its own.** The CLI names `max_reconnect_attempts`, a setting the web app does not offer.
+- **A repeated `rename` the server answered with a status, its session then lost**, ends the run with `rename-refused`, where the CLI's ends with `sftp-sessions-cut-off` ([above](#the-switch-to-a-session-for-each-poll)). An undetermined write is the same in both.
+- **A limit of 0 has no error of its own.** The CLI names `max_reconnect_attempts`, a setting the web app does not offer.
 - **With `connection_per_poll`, the dial after a dropped session can wait** up to 1,000 ms ([above](#letting-the-session-go-between-polls)); the CLI makes it at once.
 - **With `connection_per_poll`, a session has the heartbeat** while it is held, through the wait for the partner before the first poll too ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)); the CLI sends none in the mode.
 - **Without `connection_per_poll`, no deletion is owed**, as in the CLI's adapter. A `safeDelete()` issued with the session gone removes nothing and is not repeated, so a run whose session is gone at that moment can leave the file in the folder: a hello, a lock, an acknowledgement, a message, or a temporary file. With the setting that holds for all of these but the temporary files.
@@ -644,6 +723,8 @@ The removal of this side's files at the close never does, since it uses `safeDel
 While a reconnect is under way, the run's page says that the connection was lost and is being made again (`apps/web/src/psi/transport/sftpReconnectNotice.ts`).
 It is a line about the run, not a warning.
 It shows at every reconnect but those made while the run closes and those that follow a session this side let go, goes when the reconnect ends, whether or not it succeeded, and is not stored.
+Unless the run is closing by then, the reconnect at which it [switches](#the-switch-to-a-session-for-each-poll) leaves another line in its place, which says that the server keeps ending the connection and that the page signs in again when it looks at the folder.
+It stays until the run ends, and is not stored.
 
 A host key refused while the run closes is a warning on the run's page (`apps/web/src/psi/transport/sftpRefusedHostKeyNotice.ts`), with the refused key's fingerprint, on a run that completed and on one that failed for another reason.
 A run that ends on the refused key states it as its failure, and no warning is added.
@@ -655,4 +736,4 @@ The warning is not stored, and it has these limits:
 - **A close that reaches its time limit** can meet the key after the warning was due, and then none is shown.
 - **A failed run** keeps its own failure beside the warning, where the CLI ends such a run on the refused key.
 
-**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, each limit, and the session let go between polls); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming; one with a session for each poll, as either party, and one of those dropped more often than `max_reconnect_attempts`; and another host key at a poll's dial, which is offered no sign-in); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionPollSessions.test.ts` (the setting reaching the transport); `packages/file-sync/test/sftpDeferredCleanup.test.ts` (the record of deletions owed); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close); `apps/web/test/browser/managedRunFailureNotice.test.ts` (an earlier run's late warning).
+**Held by**: `apps/web/test/unit/psi/browserSsh/browserSftpReconnect.test.ts` (each operation cut before and after its effect, the drops during a repeat and a reconnect, the refusals, `end()` and an abort, each limit, and the session let go between polls); `apps/web/test/browser/browserSftpExchange.test.ts` (a whole exchange with the CLI against a native `sshd`, cut as it writes, reads, lists and deletes, with the files deleted, kept, and written without renaming; one with a session for each poll, as either party, and one of those dropped more often than `max_reconnect_attempts`; another host key at a poll's dial, which is offered no sign-in; and a server that ends every session after a set time, with the partner late); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionPollSessions.test.ts` (the setting reaching the transport); `packages/file-sync/test/sftpDeferredCleanup.test.ts` (the record of deletions owed); `apps/web/test/unit/psi/browserSsh/sftpReconnectNotice.test.ts`, `apps/web/test/browser/hostedSftpWaitNotice.test.ts` and `apps/web/test/browser/managedSftpSignIn.test.ts` (the notice); `apps/web/test/unit/psi/browserSsh/sftpRunConnectionHostKeyAtClose.test.ts`, `apps/web/test/unit/psi/exchangeLifecycle.test.ts` and `apps/web/test/unit/psi/managedRunDriver.test.ts` (the warning of a host key refused at the close); `apps/web/test/browser/managedRunFailureNotice.test.ts` (an earlier run's late warning).

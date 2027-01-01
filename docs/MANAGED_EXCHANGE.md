@@ -243,8 +243,20 @@ sign-in** on the exchange's page.
 - **A connection that drops during a run.** The run connects again and the
   exchange goes on, whether you or the schedule started it. It checks the
   server's fingerprint again, and signs in with the key or password the run started
-  with. By default a run recovers from 3 drops; at the next one, or where the
-  server stays out of reach, it ends with a failed connection.
+  with. Where the server stays out of reach, the run ends with a failed
+  connection.
+- **A server that ends every connection after a set time.** At the third drop
+  of a run, by default, the run starts to sign in again for each look at the
+  folder, and looks less often. It goes on however often the server ends the
+  connection, but can take longer, and its page says so. Where one step, such
+  as sending a large file, takes longer than the server allows, the run ends
+  and says that the server keeps ending the connection: ask whoever runs the
+  server whether that limit can be raised. Where that step was renaming a
+  written message into place or, with
+  [`write_without_renaming`](EXCHANGE_REFERENCE.md#setting-write_without_renaming),
+  sending a message, the run says instead that a message may or may not have
+  reached your partner: remove this exchange's files from the exchange folder
+  on the server, then both of you start the exchange again.
 - **A server that refuses for a short time.** A server can refuse the relay's
   connections for a short time, usually after failed sign-ins. A run you start
   on the exchange's page says so, and waits and connects again a few times
@@ -923,7 +935,8 @@ A failed run's title is one of these:
   column to be blank, where your partner's terms and yours differ and you
   declined theirs, or, over SFTP, where the
   server was refusing connections for a short time, usually after failed
-  sign-ins (wait a few minutes, then try again), or files from another run, or
+  sign-ins (wait a few minutes, then try again), the server kept ending the
+  connection (ask whoever runs it about its limit), or files from another run, or
   one with this side's name, were in the exchange folder (run the exchange from
   its page, which names them); others wait for your next visit.
 

@@ -6,6 +6,7 @@ import {
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  SFTP_SESSIONS_CUT_OFF_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseFromUntrusted,
   failureCauseSentence,
@@ -411,6 +412,7 @@ const SAMPLES: {
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-sessions-cut-off": [{ kind: "sftp-sessions-cut-off" }],
   "sftp-server-unreachable": [
     {
       kind: "sftp-server-unreachable",
@@ -2643,6 +2645,26 @@ describe("a console run that failed on a catalog cause", () => {
         category: "exchange",
         title: "The SFTP server could not create the lock file",
         message: `${sentence} ${SFTP_LOCK_FILE_NOT_CREATED_REMEDY}`,
+        retry: "offered",
+      });
+  });
+
+  test("an SFTP server that keeps ending the connection reads the same in the CLI, the console and the web app", () => {
+    const cause = SAMPLES["sftp-sessions-cut-off"][0];
+    const sentence = failureCauseSentence(cause);
+    for (const error of [
+      relayedFromCli({
+        report: sentence,
+        nextStep: SFTP_SESSIONS_CUT_OFF_REMEDY,
+        cause,
+        exitCode: 69,
+      }),
+      markFailureCause(new Error(sentence), cause),
+    ])
+      expect(failureFor("exchange", error, { channel: "sftp" })).toMatchObject({
+        category: "exchange",
+        title: "The SFTP server keeps ending the connection",
+        message: `${sentence} ${SFTP_SESSIONS_CUT_OFF_REMEDY}`,
         retry: "offered",
       });
   });

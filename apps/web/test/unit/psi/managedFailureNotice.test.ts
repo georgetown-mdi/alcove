@@ -200,6 +200,15 @@ const TIERS: Record<
       '"Not allowed at this time" where it should have identified itself. ' +
       "Wait a few minutes, then try again.",
   ],
+  "sftp-sessions-cut-off": [
+    RUN_AGAIN,
+    ["failed", "missed"],
+    "The SFTP server keeps ending the connection: it did so twice in a row at " +
+      "one step of this run, such as sending a large file, so the run could " +
+      "not finish. Ask whoever runs the server whether it limits how long one " +
+      "connection may last, and whether that limit can be raised. Then run the " +
+      "exchange again.",
+  ],
   "sftp-sign-in": [
     ["Could not sign in to the SFTP server", "none"],
     ["failed", "missed"],

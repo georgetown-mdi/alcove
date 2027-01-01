@@ -16,6 +16,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - When an SFTP server or its relay moves, a saved exchange in the web app takes the new address, port, folder or username on its page, with no new invitation. It can also go from one shared folder to separate ones, or back. The page shows a new server's key, and scheduled runs wait until you trust it. Each partner changes their own copy. See `docs/MANAGED_EXCHANGE.md`.
 - When an SFTP server's fingerprint changes, a saved exchange in the web app says so, shows the saved fingerprint and the new one, and lets you replace the saved one on its page once the server's administrator confirms it. Before, it reported a failed check of your partner. No run accepts a new fingerprint by itself. See `docs/MANAGED_EXCHANGE.md`.
 - An SFTP exchange in the web app goes on after its connection to the server drops: the page connects again and repeats the step that was cut, instead of ending the exchange. An exchange set to `connection_per_poll` ends its session between polls there, as on the command line. See `docs/WEB_APP.md`.
+- An SFTP exchange now finishes on a server that ends every session after a set time, in the web app, the console and on the command line: at the third session lost, the run starts to sign in for each look at the folder, looks less often, and says so. See `docs/DEPLOYMENT.md`.
 - In the web app, a saved recurring exchange can change the columns and linkage keys it matches on, from its page, without a new invitation. Your partner accepts the change as a terms update. See `docs/MANAGED_EXCHANGE.md`.
 
 ### Changed
@@ -33,6 +34,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ### Fixed
 
+- An SFTP run that fails because the server never answered whether the file with your columns arrived now writes an exchange record, since your partner may have it. A run that something else ends during that wait still writes none.
 - In the web app, the files of a recurring exchange you run yourself are no longer lost when you open another page: the exchange's page offers what is not in your folder until you close or reload the window, and the browser asks first while a file is not downloaded. Leaving the page while the run is still exchanging still stops it. See `docs/MANAGED_EXCHANGE.md`.
 - On the command line, an SFTP run whose connection is reset partway goes on: it connects again and repeats the step that was cut, as it does after a connection that is closed. Before, every attempt to connect again failed and the run ended.
 - In the web app, removing a recurring exchange while one of its runs is under way leaves nothing of that run in the browser. Before, the run could still store its results or its disclosure record after the removal; what such a run left is cleared when the app next starts.

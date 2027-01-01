@@ -18,6 +18,7 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
+  sessionLostAgainError,
 } from "@alcove/file-sync/sftpOperationRecovery";
 import {
   MAX_DIRECTORY_ENTRIES,
@@ -42,6 +43,7 @@ import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { switchesToSessionPerPoll } from "@alcove/file-sync/sftpSessionPerPoll";
 
 import { untilAborted } from "@psi/untilAborted";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -127,8 +129,11 @@ export type SftpOperations = Pick<
  */
 export const SFTP_TRANSFER_WINDOW = 32;
 
-/** How far a reconnect has come: started, then succeeded or failed. */
-export type SftpReconnectState = "started" | "succeeded" | "failed";
+/** How far a reconnect has come: started, then succeeded or failed, or
+ * `switched` where it succeeded and the run, which is not closing, signs in for
+ * each poll from it on. */
+export type SftpReconnectState =
+  "started" | "succeeded" | "switched" | "failed";
 
 /**
  * What {@link BrowserSftpTransport} needs beyond the connection config, with
@@ -657,7 +662,8 @@ type Repeat<T> = (
  * The browser SFTP file transport. It holds one session at a time, or none
  * between polls with `connectionPerPoll`, and once
  * {@link BrowserSftpTransport.end} is called it dials no more. An operation cut
- * off by a dropped session is repeated once on a new one.
+ * off by a dropped session is repeated once on a new one. At the last session
+ * it may lose it goes over to none between polls.
  */
 export class BrowserSftpTransport implements FileTransportClient {
   /** The latest session, kept after a drop until a reconnect replaces it. */
@@ -677,6 +683,9 @@ export class BrowserSftpTransport implements FileTransportClient {
   private readonly owedDeletes: DeferredCleanupDeletes;
   private lastRead: FileRead | undefined;
   private tearingDown = false;
+  /** Whether the session goes between polls: as configured, or from the last
+   * session the run may lose on. */
+  private sessionPerPoll: boolean;
   private readonly stallDeadlineMs: number;
   private readonly transferWindow: number;
   private readonly dial: NonNullable<BrowserSftpTransportOptions["dial"]>;
@@ -685,6 +694,7 @@ export class BrowserSftpTransport implements FileTransportClient {
   >;
 
   constructor(private readonly options: BrowserSftpTransportOptions) {
+    this.sessionPerPoll = options.connectionPerPoll === true;
     this.stallDeadlineMs = options.stallDeadlineMs ?? SFTP_STALL_DEADLINE_MS;
     this.transferWindow = options.transferWindow ?? SFTP_TRANSFER_WINDOW;
     if (!(Number.isInteger(this.transferWindow) && this.transferWindow > 0))
@@ -695,7 +705,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     this.startSftp =
       options.startSftp ?? ((channel) => SftpClient.start(channel));
     this.owedDeletes = new DeferredCleanupDeletes({
-      enabled: options.connectionPerPoll === true,
+      enabled: () => this.sessionPerPoll,
       log: { debug: (message) => whenDiagnostic(() => log.debug(message)) },
       issueDelete: (path) =>
         this.tracked(this.current(), (sftp) =>
@@ -771,7 +781,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     } finally {
       clearTimeout(timer);
     }
-    if (this.endedDuringDial()) {
+    if (this.endedMeanwhile()) {
       ssh.dispose();
       throw new SftpSessionClosedError();
     }
@@ -792,7 +802,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     } finally {
       closed.stop();
     }
-    if (this.endedDuringDial() || handshake.signal.aborted) {
+    if (this.endedMeanwhile() || handshake.signal.aborted) {
       releaseDialed(dialing);
       throw new SftpSessionClosedError();
     }
@@ -818,8 +828,8 @@ export class BrowserSftpTransport implements FileTransportClient {
     return session;
   }
 
-  // A method, so the check is not narrowed away across the dial's awaits.
-  private endedDuringDial(): boolean {
+  // A method, so the check is not narrowed away across an await.
+  private endedMeanwhile(): boolean {
     return this.ended;
   }
 
@@ -840,14 +850,14 @@ export class BrowserSftpTransport implements FileTransportClient {
   }
 
   /**
-   * With `connectionPerPoll`, let the session go until the next poll. It stays
+   * With a session for each poll, let it go until the next one. It stays
    * where an operation is still unsettled, where it has already ended, which
    * its next operation finds as a drop, and once the run is closing.
    */
   releaseForIdle(): Promise<void> {
     const { session } = this;
     if (
-      this.options.connectionPerPoll === true &&
+      this.sessionPerPoll &&
       this.outstanding === 0 &&
       session !== undefined &&
       session.endedBy === undefined &&
@@ -868,7 +878,7 @@ export class BrowserSftpTransport implements FileTransportClient {
    * the failure ends the run. A dropped session is left to the next operation.
    */
   async ensureConnected(): Promise<boolean> {
-    if (this.options.connectionPerPoll !== true) return true;
+    if (!this.sessionPerPoll) return true;
     const session = this.current();
     if (session.letGo === true)
       try {
@@ -879,6 +889,11 @@ export class BrowserSftpTransport implements FileTransportClient {
       }
     await this.owedDeletes.drain();
     return true;
+  }
+
+  /** Whether this run went over to a session for each poll by itself. */
+  switchedToSessionPerPoll(): boolean {
+    return this.sessionPerPoll && this.options.connectionPerPoll !== true;
   }
 
   /** The failure behind the latest run of dials that all failed. */
@@ -942,7 +957,15 @@ export class BrowserSftpTransport implements FileTransportClient {
       )
         throw error;
       const next = await this.reconnected(session, error);
-      return repeat(() => this.tracked(next, operation), error, next);
+      try {
+        return await repeat(() => this.tracked(next, operation), error, next);
+      } catch (again) {
+        throw !this.endedMeanwhile() &&
+          again instanceof SftpSessionClosedError &&
+          (await next.sftp.ended) instanceof SftpSessionClosedError
+          ? sessionLostAgainError(again)
+          : again;
+      }
     }
   }
 
@@ -970,8 +993,9 @@ export class BrowserSftpTransport implements FileTransportClient {
    * Replace `lost`, or resolve undefined where the limits refuse it, the run
    * has stopped, or no dial succeeded. One this side let go is no loss: it is
    * neither counted nor told of, and an abort leaves its dial under way.
-   * With `connectionPerPoll` a loss counts against no limit, so the dial after
-   * one keeps the pause between dials from the start of the session lost.
+   * With a session for each poll a loss counts against no limit, so the dial
+   * after one keeps the pause between dials from the start of the session lost.
+   * The last loss the limit allows puts the run in that mode.
    */
   private async reconnect(lost: Session): Promise<Session | undefined> {
     const { settings } = this;
@@ -979,7 +1003,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     const closing = this.tearingDown;
     const letGo = lost.letGo === true;
     if (settings === undefined || !this.mayReconnect(lost)) return undefined;
-    const unlimited = this.options.connectionPerPoll === true;
+    const unlimited = this.sessionPerPoll;
     if (!letGo) {
       const spent =
         !unlimited &&
@@ -989,6 +1013,12 @@ export class BrowserSftpTransport implements FileTransportClient {
         closing ? "teardown" : "partner",
       );
       if (!closing && (spent || !charged)) return undefined;
+      this.sessionPerPoll ||=
+        !closing &&
+        switchesToSessionPerPoll(
+          this.generations.losses.partner,
+          settings.maxReconnectAttempts,
+        );
       lost.ssh.dispose();
     }
 
@@ -1008,7 +1038,13 @@ export class BrowserSftpTransport implements FileTransportClient {
     } finally {
       signal?.removeEventListener("abort", stop);
       if (announced)
-        onReconnect?.(session === undefined ? "failed" : "succeeded");
+        onReconnect?.(
+          session === undefined
+            ? "failed"
+            : this.sessionPerPoll && !unlimited && !this.tearingDown
+              ? "switched"
+              : "succeeded",
+        );
     }
     return session;
   }
@@ -1374,8 +1410,8 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * Remove `path`, never rejecting, and never connecting again to do it. With
-   * `connectionPerPoll`, one of this side's temporary files it could not remove
-   * is removed at a later {@link ensureConnected}.
+   * a session for each poll, one of this side's temporary files it could not
+   * remove is removed at a later {@link ensureConnected}.
    */
   async safeDelete(path: string): Promise<void> {
     const { session } = this;

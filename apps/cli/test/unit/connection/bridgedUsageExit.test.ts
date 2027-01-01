@@ -150,11 +150,11 @@ test("a stalled transport operation exits 64 through the bridge", async () => {
   );
 });
 
-test("a spent SFTP reconnect budget exits 64 through the bridge", async () => {
+test("a lost session where none may be lost exits 64 through the bridge", async () => {
   const { client, bridge } = await rendezvous();
-  client.listFault = () => midExchangeReconnectBudgetExhaustedError(2, 1);
+  client.listFault = () => midExchangeReconnectBudgetExhaustedError();
   const err = await rejection(bridge.receive());
-  expectBridgedUsageExit(err, /no reconnections are left/);
+  expectBridgedUsageExit(err, /this first drop is terminal/);
 });
 
 test("a corrupt partner message exits 64 through the bridge", async () => {

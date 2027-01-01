@@ -28,6 +28,7 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
+  sessionLostAgainError,
 } from "@alcove/file-sync/sftpOperationRecovery";
 import {
   DeferredCleanupDeletes,
@@ -36,6 +37,7 @@ import {
 import { SFTP_RECONNECT_DELAY_MS } from "@alcove/file-sync/transportOperationBounds";
 import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import { dialFailureToReport } from "@alcove/file-sync/sftpSessionGenerations";
+import { switchesToSessionPerPoll } from "@alcove/file-sync/sftpSessionPerPoll";
 import type { FileRead } from "@alcove/file-sync/sftpOperationRecovery";
 import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
 import {
@@ -139,7 +141,7 @@ import {
   midExchangeReconnectBudgetExhaustedError,
   missingSeamDebug,
   partnerDropAtIdleBoundaryWarning,
-  remainingMidExchangeRedials,
+  sessionPerPollSwitchNotice,
   sessionRecoveredEphemeralNotice,
   sessionRecoveredHeldWarning,
   teardownCloseFailedNotice,
@@ -589,9 +591,15 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // at the start of the next cycle (ensureConnected), so a session a server's
   // max-session/idle cap would drop is not held across an idle gap -- save a
   // boundary kept for an operation still outstanding (see runTransition). Off by
-  // default (the whole-exchange single-session model). See
+  // default (the whole-exchange single-session model), and turned on by the loss
+  // of the last session the run may lose (chargeRecoveredSessionLoss). See
   // docs/notes/connection-per-poll-sftp.md.
-  private readonly ephemeralSessions: boolean;
+  private ephemeralSessions: boolean;
+  // How far that turn-on has come: made, and then told to the operator once the
+  // re-dial it waited for has landed, unless the run is closing by then. "none"
+  // where the configuration set the mode.
+  private sessionPerPollSwitch: "none" | "made" | "told" = "none";
+  private readonly onSessionPerPoll: ((notice: string) => void) | undefined;
   // The cleanup deletes this adapter could not perform, kept for re-issue at the
   // next point a session exists.
   private readonly deferredCleanupDeletes: DeferredCleanupDeletes;
@@ -612,12 +620,16 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
    * max-session/idle cap would drop is not held across an idle gap -- save a
    * boundary kept for an operation still outstanding (see {@link runTransition}).
    * Off by default.
+   *
+   * `options.onSessionPerPoll` is called once with the line this adapter logs
+   * where a run without that mode takes it on itself.
    */
   constructor(
     options: {
       verbosity?: number;
       stallDeadlineMs?: number;
       ephemeralSessions?: boolean;
+      onSessionPerPoll?: (notice: string) => void;
     } = {},
   ) {
     this.log = getLoggerForVerbosity("sftp-adapter", options.verbosity ?? 1);
@@ -676,12 +688,13 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       );
     this.stallDeadlineMs = options.stallDeadlineMs ?? SFTP_STALL_DEADLINE_MS;
     this.ephemeralSessions = options.ephemeralSessions ?? false;
+    this.onSessionPerPoll = options.onSessionPerPoll;
     this.heartbeat = new SftpHeartbeat({
       ping: () => this.sendKeepalive(),
       log: this.log,
     });
     this.deferredCleanupDeletes = new DeferredCleanupDeletes({
-      enabled: this.ephemeralSessions,
+      enabled: () => this.ephemeralSessions,
       log: { debug: (message: string) => this.log.debug(message) },
       issueDelete: (path) => this.reissueCleanupDelete(path),
       canDrain: () => this.canDrainDeferredCleanup(),
@@ -1386,7 +1399,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // A re-dial that DECLINED -- it gave up its wait for the transition ahead of
       // it -- established nothing; the re-issue below still runs and rejects with
       // the real session-loss cause.
-      return reissue(op, error);
+      return reissue(op, error).catch((again: unknown) => {
+        throw redial === "sessionLive" &&
+          this.shouldRecoverFromSessionLoss(again)
+          ? sessionLostAgainError(again)
+          : again;
+      });
     });
   }
 
@@ -1440,25 +1458,28 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting counts".
   //
   // Paced like every other repeating condition here (see the ledger's
-  // pacedWarn), plus the LAST re-dial the budget permits:
-  // ssh2SftpAdapter.test.ts, "warns on the last permitted re-dial, even below the
-  // escalation interval", drives the default budget and reads exactly those two
-  // lines. Each mode reads the re-dial its own way, since the two differ in
-  // cause, remedy and bound.
+  // pacedWarn), but for the re-dial the run switches modes at, whose own line
+  // takes the place of both. Each mode reads the re-dial its own way, since the
+  // two differ in cause, remedy and bound.
   private warnSessionRecovered(): void {
     const count = this.ledger.midExchangeReconnectCount;
+    if (this.sessionPerPollSwitch === "made") {
+      // The line says that the run goes on, which a closing run does not.
+      if (this.session.isClosing || this.session.isTearingDown) return;
+      this.sessionPerPollSwitch = "told";
+      const notice = sessionPerPollSwitchNotice(count);
+      this.log.info(notice);
+      this.onSessionPerPoll?.(notice);
+      return;
+    }
     if (this.ephemeralSessions) {
       this.ledger.pacedInfo(count, () =>
         sessionRecoveredEphemeralNotice(count),
       );
       return;
     }
-    const budget = this.operativeMaxReconnectAttempts();
-    const remaining = remainingMidExchangeRedials(budget, count);
-    this.ledger.pacedWarn(
-      count,
-      () => sessionRecoveredHeldWarning(count, budget),
-      remaining === 0,
+    this.ledger.pacedWarn(count, () =>
+      sessionRecoveredHeldWarning(count, this.operativeMaxReconnectAttempts()),
     );
   }
 
@@ -1535,11 +1556,15 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         const charged = this.chargeRecoveredSessionLoss();
         if (charged) this.recoveryRoundGeneration = lostGeneration;
         else if (this.recoveryRoundAlreadyRan()) return "recoveryRoundSpent";
+        // A dial that lands after the switch reports it itself, in this loss's
+        // place.
+        const switching = this.sessionPerPollSwitch === "made";
         const dialed = await this.connectRecoveredSession(held, internals);
         // Reported to the operator only once the re-dial has actually landed, and
         // only by the arm that charged the loss: a fan of arms over one drop would
         // otherwise repeat one line per torn operation.
-        if (dialed === "sessionLive" && charged) this.warnSessionRecovered();
+        if (dialed === "sessionLive" && charged && !switching)
+          this.warnSessionRecovered();
         return dialed;
       },
     });
@@ -1548,9 +1573,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // Charge the generation a re-dial found ended, or a dial absorbed, and spend
   // the cumulative mid-exchange budget for it. Both happen here, under the
   // transition lock, so the read and the charge cannot be separated by another
-  // arm's drop: the budget bounds SESSIONS LOST, which is what the exhaustion
-  // message already tells the operator, so a re-dial that then fails or is
-  // refused has still spent its unit.
+  // arm's drop: the budget bounds SESSIONS LOST, so a re-dial that then fails has
+  // still spent its unit. The loss that spends the last unit puts the adapter in
+  // connection-per-poll mode, before the re-dial, so the next session is the
+  // first of that mode; only a budget of zero is ever found spent.
   //
   // Reports whether THIS call recorded the loss. A sibling arm over the same drop,
   // or a release that already charged the boundary it took, gets `false` and so
@@ -1565,12 +1591,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       this.ledger.midExchangeReconnectCount >=
         this.operativeMaxReconnectAttempts();
     const charged = this.ledger.recordLoss(this.ledger.liveGeneration, cause);
-    if (budgetSpent)
-      throw midExchangeReconnectBudgetExhaustedError(
+    if (budgetSpent) throw midExchangeReconnectBudgetExhaustedError();
+    const lost = charged && cause === "partner";
+    if (
+      lost &&
+      !this.ephemeralSessions &&
+      switchesToSessionPerPoll(
         this.ledger.midExchangeReconnectCount,
         this.operativeMaxReconnectAttempts(),
-      );
-    return charged && cause === "partner";
+      )
+    ) {
+      this.ephemeralSessions = true;
+      this.sessionPerPollSwitch = "made";
+    }
+    return lost;
   }
 
   // Whether the session this arm lost is one whose re-dial round another arm
@@ -1996,7 +2030,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // the previous cycle -- is reported here, where it was found. Reported after
     // the dial rather than at the charge, so the line describes a session this
     // side has in fact re-established.
-    if (absorbedAPartnerDrop) this.warnSessionRecovered();
+    if (absorbedAPartnerDrop || this.sessionPerPollSwitch === "made")
+      this.warnSessionRecovered();
   }
 
   // Close the connection from this side and wait for its 'close'. Silent and best
@@ -2897,6 +2932,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         );
       return live;
     });
+  }
+
+  /** See {@link FileTransportClient.switchedToSessionPerPoll}. */
+  switchedToSessionPerPoll(): boolean {
+    return this.sessionPerPollSwitch !== "none";
   }
 
   /** See {@link FileTransportClient.lastReconnectFailure}. */

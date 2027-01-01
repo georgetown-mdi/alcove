@@ -487,6 +487,7 @@ const SAMPLES: {
     })),
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-sessions-cut-off": [{ kind: "sftp-sessions-cut-off" }],
   "sftp-server-unreachable": [
     {
       kind: "sftp-server-unreachable",
@@ -930,6 +931,7 @@ describe("the failure-cause catalog", () => {
         "sftp-host-key-changed",
         "sftp-server-not-ssh",
         "sftp-connections-refused",
+        "sftp-sessions-cut-off",
         "sftp-server-unreachable",
         "sftp-sign-in-refused",
         "sftp-sign-in-unfinished",
@@ -953,6 +955,7 @@ describe("the failure-cause catalog", () => {
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
       "The SFTP server did not identify itself: the first bytes it sent were not an SSH identification string - most likely something other than an SSH server answering this port.",
       'The SFTP server is refusing connections from this address for a short time, usually after failed sign-ins: it answered "Not allowed at this time" where it should have identified itself.',
+      "The SFTP server keeps ending the connection: it did so twice in a row at one step of this run, such as sending a large file, so the run could not finish.",
       "The SFTP server at sftp.example.org port 22 could not be reached (ECONNREFUSED).",
       "The SFTP server's host name sftp.example.org did not resolve to an address (ENOTFOUND).",
       "The SFTP server at sftp.example.org port 22 did not complete the connection within 30 seconds.",

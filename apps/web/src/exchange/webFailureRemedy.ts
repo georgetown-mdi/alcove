@@ -12,6 +12,7 @@ import {
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  SFTP_SESSIONS_CUT_OFF_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
   relayConnectionFailedRemedy,
@@ -364,6 +365,7 @@ const WEB_FAILURE_REMEDIES: {
   // primitives.
   "sftp-server-not-ssh": undefined,
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
+  "sftp-sessions-cut-off": () => SFTP_SESSIONS_CUT_OFF_REMEDY,
   // Raised only by the command-line tool: this browser reaches the server
   // through a relay, whose own failures it states.
   "sftp-server-unreachable": undefined,
@@ -425,6 +427,11 @@ const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";
 export const SFTP_CONNECTIONS_REFUSED_TITLE =
   "The SFTP server is refusing connections";
 
+/** The title over a run whose SFTP server ended the connection twice at one
+ * step; shared by the one-shot exchange and the console. */
+export const SFTP_SESSIONS_CUT_OFF_TITLE =
+  "The SFTP server keeps ending the connection";
+
 /** The title over a run whose SFTP server could not create the lock file;
  * shared by the one-shot exchange and the console. */
 export const SFTP_LOCK_FILE_NOT_CREATED_TITLE =
@@ -442,6 +449,8 @@ export function sftpFailureTitle(cause: FailureCause): string | undefined {
       return SFTP_CONNECT_TIMED_OUT_TITLE;
     case "sftp-connections-refused":
       return SFTP_CONNECTIONS_REFUSED_TITLE;
+    case "sftp-sessions-cut-off":
+      return SFTP_SESSIONS_CUT_OFF_TITLE;
     case "sftp-lock-file-not-created":
       return SFTP_LOCK_FILE_NOT_CREATED_TITLE;
     case "rename-refused":

@@ -104,41 +104,18 @@ export function deadSessionOperationError(
 }
 
 /**
- * The terminal error reported when the cumulative mid-exchange reconnection
- * budget (max_reconnect_attempts) is exhausted in the default held-session mode.
- * A UsageError so every op path treats it as terminal -- the poll loop stops on a
- * UsageError, and the consume-delete retry rethrows one rather than swallowing it
- * as a transient hiccup -- and so the CLI maps it to a non-zero exit. The message
- * names the partner-server drop, states the exhaustion in the unit the budget
- * spends -- sessions LOST, as the ledger's live tally rather than the configured
- * maximum, so this line and doCleanup's end-of-run summary read the same counter
- * and the terminal loss charged before the throw cannot put them off by one --
- * and gives the two remedies by their operator-reachable names (the flag and the
- * config field); it holds no partner-controlled text. A budget of zero gets its
- * own opening clause: there is no allowance to describe as spent, so it names the
- * first drop terminal instead.
- *
- * @param sessionsLost - The ledger's live tally of sessions lost mid-exchange.
- * @param maxReconnectAttempts - The operative budget those losses spend.
+ * The terminal error of a session lost mid-exchange where the run may lose none
+ * (`max_reconnect_attempts` 0). Any other budget ends in connection-per-poll
+ * mode, which spends none, so this is the only one found spent. A UsageError so
+ * every operation treats it as terminal: the poll loop stops on one, and the
+ * consume-delete retry rethrows one rather than taking it for a passing failure.
  */
-export function midExchangeReconnectBudgetExhaustedError(
-  sessionsLost: number,
-  maxReconnectAttempts: number,
-): UsageError {
-  const max = maxReconnectAttempts;
-  const lost = sessionsLost;
-  const budgetClause =
-    max === 0
-      ? `max_reconnect_attempts=0 permits no mid-exchange reconnection, so ` +
-        `this first drop is terminal and the exchange cannot continue`
-      : `no reconnections are left: ` +
-        `${lost} ${lost === 1 ? "session was" : "sessions were"} lost over ` +
-        `the whole exchange and max_reconnect_attempts=${max} allows ` +
-        `${max}. Every lost session counts, whether its re-dial succeeded, ` +
-        `failed, or was refused, so the exchange cannot continue`;
+export function midExchangeReconnectBudgetExhaustedError(): UsageError {
   return new UsageError(
-    `The SFTP session dropped mid-exchange and ${budgetClause}. The partner's ` +
-      `SFTP server is dropping the held session - typically a server-enforced ` +
+    `The SFTP session dropped mid-exchange and max_reconnect_attempts=0 ` +
+      `permits no mid-exchange reconnection, so this first drop is terminal ` +
+      `and the exchange cannot continue. The partner's SFTP server is ` +
+      `dropping the held session - typically a server-enforced ` +
       `session-duration or idle limit you cannot change. Raise ` +
       `max_reconnect_attempts if the link is merely flaky, or switch this ` +
       `connection to connection-per-poll mode (--connection-per-poll, or ` +
@@ -149,16 +126,21 @@ export function midExchangeReconnectBudgetExhaustedError(
 }
 
 /**
- * How many further mid-exchange re-dials the budget still permits once the
- * losses charged so far have spent it. Read by the held-session recovery line and
- * by the adapter's escalation of the LAST permitted re-dial past the shared warn
- * cadence, so the two cannot disagree about which re-dial was the last.
+ * The line of a run that lost the last session it may lose and from then on
+ * signs in for each look at the folder. Information, since it asks for nothing.
+ *
+ * @param sessionsLost - The ledger's live tally of sessions lost mid-exchange.
  */
-export function remainingMidExchangeRedials(
-  maxReconnectAttempts: number,
-  sessionsLost: number,
-): number {
-  return Math.max(maxReconnectAttempts - sessionsLost, 0);
+export function sessionPerPollSwitchNotice(sessionsLost: number): string {
+  const times = sessionsLost === 1 ? "once" : `${sessionsLost} times`;
+  return (
+    `The SFTP server has ended this run's connection ${times}, usually ` +
+    `because it limits how long one may last. The run goes on: it now signs ` +
+    `in again when it looks at the folder, and looks less often, so it can ` +
+    `take longer. To run this way from the start, set ` +
+    `connection_per_poll: true in the connection options, or use ` +
+    `--connection-per-poll.`
+  );
 }
 
 /**
@@ -205,7 +187,7 @@ export function sessionRecoveredHeldWarning(
 ): string {
   const count = sessionsLost;
   const budget = maxReconnectAttempts;
-  const remaining = remainingMidExchangeRedials(budget, count);
+  const remaining = budget - count;
   const recovered =
     count === 1
       ? "The SFTP session dropped mid-exchange and was transparently " +
@@ -213,16 +195,11 @@ export function sessionRecoveredHeldWarning(
       : `The SFTP session has now dropped mid-exchange ${count} times ` +
         `this exchange; this drop was transparently re-dialed and the ` +
         `exchange continues.`;
-  const budgetLeft =
-    remaining === 0
-      ? `That was the last re-dial allowed by ` +
-        `max_reconnect_attempts=${budget}: the next mid-exchange drop ends ` +
-        `the exchange.`
-      : `${remaining} further mid-exchange re-dial` +
-        `${remaining === 1 ? " is" : "s are"} allowed by ` +
-        `max_reconnect_attempts=${budget} before the exchange fails.`;
+  const drops = remaining === 1 ? "drop" : `${remaining} drops`;
   return (
-    `${recovered} ${budgetLeft} If the server limits session length, use ` +
+    `${recovered} After ${remaining === 1 ? "the next" : "another"} ${drops} ` +
+    `(max_reconnect_attempts=${budget}) the run goes on by signing in for ` +
+    `each look at the folder. If the server limits session length, use ` +
     `--connection-per-poll.`
   );
 }

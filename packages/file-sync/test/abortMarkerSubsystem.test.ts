@@ -14,6 +14,8 @@ import {
   HostKeyRefusedError,
   UsageError,
 } from "@alcove/errors/errors";
+import { failureCauseError } from "@alcove/failure-causes/failureCause";
+import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { capReadsAtMaxBytes } from "../src/testing/memoryFileTransport.ts";
 
@@ -628,6 +630,14 @@ test.each([
   ["a stalled read", () => new TransportOperationStalledError("get (60 ms)")],
   ["a usage refusal", () => new UsageError("refused")],
   ["a refused host key", () => new HostKeyRefusedError("refused key")],
+  [
+    "a refused sign-in",
+    () => failureCauseError({ kind: "sftp-sign-in-refused", username: "a" }),
+  ],
+  [
+    "a read cut off twice",
+    () => sessionLostAgainError(new Error("the session dropped")),
+  ],
 ])(
   "verifyPeerMarker rethrows %s rather than ignoring it",
   async (_label, makeError) => {

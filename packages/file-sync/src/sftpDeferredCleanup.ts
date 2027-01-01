@@ -41,10 +41,10 @@ interface DeferredCleanupLog {
 /** Constructor bundle for {@link DeferredCleanupDeletes}. */
 export interface DeferredCleanupDeletesOptions {
   /**
-   * Connection-per-poll mode. The default mode holds one session throughout,
-   * so it records and re-issues nothing.
+   * Whether the transport lets its session go between polls. One that holds its
+   * session throughout records and re-issues nothing.
    */
-  enabled: boolean;
+  enabled: () => boolean;
   log: DeferredCleanupLog;
   /**
    * Issues one re-issued delete on the live session, rejecting unless the
@@ -67,7 +67,7 @@ export interface DeferredCleanupDeletesOptions {
  * docs/spec/SFTP_SESSION_RECOVERY.md#the-deferred-cleanup-delete-record.
  */
 export class DeferredCleanupDeletes {
-  private readonly enabled: boolean;
+  private readonly enabled: () => boolean;
   private readonly log: DeferredCleanupLog;
   private readonly issueDelete: (path: string) => Promise<void>;
   private readonly canDrain: () => boolean;
@@ -95,7 +95,7 @@ export class DeferredCleanupDeletes {
    * once a session exists. Connection-per-poll only.
    */
   record(path: string, reissuesLeft = MAX_DEFERRED_CLEANUP_REISSUES): void {
-    if (!this.enabled) return;
+    if (!this.enabled()) return;
     if (!isProtocolTempName(remoteBasename(path))) return;
     if (reissuesLeft <= 0) {
       this.log.debug(

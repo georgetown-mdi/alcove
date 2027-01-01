@@ -13,6 +13,7 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_CONNECTIONS_REFUSED_LINE,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
+  SFTP_SESSIONS_CUT_OFF_REMEDY,
   failureCauseSentence,
   formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
@@ -1276,6 +1277,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "should have identified itself.",
       step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
       notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
+    }),
+  },
+  "sftp-sessions-cut-off": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      cause: failureCauseSentence({ kind: "sftp-sessions-cut-off" }),
+      step: SFTP_SESSIONS_CUT_OFF_REMEDY,
     }),
   },
   // The record holds no name, which only the live error states.

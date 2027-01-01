@@ -29,7 +29,6 @@ import {
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { unrefTimer } from "@alcove/connection-settings/promise";
 import {
-  HostKeyRefusedError,
   TransportOperationStalledError,
   UsageError,
 } from "@alcove/errors/errors";
@@ -41,6 +40,7 @@ import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
 } from "./internal/namedCountRead.ts";
+import { endsRunAtOnce } from "./sftpOperationRecovery.ts";
 
 // The on-disk envelope: { version, token }. `version` is spelled out to match
 // the full-word control-body convention (locklessRendezvous / retainFiles).
@@ -436,8 +436,8 @@ export class AbortMarkerSubsystem {
   // polling and eventually falls back to the peer-silence hedge. The one
   // exception is a UsageError from the read (a stalled or over-cap get()),
   // which is terminal on every other read of the poll cycle and is rethrown
-  // so the run ends on it rather than on the peer-silence timeout; a refused
-  // host key is rethrown too.
+  // so the run ends on it rather than on the peer-silence timeout; a failure
+  // that ends the run at once (endsRunAtOnce) is rethrown too.
   //
   // `client` is the boundTransport-wrapped poll-loop transport (NOT the raw
   // rawClient the write rides); `path` is the inbound directory.
@@ -512,8 +512,7 @@ export class AbortMarkerSubsystem {
       this.peerMarkerVerified = true;
       return true;
     } catch (err) {
-      if (err instanceof UsageError || err instanceof HostKeyRefusedError)
-        throw err;
+      if (err instanceof UsageError || endsRunAtOnce(err)) throw err;
       // JSON/parse failure, base64url decode failure, or a transient read
       // error: ignore and keep polling. Re-reading the tiny file each cycle lets
       // a delayed atomic write (or a torn read on a sync-mediated transport)

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   SFTP_RECONNECTING_RUN_NOTICE,
+  SFTP_SESSION_PER_POLL_RUN_NOTICE,
   sftpReconnectNotices,
 } from "@psi/transport/sftpReconnectNotice";
 
@@ -37,5 +38,14 @@ test("the notice of a dropped SFTP connection shows during each reconnect alone"
     [],
     [SFTP_RECONNECTING_RUN_NOTICE],
     [],
+  ]);
+});
+
+test("the notice that the run signs in for each look follows the reconnect that made it so, and stays", () => {
+  expect(shownAfter(["started", "switched", "started", "succeeded"])).toEqual([
+    [SFTP_RECONNECTING_RUN_NOTICE],
+    [SFTP_SESSION_PER_POLL_RUN_NOTICE],
+    [SFTP_SESSION_PER_POLL_RUN_NOTICE, SFTP_RECONNECTING_RUN_NOTICE],
+    [SFTP_SESSION_PER_POLL_RUN_NOTICE],
   ]);
 });

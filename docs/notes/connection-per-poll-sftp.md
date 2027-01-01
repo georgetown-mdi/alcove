@@ -13,7 +13,10 @@ decided](#how-this-was-decided). The normative mechanism is specified in
 [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md), and the operator-facing
 description lives in [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md); this note
 is kept for the reasoning behind that direction. See
-[docs/notes/README.md](README.md).*
+[docs/notes/README.md](README.md). One part of it no longer stands: a run that
+spends its reconnection budget goes over to this mode by itself, where the
+direction below ends it ([The switch to a session for each
+poll](../spec/SFTP_SESSION_RECOVERY.md#the-switch-to-a-session-for-each-poll)).*
 
 ## The scenario
 

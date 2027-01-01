@@ -68,6 +68,7 @@ import {
 import type { PresentedHostKey } from "./sshHostKey.ts";
 import { AbortMarkerSubsystem } from "./abortMarker.ts";
 import { SftpSession } from "./internal/sftpSession.ts";
+import { switchedPollIntervalMs } from "./sftpSessionPerPoll.ts";
 import {
   composeDirsDisplay,
   FileSyncRendezvous,
@@ -405,6 +406,12 @@ export interface FileTransportClient {
    * omits it.
    */
   beginTeardown?: () => void;
+  /**
+   * Whether this run began to let its session go between polls because the
+   * server ended the last session it may lose. The connection then looks at the
+   * folder less often. False where the configuration asked for that mode.
+   */
+  switchedToSessionPerPoll?: () => boolean;
 }
 
 /**
@@ -538,9 +545,19 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     this.messageLoop.setInboundFrameCap(maxBytes);
   }
 
-  /** Implements `Connection.inboundPollIntervalMs`. */
+  /**
+   * Implements `Connection.inboundPollIntervalMs`. Longer than the interval the
+   * run was given once its transport signs in for each look.
+   */
   inboundPollIntervalMs(): number {
-    return this.options.pollingFrequency;
+    const configuredMs = this.options.pollingFrequency;
+    if (this.client.switchedToSessionPerPoll?.() !== true) return configuredMs;
+    return switchedPollIntervalMs({
+      configuredMs,
+      inactivityLimitMs: this.inactivityBudgetMs(),
+      // A run with no key exchange selects its versions in the rendezvous.
+      keyExchangeDone: this.abortArmed || this.versionsSelected !== undefined,
+    });
   }
 
   /** Implements `Connection.outboundFileSyncFrameBound`. */
@@ -657,6 +674,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       outbound: () => this.outbound,
       log: () => this.log,
       options: () => this.options,
+      pollIntervalMs: () => this.inboundPollIntervalMs(),
       channel: () => this.config?.channel,
       arrivalBudgetMs: () => this.arrivalBudgetMs,
       signal: () => this.abortController.signal,
@@ -700,6 +718,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       role: () => this.role,
       log: () => this.log,
       options: () => this.options,
+      pollIntervalMs: () => this.inboundPollIntervalMs(),
       partnerWait: () => this.partnerWait(),
       inactivityBudgetMs: () => this.inactivityBudgetMs(),
       path: () => this.path,
@@ -891,6 +910,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       ensureConnected: raw.ensureConnected?.bind(raw),
       lastReconnectFailure: raw.lastReconnectFailure?.bind(raw),
       beginTeardown: raw.beginTeardown?.bind(raw),
+      switchedToSessionPerPoll: raw.switchedToSessionPerPoll?.bind(raw),
     };
   }
 

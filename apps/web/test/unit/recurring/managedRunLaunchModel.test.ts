@@ -18,6 +18,7 @@ import {
 import { describe, expect, test, vi } from "vitest";
 import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { sessionLostAgainError } from "@alcove/file-sync/sftpOperationRecovery";
 import { z } from "zod";
 
 import {
@@ -82,6 +83,7 @@ import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
+import { SftpSessionClosedError } from "@psi/transport/browserSsh/sftp/sftpErrors";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { applyManagedExchangeReplacedHostKeyPin } from "@psi/managed/managedRecordConnection";
 import { changedServerKeyText } from "@psi/managed/managedFailureNotice";
@@ -1665,6 +1667,55 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
   });
 });
 
+describe("classifyManagedRunFailure: an SFTP server that keeps ending the connection", () => {
+  const stored = record({
+    ...SFTP_RECORD_FIELDS,
+    lastRun: failed("transport"),
+  });
+  const error = sessionLostAgainError(new SftpSessionClosedError());
+
+  test.each([
+    ["before the exchange of data", false],
+    ["during the exchange of data", true],
+  ])(
+    "says so and whom to ask, live and at a later visit, %s",
+    (_, dataExchangeStarted) => {
+      const live = classifyAgainstOneRecord(
+        error,
+        stored,
+        undefined,
+        NOW,
+        false,
+      );
+      expect(live).toMatchObject({
+        kind: "sftp-sessions-cut-off",
+        message:
+          "The SFTP server keeps ending the connection: it did so twice in a " +
+          "row at one step of this run, such as sending a large file, so the " +
+          "run could not finish. Ask whoever runs the server whether it " +
+          "limits how long one connection may last, and whether that limit " +
+          "can be raised. Then run the exchange again.",
+        recovery: "retry",
+      });
+      const lastRun = rerunFailureLastRun(
+        error,
+        NOW,
+        false,
+        dataExchangeStarted,
+      );
+      expect(lastRun).toMatchObject({ failureKind: "sftp-sessions-cut-off" });
+      expect(
+        recordedRunFailure(
+          record({ ...SFTP_RECORD_FIELDS, lastRun }),
+          undefined,
+          NOW,
+          false,
+        ),
+      ).toEqual(live);
+    },
+  );
+});
+
 describe("classifyManagedRunFailure: an SFTP server refusing connections", () => {
   const stored = record({
     ...SFTP_RECORD_FIELDS,
@@ -3099,6 +3150,7 @@ describe("the launch error a classified state shows", () => {
     "other-run-files": "withheld",
     "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",
+    "sftp-sessions-cut-off": "withheld",
     "sftp-server-key-changed": "withheld",
     "role-taken": "withheld",
     "sftp-sign-in": "withheld",

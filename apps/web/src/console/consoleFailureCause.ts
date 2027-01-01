@@ -20,6 +20,7 @@ import {
   RELAY_GETS_ROUND_IT,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
+  SFTP_SESSIONS_CUT_OFF_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   relayConnectionFailedRemedy,
@@ -47,6 +48,7 @@ import {
   RENAME_REFUSED_TITLE,
   SFTP_CONNECTIONS_REFUSED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
+  SFTP_SESSIONS_CUT_OFF_TITLE,
   SFTP_SIGN_IN_REFUSED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   ownRelayTakesNoMessage,
@@ -1046,6 +1048,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   "sftp-connections-refused": () => ({
     title: SFTP_CONNECTIONS_REFUSED_TITLE,
     remedy: SFTP_CONNECTIONS_REFUSED_REMEDY,
+  }),
+  "sftp-sessions-cut-off": () => ({
+    title: SFTP_SESSIONS_CUT_OFF_TITLE,
+    remedy: SFTP_SESSIONS_CUT_OFF_REMEDY,
   }),
   "sftp-server-unreachable": ({ failure }, context) => ({
     title: "The SFTP server could not be reached",

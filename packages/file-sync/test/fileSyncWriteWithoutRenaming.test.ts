@@ -10,9 +10,13 @@ import {
   type FileTransportClient,
 } from "../src/fileSyncConnection.ts";
 
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseError,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
 import {
   HostKeyRefusedError,
+  isTransportWriteIndeterminate,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   statesItsOwnNextStep,
@@ -20,6 +24,7 @@ import {
 
 import { makeMockClient } from "../src/testing/memoryFileTransport.ts";
 import { abortMarkerName } from "../src/abortMarker.ts";
+import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,
@@ -431,25 +436,35 @@ test("a direct write ended by a refused host key raises that refusal and still s
   conn.peerId = ID_B;
 
   await expect(conn.send({ m: 1 })).rejects.toBe(refusal);
+  expect(isTransportWriteIndeterminate(refusal)).toBe(true);
   await expect(conn.send({ m: 2 })).rejects.toThrow(
     /sequence number 0 was spent/,
   );
 });
 
-test("a lock joiner's sentinel delete ended by a refused host key ends the rendezvous", async () => {
-  const files = new Map<string, Buffer>();
-  files.set(`${DIR}/${helloName(ID_A)}`, LOCK_HELLO_BODY);
-  const b = recordingClient(files);
-  const refusal = new HostKeyRefusedError("refused key");
-  const performDelete = b.client.delete;
-  b.client.delete = (p) =>
-    baseName(p) === joiningName(ID_B)
-      ? Promise.reject(refusal)
-      : performDelete(p);
-  const conn = party(ID_B, b.client, { writeWithoutRenaming: true });
+test.each<[string, Error]>([
+  ["a refused host key", new HostKeyRefusedError("refused key")],
+  [
+    "a refused sign-in",
+    failureCauseError({ kind: "sftp-sign-in-refused", username: "alice" }),
+  ],
+  ["a second lost session", sessionLostAgainError(new Error("dropped"))],
+])(
+  "a lock joiner's sentinel delete ended by %s ends the rendezvous",
+  async (_name, refusal) => {
+    const files = new Map<string, Buffer>();
+    files.set(`${DIR}/${helloName(ID_A)}`, LOCK_HELLO_BODY);
+    const b = recordingClient(files);
+    const performDelete = b.client.delete;
+    b.client.delete = (p) =>
+      baseName(p) === joiningName(ID_B)
+        ? Promise.reject(refusal)
+        : performDelete(p);
+    const conn = party(ID_B, b.client, { writeWithoutRenaming: true });
 
-  await expect(conn.synchronize()).rejects.toBe(refusal);
-});
+    await expect(conn.synchronize()).rejects.toBe(refusal);
+  },
+);
 
 describe("with the mode off, a refused rename is the rename-refused cause", () => {
   const noSuchFile = (): Error =>
@@ -491,7 +506,10 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
 
   test("at a message write", async () => {
     const files = new Map<string, Buffer>();
-    const refusal = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    const refusal = Object.assign(new Error("ENOENT"), {
+      code: "ENOENT",
+      syscall: "rename",
+    });
     const a = recordingClient(files, { renameError: refusal });
     const conn = party(ID_A, a.client, {});
     conn.peerId = ID_B;
@@ -515,7 +533,7 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
       error: () =>
         Object.assign(
           new Error("EPERM: operation not permitted, rename 'a' -> 'b'"),
-          { code: "EPERM" },
+          { code: "EPERM", syscall: "rename" },
         ),
       quoted: "(EPERM: operation not permitted, rename 'a' -> 'b')",
     },
@@ -553,6 +571,17 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
     await expect(conn.synchronize()).rejects.toBe(stalled);
   });
 
+  test("a rename cut off with the server then out of reach is reported as itself", async () => {
+    const files = new Map<string, Buffer>();
+    const lost = Object.assign(new Error("The server could not be reached"), {
+      code: "ECONNREFUSED",
+    });
+    const a = recordingClient(files, { renameError: lost });
+    const conn = party(ID_A, a.client, {});
+
+    await expect(conn.synchronize()).rejects.toBe(lost);
+  });
+
   test("a rename failure with no status or error code, a refused host key on re-dial, is reported as itself", async () => {
     const files = new Map<string, Buffer>();
     const hostDenied = new Error("Host denied (verification failed)");
@@ -560,6 +589,50 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
     const conn = party(ID_A, a.client, {});
 
     await expect(conn.synchronize()).rejects.toBe(hostDenied);
+  });
+});
+
+describe("with the mode off, a rename cut off twice names the server's limit first", () => {
+  const locklessHello = helloBodyFor({
+    locklessRendezvous: true,
+    retainFiles: false,
+  });
+
+  test.each<{
+    file: string;
+    name: string;
+    partnerHello?: [string, Buffer];
+    options?: PartyOptions;
+  }>([
+    { file: "the first party's hello", name: helloName(ID_B) },
+    {
+      file: "the joining party's sentinel",
+      name: joiningName(ID_B),
+      partnerHello: [helloName(ID_A), LOCK_HELLO_BODY],
+    },
+    {
+      file: "the joining party's hello",
+      name: helloName(ID_B),
+      partnerHello: [helloName(ID_A), LOCK_HELLO_BODY],
+    },
+    {
+      file: "an ack",
+      name: locklessHelloAckName(ID_B, ID_A),
+      partnerHello: [helloName(ID_A, locklessHello), locklessHello],
+      options: { locklessRendezvous: true },
+    },
+  ])("at $file", async ({ name, partnerHello, options }) => {
+    const files = new Map<string, Buffer>();
+    if (partnerHello !== undefined)
+      files.set(`${DIR}/${partnerHello[0]}`, partnerHello[1]);
+    const b = recordingClient(files);
+    const cutOff = sessionLostAgainError(new Error("the session dropped"));
+    const performRename = b.client.rename;
+    b.client.rename = (from, to) =>
+      baseName(to) === name ? Promise.reject(cutOff) : performRename(from, to);
+    const conn = party(ID_B, b.client, options ?? {});
+
+    await expect(conn.synchronize()).rejects.toBe(cutOff);
   });
 });
 

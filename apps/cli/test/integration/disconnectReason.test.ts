@@ -2,8 +2,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, expect, vi } from "vitest";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { renameCutOffTwice } from "@alcove/file-sync/sftpOperationRecovery";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
+import { renderFailureForOperator } from "../../src/util/exit";
 import { startInProcessSftpServer } from "../sftpServer";
 import type { InProcessSftpServer } from "../sftpServer/types";
 import { inProcessOnly } from "../sftpBackendGate";
@@ -108,12 +111,36 @@ inProcessOnly.for([
       return deleting;
     });
     expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toContain("PROTOCOL_ERROR");
+    expect(failureCauseOf(failure)).toEqual({ kind: "sftp-sessions-cut-off" });
+    // The server's reason is the cause's, which the operator is shown beneath.
+    expect(renderFailureForOperator(failure)).toMatch(
+      /\ncaused by: .*PROTOCOL_ERROR/,
+    );
     expect(failure).not.toHaveProperty("code");
+    expect((failure as Error).cause).not.toHaveProperty("code");
     expect(await isThere(party.file)).toBe(true);
 
     await quietly(() => party.adapter.delete(party.remoteFile));
     expect(await isThere(party.file)).toBe(false);
+  },
+);
+
+inProcessOnly(
+  "a rename and its repeat, each cut off by a disconnect with reason 2, are one cut off twice",
+  async () => {
+    const party = await partyWithMessage();
+    const failure = await quietly(async () => {
+      const renaming = failureOf(
+        party.adapter.rename(party.remoteFile, `${party.remote}/renamed.json`),
+      );
+      for (const op of ["RENAME", "RENAME"] as const)
+        await disconnectAt(party, op, PROTOCOL_ERROR);
+      return renaming;
+    });
+    expect(renameCutOffTwice(failure)).toBe(true);
+    const rendered = renderFailureForOperator(failure);
+    expect(rendered).toContain("keeps ending the connection");
+    expect(rendered).toMatch(/\ncaused by: .*PROTOCOL_ERROR/);
   },
 );
 

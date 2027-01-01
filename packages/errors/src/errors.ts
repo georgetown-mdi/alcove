@@ -652,15 +652,30 @@ export class TransportWriteIndeterminateError extends Error {
   }
 }
 
+const WRITE_MAY_HAVE_ARRIVED = annotationKey<true>("write may have arrived");
+
+/**
+ * `error`, marked as the rejection of a write that may have reached the
+ * partner, for a sender that rethrows the transport's own error and so keeps
+ * its class and message.
+ */
+export function markWriteMayHaveArrived<E extends object>(error: E): E {
+  return annotate(error, WRITE_MAY_HAVE_ARRIVED, true);
+}
+
 /**
  * Whether `error` or any link in its `cause` chain is a
- * {@link TransportWriteIndeterminateError}: a send's rejection reaches callers
- * wrapped by `MessageConnection.send` and by the message loop.
+ * {@link TransportWriteIndeterminateError} or is marked by
+ * {@link markWriteMayHaveArrived}: a send's rejection reaches callers wrapped
+ * by `MessageConnection.send` and by the message loop.
  */
 export function isTransportWriteIndeterminate(error: unknown): boolean {
-  return causeChainSome(
-    error,
-    (link) => link instanceof TransportWriteIndeterminateError,
+  return (
+    annotationOf(error, WRITE_MAY_HAVE_ARRIVED) === true ||
+    causeChainSome(
+      error,
+      (link) => link instanceof TransportWriteIndeterminateError,
+    )
   );
 }
 

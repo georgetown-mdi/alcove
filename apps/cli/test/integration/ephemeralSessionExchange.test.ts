@@ -435,16 +435,12 @@ inProcessOnly(
 const RENDEZVOUS_SESSION_LIFETIME_MS = 3_000;
 
 inProcessOnly(
-  "the default held-session mode fails terminally when its rendezvous " +
-    "outlives the server's maximum session lifetime",
+  "a held-session run that may lose no session fails terminally when its " +
+    "rendezvous outlives the server's maximum session lifetime",
   async () => {
-    // The contrast that sends an operator whose partner caps session lifetime to
-    // connection-per-poll, measured beside the mode's own proof below rather than
-    // asserted about it. The scenario is identical; the only difference is that
-    // this waiting party holds one session, so its recovery re-dials ARE charged
-    // against max_reconnect_attempts. The cap cuts the rendezvous just as often,
-    // the budget runs out, and the exchange fails terminally where the mode below
-    // completes.
+    // The contrast to the mode's own proof below, in the same scenario: at
+    // max_reconnect_attempts 0 this waiting party never switches to a session
+    // for each poll, so the cap's first cut ends the exchange.
     const srv = await startInProcessSftpServer();
     const dir = await fsp.mkdtemp(
       path.join(srv.handle.backingDir, "held-session-rendezvous-"),
@@ -485,11 +481,12 @@ inProcessOnly(
           ...serverAuth(srv.handle.userb),
           path: remote,
         },
+        options: { maxReconnectAttempts: 0 },
       });
       // From here every handshake is a re-dial recovering a cap-forced drop.
       srv.sessionControls.resetHandshakeCount();
 
-      const [rejection, logs] = await withCapturedLogs(
+      const [rejection] = await withCapturedLogs(
         async () =>
           // The joiner never reaches its own rendezvous, so this one waits it out
           // while the cap cuts session after session beneath it.
@@ -502,35 +499,14 @@ inProcessOnly(
 
       expect(rejection).toBeInstanceOf(UsageError);
       expect((rejection as Error).message).toContain(
-        "no reconnections are left",
+        "max_reconnect_attempts=0 permits no mid-exchange reconnection",
       );
-      expect((rejection as Error).message).toContain(
-        `${DEFAULT_MAX_RECONNECT_ATTEMPTS + 1} sessions were lost over the ` +
-          `whole exchange and ` +
-          `max_reconnect_attempts=${DEFAULT_MAX_RECONNECT_ATTEMPTS} allows ` +
-          `${DEFAULT_MAX_RECONNECT_ATTEMPTS}.`,
-      );
-      // What ended the exchange was the budget rather than a rendezvous the server
-      // never cut: every re-dial the budget permits was spent first, and the drop
-      // after them is the one that raised -- counted like the rest, the budget
-      // bounding sessions lost rather than re-dials made.
-      expect(waiterAdapter.midExchangeReconnectCount).toBe(
-        DEFAULT_MAX_RECONNECT_ATTEMPTS + 1,
-      );
-      expect(srv.sessionControls.handshakeCount()).toBeGreaterThanOrEqual(
-        DEFAULT_MAX_RECONNECT_ATTEMPTS,
-      );
+      expect(waiterAdapter.midExchangeReconnectCount).toBe(1);
+      expect(srv.sessionControls.handshakeCount()).toBe(0);
       // The failure reached the caller as the rendezvous rejection and nothing
       // else; a party that also raised it as a connection error would report the
       // same drop twice.
       expect(failures).toEqual([]);
-      // The operator is warned that the budget is spent before the drop that ends
-      // the exchange, so the terminal error is not the first they hear of it.
-      const lastRedialWarnings = logs.filter((entry) =>
-        entry.message.includes("That was the last re-dial allowed by"),
-      );
-      expect(lastRedialWarnings).toHaveLength(1);
-      expect(lastRedialWarnings[0].level).toBe("WARN");
     } finally {
       // Disarm before either party disconnects: a rejected rendezvous still leaves
       // a connection to close, and teardown re-dials.
@@ -761,11 +737,10 @@ inProcessOnly(
     // The poll-loop half of the mode's proof. The standing max-session cap is
     // armed over the whole loop and is asserted to reach NONE of its sessions:
     // a cycle dials, works, and releases well inside the cap, which is exactly
-    // what a held session spanning those same idle gaps cannot do (the default
-    // mode's contrast above measures that side). What the cap cannot deliver, the
-    // harness forces one drop at a time, so every session loss below is
-    // attributable and the exchange is driven through more of them than
-    // max_reconnect_attempts would ever permit.
+    // what a held session spanning those same idle gaps cannot do. What the cap
+    // cannot deliver, the harness forces one drop at a time, so every session
+    // loss below is attributable and the exchange is driven through more of them
+    // than max_reconnect_attempts would ever permit.
     const srv = await startInProcessSftpServer();
     const dir = await fsp.mkdtemp(
       path.join(srv.handle.backingDir, "per-poll-loop-"),

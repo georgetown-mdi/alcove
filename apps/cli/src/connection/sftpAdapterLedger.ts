@@ -20,8 +20,8 @@ import type { LossCause } from "@alcove/file-sync/sftpSessionGenerations";
  */
 export const SFTP_REDIAL_WARN_INTERVAL = 10;
 
-const isPacedLineDue = (count: number, alsoDue: boolean): boolean =>
-  alsoDue || count === 1 || count % SFTP_REDIAL_WARN_INTERVAL === 0;
+const isPacedLineDue = (count: number): boolean =>
+  count === 1 || count % SFTP_REDIAL_WARN_INTERVAL === 0;
 
 /**
  * What one invocation of the connection-per-poll idle release did, drawn from a
@@ -108,18 +108,18 @@ export class SftpAdapterLedger {
   /**
    * Warn about the `count`-th occurrence of a repeating condition, on the
    * cadence they all share: the first, then every
-   * {@link SFTP_REDIAL_WARN_INTERVAL}-th; `alsoDue` adds the last re-dial a
-   * budget permits. `count` is the caller's own running total, not a tally kept
-   * here -- see docs/notes/sftp-adapter-state-machine.md, "The ledger". `build`
-   * runs only when the line is due.
+   * {@link SFTP_REDIAL_WARN_INTERVAL}-th. `count` is the caller's own running
+   * total, not a tally kept here -- see
+   * docs/notes/sftp-adapter-state-machine.md, "The ledger". `build` runs only
+   * when the line is due.
    */
-  pacedWarn(count: number, build: () => string, alsoDue = false): void {
-    if (isPacedLineDue(count, alsoDue)) this.warn(build());
+  pacedWarn(count: number, build: () => string): void {
+    if (isPacedLineDue(count)) this.warn(build());
   }
 
   /** {@link pacedWarn}'s cadence, for a condition logged at info. */
   pacedInfo(count: number, build: () => string): void {
-    if (isPacedLineDue(count, false)) this.info(build());
+    if (isPacedLineDue(count)) this.info(build());
   }
 
   /** {@link SftpSessionGenerations.dialSucceeded} */

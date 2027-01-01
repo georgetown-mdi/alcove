@@ -315,6 +315,8 @@ function tierStatus(
       return `Last run stopped: encrypting or matching the data made no progress (${at}); run the exchange again`;
     case "sftp-connections-refused":
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
+    case "sftp-sessions-cut-off":
+      return `Last run stopped: the SFTP server kept ending the connection (${at}); ask whoever runs it about its limit on how long a connection may last`;
     case "sftp-sign-in":
       return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); check the key or password, and if it is wrong or this keeps happening, replace it on the exchange's page or ask the server's administrator`;
     case "sftp-sign-in-key-unusable":

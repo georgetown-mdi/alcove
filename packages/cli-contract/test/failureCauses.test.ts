@@ -464,6 +464,7 @@ describe("the stream field", () => {
       { kind: "partner-not-verified" },
       { kind: "sftp-lock-file-not-created" },
       { kind: "sftp-connections-refused" },
+      { kind: "sftp-sessions-cut-off" },
       {
         kind: "sftp-server-unreachable",
         host: "sftp.example.org",

@@ -1269,6 +1269,14 @@ A crashed or mismatched prior run can leave protocol files in an `sftp`/`filedro
 
 `--force-retain-sweep` is DANGEROUS and exists only to escalate a sweep the guard refuses. A directory that is, or whose peer is, in retain mode holds an audit transcript, so `--sweep-exchange-files` alone refuses there; `--force-retain-sweep` permits the deletion, and **the prior transcript is permanently lost**. `--sweep-exchange-files` alone also stops at a partner hello it cannot read because the file is too large or is not a valid hello. `--force-retain-sweep` deletes that hello with the rest, since retain mode cannot be ruled out, and the line it logs names the file, its size and why it could not be read. It requires `--sweep-exchange-files` and is rejected on its own. Use it only when discarding the transcript is the intent.
 
+### A server that ends every session
+
+Some SFTP servers close a session after a set time, such as ten minutes, however active it is. A run signs in again after each and repeats the step that was cut. At the last session [`--max-reconnect-attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts) allows, the third by default, it goes on by signing in for each look at the folder, and looks less often, so it can take longer. An information line says so once; on the [event stream](spec/CLI_EVENTS.md#warning-sources) it is a `warning` event with `source` `sessionPerPoll`.
+
+To run this way from the start, use `--connection-per-poll`, or set `connection_per_poll: true` under `connection.options`. Both are described in [SFTP-only options](EXCHANGE_REFERENCE.md#sftp-only-options).
+
+A run ends (exit 69), saying that the server keeps ending the connection, where one step of it, such as sending a large file, takes longer than the server allows a session. Ask whoever runs the server whether that limit can be raised. Where that step was renaming a written message into place or, with [`--write-without-renaming`](#a-server-that-does-not-allow-renames), sending a message, the run says instead that the message may or may not have reached the partner and to start again in a clean directory, and names the server's limit only in a `caused by` line below.
+
 ### A server that does not allow renames
 
 An `sftp` or `filedrop` exchange writes each file under a temporary name and renames it. Against a server that refuses renames, the run fails at its first write, quoting the server's answer and naming `--write-without-renaming` as a possible cause; the same answer can mean a missing file or a permissions problem.

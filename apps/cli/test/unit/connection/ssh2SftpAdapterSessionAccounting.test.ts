@@ -246,14 +246,6 @@ describe("SFTP adapter session accounting", () => {
     });
   }
 
-  function lastRedialWarnings(adapter: SSH2SFTPClientAdapter): unknown[] {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const warn = (adapter as any).log.warn as ReturnType<typeof vi.fn>;
-    return warn.mock.calls.filter((call) =>
-      String(call[0]).includes("last re-dial allowed"),
-    );
-  }
-
   test("a drop absorbed by a refused-then-retried connect() is charged to the partner", async () => {
     vi.useFakeTimers();
     try {
@@ -283,12 +275,8 @@ describe("SFTP adapter session accounting", () => {
       expect(adapter.reconnectCount).toBe(2);
       expect(adapter.midExchangeReconnectCount).toBe(1);
 
-      // That drop spent the one unit of the mid-exchange budget, so the next
-      // drop is refused before any dial.
-      const refused = adapter.exists("/remote/out.json");
-      dropFromServer();
-      await expect(refused).rejects.toBeInstanceOf(UsageError);
-      expect(connect).toHaveBeenCalledTimes(3);
+      // That drop was the last the run may lose.
+      expect(adapter.switchedToSessionPerPoll()).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -320,52 +308,7 @@ describe("SFTP adapter session accounting", () => {
       fatal: 0,
     });
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(lastRedialWarnings(adapter)).toEqual([]);
-  });
-
-  test("a drop a retried connect() absorbs past the budget ends the run and closes the landed dial", async () => {
-    vi.useFakeTimers();
-    try {
-      const { client, connect, state, socket, dropFromServer } =
-        accountingClient();
-      refuseConnectOverLiveSession(connect, state);
-      const adapter = new SSH2SFTPClientAdapter();
-      install(adapter, client);
-      state.live = false;
-      await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
-
-      // A drop recovered mid-exchange spends the one unit of the budget.
-      const first = adapter.exists("/remote/out.json");
-      dropFromServer();
-      await vi.advanceTimersByTimeAsync(10);
-      await expect(first).resolves.toBe(true);
-      expect(adapter.midExchangeReconnectCount).toBe(1);
-      socket.destroy.mockClear();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((adapter as any).log.warn as ReturnType<typeof vi.fn>).mockClear();
-      const dialsBefore = connect.mock.calls.length;
-
-      const repeat = adapter.connect({ host: "h", maxReconnectAttempts: 1 });
-      const refused = expect(repeat).rejects.toThrow(
-        "no reconnections are left",
-      );
-      await vi.advanceTimersByTimeAsync(0);
-      expect(connect).toHaveBeenCalledTimes(dialsBefore + 1);
-      // The partner drops the session while the refused attempt waits to retry.
-      dropFromServer();
-      await vi.advanceTimersByTimeAsync(1_000);
-      await refused;
-      await expect(repeat).rejects.toBeInstanceOf(UsageError);
-
-      expect(connect).toHaveBeenCalledTimes(dialsBefore + 2);
-      expect(socket.destroy).toHaveBeenCalledTimes(1);
-      expect(state.live).toBe(false);
-      expect(lossesAfter(adapter).partner).toBe(2);
-      expect(adapter.midExchangeReconnectCount).toBe(2);
-      expect(lastRedialWarnings(adapter)).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(adapter.switchedToSessionPerPoll()).toBe(false);
   });
 
   test("a drop the exhausted budget refuses is charged like every other", async () => {
@@ -376,25 +319,20 @@ describe("SFTP adapter session accounting", () => {
     const adapter = new SSH2SFTPClientAdapter();
     install(adapter, client);
 
-    await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
-
-    const first = adapter.exists("/remote/out.json");
-    dropFromServer();
-    await expect(first).resolves.toBe(true);
-    expect(adapter.midExchangeReconnectCount).toBe(1);
+    await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
 
     const refused = adapter.exists("/remote/out.json");
     dropFromServer();
     await expect(refused).rejects.toBeInstanceOf(UsageError);
 
-    expect(connect).toHaveBeenCalledTimes(2);
-    expect(adapter.midExchangeReconnectCount).toBe(2);
-    expect(lossesAfter(adapter).partner).toBe(2);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(adapter.midExchangeReconnectCount).toBe(1);
+    expect(lossesAfter(adapter).partner).toBe(1);
 
     await adapter.end();
     // The refused drop already took the session, so the teardown ends nothing.
     expect(lossesAfter(adapter)).toEqual({
-      partner: 2,
+      partner: 1,
       deliberate: 0,
       teardown: 0,
       fatal: 0,

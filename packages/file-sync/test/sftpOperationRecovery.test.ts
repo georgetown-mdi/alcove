@@ -3,14 +3,20 @@ import { describe, expect, test, vi } from "vitest";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
 } from "@alcove/errors/errors";
+import {
+  failureCauseError,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   FILE_HEAD_BYTES,
   attemptDelete,
+  endsRunAtOnce,
   failedByLosingItsSession,
   fileRead,
   indeterminateWriteError,
@@ -20,6 +26,8 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
+  renameCutOffTwice,
+  sessionLostAgainError,
 } from "../src/sftpOperationRecovery.ts";
 
 // What a repeat of an interrupted SFTP operation is taken to mean, case by case
@@ -54,6 +62,82 @@ async function expectUndetermined(
   expect((error as Error).cause).toBe(cause);
   expect((error as Error).message).toContain(`Destination: ${path}`);
 }
+
+describe("a repeat that lost its session too", () => {
+  test("names the server's limit, over the repeat's own failure", () => {
+    const error = sessionLostAgainError(lost);
+    expect(failureCauseOf(error)).toEqual({ kind: "sftp-sessions-cut-off" });
+    expect(error).toHaveProperty("cause", lost);
+  });
+
+  test.each([
+    ["an undetermined write", indeterminateWriteError(lost, "/out/1.json")],
+    ["a stall", new TransportOperationStalledError("stalled")],
+  ])("%s, which the callers test for, is returned as it is", (_name, error) => {
+    expect(sessionLostAgainError(error)).toBe(error);
+  });
+});
+
+describe("which failure ends the run at once", () => {
+  test.each<[string, unknown]>([
+    ["an operation cut off twice", sessionLostAgainError(lost)],
+    ["a refused host key", new HostKeyRefusedError("refused key")],
+    [
+      "a refused sign-in",
+      failureCauseError({ kind: "sftp-sign-in-refused", username: "a" }),
+    ],
+    [
+      "an unfinished sign-in",
+      failureCauseError({ kind: "sftp-sign-in-unfinished", username: "a" }),
+    ],
+  ])("%s does", (_name, error) => {
+    expect(endsRunAtOnce(error)).toBe(true);
+  });
+
+  test.each<[string, unknown]>([
+    ["a lost session", lost],
+    ["a missing file", withCode(2)],
+    [
+      "a server out of reach",
+      failureCauseError({
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      }),
+    ],
+  ])("%s does not", (_name, error) => {
+    expect(endsRunAtOnce(error)).toBe(false);
+  });
+});
+
+describe("which rejection is a rename cut off twice", () => {
+  test.each<[string, unknown]>([
+    ["no code", lost],
+    ["a code of this side's own", withCode("ERR_NOT_CONNECTED")],
+  ])("a second loss with %s is", (_name, again) => {
+    expect(renameCutOffTwice(sessionLostAgainError(again))).toBe(true);
+  });
+
+  test.each<[string, unknown]>([
+    ...[2, 3, 4].map((code): [string, unknown] => [
+      `a second loss once the server had answered status ${code}`,
+      sessionLostAgainError(withCode(code)),
+    ]),
+    ["a first loss", lost],
+    ["a refusal", withCode(4)],
+    ["a stall", new TransportOperationStalledError("stalled")],
+    ["an undetermined write", indeterminateWriteError(lost, "/out/1.json")],
+    // A host key refused over the loss ends the run by its own class.
+    [
+      "an error over a second loss",
+      new Error("refused", { cause: sessionLostAgainError(lost) }),
+    ],
+  ])("%s is not", (_name, error) => {
+    expect(renameCutOffTwice(error)).toBe(false);
+  });
+});
 
 describe("which failure is the loss of the session", () => {
   test.each([

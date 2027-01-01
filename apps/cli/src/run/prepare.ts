@@ -971,6 +971,8 @@ export async function prepareTransport(
             // before the idle gap. Resolved from the merged config; undefined
             // (unset) leaves the adapter's held-session default.
             ephemeralSessions: connection.options?.connectionPerPoll,
+            onSessionPerPoll: (notice) =>
+              emit((e) => e.warning("sessionPerPoll", notice)),
           });
     build.client = client;
     const inactivityAtDefault =

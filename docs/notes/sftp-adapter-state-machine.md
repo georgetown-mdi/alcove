@@ -107,7 +107,7 @@ answer to what separates a partner loss from a deliberate release.
 | `DialRetried` | Dialing | Dialing | -- | -- | -- |
 | `DialFailed` | Dialing | `Unconnected` / `Lost` | -- | -- | the caller's |
 | `PartnerDropObserved` | `Live` / `LiveOverEndedTransport` | `Lost` | yes | `partner` | re-dial and re-issue |
-| `PartnerDropAbsorbedByDial` | `Lost` | `Live(g+1)`, or no session when the budget is spent (the landed dial is closed and `connect()` rejects) | yes | `partner` | the dial itself |
+| `PartnerDropAbsorbedByDial` | `Lost` | `Live(g+1)`, or no session where the budget is zero (the landed dial is closed and `connect()` rejects) | yes | `partner` | the dial itself |
 | `PartnerFinAtBoundary` | Releasing | `Lost` | yes | `partner` | the next cycle-start dial |
 | `PartnerDropAbsorbedAtBoundary` | Releasing | `Released` | yes | `partner` | the next cycle-start dial |
 | `PartnerDropFoundAtBoundary` | Releasing | `Lost` | yes | `partner` | the next cycle-start dial |
@@ -268,16 +268,16 @@ robustly, and dissolves three defects of that arrangement at once:
 | --- | --- | --- |
 | the monotonic gate silently drops a genuine loss | an arm holding a generation below the high-water mark passes through unrecorded, so two losses report as one | there is no such mechanism. `recordLoss` is called by the site that ends the generation, and its own generation check is what makes the charge once-per-loss -- no high-water mark, no accounted-generation set |
 | the budget is read before the re-dial and spent after | what holds the cap is the transition queue's coalescing rather than the check | the read and the charge live in one critical section under the transition lock, in `chargeRecoveredSessionLoss` |
-| a failed recovery re-dial charges nothing | the budget bounds successful recoveries | the LOSS is charged, so a re-dial that fails spends its unit like any other -- which is what the exhaustion message already tells the operator |
+| a failed recovery re-dial charges nothing | the budget bounds successful recoveries | the LOSS is charged, so a re-dial that fails spends its unit like any other |
 
 The operator-visible consequence of the third row is stated for what it is: the
 budget bounds sessions lost, so a drop whose attempted re-dial fails spends a
-unit, and at `max_reconnect_attempts=3` a fourth drop is refused outright --
-`chargeRecoveredSessionLoss` charges the loss and raises the exhaustion error
-before any dial is attempted, which the cap-boundary unit case pins as no
-further connect call. A budget bounding successful re-dials would have left
-that fourth drop one more attempt. This is the smallest arrangement under
-which the budget means what its own message says.
+unit, and the loss that spends the last one puts the adapter in
+connection-per-poll mode, in the same critical section and before the dial
+([The switch to a session for each
+poll](../spec/SFTP_SESSION_RECOVERY.md#the-switch-to-a-session-for-each-poll)).
+At `max_reconnect_attempts=0` the first loss is charged and raises the
+exhaustion error before any dial is attempted.
 
 The public getters are projections over those rows, and the ones that predate the
 ledger are kept verbatim, which is what kept the scope of impact near zero: the

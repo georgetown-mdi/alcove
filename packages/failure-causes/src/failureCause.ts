@@ -937,6 +937,13 @@ export type FailureCause =
        */
       readonly kind: "sftp-connections-refused";
     }
+  | {
+      /**
+       * One step of a run was cut off by the end of its SFTP session, and cut
+       * off again on the next session.
+       */
+      readonly kind: "sftp-sessions-cut-off";
+    }
   | ({
       /** The SFTP server was not reached, for the reason `failure` names. */
       readonly kind: "sftp-server-unreachable";
@@ -1115,6 +1122,7 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-host-key-changed",
   "sftp-server-not-ssh",
   "sftp-connections-refused",
+  "sftp-sessions-cut-off",
   "sftp-server-unreachable",
   "sftp-sign-in-refused",
   "sftp-sign-in-unfinished",
@@ -1647,6 +1655,7 @@ const FROM_UNTRUSTED: {
       : undefined;
   },
   "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
+  "sftp-sessions-cut-off": () => ({ kind: "sftp-sessions-cut-off" }),
   "sftp-server-unreachable": (fields) => {
     const address = hostAndPortFromUntrusted(fields);
     const failure = relayRegistrarFailureFromUntrusted(fields);
@@ -2499,6 +2508,10 @@ const SENTENCES: {
     "time, usually after failed sign-ins: it answered " +
     `"${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where it should have ` +
     "identified itself.",
+  "sftp-sessions-cut-off": () =>
+    "The SFTP server keeps ending the connection: it did so twice in a row " +
+    "at one step of this run, such as sending a large file, so the run could " +
+    "not finish.",
   "sftp-server-unreachable": sftpServerUnreachableSentence,
   "sftp-sign-in-refused": ({ username, credential }) =>
     credential === undefined
@@ -2606,6 +2619,15 @@ export const SFTP_HOST_KEY_NOT_TRUSTED_REMEDY =
 /** The remedy for an SFTP server refusing connections for a time. */
 export const SFTP_CONNECTIONS_REFUSED_REMEDY =
   "Wait a few minutes, then try again.";
+
+/**
+ * The remedy for an SFTP server that keeps ending the connection: signing in
+ * for each look at the folder does not help a step longer than its limit, so
+ * every app states it alike.
+ */
+export const SFTP_SESSIONS_CUT_OFF_REMEDY =
+  "Ask whoever runs the server whether it limits how long one connection may " +
+  "last, and whether that limit can be raised. Then run the exchange again.";
 
 /**
  * The remedy for an SFTP server that could not create the lock file: no

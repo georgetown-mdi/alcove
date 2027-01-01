@@ -33,8 +33,10 @@ import {
   TransportWriteIndeterminateError,
   errorMessage,
   markStatesItsOwnNextStep,
+  markWriteMayHaveArrived,
 } from "@alcove/errors/errors";
 import {
+  failureCauseOf,
   failureCauseSentence,
   formatWaitDuration,
   markFailureCause,
@@ -53,6 +55,11 @@ import { inboundFrameReadBytes } from "@alcove/connection/inboundFrameMemory";
 import { markUnencryptedMessageRefused } from "@alcove/connection/keyExchangeAbort";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
+import {
+  endsRunAtOnce,
+  indeterminateWriteError,
+  renameCutOffTwice,
+} from "./sftpOperationRecovery.ts";
 import {
   MESSAGE_TYPE_OBJECT,
   MESSAGE_TYPE_BINARY,
@@ -439,6 +446,8 @@ export interface MessageLoopDeps {
   role: () => string;
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => MessageLoopOptions;
+  // Until the next look at the folder (Connection.inboundPollIntervalMs).
+  pollIntervalMs: () => number;
   partnerWait: () => PartnerWait;
   // The inactivity budget, which a partner's PSI step does not lengthen.
   inactivityBudgetMs: () => number;
@@ -533,8 +542,8 @@ export class FileSyncMessageLoop {
   // The Date.now() of the first failure in an unbroken run of failed
   // cycle-start reconnections; undefined while the last one succeeded.
   private reconnectFailingSinceMs: number | undefined;
-  // The message write whose outcome the transport could not settle, if one has
-  // happened this session: the seq it spent, and the transport's own error, which
+  // The message write whose outcome is not known, if one has happened this
+  // session: the seq it spent, and an error over the transport's own, which
   // the refusal holds as its `cause` so the destination and status that error
   // names stay reachable without spending the refusal's display budget. Set from
   // send()'s rename, read by the next send(), which refuses rather than write a
@@ -712,7 +721,7 @@ export class FileSyncMessageLoop {
                 deps.options().inactivityTimeoutSettable === true,
               );
             }
-            await deps.wait(deps.options().pollingFrequency);
+            await deps.wait(deps.pollIntervalMs());
           }
         }
       } else {
@@ -730,7 +739,7 @@ export class FileSyncMessageLoop {
                 deps.options().inactivityTimeoutSettable === true,
               );
             }
-            await deps.wait(deps.options().pollingFrequency);
+            await deps.wait(deps.pollIntervalMs());
           }
         }
       }
@@ -801,12 +810,21 @@ export class FileSyncMessageLoop {
       deps.log().debug(`[${deps.role()}] renaming ${tempFile} to ${outName}`);
       try {
         await renameOwnTemp(deps.client(), tempPath, outPath, outName);
-      } catch (renameErr: unknown) {
-        if (!(renameErr instanceof TransportWriteIndeterminateError))
-          throw renameErr;
-        // The counter does not advance below, but this seq is spent all the same
-        // -- see the refusal at send() entry for what that costs.
+      } catch (err: unknown) {
+        // Only an answer says that the message did not reach its final name.
+        // After any other failure the counter does not advance, but this seq is
+        // spent all the same -- see the refusal at send() entry for what that
+        // costs.
+        if (failureCauseOf(err)?.kind === "rename-refused") throw err;
+        const undetermined = err instanceof TransportWriteIndeterminateError;
+        const renameErr = undetermined
+          ? err
+          : indeterminateWriteError(err, outPath);
         this.indeterminateWrite = { seq, error: renameErr };
+        if (!undetermined && !renameCutOffTwice(err))
+          throw markWriteMayHaveArrived(
+            err instanceof Error ? err : new Error(errorMessage(err)),
+          );
         // The transport's own rejection is caller-neutral (it names a write
         // and prescribes nothing, since the several writes reaching it
         // share no remedy). This one is a catalog cause; the transport's
@@ -862,7 +880,8 @@ export class FileSyncMessageLoop {
           { cause: putErr },
         ),
       };
-      if (putErr instanceof HostKeyRefusedError) throw putErr;
+      if (putErr instanceof HostKeyRefusedError)
+        throw markWriteMayHaveArrived(putErr);
       throw messageWriteUnconfirmedError(
         (message) =>
           new TransportWriteIndeterminateError(message, { cause: putErr }),
@@ -1304,10 +1323,10 @@ export class FileSyncMessageLoop {
             // and must not be swallowed: re-deleting would re-hit the same
             // stall, and emit("data") below would deliver a message whose
             // consume-delete never landed, so the next poll re-emits a
-            // duplicate. Rethrown to poll()'s outer catch. Any other
-            // failure gets one retry below.
-            if (err instanceof UsageError || err instanceof HostKeyRefusedError)
-              throw err;
+            // duplicate. Rethrown to poll()'s outer catch, as is a failure
+            // that ends the run at once. Any other failure gets one retry
+            // below.
+            if (err instanceof UsageError || endsRunAtOnce(err)) throw err;
             // First delete failed (transiently); retry once after a
             // backoff. On abort (close() mid-poll) this.wait rejects here,
             // unwinding into poll()'s catch, where the !pollerActive guard
@@ -1318,10 +1337,7 @@ export class FileSyncMessageLoop {
             try {
               await deps.client().delete(inPath);
             } catch (deleteErr: unknown) {
-              if (
-                deleteErr instanceof UsageError ||
-                deleteErr instanceof HostKeyRefusedError
-              )
+              if (deleteErr instanceof UsageError || endsRunAtOnce(deleteErr))
                 throw deleteErr;
               // The first attempt can take effect with its reply lost, so
               // an absent file on the retry means the message is consumed.
@@ -1571,7 +1587,7 @@ export class FileSyncMessageLoop {
       } else {
         // Non-TOCTOU failure: a non-ENOENT error, or any error where
         // reachedGet is false (e.g., exists() or message parsing). A
-        // delete() failure reaches here only as a terminal UsageError; its
+        // delete() failure reaches here only as a terminal error; its
         // own try/catch retries a first failure once, and an
         // abort (ConnectionClosedError) is caught by the !pollerActive guard
         // above instead.
@@ -1581,14 +1597,15 @@ export class FileSyncMessageLoop {
         // message that fails to parse or validate, a partner on another wire
         // format, a body-seq/filename-NNN mismatch, or a duplicate NNN) -- so
         // the poller stops before emitting rather than reschedule and re-read
-        // the same file. A refused host key stops it too: a re-dial meets the
-        // same key. Any other error -- a transport hiccup -- reschedules
-        // instead, so the never-deleted retain message is reprocessed (I8).
+        // the same file. A failure that no later poll can get past
+        // (endsRunAtOnce) stops it too. Any other error -- a transport
+        // hiccup -- reschedules instead, so the never-deleted retain message
+        // is reprocessed (I8).
         if (
           err instanceof UsageError ||
           err instanceof ProtocolRefusalError ||
-          err instanceof HostKeyRefusedError ||
-          err instanceof UnencryptedMessageRefusedError
+          err instanceof UnencryptedMessageRefusedError ||
+          endsRunAtOnce(err)
         )
           this.pollerActive = false;
         deps.emit(
@@ -1620,10 +1637,7 @@ export class FileSyncMessageLoop {
         }
         // stop() may have run during the release await above.
         if (this.pollerActive) {
-          this.poller = setTimeout(
-            () => this.poll(),
-            deps.options().pollingFrequency,
-          );
+          this.poller = setTimeout(() => this.poll(), deps.pollIntervalMs());
         }
       }
     }

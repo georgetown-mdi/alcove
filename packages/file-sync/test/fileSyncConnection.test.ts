@@ -25,7 +25,11 @@ import type {
   ExplainHostKeyRefusal,
   FileTransportClient,
 } from "../src/fileSyncConnection.ts";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseError,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
+import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 
 import type {
   SFTPConnectionConfig,
@@ -2150,14 +2154,32 @@ test("poll() stops the poller on a stalled consume-delete, not swallowed-and-re-
   expect(received).toHaveLength(0);
 });
 
+const refusedKey = new HostKeyRefusedError("refused key");
+const refusedSignIn = failureCauseError({
+  kind: "sftp-sign-in-refused",
+  username: "alice",
+});
 test.each([
-  { operation: "list", refusedAt: 1 },
-  { operation: "get", refusedAt: 1 },
-  { operation: "delete", refusedAt: 1 },
-  { operation: "delete", refusedAt: 2 },
+  { what: "host key", refusal: refusedKey, operation: "list", refusedAt: 1 },
+  { what: "host key", refusal: refusedKey, operation: "get", refusedAt: 1 },
+  { what: "host key", refusal: refusedKey, operation: "delete", refusedAt: 1 },
+  { what: "host key", refusal: refusedKey, operation: "delete", refusedAt: 2 },
+  { what: "sign-in", refusal: refusedSignIn, operation: "list", refusedAt: 1 },
+  {
+    what: "sign-in",
+    refusal: refusedSignIn,
+    operation: "delete",
+    refusedAt: 1,
+  },
+  {
+    what: "sign-in",
+    refusal: refusedSignIn,
+    operation: "delete",
+    refusedAt: 2,
+  },
 ] as const)(
-  "poll() ends on a host key refused at $operation call $refusedAt, and delivers nothing",
-  async ({ operation, refusedAt }) => {
+  "poll() ends on a $what refused at $operation call $refusedAt, and delivers nothing",
+  async ({ refusal, operation, refusedAt }) => {
     const peerId = "peer-test";
     const validMessage = objectMessage({ hello: "world" });
     const peerName = `${peerId}-${validMessage.length}.json`;
@@ -2166,7 +2188,6 @@ test.each([
     client.list = async () => [
       { name: peerName, modifyTime: 0, size: validMessage.length },
     ];
-    const refusal = new HostKeyRefusedError("refused key");
     let calls = 0;
     client[operation] = async () => {
       calls += 1;
@@ -3626,6 +3647,35 @@ test("(c) lock joiner fast-path ends on a host key refused at its advertise-hell
   await expect(conn.synchronize()).rejects.toBe(refusal);
   expect(put).toHaveBeenCalledOnce();
 });
+
+test.each<[string, Error]>([
+  [
+    "a refused sign-in",
+    failureCauseError({ kind: "sftp-sign-in-refused", username: "alice" }),
+  ],
+  ["a write cut off twice", sessionLostAgainError(new Error("dropped"))],
+])(
+  "(c) lock joiner fast-path ends on the mismatch after %s, the hello written once",
+  async (_name, failure) => {
+    const { client, files } = makeMockClient();
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 1,
+      timeToLiveMs: 30_000,
+    });
+    conn.id = ID_HIGH; // lock (default)
+    files.set(
+      `${conn.path}/${helloName(ID_LOW, LOCKLESS_HELLO_BODY)}`,
+      LOCKLESS_HELLO_BODY,
+    );
+    const put = vi.fn(() => Promise.reject(failure));
+    client.put = put;
+
+    await expect(conn.synchronize()).rejects.toBeInstanceOf(
+      BilateralModeMismatchError,
+    );
+    expect(put).toHaveBeenCalledOnce();
+  },
+);
 
 test("(c) lock joiner fast-path degrades to log-and-throw once the advertise-hello budget is exhausted", async () => {
   // The documented best-effort floor: once the bounded retry budget is spent,

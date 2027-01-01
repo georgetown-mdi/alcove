@@ -8,6 +8,7 @@ import {
   messageFilename,
   isRecognizedLoopFile,
   FileSyncMessageLoop,
+  serverLostError,
   type MessageLoopDeps,
   type MessageLoopOptions,
 } from "../src/fileSyncMessageLoop.ts";
@@ -38,12 +39,18 @@ import {
 import { abortMarkerName } from "../src/abortMarker.ts";
 import { cancellableDelay } from "../src/internal/fileSyncConstants.ts";
 import {
+  reissueRename,
+  sessionLostAgainError,
+} from "../src/sftpOperationRecovery.ts";
+import {
   ConnectionError,
   UsageError,
   BilateralModeMismatchError,
   PeerAbortError,
   FrameSizeExceededError,
+  TransportOperationStalledError,
   TransportWriteIndeterminateError,
+  isTransportWriteIndeterminate,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -322,6 +329,7 @@ function makeLoop(
       throughStep: false,
     }),
     inactivityBudgetMs: () => budget.ms,
+    pollIntervalMs: () => options.pollingFrequency,
     path: () => DIR,
     outbound: () => undefined,
     peerId: () => state.peerId,
@@ -449,6 +457,161 @@ describe("FileSyncMessageLoop counter commit points", () => {
     expect([...failFiles.keys()].some((p) => p.endsWith(".tmp"))).toBe(false);
   });
 
+  test("a rename whose repeat and check both lose the session spends its seq slot", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    let renames = 0;
+    // The first write lands and is consumed before its reply; what an SFTP
+    // transport then makes of the repeat is its own code.
+    f.client.rename = async (from: string, to: string) => {
+      renames += 1;
+      await realRename(from, to);
+      if (renames > 1) return;
+      files.delete(to);
+      await reissueRename(
+        () =>
+          Promise.reject(Object.assign(new Error("No such file"), { code: 2 })),
+        {
+          fromPath: from,
+          toPath: to,
+          exists: () => Promise.reject(new Error("the session dropped")),
+        },
+      ).catch((again: unknown) => {
+        throw sessionLostAgainError(again);
+      });
+    };
+
+    await expect(f.loop.send({ a: 1 })).rejects.toBeInstanceOf(
+      TransportWriteIndeterminateError,
+    );
+    const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+    expect(failureCauseOf(refused)).toEqual({
+      kind: "message-write-unconfirmed",
+      failure: "sequence-spent",
+      seq: 0,
+    });
+    expect(renames).toBe(1);
+    expect([...files.keys()]).toEqual([]);
+  });
+
+  test("a rename cut off twice spends its seq slot and names the server's limit beneath", async () => {
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({}, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    let renames = 0;
+    // The first write lands and is consumed before its reply, and the repeat
+    // loses its session too.
+    f.client.rename = async (from: string, to: string) => {
+      renames += 1;
+      await realRename(from, to);
+      if (renames > 1) return;
+      files.delete(to);
+      throw sessionLostAgainError(new Error("the session dropped"));
+    };
+
+    const rejected = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+    expect(rejected).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(failureCauseOf(rejected)).toEqual({
+      kind: "message-write-unconfirmed",
+      failure: "rename-unconfirmed",
+    });
+    const [first, ...beneath] =
+      sanitizeErrorForDisplay(rejected).split("\ncaused by: ");
+    expect(first).toContain("may or may not have reached the partner");
+    expect(beneath[0]).toMatch(/Destination: .*\.json/);
+    expect(beneath[1]).toContain("keeps ending the connection");
+    expect(beneath[2]).toContain("the session dropped");
+
+    const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+    expect(failureCauseOf(refused)).toEqual({
+      kind: "message-write-unconfirmed",
+      failure: "sequence-spent",
+      seq: 0,
+    });
+    expect(renames).toBe(1);
+    expect([...files.keys()]).toEqual([]);
+  });
+
+  test.each([
+    [
+      "stalled",
+      () => new TransportOperationStalledError("the file rename stalled"),
+    ],
+    [
+      "was cut off in a run allowed no reconnection",
+      () => new UsageError("max_reconnect_attempts=0 permits no reconnection"),
+    ],
+    [
+      "was cut off, the server then out of reach",
+      () =>
+        Object.assign(serverLostError(1_000, new Error("refused")), {
+          code: "ECONNREFUSED",
+        }),
+    ],
+    [
+      "was cut off, the next sign-in then ended by the server",
+      () =>
+        Object.assign(new Error("Unexpected end event"), {
+          code: "ERR_GENERIC_CLIENT",
+        }),
+    ],
+    [
+      "was refused when repeated, that session then lost",
+      () =>
+        sessionLostAgainError(Object.assign(new Error("Failure"), { code: 4 })),
+    ],
+  ])(
+    "a rename that %s is reported as itself and spends its seq slot",
+    async (_, failureOf) => {
+      const files = new Map<string, Buffer>();
+      const f = makeLoop({}, {}, files);
+      const realRename = f.client.rename.bind(f.client);
+      const failure = failureOf();
+      let renames = 0;
+      // The first write lands and is consumed before its reply.
+      f.client.rename = async (from: string, to: string) => {
+        renames += 1;
+        await realRename(from, to);
+        if (renames > 1) return;
+        files.delete(to);
+        throw failure;
+      };
+
+      await expect(f.loop.send({ a: 1 })).rejects.toBe(failure);
+      expect(isTransportWriteIndeterminate(failure)).toBe(true);
+      const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
+      expect(failureCauseOf(refused)).toEqual({
+        kind: "message-write-unconfirmed",
+        failure: "sequence-spent",
+        seq: 0,
+      });
+      expect(sanitizeErrorForDisplay(refused)).toContain(failure.message);
+      expect(renames).toBe(1);
+      expect([...files.keys()]).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["the server", { code: 3 }],
+    ["the folder", { code: "EPERM", syscall: "rename" }],
+  ])("a rename %s refused leaves its seq slot free", async (_, answer) => {
+    const f = makeLoop();
+    const realRename = f.client.rename.bind(f.client);
+    f.client.rename = () =>
+      Promise.reject(Object.assign(new Error("not permitted"), answer));
+    const refused = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
+    expect(failureCauseOf(refused)).toEqual({ kind: "rename-refused" });
+    expect(isTransportWriteIndeterminate(refused)).toBe(false);
+
+    f.client.rename = realRename;
+    await f.loop.send({ a: 2 });
+    expect(f.loop.seq).toBe(1);
+    expect(f.loop.lastSentFile).toBe(
+      `${SELF}-${objectMessage({ a: 2 }).length}.json`,
+    );
+  });
+
   test("a write the transport could not settle spends its seq slot", async () => {
     const files = new Map<string, Buffer>();
     const f = makeLoop({}, {}, files);
@@ -545,28 +708,6 @@ describe("FileSyncMessageLoop counter commit points", () => {
     f.loop.resetSessionState();
     await expect(f.loop.send({ a: 3 })).resolves.toBeUndefined();
     expect(f.loop.seq).toBe(1);
-  });
-
-  test("an ordinary rename failure leaves the seq slot reusable", async () => {
-    const files = new Map<string, Buffer>();
-    const f = makeLoop({}, {}, files);
-    const realRename = f.client.rename.bind(f.client);
-    let renames = 0;
-    f.client.rename = async (from: string, to: string) => {
-      renames += 1;
-      if (renames > 1) return realRename(from, to);
-      throw new Error("rename failed");
-    };
-
-    await expect(f.loop.send({ a: 1 })).rejects.toThrow("rename failed");
-    // A determinate failure writes nothing, so the same seq is written again
-    // and the send completes -- the refusal above is scoped to the outcome the
-    // transport could not settle, not to any failed send.
-    await expect(f.loop.send({ a: 1 })).resolves.toBeUndefined();
-    expect(f.loop.seq).toBe(1);
-    expect(f.loop.lastSentFile).toBe(
-      `${SELF}-${objectMessage({ a: 1 }).length}.json`,
-    );
   });
 
   test("send() refuses a message past the highest counter a file name holds", async () => {
@@ -2590,6 +2731,33 @@ describe("FileSyncMessageLoop delete-mode consume failure", () => {
     expect(rendered).toContain("permission denied");
     expect(f.files.size).toBe(1);
   });
+
+  test.each([
+    { at: "the first delete", earlier: 0 },
+    { at: "the delete that follows a failed one", earlier: 1 },
+  ])(
+    "a delete cut off twice at $at is not tried again and names the server's limit",
+    async ({ earlier }) => {
+      const f = makeLoop({ pollingFrequency: 1 });
+      plantDeleteMessage(f.files, { hi: true });
+      const cutOff = sessionLostAgainError(new Error("the session dropped"));
+      let deletes = 0;
+      f.client.delete = async () => {
+        deletes += 1;
+        throw deletes > earlier ? cutOff : new Error("a passing failure");
+      };
+
+      const { pollerActive } = await runOnVirtualClock(f, 100);
+
+      expect(deletes).toBe(earlier + 1);
+      expect(f.emitted).toEqual([
+        { event: "error", arg: cutOff, pollerActiveAtEmit: false },
+      ]);
+      expect(f.emitted[0].arg).toBe(cutOff);
+      expect(pollerActive).toBe(false);
+      expect(f.files.size).toBe(1);
+    },
+  );
 
   // Checked on the error object, not the rendering: the display sink redacts
   // every link again, so only the raw link shows where redaction ran.

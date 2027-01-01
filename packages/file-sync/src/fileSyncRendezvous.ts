@@ -74,6 +74,7 @@ import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { isMessageOf } from "./internal/interruptedRun.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
+import { endsRunAtOnce } from "./sftpOperationRecovery.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
@@ -281,8 +282,7 @@ export async function readControlFileWithGate(
       // retried, which would let a hostile server hold the gate open every
       // cycle until the deadline. The malformed-payload UsageError thrown
       // below is terminal for the same reason.
-      if (err instanceof UsageError || err instanceof HostKeyRefusedError)
-        throw err;
+      if (err instanceof UsageError || endsRunAtOnce(err)) throw err;
       // File may not be readable yet (TOCTOU or partial sync); retry.
       await cancellableDelay(pollingFrequency, signal);
       continue;
@@ -901,6 +901,8 @@ export interface RendezvousDeps {
   outbound: () => string | undefined;
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => RendezvousOptions;
+  // Until the next look at the folder (Connection.inboundPollIntervalMs).
+  pollIntervalMs: () => number;
   // The configured channel and arrival budget, for the partner-never-arrived
   // sentence; either is unset when the connection has no config to read it
   // from, and the sentence then leaves that part out.
@@ -1223,8 +1225,7 @@ export class FileSyncRendezvous {
             break;
           }
         } catch (err) {
-          if (deps.signal().aborted || err instanceof HostKeyRefusedError)
-            throw err;
+          if (deps.signal().aborted || endsRunAtOnce(err)) throw err;
           // Terminal unless the force flag clears this refusal.
           const reason = unreadableHelloReason(err);
           if (
@@ -1324,7 +1325,7 @@ export class FileSyncRendezvous {
     // rejection does not leave the others running unobserved while synchronize()
     // unwinds. The directory then reaches a known (fully-attempted) state and the
     // error names all failures. A delete failure is a transport error (exit 69),
-    // never a UsageError, except a refused host key, which is thrown as itself.
+    // never a UsageError, except one endsRunAtOnce accepts, thrown as itself.
     // The non-atomicity caveat above still holds: a live peer could write
     // between the listing and these deletes.
     const results = await Promise.allSettled(
@@ -1333,10 +1334,7 @@ export class FileSyncRendezvous {
       ),
     );
     for (const result of results)
-      if (
-        result.status === "rejected" &&
-        result.reason instanceof HostKeyRefusedError
-      )
+      if (result.status === "rejected" && endsRunAtOnce(result.reason))
         throw result.reason;
     // Name and transport error are partner- or server-controlled and sit ahead
     // of the "partially swept" warning and the re-run step in this one link (see
@@ -1876,10 +1874,10 @@ export class FileSyncRendezvous {
 
   // Writes this party's hello on the lock joiner's refusal path so the
   // peer reads it and refuses too. The one refusal site needing a new write
-  // at detection time: if every attempt fails, the peer degrades to its peer
+  // at detection time: if no attempt succeeds, the peer degrades to its peer
   // timeout. Throws only a refused host key, which ends the run in place of
-  // the refusal (exit 64) the caller throws next: a transport rejection
-  // (exit 69) or a close() does not mask that one.
+  // the refusal (exit 64) the caller throws next. No other failure masks that
+  // refusal, and one that no retry can get past only ends the attempts.
   private async advertiseHelloBeforeRefusal(
     scope: RendezvousScope,
   ): Promise<void> {
@@ -1900,12 +1898,15 @@ export class FileSyncRendezvous {
         if (writeErr instanceof HostKeyRefusedError) throw writeErr;
         // The literal `joiner`, not `this.role`: the role is committed only
         // when rendezvous succeeds, so it still holds "unknown role" here.
-        if (attempt === ADVERTISE_HELLO_RETRY_ATTEMPTS) {
+        if (
+          attempt === ADVERTISE_HELLO_RETRY_ATTEMPTS ||
+          endsRunAtOnce(writeErr)
+        ) {
           deps
             .log()
             .debug(
               `[joiner] could not advertise hello before refusing after ` +
-                `${ADVERTISE_HELLO_RETRY_ATTEMPTS} attempts; peer may time out ` +
+                `${attempt} attempt(s); peer may time out ` +
                 `instead of fast-failing: ${redactAndSanitizeForDisplay(errorMessage(writeErr))}`,
             );
           return;
@@ -2058,9 +2059,10 @@ export class FileSyncRendezvous {
   }
 
   // The joiner's sentinel delete after a direct hello write. The hello is
-  // already visible and the partner may have read it, so a failed delete must
-  // not fail the rendezvous: the sentinel is left to cleanup() at close (delete
-  // mode), and this party's loop recognizes it by name meanwhile.
+  // already visible and the partner may have read it, so a failed delete the
+  // run can go on after must not fail the rendezvous: the sentinel is left to
+  // cleanup() at close (delete mode), and this party's loop recognizes it by
+  // name meanwhile.
   private async deleteOwnSentinel(
     joiningPath: string,
     joiningName: string,
@@ -2069,10 +2071,7 @@ export class FileSyncRendezvous {
     try {
       await deps.client().delete(joiningPath);
     } catch (err: unknown) {
-      if (
-        err instanceof TransportWriteIndeterminateError ||
-        err instanceof HostKeyRefusedError
-      )
+      if (err instanceof TransportWriteIndeterminateError || endsRunAtOnce(err))
         throw err;
       if (!deps.options().retainFiles) deps.responsibleFiles.add(joiningName);
       deps
@@ -2258,7 +2257,7 @@ export class FileSyncRendezvous {
 
       if (peerHellos.length === 0) {
         deps.log().trace(`[${deps.role()}] no peer hello found; polling`);
-        await deps.wait(deps.options().pollingFrequency);
+        await deps.wait(deps.pollIntervalMs());
         continue;
       }
 
@@ -2367,7 +2366,7 @@ export class FileSyncRendezvous {
             `[${deps.role()}] waiting for peer ack ` +
               `${redactAndSanitizeForDisplay(peerAckName)}`,
           );
-        await deps.wait(deps.options().pollingFrequency);
+        await deps.wait(deps.pollIntervalMs());
         continue;
       }
 
@@ -2505,7 +2504,7 @@ export class FileSyncRendezvous {
           joiningSeenName = undefined;
           deps.log().trace(`[${deps.role()}] no peer hello found; polling`);
         }
-        await deps.wait(deps.options().pollingFrequency);
+        await deps.wait(deps.pollIntervalMs());
         continue;
       }
 

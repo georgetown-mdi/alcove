@@ -437,7 +437,7 @@ describe("keyboard-interactive", () => {
     // therefore has to admit one.
     dropSession(adapter);
     silenceLog(adapter);
-    await adapter.connect({ ...opts, maxReconnectAttempts: 1 });
+    await adapter.connect({ ...opts, maxReconnectAttempts: 2 });
 
     expect(keyboardAttaches(client)).toBe(1);
   });
@@ -465,7 +465,7 @@ describe("keyboard-interactive", () => {
       host: "sftp.example.org",
       password: "second",
       tryKeyboard: true,
-      maxReconnectAttempts: 1,
+      maxReconnectAttempts: 2,
     });
 
     // Still attached exactly once, but answering with the latest password.
@@ -2418,7 +2418,7 @@ describe("fatal wrapper-error guard", () => {
     // which therefore has to admit one.
     client.sftp = undefined;
     silenceLog(adapter);
-    await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
+    await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
     // Idempotent on the same wrapper instance: no second listener, because the
     // wrapper identity is unchanged. Accumulation would climb against the
     // WRAPPER's own default ceiling; the raise the constructor applies is on the
@@ -2448,7 +2448,7 @@ describe("fatal wrapper-error guard", () => {
     // which therefore has to admit one.
     client.sftp = undefined;
     silenceLog(adapter);
-    await adapter.connect({ host: "h", maxReconnectAttempts: 1 });
+    await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
 
     expect(first.listenerCount("error")).toBe(1);
     expect(second.listenerCount("error")).toBe(1);

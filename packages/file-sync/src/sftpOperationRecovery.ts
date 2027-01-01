@@ -1,9 +1,18 @@
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
+  UsageError,
 } from "@alcove/errors/errors";
+
+import {
+  failureCauseOf,
+  failureCauseSentence,
+  markFailureCause,
+  type FailureCause,
+} from "@alcove/failure-causes/failureCause";
 
 import { isProtocolTempName } from "./fileSyncNames.ts";
 
@@ -58,6 +67,47 @@ export function failedByLosingItsSession(error: unknown): boolean {
     !isReadSizeRefusal(error) &&
     !(error instanceof TransportOperationStalledError)
   );
+}
+
+class SessionLostAgainError extends Error {}
+
+/**
+ * The rejection of an operation whose repeat lost its session too, `lost` being
+ * the repeat's own failure. It is not tried a third time: a step longer than
+ * the server's limit on a session fails however often it is repeated.
+ *
+ * An undetermined write is returned as it is, since a send tests for that class
+ * to say that the message may have reached the partner; so is a `UsageError`,
+ * such as a stall over an ended transport, by which the message loop ends the
+ * run.
+ */
+export function sessionLostAgainError(lost: unknown): Error {
+  if (
+    lost instanceof TransportWriteIndeterminateError ||
+    lost instanceof UsageError
+  )
+    return lost;
+  const cause: FailureCause = { kind: "sftp-sessions-cut-off" };
+  return markFailureCause(
+    new SessionLostAgainError(failureCauseSentence(cause), { cause: lost }),
+    cause,
+  );
+}
+
+/**
+ * Whether `error` ends the run wherever another failed operation would be tried
+ * again or waited out: an operation cut off twice is not tried a third time
+ * ({@link sessionLostAgainError}), and after a refused host key or a failed
+ * sign-in the transport dials no more.
+ */
+export function endsRunAtOnce(error: unknown): boolean {
+  if (
+    error instanceof SessionLostAgainError ||
+    error instanceof HostKeyRefusedError
+  )
+    return true;
+  const kind = failureCauseOf(error)?.kind;
+  return kind === "sftp-sign-in-refused" || kind === "sftp-sign-in-unfinished";
 }
 
 /**
@@ -238,6 +288,18 @@ export function reissueRename(
     }
     throw indeterminateWriteError(error, toPath);
   });
+}
+
+/**
+ * Whether `error`, a rename's rejection, is that of one cut off twice: either
+ * attempt may have taken effect. Not so where the server answered the repeat
+ * with a status before its session was lost.
+ */
+export function renameCutOffTwice(error: unknown): boolean {
+  return (
+    error instanceof SessionLostAgainError &&
+    typeof codeOf(error.cause) !== "number"
+  );
 }
 
 /**
