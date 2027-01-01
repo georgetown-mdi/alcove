@@ -164,6 +164,62 @@ describe("a completed run's record", () => {
     }
   });
 
+  test.each(["initiator", "responder"] as const)(
+    "where nothing matched and only the %s gets the result, so no size is stated and no column was sent",
+    async (receiver) => {
+      const party = (role: string, rows: typeof OURS) =>
+        prepared(role, rows, {
+          ...(role === receiver ? {} : withSentNote),
+          terms: {
+            output: {
+              expectsOutput: role === receiver,
+              shareWithPartner: role !== receiver,
+            },
+          },
+        });
+      const records = await recordsOf(
+        party("initiator", OURS),
+        party("responder", STRANGERS),
+      );
+      for (const record of records.map(expectNoContradiction)) {
+        expect(record.resultSize).toBeUndefined();
+        expect(record.governance.payloadSent).toEqual([]);
+      }
+    },
+  );
+
+  test("of a count of no match", async () => {
+    const countOnly = { terms: { algorithm: "psi-c" as const } };
+    const records = await recordsOf(
+      prepared("Initiator Co", OURS, countOnly),
+      prepared("Responder Co", STRANGERS, countOnly),
+    );
+    for (const record of records.map(expectNoContradiction)) {
+      expect(record.resultSize).toBe(0);
+      expect(record.governance.payloadSent).toEqual([]);
+    }
+  });
+
+  test("where nothing matched and the partner sent its agreed column name with no rows", async () => {
+    const [ours] = await recordsOf(
+      prepared("Initiator Co", OURS, withSentNote),
+      prepared("Responder Co", STRANGERS, withSentNote),
+      unchanged,
+      (conn) =>
+        withHostilePayload(conn, {
+          hasData: true,
+          columns: ["note"],
+          rowIndices: [],
+          rows: [],
+        }),
+    );
+    const record = expectNoContradiction(ours);
+    expect(record.outcome).toBe("completed");
+    expect(record.resultSize).toBe(0);
+    expect(record.governance.payloadSent).toEqual([]);
+    expect(columnNames(record.governance.payloadReceived)).toEqual(["note"]);
+  });
+
   test("with a partner whose terms list no columns", async () => {
     const records = await recordsOf(
       prepared("Initiator Co", OURS, withSentNote),
@@ -303,6 +359,18 @@ describe("the record of a run that ended early", () => {
       "note",
       "clinic",
     ]);
+  });
+
+  test("where nothing matched, so no column was sent", async () => {
+    const [ours] = await recordsOf(
+      prepared("Initiator Co", OURS, sendingBoth),
+      prepared("Responder Co", STRANGERS, withSentNote),
+      cutAfterPayloadSend,
+    );
+    const record = expectNoContradiction(ours);
+    expect(record.outcome).toBe("receipt-swap-terminated");
+    expect(record.resultSize).toBe(0);
+    expect(record.governance.payloadSent).toEqual([]);
   });
 
   test("because the partner sent a column its terms do not list", async () => {

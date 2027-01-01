@@ -997,6 +997,15 @@ const SIGNED_RECORD_TERMS_FAILED_HEADLINE: VerdictHeadline = {
     "which.",
 };
 
+// Both sides come from the record, so the receipt is not what is in question.
+const SIGNED_RECORD_CONTRADICTS_ITS_TERMS_HEADLINE: VerdictHeadline = {
+  ...SIGNED_FAILED_HEADLINE,
+  detail:
+    "The exchange record you loaded does not say the same as the terms it " +
+    "holds, so it was altered. This check cannot tell which of the two was " +
+    "changed. The signed receipt's own checks are below.",
+};
+
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
   verified: {
     status: "Self-signature verifies",
@@ -1436,14 +1445,18 @@ export function signedVerdictViewModel(
   );
   return {
     headline:
-      contradictions.length > 0 ||
-      (copyFailures.length > 0 && copySource === "record")
-        ? SIGNED_RECORD_TERMS_FAILED_HEADLINE
-        : copyFailures.length > 0 ||
-            (termsSupplied.agreedTermsFileChecked === true &&
-              verdict.termsHash.status === "mismatch")
-          ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
-          : signedHeadline(verdict.headline, partnerSource),
+      contradictions.length > 0 &&
+      copyFailures.length === 0 &&
+      verdict.headline.tone !== "failed"
+        ? SIGNED_RECORD_CONTRADICTS_ITS_TERMS_HEADLINE
+        : contradictions.length > 0 ||
+            (copyFailures.length > 0 && copySource === "record")
+          ? SIGNED_RECORD_TERMS_FAILED_HEADLINE
+          : copyFailures.length > 0 ||
+              (termsSupplied.agreedTermsFileChecked === true &&
+                verdict.termsHash.status === "mismatch")
+            ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
+            : signedHeadline(verdict.headline, partnerSource),
     parties: verdict.parties.map((party) =>
       signedPartyViewModel(party, partnerSource),
     ),

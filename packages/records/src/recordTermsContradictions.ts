@@ -47,6 +47,36 @@ function saysValue(value: string | undefined): Displayable {
     : displayText`says ${quoted(value)}`;
 }
 
+function shownAlike(a: string, b: string): boolean {
+  return a !== b && quoted(a) === quoted(b);
+}
+
+// In code points, so what follows never begins inside a surrogate pair.
+function sharedStart(a: readonly string[], b: readonly string[]): number {
+  let length = 0;
+  while (length < a.length && a[length] === b[length]) length += 1;
+  return length;
+}
+
+// Two values the cut shows alike, shown from where they differ, to follow what
+// names them.
+function differingTail(recorded: string, inTerms: string): Displayable {
+  const ours = Array.from(recorded);
+  const theirs = Array.from(inTerms);
+  const shared = sharedStart(ours, theirs);
+  const record = ours.slice(shared).join("");
+  const terms = theirs.slice(shared).join("");
+  return displayText`differ after the first ${shared} characters. From there, ${
+    record === ""
+      ? displayText`the record ends`
+      : displayText`the record says ${quoted(record)}`
+  }; ${
+    terms === ""
+      ? displayText`its terms end`
+      : displayText`its terms say ${quoted(terms)}`
+  }.`;
+}
+
 function valueContradictions(
   field: RecordTermsField,
   subject: Displayable,
@@ -54,17 +84,17 @@ function valueContradictions(
   inTerms: string | undefined,
 ): RecordTermsContradiction[] {
   if (recorded === inTerms) return [];
-  return [
-    {
-      field,
-      subject,
-      explanation: displayText`The record ${saysValue(recorded)}; its terms ${
-        inTerms === undefined
-          ? displayText`state none`
-          : displayText`say ${quoted(inTerms)}`
-      }.`,
-    },
-  ];
+  const explanation =
+    recorded !== undefined &&
+    inTerms !== undefined &&
+    shownAlike(recorded, inTerms)
+      ? displayText`The two ${differingTail(recorded, inTerms)}`
+      : displayText`The record ${saysValue(recorded)}; its terms ${
+          inTerms === undefined
+            ? displayText`state none`
+            : displayText`say ${quoted(inTerms)}`
+        }.`;
+  return [{ field, subject, explanation }];
 }
 
 function joined(parts: readonly Displayable[], separator: Displayable) {
@@ -73,9 +103,27 @@ function joined(parts: readonly Displayable[], separator: Displayable) {
   );
 }
 
-function namedColumns(names: readonly string[]): Displayable {
+// A name another of `all` is shown alike also states what follows their shared
+// start.
+function columnName(name: string, all: ReadonlySet<string>): Displayable {
+  const alike = [...all].filter((other) => shownAlike(name, other));
+  if (alike.length === 0) return quoted(name);
+  const points = Array.from(name);
+  const shared = Math.min(
+    ...alike.map((other) => sharedStart(points, Array.from(other))),
+  );
+  const rest = points.slice(shared).join("");
+  return rest === ""
+    ? displayText`${quoted(name)} (it ends after the first ${shared} characters)`
+    : displayText`${quoted(name)} (after the first ${shared} characters it reads ${quoted(rest)})`;
+}
+
+function namedColumns(
+  names: readonly string[],
+  all: ReadonlySet<string>,
+): Displayable {
   const shown = joined(
-    names.slice(0, COLUMNS_NAMED).map(quoted),
+    names.slice(0, COLUMNS_NAMED).map((name) => columnName(name, all)),
     displayText`, `,
   );
   return names.length > COLUMNS_NAMED
@@ -110,6 +158,7 @@ function columnContradictions(
   const termsNames = new Set(termsColumns.map(({ name }) => name));
   const onlyInRecord = [...recordedNames].filter((n) => !termsNames.has(n));
   const onlyInTerms = [...termsNames].filter((n) => !recordedNames.has(n));
+  const allNames = new Set([...recordedNames, ...termsNames]);
   const descriptions = new Map(
     dictionary.map(({ name, description }) => [name, description]),
   );
@@ -121,29 +170,54 @@ function columnContradictions(
   const sentences: Displayable[] = [];
   if (onlyInRecord.length > 0)
     sentences.push(
-      displayText`The record lists ${namedColumns(onlyInRecord)}, which its terms do not.`,
+      displayText`The record lists ${namedColumns(onlyInRecord, allNames)}, which its terms do not.`,
     );
   if (onlyInTerms.length > 0)
     sentences.push(
-      displayText`Its terms list ${namedColumns(onlyInTerms)}, which the record does not.`,
+      displayText`Its terms list ${namedColumns(onlyInTerms, allNames)}, which the record does not.`,
     );
   if (describedOtherwise.length > 0) {
     const { name, description } = describedOtherwise[0];
+    const inTerms = descriptions.get(name);
+    const column = columnName(name, allNames);
     const others = describedOtherwise.length - 1;
     sentences.push(
-      displayText`For ${quoted(name)}, the record ${describes(description, {
-        gives: displayText`gives`,
-        describes: displayText`describes`,
-      })}; its terms ${describes(descriptions.get(name), {
-        gives: displayText`give`,
-        describes: displayText`describe`,
-      })}.`,
+      description !== undefined &&
+        inTerms !== undefined &&
+        shownAlike(description, inTerms)
+        ? displayText`For ${column}, the two descriptions ${differingTail(description, inTerms)}`
+        : displayText`For ${column}, the record ${describes(description, {
+            gives: displayText`gives`,
+            describes: displayText`describes`,
+          })}; its terms ${describes(inTerms, {
+            gives: displayText`give`,
+            describes: displayText`describe`,
+          })}.`,
     );
     if (others > 0)
-      sentences.push(displayText`The descriptions of ${others} more differ.`);
+      sentences.push(
+        others === 1
+          ? displayText`The description of 1 more column differs.`
+          : displayText`The descriptions of ${others} more columns differ.`,
+      );
   }
   if (sentences.length === 0) return [];
   return [{ field, subject, explanation: joined(sentences, displayText` `) }];
+}
+
+// A run in which no record matched sends no column, whatever its terms list.
+function sentBesideNoMatch(
+  recorded: PayloadColumns,
+): RecordTermsContradiction[] {
+  if (recorded.length === 0) return [];
+  const names = new Set(recorded.map(({ name }) => name));
+  return [
+    {
+      field: "payloadSent",
+      subject: displayText`columns sent`,
+      explanation: displayText`The record lists ${namedColumns([...names], names)}, but counts no match, and a run with no match sends no columns.`,
+    },
+  ];
 }
 
 // The columns `sender` states it sends, where a run under these terms sends
@@ -173,8 +247,8 @@ export function recordTermsContradictions(
   const agreement = governance.legalAgreement;
   const termsAgreement = localTerms.legalAgreement;
 
-  // A run in which no record matched sends no column whatever its terms list,
-  // and only a stated result size says that some did.
+  // Only a stated result size says whether any record matched, and so whether
+  // an empty list is missing columns.
   const someMatched = record.resultSize !== undefined && record.resultSize > 0;
   const columnsAreOwed = (recorded: PayloadColumns): boolean =>
     recorded.length > 0 || someMatched;
@@ -210,15 +284,17 @@ export function recordTermsContradictions(
       agreement?.expirationDate,
       termsAgreement?.expirationDate,
     ),
-    ...(columnsAreOwed(governance.payloadSent)
-      ? columnContradictions(
-          "payloadSent",
-          displayText`columns sent`,
-          governance.payloadSent,
-          columnsTheTermsSend(localTerms, partnerTerms),
-          localTerms.payload?.send ?? [],
-        )
-      : []),
+    ...(record.resultSize === 0
+      ? sentBesideNoMatch(governance.payloadSent)
+      : columnsAreOwed(governance.payloadSent)
+        ? columnContradictions(
+            "payloadSent",
+            displayText`columns sent`,
+            governance.payloadSent,
+            columnsTheTermsSend(localTerms, partnerTerms),
+            localTerms.payload?.send ?? [],
+          )
+        : []),
     // A run that ended early may have ended because the columns received were
     // not the agreed ones, and its record states them as they came.
     ...(record.outcome === "completed" &&

@@ -771,28 +771,92 @@ describe("the terms the exchange record holds", () => {
       });
     }
 
-    test.each(EDITS)(
-      "fail the verdict when %s in the record was changed",
+    const EITHER_ALTERED =
+      "Either the signed receipt or the exchange record you loaded was altered";
+
+    /** The signed verdict on `loaded`, beside the receipt of `signed`'s run. */
+    async function verdictBesideReceipt(
+      signed: ExchangeRecord,
+      loaded: ExchangeRecord,
+    ) {
+      const { receipt, anchors } = await signedReceipt(signed);
+      return pageSignedVerdict({
+        receipt,
+        carriedTermsSetAside: false,
+        anchors,
+        record: loaded,
+        terms: await verificationTerms({ receipt, record: loaded }),
+      });
+    }
+
+    // The receipt's identity checks read the record's two names, so a changed
+    // name fails them as well.
+    const NAME_EDITS = EDITS.slice(0, 2);
+    const OTHER_EDITS = EDITS.slice(2);
+
+    test.each(OTHER_EDITS)(
+      "blame the record alone when %s in it was changed",
       async (_name, edit, row) => {
         const { record } = await buildExchangeRecord(inputs);
-        const { receipt, anchors } = await signedReceipt(record);
-        const verdictOn = async (loaded: ExchangeRecord) =>
-          pageSignedVerdict({
-            receipt,
-            carriedTermsSetAside: false,
-            anchors,
-            record: loaded,
-            terms: await verificationTerms({ receipt, record: loaded }),
-          });
-        expect((await verdictOn(record)).recordAgainstTerms).toEqual([]);
-        const view = await verdictOn(edit(record));
+        expect(
+          (await verdictBesideReceipt(record, record)).recordAgainstTerms,
+        ).toEqual([]);
+        const view = await verdictBesideReceipt(record, edit(record));
         expect(view.recordAgainstTerms).toEqual([row]);
         expect(view.headline.tone).toBe("failed");
-        expect(view.headline.detail).toContain(
-          "the exchange record you loaded was altered",
+        expect(view.headline.detail).toBe(
+          "The exchange record you loaded does not say the same as the terms " +
+            "it holds, so it was altered. This check cannot tell which of " +
+            "the two was changed. The signed receipt's own checks are below.",
         );
+        expect(view.headline.detail).not.toContain(EITHER_ALTERED);
       },
     );
+
+    test.each(NAME_EDITS)(
+      "name both documents when %s was changed, which the receipt's identity check fails too",
+      async (_name, edit, row) => {
+        const { record } = await buildExchangeRecord(inputs);
+        const view = await verdictBesideReceipt(record, edit(record));
+        expect(view.recordAgainstTerms).toEqual([row]);
+        expect(
+          view.parties.flatMap((party) =>
+            party.rows
+              .filter((each) => each.label === "Asserted identity")
+              .map((each) => each.tone),
+          ),
+        ).toContain("failed");
+        expect(view.headline.detail).toContain(EITHER_ALTERED);
+      },
+    );
+
+    const withAgreement = (record: ExchangeRecord): ExchangeRecord => ({
+      ...record,
+      governance: {
+        ...record.governance,
+        legalAgreement: { reference: "MOU-8" },
+      },
+    });
+
+    test("name both documents where the receipt pairs with another run too", async () => {
+      const { record } = await buildExchangeRecord(inputs);
+      const view = await verdictBesideReceipt(
+        record,
+        withAgreement({ ...record, receiptBinder: "b3RoZXI" }),
+      );
+      expect(view.runBinding.tone).toBe("failed");
+      expect(view.recordAgainstTerms).toHaveLength(1);
+      expect(view.headline.detail).toContain(EITHER_ALTERED);
+    });
+
+    test("name both documents where the record's terms do not give its hash too", async () => {
+      const built = await buildExchangeRecord(inputs);
+      const record = withAgreement(withTerms(built.record, EACH_HALF[0][1]));
+      const view = await verdictBesideReceipt(record, record);
+      expect(view.agreedTermsCopy).toHaveLength(1);
+      expect(view.recordAgainstTerms).toHaveLength(1);
+      expect(view.headline.detail).toContain(EITHER_ALTERED);
+    });
 
     test("pass when they give the hash, whatever file is loaded", async () => {
       for (const file of [undefined, agreedTermsFile(changed(PARTNER_TERMS))]) {

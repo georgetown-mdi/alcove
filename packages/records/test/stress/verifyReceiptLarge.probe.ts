@@ -40,7 +40,7 @@ const RECORDS_PER_VALUE = 8;
 // Nine decimal digits, the shape of a cleaned SSN.
 const FIRST_IDENTIFIER = 100_000_000;
 
-const terms: LinkageTerms = {
+const sharedTerms: LinkageTerms = {
   version: "1.0.0",
   identity: "Party A",
   date: "2025-01-01",
@@ -51,8 +51,13 @@ const terms: LinkageTerms = {
   linkageFields: [{ name: "ssn", type: "ssn" }],
   linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
 };
+// The record states the `pid` column as sent, so this party's terms list it.
+const terms: LinkageTerms = {
+  ...sharedTerms,
+  payload: { send: [{ name: "pid" }] },
+};
 const partnerTerms: LinkageTerms = {
-  ...terms,
+  ...sharedTerms,
   identity: "Party B",
   deduplicate: false,
 };

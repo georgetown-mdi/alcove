@@ -267,6 +267,147 @@ describe("recordTermsContradictions", () => {
     expect(long).toContain(`its terms say "Evaluation".`);
   });
 
+  test.each<[string, ExchangeRecord, string]>([
+    [
+      "one column the terms list",
+      edited({ resultSize: 0 }, { payloadSent: [{ name: "dose" }] }),
+      'The record lists "dose", but counts no match, and a run with no match sends no columns.',
+    ],
+    [
+      "every column the terms list, and one they do not",
+      edited(
+        { resultSize: 0 },
+        { payloadSent: [...payloadSent, { name: "weight" }] },
+      ),
+      'The record lists "visit", "dose", "weight", but counts no match, and a run with no match sends no columns.',
+    ],
+  ])(
+    "reports %s as sent beside a count of no match",
+    (_name, record, sentence) => {
+      expect(found(record)).toEqual([`payloadSent: columns sent: ${sentence}`]);
+    },
+  );
+
+  const shared = "x".repeat(300);
+  const smiles = "\u{1f600}".repeat(40);
+
+  /** A record and the terms it holds, each with its own agreement purpose. */
+  const purposes = (recorded: string, inTerms: string) =>
+    edited(
+      {
+        agreedTerms: {
+          localTerms: {
+            ...localTerms,
+            legalAgreement: { ...agreement!, purpose: inTerms },
+          },
+          partnerTerms,
+        },
+      },
+      { legalAgreement: { ...agreement!, purpose: recorded } },
+    );
+
+  test.each([
+    [
+      "both continue",
+      purposes(`${shared}A`, `${shared}B`),
+      'after the first 300 characters. From there, the record says "A"; its terms say "B".',
+    ],
+    [
+      "the record's value ends",
+      purposes(shared, `${shared}B`),
+      'after the first 300 characters. From there, the record ends; its terms say "B".',
+    ],
+    [
+      "the terms' value ends",
+      purposes(`${shared}A`, shared),
+      'after the first 300 characters. From there, the record says "A"; its terms end.',
+    ],
+    [
+      "the difference is inside a surrogate pair",
+      purposes(`${smiles}\u{1f601}`, `${smiles}\u{1f602}`),
+      'after the first 40 characters. From there, the record says "\\u{1f601}"; its terms say "\\u{1f602}".',
+    ],
+  ])(
+    "shows two values the cut would show alike from where they differ: %s",
+    (_name, record, expected) => {
+      expect(found(record)).toEqual([
+        `legalAgreement: agreement's purpose: The two differ ${expected}`,
+      ]);
+    },
+  );
+
+  /** A record and the terms it holds, each with its own sent columns. */
+  const columns = (
+    recorded: ExchangeRecord["governance"]["payloadSent"],
+    inTerms: ExchangeRecord["governance"]["payloadSent"],
+  ) =>
+    edited(
+      {
+        agreedTerms: {
+          localTerms: {
+            ...localTerms,
+            payload: { ...localTerms.payload, send: inTerms },
+          },
+          partnerTerms,
+        },
+      },
+      { payloadSent: recorded },
+    );
+
+  test("shows two descriptions the cut would show alike from where they differ", () => {
+    expect(
+      found(
+        columns(
+          [{ name: "dose", description: `${shared}A` }],
+          [{ name: "dose", description: `${shared}B` }],
+        ),
+      ),
+    ).toEqual([
+      'payloadSent: columns sent: For "dose", the two descriptions differ after the first 300 characters. From there, the record says "A"; its terms say "B".',
+    ]);
+  });
+
+  const accented = "\u00e9".repeat(70);
+  const cut = `"${"\\xe9".repeat(64)}...[truncated]"`;
+
+  test.each([
+    [
+      "both continue",
+      `${accented}b`,
+      `${accented}a`,
+      `The record lists ${cut} (after the first 70 characters it reads "b"), which its terms do not. Its terms list ${cut} (after the first 70 characters it reads "a"), which the record does not.`,
+    ],
+    [
+      "one ends",
+      accented,
+      `${accented}a`,
+      `The record lists ${cut} (it ends after the first 70 characters), which its terms do not. Its terms list ${cut} (after the first 70 characters it reads "a"), which the record does not.`,
+    ],
+  ])(
+    "tells apart two column names the cut would show alike: %s",
+    (_name, recorded, inTerms, expected) => {
+      expect(found(columns([{ name: recorded }], [{ name: inTerms }]))).toEqual(
+        [`payloadSent: columns sent: ${expected}`],
+      );
+    },
+  );
+
+  test.each([
+    [1, "The description of 1 more column differs."],
+    [2, "The descriptions of 2 more columns differ."],
+  ])("counts %i further described column(s)", (others, sentence) => {
+    const names = ["a", "b", "c"].slice(0, others + 1);
+    const [line] = found(
+      columns(
+        names.map((name) => ({ name, description: "New" })),
+        names.map((name) => ({ name, description: "Old" })),
+      ),
+    );
+    expect(line).toBe(
+      `payloadSent: columns sent: For "a", the record describes it as "New"; its terms describe it as "Old". ${sentence}`,
+    );
+  });
+
   test("names five columns and counts the rest", () => {
     const [line] = found(
       edited(
