@@ -4,7 +4,6 @@ import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/exchange-file/invitation";
-import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -130,7 +129,6 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
@@ -639,41 +637,23 @@ describe("a throw inside a transaction aborts it", () => {
     expect(fake.openConnections()).toBe(0);
   });
 
-  test("a sent-column save aborts where the stored terms match on a changed column", async () => {
-    const metadata: Metadata = [
-      ...inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
-      {
-        name: "Medicaid ID",
-        type: "common_id",
-        role: "linkage",
-        isPayload: true,
-      },
-    ];
-    const { exchangeFile } = newExchange();
+  test("a sent-column save aborts where the stored exchange does not declare a changed column", async () => {
     const { id } = await createManagedExchange(
       newExchange({
         exchangeFile: {
-          ...exchangeFile,
-          metadata,
-          linkageTerms: {
-            ...linkageTerms,
-            linkageFields: [
-              ...linkageTerms.linkageFields,
-              { name: "member_number", type: "common_id" },
-            ],
-            linkageKeys: [
-              ...linkageTerms.linkageKeys,
-              { name: "member number", elements: [{ field: "member_number" }] },
-            ],
-          },
+          ...newExchange().exchangeFile,
+          metadata: inferMetadata(
+            ["first_name", "last_name", "dob", "ssn"],
+            [],
+          ),
         },
       }),
     );
     const before = storedRecord(id);
 
     await expect(
-      persistManagedExchangeSentColumns(id, new Map([["Medicaid ID", false]])),
-    ).rejects.toThrow(UsageError);
+      persistManagedExchangeSentColumns(id, new Map([["county", false]])),
+    ).rejects.toThrow("a changed column is one this exchange does not declare");
 
     expect(fake.transactions.at(-1)?.outcome).toBe("abort");
     expect(storedRecord(id)).toEqual(before);
