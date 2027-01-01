@@ -164,17 +164,23 @@ inProcessOnly(
   "a served dial leaves no arming subscription behind on the shared client",
   async () => {
     const srv = await startInProcessSftpServer();
-    const adapter = new SSH2SFTPClientAdapter();
+    const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
+    const readyListeners = () =>
+      internalsOf(adapter).client?.listenerCount("ready");
     try {
       await adapter.connect(dialOptions(srv));
-      const afterFirst = internalsOf(adapter).client?.listenerCount("ready");
+      const afterFirst = readyListeners();
+      await adapter.releaseForIdle();
       await adapter.ensureConnected();
+      expect(srv.sessionControls.handshakeCount()).toBe(2);
 
       // The ssh2 Client outlives any one dial, so an arming subscription the
       // bound left behind would accumulate one per dial across an exchange's
       // re-dials. ssh2-sftp-client holds its own for the dial it is making;
       // what this pins is that the bound adds nothing that survives its dial.
-      expect(afterFirst).toBe(0);
+      // The one that stays is the adapter's own transport-lifecycle watch.
+      expect(afterFirst).toBe(1);
+      expect(readyListeners()).toBe(1);
     } finally {
       await adapter.end().catch(() => {});
       await srv.stop();

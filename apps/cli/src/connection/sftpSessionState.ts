@@ -17,8 +17,8 @@ export type TeardownState =
 
 /**
  * What is known about the ssh2 Client's transport close: `unreadable` when the
- * Client exposes no `on()` to watch, `owed` between its `'end'` and `'close'`
- * (when a dial on that Client is rejected), and `delivered` otherwise:
+ * Client exposes no `on()` to watch, `owed` from its `'ready'` to its `'close'`
+ * (a dial on that Client fails before the `'close'`), and `delivered` otherwise:
  * docs/spec/SFTP_STACK.md#session-release-and-close.
  */
 export type TransportCloseReading = "unreadable" | "owed" | "delivered";
@@ -105,8 +105,11 @@ export class SftpSessionState {
     return true;
   }
 
-  /** The transport emitted its `'end'`, so its `'close'` is owed. */
-  recordTransportEnd(): void {
+  /**
+   * The transport emitted `'ready'` or `'end'`, so its `'close'` is owed. A
+   * reset connection emits no `'end'`, so `'end'` alone would miss it.
+   */
+  recordTransportCloseOwed(): void {
     if (this.#transportClose !== "unreadable") this.#transportClose = "owed";
   }
 

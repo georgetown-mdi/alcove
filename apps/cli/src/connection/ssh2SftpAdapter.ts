@@ -221,7 +221,7 @@ export const CONCURRENT_OPERATIONS_BESIDE_A_FAN = 3;
  * {@link SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS}: ssh2-sftp-client's
  * constructor `globalListener` (one each on `'error'`, `'end'` and `'close'`)
  * plus this adapter's persistent transport-lifecycle watch (one each on
- * `'end'` and `'close'`; see
+ * `'ready'`, `'end'` and `'close'`; see
  * {@link SSH2SFTPClientAdapter.watchTransportLifecycle}).
  */
 const PERSISTENT_SHARED_CLIENT_LISTENERS_PER_EVENT = 2;
@@ -1296,9 +1296,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const client = (this.client as unknown as Ssh2SftpClientInternals).client;
     if (typeof client?.on !== "function") return;
     if (!this.session.beginWatchingTransport()) return;
-    client.on("end", () => {
-      this.session.recordTransportEnd();
-    });
+    for (const event of ["ready", "end"] as const)
+      client.on(event, () => {
+        this.session.recordTransportCloseOwed();
+      });
     client.on("close", () => {
       this.session.recordTransportClose();
     });
@@ -1853,7 +1854,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       try {
         absorbedAPartnerDrop = this.chargeRecoveredSessionLoss();
       } catch (error: unknown) {
-        await this.closeLandedDial(held);
+        // So the run ends with no session open, as a refused recovery re-dial
+        // leaves it.
+        await this.closeTransportSilently(held);
         throw error;
       }
     }
@@ -1996,11 +1999,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (absorbedAPartnerDrop) this.warnSessionRecovered();
   }
 
-  // Close the session a dial landed when the budget refuses the drop it absorbed,
-  // so the run ends with no session open, as a refused recovery re-dial leaves
-  // it. Silent and best effort: the budget error is what the run reports, and the
-  // terminal close still runs over whatever this leaves.
-  private async closeLandedDial(held: HeldSessionTransition): Promise<void> {
+  // Close the connection from this side and wait for its 'close'. Silent and best
+  // effort: each caller has an error of its own to report, or a dial whose failure
+  // says it, and the terminal close still runs over whatever this leaves.
+  private async closeTransportSilently(
+    held: HeldSessionTransition,
+  ): Promise<void> {
     this.heartbeat.stop();
     const internals = this.client as unknown as Ssh2SftpClientInternals;
     const seams = resolveForcedCloseSeams(internals);
@@ -2933,6 +2937,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               "a poll cycle ran before connect()",
           );
         try {
+          // An operation with no recovery of its own, the cleanup delete, can
+          // leave a cleared session whose 'close' is still to come, and a dial
+          // before it fails, as does every dial after that one.
+          if (this.session.transportClose === "owed")
+            await this.closeTransportSilently(held);
           await this.connectLocked(options, held);
           return true;
         } catch (error: unknown) {
