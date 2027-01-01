@@ -358,17 +358,22 @@ const runButton = () => page.getByRole("button", { name: "Run exchange" });
 const passwordField = () =>
   page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
 
-/** Wait for a run started after `since` to be recorded, and return it. */
+/** Wait for a run started after `since` to be recorded and to end in this
+ * window, and return it. The run is recorded before its files are written, and
+ * a page opened anew meanwhile shows that run. */
 async function recordedRun(id: string, since: number) {
-  return await vi.waitFor(
-    async () => {
-      const { lastRun } = await stored(id);
-      if (lastRun === undefined || Date.parse(lastRun.at) < since)
-        throw new Error("no run is recorded yet");
-      return lastRun;
-    },
-    { timeout: RUN_TEST_TIMEOUT_MS - 30_000, interval: 200 },
+  const wait = { timeout: RUN_TEST_TIMEOUT_MS - 30_000, interval: 200 };
+  const recorded = await vi.waitFor(async () => {
+    const { lastRun } = await stored(id);
+    if (lastRun === undefined || Date.parse(lastRun.at) < since)
+      throw new Error("no run is recorded yet");
+    return lastRun;
+  }, wait);
+  await vi.waitFor(
+    () => expect(attendedRunsUnderWay()).not.toContain(id),
+    wait,
   );
+  return recorded;
 }
 
 /** Run at the page to its end, the CLI's side included. */
@@ -379,6 +384,12 @@ async function completeAtPage(id: string, cliId: number): Promise<void> {
   const partner = await commands.cliSftpPartyOutcome(cliId);
   expect(outcome, partner.output).toBe("succeeded");
   expect(partner, partner.output).toMatchObject({ exitCode: 0 });
+  await expect
+    .element(
+      page.getByRole("heading", { level: 1, name: /^Exchange complete/ }),
+      { timeout: RUN_TEST_TIMEOUT_MS - 30_000 },
+    )
+    .toBeInTheDocument();
 }
 
 /** Run on a schedule whose window has just opened. */
