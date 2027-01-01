@@ -1938,7 +1938,9 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
     ["a refused host key", "get", refusedKey],
     ["a refused host key", "delete", refusedKey],
     ["a refused sign-in", "get", signInRefused],
+    ["a refused sign-in", "delete", signInRefused],
     ["an operation cut off twice", "get", cutOffTwice],
+    ["an operation cut off twice", "delete", cutOffTwice],
   ] as const)(
     "%s at a sweep's %s ends the run as itself",
     async (_name, operation, refusal) => {

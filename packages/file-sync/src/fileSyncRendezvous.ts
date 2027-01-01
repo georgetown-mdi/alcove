@@ -1325,7 +1325,7 @@ export class FileSyncRendezvous {
     // rejection does not leave the others running unobserved while synchronize()
     // unwinds. The directory then reaches a known (fully-attempted) state and the
     // error names all failures. A delete failure is a transport error (exit 69),
-    // never a UsageError, except a refused host key, which is thrown as itself.
+    // never a UsageError, except one endsRunAtOnce accepts, thrown as itself.
     // The non-atomicity caveat above still holds: a live peer could write
     // between the listing and these deletes.
     const results = await Promise.allSettled(
@@ -1334,10 +1334,7 @@ export class FileSyncRendezvous {
       ),
     );
     for (const result of results)
-      if (
-        result.status === "rejected" &&
-        result.reason instanceof HostKeyRefusedError
-      )
+      if (result.status === "rejected" && endsRunAtOnce(result.reason))
         throw result.reason;
     // Name and transport error are partner- or server-controlled and sit ahead
     // of the "partially swept" warning and the re-run step in this one link (see

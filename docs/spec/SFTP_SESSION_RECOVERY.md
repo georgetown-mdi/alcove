@@ -272,7 +272,6 @@ A run that is closing can make a further round of dials over a session already d
 **A step that no session is long enough for.**
 An operation cut off, repeated on the next session and cut off again is not tried a third time, by the transport or by a read or delete that tries other failures again (`endsRunAtOnce`, `packages/file-sync/src/sftpOperationRecovery.ts`): one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
 It rejects with an error holding the `sftp-sessions-cut-off` failure cause (`sessionLostAgainError`, in the same file), before the switch or after it, and with `connection_per_poll` set.
-A `--sweep-exchange-files` delete cut off in this way ends the run with the sweep's own error, which quotes this one and has no cause.
 The repeat's own failure, with any reason the server gave for its disconnect, is that error's `cause`, and the command line prints it beneath.
 Two kinds of failure of the repeat are returned as they are instead, because the callers act on their class: an [undetermined write](#re-issuing-an-operation) (`TransportWriteIndeterminateError`), which a send reports as a message that may have reached the partner, and a `UsageError`, such as a stall over an ended transport, which ends the run.
 The message of the cause says that the server keeps ending the connection, its remedy is to ask whoever runs the server about its limit, and it names no setting, since none helps.
