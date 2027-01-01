@@ -20,8 +20,10 @@ import {
 
 import {
   DEFAULT_RELAY_SWITCH_HELP,
+  DEFAULT_RELAY_ON_LEAD,
   ExchangeConnectionSettings,
   RELAY_INTRO,
+  RELAY_OPERATOR_DISCLOSURE,
 } from "@web/ExchangeConnectionSettings";
 import {
   EDITED_TERMS_TITLE,
@@ -412,6 +414,41 @@ describe("ReviewCreateSection: the Connection settings", () => {
       .toHaveAccessibleDescription(DEFAULT_RELAY_SWITCH_HELP);
     expect(page.getByText(RELAY_INTRO).query()).toBeNull();
   });
+
+  test.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    "closed by hand with the site's relay on (%s), say what its operator learns",
+    async (defaultRelayOn, lines) => {
+      app.render(
+        createElement(ExchangeConnectionSettings, {
+          text: values({ defaultRelayOn }),
+          errors: {},
+          onChange: () => undefined,
+          turnKey,
+          siteServer: SERVER,
+          startsOpen: true,
+          build: () => ({
+            kind: "opt-in",
+            relay: {
+              turnUrl: "turn:relay.example.org",
+              registrarUrl: "https://registrar.example.org",
+            },
+          }),
+        }),
+      );
+      await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+      const closedLine = page.getByText(
+        `${DEFAULT_RELAY_ON_LEAD} ${RELAY_OPERATOR_DISCLOSURE}`,
+      );
+      expect(closedLine.elements()).toHaveLength(0);
+
+      await toggle().click();
+      await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+      expect(closedLine.elements()).toHaveLength(lines);
+    },
+  );
 
   test("name no server where the invitation gives it", async () => {
     app.render(

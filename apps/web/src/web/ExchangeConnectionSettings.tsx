@@ -59,6 +59,10 @@ export const SERVER_FIELD_DESCRIPTION =
  * switched off. */
 export const DEFAULT_RELAY_SWITCH_HELP = `Use it when a network blocks a direct connection. ${RELAY_OPERATOR_DISCLOSURE}`;
 
+/** The words before {@link RELAY_OPERATOR_DISCLOSURE} where the switch is on
+ * and the closed settings hide it. */
+export const DEFAULT_RELAY_ON_LEAD = "The site's relay server is on.";
+
 /** The TURN field's description. */
 export const TURN_FIELD_DESCRIPTION =
   "One or more, one per line or separated by commas, for example turns:relay.example.org:443?transport=tcp";
@@ -321,6 +325,11 @@ export function ExchangeConnectionSettings({
           />
         </Stack>
       </DisclosureSection>
+      {!open && offersSwitch && text.defaultRelayOn && (
+        <p className={styles.small}>
+          {DEFAULT_RELAY_ON_LEAD} {RELAY_OPERATOR_DISCLOSURE}
+        </p>
+      )}
     </Box>
   );
 }
