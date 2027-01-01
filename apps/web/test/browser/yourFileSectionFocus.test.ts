@@ -40,7 +40,10 @@ function render(
       linkable: false,
       usesDefaults: false,
       alert,
-      fileChosenAt,
+      fileChoice:
+        fileChosenAt === undefined
+          ? undefined
+          : { name: "empty.csv", chosenAt: fileChosenAt, dropped: false },
       notice: undefined,
       onContinue: () => {},
     }),

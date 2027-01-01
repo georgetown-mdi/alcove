@@ -21,6 +21,7 @@ import {
   usePendingInvitationRecord,
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
+import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { NO_SFTP_SIGN_IN } from "@exchange/sftpSignIn";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
 import { ResumeInvitationOffer } from "@web/ResumeInvitation";
@@ -28,6 +29,7 @@ import { TURN_PROVIDER_TOKEN_LABEL } from "@psi/transport/providerTurn";
 import { generateInvitation } from "@psi/invitation";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
@@ -429,8 +431,8 @@ describe("the resume offer of an invitation created to sign", () => {
 
     await loadIdentityFile(contents);
     await expect
-      .element(page.getByRole("status").filter({ hasText: "Loaded" }))
-      .toHaveTextContent('Loaded "Dana Okafor".');
+      .element(page.getByText('Loaded "Dana Okafor".').first())
+      .toBeVisible();
     expect(
       page.getByText(RESUME_SIGNING_IDENTITY_MISSING_MESSAGE).query(),
     ).toBeNull();
@@ -445,18 +447,57 @@ describe("the resume offer of an invitation created to sign", () => {
     expect(signer?.handle.privateKey.extractable).toBe(false);
   });
 
-  test("whose identity is gone goes on to the TURN key's token, where its run needs one", async () => {
+  const TURN_KEY_RELAY: OwnRelay = {
+    turn: [],
+    stun: [],
+    provider: { provider: "cloudflare", keyId: "turn-key-for-tests" },
+  };
+  const loadedLine = 'Loaded "Dana Okafor".';
+
+  test("whose identity is gone goes on to the TURN key's token, where its run needs one, once the file dialog has closed, and then says once that the key is loaded", async () => {
     const { identity, contents } = await goneIdentity("Dana Okafor");
-    await offer(identity.fingerprint, {
-      turn: [],
-      stun: [],
-      provider: { provider: "cloudflare", keyId: "turn-key-for-tests" },
+    await offer(identity.fingerprint, TURN_KEY_RELAY);
+    const status = listenForStatus();
+    onTestFinished(status.stop);
+    const token = page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, {
+      exact: true,
     });
+    const focused = new Promise<{ at: number; heard: Array<string> }>(
+      (resolve) => {
+        const listen = ({ target }: FocusEvent) => {
+          if (target !== token.query()) return;
+          document.removeEventListener("focusin", listen);
+          resolve({ at: performance.now(), heard: status.heard() });
+        };
+        document.addEventListener("focusin", listen);
+      },
+    );
+
+    const chosenAt = performance.now();
+    await loadIdentityFile(contents);
+    await expect.element(page.getByText(loadedLine).first()).toBeVisible();
+    const { at, heard } = await focused;
+    expect(at - chosenAt).toBeGreaterThanOrEqual(AFTER_FILE_DIALOG_MS);
+    expect(heard).toEqual([]);
+    await expect.poll(status.heard).toEqual([loadedLine]);
+    await expect.element(token).toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, AFTER_FILE_DIALOG_MS));
+    expect(status.heard()).toEqual([loadedLine]);
+  });
+
+  test("whose identity is gone leaves the focus with a person who moves on while the file dialog closes", async () => {
+    const { identity, contents } = await goneIdentity("Dana Okafor");
+    await offer(identity.fingerprint, TURN_KEY_RELAY);
+    const status = listenForStatus();
+    onTestFinished(status.stop);
 
     await loadIdentityFile(contents);
-    await expect
-      .element(page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true }))
-      .toHaveFocus();
+    await expect.element(page.getByText(loadedLine).first()).toBeVisible();
+    const discard = page.getByRole("button", { name: "Discard invitation" });
+    (discard.element() as HTMLElement).focus();
+    // Spoken after the focus would have moved.
+    await expect.poll(status.heard).toEqual([loadedLine]);
+    await expect.element(discard).toHaveFocus();
   });
 
   test("whose identity is gone refuses another identity's file in one sentence, stores nothing, and takes the right one after", async () => {

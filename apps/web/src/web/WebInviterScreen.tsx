@@ -141,6 +141,7 @@ import type {
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "@exchange/saveExchangeModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { FileChoice } from "@components/FileDropzone";
 
 import type {
   DepositedConnection,
@@ -218,7 +219,7 @@ export function WebInviterScreen() {
     demoActive,
     editor,
     exchangeFiles,
-    fileChosenAt,
+    fileChoice,
     intakeAlert,
     invitation,
     inviterAllowedRelays,
@@ -618,7 +619,7 @@ export function WebInviterScreen() {
   async function readFile(
     file: File,
     delimiter: string | undefined,
-    from: { seedName?: string; fileChosenAt?: number } = {},
+    from: { seedName?: string; fileChoice?: FileChoice } = {},
   ) {
     // The sample seed has its own inviter name so step 1 lands complete; a
     // real drop keeps whatever the operator typed. Read before the dispatch so
@@ -936,12 +937,9 @@ export function WebInviterScreen() {
                 onDelimiterChange={changeDelimiter}
                 reading={reading}
                 acquired={acquired}
-                onFile={(file, { dropped, chosenAt }) =>
-                  void readFile(
-                    file,
-                    csvDelimiter,
-                    dropped ? {} : { fileChosenAt: chosenAt },
-                  )
+                readFrom={fileChoice}
+                onFile={(file, choice) =>
+                  void readFile(file, csvDelimiter, { fileChoice: choice })
                 }
                 readFirstRows={readFirstRows}
                 onLoadSample={loadSample}
@@ -954,7 +952,7 @@ export function WebInviterScreen() {
             linkable={linkable}
             usesDefaults={editor !== undefined && editor.draft.keys.length > 0}
             alert={intakeAlert}
-            fileChosenAt={fileChosenAt}
+            fileChoice={fileChoice}
             notice={sanitizedNotice}
             onContinue={() => {
               if (fileReady) goTo("columns");

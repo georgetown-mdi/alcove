@@ -126,8 +126,8 @@ export function FileDropzone({
   label: string;
   /** The name of the file it holds. */
   chosenName: string | undefined;
-  /** For a page that reads a file before it names it, and shows no `loading`:
-   * the choice `chosenName` was read from. */
+  /** For a page that reads a file before it names it: the choice `chosenName`
+   * was read from. The wait before the name is spoken counts from it. */
   readFrom?: FileChoice | undefined;
   prompt: string;
   /** The largest file taken, in megabytes. */

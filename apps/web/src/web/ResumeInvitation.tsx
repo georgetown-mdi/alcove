@@ -1,10 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Box, Button, FileButton, Group, PasswordInput } from "@mantine/core";
+import {
+  Box,
+  Button,
+  FileButton,
+  Group,
+  PasswordInput,
+  VisuallyHidden,
+} from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  AFTER_EVERY_LINE_MS,
+  fileDialogWaitMs,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
@@ -24,11 +36,14 @@ import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
+import {
+  focusHeadingWhenGone,
+  focusNotMovedFrom,
+} from "@components/focusWhenGone";
 import { BusyButton } from "@components/BusyButton";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { SpokenAlert } from "@components/SpokenAlert";
 import { dateTimeLabel } from "@psi/formatting";
-import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -113,6 +128,14 @@ export function ResumeInvitationOffer({
     message: string;
   }>();
   const [loadedIdentityName, setLoadedIdentityName] = useState<string>();
+  const loadedIdentityText =
+    loadedIdentityName === undefined ? "" : `Loaded "${loadedIdentityName}".`;
+  // After the move of the focus below, which would cut it off.
+  const spokenLoadedIdentity = useSpokenAfterOthers(
+    loadedIdentityText,
+    AFTER_EVERY_LINE_MS,
+  );
+  const identityChosenAt = useRef<number>(undefined);
   const resetIdentityChoice = useRef<() => void>(null);
   const chooseFileButton = useRef<HTMLButtonElement>(null);
   const secretField = useRef<HTMLElement>(null);
@@ -133,8 +156,13 @@ export function ResumeInvitationOffer({
 
   useEffect(() => {
     if (loadedIdentityName === undefined) return;
-    if (secretMissing) secretField.current?.focus();
-    else chooseFileButton.current?.focus();
+    const timer = setTimeout(() => {
+      // The pressed button stays in its place as "Choose file again".
+      if (!focusNotMovedFrom(chooseFileButton.current)) return;
+      if (secretMissing) secretField.current?.focus();
+      else chooseFileButton.current?.focus();
+    }, fileDialogWaitMs(identityChosenAt.current));
+    return () => clearTimeout(timer);
     // On the load alone: typing the secret must not move the focus.
   }, [loadedIdentityName]);
 
@@ -213,6 +241,7 @@ export function ResumeInvitationOffer({
 
   async function loadIdentityFile(file: File | null) {
     if (file === null || signingFingerprint === undefined) return;
+    identityChosenAt.current = performance.now();
     resetIdentityChoice.current?.();
     if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
       setIdentityRefusal({
@@ -289,11 +318,10 @@ export function ResumeInvitationOffer({
           {RESUME_SIGNING_IDENTITY_MISSING_MESSAGE}
         </p>
       )}
-      {loadedIdentityName !== undefined && (
-        <p className={styles.small} role="status">
-          {`Loaded "${loadedIdentityName}".`}
-        </p>
+      {loadedIdentityText !== "" && (
+        <p className={styles.small}>{loadedIdentityText}</p>
       )}
+      <VisuallyHidden role="status">{spokenLoadedIdentity}</VisuallyHidden>
       {turnKeyId !== undefined && !identityMissing && (
         <>
           <p className={styles.small}>

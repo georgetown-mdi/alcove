@@ -21,6 +21,15 @@ export function fileDialogWaitMs(chosenAt: number | undefined): number {
  * ready: the file's name is spoken first. */
 export const AFTER_FILE_NAMED_MS = 2 * AFTER_FILE_DIALOG_MS;
 
+/** How long what follows the name of a file chosen at `chosenAt` waits, asked
+ * as the file's read ends: the name is spoken {@link fileDialogWaitMs} from
+ * then, and has its time. */
+export function fileNamedWaitMs(chosenAt: number): number {
+  return (
+    fileDialogWaitMs(chosenAt) + AFTER_FILE_NAMED_MS - AFTER_FILE_DIALOG_MS
+  );
+}
+
 /** How long a line that must be heard waits for the others of its page: the
  * columns a page sends are spoken 600 ms after it arrives. */
 export const AFTER_OTHER_LINES_MS = 1000;

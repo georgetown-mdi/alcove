@@ -68,7 +68,10 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 // function, so they pin that those sinks have the same form step 2's chips do,
 // not what that form is; the literal FSI/PDI expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts.
-import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
+import {
+  AFTER_FILE_DIALOG_MS,
+  AFTER_FILE_NAMED_MS,
+} from "@components/useDeferredAnnouncement";
 import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -2847,17 +2850,9 @@ describe("inviter screen", () => {
       );
     });
 
-    test("does not wait for a file dropped on the page", async () => {
-      app.render(createElement(InviterScreen));
-      await expect.poll(input).not.toBeNull();
-      const focusedAt = new Promise<number>((resolve) =>
-        document.addEventListener("focusin", () => resolve(performance.now()), {
-          once: true,
-        }),
-      );
+    function drop(file: File) {
       const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(unnamed());
-      const droppedAt = performance.now();
+      dataTransfer.items.add(file);
       page
         .getByText("Drag your CSV here, or select to browse")
         .element()
@@ -2868,9 +2863,134 @@ describe("inviter screen", () => {
             cancelable: true,
           }),
         );
+    }
+
+    test("does not wait for a file dropped on the page", async () => {
+      app.render(createElement(InviterScreen));
+      await expect.poll(input).not.toBeNull();
+      const focusedAt = new Promise<number>((resolve) =>
+        document.addEventListener("focusin", () => resolve(performance.now()), {
+          once: true,
+        }),
+      );
+      const droppedAt = performance.now();
+      drop(unnamed());
       await expect.element(notice()).toHaveFocus();
       expect((await focusedAt) - droppedAt).toBeLessThan(AFTER_FILE_DIALOG_MS);
     });
+
+    describe("of a file that is kept, which cannot be matched", () => {
+      const unmatched = () =>
+        new File(["other\n1\n"], "other.csv", { type: "text/csv" });
+      const cannotBeMatched = () =>
+        page.getByRole("group", { name: "This file cannot be matched" });
+
+      /** Notes when the file's name is spoken and when the notice takes the
+       * focus. */
+      async function renderNoted() {
+        app.render(createElement(InviterScreen));
+        await expect.poll(input).not.toBeNull();
+        input().focus();
+        const status = listenForStatus();
+        const at: { named?: number; focused?: number } = {};
+        const named = new MutationObserver(() => {
+          const spoken = [...document.querySelectorAll('[role="status"]')];
+          if (spoken.some((region) => region.textContent.startsWith("You")))
+            at.named ??= performance.now();
+        });
+        named.observe(document.body, { childList: true, subtree: true });
+        const focused = ({ target }: FocusEvent) => {
+          if (target === cannotBeMatched().query())
+            at.focused ??= performance.now();
+        };
+        document.addEventListener("focusin", focused);
+        onTestFinished(() => {
+          status.stop();
+          named.disconnect();
+          document.removeEventListener("focusin", focused);
+        });
+        return { at, heard: status.heard };
+      }
+
+      test.each(["chosen in a file dialog", "dropped on the page"])(
+        "follows the file's name, where the file is %s",
+        async (how) => {
+          const { at, heard } = await renderNoted();
+          const chosenAt = performance.now();
+          if (how === "dropped on the page") drop(unmatched());
+          else
+            await userEvent.upload(page.elementLocator(input()), unmatched());
+          await expect.element(cannotBeMatched()).toBeVisible();
+          await expect.poll(() => at.focused).toBeDefined();
+          expect(at.named! - chosenAt).toBeGreaterThanOrEqual(
+            AFTER_FILE_DIALOG_MS,
+          );
+          expect(at.focused! - chosenAt).toBeGreaterThanOrEqual(
+            AFTER_FILE_NAMED_MS,
+          );
+          expect(at.focused! - at.named!).toBeGreaterThan(
+            AFTER_FILE_DIALOG_MS / 2,
+          );
+          // The focus alone speaks the notice.
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          expect(heard()).toEqual(["You chose other.csv."]);
+        },
+      );
+
+      test("follows the file's name after a slow read, which is spoken as the read ends", async () => {
+        const { at } = await renderNoted();
+        csvLoadHarness.defer = true;
+        await userEvent.upload(page.elementLocator(input()), unmatched());
+        await vi.waitFor(() => expect(csvLoadHarness.resolve).toBeDefined());
+        await new Promise((resolve) =>
+          setTimeout(resolve, AFTER_FILE_NAMED_MS + 200),
+        );
+        expect(at).toEqual({});
+        const readAt = performance.now();
+        csvLoadHarness.resolve?.({
+          data: [{ other: "1" }],
+          errors: [],
+          meta: { fields: ["other"], sanitizedColumnPositions: [] },
+        });
+        await expect.poll(() => at.focused).toBeDefined();
+        expect(at.named! - readAt).toBeLessThan(AFTER_FILE_DIALOG_MS);
+        expect(at.focused! - readAt).toBeGreaterThanOrEqual(
+          AFTER_FILE_DIALOG_MS,
+        );
+        expect(at.focused! - at.named!).toBeGreaterThan(
+          AFTER_FILE_DIALOG_MS / 2,
+        );
+      });
+    });
+  });
+
+  test("the name of a file slow to read is spoken before the line that the step can be left", async () => {
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana");
+    const input = page.getByLabelText("Your data file");
+    (input.element() as HTMLElement).focus();
+    const status = listenForStatus();
+    onTestFinished(status.stop);
+    csvLoadHarness.defer = true;
+    await userEvent.upload(
+      input,
+      new File(["first_name,last_name,dob\n"], "a.csv", { type: "text/csv" }),
+    );
+    await vi.waitFor(() => expect(csvLoadHarness.resolve).toBeDefined());
+    await new Promise((resolve) =>
+      setTimeout(resolve, AFTER_FILE_DIALOG_MS + 200),
+    );
+    csvLoadHarness.resolve?.({
+      data: [{ first_name: "Ann", last_name: "Lee", dob: "01/02/1990" }],
+      errors: [],
+      meta: {
+        fields: ["first_name", "last_name", "dob"],
+        sanitizedColumnPositions: [],
+      },
+    });
+    await expect
+      .poll(status.heard)
+      .toEqual(["You chose a.csv.", "Ready to continue."]);
   });
 
   test("a failed re-read discards the prior file; a good re-read swaps it", async () => {
