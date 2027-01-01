@@ -40,23 +40,29 @@ describe("browserSftpRunKeepOpenBody", () => {
       })),
     );
 
+  const takes = (length: string) =>
+    `An exchange over SFTP can take ${length}, and longer with large files. ` +
+    closing;
+
   test("states how long the keys of this exchange can take", () => {
     expect(browserSftpRunKeepOpenBody(withKeys(30))).toBe(
-      `An exchange over SFTP can take about 15 minutes with 30 keys. ${closing}`,
+      takes("about 15 minutes with 30 keys"),
     );
     expect(browserSftpRunKeepOpenBody(withKeys(1))).toBe(
-      `An exchange over SFTP can take about a minute with 1 key. ${closing}`,
+      takes("about a minute with 1 key"),
     );
   });
 
   test("states a few minutes where all the keys are matched at once", () => {
     expect(browserSftpRunKeepOpenBody(withKeys(0))).toBe(
-      `An exchange over SFTP can take a few minutes. ${closing}`,
+      takes("a few minutes"),
     );
   });
 
   test("states no time before the keys are known", () => {
-    expect(browserSftpRunKeepOpenBody(initialRun())).toBe(closing);
+    expect(browserSftpRunKeepOpenBody(initialRun())).toBe(
+      `Your browser is running the exchange with your partner. ${closing}`,
+    );
   });
 });
 

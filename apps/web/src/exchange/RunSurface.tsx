@@ -90,14 +90,17 @@ const SFTP_KEY_MS = 30_000;
  * checks for the other's files every few seconds: how long the run can take.
  * An exchange that matches on all its keys at once trades a few files only. */
 export function browserSftpRunKeepOpenBody(run: ExchangeRun): string {
-  if (run.stagesAdopted !== true) return CLOSING_STOPS_BOTH;
+  if (run.stagesAdopted !== true) return BROWSER_RUN_KEEP_OPEN_BODY;
   const keys = matchingKeyCount(run);
   const length =
     keys === 0
       ? "a few minutes"
       : `about ${peerWindowDurationPhrase(keys * SFTP_KEY_MS)} with ` +
         `${keys} ${keys === 1 ? "key" : "keys"}`;
-  return `An exchange over SFTP can take ${length}. ${CLOSING_STOPS_BOTH}`;
+  return (
+    `An exchange over SFTP can take ${length}, and longer with large files. ` +
+    CLOSING_STOPS_BOTH
+  );
 }
 
 /**
