@@ -50,11 +50,11 @@ import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.pag
 //
 // The measured browser runs headed, without the switches Playwright adds that
 // turn off a hidden page's timer throttling and backgrounding, and attached
-// over CDP with Playwright's default overrides off, whose focus emulation
-// keeps a page visible behind another tab. Its page is hidden for the whole
-// round by bringing a second page in its window to the front: that throttling
-// is what is measured. It takes a display, which `xvfb-run -a` gives a host
-// with none:
+// over CDP with Playwright's default overrides off. Its page is hidden for the
+// whole round by turning off Playwright's focus emulation, which keeps a page
+// visible behind another tab, and bringing a second page in its window to the
+// front: that throttling is what is measured. It takes a display, which
+// `xvfb-run -a` gives a host with none:
 //
 //   xvfb-run -a node --max-old-space-size=19075 \
 //     apps/web/test/bench/browserStillWorking.ts \
@@ -283,8 +283,7 @@ function largestGap(
 /**
  * The measured browser: Chromium started headed with Playwright's own switches
  * less {@link THROTTLING_SWITCHES}, and attached over CDP with Playwright's
- * default overrides off. A page Playwright opens itself has focus emulation
- * on, which keeps it visible behind another tab.
+ * default overrides off.
  */
 async function launchMeasuredBrowser(disableFeatures: string): Promise<{
   browser: Browser;
@@ -347,6 +346,27 @@ async function launchMeasuredBrowser(disableFeatures: string): Promise<{
       rmSync(userDataDir, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * Turns off the focus emulation Playwright puts on a page it attaches to, which
+ * 1.66.1 does with `noDefaults` too. Chromium keeps it for each DevTools session,
+ * so only Playwright's own, which no public call reaches, can turn it off.
+ */
+async function endFocusEmulation(page: Page): Promise<void> {
+  const internal = page as unknown as {
+    _connection: {
+      toImpl: (client: Page) => {
+        delegate: { _mainFrameSession: { _client: CDPSession } };
+      };
+    };
+  };
+  await internal._connection
+    .toImpl(page)
+    .delegate._mainFrameSession._client.send(
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: false },
+    );
 }
 
 function matchesOverlap(outcome: RoundOutcome, overlap: number): boolean {
@@ -486,6 +506,7 @@ async function main(): Promise<void> {
       ),
     ]);
 
+    await endFocusEmulation(page);
     const cover = await context.newPage();
     await cover.bringToFront();
     hiddenAtMs = Date.now();
