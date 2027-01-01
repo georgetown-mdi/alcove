@@ -189,7 +189,7 @@ test("acceptor journey reaches Done with a downloadable result driven only throu
   // completion screen received it through the handoff from the settled outputs.
   const resultLink = Array.from(
     document.querySelectorAll<HTMLAnchorElement>("a[download]"),
-  ).find((link) => link.textContent === "results.csv");
+  ).find((link) => link.download === "results.csv");
   expect(resultLink).toBeDefined();
   expect(resultLink?.getAttribute("href")).toBe(journeyResultsUrl);
 
@@ -241,7 +241,7 @@ test("a file the operator names a delimiter for runs the same journey to a resul
     .toMatchTextContent("Exchange complete");
   const resultLink = Array.from(
     document.querySelectorAll<HTMLAnchorElement>("a[download]"),
-  ).find((link) => link.textContent === "results.csv");
+  ).find((link) => link.download === "results.csv");
   expect(resultLink?.getAttribute("href")).toBe(journeyResultsUrl);
 });
 

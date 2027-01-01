@@ -19,6 +19,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   NO_RECORD_CONFIRM_BODY,
   PENDING_RECORD_CONFIRM_BODY,
+  SERVER_JOB_KEEP_OPEN_BODY,
   UNDESCRIBABLE_RECORD_CONFIRM_BODY,
   UNKNOWN_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
@@ -2322,15 +2323,15 @@ describe("console inviter mint and run", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
 
-    // A server-job run: the keep-open callout names the console running the
-    // exchange and that leaving leaves it running (the console re-attaches), never
-    // a browser listener. The whole sentence is asserted -- a substring would also
+    // A server-job run: the keep-open callout says that leaving leaves it
+    // running and where it is stopped, never that a browser listens. The whole
+    // sentence is asserted -- a substring would also
     // pass a false "leaving abandons the run" claim.
     await expect
       .element(
         page.getByText(
-          "This console is running the exchange. If you leave this page the " +
-            "run keeps going; come back here to pick it up or discard it.",
+          "You can leave this page: the exchange keeps running. To stop it, " +
+            "go to the start page.",
         ),
       )
       .toBeInTheDocument();
@@ -2396,8 +2397,8 @@ describe("console inviter mint and run", () => {
     await expect
       .element(
         page.getByText(
-          "This console is running the exchange. If you leave this page the " +
-            "run keeps going; come back here to pick it up or discard it.",
+          "You can leave this page: the exchange keeps running. To stop it, " +
+            "go to the start page.",
         ),
       )
       .toBeInTheDocument();
@@ -3409,9 +3410,7 @@ describe("console inviter re-attaches on a busy create", () => {
     // The one surface built for leave-and-return holds the keep-open
     // reassurance -- leaving does not stop the console's run.
     await expect
-      .element(
-        page.getByText("the exchange keeps running here", { exact: false }),
-      )
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
       .toBeInTheDocument();
     // A re-attached run must not re-offer sharing an invitation.
     expect(
@@ -3986,7 +3985,7 @@ describe("console inviter exchange record on a terminated run", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: `Download record (holds both parties' full terms): alcove-record-${RECORD_STAMP}.json`,
+          name: `Download record: alcove-record-${RECORD_STAMP}.json`,
         }),
       )
       .toBeInTheDocument();

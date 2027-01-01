@@ -14,6 +14,8 @@ import { delayUntilAborted } from "@psi/delayUntilAborted";
 
 import { recordFileStamp } from "@alcove/records/recordFileStamp";
 
+import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
+
 /** The console endpoint the receipt downloads from; the console resolves the
  * file's path inside the job's own workdir. */
 function jobReceiptUrl(jobId: string): string {
@@ -53,7 +55,15 @@ interface JobStatusFields {
   receiptRequested?: unknown;
   recordAvailable?: unknown;
   recordCreatedAt?: unknown;
+  recordUnavailableReason?: unknown;
 }
+
+/** What one ask answered: an offer, or `unnamed` while the run's record, whose
+ * time names the receipt's file, may still be written. */
+type JobReceiptAnswer =
+  JobReceiptOffer | { kind: "unnamed"; offer: JobReceiptOffer };
+
+const RECORD_NOT_SETTLED: RecordUnavailableReason = "not-settled";
 
 /**
  * Where this job's receipt stands, read off `GET /api/jobs/:jobId` in one ask.
@@ -63,17 +73,21 @@ interface JobStatusFields {
 export function fetchJobReceiptOffer(
   jobId: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<JobReceiptOffer> {
-  return readJobStatusBody<JobReceiptOffer>(jobId, fetchImpl, {
+): Promise<JobReceiptAnswer> {
+  return readJobStatusBody<JobReceiptAnswer>(jobId, fetchImpl, {
     unanswered: { kind: "unanswered" },
     notAnObject: { kind: "none" },
     read: (status: JobStatusFields) => {
-      if (status.receiptAvailable === true)
-        return {
-          kind: "available",
+      if (status.receiptAvailable === true) {
+        const offer = {
+          kind: "available" as const,
           receiptUrl: jobReceiptUrl(jobId),
           receiptFileName: receiptFileName(jobId, status),
         };
+        return status.recordUnavailableReason === RECORD_NOT_SETTLED
+          ? { kind: "unnamed", offer }
+          : offer;
+      }
       return status.receiptRequested === true
         ? { kind: "missing" }
         : { kind: "none" };
@@ -92,9 +106,18 @@ const RECEIPT_AVAILABILITY_RETRY_MS = 2_000;
 export const RECEIPT_AVAILABILITY_UNANSWERED_LIMIT = 5;
 
 /**
- * Ask the console where this job's receipt stands, re-asking only while an
- * ask has no answer: the run has already settled, so any answer is final.
- * Unanswered asks are re-asked up to
+ * Asks that find the receipt before the record's time is known, after which
+ * the receipt is offered under the job's id.
+ *
+ * @internal exported for the unit test.
+ */
+export const RECEIPT_UNNAMED_LIMIT = 5;
+
+/**
+ * Ask the console where this job's receipt stands, re-asking while an ask has
+ * no answer, and up to {@link RECEIPT_UNNAMED_LIMIT} times in all while the
+ * record that names the file may still come. Any other answer is final, since
+ * the run has settled. Unanswered asks are re-asked up to
  * {@link RECEIPT_AVAILABILITY_UNANSWERED_LIMIT} times in a row before ending in
  * `unanswered`. A caller that stops the ask gets `none`.
  */
@@ -109,10 +132,16 @@ export async function askJobReceiptOffer(
     delay?: (ms: number, signal: AbortSignal) => Promise<void>;
   } = {},
 ): Promise<JobReceiptOffer> {
-  return askUntilAnswered<JobReceiptOffer, JobReceiptOffer>({
+  let unnamed = 0;
+  return askUntilAnswered<JobReceiptAnswer, JobReceiptOffer>({
     ask: () => fetchJobReceiptOffer(jobId, fetchImpl),
-    step: (offer) =>
-      offer.kind === "unanswered" ? "unanswered" : { end: offer },
+    step: (answer) => {
+      if (answer.kind === "unanswered") return "unanswered";
+      if (answer.kind !== "unnamed") return { end: answer };
+      return ++unnamed >= RECEIPT_UNNAMED_LIMIT
+        ? { end: answer.offer }
+        : "reask";
+    },
     stopped: { kind: "none" },
     gaveUp: { kind: "unanswered" },
     unansweredLimit: RECEIPT_AVAILABILITY_UNANSWERED_LIMIT,

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
+
 import {
   CLEAR_PARKED_RESULTS_NOTE,
   NO_PARKED_RESULTS_NOTE,
@@ -65,6 +67,40 @@ describe("the rows a returning operator reads", () => {
     const row = parkedResultsRows(results())[1];
     expect(row.summary).toContain("42 matched records");
     expect(row.entry.kind).toBe("results");
+    expect(row.summary).not.toContain(NO_MATCH_ADVICE);
+  });
+
+  test("say what to check where nothing matched, before the receipt", () => {
+    const receipt = {
+      kind: "kept",
+      fileName: "alcove-receipt-a.json",
+      receipt: new Blob(["{}"], { type: "application/json" }),
+    } as const;
+    const rows = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "written",
+          runAt: EARLIER,
+          fileName: "alcove-results-a.csv",
+          directoryName: "Riverbend results",
+          matchedRecordCount: 0,
+          receipt,
+        },
+        {
+          kind: "results",
+          runAt: LATER,
+          fileName: "alcove-results-b.csv",
+          csv: new Blob(["id\n"], { type: "text/csv" }),
+          matchedRecordCount: 0,
+          receipt,
+        },
+      ],
+    });
+    for (const { summary } of rows)
+      expect(summary).toContain(
+        `${NO_MATCH_ADVICE} Its signed receipt is ready to download.`,
+      );
   });
 
   test("state where a run's signed receipt went, after what became of its results", () => {

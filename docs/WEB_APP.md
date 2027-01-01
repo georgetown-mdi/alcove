@@ -95,10 +95,10 @@ A partner whose IT staff run the command line app accepts a web invitation with 
 
 ## The completion screen
 
-When the exchange finishes, the screen shows **Exchange complete**, the number of matched records, and a **Downloads** section. Under **Technical detail** in the completion panel, closed until you open it, a line names the key exchange the run used, for an audit: for example `Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)`, or `Key exchange: P-256 ECDH (not post-quantum)` where either party's browser or command line app cannot offer ML-KEM-1024. The finished screen of a run in the console, or of a saved exchange, has the same section. The downloads are:
+When the exchange finishes, the screen shows **Exchange complete**, the number of matched records, and a **Downloads** section. Where nothing matched, it shows **Exchange complete - no records matched** and what to check with your partner. A count-only exchange shows its count in a box above the downloads. Under **Technical detail** in the completion panel, closed until you open it, a line names the key exchange the run used, for an audit: for example `Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)`, or `Key exchange: P-256 ECDH (not post-quantum)` where either party's browser or command line app cannot offer ML-KEM-1024. The finished screen of a run in the console, or of a saved exchange, has the same section. The downloads are:
 
-- **Download result** - `results.csv`, the matched records the terms let you receive. Its columns are described in [Output](spec/PROTOCOL.md#output). If the terms give you no result, there is nothing to download, and the screen says so.
-- **Download record (holds both parties' full terms)** - `alcove-record-<time>.json`, the exchange record. It contains both parties' full terms, including column names and matching rules. It contains no rows from either file.
+- **Download result** - `results.csv`, the matched records the terms let you receive. Its columns are described in [Output](spec/PROTOCOL.md#output). If the terms give you no result, there is no such file, and the screen says so.
+- **Download record** - `alcove-record-<time>.json`, the exchange record. It contains both parties' full terms, including column names and matching rules. It contains no rows from either file.
 - **Download verification keys (keep private)** - `alcove-record-<time>.keys.json`, the keys that go with the record.
 - **Download signed receipt (holds your partner's linkage terms)** - `alcove-receipt-<time>.json`, offered when the exchange signed a receipt, with **Your fingerprint** and **Your partner's fingerprint** listed under it. The file is specified in [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt).
 

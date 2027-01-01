@@ -28,6 +28,7 @@ import {
   RoundSetLimitError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -2912,16 +2913,14 @@ describe("acceptor screen: run and completion", () => {
     // The panel states no deduplicate pair, a deduplicating one included.
     expect(page.getByText(/Deduplication as agreed/).query()).toBeNull();
     await expect.element(page.getByText(/^Finished /)).toBeInTheDocument();
-    // The status label's live region reaches the final "Done".
-    expect(document.querySelector(`.${styles.stageLabel}`)?.textContent).toBe(
-      "Done",
-    );
+    // The heading says the run is complete, so its status is off the page.
+    expect(document.querySelector(`.${styles.stageLabel}`)).toBeNull();
 
     // The three downloads with their caveats.
     const links = Array.from(
       document.querySelectorAll<HTMLAnchorElement>("a[download]"),
     );
-    expect(links.map((link) => link.textContent)).toEqual([
+    expect(links.map((link) => link.download)).toEqual([
       "results.csv",
       "alcove-record-2026-07-08T14-32.json",
       "alcove-record-2026-07-08T14-32.keys.json",
@@ -3090,6 +3089,27 @@ describe("acceptor screen: run and completion", () => {
     );
   });
 
+  test("a run that matched nothing says so, and what to check", async () => {
+    await reachRun();
+    const call = lifecycleCall(0);
+    call.onStage("waiting for peer");
+    call.onResult(
+      {
+        kind: "matched" as const,
+        resultsUrl: URL.createObjectURL(new Blob(["a,b\n"])),
+        matchedRecordCount: 0,
+      },
+      TEST_RUN_COMPLETION,
+    );
+
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete - no records matched");
+    await expect
+      .element(page.getByText(NO_MATCH_ADVICE, { exact: true }))
+      .toBeVisible();
+  });
+
   test("a withheld result states the caveat and offers only the record downloads", async () => {
     await reachRun();
     const call = lifecycleCall(0);
@@ -3114,7 +3134,7 @@ describe("acceptor screen: run and completion", () => {
       .element(
         page.getByText(
           "Your records contributed to the match. By the agreed terms, you " +
-            "receive no result table, so there is nothing to download here.",
+            "receive no result table.",
         ),
       )
       .toBeInTheDocument();
@@ -3150,19 +3170,19 @@ describe("acceptor screen: run and completion", () => {
       TEST_RUN_COMPLETION,
     );
 
-    // The count is the run's whole result, stated once where the download would
-    // be; the headline names the mode rather than repeating the figure.
+    // The count is the run's whole result, stated once in the inset; the
+    // headline names the mode rather than repeating the figure.
     await expect
       .element(page.getByText("Count only", { exact: true }))
       .toBeInTheDocument();
     // Scoped to the inset: the settled ledger states the same count in its own
     // words, so a bare figure match resolves to both.
     await expect
-      .element(page.getByText(/1,847\s+records in common\. This exchange/))
+      .element(page.getByText(/^1,847\s+records in common$/))
       .toBeInTheDocument();
-    expect(document.querySelector(`.${styles.bigCount}`)?.textContent).toBe(
-      "Exchange complete - count only",
-    );
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete - count only");
     // Not the withheld helper's outcome: this party received exactly what its
     // terms promised.
     expect(document.body.textContent).not.toContain(
@@ -3206,7 +3226,7 @@ describe("acceptor screen: run and completion", () => {
     );
 
     await expect
-      .element(page.getByText(/1,847\s+records in common\. This exchange/))
+      .element(page.getByText(/^1,847\s+records in common$/))
       .toBeInTheDocument();
     await expect
       .element(

@@ -2,12 +2,15 @@ import { describe, expect, test } from "vitest";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
+import { ProcessState } from "@alcove/psi/participant";
 
 import {
   browserListeningBody,
+  browserSftpRunKeepOpenBody,
   peerWindowDurationPhrase,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
+import { initialRun, runWithStages } from "@exchange/exchangeRun";
 
 describe("browserListeningBody", () => {
   test("asks for the SFTP password beside the file where a reload needs it", () => {
@@ -25,25 +28,58 @@ describe("browserListeningBody", () => {
   });
 });
 
+describe("browserSftpRunKeepOpenBody", () => {
+  const closing = "Closing or reloading this tab stops it for both of you.";
+  const withKeys = (count: number) =>
+    runWithStages(
+      initialRun(),
+      Array.from({ length: count }, (_, key) => ({
+        id: `stage ${key + 1} / ${count}`,
+        label: `Matching records (key ${key + 1} of ${count})`,
+        state: ProcessState.BeforeStart,
+      })),
+    );
+
+  const takes = (length: string) =>
+    `An exchange over SFTP can take ${length}, and longer with large files. ` +
+    closing;
+
+  test("states how long the keys of this exchange can take", () => {
+    expect(browserSftpRunKeepOpenBody(withKeys(30))).toBe(
+      takes("about 15 minutes with 30 keys"),
+    );
+    expect(browserSftpRunKeepOpenBody(withKeys(1))).toBe(
+      takes("about a minute with 1 key"),
+    );
+  });
+
+  test("states a few minutes where all the keys are matched at once", () => {
+    expect(browserSftpRunKeepOpenBody(withKeys(0))).toBe(
+      takes("a few minutes"),
+    );
+  });
+
+  test("states no time before the keys are known", () => {
+    expect(browserSftpRunKeepOpenBody(initialRun())).toBe(
+      `Your browser is running the exchange with your partner. ${closing}`,
+    );
+  });
+});
+
 describe("serverJobPeerWindowBody", () => {
   test("states the file-sync default wait for SFTP and a shared folder", () => {
     for (const channel of ["sftp", "filedrop"] as const) {
       expect(serverJobPeerWindowBody(channel)).toBe(
-        "Your partner's console must run its half while yours is running. Yours " +
-          `waits about ${peerWindowDurationPhrase(DEFAULT_PEER_TIMEOUT_MS)} for the ` +
-          "partner before the exchange stops; if it stops, coordinate a time and " +
-          "run it again.",
+        "Your partner must run their side at the same time. This side waits " +
+          `about ${peerWindowDurationPhrase(DEFAULT_PEER_TIMEOUT_MS)}.`,
       );
     }
   });
 
   test("states the WebRTC default wait, never the file-sync one", () => {
     expect(serverJobPeerWindowBody("webrtc")).toBe(
-      "Your partner's side must be open while yours runs: their Alcove web " +
-        "app page or their alcove command. Yours waits about " +
-        `${peerWindowDurationPhrase(DEFAULT_WEBRTC_PEER_TIMEOUT_MS)} for them before ` +
-        "the exchange stops; if it stops, agree on a time with your partner and " +
-        "run it again.",
+      "Your partner must run their side at the same time. This side waits " +
+        `about ${peerWindowDurationPhrase(DEFAULT_WEBRTC_PEER_TIMEOUT_MS)}.`,
     );
     expect(serverJobPeerWindowBody("webrtc")).toContain("10 minutes");
     expect(serverJobPeerWindowBody("webrtc")).not.toContain("an hour");
@@ -52,10 +88,10 @@ describe("serverJobPeerWindowBody", () => {
 
   test("states the run's configured peer timeout over the channel default", () => {
     expect(serverJobPeerWindowBody("webrtc", 30 * 60_000)).toContain(
-      "waits about 30 minutes for them",
+      "waits about 30 minutes.",
     );
     expect(serverJobPeerWindowBody("sftp", 2 * 3_600_000)).toContain(
-      "waits about 2 hours for the partner",
+      "waits about 2 hours.",
     );
   });
 

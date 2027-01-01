@@ -67,6 +67,7 @@ import { RecurringHandoff } from "./RecurringHandoff";
 import { TermsChangeRecovery } from "./TermsChangeRecovery";
 import { foundRunTrustAnsweredStep } from "./partnerCertificateRefusal";
 import { reattachedRunState } from "./reattachedRunState";
+import { recordInDownloads } from "./recordInDownloads";
 
 import type { ReactNode } from "react";
 
@@ -616,6 +617,7 @@ export function RecoveredExchangePanel({
     attachment?.jobId,
     !running && outputs?.record === undefined,
   );
+  const shown = recordInDownloads(outputs, recordOffer);
   // Discard is this panel's only destructive control and it removes the workdir
   // the record sits in, so where that ask found (or could not rule out) a record,
   // the confirm says which artifact is at stake instead of the generic wording
@@ -764,8 +766,10 @@ export function RecoveredExchangePanel({
         halted={failure !== undefined || connectionLost}
         beside
       />
-      {outputs !== undefined && <RunDownloads outputs={outputs} heading="h3" />}
-      <RecordDownload offer={recordOffer} />
+      {shown.outputs !== undefined && (
+        <RunDownloads outputs={shown.outputs} heading="h3" />
+      )}
+      <RecordDownload offer={shown.panelOffer} />
       <ReceiptDownload jobId={attachment.jobId} settled={!running} />
       {/* Available for as long as the console holds the job, collapsed
           throughout on this compact panel -- the run seats' rule, less the

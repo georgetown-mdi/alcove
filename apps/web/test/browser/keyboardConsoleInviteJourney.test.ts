@@ -416,7 +416,9 @@ test("console invite: working-folder file, review, invitation, run and result, f
 
   api.emitEvent({ v: 1, type: "result", resultWritten: true });
   api.closeEvents();
-  await expectHeadingFocused("Exchange complete");
+  await expectHeadingFocused(
+    "Exchange complete. The exchange reported a warning.",
+  );
   await expect
     .element(page.getByRole("heading", { name: HANDOFF_HEADING }))
     .toBeInTheDocument();

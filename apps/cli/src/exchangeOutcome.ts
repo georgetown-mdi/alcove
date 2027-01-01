@@ -1,6 +1,7 @@
 import logLibrary from "loglevel";
 
 import { formatCount } from "@alcove/failure-causes/formatCount";
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { shownPath } from "@alcove/party-files/commandLine";
 
 /** Where this party's result went, as the output stage left it. */
@@ -104,10 +105,7 @@ export function knownToMatchNothing(result: ResultDelivery): boolean {
  */
 export function zeroMatchWarning(result: ResultDelivery): string | undefined {
   if (!knownToMatchNothing(result)) return undefined;
-  return (
-    "no records matched. If you expected matches, confirm with your partner " +
-    "that you both used the same linkage keys and the intended input files."
-  );
+  return `no records matched. ${NO_MATCH_ADVICE}`;
 }
 
 /**

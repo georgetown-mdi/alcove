@@ -12,6 +12,7 @@ import {
   partnerProgressLabel,
   progressPercent,
   psiProgressLabel,
+  stageHistoryRows,
   stageIsKnown,
   timeOfDayLabel,
 } from "./exchangeRun";
@@ -48,7 +49,7 @@ const SPOKEN_CLEAR_MS = 2000;
 
 /** What the status region says of the run: each stage as it begins, the
  * matching stage again every {@link SPOKEN_KEY_STEP} keys, and at completion
- * the line the completion panel shows. Nothing on mount. */
+ * the line the page's heading shows. Nothing on mount. */
 function useSpokenProgress(
   run: ExchangeRun,
   outputs: RunOutputs | undefined,
@@ -87,21 +88,22 @@ function useSpokenProgress(
 }
 
 /**
- * The run's status panel: the stage label, the protocol progress bar, and
- * the visited-stage history with completion times. Rendered through every
- * post-create phase from one stable mount, so its hidden status region is on
- * the page before each line it speaks ({@link useSpokenProgress}) -- a region
- * replaced with its phase would announce nothing. The visible label is no live
- * region: it changes with every key.
- * Once the run has its `outputs` the panel drops its frame and history and keeps just
- * the label and the filled bar; while `halted` (the run failed) the spinner
- * stops showing the open stage as in flight and the adjacent alert states it.
- * A run that failed before the partner connected has no progress to show, and
- * no panel.
+ * The run's status panel: the stage label, the protocol progress bar, and a
+ * list of the stages entered with completion times ({@link stageHistoryRows}).
+ * Rendered through every post-create phase from one stable mount, so its
+ * hidden status region is on the page before each line it speaks
+ * ({@link useSpokenProgress}) -- a region replaced with its phase would
+ * announce nothing. The visible label is no live region: it changes with every
+ * key.
+ * Once the run has its `outputs` the region alone is left, since the page's
+ * heading says the run is complete; while `halted` (the run failed) the label
+ * and the stopped bar stay, the spinner and the list do not, and the adjacent
+ * alert states the failure. A run that failed before the partner connected has
+ * no progress to show, and no panel.
  *
  * `beside` is a run shown beside the person's own work: nothing of it is
- * spoken, since the panel around it speaks its end, and the history stands
- * collapsed, which has a line for every matching key.
+ * spoken, since the panel around it speaks its end, and the list stands
+ * collapsed.
  */
 export function StatusPanel({
   run,
@@ -118,16 +120,35 @@ export function StatusPanel({
   warnings?: number;
   beside?: boolean;
 }) {
-  const done = outputs !== undefined;
-  const [historyOpen, setHistoryOpen] = useState(false);
   const spoken = useSpokenProgress(run, outputs, warnings);
+  const shown = outputs === undefined && !(halted && awaitingPartner(run));
+  return (
+    <>
+      {shown && <RunProgress run={run} halted={halted} beside={beside} />}
+      {!beside && (
+        <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
+          {spoken}
+        </VisuallyHidden>
+      )}
+    </>
+  );
+}
+
+/** What {@link StatusPanel} shows of a run that has not completed. */
+function RunProgress({
+  run,
+  halted,
+  beside,
+}: {
+  run: ExchangeRun;
+  halted: boolean;
+  beside: boolean;
+}) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const percent = progressPercent(run);
-  const lastVisit = run.visits[run.visits.length - 1];
   const progressClock = useProgressClock(run);
   const ownProgress = psiProgressLabel(run, progressClock);
   const partnerProgress = partnerProgressLabel(run);
-  const live = !done && !halted;
-  if (halted && awaitingPartner(run)) return null;
   // runExchange emits stage ids from the same prepared exchange the tree was built
   // from, or from the single-pass set the run model labels, so anything else is a
   // desync bug. This is a development-only signal, not a guarantee: a production
@@ -135,56 +156,46 @@ export function StatusPanel({
   // the last known stage.
   if (import.meta.env.DEV && !stageIsKnown(run, run.stageId))
     console.warn(`StatusPanel: unknown stageId "${run.stageId}"`);
+  const rows = stageHistoryRows(run);
   const history = (
     <ol className={styles.stageHistory}>
-      {run.visits.map((visit) => (
-        <li
-          key={visit.id}
-          className={
-            visit === lastVisit && visit.completedAt === undefined
-              ? styles.historyNow
-              : undefined
-          }
-        >
-          <span className={styles.tick} aria-hidden="true" />
-          <span>
-            {visit === lastVisit ? currentStageLabel(run) : visit.label}
-            {visit.completedAt !== undefined && (
-              <>
-                {" - done "}
-                <span className={styles.mono}>
-                  {timeOfDayLabel(visit.completedAt)}
-                </span>
-              </>
-            )}
-          </span>
-        </li>
-      ))}
+      {rows.map((row, index) => {
+        const open = index === rows.length - 1 && row.completedAt === undefined;
+        return (
+          <li key={row.id} className={open ? styles.historyNow : undefined}>
+            <span className={styles.tick} aria-hidden="true" />
+            <span>
+              {open && awaitingPartner(run)
+                ? currentStageLabel(run)
+                : row.label}
+              {row.completedAt !== undefined && (
+                <>
+                  {" - done "}
+                  <span className={styles.mono}>
+                    {timeOfDayLabel(row.completedAt)}
+                  </span>
+                </>
+              )}
+            </span>
+          </li>
+        );
+      })}
     </ol>
   );
   return (
-    <section
-      className={
-        done
-          ? `${styles.statusPanel} ${styles.statusPanelDone}`
-          : styles.statusPanel
-      }
-      aria-label="Status"
-    >
-      {!done && <h2>Status</h2>}
+    <section className={styles.statusPanel} aria-label="Status">
+      <h2>Status</h2>
       <p className={styles.stageLabel}>
-        {!done && !halted && (
-          <span className={styles.spinner} aria-hidden="true" />
-        )}
+        {!halted && <span className={styles.spinner} aria-hidden="true" />}
         <span className={styles.mono}>{currentStageLabel(run)}</span>
       </p>
-      {ownProgress !== undefined && live && (
+      {ownProgress !== undefined && !halted && (
         // Not a live region: this line's time left can change every minute for
         // hours, and announcing each change would talk over everything else a
         // screen reader is reading. It is read on demand like any other text.
         <p className={styles.psiProgress}>{ownProgress}</p>
       )}
-      {live && (
+      {!halted && (
         // Mounted for the whole live run, empty with no figure, because a
         // region mounted together with its text is often not announced. Its
         // text changes only when the partner's figure or the wait does.
@@ -197,11 +208,9 @@ export function StatusPanel({
       )}
       <div
         className={
-          done
-            ? `${styles.progress} ${styles.progressDone}`
-            : halted
-              ? `${styles.progress} ${styles.progressHalted}`
-              : styles.progress
+          halted
+            ? `${styles.progress} ${styles.progressHalted}`
+            : styles.progress
         }
         role="progressbar"
         aria-label="Exchange progress"
@@ -211,7 +220,7 @@ export function StatusPanel({
       >
         <div className={styles.progressBar} style={{ width: `${percent}%` }} />
       </div>
-      {!done &&
+      {!halted &&
         (beside ? (
           <DisclosureSection
             label="Stages so far"
@@ -223,11 +232,6 @@ export function StatusPanel({
         ) : (
           history
         ))}
-      {!beside && (
-        <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
-          {spoken}
-        </VisuallyHidden>
-      )}
     </section>
   );
 }

@@ -7,9 +7,13 @@ import styles from "@styles/app.module.css";
 import {
   FailureAlert,
   FailureRecoveryButton,
-  SERVER_JOB_KEEP_OPEN_BODY,
+  ServerJobKeepOpen,
 } from "@exchange/RunSurface";
-import { RunSectionTail, useRunHeadingFocus } from "@exchange/RunSectionTail";
+import {
+  RunHeading,
+  RunSectionTail,
+  useRunHeadingFocus,
+} from "@exchange/RunSectionTail";
 import { BlankColumnCheckbox } from "@components/BlankColumnRow";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { awaitingPartner } from "@exchange/exchangeRun";
@@ -31,8 +35,7 @@ import type { RunOutputs } from "@psi/runOutputs";
  *
  * Leaving the page does not stop the run (the strand-recovery panel is the way
  * back); the keep-open callout says so, and the peer-window callout adds that
- * both consoles must run their halves in the same window while still awaiting
- * the partner. A failed run shows the failure alert for its category: Try again
+ * the partner must run at the same time while still awaiting them. A failed run shows the failure alert for its category: Try again
  * where the failure offers a retry, Start over for a terms mismatch or any
  * other non-retryable, non-output failure, and the start page alone for a run
  * this page lost. Above Try again stands the "May be blank" checkbox of each
@@ -75,7 +78,11 @@ export function DirectRunSection({
 }) {
   const done = outputs !== undefined;
   const connectionLost = failure?.connectionLost === true;
-  const { parts, lostRunSteps } = useConsoleRunParts({
+  const {
+    parts,
+    lostRunSteps,
+    outputs: shownOutputs,
+  } = useConsoleRunParts({
     jobId,
     reattached,
     reattaching,
@@ -120,21 +127,22 @@ export function DirectRunSection({
   });
 
   const title =
-    heldRun?.heading ??
-    (done
-      ? "Exchange complete"
-      : failure !== undefined
-        ? (parts.stoppedHeading ?? "Exchange stopped")
-        : "Exchange in progress");
+    failure !== undefined
+      ? (parts.stoppedHeading ?? "Exchange stopped")
+      : "Exchange in progress";
 
   if (heldRun?.reattachedRun === true && failure !== undefined)
     return heldRun.failed(retryable ? onTryAgain : undefined);
 
   return (
     <>
-      <h1 tabIndex={-1} ref={headingRef}>
-        {title}
-      </h1>
+      <RunHeading
+        ref={headingRef}
+        title={title}
+        heldRun={heldRun}
+        outputs={outputs}
+        warnings={warnings}
+      />
       {parts.runNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure} underStoppedHeading>
@@ -183,23 +191,26 @@ export function DirectRunSection({
       {/* The callout stands through the whole running run: the console conducts
           the exchange, so leaving does not stop it (the recovery panel is the way
           back). The peer-window line adds, only while the run still waits for the
-          partner, that both consoles must run their halves at once. Both drop the
+          partner, that the partner must run at the same time. Both drop the
           moment the run finishes or fails. */}
       {!done &&
         failure === undefined &&
         !reattaching &&
         reattached === undefined && (
           <div className={styles.callout}>
-            <p className={styles.small}>{SERVER_JOB_KEEP_OPEN_BODY}</p>
+            <p className={styles.small}>
+              <ServerJobKeepOpen />
+            </p>
             {awaiting && <p className={styles.small}>{peerWindowBody}</p>}
           </div>
         )}
       <RunSectionTail
         run={run}
-        outputs={outputs}
+        outputs={shownOutputs}
         failure={failure}
         warnings={warnings}
         notices={notices}
+        heldRun={heldRun}
         runFiles={parts.runFiles}
         leaveConfirm={parts.leaveConfirm}
         discardFolder={discardFolder}

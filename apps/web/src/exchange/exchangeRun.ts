@@ -59,6 +59,8 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 
 const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
+const MATCHING_LABEL = "Matching records";
+const MATCHING_ROW_ID = "matching";
 
 /** The label the run screen shows for a stage the library describes, so the
  * protocol names the library and the CLI event stream use stay out of the
@@ -68,7 +70,10 @@ function displayStage(stage: StageDefinition): StageDefinition {
     return { ...stage, label: CHECKING_SETTINGS_LABEL };
   const key = KEY_STAGE_ID.exec(stage.id);
   if (key === null) return stage;
-  return { ...stage, label: `Matching records (key ${key[1]} of ${key[2]})` };
+  return {
+    ...stage,
+    label: `Matching records (key ${key[1]} of ${key[2]})`,
+  };
 }
 
 /** The pre-stages for a seat: the terminal-before-start stage every run opens
@@ -202,6 +207,20 @@ function closedVisits(visits: Array<StageVisit>, at: Date): Array<StageVisit> {
 /** The label for a stage event whose id holds no text of its own, so that its
  * history row states the run is under way rather than rendering empty. */
 const UNNAMED_STAGE_LABEL = "Working";
+
+/** The rows the status panel lists: one for each stage entered, and one for all
+ * the matching keys together, done when the last of them is. */
+export function stageHistoryRows(run: ExchangeRun): Array<StageVisit> {
+  const isKey = (visit: StageVisit) => KEY_STAGE_ID.test(visit.id);
+  const lastKey = run.visits.filter(isKey).at(-1);
+  return run.visits
+    .filter((visit) => !isKey(visit) || visit === lastKey)
+    .map((visit) =>
+      visit === lastKey
+        ? { ...visit, id: MATCHING_ROW_ID, label: MATCHING_LABEL }
+        : visit,
+    );
+}
 
 /** Display labels for the stage events single-pass linkage emits mid-run. A
  * single-pass stage tree enumerates the protocol-confirmation step alone --
@@ -487,6 +506,12 @@ export function currentStageLabel(run: ExchangeRun): string {
 export function matchingKeyNumber(run: ExchangeRun): number | undefined {
   const key = KEY_STAGE_ID.exec(run.stageId);
   return key === null ? undefined : Number(key[1]);
+}
+
+/** How many keys this exchange matches on, one after another; 0 before its own
+ * stages are known, and for one that matches on all of them at once. */
+export function matchingKeyCount(run: ExchangeRun): number {
+  return run.stages.filter((stage) => KEY_STAGE_ID.test(stage.id)).length;
 }
 
 /** The status panel's live PSI line as of `now`: the step running and about

@@ -282,7 +282,7 @@ async function takeDownloads(
   }
 }
 
-const RECORD_BUTTON = "Download record (holds both parties' full terms)";
+const RECORD_BUTTON = "Download record";
 const KEYS_BUTTON = "Download verification keys (keep private)";
 
 /** Check `record` with its keys, the input and the results on the Verify page. */

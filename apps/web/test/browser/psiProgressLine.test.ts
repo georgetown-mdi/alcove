@@ -6,6 +6,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { ProcessState } from "@alcove/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
@@ -13,6 +14,7 @@ import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import {
   initialRun,
   runWithCompletion,
+  runWithFailure,
   runWithOwnProgress,
   runWithPsiProgress,
   runWithStage,
@@ -117,15 +119,67 @@ test("the stage label alone stands where no operation runs", async () => {
   expect(text).not.toContain("Step");
 });
 
-test("the line is gone once the run completes", async () => {
-  const finished = runWithCompletion(reported(0), new Date());
+test("nothing of the status is shown once the run completes", async () => {
+  await mountedText(reported(0));
+  app.render(
+    createElement(StatusPanel, {
+      run: runWithCompletion(reported(0), new Date()),
+      outputs: { kind: "withheld" },
+      halted: false,
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(app.container.querySelector("section")).toBeNull(),
+  );
+  // The region that speaks the completion stays on the page.
+  expect(app.container.querySelectorAll('[role="status"]')).toHaveLength(1);
+});
 
-  const text = await mountedText(finished, {
-    outputs: { kind: "withheld" },
-    halted: false,
+/** A run of 30 keys that has just begun its key `key`. */
+function matchingRun(key: number): ExchangeRun {
+  let run = runWithStages(
+    initialRun(),
+    Array.from({ length: 30 }, (_, index) => ({
+      id: `stage ${index + 1} / 30`,
+      label: "",
+      state: ProcessState.Working,
+    })),
+  );
+  for (let at = 1; at <= key; at++)
+    run = runWithStage(run, `stage ${at} / 30`, new Date());
+  return run;
+}
+
+test("the list holds one row for all the matching keys", async () => {
+  const text = await mountedText(matchingRun(17));
+  const rows = [...app.container.querySelectorAll("li")];
+  expect(
+    rows.filter((row) => row.textContent.includes("Matching records")),
+  ).toHaveLength(1);
+  expect(text).toContain("Matching records (key 17 of 30)");
+});
+
+test("a failed run keeps the stage it stopped at and lists no stages", async () => {
+  const text = await mountedText(runWithFailure(matchingRun(17)), {
+    outputs: undefined,
+    halted: true,
   });
+  expect(text).toContain("Matching records (key 17 of 30)");
+  expect(app.container.querySelectorAll("li")).toHaveLength(0);
+});
 
-  expect(text).not.toContain("Step");
+test("a run that failed before the partner connected shows no status", async () => {
+  await mountedText(initialRun());
+  app.render(
+    createElement(StatusPanel, {
+      run: runWithFailure(initialRun()),
+      outputs: undefined,
+      halted: true,
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(app.container.querySelector("section")).toBeNull(),
+  );
 });
 
 /** Every text a status region of the panel comes to hold from here on. */
@@ -201,6 +255,11 @@ const FINISHED: Array<[string, RunOutputs, string]> = [
     "a count of one",
     { kind: "counted", intersectionCount: 1, countReportedByPartner: false },
     "Exchange complete - count only. 1 record in common.",
+  ],
+  [
+    "a result with no matches",
+    { kind: "matched", resultsUrl: "blob:none", matchedRecordCount: 0 },
+    `Exchange complete - no records matched. ${NO_MATCH_ADVICE}`,
   ],
   [
     "a withheld result",

@@ -7,6 +7,7 @@ import {
   CopyRow,
   FailureRecoveryButton,
   browserListeningBody,
+  browserSftpRunKeepOpenBody,
 } from "@exchange/RunSurface";
 import {
   InviterExchangeSection,
@@ -108,7 +109,9 @@ export function WebInviterExchangeSection({
               resumableAfterReload,
               runSecret?.kind === "sftp-sign-in",
             )
-          : BROWSER_RUN_KEEP_OPEN_BODY,
+          : minted?.connectionEndpoint?.channel === "sftp"
+            ? browserSftpRunKeepOpenBody(run)
+            : BROWSER_RUN_KEEP_OPEN_BODY,
       ]}
       failureLead={
         noShow && (

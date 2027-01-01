@@ -186,7 +186,7 @@ async function acceptByKeyboard(): Promise<void> {
 
 test("accept: review, consent, columns and the result, from the keyboard", async () => {
   await acceptByKeyboard();
-  await expectHeadingFocused("Exchange complete");
+  await expectHeadingFocused("Exchange complete - 12 matched records");
   await expect
     .element(page.getByText(/^Exchange complete.*12.*matched records/))
     .toBeInTheDocument();

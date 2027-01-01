@@ -14,6 +14,7 @@ import {
   awaitingPartner,
   currentStageLabel,
   initialRun,
+  matchingKeyCount,
   partnerProgressLabel,
   progressPercent,
   psiProgressLabel,
@@ -25,6 +26,7 @@ import {
   runWithPsiProgress,
   runWithStage,
   runWithStages,
+  stageHistoryRows,
   stageIsKnown,
   stagesFor,
   timeOfDayLabel,
@@ -339,6 +341,48 @@ describe("the visit history", () => {
     expect(
       completed.visits.every((visit) => visit.completedAt !== undefined),
     ).toBe(true);
+  });
+
+  test("the rows list all the matching keys as one, done when the last one is", () => {
+    const keys = 30;
+    let run = runWithStage(
+      runWithStages(initialRun(), stagesFor(preparedWith("cascade", keys))),
+      CONFIRMING_PROTOCOL_STAGE_ID,
+      at(1),
+    );
+    expect(matchingKeyCount(run)).toBe(keys);
+    for (let key = 1; key <= keys; key++)
+      run = runWithStage(run, `stage ${key} / ${keys}`, at(1 + key));
+    expect(stageHistoryRows(run).map(({ label }) => label)).toEqual([
+      "Getting ready",
+      "Checking settings match",
+      "Matching records",
+    ]);
+    expect(stageHistoryRows(run).at(-1)?.completedAt).toBeUndefined();
+
+    const completed = stageHistoryRows(runWithCompletion(run, at(40)));
+    expect(
+      completed.map(({ label, completedAt }) => [label, completedAt]),
+    ).toEqual([
+      ["Getting ready", at(1)],
+      ["Checking settings match", at(2)],
+      ["Matching records", at(40)],
+      ["Done", at(40)],
+    ]);
+  });
+
+  test("a single-pass run counts no keys and lists each of its stages", () => {
+    const run = runWithStage(
+      runWithStage(
+        runWithStages(initialRun(), stagesFor(preparedWith("single-pass", 3))),
+        SINGLE_PASS_STAGE_IDS.encryptingOwnData,
+        at(1),
+      ),
+      SINGLE_PASS_STAGE_IDS.identifyingSharedValues,
+      at(2),
+    );
+    expect(matchingKeyCount(run)).toBe(0);
+    expect(stageHistoryRows(run)).toEqual(run.visits);
   });
 
   test("a stage id outside the tree is treated as mid-protocol with itself as label", () => {

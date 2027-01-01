@@ -335,11 +335,11 @@ export function ManageExchangeOffer({
           title={refusal?.title ?? "Could not save this recurring exchange"}
           mt="sm"
         >
-          {refusal?.message ??
-            "The exchange was not stored. Your one-off exchange is unaffected - try again."}
+          {refusal?.message ?? "The exchange was not saved. Try again."}
         </SpokenAlert>
       )}
       <BusyButton
+        variant="default"
         mt="sm"
         className={styles.wrapLabel}
         busy={depositing}

@@ -14,6 +14,7 @@ import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
 } from "@alcove/exchange-file/invitation";
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -33,6 +34,11 @@ import {
   acceptUnsupported,
 } from "@exchange/acceptorModel";
 import {
+  COMPLETED_RECORD_NOTICE,
+  TERMINATED_RECORD_LEAD,
+  UNDESCRIBABLE_RECORD_LEAD,
+} from "@exchange/RecordDownload";
+import {
   CONSOLE_ACCEPT_CHECK_BODY,
   CONSOLE_FRESH_INVITATION_BODY,
 } from "@console/ConsoleAcceptorExchangeSection";
@@ -41,19 +47,16 @@ import {
   PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
 } from "@psi/browserSigning";
 import {
-  RETAIN_MODE_BILATERAL_NOTICE,
-  SPLIT_PAIR_RETAIN_LOCKED_REASON,
-} from "@exchange/exchangeFilesModel";
-import {
+  RECORD_DOWNLOAD_LABEL,
   SERVER_JOB_KEEP_OPEN_BODY,
   UNDESCRIBABLE_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
 import {
-  TERMINATED_RECORD_LEAD,
-  UNDESCRIBABLE_RECORD_LEAD,
-} from "@exchange/RecordDownload";
+  RETAIN_MODE_BILATERAL_NOTICE,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+} from "@exchange/exchangeFilesModel";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
@@ -478,6 +481,22 @@ describe("console acceptor of a webrtc invitation", () => {
       .element(page.getByText(serverJobPeerWindowBody("webrtc")))
       .toBeInTheDocument();
     expect(page.getByText(serverJobPeerWindowBody("sftp")).query()).toBeNull();
+
+    // The partner is connected, so nothing says this side waits for them.
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({ v: 1, type: "waitingForPartner" });
+    await expect
+      .element(page.getByText(serverJobPeerWindowBody("webrtc")))
+      .toBeInTheDocument();
+    api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });
+    await vi.waitFor(() =>
+      expect(
+        page.getByText(serverJobPeerWindowBody("webrtc")).query(),
+      ).toBeNull(),
+    );
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
+      .toBeInTheDocument();
 
     const put = api.captured.find(
       (request) =>
@@ -3200,6 +3219,46 @@ describe("console acceptor run warnings", () => {
     await expect.element(page.getByText(NOT_EMPTY_LEAD)).toBeInTheDocument();
   });
 
+  test("lists a record written after the result with the downloads", async () => {
+    const api = stubServerJobAccept({
+      jobStatus: "completed",
+      record: { createdAt: "2026-07-08T14:32:00.000Z", outcome: "completed" },
+    });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    // The frame names no record: the console had not written it yet.
+    api.emitEvent({
+      v: 1,
+      type: "result",
+      resultWritten: true,
+      matchedRows: 0,
+    });
+    api.closeEvents();
+
+    await expect
+      .element(
+        page.getByRole("link", {
+          name: new RegExp(`^${RECORD_DOWNLOAD_LABEL}`),
+        }),
+      )
+      .toBeInTheDocument();
+    const downloads = [
+      ...document.querySelectorAll<HTMLAnchorElement>("a[download]"),
+    ].map((link) => link.getAttribute("aria-label")?.split(/[:(]/)[0].trim());
+    expect(downloads).toEqual([
+      "Download result",
+      RECORD_DOWNLOAD_LABEL,
+      "Download verification keys",
+    ]);
+    expect(page.getByText(COMPLETED_RECORD_NOTICE).query()).toBeNull();
+    // The accepting side is told that nothing matched, and what to check.
+    await expect
+      .element(page.getByText(NO_MATCH_ADVICE, { exact: true }))
+      .toBeVisible();
+  });
+
   test("offers a finished run's receipt and log, and says leaving removes its files", async () => {
     const api = stubServerJobAccept({
       jobStatus: "completed",
@@ -3773,7 +3832,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await expect
       .element(
         page.getByRole("link", {
-          name: `Download record (holds both parties' full terms): alcove-record-${RECORD_STAMP}.json`,
+          name: `Download record: alcove-record-${RECORD_STAMP}.json`,
         }),
       )
       .toBeInTheDocument();

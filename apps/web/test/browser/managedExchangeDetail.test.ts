@@ -3745,7 +3745,7 @@ describe("the results a scheduled run left for this visit", () => {
     [
       "with the terms in it",
       false,
-      "Download record (holds both parties' full terms)",
+      "Download record",
       "The record contains both parties' full terms, including column names " +
         "and matching rules. It contains no rows from either file. Check it " +
         "on the Verify page (opens in a new tab) with the keys.",
