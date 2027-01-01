@@ -1,4 +1,5 @@
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -20,15 +21,20 @@ import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 import {
   bundle,
   disableFeaturesSwitchWith,
+  flagValue,
+  hostMemAvailableBytes,
   loadPartnerLibrary,
+  pageHtml,
+  rendererRssBytes,
   startBenchServer,
 } from "./browserRoundMemory.ts";
 import { exposeNodePartnerEngine } from "./nodePartnerEngine.ts";
 import { partyValues } from "./partyValues.ts";
 
-import type { Browser, BrowserContext, Page } from "playwright";
+import type { Browser, BrowserContext, CDPSession, Page } from "playwright";
 import type {
-  PageTelemetry,
+  PageLists,
+  PageRecord,
   StillWorkingProbe,
 } from "./browserStillWorking.page.ts";
 import type { PartyLog, PartyResult, StepTime } from "./stillWorkingParty.ts";
@@ -41,33 +47,45 @@ import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.pag
 // the web app's PeerJS connection (openPeerMessageConnection, with the web
 // app's own timeouts) wrapped in @alcove/session's EncryptedMessageConnection,
 // each through the layer a WebRTC exchange's PSI phase runs through. The
-// measured page's engine is the web app's worker-backed WebAssembly engine; the
-// partner is `@alcove/psi`'s participant in a second Chromium driving a Node
-// engine on the native addon where one ships, as in browserWrappedRound.ts.
+// measured page's engine is the web app's own WebAssembly engine, on as many
+// workers as it runs in this browser and role; the partner is `@alcove/psi`'s
+// participant in a second Chromium driving a Node engine on the native addon
+// where one ships, as in browserWrappedRound.ts.
 //
 // The measured browser runs headed, without the switches Playwright adds that
 // turn off a hidden page's timer throttling and backgrounding, and attached
-// over CDP with Playwright's default overrides off, whose focus emulation
-// keeps a page visible behind another tab. Its page is hidden for the whole
-// round by bringing a second page in its window to the front: that throttling
-// is what is measured. On a host with no display, run it under `xvfb-run`.
+// over CDP with Playwright's default overrides off. Its page is hidden for the
+// whole round by turning off Playwright's focus emulation, which keeps a page
+// visible behind another tab, and bringing a second page in its window to the
+// front: that throttling is what is measured. It takes a display, which
+// `xvfb-run -a` gives a host with none:
 //
-//   node apps/web/test/bench/browserStillWorking.ts \
-//     --role starter --elements 8388608 [--partner-elements 8388608]
+//   xvfb-run -a node --max-old-space-size=19075 \
+//     apps/web/test/bench/browserStillWorking.ts \
+//     --role starter --elements 8388608 [--partner-elements 8388608] \
 //     [--overlap 1000] [--out results.jsonl]
 //
 // It writes one JSON record: the time of every frame the measured page sent
 // and the partner read, and the largest gap between them through the PSI phase
 // and through the measured page's longest step; the main thread's Long Tasks;
 // the page's lifecycle events and `document.wasDiscarded`; its visibility,
-// sampled on a timer in the page; each side's engine operations; and the
-// outcome, the matched pairs or each side's failure and its catalog cause.
-// Times in the record are milliseconds from the start of the round.
+// sampled on a timer in the page; each side's engine operations; the number of
+// workers the measured page started; and the outcome, the matched pairs or each
+// side's failure and its catalog cause. Times in the record are milliseconds
+// from the start of the round.
+//
+// A tab that crashes loses its memory, so every 30 s Node reads what the page
+// added to its record, and writes the record from that when the page crashes
+// or the round fails. The engine operation under way, and a longest step that
+// had not ended, are as of the last read.
+//
+// Node also samples the measured renderer's resident set and the host's
+// available memory every second. After a crash the last resident set given is
+// the sample before the latest, which may have read another renderer.
 //
 // --role starter has the browser build the server setup and then answer the
-// request, the browser's two longest steps at the ceiling. Above about 6
-// million a side, run it as `node --max-old-space-size=19075`, as
-// browserWrappedRound.ts says.
+// request, the browser's two longest steps at the ceiling. The larger Node
+// heap is needed above about 6 million a side, as browserWrappedRound.ts says.
 
 const WORKER_ENTRY = fileURLToPath(
   new URL("../../src/psi/workers/psiCrypto.worker.ts", import.meta.url),
@@ -90,6 +108,13 @@ const THROTTLING_SWITCHES = [
 /** How long the bench waits on a page answering for its records. */
 const TELEMETRY_WAIT_MS = 60_000;
 
+const HIDDEN_WAIT_MS = 10_000;
+
+const FLUSH_INTERVAL_MS = 30_000;
+
+/** The interval the other browser round benches sample memory at. */
+const SAMPLE_INTERVAL_MS = 1000;
+
 const TOP_LONG_TASKS = 5;
 
 // Installed by the page entries; Playwright sends a page function as source
@@ -97,24 +122,119 @@ const TOP_LONG_TASKS = 5;
 declare function stillWorkingProbe(): StillWorkingProbe;
 declare function stillWorkingPartnerProbe(): StillWorkingPartnerProbe;
 
-function flagValue(name: string, fallback: string): string {
-  const index = process.argv.indexOf(`--${name}`);
-  return index >= 0 ? (process.argv[index + 1] ?? fallback) : fallback;
-}
-
-function pageHtml(title: string, script: string): string {
-  return `<!doctype html>
-<meta charset="utf-8" />
-<title>${title}</title>
-<script type="module" src="${script}"></script>
-`;
-}
-
 function withTimeout<T>(run: Promise<T>, ms: number): Promise<T | undefined> {
+  const deadline = new AbortController();
   return Promise.race([
     run.catch(() => undefined),
-    new Promise<undefined>((resolve) => setTimeout(resolve, ms)),
-  ]);
+    delay(ms, undefined, { signal: deadline.signal }).catch(() => undefined),
+  ]).finally(() => deadline.abort());
+}
+
+/**
+ * The measured page's record, as far as its reads have brought it. `read`
+ * asks for what the page added since the last one that answered, and resolves
+ * to whether this one did; a read asked for while one is pending is that one.
+ * It reads with `Runtime.evaluate`: `page.evaluate` would mark each read in
+ * the round as a user gesture, and a timer in the page would be throttled.
+ */
+function pageRecordReader(session: CDPSession): {
+  read: (sample: boolean) => Promise<boolean>;
+  pending: () => Promise<boolean> | undefined;
+  record: () => PageRecord | undefined;
+  readAtMs: ReadonlyArray<number>;
+} {
+  const lists: PageLists = {
+    sent: [],
+    steps: [],
+    longTasks: [],
+    lifecycle: [],
+    visibility: [],
+  };
+  const readAtMs: Array<number> = [];
+  let latest: PageRecord | undefined;
+  let pending: Promise<boolean> | undefined;
+  const ask = async (sample: boolean): Promise<boolean> => {
+    const held = {
+      sent: lists.sent.length,
+      steps: lists.steps.length,
+      longTasks: lists.longTasks.length,
+      lifecycle: lists.lifecycle.length,
+      visibility: lists.visibility.length,
+    };
+    const reply = await withTimeout(
+      session.send("Runtime.evaluate", {
+        expression: `stillWorkingProbe().flush(${JSON.stringify(held)}, ${sample})`,
+        returnByValue: true,
+      }),
+      TELEMETRY_WAIT_MS,
+    );
+    const added = reply?.result.value as PageRecord | undefined;
+    if (added === undefined) return false;
+    lists.sent.push(...added.sent);
+    lists.steps.push(...added.steps);
+    lists.longTasks.push(...added.longTasks);
+    lists.lifecycle.push(...added.lifecycle);
+    lists.visibility.push(...added.visibility);
+    latest = added;
+    readAtMs.push(added.atMs);
+    return true;
+  };
+  return {
+    read: (sample) =>
+      (pending ??= ask(sample).finally(() => (pending = undefined))),
+    pending: () => pending,
+    record: () => (latest === undefined ? undefined : { ...latest, ...lists }),
+    readAtMs,
+  };
+}
+
+interface MemoryFigures {
+  readonly peakRendererRssBytes?: number;
+  readonly lastRendererRssBytes?: number;
+  readonly hostMemAvailableMinBytes?: number;
+}
+
+/**
+ * Samples the resident set of the measured browser's renderer and the host's
+ * available memory until stopped, taking no resident set once `crashed`.
+ */
+function sampleMemory(
+  browserPid: number,
+  crashed: () => boolean,
+): { stop: () => MemoryFigures } {
+  let peak: number | undefined;
+  let latest: number | undefined;
+  let previous: number | undefined;
+  let hostMin: number | undefined;
+  let sampling = false;
+  const sample = (): void => {
+    const available = hostMemAvailableBytes();
+    if (available !== undefined)
+      hostMin = Math.min(hostMin ?? available, available);
+    if (sampling || crashed()) return;
+    sampling = true;
+    void rendererRssBytes(browserPid)
+      .then((bytes) => {
+        if (bytes === 0 || crashed()) return;
+        peak = Math.max(peak ?? 0, bytes);
+        previous = latest;
+        latest = bytes;
+      })
+      .catch(() => undefined)
+      .finally(() => (sampling = false));
+  };
+  sample();
+  const timer = setInterval(sample, SAMPLE_INTERVAL_MS);
+  return {
+    stop: () => {
+      clearInterval(timer);
+      return {
+        peakRendererRssBytes: peak,
+        lastRendererRssBytes: crashed() ? previous : latest,
+        hostMemAvailableMinBytes: hostMin,
+      };
+    },
+  };
 }
 
 /** The largest gap between consecutive `times`, with `endMs` as the last,
@@ -141,13 +261,13 @@ function largestGap(
 /**
  * The measured browser: Chromium started headed with Playwright's own switches
  * less {@link THROTTLING_SWITCHES}, and attached over CDP with Playwright's
- * default overrides off. A page Playwright opens itself has focus emulation
- * on, which keeps it visible behind another tab.
+ * default overrides off.
  */
 async function launchMeasuredBrowser(disableFeatures: string): Promise<{
   browser: Browser;
   context: BrowserContext;
   page: Page;
+  pid: number;
   close: () => Promise<void>;
 }> {
   const composed = await chromium.launchServer({ headless: false });
@@ -196,6 +316,7 @@ async function launchMeasuredBrowser(disableFeatures: string): Promise<{
     browser,
     context,
     page,
+    pid: child.pid!,
     close: async () => {
       await browser.close().catch(() => undefined);
       child.kill();
@@ -203,6 +324,47 @@ async function launchMeasuredBrowser(disableFeatures: string): Promise<{
       rmSync(userDataDir, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * Turns off the focus emulation Playwright puts on a page it attaches to, which
+ * 1.66.1 does with `noDefaults` too. Chromium keeps it for each DevTools session,
+ * so only Playwright's own, which no public call reaches, can turn it off.
+ */
+async function endFocusEmulation(page: Page): Promise<void> {
+  const internal = page as unknown as {
+    _connection: {
+      toImpl: (client: Page) => {
+        delegate: { _mainFrameSession: { _client: CDPSession } };
+      };
+    };
+  };
+  await internal._connection
+    .toImpl(page)
+    .delegate._mainFrameSession._client.send(
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: false },
+    );
+}
+
+/**
+ * Resolves once `page` answers that it is hidden. Polled from Node:
+ * `waitForFunction` polls on animation frames, which a hidden page does not run.
+ */
+async function waitUntilHidden(page: Page): Promise<void> {
+  const deadline = Date.now() + HIDDEN_WAIT_MS;
+  let state: DocumentVisibilityState | undefined;
+  while (Date.now() < deadline) {
+    state = await withTimeout(
+      page.evaluate(() => document.visibilityState),
+      deadline - Date.now(),
+    );
+    if (state === "hidden") return;
+    await delay(100);
+  }
+  throw new Error(
+    `the measured page is not hidden: its visibility is ${state ?? "unknown"}`,
+  );
 }
 
 function matchesOverlap(outcome: RoundOutcome, overlap: number): boolean {
@@ -278,9 +440,20 @@ async function main(): Promise<void> {
   const pageEvents: Array<{ event: string; atMs: number }> = [];
   const note = (event: string) => pageEvents.push({ event, atMs: Date.now() });
   page.on("pageerror", (error) => note(`page error: ${String(error)}`));
-  page.on("crash", () => note("crash"));
+  // A side that fails leaves the other waiting until its silence bound, so the
+  // first failure ends the round.
+  let failed: () => void = () => undefined;
+  const firstFailure = new Promise<void>((resolve) => (failed = resolve));
+  let crashedAtMs: number | undefined;
+  page.on("crash", () => {
+    crashedAtMs = Date.now();
+    note("crash");
+    failed();
+  });
   page.on("close", () => note("close"));
   page.on("load", () => note("load"));
+  let workersStarted = 0;
+  page.on("worker", () => workersStarted++);
   partnerPage.on("pageerror", (error) =>
     note(`partner page error: ${String(error)}`),
   );
@@ -294,6 +467,9 @@ async function main(): Promise<void> {
     partnerStepsMs,
   );
 
+  const reader = pageRecordReader(await context.newCDPSession(page));
+  const memory = sampleMemory(measured.pid, () => crashedAtMs !== undefined);
+  let flusher: ReturnType<typeof setInterval> | undefined;
   let roundStartMs = Date.now();
   let hiddenAtMs: number | undefined;
   const results: { browser?: PartyResult; partner?: PartyResult } = {};
@@ -330,14 +506,12 @@ async function main(): Promise<void> {
       ),
     ]);
 
+    await endFocusEmulation(page);
     const cover = await context.newPage();
     await cover.bringToFront();
+    await waitUntilHidden(page);
     hiddenAtMs = Date.now();
 
-    // A side that fails leaves the other waiting until its silence bound, so
-    // the first failure ends the round once both pages' records are read.
-    let failed: () => void = () => undefined;
-    const firstFailure = new Promise<void>((resolve) => (failed = resolve));
     const settle =
       (name: "browser" | "partner") =>
       (result: PartyResult): void => {
@@ -348,6 +522,7 @@ async function main(): Promise<void> {
       failure: { message: `the page did not answer: ${String(reason)}` },
     });
     roundStartMs = Date.now();
+    flusher = setInterval(() => void reader.read(false), FLUSH_INTERVAL_MS);
     const runs = Promise.all([
       page
         .evaluate(
@@ -372,32 +547,31 @@ async function main(): Promise<void> {
   }
   const wallMs = Date.now() - started;
 
-  const telemetry = await withTimeout(
-    page.evaluate(() => stillWorkingProbe().telemetry()),
-    TELEMETRY_WAIT_MS,
-  );
+  const memoryFigures = memory.stop();
+  clearInterval(flusher);
+  await reader.pending();
+  const pageAnswered = crashedAtMs === undefined && (await reader.read(true));
   const partnerLog = await withTimeout(
     partnerPage.evaluate(() => stillWorkingPartnerProbe().log()),
     TELEMETRY_WAIT_MS,
   );
-  const browserVersion = browser.version();
-  await Promise.allSettled([measured.close(), partnerBrowser.close()]);
-  partner.dispose();
-  await broker.stop();
-  server.close();
-
   const record = composeRecord({
     role,
     elements,
     partnerElements,
     overlap,
     partnerBackend,
-    browserVersion,
+    browserVersion: browser.version(),
+    workersStarted,
     wallMs,
     roundStartMs,
     hiddenAtMs,
     results,
-    telemetry,
+    page: reader.record(),
+    pageAnswered,
+    readAtMs: reader.readAtMs,
+    crashedAtMs,
+    memory: memoryFigures,
     partnerLog,
     partnerStepsMs,
     pageEvents,
@@ -405,8 +579,18 @@ async function main(): Promise<void> {
   });
   console.log(JSON.stringify(record));
   if (out) appendFileSync(out, `${JSON.stringify(record)}\n`);
-  if (record.error !== undefined || !record.outcome.matched)
+  if (
+    record.error !== undefined ||
+    !record.outcome.matched ||
+    record.visibility?.hiddenThroughLongestStep !== true
+  )
     process.exitCode = 1;
+
+  // Closed after the record is written, which a close that hangs cannot lose.
+  await Promise.allSettled([measured.close(), partnerBrowser.close()]);
+  partner.dispose();
+  await broker.stop();
+  server.close();
 }
 
 interface RecordInputs {
@@ -416,11 +600,16 @@ interface RecordInputs {
   readonly overlap: number;
   readonly partnerBackend: "native" | "wasm";
   readonly browserVersion: string;
+  readonly workersStarted: number;
   readonly wallMs: number;
   readonly roundStartMs: number;
   readonly hiddenAtMs: number | undefined;
   readonly results: { browser?: PartyResult; partner?: PartyResult };
-  readonly telemetry: PageTelemetry | undefined;
+  readonly page: PageRecord | undefined;
+  readonly pageAnswered: boolean;
+  readonly readAtMs: ReadonlyArray<number>;
+  readonly crashedAtMs: number | undefined;
+  readonly memory: MemoryFigures;
   readonly partnerLog: PartyLog | undefined;
   readonly partnerStepsMs: Record<string, number>;
   readonly pageEvents: Array<{ event: string; atMs: number }>;
@@ -428,20 +617,44 @@ interface RecordInputs {
 }
 
 function composeRecord(inputs: RecordInputs) {
-  const { roundStartMs: t0, telemetry, partnerLog, results } = inputs;
+  const { roundStartMs: t0, page, partnerLog, results } = inputs;
   const at = (ms: number): number => Math.round(ms - t0);
-  const steps = (log: PartyLog | undefined) =>
-    (log?.steps ?? []).map(({ name, startMs, endMs }: StepTime) => ({
+  const steps = (log: { readonly steps: Array<StepTime> } | undefined) =>
+    log?.steps.map(({ name, startMs, endMs }) => ({
       name,
       startMs: at(startMs),
       endMs: at(endMs),
       ms: endMs - startMs,
     }));
-  const browserLog = telemetry?.log;
-  const longest = [...(browserLog?.steps ?? [])]
+  const underWay = page?.underWay;
+  // A step still running when the page was last read lasted at least to then;
+  // one that failed is among the steps already.
+  const unfinished =
+    page === undefined ||
+    underWay === undefined ||
+    page.steps.some(
+      (step) =>
+        step.name === underWay.name && step.startMs === underWay.startMs,
+    )
+      ? []
+      : [
+          {
+            name: underWay.name,
+            startMs: underWay.startMs,
+            endMs: page.atMs,
+            underWay: true,
+          },
+        ];
+  const longest = [
+    ...(page?.steps ?? []).map((step) => ({ ...step, underWay: false })),
+    ...unfinished,
+  ]
     .sort((a, b) => b.endMs - b.startMs - (a.endMs - a.startMs))
     .at(0);
-  const sent = browserLog?.sent ?? [];
+  const sent = page?.sent ?? [];
+  // With the phase not ended, no frame is known to have followed up to the
+  // last read.
+  const sentUntilMs = page?.phaseEndMs ?? page?.atMs;
   const arrived = partnerLog?.received ?? [];
   const gap = (
     times: ReadonlyArray<number>,
@@ -457,13 +670,13 @@ function composeRecord(inputs: RecordInputs) {
   const gapsOver = (fromMs?: number, toMs?: number) => ({
     sent: gap(
       sent.map((frame) => frame.atMs),
-      browserLog?.phaseEndMs,
+      sentUntilMs,
       fromMs,
       toMs,
     ),
     sentStillWorking: gap(
       sent.filter((frame) => frame.stillWorking).map((frame) => frame.atMs),
-      browserLog?.phaseEndMs,
+      sentUntilMs,
       fromMs,
       toMs,
     ),
@@ -474,18 +687,18 @@ function composeRecord(inputs: RecordInputs) {
       toMs,
     ),
   });
-  const longTasks = [...(telemetry?.longTasks ?? [])].sort(
+  const longTasks = [...(page?.longTasks ?? [])].sort(
     (a, b) => b.durationMs - a.durationMs,
   );
   const within = (ms: number): boolean =>
     longest !== undefined && ms >= longest.startMs && ms <= longest.endMs;
-  const samplesInStep = (telemetry?.visibility ?? []).filter((sample) =>
+  const samplesInStep = (page?.visibility ?? []).filter((sample) =>
     within(sample.atMs),
   );
   // Each visibility the page reported, by sample or by change, in time order.
   const states = [
-    ...(telemetry?.visibility ?? []),
-    ...(telemetry?.lifecycle ?? []).flatMap(({ event, atMs }) =>
+    ...(page?.visibility ?? []),
+    ...(page?.lifecycle ?? []).flatMap(({ event, atMs }) =>
       event.startsWith("visibilitychange ")
         ? [{ atMs, state: event.slice("visibilitychange ".length) }]
         : [],
@@ -505,6 +718,10 @@ function composeRecord(inputs: RecordInputs) {
             pairs: result.outcome.pairs.length,
           }
         : { failure: result.failure };
+  const browserFailure =
+    results.browser !== undefined && "failure" in results.browser
+      ? results.browser.failure.message
+      : undefined;
   const browserOutcome = outcomeOf(results.browser);
   const partnerOutcome = outcomeOf(results.partner);
   return {
@@ -515,11 +732,25 @@ function composeRecord(inputs: RecordInputs) {
     overlap: inputs.overlap,
     partnerBackend: inputs.partnerBackend,
     browserVersion: inputs.browserVersion,
+    workersStarted: inputs.workersStarted,
     headless: false,
     throttlingSwitchesRemoved: THROTTLING_SWITCHES,
     stillWorkingIntervalMs: STILL_WORKING_INTERVAL_MS,
     partnerSilenceBoundMs: PARTNER_SILENCE_BOUND_MS,
     wallMs: inputs.wallMs,
+    crash:
+      inputs.crashedAtMs === undefined
+        ? undefined
+        : {
+            atMs: at(inputs.crashedAtMs),
+            text: browserFailure ?? inputs.error ?? "the page crashed",
+          },
+    pageReadAtMs: inputs.readAtMs.map(at),
+    engineUnderWay:
+      underWay === undefined
+        ? undefined
+        : { ...underWay, startMs: at(underWay.startMs) },
+    ...inputs.memory,
     outcome: {
       matched:
         "matched" in browserOutcome &&
@@ -533,15 +764,13 @@ function composeRecord(inputs: RecordInputs) {
       inputs.hiddenAtMs === undefined ? undefined : at(inputs.hiddenAtMs),
     phase: {
       browser: {
-        startMs: at(browserLog?.phaseStartMs ?? t0),
-        endMs:
-          browserLog?.phaseEndMs === undefined
-            ? undefined
-            : at(browserLog.phaseEndMs),
+        startMs:
+          page?.phaseStartMs === undefined ? undefined : at(page.phaseStartMs),
+        endMs: page?.phaseEndMs === undefined ? undefined : at(page.phaseEndMs),
       },
     },
     steps: {
-      browser: steps(browserLog),
+      browser: steps(page),
       partner: steps(partnerLog),
       partnerEngineMs: inputs.partnerStepsMs,
     },
@@ -553,6 +782,7 @@ function composeRecord(inputs: RecordInputs) {
             startMs: at(longest.startMs),
             endMs: at(longest.endMs),
             ms: longest.endMs - longest.startMs,
+            underWay: longest.underWay ? true : undefined,
           },
     gaps: {
       phase: gapsOver(),
@@ -562,26 +792,33 @@ function composeRecord(inputs: RecordInputs) {
           : gapsOver(longest.startMs, longest.endMs),
     },
     frames: {
-      browserSent: sent.map((frame) => ({ ...frame, atMs: at(frame.atMs) })),
-      partnerReceived: arrived.map((frame) => ({
+      browserSent: page?.sent.map((frame) => ({
+        ...frame,
+        atMs: at(frame.atMs),
+      })),
+      partnerReceived: partnerLog?.received.map((frame) => ({
         ...frame,
         atMs: at(frame.atMs),
       })),
     },
-    longTasks: {
-      count: longTasks.length,
-      longestMs: longTasks[0]?.durationMs,
-      longestDuringLongestStepMs: longTasks.find((task) => within(task.startMs))
-        ?.durationMs,
-      top: longTasks.slice(0, TOP_LONG_TASKS).map((task) => ({
-        startMs: at(task.startMs),
-        durationMs: task.durationMs,
-      })),
-    },
+    longTasks:
+      page === undefined
+        ? undefined
+        : {
+            count: longTasks.length,
+            longestMs: longTasks[0]?.durationMs,
+            longestDuringLongestStepMs: longTasks.find((task) =>
+              within(task.startMs),
+            )?.durationMs,
+            top: longTasks.slice(0, TOP_LONG_TASKS).map((task) => ({
+              startMs: at(task.startMs),
+              durationMs: task.durationMs,
+            })),
+          },
     lifecycle: {
-      wasDiscarded: telemetry?.wasDiscarded,
-      pageAnswered: telemetry !== undefined,
-      events: (telemetry?.lifecycle ?? []).map((each) => ({
+      wasDiscarded: page?.wasDiscarded,
+      pageAnswered: inputs.pageAnswered,
+      events: page?.lifecycle.map((each) => ({
         ...each,
         atMs: at(each.atMs),
       })),
@@ -590,14 +827,17 @@ function composeRecord(inputs: RecordInputs) {
         atMs: at(each.atMs),
       })),
     },
-    visibility: {
-      hiddenThroughLongestStep,
-      samplesInLongestStep: samplesInStep.length,
-      samples: (telemetry?.visibility ?? []).map((sample) => ({
-        ...sample,
-        atMs: at(sample.atMs),
-      })),
-    },
+    visibility:
+      page === undefined
+        ? undefined
+        : {
+            hiddenThroughLongestStep,
+            samplesInLongestStep: samplesInStep.length,
+            samples: page.visibility.map((sample) => ({
+              ...sample,
+              atMs: at(sample.atMs),
+            })),
+          },
     ...(inputs.error === undefined ? {} : { error: inputs.error }),
   };
 }

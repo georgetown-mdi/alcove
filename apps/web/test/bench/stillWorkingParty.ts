@@ -20,7 +20,7 @@ import type { PsiEngine } from "@alcove/psi/psiEngine";
 // wrapped in @alcove/session's EncryptedMessageConnection, and one PSI round of
 // `@alcove/psi`'s participant through the library's still-working layer over
 // it, with the time of every frame this party sends and reads under the layer
-// and of every engine operation.
+// and of every engine operation, and the operation under way.
 
 /** One frame this party sent or read, at its wall-clock time. */
 export interface FrameTime {
@@ -35,11 +35,20 @@ export interface StepTime {
   readonly endMs: number;
 }
 
+/** The engine operation running, or the one the round failed in. */
+export interface EngineUnderWay {
+  readonly name: string;
+  readonly startMs: number;
+  /** The engine's last progress count, absent before its first. */
+  processed?: number;
+}
+
 /** What one party recorded through its round. */
 export interface PartyLog {
   readonly sent: Array<FrameTime>;
   readonly received: Array<FrameTime>;
   readonly steps: Array<StepTime>;
+  underWay?: EngineUnderWay;
   phaseStartMs?: number;
   phaseEndMs?: number;
 }
@@ -98,16 +107,29 @@ function recorded(conn: MessageConnection, log: PartyLog): MessageConnection {
   });
 }
 
-/** `inner` with the wall-clock span of each operation it runs added to `log`. */
+/**
+ * `inner` with the wall-clock span of each operation it runs added to `log`,
+ * and the operation under way with its progress count held there until it
+ * succeeds.
+ */
 export function timedEngine(inner: PsiEngine, log: PartyLog): PsiEngine {
   const step = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
-    const startMs = Date.now();
+    const underWay: EngineUnderWay = { name, startMs: Date.now() };
+    log.underWay = underWay;
     try {
-      return await run();
+      const value = await run();
+      delete log.underWay;
+      return value;
     } finally {
-      log.steps.push({ name, startMs, endMs: Date.now() });
+      log.steps.push({ name, startMs: underWay.startMs, endMs: Date.now() });
     }
   };
+  // The engine takes one reporter, so the participant's is called from this one.
+  let forward: ((processed: number) => void) | undefined;
+  inner.observeProcessedElements?.((processed) => {
+    if (log.underWay) log.underWay.processed = processed;
+    forward?.(processed);
+  });
   return {
     createServerSetup: (values) =>
       step("createServerSetup", () => inner.createServerSetup(values)),
@@ -132,8 +154,9 @@ export function timedEngine(inner: PsiEngine, log: PartyLog): PsiEngine {
     receiveIndexTable: (table) => inner.receiveIndexTable(table),
     matchPermutedRound: (response) => inner.matchPermutedRound(response),
     finishPermutedCount: () => inner.finishPermutedCount(),
-    observeProcessedElements: (report) =>
-      inner.observeProcessedElements?.(report),
+    observeProcessedElements: (report) => {
+      forward = report;
+    },
     stopInFlight: () => inner.stopInFlight?.() ?? false,
     dispose: () => inner.dispose(),
   };

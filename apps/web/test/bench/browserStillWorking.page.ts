@@ -1,32 +1,51 @@
-import {
-  createBrowserPsiEngineFactory,
-  encodePsiWorkerInit,
-} from "../../src/psi/workers/psiCryptoController";
+import { createPooledBrowserPsiEngineFactory } from "../../src/psi/workers/psiWorkerPool";
+import { encodePsiWorkerInit } from "../../src/psi/workers/psiCryptoController";
 
 import { partyLog, runStillWorkingRound, wrapAsApp } from "./stillWorkingParty";
 import { dial } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
-import type { PartyLog, PartyResult } from "./stillWorkingParty";
+import type {
+  EngineUnderWay,
+  FrameTime,
+  PartyResult,
+  StepTime,
+} from "./stillWorkingParty";
+import type {
+  PsiCryptoWorker,
+  SpawnPsiCryptoWorker,
+} from "../../src/psi/workers/psiCryptoController";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 import type { PsiEngine } from "@alcove/psi/psiEngine";
 import type { RoundSide } from "./wrappedRoundParty";
 
 // The measured page of browserStillWorking.ts, bundled by it: the web app's own
-// worker-backed PSI engine in one PSI round of `@alcove/psi`'s participant
-// through the library's still-working layer, over a PeerJS data channel opened
-// as the web app opens one. The bench hides this page for the round. Beside the
-// frames and steps the round logs, the page records every Long Task on its main
-// thread, its page lifecycle events, and its visibility on a timer of its own,
-// which a hidden page's throttling slows as it slows the layer's.
+// PSI engine, on as many workers as it runs in this browser and role, in one PSI
+// round of `@alcove/psi`'s participant through the library's still-working
+// layer, over a PeerJS data channel opened as the web app opens one. The bench
+// hides this page for the round. Beside the frames and steps the round logs, the
+// page records every Long Task on its main thread, its page lifecycle events,
+// and its visibility on a timer of its own, which a hidden page's throttling
+// slows as it slows the layer's.
 
-/** What the page recorded beside the round. */
-export interface PageTelemetry {
-  readonly log: PartyLog;
+/** The lists of the page's record, which only grow. */
+export interface PageLists {
+  readonly sent: Array<FrameTime>;
+  readonly steps: Array<StepTime>;
   readonly longTasks: Array<{ startMs: number; durationMs: number }>;
   readonly lifecycle: Array<{ event: string; atMs: number }>;
   readonly visibility: Array<{ atMs: number; state: DocumentVisibilityState }>;
+}
+
+/** How many entries of each list the bench already holds. */
+export type PageListCounts = { readonly [Name in keyof PageLists]: number };
+
+/** The page's record as one read finds it. */
+export interface PageRecord extends PageLists {
+  readonly atMs: number;
+  readonly underWay?: EngineUnderWay;
+  readonly phaseStartMs?: number;
+  readonly phaseEndMs?: number;
   readonly wasDiscarded: boolean;
 }
 
@@ -43,15 +62,17 @@ export interface StillWorkingProbe {
     elements: number,
     overlap: number,
   ) => Promise<PartyResult>;
-  telemetry: () => PageTelemetry;
+  /** The record, each list holding only the entries past `held`; `sample`
+   * adds a visibility sample first. */
+  flush: (held: PageListCounts, sample: boolean) => PageRecord;
 }
 
 const VISIBILITY_SAMPLE_MS = 10_000;
 
 const log = partyLog();
-const longTasks: PageTelemetry["longTasks"] = [];
-const lifecycle: PageTelemetry["lifecycle"] = [];
-const visibility: PageTelemetry["visibility"] = [];
+const longTasks: PageLists["longTasks"] = [];
+const lifecycle: PageLists["lifecycle"] = [];
+const visibility: PageLists["visibility"] = [];
 
 new PerformanceObserver((list) => {
   for (const entry of list.getEntries())
@@ -81,13 +102,19 @@ let connection: MessageConnection | undefined;
 
 const probe: StillWorkingProbe = {
   makeEngine(side) {
-    engine = createBrowserPsiEngineFactory(
-      (init) =>
-        new Worker("/worker.js", {
-          type: "module",
-          name: encodePsiWorkerInit(init),
-        }) as unknown as PsiCryptoWorker,
-    )(side.role, side.id, side.mode);
+    const spawn: SpawnPsiCryptoWorker = (init) =>
+      new Worker("/worker.js", {
+        type: "module",
+        name: encodePsiWorkerInit(init),
+      }) as unknown as PsiCryptoWorker;
+    engine = createPooledBrowserPsiEngineFactory(spawn, navigator)(
+      side.role,
+      side.id,
+      side.mode,
+      side.role === "starter"
+        ? { local: side.starterElements, partner: side.joinerElements }
+        : { local: side.joinerElements, partner: side.starterElements },
+    );
   },
   async connect(brokerPort, sharedSecret, sessionKey) {
     connection = await wrapAsApp(
@@ -107,13 +134,19 @@ const probe: StillWorkingProbe = {
       log,
     );
   },
-  telemetry() {
-    sampleVisibility();
+  flush(held, sample) {
+    if (sample) sampleVisibility();
+    const { underWay, phaseStartMs, phaseEndMs } = log;
     return {
-      log,
-      longTasks,
-      lifecycle,
-      visibility,
+      atMs: Date.now(),
+      sent: log.sent.slice(held.sent),
+      steps: log.steps.slice(held.steps),
+      longTasks: longTasks.slice(held.longTasks),
+      lifecycle: lifecycle.slice(held.lifecycle),
+      visibility: visibility.slice(held.visibility),
+      underWay,
+      phaseStartMs,
+      phaseEndMs,
       wasDiscarded:
         (document as unknown as { wasDiscarded?: boolean }).wasDiscarded ===
         true,
