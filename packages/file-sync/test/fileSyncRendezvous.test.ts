@@ -102,13 +102,43 @@ const helloBuffer = (
   ) as Buffer<ArrayBufferLike>;
 
 describe("bilateralMismatch", () => {
+  const ONE_FOLDER = { channel: "sftp", separateFolders: false } as const;
+
+  test.each([
+    ["one folder", ONE_FOLDER, { channel: "sftp" }],
+    [
+      "two folders",
+      { channel: "filedrop", separateFolders: true },
+      { channel: "filedrop", separateFolders: true },
+    ],
+  ] as const)(
+    "states this side's channel, and %s",
+    (_, location, { ...facts }) => {
+      expect(
+        failureCauseOf(
+          bilateralMismatch(
+            { locklessRendezvous: false, retainFiles: false },
+            { locklessRendezvous: true, retainFiles: true },
+            location,
+          ),
+        ),
+      ).toEqual({
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: true,
+        ...facts,
+      });
+    },
+  );
+
   test("reports retain_files before lockless when both flags differ", () => {
     const err = bilateralMismatch(
       { locklessRendezvous: true, retainFiles: true },
       { locklessRendezvous: false, retainFiles: false },
+      ONE_FOLDER,
     );
     expect(err).toBeInstanceOf(BilateralModeMismatchError);
-    expect(failureCauseOf(err)).toEqual({
+    expect(failureCauseOf(err)).toMatchObject({
       kind: "file-handling-mismatch",
       setting: "retain-files",
       thisSideOn: false,
@@ -119,9 +149,10 @@ describe("bilateralMismatch", () => {
     const err = bilateralMismatch(
       { locklessRendezvous: true, retainFiles: false },
       { locklessRendezvous: false, retainFiles: false },
+      ONE_FOLDER,
     );
     expect(err).toBeInstanceOf(BilateralModeMismatchError);
-    expect(failureCauseOf(err)).toEqual({
+    expect(failureCauseOf(err)).toMatchObject({
       kind: "file-handling-mismatch",
       setting: "lockless-rendezvous",
       thisSideOn: false,
@@ -133,6 +164,7 @@ describe("bilateralMismatch", () => {
       bilateralMismatch(
         { locklessRendezvous: true, retainFiles: false },
         { locklessRendezvous: true, retainFiles: false },
+        ONE_FOLDER,
       ),
     ).toBeUndefined();
   });
@@ -150,10 +182,11 @@ describe("bilateralMismatch", () => {
       connectionPerPoll: true,
     } as unknown as { locklessRendezvous: boolean; retainFiles: boolean });
     expect(
-      bilateralMismatch(dialsPerPoll, {
-        locklessRendezvous: false,
-        retainFiles: false,
-      }),
+      bilateralMismatch(
+        dialsPerPoll,
+        { locklessRendezvous: false, retainFiles: false },
+        ONE_FOLDER,
+      ),
     ).toBeUndefined();
   });
 });
@@ -2112,7 +2145,10 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     const rendered = sanitizeErrorForDisplay(err);
     expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
     // The step is each app's own, beneath the cause.
-    expect(failureCauseOf(err)).toEqual({ kind: "other-run-files-at-entry" });
+    expect(failureCauseOf(err)).toEqual({
+      kind: "other-run-files-at-entry",
+      keptFiles: true,
+    });
     expect(rendered).toContain("holds files from another run");
     expect(rendered).not.toContain("--sweep-exchange-files");
     // The refusal alone -- what an operator sees if only the leading link
@@ -2179,6 +2215,25 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     expect(detailLink(rendered)).toContain(outbound);
     expect(detailLink(rendered)).toContain("(outbound)");
     expect(detailLink(rendered)).toContain("1 unexpected protocol file(s)");
+  });
+
+  test("files an exchange kept are marked beside a hello of this side's own name", async () => {
+    const files = new Map<string, Buffer>([
+      [`${REAL_DIR}/${helloName("site-a")}`, serializeEnvelope(flags)],
+      [
+        `${REAL_DIR}/${ackMarkerName("site-a", "partner-20260731T101100-003-4096")}`,
+        Buffer.alloc(0),
+      ],
+    ]);
+    const p = makeParty("site-a", flags, files, {}, REAL_DIR);
+    const err = await p.rdv.run(p.scope).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(failureCauseOf(err)).toEqual({
+      kind: "shared-name-at-entry",
+      keptFiles: true,
+    });
   });
 
   test("the peer-hello refusal's operative sentence survives rendering at a peer_id longer than a uuid", async () => {

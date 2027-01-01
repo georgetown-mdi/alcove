@@ -182,19 +182,32 @@ const FORCE_RETAIN_SWEEP_STEP =
   "exchange's files in it, including any retained transcript.";
 
 // The refusal of unanswered hellos in the outbound folder: this side's own, or
-// those of a partner that uses that one folder, whose names do not show whose
-// they are. It names no sweep flag: retain mode, which a folder pair needs,
-// refuses --sweep-exchange-files by itself.
+// those of a partner that uses that one folder. `ownCount` of them are under an
+// id this side writes, and no wait clears those; the other names do not show
+// whose they are. It names no sweep flag: retain mode, which a folder pair
+// needs, refuses --sweep-exchange-files by itself.
 const unfinishedHelloRefusal = (
   count: number,
+  ownCount: number,
   youngestAgeMs: number,
   ignoredPastAgeMs: number | undefined,
 ): string => {
   const one = count === 1;
   const age = `${formatFileAge(youngestAgeMs)} old`;
-  return (
+  const own = ownCount === 1 ? "it" : "them";
+  const found =
     "the folder this side writes to already holds " +
-    `${one ? `a file, ${age}` : `${count} files, the youngest ${age}`}. ` +
+    `${one ? `a file, ${age}` : `${count} files, the youngest ${age}`}. `;
+  if (ownCount > 0)
+    return (
+      found +
+      `${ownCount < count ? `${ownCount} of them` : one ? "It" : "They"} ` +
+      `${ownCount === 1 ? "has" : "have"} this side's own name (its ` +
+      `peer_id), so an earlier run of this side left ${own}. Once no run of ` +
+      `this side is going, remove ${own}, then run again`
+    );
+  return (
+    found +
     (ignoredPastAgeMs === undefined
       ? "Wait for any other run in this folder to end, then run again. "
       : `Run again once ${one ? "it is" : "they are"} more than ` +
@@ -425,14 +438,23 @@ export function selectRendezvousVersions(
   return { ok: true, selected: selected as RendezvousSelectedVersions };
 }
 
+// Where this party meets its partner, which the remedy for a mismatch names.
+interface OwnLocation {
+  channel: "filedrop" | "sftp" | undefined;
+  separateFolders: boolean;
+}
+
 function fileHandlingMismatchError(
   setting: FailureCauseOfKind<"file-handling-mismatch">["setting"],
   thisSideOn: boolean,
+  { channel, separateFolders }: OwnLocation,
 ): BilateralModeMismatchError {
   const cause: FailureCause = {
     kind: "file-handling-mismatch",
     setting,
     thisSideOn,
+    ...(channel !== undefined ? { channel } : {}),
+    ...(separateFolders ? { separateFolders } : {}),
   };
   return markFailureCause(
     new BilateralModeMismatchError(failureCauseSentence(cause)),
@@ -455,13 +477,15 @@ function fileHandlingMismatchError(
 export function bilateralMismatch(
   peer: HelloEnvelope,
   own: { locklessRendezvous: boolean; retainFiles: boolean },
+  location: OwnLocation,
 ): BilateralModeMismatchError | undefined {
   if (peer.retainFiles !== own.retainFiles)
-    return fileHandlingMismatchError("retain-files", own.retainFiles);
+    return fileHandlingMismatchError("retain-files", own.retainFiles, location);
   if (peer.locklessRendezvous !== own.locklessRendezvous)
     return fileHandlingMismatchError(
       "lockless-rendezvous",
       own.locklessRendezvous,
+      location,
     );
   return undefined;
 }
@@ -1005,7 +1029,10 @@ export class FileSyncRendezvous {
       if (!selection.ok) return selection.refusal;
       this.selected = selection.selected;
     }
-    return bilateralMismatch(peerEnvelope, this.deps.options());
+    return bilateralMismatch(peerEnvelope, this.deps.options(), {
+      channel: this.deps.channel(),
+      separateFolders: this.deps.outbound() !== undefined,
+    });
   }
 
   private ownControlName(type: Exclude<SizedControlType, "abort">): string {
@@ -1510,11 +1537,11 @@ export class FileSyncRendezvous {
             `${foreignFiles.map((f) => redactAndSanitizeForDisplay(f.name)).join(", ")}`,
         );
 
-    // Split mode: no peer file lands in outbound, so every protocol file there
-    // is this party's own leftover, judged as on the inbound side except that
-    // both temp shapes are swept (docs/spec/FILE_SYNC_MODES.md, Split
-    // inbound/outbound directories, and docs/spec/FILE_SYNC.md, Hello temp
-    // disposition).
+    // Split mode: a protocol file in outbound is this party's own leftover, or
+    // that of a partner that uses this one folder. Either is judged as on the
+    // inbound side except that both temp shapes are swept
+    // (docs/spec/FILE_SYNC_MODES.md, Split inbound/outbound directories, and
+    // docs/spec/FILE_SYNC.md, Hello temp disposition).
     let outOrphans: FileInfo[] = [];
     let outFiles: FileInfo[] = [];
     if (split) {
@@ -1582,8 +1609,13 @@ export class FileSyncRendezvous {
       if (unexpectedProtocol.length > 0) {
         // The shared-name and other-run refusals are catalog causes: each
         // app's remedy map names its way to clear the files.
-        const sharedName = { kind: "shared-name-at-entry" } as const;
-        const otherRun = { kind: "other-run-files-at-entry" } as const;
+        const kept = unexpectedProtocol.some(({ file }) =>
+          isRetainMessageAck(file.name),
+        )
+          ? ({ keptFiles: true } as const)
+          : {};
+        const sharedName = { kind: "shared-name-at-entry", ...kept } as const;
+        const otherRun = { kind: "other-run-files-at-entry", ...kept } as const;
         const onlyOutboundHellos =
           split &&
           unexpectedProtocol.every(
@@ -1591,11 +1623,10 @@ export class FileSyncRendezvous {
               dir === outboundPath &&
               peerIdFromControlName(file.name, "hello") !== undefined,
           );
-        const ignoredPastAgeMs = unexpectedProtocol.some(({ file }) =>
-          isOwnPatternHelloName(file.name, deps.isOwnId),
-        )
-          ? undefined
-          : windowMs;
+        const ownFileNames = unexpectedProtocol
+          .map(({ file }) => file.name)
+          .filter((name) => isOwnPatternHelloName(name, deps.isOwnId));
+        const ignoredPastAgeMs = ownFileNames.length > 0 ? undefined : windowMs;
         const youngestAgeMs =
           Date.now() -
           Math.max(...unexpectedProtocol.map(({ file }) => file.modifyTime));
@@ -1605,6 +1636,7 @@ export class FileSyncRendezvous {
             : onlyOutboundHellos
               ? unfinishedHelloRefusal(
                   unexpectedProtocol.length,
+                  ownFileNames.length,
                   youngestAgeMs,
                   ignoredPastAgeMs,
                 )
@@ -1634,6 +1666,7 @@ export class FileSyncRendezvous {
           cause: refusal.cause,
           folder: outboundPath,
           fileNames: unexpectedProtocol.map(({ file }) => file.name),
+          ownFileNames,
           youngestAgeMs,
           ignoredPastAgeMs,
         });

@@ -39,6 +39,8 @@ import {
   failureCauseOf,
   failureCauseSentence,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
+  FOLDER_CHANGE_KEYS,
+  KEPT_FILES_STEP,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
   metYoungestPartnerFileStep,
@@ -172,9 +174,6 @@ export interface RemedyContext {
   readonly acceptingInvitation?: boolean;
   /** The run keeps its exchange files (`retain_files`), so it cannot sweep. */
   readonly retainFiles?: boolean;
-  /** The run reads and writes two folders (`inbound_path` and
-   * `outbound_path`), not one. */
-  readonly separateFolders?: boolean;
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
@@ -250,24 +249,25 @@ const SHARED_PEER_ID_REMEDY =
   "The likely cause is that both parties set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}, then run again.`;
 
-const leftoverFilesStep = ({ retainFiles }: RemedyContext): string =>
-  retainFiles === true ? DELETE_LEFTOVER_FILES_STEP : CLEAR_LEFTOVER_FILES_STEP;
+const foundFilesStep = (
+  { keptFiles }: { readonly keptFiles?: true },
+  { retainFiles }: RemedyContext,
+): string =>
+  keptFiles === true
+    ? KEPT_FILES_STEP
+    : retainFiles === true
+      ? DELETE_LEFTOVER_FILES_STEP
+      : CLEAR_LEFTOVER_FILES_STEP;
 
 // At entry the file is likelier this side's own leftover: two sides with one
 // peer_id never complete a run, so theirs shows at the first one.
-const sharedNameAtEntryRemedy = (context: RemedyContext): string =>
-  `${leftoverFilesStep(context)} ` +
+const sharedNameAtEntryRemedy = (
+  cause: FailureCauseOfKind<"shared-name-at-entry">,
+  context: RemedyContext,
+): string =>
+  `${foundFilesStep(cause, context)} ` +
   "If this happens again, both parties may have set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}.`;
-
-// A delete-mode run reads one folder, so a side that went from two to one meets
-// the files its earlier runs kept there. A partner still on two folders does
-// not meet it, whatever is cleared.
-const otherRunFilesRemedy = (context: RemedyContext): string =>
-  (context.retainFiles === true
-    ? ""
-    : "If you changed from two folders to one, your partner has to change " +
-      "too, and the folder has to be empty. ") + leftoverFilesStep(context);
 
 const IGNORED_HELLO_REMEDY =
   "If the file this run ignored was your partner's current one, raise " +
@@ -741,8 +741,12 @@ export const FILE_HANDLING_OPTIONS: ReadonlySet<string> = new Set(
 // one folder against two, and a step that changes the setting changes the
 // folders with it.
 const fileHandlingMismatchStep = (
-  { setting, thisSideOn }: FailureCauseOfKind<"file-handling-mismatch">,
-  { settingOptions, separateFolders }: RemedyContext,
+  {
+    setting,
+    thisSideOn,
+    separateFolders,
+  }: FailureCauseOfKind<"file-handling-mismatch">,
+  { settingOptions }: RemedyContext,
 ): string => {
   const byOption = settingOptions?.has(`--${setting}`) === true;
   if (setting === "retain-files" && !thisSideOn)
@@ -752,10 +756,8 @@ const fileHandlingMismatchStep = (
         ? "Ask them to change back to one, or run again with --retain-files " +
           "and, if they use two, --outbound-path naming the folder you write " +
           "to."
-        : "Ask them to change back to one, or change alcove.yaml: set " +
-          "retain_files, lockless_rendezvous, and timestamp_in_filename to " +
-          "true and, if they use two, set inbound_path and outbound_path in " +
-          "place of path. Then run again.")
+        : "Ask them to change back to one, or change alcove.yaml: " +
+          `${FOLDER_CHANGE_KEYS["to-two"]}. Then run again.`)
     );
   if (setting === "retain-files" && separateFolders === true)
     return (
@@ -763,9 +765,8 @@ const fileHandlingMismatchStep = (
       (byOption
         ? "Ask them to use two as well, or run again with one folder and " +
           "--no-retain-files."
-        : "Ask them to use two as well, or change alcove.yaml: set path in " +
-          "place of inbound_path and outbound_path, and remove retain_files " +
-          "and lockless_rendezvous. Then run again.")
+        : "Ask them to use two as well, or change alcove.yaml: " +
+          `${FOLDER_CHANGE_KEYS["to-one"]}. Then run again.`)
     );
   return byOption
     ? `Run again with --${setting} or --no-${setting}, whichever matches ` +
@@ -1090,14 +1091,12 @@ export const CLI_FAILURE_REMEDIES: {
   "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
-  "shared-name-at-entry": (_, context) => sharedNameAtEntryRemedy(context),
+  "shared-name-at-entry": sharedNameAtEntryRemedy,
   // In retain mode the refusal over several hellos states its own step.
-  "other-run-files-at-entry": ({ severalPartnerHellos }, context) =>
-    severalPartnerHellos === true && context.retainFiles === true
+  "other-run-files-at-entry": (cause, context) =>
+    cause.severalPartnerHellos === true && context.retainFiles === true
       ? undefined
-      : severalPartnerHellos === true
-        ? leftoverFilesStep(context)
-        : otherRunFilesRemedy(context),
+      : foundFilesStep(cause, context),
   "key-exchange-timed-out": (
     { atInactivityLimit, unconfirmedHello },
     context,
@@ -1248,7 +1247,6 @@ export type RunRemedyContext = Partial<
     | "invitationExpired"
     | "acceptingInvitation"
     | "retainFiles"
-    | "separateFolders"
     | "sftpSettings"
     | "settingOptions"
     | "keptHostKeyPin"

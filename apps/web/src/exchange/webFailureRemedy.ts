@@ -386,7 +386,7 @@ const WEB_FAILURE_REMEDIES: {
   // configuration. An invitation made here sets its folders and whether files
   // are kept. A saved exchange changes its folders on its page, in text of its
   // own (managedFailureNotice.ts).
-  "file-handling-mismatch": ({ setting, thisSideOn }) => {
+  "file-handling-mismatch": ({ setting, thisSideOn, separateFolders }) => {
     if (setting !== "retain-files")
       return thisSideOn
         ? "Ask your partner to run the exchange with the same file handling " +
@@ -394,14 +394,20 @@ const WEB_FAILURE_REMEDIES: {
         : "Ask your partner to run the exchange with Alcove's default file " +
             "handling, then try again, or run it with the Alcove " +
             "command-line tool instead.";
-    return thisSideOn
-      ? "Your partner may use one folder while the invitation names two. Ask " +
-          "them to use the folders and file handling of the invitation, then " +
-          "try again."
-      : `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to use the ` +
-          "one folder the invitation names and not keep the files, then try " +
-          "again. If you made the invitation, you can instead make a new one " +
-          `with Use separate folders, or with "${RETAIN_FILES_LABEL}" on.`;
+    if (thisSideOn)
+      return separateFolders === true
+        ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use the ` +
+            "two folders the invitation names and keep the files, then try " +
+            "again."
+        : "Ask your partner to keep the exchange files too, then try again. " +
+            "If you made the invitation, you can instead make a new one with " +
+            `"${RETAIN_FILES_LABEL}" off.`;
+    return (
+      `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to use the ` +
+      "one folder the invitation names and not keep the files, then try " +
+      "again. If you made the invitation, you can instead make a new one " +
+      `with Use separate folders, or with "${RETAIN_FILES_LABEL}" on.`
+    );
   },
   // Raised only by the command-line tool, writing its result to stdout.
   "result-not-delivered": undefined,

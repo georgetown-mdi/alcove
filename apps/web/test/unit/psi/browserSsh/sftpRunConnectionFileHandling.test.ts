@@ -104,6 +104,7 @@ describe("a browser SFTP run whose partner handles the files differently", () =>
         kind: "file-handling-mismatch",
         setting,
         thisSideOn: false,
+        channel: "sftp",
       } as const;
       expect(failureCauseOf(failure)).toEqual(cause);
       const messages = messagesThrough(failure);
@@ -127,6 +128,7 @@ describe("a browser SFTP run whose partner handles the files differently", () =>
       kind: "file-handling-mismatch",
       setting: "retain-files",
       thisSideOn: true,
+      channel: "sftp",
     });
   });
 });
@@ -189,7 +191,8 @@ describe("a browser SFTP run that found only an older file of the partner's", ()
     "A file from your partner is in the folder, but it is older than this " +
     "run accepts, so it was taken for an earlier exchange's. Ask your " +
     "partner to start their run again, then try again. If they are running " +
-    "it now, one of you may use one folder and the other two.";
+    "it now, one of you may use one folder and the other two, so check with " +
+    "them.";
 
   async function runOverOlderHello(): Promise<unknown> {
     const hello = Buffer.from(JSON.stringify(RETAIN));

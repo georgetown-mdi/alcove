@@ -254,22 +254,40 @@ describe("a browser SFTP partner that handles the files differently", () => {
     },
   );
 
-  test("asks the partner to follow the invitation where this side keeps the files", () => {
-    const cause = {
-      kind: "file-handling-mismatch",
-      setting: "retain-files",
-      thisSideOn: true,
-    } as const;
-    expect(
-      failureFor("exchange", new BrowserSftpFileHandlingMismatchError(cause), {
-        seat: "acceptor",
-      }).message,
-    ).toBe(
-      `${failureCauseSentence(cause)} Your partner may use one folder while ` +
-        "the invitation names two. Ask them to use the folders and file " +
-        "handling of the invitation, then try again.",
-    );
-  });
+  test.each([
+    [
+      "two folders",
+      { separateFolders: true },
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "the two folders the invitation names and keep the files, then try " +
+        "again.",
+    ],
+    [
+      "one folder",
+      {},
+      "Ask your partner to keep the exchange files too, then try again. If " +
+        "you made the invitation, you can instead make a new one with " +
+        '"Keep every exchange file" off.',
+    ],
+  ] as const)(
+    "asks the partner to keep the files where this side keeps them in %s",
+    (_, folders, step) => {
+      const cause = {
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: true,
+        channel: "sftp",
+        ...folders,
+      } as const;
+      expect(
+        failureFor(
+          "exchange",
+          new BrowserSftpFileHandlingMismatchError(cause),
+          { seat: "acceptor" },
+        ).message,
+      ).toBe(`${failureCauseSentence(cause)} ${step}`);
+    },
+  );
 });
 
 describe("a browser SFTP run stopped at an exchange folder", () => {

@@ -575,6 +575,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "shared-name-at-entry" },
     { kind: "other-run-files-at-entry" },
     { kind: "other-run-files-at-entry", severalPartnerHellos: true },
+    { kind: "other-run-files-at-entry", keptFiles: true },
     { kind: "key-exchange-timed-out" },
     {
       kind: "inactivity-limit-reached",

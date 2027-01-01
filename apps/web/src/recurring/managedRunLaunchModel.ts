@@ -1139,10 +1139,7 @@ function classifyLaunchState(
       step: webRemedyForCause(cause) ?? "",
     });
   if (liveTransport && cause?.kind === "file-handling-mismatch")
-    return failureState(
-      cause.kind,
-      fileHandlingMismatchText(cause, records.atLaunch),
-    );
+    return failureState(cause.kind, fileHandlingMismatchText(cause));
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;

@@ -34,6 +34,9 @@ export const PARTNER_MEETING_CHANNELS = ["filedrop", "sftp", "webrtc"] as const;
 /** Where the two parties were to meet when a partner did not arrive. */
 export type PartnerMeetingChannel = (typeof PARTNER_MEETING_CHANNELS)[number];
 
+/** The channels whose two parties meet in folders. */
+export const FILE_SYNC_CHANNELS = ["filedrop", "sftp"] as const;
+
 /** What a wait an {@link InactivityLimit} bounds was for. */
 export const INACTIVITY_WAITS = [
   "message",
@@ -770,19 +773,23 @@ export type FailureCause =
   | {
       /**
        * At entry, the exchange directory held a hello file with this side's
-       * name that this run takes for its own leftover.
+       * name that this run takes for its own leftover. `keptFiles` as in
+       * `other-run-files-at-entry`.
        */
       readonly kind: "shared-name-at-entry";
+      readonly keptFiles?: true;
     }
   | {
       /**
        * At entry, the exchange directory held files of another run, with no
        * hello under this side's name in the inbound directory.
        * `severalPartnerHellos` where they are partner hello files, of which a
-       * folder holds one.
+       * folder holds one. `keptFiles` where they include one that only a run
+       * that keeps its exchange files writes, so the sweep refuses them.
        */
       readonly kind: "other-run-files-at-entry";
       readonly severalPartnerHellos?: true;
+      readonly keptFiles?: true;
     }
   | {
       /**
@@ -1004,11 +1011,14 @@ export type FailureCause =
       /**
        * The partner's hello states a file handling other than this side's:
        * `thisSideOn` is this side's value of `setting`, the partner's the
-       * other.
+       * other. `channel` is this side's, and `separateFolders` is set where it
+       * reads one folder and writes another.
        */
       readonly kind: "file-handling-mismatch";
       readonly setting: (typeof FILE_HANDLING_SETTINGS)[number];
       readonly thisSideOn: boolean;
+      readonly channel?: (typeof FILE_SYNC_CHANNELS)[number];
+      readonly separateFolders?: true;
     }
   | ({
       /**
@@ -1508,12 +1518,19 @@ const FROM_UNTRUSTED: {
       ? { kind: "message-write-unconfirmed", failure, seq }
       : undefined;
   },
-  "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
-  "other-run-files-at-entry": ({ severalPartnerHellos }) =>
-    isAbsentOrTrue(severalPartnerHellos)
+  "shared-name-at-entry": ({ keptFiles }) =>
+    isAbsentOrTrue(keptFiles)
+      ? {
+          kind: "shared-name-at-entry",
+          ...(keptFiles === true ? { keptFiles } : {}),
+        }
+      : undefined,
+  "other-run-files-at-entry": ({ severalPartnerHellos, keptFiles }) =>
+    isAbsentOrTrue(severalPartnerHellos) && isAbsentOrTrue(keptFiles)
       ? {
           kind: "other-run-files-at-entry",
           ...(severalPartnerHellos === true ? { severalPartnerHellos } : {}),
+          ...(keptFiles === true ? { keptFiles } : {}),
         }
       : undefined,
   "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) =>
@@ -1709,9 +1726,23 @@ const FROM_UNTRUSTED: {
     typeof path === "string" && path.length > 0
       ? { kind: "exchange-file-not-regular", path }
       : undefined,
-  "file-handling-mismatch": ({ setting, thisSideOn }) =>
-    oneOf(FILE_HANDLING_SETTINGS, setting) && typeof thisSideOn === "boolean"
-      ? { kind: "file-handling-mismatch", setting, thisSideOn }
+  "file-handling-mismatch": ({
+    setting,
+    thisSideOn,
+    channel,
+    separateFolders,
+  }) =>
+    oneOf(FILE_HANDLING_SETTINGS, setting) &&
+    typeof thisSideOn === "boolean" &&
+    (channel === undefined || oneOf(FILE_SYNC_CHANNELS, channel)) &&
+    isAbsentOrTrue(separateFolders)
+      ? {
+          kind: "file-handling-mismatch",
+          setting,
+          thisSideOn,
+          ...(channel !== undefined ? { channel } : {}),
+          ...(separateFolders === true ? { separateFolders } : {}),
+        }
       : undefined,
   "result-not-delivered": ({ failure, timedOutMs }) => {
     if (failure === "stalled")
@@ -2687,6 +2718,17 @@ export const PARTNER_FOLDERS_MAY_DIFFER = {
   "this-side-one": "Your partner may use two folders while you use one.",
 } as const;
 
+/** The keys of `alcove.yaml` that take a side from two folders to one that
+ * deletes the exchange files, and back. */
+export const FOLDER_CHANGE_KEYS = {
+  "to-one":
+    "set path in place of inbound_path and outbound_path, and remove " +
+    "retain_files and lockless_rendezvous",
+  "to-two":
+    "set retain_files, lockless_rendezvous, and timestamp_in_filename to true " +
+    "and, if they use two, set inbound_path and outbound_path in place of path",
+} as const;
+
 /** The check before any step that clears leftover files. */
 export const FOLDER_UNUSED_CHECK =
   "Check that neither side, nor any other exchange, is using this folder.";
@@ -2705,6 +2747,19 @@ export const CLEAR_LEFTOVER_FILES_STEP =
 /** {@link CLEAR_LEFTOVER_FILES_STEP} where this side sets `retain_files`, which
  * refuses the sweep. */
 export const DELETE_LEFTOVER_FILES_STEP = `${FOLDER_UNUSED_CHECK} Then delete the listed files.`;
+
+/**
+ * The step where the leftover files include ones an exchange kept, which may be
+ * a party's record of it: the sweep refuses them, so no step names it. A run
+ * that keeps its own files ignores them, so only a run over one folder meets
+ * them.
+ */
+export const KEPT_FILES_STEP =
+  "An earlier exchange kept some of these files, and they may be a record of " +
+  "it. Agree with your partner on an empty folder that you both change to, or " +
+  "move these files away once you both agree that nobody needs them there. " +
+  "Then run again. If you changed from two folders to one, your partner has " +
+  "to change too.";
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

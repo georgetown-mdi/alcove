@@ -19,31 +19,40 @@ describe("the failure-cause catalog", () => {
       retainFiles: true,
       locklessRendezvous: true,
     } as Parameters<typeof bilateralMismatch>[0];
-    const both = bilateralMismatch(hello, {
-      retainFiles: false,
-      locklessRendezvous: false,
-    });
+    const location = { channel: "sftp", separateFolders: false } as const;
+    const both = bilateralMismatch(
+      hello,
+      { retainFiles: false, locklessRendezvous: false },
+      location,
+    );
     expect(both).toBeInstanceOf(BilateralModeMismatchError);
     expect(failureCauseOf(both)).toEqual({
       kind: "file-handling-mismatch",
       setting: "retain-files",
       thisSideOn: false,
+      channel: "sftp",
     });
     expect(both?.message).toBe(failureCauseSentence(failureCauseOf(both)!));
     expect(
       failureCauseOf(
-        bilateralMismatch(hello, {
-          retainFiles: true,
-          locklessRendezvous: false,
-        }),
+        bilateralMismatch(
+          hello,
+          { retainFiles: true, locklessRendezvous: false },
+          location,
+        ),
       ),
     ).toEqual({
       kind: "file-handling-mismatch",
       setting: "lockless-rendezvous",
       thisSideOn: false,
+      channel: "sftp",
     });
     expect(
-      bilateralMismatch(hello, { retainFiles: true, locklessRendezvous: true }),
+      bilateralMismatch(
+        hello,
+        { retainFiles: true, locklessRendezvous: true },
+        location,
+      ),
     ).toBeUndefined();
   });
 

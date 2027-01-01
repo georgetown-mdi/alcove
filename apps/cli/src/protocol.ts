@@ -2982,11 +2982,6 @@ export async function runProtocol(
       retainFiles:
         connection.channel !== "webrtc" &&
         connection.options?.retainFiles === true,
-      separateFolders:
-        connection.channel === "sftp"
-          ? connection.server.inboundPath !== undefined
-          : connection.channel === "filedrop" &&
-            connection.inboundPath !== undefined,
       // A quick exchange, which runs without authentication, and an online
       // setup take the address and credentials from the command line.
       sftpSettings:

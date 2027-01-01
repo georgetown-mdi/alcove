@@ -1867,7 +1867,8 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
         "A file from your partner is in the folder, but it is older than " +
         "this run accepts, so it was taken for an earlier exchange's. Ask " +
         "your partner to start their run again, then try again. If they are " +
-        "running it now, one of you may use one folder and the other two.",
+        "running it now, one of you may use one folder and the other two, so " +
+        "check with them.",
       recovery: "retry",
     });
   });
@@ -1905,11 +1906,13 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
   const refused = (
     ignoredPastAgeMs: number | undefined,
     fileNames: ReadonlyArray<string> = ["a-hello-9.json"],
+    ownFileNames: ReadonlyArray<string> = [],
   ): ManagedRunFailure =>
     classifyAgainstOneRecord(
       new UnfinishedHelloAtEntryError("the directory must be empty", {
         folder: "/to-partner",
         fileNames,
+        ownFileNames,
         youngestAgeMs: 5_500,
         ignoredPastAgeMs,
       }),
@@ -1946,6 +1949,25 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
     });
   });
 
+  test("says a file under this side's own name is its own, to delete and not to wait for", () => {
+    const own = ["site-hello-9.json"];
+    expect(refused(undefined, own, own)).toMatchObject({
+      title: "You need to do something before the next run",
+      message:
+        "The folder you write to, /to-partner, already holds a file, 5 " +
+        "seconds old: site-hello-9.json. It has this side's own name (its " +
+        "peer_id), so an earlier run of this side left it. Once no run of " +
+        "this side is going, delete it on the server, then try again.",
+      recovery: "none",
+    });
+    expect(
+      refused(undefined, ["a-hello-9.json", ...own], own).message,
+    ).toContain(
+      "5 seconds old: site-hello-9.json and 1 more. 1 of them has this side's " +
+        "own name (its peer_id), so an earlier run of this side left it. Once ",
+    );
+  });
+
   test("counts the files past the first", () => {
     expect(refused(60_000, ["a-hello-9.json", "b-hello-9.json"]).message).toBe(
       "The folder you write to, /to-partner, already holds 2 files, the " +
@@ -1959,34 +1981,17 @@ describe("classifyManagedRunFailure: an unanswered file in the folder this side 
 });
 
 describe("classifyManagedRunFailure: a partner that handles the files differently", () => {
-  const SEPARATE: Partial<ManagedExchangeRecord> = (() => {
-    const { exchangeFile } = record(SFTP_RECORD_FIELDS);
-    const { connection } = exchangeFile;
-    if (connection.channel !== "sftp") throw new Error("expected sftp");
-    const { path: _path, ...server } = connection.server;
-    return {
-      ...SFTP_RECORD_FIELDS,
-      exchangeFile: {
-        ...exchangeFile,
-        connection: {
-          ...connection,
-          server: {
-            ...server,
-            inboundPath: "/to-us",
-            outboundPath: "/to-them",
-          },
-        },
-      },
-    };
-  })();
   const refusal = (
     setting: "retain-files" | "lockless-rendezvous",
     thisSideOn: boolean,
+    folders: { separateFolders?: true },
   ) =>
     new BrowserSftpFileHandlingMismatchError({
       kind: "file-handling-mismatch",
       setting,
       thisSideOn,
+      channel: "sftp",
+      ...folders,
     });
 
   test.each([
@@ -1994,40 +1999,47 @@ describe("classifyManagedRunFailure: a partner that handles the files differentl
       "two folders",
       "retain-files",
       true,
-      SEPARATE,
+      { separateFolders: true },
       "Your partner may use one folder while you use two. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.",
     ],
     [
       "one folder",
       "retain-files",
       false,
-      SFTP_RECORD_FIELDS,
+      {},
       "Your partner may use two folders while you use one. Ask them to change back to one, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
     ],
     [
       "one folder whose files it keeps",
       "retain-files",
       true,
-      SFTP_RECORD_FIELDS,
-      "Ask your partner to use the same file handling as this side, then run the exchange again.",
+      {},
+      "Ask your partner to keep the exchange files too, then run the exchange again.",
     ],
     [
       "one folder and no lockless rendezvous",
       "lockless-rendezvous",
       false,
-      SFTP_RECORD_FIELDS,
+      {},
       "Ask your partner to use Alcove's default file handling, then run the exchange again.",
+    ],
+    [
+      "one folder and a lockless rendezvous",
+      "lockless-rendezvous",
+      true,
+      {},
+      "Ask your partner to use the same file handling as this side, then run the exchange again.",
     ],
   ] as const)(
     "with %s (%s, this side's: %s), says what differs and the step, and names no temporary problem",
-    (_, setting, thisSideOn, fields, step) => {
-      const error = refusal(setting, thisSideOn);
+    (_, setting, thisSideOn, folders, step) => {
+      const error = refusal(setting, thisSideOn, folders);
       const lastRun = rerunFailureLastRun(error, NOW, false, false);
       expect(lastRun).toMatchObject({ failureKind: "transport" });
       expect(
         classifyAgainstOneRecord(
           error,
-          record({ ...fields, lastRun }),
+          record({ ...SFTP_RECORD_FIELDS, lastRun }),
           undefined,
           NOW,
           false,

@@ -307,10 +307,14 @@ const SAMPLES: {
     { kind: "message-write-unconfirmed", failure: "write-incomplete" },
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
   ],
-  "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
+  "shared-name-at-entry": [
+    { kind: "shared-name-at-entry" },
+    { kind: "shared-name-at-entry", keptFiles: true },
+  ],
   "other-run-files-at-entry": [
     { kind: "other-run-files-at-entry" },
     { kind: "other-run-files-at-entry", severalPartnerHellos: true },
+    { kind: "other-run-files-at-entry", keptFiles: true },
   ],
   "key-exchange-timed-out": [
     { kind: "key-exchange-timed-out" },
@@ -554,6 +558,13 @@ const SAMPLES: {
       kind: "file-handling-mismatch",
       setting: "retain-files",
       thisSideOn: true,
+      channel: "filedrop",
+      separateFolders: true,
+    },
+    {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
     },
     {
       kind: "file-handling-mismatch",
@@ -792,6 +803,7 @@ describe("the failure-cause catalog", () => {
     ).toEqual([
       "The exchange directory holds files from another run.",
       "A shared folder serves one partner, but several partner hello files are present.",
+      "The exchange directory holds files from another run.",
     ]);
     expect(failureCauseSentence(SAMPLES["key-exchange-timed-out"][0])).toBe(
       "Your partner did not answer in time during the key exchange.",
@@ -972,6 +984,7 @@ describe("the failure-cause catalog", () => {
       "The SFTP server accepted this connection's key and then did not start SFTP within 1.5 seconds, so no SFTP session was established.",
       "The SFTP server could not create the lock file, and no file is there, so the server failed rather than your partner taking the lock first.",
       "The path /data/drop/alcove-hello.json in the exchange folder is not a regular file, so this run did not open it.",
+      "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent.",
       "This side keeps the exchange files after the exchange and your partner's run deletes them, so the exchange stopped before any of your data was sent.",
       "Your partner's run keeps the exchange files after the exchange and this side deletes them, so the exchange stopped before any of your data was sent.",
       "This side starts the exchange without a lock file and your partner's run uses one, so the exchange stopped before any of your data was sent.",
@@ -2096,6 +2109,32 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a file-handling setting off the list",
       { kind: "file-handling-mismatch", setting: "peer-id", thisSideOn: true },
+    ],
+    [
+      "a file-handling mismatch on a channel with no folders",
+      {
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: true,
+        channel: "webrtc",
+      },
+    ],
+    [
+      "separate folders that are not",
+      {
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: true,
+        separateFolders: false,
+      },
+    ],
+    [
+      "kept files that are not",
+      { kind: "other-run-files-at-entry", keptFiles: false },
+    ],
+    [
+      "kept files under this side's name that are not",
+      { kind: "shared-name-at-entry", keptFiles: "yes" },
     ],
     [
       "a file-handling value that is not a boolean",

@@ -441,6 +441,9 @@ export class UnfinishedHelloAtEntryError extends UsageError {
   readonly folder: string;
   /** Each hello's file name; at least one. */
   readonly fileNames: ReadonlyArray<string>;
+  /** Those of {@link fileNames} under an id this party writes, which no run
+   * ignores whatever their age. */
+  readonly ownFileNames: ReadonlyArray<string>;
   /** The youngest hello's age in milliseconds, negative where the server's
    * clock is ahead. */
   readonly youngestAgeMs: number;
@@ -454,6 +457,7 @@ export class UnfinishedHelloAtEntryError extends UsageError {
     options: ErrorOptions & {
       folder: string;
       fileNames: ReadonlyArray<string>;
+      ownFileNames: ReadonlyArray<string>;
       youngestAgeMs: number;
       ignoredPastAgeMs: number | undefined;
     },
@@ -462,6 +466,7 @@ export class UnfinishedHelloAtEntryError extends UsageError {
     this.name = "UnfinishedHelloAtEntryError";
     this.folder = options.folder;
     this.fileNames = options.fileNames;
+    this.ownFileNames = options.ownFileNames;
     this.youngestAgeMs = options.youngestAgeMs;
     this.ignoredPastAgeMs = options.ignoredPastAgeMs;
   }

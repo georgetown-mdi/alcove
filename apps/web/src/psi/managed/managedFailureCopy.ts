@@ -497,7 +497,7 @@ export function partnerFileTooOldCopy(
       "A file from your partner is in the folder, but it is older than this " +
       "run accepts, so it was taken for an earlier exchange's. Ask your " +
       "partner to start their run again, then try again. If they are running " +
-      `it now, ${ONE_FOLDER_AGAINST_TWO}.`,
+      `it now, ${ONE_FOLDER_AGAINST_TWO}, so check with them.`,
   };
 }
 
@@ -530,25 +530,47 @@ export const CLEAR_EXCHANGE_FOLDER_STEP =
 
 /** The copy for a browser SFTP run refused because this side's own folder
  * holds an unanswered first file: an earlier attempt's, or that of a partner
- * using that one folder. The web app has no setting for the age and deletes no
- * such file, so the steps are the wait and the server. `undefined` for any
- * other failure.
+ * using that one folder. One under this side's own name is an earlier
+ * attempt's, and no wait clears it. The web app has no setting for the age and
+ * deletes no such file, so the steps are the wait and the server. `undefined`
+ * for any other failure.
  */
 export function earlierAttemptFileCopy(
   error: unknown,
 ): { title: string; message: string } | undefined {
   if (!(error instanceof UnfinishedHelloAtEntryError)) return undefined;
-  const { folder, fileNames, youngestAgeMs, ignoredPastAgeMs } = error;
+  const { folder, fileNames, ownFileNames, youngestAgeMs, ignoredPastAgeMs } =
+    error;
   const [first, ...others] = fileNames;
   const one = others.length === 0;
   const age = `${formatFileAge(youngestAgeMs)} old`;
+  const title = "A file is already in the folder you write to";
+  const found =
+    `The folder you write to, ${redactAndSanitizeForDisplay(folder)}, ` +
+    `already holds ${one ? `a file, ${age}` : `${fileNames.length} files, the youngest ${age}`}: ` +
+    redactAndSanitizeForDisplay(ownFileNames[0] ?? first) +
+    `${one ? "" : ` and ${others.length} more`}. `;
+  if (ownFileNames.length > 0) {
+    const ownOne = ownFileNames.length === 1;
+    const own = ownOne ? "it" : "them";
+    return {
+      title,
+      message:
+        found +
+        (ownFileNames.length < fileNames.length
+          ? `${ownFileNames.length} of them`
+          : one
+            ? "It"
+            : "They") +
+        ` ${ownOne ? "has" : "have"} this side's own name (its peer_id), so ` +
+        `an earlier run of this side left ${own}. Once no run of this side is ` +
+        `going, delete ${own} on the server, then try again.`,
+    };
+  }
   return {
-    title: "A file is already in the folder you write to",
+    title,
     message:
-      `The folder you write to, ${redactAndSanitizeForDisplay(folder)}, ` +
-      `already holds ${one ? `a file, ${age}` : `${fileNames.length} files, the youngest ${age}`}: ` +
-      redactAndSanitizeForDisplay(first) +
-      `${one ? "" : ` and ${others.length} more`}. ` +
+      found +
       (ignoredPastAgeMs === undefined
         ? "Wait for any other run in this folder to end, then try again. "
         : `Try again once ${one ? "it is" : "they are"} more than ` +

@@ -3581,42 +3581,35 @@ test.each([
 ])(
   "a partner that deletes the files this side keeps in $folders folder(s) gets that side's step",
   async ({ split, step }) => {
-    const openSpy = vi
-      .spyOn(FileSyncConnection.prototype, "open")
-      .mockRejectedValue(
-        failureCauseError({
-          kind: "file-handling-mismatch",
-          setting: "retain-files",
-          thisSideOn: true,
-        }),
-      );
+    const hello = JSON.stringify({
+      locklessRendezvous: false,
+      retainFiles: false,
+    });
+    fs.writeFileSync(
+      path.join(dropDir, `partner-hello-${hello.length}.json`),
+      hello,
+    );
     const keyFilePath = path.join(tmpDir, "a.key");
     saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
     const outboundPath = path.join(tmpDir, "outbound");
     fs.mkdirSync(outboundPath);
-    try {
-      const err: unknown = await runProtocol({
-        connection: {
-          channel: "filedrop",
-          ...(split
-            ? { inboundPath: dropDir, outboundPath }
-            : { path: dropDir }),
-          options: {
-            retainFiles: true,
-            locklessRendezvous: true,
-            timestampInFilename: true,
-          },
+    const err: unknown = await runProtocol({
+      connection: {
+        channel: "filedrop",
+        ...(split ? { inboundPath: dropDir, outboundPath } : { path: dropDir }),
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
         },
-        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
-        prepared: minimalPrepared,
-        output: undefined,
-        verbosity: -1,
-        loggerName: "test-a",
-      }).catch((error: unknown) => error);
-      expect(renderFailureForOperator(err)).toContain(step);
-    } finally {
-      openSpy.mockRestore();
-    }
+      },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+    }).catch((error: unknown) => error);
+    expect(renderFailureForOperator(err)).toContain(step);
   },
 );
 

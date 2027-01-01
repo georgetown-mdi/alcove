@@ -868,30 +868,30 @@ export function transportText(
   };
 }
 
-/** The two sides handle the exchange files differently, by the folders
- * `atLaunch` ran with. Two folders need the files kept, so no other setting,
- * and no run that keeps them in one folder, shows one folder against two. */
+/** The two sides handle the exchange files differently. Two folders need the
+ * files kept, so no other setting, and no run that keeps them in one folder,
+ * shows one folder against two. */
 export function fileHandlingMismatchText(
   cause: FailureCauseOfKind<"file-handling-mismatch">,
-  atLaunch: ManagedExchangeRecord,
 ): ManagedFailureText {
   const keepsFiles = cause.setting === "retain-files";
-  const separateFolders =
-    managedSftpRunTarget(atLaunch)?.connection.server.inboundPath !== undefined;
   const step =
     keepsFiles && !cause.thisSideOn
       ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
         "back to one, or choose Use separate folders under Connection " +
         "settings on this page. Then run the exchange again."
-      : keepsFiles && separateFolders
+      : keepsFiles && cause.separateFolders === true
         ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use ` +
           "two as well, or choose Use one folder under Connection settings " +
           "on this page. Then run the exchange again."
-        : cause.thisSideOn
-          ? "Ask your partner to use the same file handling as this side, " +
-            "then run the exchange again."
-          : "Ask your partner to use Alcove's default file handling, then run " +
-            "the exchange again.";
+        : keepsFiles
+          ? "Ask your partner to keep the exchange files too, then run the " +
+            "exchange again."
+          : cause.thisSideOn
+            ? "Ask your partner to use the same file handling as this side, " +
+              "then run the exchange again."
+            : "Ask your partner to use Alcove's default file handling, then " +
+              "run the exchange again.";
   return {
     title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
     cause: failureCauseSentence(cause),

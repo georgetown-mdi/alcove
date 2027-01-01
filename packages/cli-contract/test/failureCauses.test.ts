@@ -456,6 +456,15 @@ describe("the stream field", () => {
         setting: "lockless-rendezvous",
         thisSideOn: true,
       },
+      {
+        kind: "file-handling-mismatch",
+        setting: "retain-files",
+        thisSideOn: true,
+        channel: "filedrop",
+        separateFolders: true,
+      },
+      { kind: "other-run-files-at-entry", keptFiles: true },
+      { kind: "shared-name-at-entry", keptFiles: true },
       { kind: "sftp-host-key-not-pinned" },
       {
         kind: "sftp-host-key-changed",

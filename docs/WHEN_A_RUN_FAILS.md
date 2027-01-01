@@ -50,9 +50,9 @@ Two conditions on the path are refused on the first attempt, naming the path wit
 Two partners have to use the same folders: both the one shared folder, or both the two separate ones, each side writing to the folder the other reads. If only one of you changed, both runs fail, and neither can tell from the folder alone what the other uses. What each side sees depends on which folders still overlap:
 
 - **Your partner did not arrive** (exit 69), on one side or both.
-- **One side keeps the exchange files and the other deletes them** (exit 64). Two folders need `retain_files`, so this is the surest sign.
-- **The folder this side writes to already holds a file** (exit 64). It can be your partner's current file. Do not delete it before you have asked them.
-- **Files of another run are in the folder** (exit 64), on a side that went back to one folder that its earlier runs kept files in.
+- **One side keeps the exchange files and the other deletes them** (exit 64). Two folders need `retain_files`, so this is the surest sign. A side can also keep the files in one folder: then only that setting has to match.
+- **The folder this side writes to already holds a file** (exit 64). It can be your partner's current file. Do not delete it before you have asked them. Where the message says that the file has this side's own name, an earlier run of yours left it: remove it once no run of yours is going.
+- **Files of another run are in the folder** (exit 64), on a side that went back to one folder that its earlier runs kept files in. They may be a record of those exchanges, so do not sweep them: agree on an empty folder that you both change to, or move the files away once you both agree that nobody needs them there.
 
 Ask your partner which folders they use, then change one side to match the other: [the steps for the web app, the console and the command line](MANAGED_EXCHANGE.md#changing-the-sftp-server-or-relay). `retain_files` cannot be turned off alone while two folders are set.
 
