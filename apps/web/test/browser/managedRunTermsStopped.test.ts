@@ -16,6 +16,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { resetAttendedRuns } from "@recurring/attendedRuns";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
@@ -74,6 +75,7 @@ beforeEach(clearManagedExchanges);
 afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
+  resetAttendedRuns();
   await clearManagedExchanges();
 });
 
@@ -94,6 +96,6 @@ test("a question asked after the run was stopped is answered no", async () => {
   await runButton.click();
 
   await expect.poll(() => started.mock.calls.length).toBe(1);
-  app.unmount();
+  await page.getByRole("button", { name: "Stop this run" }).click();
   await expect.poll(() => answers).toEqual([false]);
 });

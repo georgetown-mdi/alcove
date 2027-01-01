@@ -9,9 +9,10 @@ import {
   clearHeldRuns,
   dropRunsOfRemovedExchange,
   heldRuns,
+  leaveAttendedRun,
   noteHeldFileDownloaded,
   resetAttendedRuns,
-  subscribeHeldRuns,
+  subscribeAttendedRuns,
 } from "@recurring/attendedRuns";
 import {
   clearManagedExchanges,
@@ -120,7 +121,7 @@ describe("closing the window", () => {
     other.hold(completed());
     other.end();
     expect(unloadWouldBeConfirmed()).toBe(true);
-    other.downloaded("result");
+    noteHeldFileDownloaded(other.key, "result");
     expect(unloadWouldBeConfirmed()).toBe(false);
   });
 });
@@ -160,7 +161,7 @@ describe("the files of a run", () => {
     expect(await revoked(files[0].url)).toBe(false);
     await expect.poll(noted).toEqual([["receipt"]]);
 
-    run.leaveScreen();
+    leaveAttendedRun(run.key);
     expect(offered()).toEqual([["receipt"]]);
     expect(await revoked(files[0].url)).toBe(true);
   });
@@ -195,7 +196,7 @@ describe("the files of a run", () => {
 
   test("are told to a page that reads them, which sees the same list until one changes", () => {
     const heard = vi.fn();
-    const stop = subscribeHeldRuns(heard);
+    const stop = subscribeAttendedRuns(heard);
     const run = beginAttendedRun(id);
     run.hold(completed());
     run.end();
@@ -203,7 +204,7 @@ describe("the files of a run", () => {
     expect(heldRuns(id)).toBe(held);
     heard.mockClear();
 
-    run.downloaded("result");
+    noteHeldFileDownloaded(run.key, "result");
 
     expect(heard).toHaveBeenCalled();
     expect(heldRuns(id)).not.toBe(held);
@@ -219,7 +220,7 @@ describe("clearing what runs left", () => {
     run.end();
 
     await clearHeldRuns(id, () => clearParkedResults(id));
-    run.downloaded("receipt");
+    noteHeldFileDownloaded(run.key, "receipt");
     await flushPendingUpdates();
 
     expect(offered()).toEqual([]);

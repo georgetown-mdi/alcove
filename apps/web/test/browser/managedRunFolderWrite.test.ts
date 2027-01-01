@@ -69,7 +69,7 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
-const log = getLogger("ManagedRunSurface");
+const log = getLogger("attendedRunLauncher");
 
 // What a test varies about the stubbed run and the folder write. `allocated`
 // false builds the results URL outside the caller's allocation; a `hold` keeps
@@ -292,6 +292,16 @@ async function runToCompletion(): Promise<void> {
 /** The section offering the files this window holds of earlier runs. */
 const heldFiles = () =>
   page.getByRole("heading", { level: 2, name: "Files from your runs" });
+
+/** Open the page of an exchange whose run ended while it was left: it shows how
+ * the run ended. Then leave it, which the run's files outlive. */
+async function seeCompletionAndLeave(id: string): Promise<void> {
+  app.render(createElement(ManagedRunSurface, { id }));
+  await expect
+    .element(page.getByRole("heading", { name: "Exchange complete" }))
+    .toBeInTheDocument();
+  app.unmount();
+}
 
 /** The names of the files the page offers, in order. */
 function offeredFiles(): Array<string> {
@@ -736,7 +746,8 @@ describe("an attended run that completes after its page was left", () => {
     return id;
   }
 
-  /** Open the exchange's page again and wait for the files it offers. */
+  /** Open the exchange's page again and wait for the files it offers, once the
+   * page has shown how the run ended. */
   async function offeredAtNextVisit(id: string): Promise<Array<string>> {
     app.render(createElement(ManagedRunSurface, { id }));
     await expect.element(heldFiles()).toBeInTheDocument();
@@ -799,6 +810,7 @@ describe("an attended run that completes after its page was left", () => {
         },
       });
     expect(unloadWouldBeConfirmed()).toBe(true);
+    await seeCompletionAndLeave(id);
     expect(await offeredAtNextVisit(id)).toEqual([resultsFile]);
     await expect
       .element(page.getByRole("button", { name: "Run exchange" }))
@@ -847,6 +859,7 @@ describe("an attended run that completes after its page was left", () => {
           ],
         },
       });
+    await seeCompletionAndLeave(id);
     expect(await offeredAtNextVisit(id)).toEqual([
       runResultsFileName(LABEL, createdAt),
       recordFile,
@@ -879,6 +892,7 @@ describe("an attended run that completes after its page was left", () => {
     await expect
       .poll(() => readParkedResults(id))
       .toMatchObject({ results: { entries: [{ runAt: createdAt }] } });
+    await seeCompletionAndLeave(id);
     expect(await offeredAtNextVisit(id)).toEqual([
       runResultsFileName(LABEL, createdAt),
       ...recordFileNames(createdAt),
@@ -899,6 +913,7 @@ describe("an attended run that completes after its page was left", () => {
       keysFile,
       runResultsFileName(LABEL, createdAt),
     ]);
+    await seeCompletionAndLeave(id);
     expect(await offeredAtNextVisit(id)).toEqual([recordFile, keysFile]);
   });
 
@@ -908,6 +923,7 @@ describe("an attended run that completes after its page was left", () => {
     const second = new Date().toISOString();
     stub.audit = await builtDisclosure({ createdAt: first });
     const id = await leaveThenComplete(undefined);
+    await seeCompletionAndLeave(id);
     await offeredAtNextVisit(id);
 
     stub.holdRun = undefined;
@@ -1035,6 +1051,7 @@ describe("an attended run whose surface is torn down during the folder write", (
     const id = await tearDownDuringWrite(folder);
 
     expect(await stub.written).toMatchObject({ kind: "write-failed" });
+    await seeCompletionAndLeave(id);
     app.render(createElement(ManagedRunSurface, { id }));
     await expect.element(heldFiles()).toBeInTheDocument();
     expect(offeredFiles()).toEqual([resultsFile]);

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { Anchor } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 
 import {
   allowedBlankColumnsField,
@@ -828,8 +829,6 @@ export function AcceptorScreen({
   );
 }
 
-const PASTE_INVITATION_HREF = `/quick#${PASTE_INVITATION_FIELD_ID}`;
-
 /**
  * The body of the alert a refused decode shows: one plain remedy for a link
  * that holds no invitation, arrived damaged, holds an invitation a newer
@@ -844,7 +843,12 @@ function DecodeRefusalBody({ refusal }: { refusal: InvitationDecodeRefusal }) {
       return (
         <>
           No invitation was found in this link.{" "}
-          <Anchor href={PASTE_INVITATION_HREF} inherit>
+          <Anchor
+            component={Link}
+            to="/quick"
+            hash={PASTE_INVITATION_FIELD_ID}
+            inherit
+          >
             Paste the invitation on the start page
           </Anchor>{" "}
           instead.
@@ -855,7 +859,12 @@ function DecodeRefusalBody({ refusal }: { refusal: InvitationDecodeRefusal }) {
         <>
           This link looks incomplete or changed in transit. Copy the whole link
           from your partner&apos;s message again and{" "}
-          <Anchor href={PASTE_INVITATION_HREF} inherit>
+          <Anchor
+            component={Link}
+            to="/quick"
+            hash={PASTE_INVITATION_FIELD_ID}
+            inherit
+          >
             paste it on the start page
           </Anchor>
           , or ask your partner to send it again.

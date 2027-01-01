@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   Alert,
@@ -40,7 +46,7 @@ import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { HOSTED_RELAY_POINTER, WebLobby } from "@web/WebLobby";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
-import { RECURRING_SETUP_HREF } from "@web/recurringSetup";
+import { RECURRING_SETUP_SEARCH } from "@web/recurringSetup";
 
 import {
   AFTER_FILE_DIALOG_MS,
@@ -92,14 +98,21 @@ import {
   savedExchangesFailedCauses,
 } from "./savedExchangesRecovery";
 import {
+  PARTNER_NAME_NOTE,
+  withUnverifiedPartnerName,
+} from "./managedDetailModel";
+import {
+  attendedRunsUnderWay,
+  dropRunsOfRemovedExchange,
+  subscribeAttendedRuns,
+} from "./attendedRuns";
+import {
   configurationImportedNotice,
   managedImportFileChoice,
   pairImportedNotice,
 } from "./managedImportFiles";
 import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
-import { PARTNER_NAME_NOTE } from "./managedDetailModel";
-import { dropRunsOfRemovedExchange } from "./attendedRuns";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedBackupImportedNotices } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -129,8 +142,8 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
  * `reload` is the delete affordance's: it resolves once the page shows the new
  * load, whatever that read, so a delete that removes the offending record
  * recovers a now-readable list to the normal surface.
- * `refresh` is for a change to the signing identities, a scheduled run, or a
- * return to the window: one that cannot read the store leaves the rows as they
+ * `refresh` is for a change to the signing identities, a run, or a return to
+ * the window: one that cannot read the store leaves the rows as they
  * are. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
@@ -292,6 +305,17 @@ function SavedExchangesSurface({
   storeUsable: boolean;
 }) {
   useStoreRefresh(refresh);
+  const underWay = useSyncExternalStore(
+    subscribeAttendedRuns,
+    attendedRunsUnderWay,
+    attendedRunsUnderWay,
+  );
+  const underWayAtRead = useRef(underWay);
+  useEffect(() => {
+    if (underWayAtRead.current === underWay) return;
+    underWayAtRead.current = underWay;
+    refresh();
+  }, [underWay, refresh]);
   return (
     <AppPage>
       <main className={`${styles.lobby} ${styles.lobbyFullWidth}`}>
@@ -304,7 +328,11 @@ function SavedExchangesSurface({
         ) : load.rows.length === 0 ? (
           <SavedExchangesEmpty />
         ) : (
-          <SavedExchangesList rows={load.rows} reload={reload} />
+          <SavedExchangesList
+            rows={load.rows}
+            underWay={underWay}
+            reload={reload}
+          />
         )}
         {storeUsable && <SigningIdentities onChanged={refresh} />}
       </main>
@@ -320,9 +348,12 @@ function SavedExchangesSurface({
  * so the list reflects the removal without a page navigation. */
 function SavedExchangesList({
   rows,
+  underWay,
   reload,
 }: {
   rows: Array<SavedExchangeRow>;
+  /** The exchanges this window runs at the moment. */
+  underWay: ReadonlyArray<string>;
   reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
@@ -343,6 +374,9 @@ function SavedExchangesList({
               <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
               </p>
+              {underWay.includes(row.id) && (
+                <p className={styles.small}>Running now.</p>
+              )}
               {row.partnerDataLine !== undefined && (
                 <p className={styles.small}>{row.partnerDataLine}</p>
               )}
@@ -392,7 +426,12 @@ function SavedExchangesList({
       </ul>
       <BetweenVisitNotifications />
       <div className={styles.savedListActions}>
-        <Button component="a" href={RECURRING_SETUP_HREF} variant="default">
+        <Button
+          variant="default"
+          renderRoot={(props) => (
+            <Link {...props} to="/exchange" search={RECURRING_SETUP_SEARCH} />
+          )}
+        >
           Set up a recurring exchange
         </Button>
         <Button
@@ -459,7 +498,7 @@ function rowName({ label, partnerName }: SavedExchangeRow): string {
  * a label, since the note beside the heading is not part of the control. */
 function rowControlName(row: SavedExchangeRow): string {
   return row.label === "" && row.partnerName !== undefined
-    ? `${exchangeName("")} with ${row.partnerName}, a name not verified`
+    ? `${exchangeName("")} ${withUnverifiedPartnerName(row.partnerName)}`
     : rowName(row);
 }
 
@@ -675,16 +714,23 @@ export function DeleteExchangeButton({
   );
 }
 
-/** What the removal of the exchange `id` leaves to a run of it under way, in
- * this window or another: nothing stops the run, which can still reach its data
- * exchange, and it stores nothing once the exchange is gone. It mounts only with
+/** What the removal of the exchange `id` does to a run of it under way, in this
+ * window or another. One of this window that still waits for the partner is
+ * stopped. Any other may be exchanging data already, which goes on, and it stores
+ * nothing once the exchange is gone. It mounts only with
  * the open confirm, so nothing reads the run lock before the question is asked;
  * the region is there first, so a run found by a later reading is announced. */
 function RunUnderWayNote({ id }: { id: string }) {
-  const { inFlight } = useManagedRunInFlight(id, false);
+  const { inFlight, holder } = useManagedRunInFlight(id, false);
   return (
     <div role="status">
-      {inFlight && (
+      {holder === "here-waiting" && (
+        <p>
+          A run of this exchange is waiting for your partner. Removing the
+          exchange stops it.
+        </p>
+      )}
+      {inFlight && holder !== "here-waiting" && (
         <p>
           A run of this exchange is under way. It may still send data to your
           partner after you remove the exchange, and this browser will hold no
@@ -708,7 +754,11 @@ function SavedExchangesEmpty() {
         with the same partner, without a new invitation. You have none yet.
       </p>
       <p>
-        <Button component="a" href={RECURRING_SETUP_HREF}>
+        <Button
+          renderRoot={(props) => (
+            <Link {...props} to="/exchange" search={RECURRING_SETUP_SEARCH} />
+          )}
+        >
           Set up a recurring exchange
         </Button>
       </p>

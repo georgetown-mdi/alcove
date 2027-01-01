@@ -589,6 +589,78 @@ describe("the run's answer to a partner terms change", () => {
     expect(expected.linkageTerms).toBe(before);
   });
 
+  test.each([
+    { name: "a no", continuable: true, answer: false },
+    {
+      name: "an answer to a change that cannot be accepted",
+      continuable: false,
+      answer: false,
+    },
+    {
+      name: "a yes the store does not take on",
+      continuable: false,
+      answer: true,
+      covered: true,
+    },
+  ])(
+    "attended, records $name as a terms change where a stop follows, and as cancelled where a stop answers",
+    async ({ continuable, answer, covered }) => {
+      const record = acceptorRecord();
+      const inputOf = covered
+        ? () => ({ record, header: headerOver(record, LINKAGE_COLUMNS) })
+        : undefined;
+      for (const [stopAnswers, failureKind] of [
+        [false, "terms-change"],
+        [true, "cancelled"],
+      ] as const) {
+        const stop = new AbortController();
+        if (covered && !stopAnswers)
+          persist.mockImplementationOnce(() => {
+            stop.abort();
+            return Promise.resolve(undefined);
+          });
+        const refused = await managedTermsChangeHandler(
+          expectation(),
+          () => {
+            if (!stopAnswers) return Promise.resolve(answer);
+            stop.abort();
+            return Promise.resolve(false);
+          },
+          undefined,
+          undefined,
+          inputOf,
+          stop.signal,
+        )(changeFor(record, continuable)).catch((error: unknown) => error);
+        stop.abort();
+
+        expect(refused).toBeInstanceOf(TermsChangeRefusedError);
+        expect(
+          rerunFailureLastRun(refused, 0, stop.signal.aborted, true),
+        ).toMatchObject({ failureKind });
+      }
+    },
+  );
+
+  test("unattended, a run stopped as it keeps the change is recorded as cancelled", async () => {
+    const stop = new AbortController();
+    keep.mockImplementationOnce(() => {
+      stop.abort();
+      return Promise.resolve();
+    });
+    const refused = await managedTermsChangeHandler(
+      expectation(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      stop.signal,
+    )(changeFor(acceptorRecord())).catch((error: unknown) => error);
+
+    expect(
+      rerunFailureLastRun(refused, 0, stop.signal.aborted, true),
+    ).toMatchObject({ failureKind: "cancelled" });
+  });
+
   test("attended, declining refuses and writes nothing", async () => {
     const change = changeFor(acceptorRecord());
     const refusal = managedTermsChangeHandler(expectation(), () =>
@@ -751,16 +823,19 @@ describe("the run's answer to a partner terms change", () => {
 describe("the run's bookkeeping", () => {
   const at = Date.parse("2026-09-29T02:00:00.000Z");
 
-  test("records a refused terms change as its own kind", () => {
+  test.each([
+    ["as its own kind", false, "terms-change"],
+    ["as cancelled where the run was stopped", true, "cancelled"],
+  ])("records a refused terms change %s", (_name, aborted, failureKind) => {
     const refusal = new TermsChangeRefusedError("x", {
       received: { added: ["county"], removed: [] },
       sent: undefined,
       partnerDeduplicate: undefined,
       otherTerms: [],
     });
-    expect(rerunFailureLastRun(refusal, at, false, true)).toMatchObject({
+    expect(rerunFailureLastRun(refusal, at, aborted, true)).toMatchObject({
       outcome: "failed",
-      failureKind: "terms-change",
+      failureKind,
     });
   });
 

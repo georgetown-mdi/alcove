@@ -236,7 +236,7 @@ export interface ManagedRunDriverConfig {
    * prompt once for a gone permission), or an operator-re-selected file. Its
    * contents are never taken from the record. */
   source: ManagedInputSource;
-  /** Cancels the rendezvous, the connection, and the exchange on unmount. It
+  /** Cancels the rendezvous, the connection, and the exchange. It
    * reaches the exchange by closing the run's open connection, which is what
    * ends the waits the partner holds (see {@link runManagedExchangeInBrowser}). */
   signal: AbortSignal;
@@ -356,9 +356,12 @@ export interface ManagedRunDriverConfig {
  * ({@link fileTerminatedDisclosure}).
  *
  * Each call is one run with its own stop: a controller that `config.signal`
- * aborts too, which this window's re-invite or relay enrollment aborts while
- * the run waits for its partner ({@link ./managedWindowRuns.ts}). A stopped
- * run raises `ManagedRunStoppedError` and records nothing.
+ * aborts too, and that a stop made in this window aborts while the run waits
+ * for its partner ({@link ./managedWindowRuns.ts}). A run stopped while it
+ * waits raises `ManagedRunStoppedError` and records nothing; one that
+ * `config.signal` cuts later fails, and is recorded as `cancelled`, except where
+ * the person's answer to a terms question is what refuses it
+ * ({@link ./managedRun.ts}).
  */
 export function runManagedExchangeInBrowser(
   config: ManagedRunDriverConfig,
@@ -781,6 +784,7 @@ export function runManagedExchangeInBrowser(
                 },
                 undefined,
                 () => termsInput,
+                signal,
               ),
               beforePayloadSend: async () => {
                 mayHaveSentAt = new Date().toISOString();

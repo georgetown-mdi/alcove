@@ -33,7 +33,8 @@
  *   of a run that may have sent take this lock, so none of them lands while an
  *   exchange is in flight. A run of this window is listed while it holds the
  *   lock ({@link ./managedWindowRuns.ts}), and a stop asked before its key
- *   exchange starts ends it.
+ *   exchange starts ends it. So does a removal of the exchange, in any window:
+ *   the run looks for the record again before the key exchange.
  *
  * - **A run uses the record as stored when it takes the lock.** The input
  *   guard and the handshake are handed the record read inside the locked
@@ -69,6 +70,7 @@ import {
   clearManagedExchangeRotationInFlight,
   dropManagedExchangePreviousSecret,
   getManagedExchange,
+  isManagedExchangeStored,
   markManagedExchangeRotationInFlight,
   persistManagedExchangeRotation,
   recordManagedExchangeLastRun,
@@ -113,11 +115,11 @@ const BOTH_CURRENT: ManagedRunSecretUsed = {
 
 /**
  * Raised when the record a run reads inside the run+rotate lock is gone,
- * does not validate, or holds a configuration only. Raised before the input
- * is read and before any connection, so it rotates nothing; the runner
- * records it under the `custody-unreadable` kind rather than the retryable
- * `transport` tier, since the same stored record refuses identically at the
- * next run.
+ * does not validate, or holds a configuration only, before the input is read
+ * and before any connection, and when the record is gone as the key exchange is
+ * about to start. Either way it rotates nothing; the runner records it under the
+ * `custody-unreadable` kind rather than the retryable `transport` tier, since the
+ * same stored record refuses identically at the next run.
  */
 export class ManagedExchangeNotRunnableError extends Error {
   constructor(id: string, cause: unknown) {
@@ -177,16 +179,12 @@ interface ManagedExchangeRunPhases<TInput, THandshake, TExchange> {
    * lock, whose terms the input is validated against.
    */
   acquireInput: (current: RunnableManagedExchangeRecord) => Promise<TInput>;
-  /** Run the authenticated handshake and yield whatever the data exchange
-   * needs, the next secret's inputs among them. Runs inside the lock, after
-   * the input guard passed; receives the acquired input, the start of the key
-   * exchange it must await after the partner connects and before the key
-   * exchange starts, whatever its role, and the record as read inside the
-   * lock, whose secret it authenticates with. The start takes the handshake
-   * role the run's connection assigned ({@link managedKeyExchangeRole}),
-   * which every later step of the store order reads; it refuses a run a stop
-   * came first for, moves it past every later stop, and on a responder run
-   * writes the durable rotation-in-flight marker. */
+  /** Run the authenticated handshake under the lock with the acquired input and
+   * the secret of `current`, and yield whatever the data exchange needs, the
+   * next secret's inputs among them. Once the partner connects and before it
+   * sends any message of the key exchange, it must await `beginKeyExchange` with
+   * its role ({@link managedKeyExchangeRole}), which refuses a stopped run or a
+   * removed exchange and writes a responder's rotation-in-flight marker. */
   handshake: (
     input: TInput,
     beginKeyExchange: (role?: HandshakeRole) => Promise<void>,
@@ -277,8 +275,9 @@ export interface ManagedExchangeRunResult<TExchange> {
  * @throws {ManagedExchangeLockUnavailableError} if `lock.ifAvailable` is set
  *   and a run is already in progress on this device.
  * @throws {ManagedExchangeNotRunnableError} if the record is gone, does not
- *   validate, or holds a configuration only when the lock is granted; no
- *   input was read and no connection made.
+ *   validate, or holds a configuration only when the lock is granted, where no
+ *   input was read and no connection made; or if the record is gone when the
+ *   key exchange is about to start, where nothing was sent in it.
  * @throws {ManagedExchangeHeldError} if the record holds a setting no run can
  *   use when the lock is granted; nothing was read, connected, or recorded.
  * @throws {ManagedInputError} if the input guard rejects (a missing file, a
@@ -352,6 +351,13 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
       async (assigned) => {
         const role = managedKeyExchangeRole(current, assigned);
         keyExchangeRole = role;
+        // Nothing is awaited between this and the line that puts the run past a
+        // stop, so a removal in this window ends the run on one side or the other.
+        if (!(await isManagedExchangeStored(record.id)))
+          throw new ManagedExchangeNotRunnableError(
+            record.id,
+            new ManagedExchangeNotStoredError(record.id),
+          );
         enterKeyExchange?.();
         if (role === "responder")
           await markManagedExchangeRotationInFlight(

@@ -89,6 +89,7 @@ function askAboutTerms(
 ): void {
   app.render(
     createElement(TermsChangeQuestion, {
+      about: undefined,
       change: {
         delta: {
           received: { added: ["county"], removed: [] },

@@ -6,7 +6,7 @@ export const UPDATE_HOLD_TEXT: Readonly<Record<AppUpdateHolder, string>> = {
   run: "An exchange is running. The update waits until it ends.",
   file: "A page has an invitation or a file open. Finish with it or leave the page.",
   results:
-    "A run's outcome is on screen, or its files are not downloaded. Download or clear the files, then leave the page.",
+    "A run's outcome is on its page, or its files are not downloaded. Read it, download or clear the files, then leave the page.",
   edits: "A change is not saved. Save it or leave the page.",
 };
 

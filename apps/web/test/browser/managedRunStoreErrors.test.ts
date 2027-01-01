@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -16,17 +16,22 @@ import {
   MANAGED_EXCHANGE_STORE_NAME,
   clearManagedExchanges,
   createManagedExchange,
+  deleteManagedExchange,
   getManagedExchange,
   putManagedExchange,
   recordManagedExchangeLastRun,
+  runTransaction,
 } from "@psi/managed/managedExchangeStore";
 import {
+  NO_SAVED_SIGN_IN_TEXT,
   REMEMBER_SIGN_IN_LABEL,
+  SAVED_SIGN_IN_TEXT,
   SIGN_IN_NOT_CHANGED_TITLE,
 } from "@recurring/ManagedSftpSignIn";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RUN_OUTCOME_UNSAVED_NOTE } from "@recurring/managedRunLaunchModel";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
+import { attendedRun } from "@recurring/attendedRuns";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { succeededRun } from "@psi/managed/managedRunRotate";
 
@@ -38,13 +43,15 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { ManagedExchangeRunResult } from "@psi/managed/managedExchangeRun";
 import type { ManagedRunDriverConfig } from "@psi/managed/managedRunDriver";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunOutputs } from "@psi/runOutputs";
 
 // A run keeps going through the store errors it does not need to stop for: a
 // success stamp the store aborts leaves the results on screen with a note that
 // the outcome was not saved, a sign-in the store refuses is said beside the
-// results, and a record read again while a run is in flight leaves the run to
-// finish.
+// results, or at the page's next visit where it was left, and a record read
+// again while a run is in flight leaves the run to finish. A page opened again
+// before a sign-in is saved shows it as saved once it is.
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -57,10 +64,11 @@ vi.mock("@psi/transport/rendezvous", async () =>
 // What a test varies about the stubbed run. `realRun` drives the real
 // run+rotate critical section with stubbed phases, its success stamp failed by
 // the store when `faultStamp` is set; otherwise the run parks on `hold` until
-// the test releases it.
+// the test releases it. The server accepts the sign-in once `accepts` settles.
 const stub = vi.hoisted(() => ({
   realRun: false,
   faultStamp: false,
+  accepts: undefined as Promise<void> | undefined,
   hold: undefined as Promise<void> | undefined,
   started: undefined as (() => void) | undefined,
   signal: undefined as AbortSignal | undefined,
@@ -78,6 +86,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
       config: ManagedRunDriverConfig,
     ): Promise<ManagedExchangeRunResult<RunOutputs>> => {
       stub.signal = config.signal;
+      if (stub.accepts !== undefined) await stub.accepts;
       config.sftpSignIn?.onAccepted?.();
       if (stub.realRun)
         return await runManagedExchange({
@@ -221,6 +230,7 @@ beforeEach(async () => {
   });
   stub.realRun = false;
   stub.faultStamp = false;
+  stub.accepts = undefined;
   stub.hold = undefined;
   stub.started = undefined;
   stub.signal = undefined;
@@ -337,6 +347,189 @@ test("a sign-in the store refuses as the server accepts it is said beside the re
     )
     .toBeInTheDocument();
   expect(await storedSignIn(created.id)).toBeUndefined();
+});
+
+describe("the sign-in of a run whose page was left", () => {
+  const notSaved = () => page.getByText(SIGN_IN_NOT_CHANGED_TITLE);
+
+  /** Run with a password given at the page, and leave the page before the
+   * server has accepted it. */
+  async function leaveBeforeItIsAccepted(
+    fields: Partial<NewManagedExchange> = {},
+  ): Promise<{ id: string; accept: () => void }> {
+    const { id } = await createManagedExchange({
+      label: "Riverbend quarterly",
+      ...SFTP_RECORD_FIELDS,
+      side: "inviter",
+      sharedSecret: generateSharedSecret(),
+      workingDirectoryHandle: await workingFolder(),
+      ...fields,
+    });
+    let accept!: () => void;
+    stub.accepts = new Promise<void>((resolve) => {
+      accept = resolve;
+    });
+    app.render(createElement(ManagedRunSurface, { id }));
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      "example-test-password",
+    );
+    await page.getByRole("button", { name: "Run exchange" }).click();
+    await vi.waitFor(() => {
+      expect(stub.signal).toBeDefined();
+    });
+    await flushPendingUpdates();
+    app.unmount();
+    return { id, accept };
+  }
+
+  async function runCompleted(id: string): Promise<void> {
+    await expect.poll(() => attendedRun(id)?.state.phase.kind).toBe("complete");
+    await expect
+      .poll(() => attendedRun(id)?.state.signInNotSaved)
+      .toBeDefined();
+  }
+
+  test("shows as saved on a page opened again before it was saved", async () => {
+    let release!: () => void;
+    stub.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const anchor = new Date(Date.now() + 7_200_000).toISOString();
+    const { id, accept } = await leaveBeforeItIsAccepted({
+      schedule: {
+        anchor,
+        intervalDays: 1,
+        windowSeconds: 10_800,
+        nextWindow: anchor,
+        consecutiveMisses: 0,
+      },
+    });
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("under SFTP sign-in. Not yet."))
+      .toBeInTheDocument();
+    // The sign-in fields take nothing during a run; the page's others do.
+    await expect
+      .element(page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }))
+      .toHaveAttribute("readonly");
+    const label = page.getByRole("textbox", { name: "Label" });
+    await userEvent.fill(label, "Riverbend annual");
+
+    accept();
+    await expect
+      .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("under SFTP sign-in. Done."))
+      .toBeInTheDocument();
+    await expect.element(label).toHaveValue("Riverbend annual");
+    expect(notSaved().query()).toBeNull();
+    release();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
+      .toBeInTheDocument();
+  });
+
+  test("is said where the stored copy can no longer be loaded", async () => {
+    const { id, accept } = await leaveBeforeItIsAccepted();
+    await runTransaction(
+      MANAGED_EXCHANGE_STORE_NAME,
+      "readwrite",
+      ({ store }) => {
+        store(MANAGED_EXCHANGE_STORE_NAME).put({ id });
+        return () => undefined;
+      },
+    );
+    accept();
+    await runCompleted(id);
+
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(
+        page.getByRole("heading", { name: "This exchange cannot be loaded" }),
+      )
+      .toBeInTheDocument();
+    await expect.element(notSaved()).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The run signed in, but this browser could not save the sign-in.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("is said beside the results when the person comes back", async () => {
+    storeFault.signIns = true;
+    const { id, accept } = await leaveBeforeItIsAccepted();
+    accept();
+    await runCompleted(id);
+
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
+      .toBeInTheDocument();
+    await expect.element(notSaved()).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The run signed in, but this browser could not save the sign-in.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("is said on a page opened before it failed, and not again once that page is left", async () => {
+    storeFault.signIns = true;
+    let release!: () => void;
+    stub.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { id, accept } = await leaveBeforeItIsAccepted();
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect.element(runButton).toBeInTheDocument();
+    expect(notSaved().query()).toBeNull();
+
+    accept();
+    await expect.element(notSaved()).toBeInTheDocument();
+    await flushPendingUpdates();
+    app.unmount();
+
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
+      .toBeInTheDocument();
+    expect(notSaved().query()).toBeNull();
+    release();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
+      .toBeInTheDocument();
+    expect(notSaved().query()).toBeNull();
+  });
+
+  test("is said where the exchange was removed in another window meanwhile", async () => {
+    const { id, accept } = await leaveBeforeItIsAccepted();
+    await deleteManagedExchange(id);
+    accept();
+    await runCompleted(id);
+
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange not found" }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "This exchange is no longer saved in this browser, so the sign-in was not saved.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
 });
 
 test("a record read again during a run leaves the run to finish", async () => {

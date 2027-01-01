@@ -56,6 +56,7 @@ import {
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
 } from "@psi/sftpServerFields";
+import { attendedRunsUnderWay, stopAttendedRun } from "@recurring/attendedRuns";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
@@ -78,6 +79,7 @@ import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedSftpConnectionSettings } from "@recurring/ManagedSftpConnectionSettings";
 import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
+import { QuestionsOverPages } from "@components/QuestionsOverPages";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
 import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
@@ -100,6 +102,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { keptInBrowser } from "./keptInBrowser";
 import { signInWithKeyFile } from "./signInWithKeyFile";
+import { untilAnswerable } from "./answerableQuestion";
 
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type {
@@ -329,7 +332,10 @@ async function replaceFromImport(
 async function openPage(id: string): Promise<void> {
   await flushPendingUpdates();
   app.unmount();
-  app.render(createElement(ManagedRunSurface, { id }));
+  app.render([
+    createElement(ManagedRunSurface, { id, key: "page" }),
+    createElement(QuestionsOverPages, { key: "questions" }),
+  ]);
   await expect
     .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
     .toBeInTheDocument();
@@ -352,17 +358,22 @@ const runButton = () => page.getByRole("button", { name: "Run exchange" });
 const passwordField = () =>
   page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
 
-/** Wait for a run started after `since` to be recorded, and return it. */
+/** Wait for a run started after `since` to be recorded and to end in this
+ * window, and return it. The run is recorded before its files are written, and
+ * a page opened anew meanwhile shows that run. */
 async function recordedRun(id: string, since: number) {
-  return await vi.waitFor(
-    async () => {
-      const { lastRun } = await stored(id);
-      if (lastRun === undefined || Date.parse(lastRun.at) < since)
-        throw new Error("no run is recorded yet");
-      return lastRun;
-    },
-    { timeout: RUN_TEST_TIMEOUT_MS - 30_000, interval: 200 },
+  const wait = { timeout: RUN_TEST_TIMEOUT_MS - 30_000, interval: 200 };
+  const recorded = await vi.waitFor(async () => {
+    const { lastRun } = await stored(id);
+    if (lastRun === undefined || Date.parse(lastRun.at) < since)
+      throw new Error("no run is recorded yet");
+    return lastRun;
+  }, wait);
+  await vi.waitFor(
+    () => expect(attendedRunsUnderWay()).not.toContain(id),
+    wait,
   );
+  return recorded;
 }
 
 /** Run at the page to its end, the CLI's side included. */
@@ -373,6 +384,12 @@ async function completeAtPage(id: string, cliId: number): Promise<void> {
   const partner = await commands.cliSftpPartyOutcome(cliId);
   expect(outcome, partner.output).toBe("succeeded");
   expect(partner, partner.output).toMatchObject({ exitCode: 0 });
+  await expect
+    .element(
+      page.getByRole("heading", { level: 1, name: /^Exchange complete/ }),
+      { timeout: RUN_TEST_TIMEOUT_MS - 30_000 },
+    )
+    .toBeInTheDocument();
 }
 
 /** Run on a schedule whose window has just opened. */
@@ -1137,6 +1154,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
           name: HOST_KEY_CONFIRM_TITLE,
         });
         await expect.element(dialog, { timeout: 30_000 }).toBeInTheDocument();
+        await untilAnswerable();
         await dialog.getByRole("button", { name: "Do not trust it" }).click();
         expect((await recordedRun(record.id, since)).outcome).toBe("failed");
         await expectNoSignIn(target, ++connections);
@@ -1147,6 +1165,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await runButton().click();
       const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
       await expect.element(dialog, { timeout: 30_000 }).toBeInTheDocument();
+      await untilAnswerable();
       await dialog.getByRole("button", { name: /^Trust/ }).click();
       await commands.waitForSharedDirectoryHello(target.id);
       const { connection } = (await stored(record.id)).exchangeFile;
@@ -1154,6 +1173,38 @@ describe("a saved exchange whose server's key is not confirmed", () => {
         server: { hostKeyFingerprint: target.hostKeyFingerprints.ed25519 },
       });
       expect([...messagesSent.values()].at(-1)).toContain(SSH_USERAUTH_REQUEST);
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+
+  passwordTest(
+    "records nothing, and says the run was stopped, where it is stopped as it asks about the server's key",
+    async () => {
+      const target = await startTarget({
+        password: PASSWORD,
+        captureRelayBytes: true,
+      });
+      const [{ record, given }] = await rememberBoth(target, null);
+      await rememberManagedSftpCredential(record, given);
+      await openPage(record.id);
+      await runButton().click();
+      await expect
+        .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }), {
+          timeout: 30_000,
+        })
+        .toBeInTheDocument();
+
+      // The dialog covers the page's own stop control.
+      stopAttendedRun(record.id);
+
+      await expect.poll(() => attendedRunsUnderWay()).toEqual([]);
+      await expect
+        .element(page.getByText("This run was stopped", { exact: true }))
+        .toBeInTheDocument();
+      expect(page.getByRole("dialog").query()).toBeNull();
+      expect((await stored(record.id)).lastRun).toBeUndefined();
+      expect(managedSftpHostKeyPins(await stored(record.id))).toEqual([]);
+      await expectNoSignIn(target, 1);
     },
     RUN_TEST_TIMEOUT_MS,
   );
@@ -1222,6 +1273,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       });
       expect(managedSftpHostKeyPins(await stored(id))).toEqual([]);
       await expectNoSignIn(to, 1);
+      await untilAnswerable();
       await keyDialog()
         .getByRole("button", { name: "Do not trust it" })
         .click();
@@ -1249,6 +1301,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await expect
         .element(keyDialog(), { timeout: 30_000 })
         .toBeInTheDocument();
+      await untilAnswerable();
       await keyDialog()
         .getByRole("button", { name: /^Trust/ })
         .click();
@@ -1290,6 +1343,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
           button.textContent.startsWith(CHECK_SERVER_KEY_LABEL),
         )?.disabled,
       ).toBe(true);
+      await untilAnswerable();
       await keyDialog()
         .getByRole("button", { name: /^Trust/ })
         .click();
@@ -1320,6 +1374,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await expect
         .element(keyDialog(), { timeout: 30_000 })
         .toBeInTheDocument();
+      await untilAnswerable();
       await keyDialog()
         .getByRole("button", { name: /^Trust/ })
         .click();
@@ -1346,6 +1401,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       await updateManagedExchangeLocalFields(id, {
         sftpSettings: settingsOf(to),
       });
+      await untilAnswerable();
       await keyDialog()
         .getByRole("button", { name: /^Trust/ })
         .click();
@@ -1472,6 +1528,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
         await expect.element(failureAlert()).toBeInTheDocument();
         await expectWrapsOnPhone();
         await openReplaceDialog([savedKey, changedKey]);
+        await untilAnswerable();
         await replaceDialog()
           .getByRole("button", { name: "Keep the saved fingerprint" })
           .click();
@@ -1482,6 +1539,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
         expect(managedSftpHostKeyPins(await stored(id))).toEqual([savedKey]);
 
         await openReplaceDialog([savedKey, changedKey]);
+        await untilAnswerable();
         await replaceDialog()
           .getByRole("button", { name: "Use the new fingerprint" })
           .click();
@@ -1551,6 +1609,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
           sftpSettings: { host: "moved.example.org" },
         });
         const edited = await stored(id);
+        await untilAnswerable();
         await replaceDialog()
           .getByRole("button", { name: "Use the new fingerprint" })
           .click();

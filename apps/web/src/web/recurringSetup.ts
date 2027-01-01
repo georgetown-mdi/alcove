@@ -2,10 +2,10 @@
  * invite flow's URL, so the flow can say where saving happens. */
 const RECURRING_SETUP_PARAM = "recurring";
 
-/** Where the "Set up a recurring exchange" entries go. A full navigation, not
- * the SPA Link: the invite flow reads the parameter from the real URL on
- * mount, and the route has no typed search schema to hold it. */
-export const RECURRING_SETUP_HREF = `/exchange?${RECURRING_SETUP_PARAM}=1`;
+/** The search of the "Set up a recurring exchange" entries' router links to
+ * `/exchange`. A number, which the router writes unquoted: the invite flow reads
+ * the parameter from the page's own URL on mount. */
+export const RECURRING_SETUP_SEARCH = { [RECURRING_SETUP_PARAM]: 1 } as const;
 
 /** The invite flow's opening line for a visitor who came to set up a
  * recurring exchange. */

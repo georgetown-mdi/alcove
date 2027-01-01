@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Button, Checkbox, Group, Text } from "@mantine/core";
 
@@ -28,6 +34,7 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import styles from "@styles/app.module.css";
 
+import type { AttendedSftpSignIn } from "./attendedRunLauncher";
 import type { GivenSftpSignIn } from "@psi/managed/managedSftpRun";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedSftpCredential } from "@psi/managed/managedSftpCredential";
@@ -134,7 +141,7 @@ export interface ManagedSftpSignInHost {
   /** What was given for the run that starts, dropped from the page, and
    * remembered once the server accepts it where that was chosen; undefined
    * where the run signs in with what is remembered. */
-  take: () => GivenSftpSignIn | undefined;
+  take: () => AttendedSftpSignIn | undefined;
   /** Whether something is remembered, absent while that is not known and for
    * an exchange that does not run over SFTP here. */
   saved: boolean | undefined;
@@ -149,11 +156,17 @@ export interface ManagedSftpSignInHost {
  * What `record`'s exchange signs in to its SFTP server with, on its page: what
  * this browser remembers, and what the operator gives for the next run. What is
  * given stays in this page's memory until a run takes it or it is remembered.
- * `rereadRecord` shows the record another tab changed.
+ * `rereadRecord` shows the record another tab changed. `notSavedByRun` is why
+ * this window's run of the exchange did not save its sign-in, whichever page
+ * started the run; this page shows it from then on and reports it with
+ * `notSavedShown`. What is remembered is read again once `runSaveSettled`.
  */
 export function useManagedSftpSignIn(
   record: ManagedExchangeRecord | undefined,
   rereadRecord: () => void,
+  notSavedByRun: string | undefined,
+  notSavedShown: () => void,
+  runSaveSettled: boolean,
 ): ManagedSftpSignInHost {
   const sftp =
     record !== undefined && managedSftpRunTarget(record) !== undefined
@@ -187,7 +200,14 @@ export function useManagedSftpSignIn(
     }
   }, [sftp]);
   // A run or another tab may have changed the record, and what is kept with it.
-  useEffect(() => void read(), [read]);
+  useEffect(() => void read(), [read, runSaveSettled]);
+
+  // A layout effect: a page with no record forgets an ended run in an effect.
+  useLayoutEffect(() => {
+    if (notSavedByRun === undefined) return;
+    setWriteFailure(notSavedByRun);
+    notSavedShown();
+  }, [notSavedByRun, notSavedShown]);
 
   const step = sftpSignInStep(given);
   useAppShellUpdateHold(step === undefined, "edits");
@@ -258,7 +278,7 @@ export function useManagedSftpSignIn(
       setWriteFailure(undefined);
       setDone(undefined);
       if (!asks || step !== undefined || shown === undefined) return undefined;
-      const signIn: GivenSftpSignIn = {
+      const signIn = {
         credential: sftpCredential(given),
         givenFor: shown,
       };
@@ -266,8 +286,8 @@ export function useManagedSftpSignIn(
       return replacing || remember
         ? {
             ...signIn,
-            onAccepted: () =>
-              void saveGiven(signIn, SAVED_TEXT, SAVE_AFTER_RUN_FAILED_TEXT),
+            save: () =>
+              saveGiven(signIn, SAVED_TEXT, SAVE_AFTER_RUN_FAILED_TEXT),
           }
         : signIn;
     },

@@ -831,12 +831,11 @@ async function occupyWindow(
       return { attempts, disposition: "succeeded", runAt: lastRun.at };
     } catch (error) {
       if (error instanceof ManagedRunStoppedError) {
-        // This window's re-invite or relay enrollment stopped the attempt
-        // before it met the partner, and queued for the lock: the next
-        // attempt runs once that lands, over the record it leaves. The
-        // suspected-compromise answer queues nothing; the loop head's read
-        // finds its schedule off. An edit of the SFTP settings queues nothing
-        // either; that read finds them.
+        // A re-invite or relay enrollment that stopped the attempt before it
+        // met the partner queued for the lock: the next attempt runs once that
+        // lands, over the record it leaves. The suspected-compromise answer, a
+        // removal and an edit of the SFTP settings queue nothing; the loop
+        // head's read finds the schedule off, the record gone or the edit.
         disposition ??= "unattempted";
         search = undefined;
         // Enrolling again at the stored registrar replaces the relay's key and

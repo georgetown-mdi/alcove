@@ -11,8 +11,8 @@ import type {
   BrowserHostKeyServer,
   BrowserHostKeyTrustDeps,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import type { ReactElement, ReactNode } from "react";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
-import type { ReactElement } from "react";
 
 /** The question the dialog asks, as its title. */
 export const HOST_KEY_CONFIRM_TITLE = "Trust this SFTP server's fingerprint?";
@@ -39,28 +39,28 @@ export const SAVED_HOST_KEY_TRUST_EFFECT =
   "fingerprint with this exchange, and later runs, scheduled ones too, " +
   "check the server against it.";
 
-interface Pending {
+/** The key a server presented, to ask about. */
+export interface HostKeyAsked {
   presented: PresentedHostKey;
   server: BrowserHostKeyServer;
   /** The fingerprints a yes replaces, none at first use. */
   saved: ReadonlyArray<string>;
+}
+
+interface Pending extends HostKeyAsked {
   answer: (trusted: boolean) => void;
 }
 
 /**
- * The first-use check of an SFTP server, for a run through either party's
- * relay: `confirmPresentedKey` shows the server and the key it presented and
- * resolves true only on the operator's yes, for
- * `establishBrowserHostKeyTrust`. Given the fingerprints a saved exchange
- * holds, it shows them too and asks which to keep
- * (`checkManagedSftpServerKey`). `trustEffect` says what a yes keeps: a
- * one-off run's by default. The caller renders `dialog`. Closing the dialog
- * answers no, as do a newer request, for the one it replaces, and the holder
- * unmounting; a request after that is answered no unasked.
+ * The first-use check of an SFTP server, for a one-off run through either
+ * party's relay: `confirmPresentedKey` shows the server and the key it
+ * presented and resolves true only on the operator's yes, for
+ * `establishBrowserHostKeyTrust`. The caller renders `dialog`. Closing the
+ * dialog answers no, as do a newer request, for the one it replaces, and the
+ * holder unmounting; a request after that is answered no unasked. A saved
+ * exchange's run asks over every page instead (`askAboutServerKey`).
  */
-export function useHostKeyConfirmation(
-  trustEffect: string = HOST_KEY_TRUST_EFFECT,
-): {
+export function useHostKeyConfirmation(): {
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
   dialog: ReactElement;
 } {
@@ -110,18 +110,48 @@ export function useHostKeyConfirmation(
     };
   }, []);
 
-  const savedCount = pending?.saved.length ?? 0;
+  const dialog = (
+    <HostKeyQuestion
+      asked={pending}
+      trustEffect={HOST_KEY_TRUST_EFFECT}
+      onAnswer={(trusted) => pending?.answer(trusted)}
+    />
+  );
+
+  return { confirmPresentedKey, dialog };
+}
+
+/**
+ * The dialog that shows an SFTP server's key and asks whether to trust it,
+ * closed while `asked` is absent. `about` leads its text, for a question shown
+ * over a page that is not the exchange's (`QuestionDialog`, `overPages`).
+ */
+export function HostKeyQuestion({
+  asked,
+  trustEffect,
+  about,
+  onAnswer,
+}: {
+  asked: HostKeyAsked | undefined;
+  /** What a yes keeps, where it replaces no fingerprint. */
+  trustEffect: string;
+  about?: ReactNode;
+  onAnswer: (trusted: boolean) => void;
+}) {
+  const savedCount = asked?.saved.length ?? 0;
   const replaces = savedCount > 0;
   const several = savedCount > 1;
   const savedOnes = several ? "saved ones" : "saved one";
-  const dialog = (
+  return (
     <QuestionDialog
-      opened={pending !== undefined}
-      onClose={() => pending?.answer(false)}
+      opened={asked !== undefined}
+      onClose={() => onAnswer(false)}
+      overPages={about !== undefined}
       title={replaces ? HOST_KEY_REPLACE_TITLE : HOST_KEY_CONFIRM_TITLE}
       says={
-        pending !== undefined && (
+        asked !== undefined && (
           <>
+            {about}
             <Text size="sm">
               {replaces
                 ? `The server presented a fingerprint other than the ${savedOnes}. ` +
@@ -147,22 +177,22 @@ export function useHostKeyConfirmation(
             <dl>
               <dt>Server</dt>
               <dd className={`${styles.mono} ${styles.wrapLongText}`}>
-                {sanitizeForDisplay(pending.server.host)}
+                {sanitizeForDisplay(asked.server.host)}
               </dd>
-              {pending.server.port !== undefined && (
+              {asked.server.port !== undefined && (
                 <>
                   <dt>Port</dt>
-                  <dd className={styles.mono}>{pending.server.port}</dd>
+                  <dd className={styles.mono}>{asked.server.port}</dd>
                 </>
               )}
               <dt>Key type</dt>
               <dd className={styles.mono}>
-                {sanitizeForDisplay(pending.presented.keyType)}
+                {sanitizeForDisplay(asked.presented.keyType)}
               </dd>
               {replaces && (
                 <dt>{several ? "Saved fingerprints" : "Saved fingerprint"}</dt>
               )}
-              {pending.saved.map((fingerprint) => (
+              {asked.saved.map((fingerprint) => (
                 <dd
                   key={fingerprint}
                   className={`${styles.mono} ${styles.wrapLongText}`}
@@ -172,7 +202,7 @@ export function useHostKeyConfirmation(
               ))}
               <dt>{replaces ? "New fingerprint" : "Fingerprint"}</dt>
               <dd className={`${styles.mono} ${styles.wrapLongText}`}>
-                {sanitizeForDisplay(pending.presented.fingerprint)}
+                {sanitizeForDisplay(asked.presented.fingerprint)}
               </dd>
             </dl>
           </>
@@ -180,19 +210,17 @@ export function useHostKeyConfirmation(
       }
     >
       <Group mt="md">
-        <Button variant="default" onClick={() => pending?.answer(false)}>
+        <Button variant="default" onClick={() => onAnswer(false)}>
           {!replaces
             ? "Do not trust it"
             : several
               ? "Keep the saved fingerprints"
               : "Keep the saved fingerprint"}
         </Button>
-        <Button onClick={() => pending?.answer(true)}>
+        <Button onClick={() => onAnswer(true)}>
           {replaces ? "Use the new fingerprint" : "Trust this fingerprint"}
         </Button>
       </Group>
     </QuestionDialog>
   );
-
-  return { confirmPresentedKey, dialog };
 }

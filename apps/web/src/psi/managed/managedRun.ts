@@ -83,12 +83,15 @@ import {
   ManagedInputError,
   managedInputFailureKind,
 } from "./managedInputGuard";
+import {
+  ManagedTermsChangeTakenOnError,
+  termsChangeAnswered,
+} from "./managedTermsProposal";
 import { RotationPersistError, failedRun, missedRun } from "./managedRunRotate";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
-import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import type { BrowserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
@@ -183,11 +186,11 @@ export interface ManagedRerunOptions {
   /**
    * The run's own controller, whose signal ends the run. Given, the run is
    * listed in this window's runs once it takes the lock
-   * ({@link ./managedWindowRuns.ts}), so a re-invite or a relay enrollment
-   * refused by it can stop it while it waits for its partner: a stop aborts
-   * this controller with a {@link ManagedRunStoppedError}, which the run
-   * raises in place of whatever the abort cut, recording nothing. A failure
-   * of the checks before the handshake is raised and recorded as itself.
+   * ({@link ./managedWindowRuns.ts}), which can stop it while it waits for its
+   * partner: a stop aborts this controller with a
+   * {@link ManagedRunStoppedError}, which the run raises in place of whatever
+   * the abort cut, recording nothing. A failure of the checks before the
+   * handshake is raised and recorded as itself.
    */
   stop?: AbortController;
   /**
@@ -241,8 +244,9 @@ export interface ManagedRerunOptions {
  *   any input read or connection, or during the run (re-mapped from the
  *   handshake's own expiry failure).
  * @throws {ManagedExchangeNotRunnableError} if the record read under the lock
- *   is gone, does not validate, or holds a configuration only; no input was
- *   read and no connection was attempted.
+ *   is gone, does not validate, or holds a configuration only, before any
+ *   input is read or connection attempted; or if the record is gone as the key
+ *   exchange is about to start, where nothing was sent in it.
  * @throws {ManagedExchangeHeldError} if the record read under the lock holds a
  *   setting no run can use; nothing was read, connected, or recorded.
  * @throws {ManagedInputError} if the input guard rejects (a missing file, a gone
@@ -567,14 +571,17 @@ export class ManagedPartnerDataUnusableError extends Error {
  * - {@link ManagedExchangeSecretChangedError}: unrecorded -- the rotation
  *   write's safety check found the secret the run began from replaced, so the
  *   record is the replacing write's.
- * - {@link ManagedRunStoppedError}: unrecorded -- this window's re-invite or
- *   relay enrollment stopped the run before its key exchange started, so
- *   nothing failed and the partner saw no key exchange.
+ * - {@link ManagedRunStoppedError}: unrecorded -- this window stopped the run
+ *   before its key exchange started, for the operator, for an operation that
+ *   needed its lock, or as its exchange was removed, so nothing failed and the
+ *   partner saw no key exchange.
  * - {@link ManagedExchangeHeldError}: unrecorded -- the record holds a setting
  *   no run can use, which its page and row read from it.
  * - {@link ManagedExchangeNotRunnableError}: records `custody-unreadable` --
  *   the stored copy the run would rotate could not be used, refused before
  *   the input or any connection, and it refuses the same way at the next run.
+ *   One found removed as the key exchange is about to start is refused with
+ *   the channel open, and leaves no record to stamp.
  * - {@link ManagedSigningIdentityMissingError}: records
  *   `signing-identity-missing` -- the run stopped before connecting, and it
  *   stops the same way until the identity is loaded here.
@@ -596,8 +603,11 @@ export class ManagedPartnerDataUnusableError extends Error {
  * the constraints on the order and the guards:
  *
  * - The refusals read before the `aborted` check are ones a teardown cannot
- *   raise. {@link isPartnerProtocolRefusal} is read after it, since a stopped
- *   run's teardown can cut a frame short and raise that refusal.
+ *   raise. A `TermsChangeRefusedError` records `terms-change`, or `cancelled`
+ *   where `aborted`, which covers a question a stop withdrew; one
+ *   {@link termsChangeAnswered} holds for records `terms-change` either way.
+ *   {@link isPartnerProtocolRefusal} is read after the `aborted` check, since a
+ *   stopped run's teardown can cut a frame short and raise that refusal.
  * - {@link isPartnerStopAtMatchingStart} is read before
  *   {@link isPartnerProtocolRefusal}, which holds for it too.
  * - {@link isPartnerStoppedSigning} is read before
@@ -675,7 +685,11 @@ export function rerunFailureLastRun(
       ...tooLargeReadingOf(error),
     };
   if (error instanceof TermsChangeRefusedError)
-    return failedRun(at, "failed", "terms-change");
+    return failedRun(
+      at,
+      "failed",
+      aborted && !termsChangeAnswered(error) ? "cancelled" : "terms-change",
+    );
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return {
       ...failedRun(at, "failed", "partner-set-too-large"),
@@ -777,8 +791,7 @@ const SIGN_IN_FAILURE_KINDS: Readonly<
  * one that is a recorded kind is met: docs/spec/MANAGED_EXCHANGE_RUNS.md,
  * "The failure kinds". `"relay-registration"` is met before connecting, once
  * the registrar did not confirm a pending registration, and `"stopped"` before
- * the rotation-in-flight marker, once this window's re-invite or relay
- * enrollment stopped the run. */
+ * the rotation-in-flight marker, once this window stopped the run. */
 export type BenignRerunOutcome =
   | "expired"
   | "custody-unreadable"
@@ -836,7 +849,7 @@ export type BenignRerunOutcome =
  * bookkeeping counterpart applies in {@link rerunFailureLastRun}, so the state a surface
  * shows and the outcome the record holds cannot disagree.
  * `"custody-unreadable"` is guarded here alone, since its stamp is always
- * written for a refusal made before any connection. A failure delivered past the
+ * written for a refusal made before the key exchange. A failure delivered past the
  * boundary is not a benign outcome here and falls through to the caller's
  * generic transport path. `"too-large"` is ungated: its copy states no
  * non-disclosure, and the refusal's own message says what was sent.

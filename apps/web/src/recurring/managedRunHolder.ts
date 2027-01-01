@@ -11,10 +11,11 @@ import type { ManagedWindowRunStage } from "@psi/managed/managedWindowRuns";
 
 /**
  * Where the run holding the lock is. `"here-waiting"`: a run in this app
- * window, still waiting for the partner, which this window can stop.
- * `"here-exchanging"`: a run in this app window past that point, which no
- * stop reaches. `"elsewhere"`: a run another window or tab of this app, or
- * the installed app, holds.
+ * window, still waiting for the partner, which an operation that waits on the
+ * lock can stop. `"here-exchanging"`: a run in this app window past that point,
+ * which no operation stops, though Stop this run cuts one the operator started.
+ * `"elsewhere"`: a run another window or tab of this app, or the installed app,
+ * holds.
  */
 export type ManagedRunHolder = "here-waiting" | "here-exchanging" | "elsewhere";
 
@@ -35,8 +36,8 @@ export function managedRunHolder(
   return lockHeld ? "elsewhere" : undefined;
 }
 
-/** Whether the holder is a run this window can stop, so a control that waits
- * on the lock offers the stop beside its note. */
+/** Whether a control that waits on the lock offers to stop the holder beside
+ * its note. */
 export function managedRunHolderCanBeStopped(
   holder: ManagedRunHolder,
 ): boolean {

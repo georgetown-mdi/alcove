@@ -1,10 +1,12 @@
 /**
- * The runs of saved exchanges a person started in this window, and the files of
- * theirs that the working folder did not take. A module store rather than page
- * state, so both outlive the exchange's page: pages read it with
- * `useSyncExternalStore` ({@link heldRuns}). It is memory alone. Closing or
- * reloading the window drops it, so the browser asks first while a run is under
- * way or a file would be lost.
+ * The runs of saved exchanges a person started in this window: where each
+ * stands, and the files of theirs that the working folder did not take. A
+ * module store rather than page state, so both outlive the exchange's page: the
+ * launcher (`./attendedRunLauncher.ts`) writes it, and pages read it with
+ * `useSyncExternalStore` ({@link attendedRun}, {@link heldRuns},
+ * {@link attendedRunsUnderWay}) and ask for a stop ({@link stopAttendedRun}). It
+ * is memory alone. Closing or reloading the window drops it, so the browser asks
+ * first while a run is under way or a file would be lost.
  *
  * Nothing of a file reaches browser storage. What is stored is a note that
  * names the files not downloaded, for a visit after the window is gone
@@ -19,14 +21,28 @@ import {
   recordRunFilesNotWritten,
 } from "@psi/parkedResultsStore";
 import { armLeavePagePrompt } from "@utils/leavePagePrompt";
+import { holdAppShellUpdateHere } from "@utils/appShellUpdateHold";
 
+import {
+  ManagedRunStoppedError,
+  stopWaitingManagedWindowRun,
+} from "@psi/managed/managedWindowRuns";
+
+import {
+  MANAGED_RUN_INITIAL,
+  managedRunInProgress,
+  managedRunReducer,
+  managedRunStoppable,
+} from "./managedRunModel";
 import { runFilesNote } from "./attendedFolderWriteModel";
 
+import type { ManagedRunAction, ManagedRunState } from "./managedRunModel";
 import type {
   ParkedResultsFallback,
   RunFileKind,
   RunFilesNotDownloaded,
 } from "@psi/parkedResults";
+import type { ManagedLoadAction } from "./managedRunLoadModel";
 
 const log = getLogger("attendedRuns");
 
@@ -65,23 +81,46 @@ export interface RunFilesToHold {
    * {@link AttendedRun.folderTook} or {@link AttendedRun.folderRefused} then
    * answers. */
   toFolder: ReadonlyArray<RunFileKind>;
-  /** Whether a page shows every file, so that one the folder took stays
-   * available until {@link AttendedRun.leaveScreen}. */
+  /** Whether the completion screen shows every file, so that one the folder took
+   * stays available until {@link leaveAttendedRun}. */
   onScreen: boolean;
 }
 
+/** The latest run of an exchange, as its page shows it. */
+export interface ShownAttendedRun {
+  /** {@link HeldRun.key} of the same run. */
+  key: number;
+  state: ManagedRunState;
+}
+
+/** What a run read or wrote of the exchange's record, for a page that is open. */
+export type AttendedRunRecordRead = Extract<
+  ManagedLoadAction,
+  { type: "record-adopted" | "local-state-reloaded" | "record-read-requested" }
+>;
+
 /** A run's handle on the store, from its start to its end. */
 export interface AttendedRun {
+  key: number;
+  /** Aborted by a stop, and by the exchange's removal while the run has not met
+   * the partner. */
+  signal: AbortSignal;
+  /** Aborted once no question of the run's is to be asked: its exchange with the
+   * partner is over, it was stopped, or the exchange was removed. */
+  questionsWithdrawn: AbortSignal;
+  /** Move the run's state. Nothing moves once the exchange was removed. */
+  dispatch: (action: ManagedRunAction) => void;
+  /** Hand the exchange's page, where one is open, what the run read of the
+   * record. A page opened later reads the store itself. */
+  recordRead: (read: AttendedRunRecordRead) => void;
+  /** The exchange with the partner is over, completed or not. */
+  exchangeEnded: () => void;
   hold: (held: RunFilesToHold) => void;
   folderTook: (kinds: ReadonlyArray<RunFileKind>) => void;
   folderRefused: (
     kinds: ReadonlyArray<RunFileKind>,
     fallback: ParkedResultsFallback | undefined,
   ) => void;
-  /** The person followed the link to a file. */
-  downloaded: (kind: RunFileKind) => void;
-  /** The page that showed every file of the run is gone. */
-  leaveScreen: () => void;
   /** The run is over, its folder writes included: a file the folder has not
    * answered for is in this window alone. */
   end: () => void;
@@ -97,6 +136,10 @@ interface StoredFile extends HeldRunFile {
 interface StoredRun {
   readonly id: string;
   readonly key: number;
+  readonly stop: AbortController;
+  readonly questions: AbortController;
+  /** Replaced, never changed in place, so that a page sees each change. */
+  shown: ShownAttendedRun;
   runAt: string;
   stopped: boolean;
   fallback: ParkedResultsFallback | undefined;
@@ -111,9 +154,17 @@ interface StoredRun {
 }
 
 const runs = new Set<StoredRun>();
+/** The run of each exchange its page shows: the latest, until the page has shown
+ * how it ended and was left. */
+const shownRuns = new Map<string, StoredRun>();
 const listeners = new Set<() => void>();
+const recordListeners = new Map<
+  string,
+  Set<(read: AttendedRunRecordRead) => void>
+>();
 const NO_RUNS: ReadonlyArray<HeldRun> = [];
 let snapshots = new Map<string, ReadonlyArray<HeldRun>>();
+let underWayIds: ReadonlyArray<string> = [];
 let nextKey = 1;
 
 /** The note writes and clears of each exchange, one after another, so that a
@@ -122,6 +173,7 @@ const noteWrites = new Map<string, Promise<void>>();
 
 let disarmRunPrompt: (() => void) | undefined;
 let disarmFilesPrompt: (() => void) | undefined;
+let releaseOutcomeHold: (() => void) | undefined;
 
 function runsOf(id: string): Array<StoredRun> {
   return [...runs].filter((run) => run.id === id);
@@ -162,6 +214,16 @@ function syncPrompts(): void {
     disarmFilesPrompt?.();
     disarmFilesPrompt = undefined;
   }
+  // How a run ended is nowhere but here until its page has shown it.
+  const ended = [...shownRuns.values()].some(
+    ({ shown }) =>
+      shown.state.phase.kind !== "idle" && shown.state.phase.kind !== "running",
+  );
+  if (ended) releaseOutcomeHold ??= holdAppShellUpdateHere("results");
+  else {
+    releaseOutcomeHold?.();
+    releaseOutcomeHold = undefined;
+  }
 }
 
 function changed(id: string): void {
@@ -173,6 +235,10 @@ function changed(id: string): void {
   if (held.length > 0) next.set(id, held);
   else next.delete(id);
   snapshots = next;
+  const underWay = [...runs]
+    .filter((run) => run.underWay && !run.dropped)
+    .map((run) => run.id);
+  if (underWay.join() !== underWayIds.join()) underWayIds = underWay;
   syncPrompts();
   for (const listener of listeners) listener();
 }
@@ -255,15 +321,32 @@ function updateFiles(
 
 function drop(run: StoredRun): void {
   run.dropped = true;
+  run.questions.abort();
+  if (shownRuns.get(run.id) === run) shownRuns.delete(run.id);
   keepFiles(run, []);
 }
 
-/** Start a run of the exchange `id`: the browser asks before the window closes
- * until {@link AttendedRun.end}. */
+function dispatch(run: StoredRun, action: ManagedRunAction): void {
+  if (run.dropped) return;
+  const state = managedRunReducer(run.shown.state, action);
+  if (state === run.shown.state) return;
+  run.shown = { key: run.key, state };
+  changed(run.id);
+}
+
+/** Start a run of the exchange `id`, which its page then shows: the browser asks
+ * before the window closes until {@link AttendedRun.end}. */
 export function beginAttendedRun(id: string): AttendedRun {
+  const key = nextKey++;
   const run: StoredRun = {
     id,
-    key: nextKey++,
+    key,
+    stop: new AbortController(),
+    questions: new AbortController(),
+    shown: {
+      key,
+      state: managedRunReducer(MANAGED_RUN_INITIAL, { type: "run-started" }),
+    },
     runAt: "",
     stopped: false,
     fallback: undefined,
@@ -274,8 +357,21 @@ export function beginAttendedRun(id: string): AttendedRun {
     noted: "",
   };
   runs.add(run);
+  shownRuns.set(id, run);
   changed(id);
   return {
+    key,
+    signal: run.stop.signal,
+    questionsWithdrawn: run.questions.signal,
+    dispatch: (action) => dispatch(run, action),
+    recordRead: (read) => {
+      if (run.dropped) return;
+      for (const listener of recordListeners.get(id) ?? []) listener(read);
+    },
+    exchangeEnded: () => {
+      run.questions.abort();
+      dispatch(run, { type: "exchange-ended" });
+    },
     hold: ({ runAt, stopped, files, toFolder, onScreen }) => {
       if (run.dropped) {
         for (const { url } of files) window.URL.revokeObjectURL(url);
@@ -298,13 +394,9 @@ export function beginAttendedRun(id: string): AttendedRun {
       run.fallback = fallback;
       updateFiles(run, kinds, { place: "window" });
     },
-    downloaded: (kind) => updateFiles(run, [kind], { downloaded: true }),
-    leaveScreen: () => {
-      run.onScreen = false;
-      updateFiles(run, [], {});
-    },
     end: () => {
       run.underWay = false;
+      dispatch(run, { type: "run-settled" });
       if (run.files.length === 0) runs.delete(run);
       updateFiles(
         run,
@@ -318,12 +410,83 @@ export function beginAttendedRun(id: string): AttendedRun {
   };
 }
 
-/** Call `listener` each time what this window holds changes. */
-export function subscribeHeldRuns(listener: () => void): () => void {
+/** Call `listener` each time a run of this window or what it holds changes. */
+export function subscribeAttendedRuns(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** Call `listener` with what a run of `id` reads of the record. */
+export function onAttendedRunRecordRead(
+  id: string,
+  listener: (read: AttendedRunRecordRead) => void,
+): () => void {
+  const ofId = recordListeners.get(id) ?? new Set();
+  recordListeners.set(id, ofId.add(listener));
+  return () => {
+    ofId.delete(listener);
+    if (ofId.size === 0) recordListeners.delete(id);
+  };
+}
+
+/** The run of `id` its page shows, or `undefined` where there is none. The same
+ * object until its state changes. */
+export function attendedRun(id: string): ShownAttendedRun | undefined {
+  return shownRuns.get(id)?.shown;
+}
+
+/** The exchanges this window runs at the moment. The same array until one starts
+ * or ends. */
+export function attendedRunsUnderWay(): ReadonlyArray<string> {
+  return underWayIds;
+}
+
+/** Take down the failure of the run `id`'s page shows, which a recovery
+ * answered. */
+export function clearAttendedRunFailure(id: string): void {
+  const run = shownRuns.get(id);
+  if (run !== undefined) dispatch(run, { type: "failure-cleared" });
+}
+
+/** The exchange's page took over saying why the sign-in its run was given was
+ * not saved. */
+export function noteSignInNotSavedShown(id: string): void {
+  const run = shownRuns.get(id);
+  if (run !== undefined) dispatch(run, { type: "sign-in-not-saved-shown" });
+}
+
+/**
+ * The page that showed the run `key` no longer does. Where the run has ended its
+ * outcome was seen and is forgotten, and the files the folder did not take are
+ * offered with those of earlier runs. A run in progress is left as it is, for the
+ * page's next visit.
+ */
+export function leaveAttendedRun(key: number): void {
+  for (const run of shownRuns.values()) {
+    if (run.key !== key || managedRunInProgress(run.shown.state)) continue;
+    shownRuns.delete(run.id);
+    run.onScreen = false;
+    keepFiles(run, trimmed(run, run.files));
+    changed(run.id);
+  }
+}
+
+/**
+ * Stop the run of `id` in progress, unless its exchange with the partner is over.
+ * One that waits for its partner ends as a re-invite's stop ends it and records
+ * nothing; one past that point is cut, which ends the partner's run too.
+ */
+export function stopAttendedRun(id: string): void {
+  const run = shownRuns.get(id);
+  if (run === undefined || !managedRunStoppable(run.shown.state)) return;
+  run.questions.abort();
+  const waiting = stopWaitingManagedWindowRun(id);
+  if (waiting === "exchanging") run.stop.abort();
+  // The run has not taken the lock, so this window does not list it.
+  else if (waiting === undefined)
+    run.stop.abort(new ManagedRunStoppedError(id));
 }
 
 /** The runs of `id` whose files this window holds and no completion screen
@@ -371,17 +534,26 @@ export async function clearHeldRuns(
   });
 }
 
-/** Drop every file of a removed exchange's runs. One still under way holds
- * nothing once it ends. */
+/**
+ * Stop a removed exchange's run that still waits for its partner, one a schedule
+ * started in this window included, and drop every run's files. A run past that
+ * point goes on, and holds nothing once it ends.
+ */
 export function dropRunsOfRemovedExchange(id: string): void {
-  for (const run of runsOf(id)) drop(run);
+  const listed = stopWaitingManagedWindowRun(id);
+  for (const run of runsOf(id)) {
+    if (listed === undefined && managedRunStoppable(run.shown.state))
+      run.stop.abort(new ManagedRunStoppedError(id));
+    drop(run);
+  }
   changed(id);
 }
 
 /** @internal */
 export function resetAttendedRuns(): void {
-  const ids = new Set([...runs].map((run) => run.id));
-  for (const run of [...runs]) {
+  const ids = new Set([...runs, ...shownRuns.values()].map((run) => run.id));
+  for (const run of [...runs, ...shownRuns.values()]) {
+    if (managedRunStoppable(run.shown.state)) run.stop.abort();
     drop(run);
     runs.delete(run);
   }

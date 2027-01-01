@@ -128,20 +128,28 @@ ownership](../notes/managed-exchange-design.md#single-device-ownership).
 A re-invite or a relay enrollment refused by a run in the same app window that
 is still waiting for its partner offers one control that stops that run and
 then performs the operation ("Stop the waiting run and re-invite", "Stop the
-waiting run and enroll"). The run decides whether the stop lands, not the
-page. Each run has its own stop, and is listed in its window's runs from
-taking the lock to releasing it (`apps/web/src/psi/managed/managedWindowRuns.ts`).
+waiting run and enroll"). **Stop this run**, which the exchange's page offers for
+a run the operator started and not for a scheduled one, and the removal of the
+exchange in the run's own window, make the same stop with no operation to
+follow. The run decides whether the stop lands, not the page. Each run has its
+own stop, and is listed in its window's runs from taking the lock to releasing
+it (`apps/web/src/psi/managed/managedWindowRuns.ts`).
 Inside the lock, immediately before its key exchange starts, where a responder
 run writes the [rotation-in-flight marker](#the-rotation-in-flight-marker),
 the run checks for a stop, whatever its role: one asked
 before that check ends the run with nothing rotated and nothing recorded, and
 one asked after it is refused, the page then stating that the run is
-exchanging data with the partner. A stop asked after the channel opened but
-before the check still lands, and the partner sees no key exchange. A run
-whose checks before the handshake fail on their own -- the stored copy, its
-expiry, or the input -- ends on that failure whether or not a stop was asked
-meanwhile, and records and reports it as a run no stop was asked of does; the
-operation still follows once the lock is free.
+exchanging data with the partner. There, **Stop this run** cancels a run the
+operator started instead: its connection closes, which ends the partner's run
+too, and it records a `"cancelled"` failure, except where the person's answer to
+a terms question is what refuses the run ([A refused terms
+change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)). No control stops a scheduled run
+past that check, and a removal leaves either kind to go on. A stop asked after
+the channel opened but before the check still lands, and the partner sees no
+key exchange. A run whose checks before the handshake fail on their own -- the
+stored copy, its expiry, or the input -- ends on that failure whether or not a
+stop was asked meanwhile, and records and reports it as a run no stop was asked
+of does; the operation still follows once the lock is free.
 
 After the stop the operation requests the lock queued rather than with
 `ifAvailable`. Web Locks grants an exclusive lock to queued requests in the
@@ -154,6 +162,13 @@ stored. A stopped attended run records nothing. The [suspected-compromise
 answer](MANAGED_EXCHANGE_RUNS.md#the-suspected-compromise-answer) makes the
 same stop with no operation to queue. No signal crosses windows: a
 run another window or tab, or the installed app, holds is only described.
+
+**A removal from another window ends a run at its key exchange.** Immediately
+before the check for a stop, each run, whatever its role and attended or not,
+reads whether its exchange is still stored, and ends where it is not
+(`beginKeyExchange`, `apps/web/src/psi/managed/managedExchangeRun.ts`). The
+partner's channel has opened by then, and no message of the key exchange is sent
+on it. A removal committed after that read does not stop the run.
 
 ### Persist-before-success ordering
 

@@ -110,8 +110,11 @@ const usedLabel = (name: string) => `How ${isolatedColumnName(name)} is used`;
 
 // The exchange screens touch the router boundary (the lobby's Links). This
 // suite asserts the screen's structure, landmarks, and tokens, not navigation.
+const navigations = vi.hoisted(() => [] as Array<unknown>);
 vi.mock("@tanstack/react-router", async () =>
-  (await import("./moduleMocks")).reactRouterMock(),
+  (await import("./moduleMocks")).reactRouterMock({
+    onNavigate: (options) => navigations.push(options),
+  }),
 );
 
 // Swap the mint per-test to drive the create action's failure paths, which a
@@ -517,13 +520,7 @@ describe("quick path", () => {
 
   test("the example-data link opens the invite screen and downloads nothing", async () => {
     const downloads = captureDownloads();
-    const destinations: Array<string> = [];
-    const refuseNavigation = (event: NavigateEvent) => {
-      const destination = new URL(event.destination.url);
-      destinations.push(`${destination.pathname}${destination.search}`);
-      event.preventDefault();
-    };
-    navigation.addEventListener("navigate", refuseNavigation);
+    navigations.length = 0;
     try {
       app.render(createElement(WebLobby));
       const demoLink = page.getByRole("button", {
@@ -543,11 +540,10 @@ describe("quick path", () => {
 
       await demoLink.click();
       await vi.waitFor(() =>
-        expect(destinations).toEqual(["/exchange?demo=1"]),
+        expect(navigations).toEqual([{ to: "/exchange", search: { demo: 1 } }]),
       );
       expect(downloads.captured).toEqual([]);
     } finally {
-      navigation.removeEventListener("navigate", refuseNavigation);
       downloads.restore();
     }
   });

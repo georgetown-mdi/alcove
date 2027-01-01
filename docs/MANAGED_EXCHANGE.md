@@ -816,12 +816,25 @@ under the same name, and never keeps it in this browser.
 
 An attended re-run also writes its results, its signed receipt, and its record
 into the working folder, beside the downloads its completion screen offers.
-Leaving the page stops a run that is still exchanging with your partner. Once
-the exchange is over, leaving the page stops nothing: the run finishes and
-writes its files wherever you are in the app. Where the browser asks again for
+Where the browser asks again for
 folder access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
 completion screen says so and still offers the download.
+
+**Leaving the page does not stop a run you started.** It goes on while you use
+other pages of the app, until you close or reload the window. Your list of
+recurring exchanges says "Running now." for it, and the exchange's page shows
+how far it is, or how it ended.
+
+- **A question the run asks shows on whichever page is open**, such as whether to
+  accept your partner's changed terms, and names the exchange. Opening another
+  page, or clicking outside the question, does not answer it. Two questions are
+  asked one after the other.
+- **Stop this run**, on the exchange's page, ends the run. While the run still
+  waits for your partner, nothing was sent, and nothing is recorded. Once it is
+  exchanging data, your partner's run ends too, and some of your columns may
+  have been sent: check the [accounting of
+  disclosures](#the-accounting-of-disclosures).
 
 **If you leave the page of a run you started**, the files that are not in the
 folder stay in the window that ran the exchange until you close or reload it.
@@ -1960,8 +1973,9 @@ page says the schedule is still on.
 
 A run in the same window that is still waiting for your partner is stopped with
 the answer, and the page says so. A run that has already met your partner goes
-on, and the page says that instead. A run in another window or tab, or in the
-installed app, is not stopped.
+on, and the page says that instead. If you started that run and then stop it, the
+page says if some of your columns may have been sent. A run in another window or
+tab, or in the installed app, is not stopped.
 
 Versions 0.9.0-beta.1 and 0.9.0-beta.2 instead put the exchange on hold: they
 skipped its scheduled runs and refused invitations until you cleared the answer.
@@ -1976,7 +1990,9 @@ control creates an invitation either, and the page says where the run is:
   invitation. A scheduled run stopped this way is not counted as a missed
   window, and its window's next attempt uses the new invitation.
 - **In this window, exchanging data with your partner.** It can no longer be
-  stopped this way; the controls return when it ends.
+  stopped this way; the controls return when it ends. If you started it,
+  **Stop this run** ends it, and your partner's run too. A scheduled run has
+  no such button.
 - **In another window or tab, or the installed app.** Closing that window
   ends it. For a scheduled run, turning off the schedule under Local settings
   ends the scheduled window after its current attempt, within about 10
@@ -2364,7 +2380,8 @@ change the run can go on under is shown as the command line shows it ([When your
 partner's terms change](CLI.md#when-your-partners-terms-change)), and one that
 stops the run is shown as a terms update is.
 
-- **A run you started from this page** asks. **Accept** saves your partner's
+- **A run you started from this page** asks, on whichever page of the app is
+  open. **Accept** saves your partner's
   terms and the run continues under them, except that a change to the linkage
   fields, keys, algorithm, strategy, or output direction, or to your partner's
   `deduplicate`, saves the terms and stops the run, and the next run uses them.
@@ -2744,9 +2761,11 @@ The files this window holds of runs you started go too. The confirmation says to
 the accounting first if they must be kept. For an
 exchange whose page cannot open, because part of its saved state cannot be read,
 the confirmation says the accounting cannot be read and is removed with the
-exchange. While a run of the exchange is under way, in this tab or another, the
-confirmation says so: removing the exchange does not stop the run, which may
-still send data to your partner, and this browser keeps no record of that run.
+exchange. Removing the exchange stops a run of it that still waits for your
+partner, and nothing is sent after the removal. In another window that run ends
+once your partner connects. A run already exchanging data goes on: it may still
+send data to your partner, and this browser keeps no record of it. While a run
+is under way, in this tab or another, the confirmation says which.
 Removal is local: it does not notify your partner, whose copy stands
 until they remove it or a re-invite replaces it. It is not secret expiry: it
 erases this party's stored information whatever the secret's state. Removal

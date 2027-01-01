@@ -122,6 +122,7 @@ const navigation = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock({
     onNavigate: (options) => navigation.calls.push(options),
+    resolveLinks: true,
   }),
 );
 

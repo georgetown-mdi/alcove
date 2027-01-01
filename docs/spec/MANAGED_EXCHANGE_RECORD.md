@@ -682,7 +682,7 @@ sent to the partner, who edits their own record.
   the pins: the pin, not the relay, is what a run checks the server by.
 - **The new server's key.** After such a save the page reads the new server's
   key through the relay without signing in and asks with the first-use dialog
-  (`checkManagedSftpServerKey`). Where the operator declines or leaves, the
+  (`checkManagedSftpServerKey`). Where the operator declines, the
   record stays with no pin, and a control on the page asks again. While a run
   started on the page is under way, a save asks nothing and the control is
   withheld until the run has ended, since the run can have a question of its own

@@ -58,7 +58,7 @@ function resolvedLinkHref(to: string, params: unknown, hash: unknown): string {
 
 /**
  * Stubs `@tanstack/react-router` down to the boundary the component suites touch:
- * `Link` as a plain anchor exposing `to` as its `href` (resolved, under
+ * `Link` as a plain anchor exposing `to` and `search` as its `href` (resolved, under
  * {@link ReactRouterMockOptions.resolveLinks}), `useNavigate` as a function
  * returning a navigate that does nothing beyond `onNavigate`, and `useRouter`
  * as a router whose `invalidate` does nothing beyond `onInvalidate`.
@@ -73,13 +73,21 @@ export function reactRouterMock(options: ReactRouterMockOptions = {}) {
       to,
       children,
       activeOptions: _activeOptions,
+      search,
       ...rest
     }: {
       to?: string;
       children?: ReactNode;
       activeOptions?: unknown;
+      search?: Record<string, unknown>;
       [prop: string]: unknown;
     }) => {
+      const query =
+        search === undefined
+          ? ""
+          : `?${Object.entries(search)
+              .map(([name, value]) => `${name}=${String(value)}`)
+              .join("&")}`;
       if (options.resolveLinks === true) {
         const { params, hash, ...anchorProps } = rest;
         return createElement(
@@ -87,14 +95,16 @@ export function reactRouterMock(options: ReactRouterMockOptions = {}) {
           {
             ...anchorProps,
             href:
-              typeof to === "string" ? resolvedLinkHref(to, params, hash) : "#",
+              typeof to === "string"
+                ? resolvedLinkHref(`${to}${query}`, params, hash)
+                : "#",
           },
           children,
         );
       }
       return createElement(
         "a",
-        { ...rest, href: typeof to === "string" ? to : "#" },
+        { ...rest, href: typeof to === "string" ? `${to}${query}` : "#" },
         children,
       );
     },
