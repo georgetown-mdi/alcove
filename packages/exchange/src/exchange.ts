@@ -65,6 +65,7 @@ import {
   PAYLOAD_RECEIVE_UNCONFIRMED_ABORT_REASON,
   PAYLOAD_RECEIVE_UNRECORDED_ABORT_REASON,
   TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
+  abortOnFailure,
   afterFirstFrameNotAbort,
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
@@ -101,6 +102,7 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
 } from "@alcove/connection/frameSize";
 import {
+  localPartyFansOut,
   partyFansOut,
   psiElementBounds,
   singlePassIrreducibleReplyBytes,
@@ -196,13 +198,6 @@ import type {
   DualSignedRecord,
   ReceiptContent,
 } from "@alcove/records/signedReceipt";
-
-export {
-  assertPresentedDeduplicateMatchesInvitation,
-  resolveBothDirectionsDisclosePayload,
-  resolveDirectionDisclosesPayload,
-} from "./internal/termsRefusals.ts";
-export type { PayloadDisclosureDirections } from "./internal/termsRefusals.ts";
 
 /**
  * The settings of an exchange file that govern data preparation. The CLI and
@@ -891,22 +886,6 @@ export function prepareForExchange(
     termsStatingDeclaredPayloadSend(linkageTerms, metadata),
   );
 
-  // Pre-flight a browser party's single-pass ceiling: a coarse, ONE-PARTY
-  // lower bound. It sees only this party's own row count, never the partner's
-  // or either side's distinct-value counts (not computed locally or
-  // exchanged), so it cannot replace the authoritative, symmetric two-party
-  // check in linkViaSinglePassPSI, which runs once both record counts are
-  // exchanged. Applies to either role: the ceiling is symmetric (a receiver
-  // holds both encrypted sets resident, bounded exactly as the sender's), so
-  // this party's own count predicts an abort regardless of which side it
-  // plays. A command-line party has no ceiling before contact.
-  //
-  // Ordered behind the fan-out refusal above, so a fan-out a strategy cannot
-  // match is refused for that rather than for size. An OperatorConfigError
-  // naming only this party's own counts and a fixed constant -- no
-  // partner-authored content, so the accept path never echoes invitation
-  // text through it.
-  //
   // Sanitize the key names for display: on the accept side these come from the
   // partner's invitation (charset-unconstrained), and the operator already
   // reviewed the same escaped form when agreeing to the terms (displayInvitation).
@@ -956,9 +935,24 @@ export function prepareForExchange(
   // partner reads: its rows times the factor its own cleaning fans them out by.
   // The dataset is what reports that factor, so a fan-out on a field no linkage
   // key reads declares nothing.
-  const declaredRecordCount =
-    rawRows.length * localFanOutFactor(dataset.declaresFanOut);
+  const localFactor = localFanOutFactor(dataset.declaresFanOut);
+  const declaredRecordCount = rawRows.length * localFactor;
 
+  // Pre-flight a browser party's single-pass ceiling: a coarse, one-party
+  // lower bound. It sees only this party's own row count, never the partner's
+  // or either side's distinct-value counts (not computed locally or
+  // exchanged), so it cannot replace the authoritative, symmetric two-party
+  // check in linkViaSinglePassPSI, which runs once both record counts are
+  // exchanged. Applies to either role: the ceiling is symmetric (a receiver
+  // holds both encrypted sets resident, bounded exactly as the sender's), so
+  // this party's own count predicts an abort regardless of which side it
+  // plays. A command-line party has no ceiling before contact.
+  //
+  // Ordered behind the fan-out refusal above, so a fan-out a strategy cannot
+  // match is refused for that rather than for size. An OperatorConfigError
+  // naming only this party's own counts and a fixed constant -- no
+  // partner-authored content, so the accept path never echoes invitation
+  // text through it.
   if (
     singlePassValueSlotCeiling !== undefined &&
     runsSinglePassLink(linkageTerms) &&
@@ -973,9 +967,11 @@ export function prepareForExchange(
       limit: "browser-dataset",
       recordCount: declaredRecordCount,
       linkageKeyCount: linkageTerms.linkageKeys.length,
-      ...(partyFansOut(linkageRounds(linkageTerms.linkageKeys).length, {
+      ...(localPartyFansOut(
+        linkageRounds(linkageTerms.linkageKeys).length,
         effectiveKeyCount,
-      }) || dataset.declaresFanOut
+        localFactor,
+      )
         ? { fansOut: true as const }
         : {}),
       ...(widestRoundValues(declaredRecordCount, linkageTerms) <=
@@ -1023,11 +1019,7 @@ export function prepareForExchange(
   return {
     metadata,
     linkageTerms,
-    // A self-facing operator note, passed through untouched from the local
-    // config to the record builder; absent when the config omits it.
     retentionDisposition: exchangeDataSpec.retentionDisposition,
-    // A local output-composition setting, passed through untouched from the
-    // local config to the result formatter; absent when the config omits it.
     includeOwnColumns: exchangeDataSpec.includeOwnColumns,
     includeMatchingKey: exchangeDataSpec.includeMatchingKey,
     // The invitation commitment expectedPartnerDeduplicate (the partner's
@@ -1619,8 +1611,6 @@ export interface RunExchangeOptions {
   verbosity?: number;
 }
 
-export { PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON };
-
 /**
  * The most values a party's set for one linkage key can hold: its declared
  * record count, which includes its own fan-out, times the widest key's declared
@@ -1896,12 +1886,11 @@ export async function runExchange(
   if (handshakeRole === "initiator" && partnerStored !== undefined) {
     const termsConn = conn;
     conn = afterFirstFrameNotAbort(termsConn, async () => {
-      try {
-        await partnerStored();
-      } catch (err) {
-        await sendAbort(termsConn, [PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON]);
-        throw err;
-      }
+      await abortOnFailure(
+        termsConn,
+        PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
+        partnerStored,
+      );
     });
   }
   for (const warning of warnings) onWarning(warning);
@@ -1933,18 +1922,17 @@ export async function runExchange(
     linkageTerms,
     partnerTerms,
   );
+  const { onPayloadReceiveFill } = options;
   if (
-    options.onPayloadReceiveFill !== undefined &&
+    onPayloadReceiveFill !== undefined &&
     payloadReceiveFillColumns !== undefined &&
     payloadReceiveFillColumns.length > 0
   ) {
-    let answer: PayloadReceiveFillAnswer;
-    try {
-      answer = await options.onPayloadReceiveFill(payloadReceiveFillColumns);
-    } catch (err) {
-      await sendAbort(conn, [PAYLOAD_RECEIVE_UNCONFIRMED_ABORT_REASON]);
-      throw err;
-    }
+    const answer = await abortOnFailure(
+      conn,
+      PAYLOAD_RECEIVE_UNCONFIRMED_ABORT_REASON,
+      () => onPayloadReceiveFill(payloadReceiveFillColumns),
+    );
     if (!answer.accepted) {
       await sendAbort(conn, [PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON]);
       throw answer.refusal;
@@ -1956,9 +1944,8 @@ export async function runExchange(
   // decided the moment the partner's terms arrive, so both are held here, at
   // the same point and for the same reason as the deduplicate check above:
   // before the bootstrap frame, before any linkage key, and before any payload
-  // row moves. The
-  // signature swap holds the same pair again at the point of use. See
-  // assertReceiptBindingsOrAbort.
+  // row moves. The signature swap holds the same pair again at the point of
+  // use. See assertReceiptBindingsOrAbort.
   // The partner's certificate is resolved against the pin at the same point,
   // so the value the signature swap verifies against is settled before
   // anything is disclosed. See resolvePartnerCertificateOrAbort.
@@ -2016,34 +2003,19 @@ export async function runExchange(
   // After every check above that can refuse the run, so a refused run's caller
   // has written nothing, and before the fill below, which the caller records
   // into what this step writes.
-  if (options.onTermsExchanged !== undefined) {
-    try {
-      await options.onTermsExchanged();
-    } catch (err) {
-      await sendAbort(conn, [TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON]);
-      throw err;
-    }
-  }
+  await abortOnFailure(conn, TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON, () =>
+    options.onTermsExchanged?.(),
+  );
 
   // Record the fill after every terms-time refusal, so a refused run records
   // nothing though the confirmation above may already have asked, and before
   // the bootstrap frame and any key or payload moves, so the caller has
-  // recorded it before this run receives anything under it.
-  if (
-    options.onPayloadReceiveFilled !== undefined &&
-    payloadReceiveFillColumns !== undefined
-  ) {
-    const columns = payloadReceiveFillColumns;
-    try {
-      await options.onPayloadReceiveFilled(columns);
-    } catch (err) {
-      // Best-effort abort before the throw, as the deduplicate refusal above
-      // sends one: the failure is this party's own, so the reason is a fixed
-      // literal naming no value.
-      await sendAbort(conn, [PAYLOAD_RECEIVE_UNRECORDED_ABORT_REASON]);
-      throw err;
-    }
-  }
+  // recorded it before this run receives anything under it. A failure is this
+  // party's own, so the abort's reason is a fixed literal naming no value.
+  if (payloadReceiveFillColumns !== undefined)
+    await abortOnFailure(conn, PAYLOAD_RECEIVE_UNRECORDED_ABORT_REASON, () =>
+      options.onPayloadReceiveFilled?.(payloadReceiveFillColumns),
+    );
 
   // Surface a present-but-malformed partner advertisement as a diagnostic. The
   // value was already dropped by the fail-soft parse (partnerHostKey is
@@ -2124,6 +2096,8 @@ export async function runExchange(
     senderDisclosesPayload,
   );
 
+  const singlePass = runsSinglePassLink(linkageTerms);
+
   // This is where a front end reads the run's resolved shape. It holds the two
   // entitlements as well as the cardinality because the copy composed from it
   // speaks about a result file and about what the partner reads, and neither
@@ -2139,7 +2113,7 @@ export async function runExchange(
     partnerRecordCount,
     localExpectsOutput: linkageTerms.output.expectsOutput,
     partnerAssociationTableWithheld:
-      runsSinglePassLink(linkageTerms) && isReceiver && withholdSenderTable,
+      singlePass && isReceiver && withholdSenderTable,
   });
 
   const linkageKeyIterables = rounds.map((round) =>
@@ -2175,10 +2149,10 @@ export async function runExchange(
     effectiveKeyCount,
     recordCount: partnerRecordCount,
   };
-  const elementBounds = psiElementBounds(
-    isReceiver ? partnerSize : localSize,
-    isReceiver ? localSize : partnerSize,
-  );
+  const [senderSize, receiverSize] = isReceiver
+    ? [partnerSize, localSize]
+    : [localSize, partnerSize];
+  const elementBounds = psiElementBounds(senderSize, receiverSize);
 
   // A cascade or count-only round exchanges one key's sets at a time, sent in
   // parts, each held to the receive ceilings; a single-pass run is weighed by
@@ -2188,7 +2162,7 @@ export async function runExchange(
   // maximum too, since its round sizes depend on the resolved role, which the
   // start-of-exchange check did not know; at that maximum a cascade's first
   // round is left to that check and to the round's own refusal.
-  const roundsSentInParts = !runsSinglePassLink(linkageTerms);
+  const roundsSentInParts = !singlePass;
   if (roundsSentInParts) {
     await options.checkPartnerRoundCapacity?.(
       partnerRoundValues(partnerRecordCount, linkageTerms),
@@ -2202,23 +2176,20 @@ export async function runExchange(
         options.onPsiProgress,
       );
   } else {
-    const keyCount = linkageRounds(linkageTerms.linkageKeys).length;
+    const requestCap = singlePassRequestByteCap(receiverSize);
     const replyCap = singlePassReplyByteCap(
-      keyCount,
-      isReceiver ? partnerSize : localSize,
-      isReceiver ? localSize : partnerSize,
-      singlePassRequestByteCap(isReceiver ? localSize : partnerSize),
-    );
-    const requestCap = singlePassRequestByteCap(
-      isReceiver ? localSize : partnerSize,
+      rounds.length,
+      senderSize,
+      receiverSize,
+      requestCap,
     );
     const fileSync = conn.outboundFileSyncFrameBound?.() !== undefined;
     // A run over the ceiling can never fit, so it is refused before any
     // memory check that would ask for more memory.
     refuseSinglePassOverCeiling(
-      keyCount,
+      rounds.length,
       localSize,
-      partyFansOut(keyCount, { effectiveKeyCount }) || localFactor > 1,
+      localPartyFansOut(rounds.length, effectiveKeyCount, localFactor),
       partnerSize,
       singlePassBounds,
     );
@@ -2227,7 +2198,7 @@ export async function runExchange(
       localValueSlots: valueSlots(localSize),
       partnerRecordCount,
       irreducibleReplyBytes: isReceiver
-        ? singlePassIrreducibleReplyBytes(keyCount, partnerRecordCount)
+        ? singlePassIrreducibleReplyBytes(rounds.length, partnerRecordCount)
         : 0,
       inboundFrameBytes: Math.min(
         (fileSync ? conn.frameCeilingBytes?.() : undefined) ??
@@ -2367,7 +2338,7 @@ export async function runExchange(
   // resultSize (the intersection size) is bound only when both parties are
   // entitled to output; heldResult gates both the record's committed table and what
   // is returned to the caller, so it is one predicate. See the
-  // ExchangeResult.associationTable JSDoc below for the disclosure rationale.
+  // ExchangeResult.associationTable JSDoc above for the disclosure rationale.
   const bothExpectOutput =
     linkageTerms.output.expectsOutput && partnerTerms.output.expectsOutput;
   const heldResult = linkageTerms.output.expectsOutput;
@@ -2546,9 +2517,6 @@ export async function runExchange(
     );
 
   return {
-    // Withheld (undefined) from a party whose agreed terms give it no output, so
-    // a non-receiving helper does not get the result table to write; the receiver
-    // and both-output parties get it as before. Same predicate as the record gate.
     associationTable: heldResult ? associationTable : undefined,
     // The count-only run's whole result, under the same entitlement gate the table
     // takes: a party whose agreed terms give it no output does not receive the count

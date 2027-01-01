@@ -82,10 +82,10 @@ import {
 } from "@alcove/connection/messageConnection";
 import { boundedWireCertificateSchema } from "@alcove/signing/signingIdentity";
 import {
+  abortOnFailure,
   decisionOnlyAbortFrame,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   receiveAfterTerms,
-  sendAbort,
   sendAbortFrame,
 } from "@alcove/connection/partnerAbortFrame";
 
@@ -859,7 +859,7 @@ export interface ResponderAbortSlot {
  * ("Protocol-version reconcile at the terms exchange").
  *
  * For an abort inside the terms exchange only, which the partner reads under
- * the static frame cap; past it, {@link sendAbort}. `abortReasons` is written
+ * the static frame cap; past it, `sendAbort`. `abortReasons` is written
  * by the calling code: the frame is a disclosure to the partner like any
  * other.
  *
@@ -1062,12 +1062,9 @@ async function storeNextSecret(
   rotation: TermsRotation,
   nextSecret: string,
 ): Promise<void> {
-  try {
-    await rotation.store(nextSecret);
-  } catch (err) {
-    await sendAbort(conn, [NEXT_SECRET_STORE_FAILED_ABORT_REASON]);
-    throw err;
-  }
+  await abortOnFailure(conn, NEXT_SECRET_STORE_FAILED_ABORT_REASON, () =>
+    rotation.store(nextSecret),
+  );
 }
 
 /**

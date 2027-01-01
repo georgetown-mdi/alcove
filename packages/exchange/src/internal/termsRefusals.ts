@@ -4,9 +4,9 @@ import {
 } from "@alcove/errors/errors";
 import { declaresNoPayloadColumn } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
+  abortOnFailure,
   INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,
   PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON,
-  sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -52,21 +52,19 @@ export async function assertPresentedDeduplicateOrAbort(
     presented: LinkageTerms["deduplicate"];
   },
 ): Promise<void> {
-  try {
-    assertPresentedDeduplicateMatchesInvitation(p.expected, p.presented);
-  } catch (err) {
-    // Best-effort abort before the throw, as every refusal inside exchangeTerms
-    // sends one. This refusal is one-sided -- only this party holds the
-    // declaration -- so without it the partner would wait out its full
-    // peer-inactivity budget (a full poll budget on a file channel) for rounds
-    // this party never runs. The reason is a fixed literal about values the
-    // partner itself declared, so the frame discloses nothing new. Whichever
-    // receive the partner is parked on, the bootstrap frame or its first PSI
-    // round, reads the frame as a peer abort before it parses what it awaited
-    // (partnerAbortFrame.ts), so that run ends naming the termination.
-    await sendAbort(conn, [INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON]);
-    throw err;
-  }
+  // This refusal is one-sided -- only this party holds the declaration -- so
+  // without the abort the partner would wait out its full peer-inactivity
+  // budget (a full poll budget on a file channel) for rounds this party never
+  // runs. The reason is a fixed literal about values the partner itself
+  // declared, so the frame discloses nothing new. Whichever receive the partner
+  // is parked on, the bootstrap frame or its first PSI round, reads the frame
+  // as a peer abort before it parses what it awaited (partnerAbortFrame.ts), so
+  // that run ends naming the termination.
+  await abortOnFailure(
+    conn,
+    INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,
+    () => assertPresentedDeduplicateMatchesInvitation(p.expected, p.presented),
+  );
 }
 
 /**
@@ -175,24 +173,18 @@ export async function resolvePayloadDisclosureOrAbort(
     partnerTerms: LinkageTerms;
   },
 ): Promise<PayloadDisclosureDirections> {
-  let payloadDisclosure: PayloadDisclosureDirections;
-  try {
-    payloadDisclosure = resolveBothDirectionsDisclosePayload(
+  // The two parties read different assertions for the same direction -- the
+  // disclosing party its own metadata, the other party the advertised flag --
+  // so a partner whose advertisement diverges from its metadata fires this on
+  // one side alone, and without the frame the other waits out its full
+  // peer-inactivity budget. The reason is a fixed literal, disclosing nothing
+  // new.
+  return abortOnFailure(conn, PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON, () =>
+    resolveBothDirectionsDisclosePayload(
       p.localDisclosesPayload,
       p.localTerms,
       p.partnerDisclosesPayload,
       p.partnerTerms,
-    );
-  } catch (err) {
-    // Best-effort abort before the throw, as the deduplicate refusal above
-    // sends one. The two parties read different assertions for the same
-    // direction -- the disclosing party its own metadata, the other party the
-    // advertised flag -- so a partner whose advertisement diverges from its
-    // metadata fires this on one side alone, and without the frame the other
-    // waits out its full peer-inactivity budget. The reason is a fixed literal,
-    // disclosing nothing new.
-    await sendAbort(conn, [PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON]);
-    throw err;
-  }
-  return payloadDisclosure;
+    ),
+  );
 }

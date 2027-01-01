@@ -5,8 +5,8 @@ import PSI from "@openmined/psi.js";
 import {
   resolveBothDirectionsDisclosePayload,
   resolveDirectionDisclosesPayload,
-  runExchange,
-} from "../src/exchange.ts";
+} from "../src/internal/termsRefusals.ts";
+import { runExchange } from "../src/exchange.ts";
 import {
   createMessagePipe,
   type MessageConnection,
@@ -23,10 +23,8 @@ import type {
   Output,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type {
-  ExchangeResult,
-  PayloadDisclosureDirections,
-} from "../src/exchange.ts";
+import type { ExchangeResult } from "../src/exchange.ts";
+import type { PayloadDisclosureDirections } from "../src/internal/termsRefusals.ts";
 import {
   firstNameAndSentNote,
   prepared,

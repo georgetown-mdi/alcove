@@ -7,6 +7,7 @@ import {
   MAX_SINGLE_PASS_SET_ELEMENTS,
 } from "@alcove/connection/frameSize";
 import {
+  localPartyFansOut,
   partyFansOut,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
@@ -45,6 +46,7 @@ import { abortOnResponseLengthRefusal } from "./internal/responseLengthRefusal.t
 import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   PSI_SET_TOO_LARGE_ABORT_REASON,
+  abortOnFailure,
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
 import {
@@ -453,27 +455,30 @@ export async function linkViaSinglePassPSI(
   // discriminant is the declaration rather than the data, so the build refuses a
   // cell wider than what was declared instead of silently outgrowing the slot
   // bound derived from it.
-  const localFansOut =
-    partyFansOut(numLinkageKeys, { effectiveKeyCount }) ||
-    localFanOutFactor > 1;
+  const localFansOut = localPartyFansOut(
+    numLinkageKeys,
+    effectiveKeyCount,
+    localFanOutFactor,
+  );
 
   // Over file-sync a set is held to what the reply's uint32 lengths state;
   // elsewhere, to the protocol's per-set maximum.
   const fileSync = conn.outboundFileSyncFrameBound?.() !== undefined;
-  let ownValues: ReturnType<typeof getDistinctValuesAndIndices>;
-  try {
-    ownValues = getDistinctValuesAndIndices(
-      data,
-      localFansOut,
-      localCellWidths,
-      singlePassOwnSetMaximum(conn),
+  const { distinctValues, columns, numRecords, slotCount } =
+    await abortOnFailure(
+      conn,
+      (err) =>
+        err instanceof RoundSetLimitError
+          ? PSI_SET_TOO_LARGE_ABORT_REASON
+          : undefined,
+      () =>
+        getDistinctValuesAndIndices(
+          data,
+          localFansOut,
+          localCellWidths,
+          singlePassOwnSetMaximum(conn),
+        ),
     );
-  } catch (error) {
-    if (error instanceof RoundSetLimitError)
-      await sendAbort(conn, [PSI_SET_TOO_LARGE_ABORT_REASON]);
-    throw error;
-  }
-  const { distinctValues, columns, numRecords, slotCount } = ownValues;
   await checkOwnValues?.(distinctValues.length);
 
   // Map (own count, partner count, role) -> (sender size, receiver size). Both

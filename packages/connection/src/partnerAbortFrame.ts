@@ -512,6 +512,33 @@ export async function sendAbort(
   await sendAbortFrame(conn, decisionOnlyAbortFrame([...abortReasons]));
 }
 
+/**
+ * Runs `step`, and where it throws or rejects, sends the partner `reason` as
+ * {@link sendAbort} does before the failure propagates. What propagates is
+ * always the error `step` raised, whatever becomes of the abort. A `reason`
+ * function picks the reason from that error, and sends no abort where it
+ * returns `undefined`.
+ */
+export async function abortOnFailure<T>(
+  conn: MessageConnection,
+  reason:
+    | AbortReasonAfterTerms
+    | ((err: unknown) => AbortReasonAfterTerms | undefined),
+  step: () => T | Promise<T>,
+): Promise<T> {
+  try {
+    return await step();
+  } catch (err) {
+    try {
+      const abortReason = typeof reason === "function" ? reason(err) : reason;
+      if (abortReason !== undefined) await sendAbort(conn, [abortReason]);
+    } catch {
+      /* swallow: see doc comment */
+    }
+    throw err;
+  }
+}
+
 // The connections an abort frame was sent on, so a run's own refusal and the
 // teardown of the run it ended do not send two: the partner stops at the first,
 // and never reads the second, which close() then waits on.
