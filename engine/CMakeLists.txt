@@ -39,15 +39,20 @@ if(APPLE)
   add_compile_options(-fstack-protector -D_FORTIFY_SOURCE=1
                       -fno-omit-frame-pointer)
   add_link_options(-Wl,-dead_strip)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DEFINED ZIG_TARGET)
-  # A build with this machine's compiler. A tools/zig.cmake build, which sets
-  # ZIG_TARGET, does not get these flags. _FORTIFY_SOURCE needs an optimizing
-  # build.
-  add_compile_options(
-    -fstack-protector-strong
-    $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-U_FORTIFY_SOURCE>
-    $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-D_FORTIFY_SOURCE=3>)
-  add_link_options(-Wl,-z,relro,-z,now)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # napi/check-libc-floor.sh fails a shipped addon built without this. In a zig
+  # link, napi/stack_protector.c has the functions that it and _FORTIFY_SOURCE
+  # call.
+  add_compile_options(-fstack-protector-strong)
+  # _FORTIFY_SOURCE needs an optimizing build, and musl's headers ignore it.
+  if(NOT ZIG_TARGET MATCHES "-musl")
+    add_compile_options(
+      $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-U_FORTIFY_SOURCE>
+      $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-D_FORTIFY_SOURCE=3>)
+  endif()
+  if(NOT DEFINED ZIG_TARGET)
+    add_link_options(-Wl,-z,relro,-z,now)
+  endif()
 elseif(MSVC)
   add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)
   add_compile_options(/Gw)

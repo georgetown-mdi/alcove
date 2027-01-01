@@ -1,3 +1,24 @@
+# Version 2.0.6-alcove.9
+
+Chore:
+
+- The addons and the WebAssembly bundle are built with CMake instead of Bazel,
+  from the same pinned sources and BoringSSL patches. The macOS addons export
+  `napi_register_module_v1` alone, the `win32-x64` addon is linked against the
+  Node-API functions alone, and a build step on every platform fails an addon
+  that would take any other function from node. No engine source changed.
+- The four Linux addons are compiled with stack protection
+  (`-fstack-protector-strong`), and the two glibc ones with
+  `_FORTIFY_SOURCE=3` too. A function that finds its stack overwritten writes a
+  message to standard error and ends the process, as does, in the two glibc
+  addons, a libc copy that would write past the end of a buffer whose size the
+  compiler knows. `napi/stack_protector.c` does this, in place of zig's own
+  functions, which by zig's source would let the process go on. It also gives
+  the `linux-arm64` addons a random stack guard in each process; if the
+  system gives no random bytes, loading the addon ends the process. Before,
+  only the macOS and Windows addons had stack protection. A build step fails if
+  nothing in a Linux addon is protected; it does not look at each function.
+
 # Version 2.0.6-alcove.8
 
 Chore:

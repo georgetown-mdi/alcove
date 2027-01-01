@@ -8,10 +8,11 @@ name: PSI Engine Build
 #   build-addon      one prebuild per leg. The Linux legs cross-compile with
 #                    the zig that engine/tools/fetch-toolchain.sh pins, so the
 #                    zig target, not the runner, sets the glibc floor, and
-#                    check-libc-floor.sh fails a leg above it. The macOS legs
-#                    check the addon's Mach-O arch and minimum macOS. Every
-#                    leg fails on an addon that would take anything but
-#                    Node-API functions, such as OpenSSL's, from node. The
+#                    check-libc-floor.sh fails a leg above it or built
+#                    without stack protection. The macOS legs check the
+#                    addon's Mach-O arch and minimum macOS. Every leg fails on
+#                    an addon that would take anything but Node-API functions,
+#                    such as OpenSSL's, from node. The
 #                    Windows leg links the C and C++ runtime statically and
 #                    fails on an addon that names a runtime file. It also
 #                    links a version resource, psi_native.rc, and fails on an

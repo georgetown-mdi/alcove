@@ -7,6 +7,9 @@
 #
 #   - an ELF shared object (ET_DYN) that exports napi_register_module_v1 -- i.e.
 #     actually a loadable Node addon, not a static executable or a stray object;
+#   - built with stack protection (-fstack-protector-strong, and on glibc
+#     _FORTIFY_SOURCE, engine/CMakeLists.txt) that ends the process: it holds the
+#     messages of stack_protector.c, which replaces zig's own functions;
 #   - free of any dynamic C++ runtime: no GLIBCXX_/CXXABI_ versioned symbols; no
 #     re-exported operator new/delete (which would let the host libstdc++
 #     interpose the addon's statically linked libc++ -- the `free(): invalid
@@ -28,6 +31,7 @@
 # Usage: check-libc-floor.sh <addon.node> <glibc|musl> [max_glibc=2.28]
 
 set -euo pipefail
+# No pipe into grep -q: under pipefail its early exit can read as no match.
 
 f="${1:?usage: check-libc-floor.sh <addon.node> <glibc|musl> [max_glibc]}"
 libc="${2:?expected libc: glibc or musl}"
@@ -54,8 +58,24 @@ exported=$(readelf --dyn-syms --wide "$f" | awk '$7 != "UND" && ($5 == "GLOBAL" 
 undef=$(readelf --dyn-syms --wide "$f" | awk '$7 == "UND" {print $8}' | sed 's/@.*//' | grep -v '^$' | sort -u || true)
 
 # It must actually be a Node addon.
-if ! echo "$exported" | grep -qx 'napi_register_module_v1'; then
+if ! grep -qx 'napi_register_module_v1' <<<"$exported"; then
   say "FAIL: does not export napi_register_module_v1 -- not a Node addon"; fail=1
+fi
+
+# The link keeps a message of stack_protector.c only with the function that
+# writes it, and that function only if something in the addon calls it. One
+# protected function is enough to pass. The names themselves are local, and
+# stripped.
+if ! grep -qaF 'because memory on its stack was overwritten' "$f"; then
+  say "FAIL: no function calls stack_protector.c's __stack_chk_fail -- built without -fstack-protector-strong, or zig's own is linked"; fail=1
+fi
+if [ "$libc" = glibc ] && ! grep -qaF 'because it was about to write past the end of a buffer' "$f"; then
+  say "FAIL: no function calls stack_protector.c's __chk_fail -- built without _FORTIFY_SOURCE, or zig's own is linked"; fail=1
+fi
+# x64 code reads libc's guard. The constructor that fills arm64's writes this.
+machine=$(readelf -h "$f" | awk -F: '$1 ~ /Machine/ {print $2}')
+if [[ "$machine" == *AArch64* ]] && ! grep -qaF 'because the system gave it no random bytes' "$f"; then
+  say "FAIL: stack_protector.c does not fill the arm64 stack guard, which is then the same in every process"; fail=1
 fi
 
 # ...and ONLY that, apart from the linker-synthesized section-boundary markers
@@ -84,12 +104,12 @@ fi
 
 # No dynamic C++ runtime -- three ways it could sneak in:
 #   (a) versioned libstdc++ symbols;
-if echo "$syms" | grep -qE 'GLIBCXX_|CXXABI_'; then
+if grep -qE 'GLIBCXX_|CXXABI_' <<<"$syms"; then
   say "FAIL: dynamic libstdc++ symbols (GLIBCXX_/CXXABI_) present"; fail=1
 fi
 #   (b) re-exported operator new/delete. Match only the Itanium manglings
 #       _Znw/_Zna/_Zdl/_Zda, not the broader ^_Zn/^_Zd (operator!=, operator*, ...).
-if echo "$exported" | grep -qE '^_Znw|^_Zna|^_Zdl|^_Zda'; then
+if grep -qE '^_Znw|^_Zna|^_Zdl|^_Zda' <<<"$exported"; then
   say "FAIL: re-exports C++ operator new/delete -- version script regressed"; fail=1
 fi
 #   (c) UNDEFINED C++ runtime symbols would resolve from the host at load. Allow
@@ -109,7 +129,7 @@ libc_names=$(for lib in libc.so.6 libm.so.6 'ld-linux*.so.*'; do
   # shellcheck disable=SC2086  # the loader's name differs by architecture
   readelf --dyn-syms --wide /lib/"$(uname -m)"-linux-gnu/$lib
 done | awk '$7 != "UND" {print $8}' | sed 's/@.*//' | sort -u || true)
-if ! echo "$libc_names" | grep -qx 'malloc'; then
+if ! grep -qx 'malloc' <<<"$libc_names"; then
   say "FAIL: cannot read this machine's glibc names"; fail=1
 fi
 hostnames=$(echo "$undef" \
@@ -129,7 +149,7 @@ case "$libc" in
 esac
 while IFS= read -r n; do
   [ -z "$n" ] && continue
-  if ! echo "$n" | grep -qE "$allow"; then
+  if ! grep -qE "$allow" <<<"$n"; then
     say "FAIL: NEEDED '$n' is not a permitted $libc library"; fail=1
   fi
 done <<EOF
@@ -150,7 +170,7 @@ case "$libc" in
     fi
     ;;
   musl)
-    if echo "$syms" | grep -qE 'GLIBC_'; then
+    if grep -qE 'GLIBC_' <<<"$syms"; then
       say "FAIL: musl build references glibc versioned symbols: $(echo "$syms" | paste -sd, -)"; fail=1
     else
       say "OK: no glibc symbols"
