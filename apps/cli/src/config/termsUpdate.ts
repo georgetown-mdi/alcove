@@ -8,29 +8,39 @@ import {
   type SchemaIssue,
 } from "@alcove/party-files/configDocument";
 import {
+  ANCHOR_REMEDY,
   configFileRefusal,
   editConfigInPlace,
   normalizeKeyPathSpelling,
+  refuseAnchorsWithin,
   writeConfigInPlace,
 } from "@alcove/party-files/configInPlaceEdit";
+import type { CleaningChange } from "@alcove/standardization/cleaningUnderTerms";
+
+import { isMap, isNode, isSeq } from "yaml";
+import type { Document } from "yaml";
 
 import { editedConfigLoadError } from "./editedConfigLoad";
 
 /**
  * The fields {@link persistTermsUpdate} writes. `expectedPartnerDeduplicate`
  * is `"unchanged"` where the configuration's record is left as it stands.
+ * `cleaning` is what the terms change in the `standardization` block, left out
+ * where they change nothing there.
  */
 export interface TermsUpdateWrite {
   linkageTerms: LinkageTerms;
   expectedPartnerDeduplicate: boolean | "unchanged";
+  cleaning?: CleaningChange | undefined;
 }
 
 /**
- * Replace `linkage_terms` in an existing `alcove.yaml` and refresh the record
- * that follows from it -- `expected_partner_deduplicate` -- in one write, so
- * the record does not state a commitment the new terms do not back. Every
- * other key, the connection block included, keeps its values and its key
- * order, as {@link editConfigInPlace} keeps them.
+ * Replace `linkage_terms` in an existing `alcove.yaml` and refresh what follows
+ * from it -- `expected_partner_deduplicate`, and the `standardization` entries
+ * that do not stay under the new terms -- in one write, so neither states
+ * something the new terms do not back. Every other key and entry, the
+ * connection block included, keeps its values and its key order, as
+ * {@link editConfigInPlace} keeps them.
  *
  * The edited document is read back through the same schema `alcove
  * exchange` loads it with before it is written; a document that would not
@@ -100,13 +110,54 @@ const NAMED_LINKAGE_TERMS_FIELDS = [
   "legal_agreement",
 ] as const;
 
+/**
+ * Make `change` in the `standardization` block of `doc`, each entry found by
+ * the field it names. A replaced entry keeps its place and the comment above
+ * it.
+ */
+function editCleaning(
+  configPath: string,
+  doc: Document,
+  source: string,
+  change: CleaningChange,
+): void {
+  if (change.standardization === undefined) {
+    doc.delete("standardization");
+    return;
+  }
+  const list = doc.get("standardization", true);
+  if (!isSeq(list)) return;
+  const changed = new Map(change.entries.map((entry) => [entry.field, entry]));
+  list.items = list.items.flatMap((item) => {
+    const entry: unknown = isNode(item) ? item.toJS(doc) : item;
+    const entryChange = changed.get(
+      (entry as { output?: string } | null)?.output ?? "",
+    );
+    if (entryChange === undefined) return [item];
+    refuseAnchorsWithin(
+      configPath,
+      source,
+      item,
+      "standardization",
+      `alcove does not change it. ${ANCHOR_REMEDY}`,
+    );
+    if (entryChange.replacement === undefined) return [];
+    const replacement = doc.createNode(snakeizeKeys(entryChange.replacement));
+    if (isMap(item)) {
+      replacement.commentBefore = item.commentBefore;
+      replacement.spaceBefore = item.spaceBefore;
+    }
+    return [replacement];
+  });
+}
+
 function termsUpdateDocument(
   configPath: string,
   write: TermsUpdateWrite,
 ): string {
   return editConfigInPlace(
     configPath,
-    (doc) => {
+    (doc, source) => {
       normalizeKeyPathSpelling(configPath, doc, [
         "expected_partner_deduplicate",
       ]);
@@ -119,12 +170,17 @@ function termsUpdateDocument(
           ["expected_partner_deduplicate"],
           write.expectedPartnerDeduplicate,
         );
+      if (write.cleaning !== undefined)
+        editCleaning(configPath, doc, source, write.cleaning);
     },
     {
-      writes:
-        write.expectedPartnerDeduplicate === "unchanged"
-          ? [["linkage_terms"]]
-          : [["linkage_terms"], ["expected_partner_deduplicate"]],
+      writes: [
+        ["linkage_terms"],
+        ...(write.expectedPartnerDeduplicate === "unchanged"
+          ? []
+          : [["expected_partner_deduplicate"]]),
+        ...(write.cleaning === undefined ? [] : [["standardization"]]),
+      ],
       write: false,
     },
   );

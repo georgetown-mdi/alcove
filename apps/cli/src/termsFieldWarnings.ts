@@ -4,7 +4,6 @@
  * configuration states its own `standardization` and that does not clean it.
  */
 
-import { inDisplayQuotes } from "@alcove/consent/invitationSummary";
 import {
   PART_NOT_SHOWN,
   withoutAskingPartner,
@@ -18,6 +17,7 @@ import {
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import { configuredCleaningChange, nameInQuotes } from "./configuredCleaning";
 import { CLEANING_DOC_URL } from "./docLinks";
 import { AS_TYPED, fieldsReadAsTyped, HOW_TO_CLEAN } from "./fieldsReadAsTyped";
 import type { FieldReadAsTyped } from "./fieldsReadAsTyped";
@@ -32,9 +32,6 @@ export interface TermsFieldWarnings {
   output: Displayable[];
 }
 
-const inQuotes = (name: string): Displayable =>
-  inDisplayQuotes(redactAndSanitizeForDisplay(name));
-
 function readAsTypedSentence({
   name,
   type,
@@ -44,17 +41,19 @@ function readAsTypedSentence({
   const how =
     column === undefined
       ? displayText`${AS_TYPED}, where your file has a column of type ${redactAndSanitizeForDisplay(type)}`
-      : displayText`from your column ${inQuotes(column)} ${AS_TYPED}`;
+      : displayText`from your column ${nameInQuotes(column)} ${AS_TYPED}`;
   const why = named
     ? displayText`gives it no steps`
     : displayText`does not name it`;
-  return displayText`With these terms, your next exchange reads linkage field ${inQuotes(name)} ${how}, because the standardization block of your configuration ${why}.`;
+  return displayText`With these terms, your next exchange reads linkage field ${nameInQuotes(name)} ${how}, because the standardization block of your configuration ${why}.`;
 }
 
 /**
  * The warnings on writing `after` into a configuration that states
  * `configured` and runs under `before`. A field a run under `before` already
- * reads the same way is left out: the change does not bring it.
+ * reads the same way is left out: the change does not bring it. The next run
+ * reads the cleaning the write leaves ({@link configuredCleaningChange}), so an
+ * entry for a new field is added after it.
  */
 export function termsFieldWarnings(
   configured: StatedColumnSettings,
@@ -62,7 +61,12 @@ export function termsFieldWarnings(
   after: LinkageTerms,
 ): TermsFieldWarnings {
   const already = fieldsReadAsTyped(before, configured);
-  const sentences = fieldsReadAsTyped(after, configured)
+  const cleaning = configuredCleaningChange(configured, before, after);
+  const next =
+    cleaning === undefined
+      ? configured
+      : { ...configured, standardization: cleaning.standardization };
+  const sentences = fieldsReadAsTyped(after, next)
     .filter(
       (field) =>
         !already.some(
@@ -73,7 +77,7 @@ export function termsFieldWarnings(
         ),
     )
     .map(readAsTypedSentence);
-  const whatToDo = displayText`${sanitizeForDisplay(HOW_TO_CLEAN)} See ${sanitizeForDisplay(CLEANING_DOC_URL)}`;
+  const whatToDo = displayText`${sanitizeForDisplay(HOW_TO_CLEAN)} Add the entry after you apply these terms. See ${sanitizeForDisplay(CLEANING_DOC_URL)}`;
   return sentences.length === 0
     ? { shown: [], output: [] }
     : {

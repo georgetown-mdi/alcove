@@ -21,6 +21,7 @@ import {
   TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
 } from "../config";
 import { exchangeKeyStore } from "../config/exchangeConfig";
+import { cleanedAsAnotherTypeWarning } from "../configuredCleaning";
 import { keyStoreWords } from "../keyStoreWords";
 import {
   addLoggingOptions,
@@ -199,6 +200,12 @@ export async function handler(argv: Arguments): Promise<void> {
           `linkage_terms.payload.send in ${shownConfig} was not set, so it was ` +
             "written with the columns your metadata discloses.",
         );
+      const cleanedAsAnotherType = cleanedAsAnotherTypeWarning(
+        source.standardization,
+        terms,
+        shownConfig,
+      );
+      if (cleanedAsAnotherType !== undefined) log.warn(cleanedAsAnotherType);
       if (refused !== undefined) log.warn(refused);
     });
   } finally {

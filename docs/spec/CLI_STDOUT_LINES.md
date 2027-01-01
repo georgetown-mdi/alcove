@@ -35,13 +35,13 @@ The `summary` of the apply dry-run line, and of an `error` event's [`termsChange
 | ----- | -------------------- | ------------------------ |
 | `added` | Added | Each linkage field and linkage key the configuration lacks. |
 | `removed` | Removed | Each linkage field and linkage key the partner's terms lack. |
-| `changed` | Changed | Each that differs, before and after, a key under a new name, and another order of the keys. |
+| `changed` | Changed | First, each entry of the configuration's `standardization` that the write removes or replaces, and the block where none is left ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#what-applying-writes)). Then each linkage field and linkage key that differs, before and after, a key under a new name, and another order of the keys. |
 | `sent` | What you send | The columns a run sends the partner before and after, and the columns the partner's terms ask for. A column asked for and not sent, or sent and not asked for, is stated where that is not new too. |
 | `received` | What you receive | The columns the partner sends. |
 | `results` | Who gets the results | The output direction, before and after. |
 | `other` | Other terms | Every other member of the terms, and the partner's `deduplicate`. |
 
-**One composition.** The sentences are those of `termsChangeSummary` (`packages/consent/src/termsChangeSummary.ts`), which the web app shows for a saved exchange ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)). The CLI runs it over the configuration and the terms `alcove terms apply` derives from the partner's (`configuredTermsSummary`, `apps/cli/src/termsSummary.ts`). A run that stops and the apply that follows it therefore state the same change. An attended run that can continue compares the configuration with the terms a yes writes instead, and reads the columns the partner asks for from the partner's terms: a party that connects as initiator writes only the columns it receives ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)). A yes that does not write the columns the partner asks for also writes `payload.send` as the columns the run sends by its `metadata`, where the partner gets results and the file had no list or another one, and no sentence states it, since what is sent does not change. A part the composition cannot show is still named.
+**One composition.** The sentences on `standardization` are the CLI's own (`cleaningChangeSentences`, `apps/cli/src/configuredCleaning.ts`). The others are those of `termsChangeSummary` (`packages/consent/src/termsChangeSummary.ts`), which the web app shows for a saved exchange ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on)). The CLI runs it over the configuration and the terms `alcove terms apply` derives from the partner's (`configuredTermsSummary`, `apps/cli/src/termsSummary.ts`). A run that stops and the apply that follows it therefore state the same change. An attended run that can continue compares the configuration with the terms a yes writes instead, and reads the columns the partner asks for from the partner's terms: a party that connects as initiator writes only the columns it receives ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)). A yes that does not write the columns the partner asks for also writes `payload.send` as the columns the run sends by its `metadata`, where the partner gets results and the file had no list or another one, and no sentence states it, since what is sent does not change. A part the composition cannot show is still named.
 
 **What is sent.** The columns sent are those the configuration's `metadata` discloses, where the terms give the partner a result to attach them to. A configuration with no `metadata` sends none.
 
@@ -53,10 +53,10 @@ The field is additive: a CLI from before it prints no `summary`, and a reader th
 
 ### The field warnings
 
-The `fieldWarnings` of the apply dry-run line holds the sentences `alcove terms apply` warns in (`termsFieldWarnings`, `apps/cli/src/termsFieldWarnings.ts`): one for each field it names, then one or more in a single string on what may not match and how to add the cleaning.
+The `fieldWarnings` of the apply dry-run line holds the sentences `alcove terms apply` warns in (`termsFieldWarnings`, `apps/cli/src/termsFieldWarnings.ts`): one for each field it names, then one or more in a single string on what may not match, how to add the cleaning, and that it is added after the apply.
 The same strings are the warning on stderr, a line each.
 
-**Which fields.** A linkage field is named where all of these are so:
+**Which fields.** A linkage field is named where all of these are so, the `standardization` block being [the one the apply leaves](EXCHANGE_FILE.md#what-applying-writes):
 
 - a linkage key of the new terms reads it, as an element or in its condition;
 - the configuration has a `standardization` block, and no entry there has the field as its `output`, or the one that does has no `steps`;

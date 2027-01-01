@@ -172,6 +172,8 @@ export const DISPLAYABLE_PRODUCERS = [
   "describeDecodeError",
   "displayPartyIdentity",
   "redactAndDisplayPartyIdentity",
+  "nameInQuotes",
+  "cleaningChangeSentences",
   "renderDialedBroker",
   "payloadReceiveTakenNotice",
   "matchedFieldEntry",

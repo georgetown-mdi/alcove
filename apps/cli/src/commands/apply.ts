@@ -46,6 +46,7 @@ import {
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
 import { DEFAULT_CONFIG_PATH, persistTermsUpdate } from "../config";
+import { configuredCleaningChange } from "../configuredCleaning";
 import { termsDeltaStreamFields } from "../eventStream";
 import {
   consentSurfaceSink,
@@ -565,8 +566,18 @@ export async function handler(argv: Arguments): Promise<void> {
         identity,
         existing.linkageTerms.deduplicate,
       );
-      assertTermsRunnable(accepted.linkageTerms, existing);
-      const write = termsUpdateWrite(accepted);
+      const cleaning = configuredCleaningChange(
+        existing,
+        existing.linkageTerms,
+        accepted.linkageTerms,
+      );
+      assertTermsRunnable(
+        accepted.linkageTerms,
+        cleaning === undefined
+          ? existing
+          : { ...existing, standardization: cleaning.standardization },
+      );
+      const write = termsUpdateWrite(accepted, cleaning);
 
       const changes = updateChanges(existing, update, accepted);
       const refused = ownTermsRefusedWarning(
@@ -647,7 +658,11 @@ export async function handler(argv: Arguments): Promise<void> {
       persistTermsUpdate(configPath, write);
       log.info(
         `applied the terms update to ${shownPath(configPath)}: its linkage terms and the records that follow from them were ` +
-          "rewritten, and its connection block and the " +
+          "rewritten, " +
+          (cleaning === undefined
+            ? ""
+            : "its standardization block was changed as shown above, ") +
+          "and its connection block and the " +
           `${keyStoreWords(keyStore.kind).noun} were not changed.` +
           (refused === undefined
             ? " Your next 'alcove exchange' with this partner runs on the " +

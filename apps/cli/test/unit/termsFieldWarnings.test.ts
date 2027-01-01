@@ -82,7 +82,7 @@ const WHAT_TO_DO =
   "A value written differently, such as with other capitals, punctuation or " +
   "date layout, may then not match. To clean a field, give it an entry in " +
   "that block: its name as output, its column as input, and its steps. " +
-  "See https://alcoveproject.org/docs/" +
+  "Add the entry after you apply these terms. See https://alcoveproject.org/docs/" +
   "EXCHANGE_REFERENCE#data-standardizing-transformations";
 
 describe("the fields a terms change is warned of", () => {
@@ -114,7 +114,7 @@ describe("the fields a terms change is warned of", () => {
   });
 
   test.each([{ steps: [] }, { steps: undefined }])(
-    "a new field the cleaning names with no steps: $steps",
+    "a field a key only now reads, which the cleaning names with no steps: $steps",
     ({ steps }) => {
       const standardization = [
         ...SSN_CLEANING,
@@ -130,7 +130,11 @@ describe("the fields a terms change is warned of", () => {
         { standardization },
       ])
         expect(
-          warningsOn(configured, termsOver([SSN]), termsOver([SSN, EMAIL])),
+          warningsOn(
+            configured,
+            termsOver([SSN], [EMAIL]),
+            termsOver([SSN, EMAIL]),
+          ),
         ).toEqual(expected);
     },
   );
@@ -236,6 +240,7 @@ describe("the fields warned of are the ones a run reads with no cleaning", () =>
   ];
   const everyColumn = inferMetadata(header, []);
   const terms = termsOver([{ name: "a", type: "ssn" }, ...fields]);
+  const unread = termsOver([], terms.linkageFields);
   const cleaning = getDefaultStandardization(everyColumn, terms);
 
   const configurations = [undefined, everyColumn, everyColumn.slice(0, 4)]
@@ -270,7 +275,7 @@ describe("the fields warned of are the ones a run reads with no cleaning", () =>
         ).keys(),
       ].filter((name) => !cleaned.has(name));
 
-      const warned = warningsOn(configured, termsOver([]), terms).flatMap(
+      const warned = warningsOn(configured, unread, terms).flatMap(
         (sentence) => /linkage field "([^"]+)"/.exec(sentence)?.[1] ?? [],
       );
       expect(warned.sort()).toEqual(asTyped.sort());
@@ -279,8 +284,7 @@ describe("the fields warned of are the ones a run reads with no cleaning", () =>
 
   test("they are some, and not all, of the cases", () => {
     const counts = configurations.map(
-      ({ configured }) =>
-        warningsOn(configured, termsOver([]), terms).length > 0,
+      ({ configured }) => warningsOn(configured, unread, terms).length > 0,
     );
     expect(new Set(counts)).toEqual(new Set([true, false]));
   });

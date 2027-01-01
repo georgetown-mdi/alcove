@@ -27,6 +27,7 @@ import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CleaningChange } from "@alcove/standardization/cleaningUnderTerms";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 
@@ -207,13 +208,16 @@ export function writeAcceptedPin(
  * What applying a verified terms update writes into the configuration it
  * changes (see `persistTermsUpdate`): the terms that update adopts, and the
  * acceptance record an acceptance of the same terms would write -- the
- * partner's declared `deduplicate`.
+ * partner's declared `deduplicate`. `cleaning` is what the terms change in this
+ * party's own cleaning, absent where they change none.
  */
 export function termsUpdateWrite(
   accepted: AcceptedInvitationTerms,
+  cleaning?: CleaningChange,
 ): TermsUpdateWrite {
   return {
     linkageTerms: accepted.linkageTerms,
     expectedPartnerDeduplicate: accepted.expectedPartnerDeduplicate,
+    cleaning,
   };
 }
