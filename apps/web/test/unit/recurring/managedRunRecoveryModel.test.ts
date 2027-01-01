@@ -12,7 +12,6 @@ import {
 } from "@recurring/managedRunRecoveryModel";
 import {
   MANAGED_RUN_SURFACE_INITIAL,
-  managedRunLiveFailure,
   managedRunSurfaceReducer,
 } from "@recurring/managedRunSurfaceModel";
 import {
@@ -582,33 +581,20 @@ describe("a failure that holds the re-invite", () => {
 
 describe("a confirmation through the composed surface reducer", () => {
   test("does not carry from run 1's failure to run 2's", () => {
-    const failAt = (runNumber: number) =>
-      ({
-        type: "run-failed",
-        failure: { alert: CONFIRM_FAILURE, runNumber },
-      }) as const;
+    const failAt = (runNumber: number) => ({
+      alert: CONFIRM_FAILURE,
+      runNumber,
+    });
     let state = managedRunSurfaceReducer(MANAGED_RUN_SURFACE_INITIAL, {
       type: "run-started",
     });
-    state = managedRunSurfaceReducer(state, failAt(1));
     state = managedRunSurfaceReducer(state, {
       type: "confirmation-granted",
       runNumber: 1,
     });
-    expect(
-      managedConfirmationGranted(
-        state.recovery,
-        managedRunLiveFailure(state.run),
-      ),
-    ).toBe(true);
+    expect(managedConfirmationGranted(state.recovery, failAt(1))).toBe(true);
 
     state = managedRunSurfaceReducer(state, { type: "run-started" });
-    state = managedRunSurfaceReducer(state, failAt(2));
-    expect(
-      managedConfirmationGranted(
-        state.recovery,
-        managedRunLiveFailure(state.run),
-      ),
-    ).toBe(false);
+    expect(managedConfirmationGranted(state.recovery, failAt(2))).toBe(false);
   });
 });

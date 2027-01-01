@@ -313,10 +313,11 @@ const ALREADY_RUNNING_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
-/** The benign state of a run this window stopped while it waited for its
- * partner, for a re-invite, a relay enrollment, or the suspected-compromise
- * answer: before the rotation-in-flight marker, so no key exchange ran and
- * nothing of the run was recorded. */
+/** The benign state of a run stopped before its data exchange: while it waited
+ * for its partner, with the stop control or for a re-invite, a relay
+ * enrollment, or the suspected-compromise answer, when no key exchange ran and
+ * nothing of the run was recorded, or with the stop control during the key
+ * exchange. */
 const STOPPED_FAILURE: ManagedRunFailure = {
   kind: "stopped",
   title: "This run was stopped",
@@ -325,6 +326,26 @@ const STOPPED_FAILURE: ManagedRunFailure = {
     "you are ready.",
   recovery: "none",
 };
+
+/** A run the operator stopped once it had begun to exchange data. */
+const STOPPED_WHILE_EXCHANGING_FAILURE: ManagedRunFailure = {
+  kind: "stopped",
+  title: "You stopped this run",
+  message:
+    "Your partner's run ends too. Some of your columns may have been sent. " +
+    "Check the accounting of disclosures.",
+  recovery: "none",
+};
+
+/** What a run its operator stopped once it had met the partner says, by whether
+ * its data exchange had begun. */
+export function stoppedRunFailure(
+  dataExchangeStarted: boolean,
+): ManagedRunFailure {
+  return dataExchangeStarted
+    ? STOPPED_WHILE_EXCHANGING_FAILURE
+    : STOPPED_FAILURE;
+}
 
 const NOTHING_SENT_WHILE_WAITING =
   "so nothing was exchanged and none of your records left this device. Agree " +

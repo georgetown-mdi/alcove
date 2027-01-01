@@ -16,6 +16,7 @@ import { AppShellStatus } from "@components/AppShellStatus";
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { NotFound } from "@components/NotFound";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
+import { QuestionsOverPages } from "@components/QuestionsOverPages";
 import { RemovedExchangePrune } from "@components/RemovedExchangePrune";
 import { ScheduledExchangeRunner } from "@components/ScheduledExchangeRunner";
 import { rootDocumentHead } from "@utils/documentHead";
@@ -63,7 +64,8 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   );
 }
 
-/** The document every page renders in: its language, head, and theme. */
+/** The document every page renders in, the error page included: its language,
+ * head, and theme, and the questions a run asks over it. */
 function DocumentShell({
   head,
   children,
@@ -78,6 +80,7 @@ function DocumentShell({
           defaultColorScheme={APP_COLOR_SCHEME}
         >
           {children}
+          <QuestionsOverPages />
         </MantineProvider>
       </body>
     </html>

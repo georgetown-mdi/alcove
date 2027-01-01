@@ -7,7 +7,7 @@ import { managedTermsUpdateRefusal } from "@psi/managed/managedTermsUpdate";
 
 import { managedRunReinvites } from "./managedRunLaunchModel";
 
-import type { LiveManagedRunFailure } from "./managedRunSurfaceModel";
+import type { LiveManagedRunFailure } from "./managedRunModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
@@ -196,8 +196,8 @@ export const MANAGED_RECOVERY_INITIAL: ManagedRecoveryState = {
   reinvite: { site: undefined, request: { kind: "idle" }, composed: undefined },
 };
 
-/** The recovery's events. `run-started` and `reinvite-composed` also move the run
- * state; the composed surface reducer routes them to both. */
+/** The recovery's events. `reinvite-composed` also lands on the record load; the
+ * composed surface reducer routes it to both. */
 export type ManagedRecoveryAction =
   | { type: "run-started" }
   | { type: "confirmation-granted"; runNumber: number | undefined }

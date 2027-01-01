@@ -32,24 +32,28 @@ import type {
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedTermsProposal } from "@psi/managed/managedLocalStateShape";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
+import type { ReactNode } from "react";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 /**
  * The question an attended run asks at the terms exchange when the partner's
- * terms differ: the differences, and Accept or Decline. Closing the dialog any
- * other way declines, so the run never waits on a question nobody sees. Where
+ * terms differ: the differences, and Accept or Decline. Escape and the Close
+ * button decline. It shows over whichever page is open
+ * (`askAboutTermsChange`), and `about` says which exchange it is for. Where
  * `weighed` may not be accepted it asks nothing: it says why the run stops. The
  * partner's names arrive raw from this browser's own run and are escaped where
  * they are shown.
  */
 export function TermsChangeQuestion({
+  about,
   change,
   weighed,
   kept,
   matchingKeyTurnedOff,
   onAnswer,
 }: {
+  about: ReactNode;
   change: TermsChange;
   /** What accepting does, where the run stops for the change. */
   weighed: ManagedTermsWeighed | undefined;
@@ -70,8 +74,10 @@ export function TermsChangeQuestion({
       onClose={() => onAnswer(false)}
       title={TERMS_CHANGE_QUESTION_TITLE}
       size="lg"
+      overPages
       says={
         <>
+          {about}
           <Text size="sm" mb="sm">
             {termsLead(
               change.continuable ? "run" : "run-stops",

@@ -78,6 +78,7 @@ import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedSftpConnectionSettings } from "@recurring/ManagedSftpConnectionSettings";
 import { ManagedSftpServerKeyNotSavedError } from "@psi/managed/managedSftpRun";
+import { QuestionsOverPages } from "@components/QuestionsOverPages";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_RECONNECTING_RUN_NOTICE } from "@psi/transport/sftpReconnectNotice";
 import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
@@ -329,7 +330,10 @@ async function replaceFromImport(
 async function openPage(id: string): Promise<void> {
   await flushPendingUpdates();
   app.unmount();
-  app.render(createElement(ManagedRunSurface, { id }));
+  app.render([
+    createElement(ManagedRunSurface, { id, key: "page" }),
+    createElement(QuestionsOverPages, { key: "questions" }),
+  ]);
   await expect
     .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
     .toBeInTheDocument();

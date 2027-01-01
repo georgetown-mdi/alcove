@@ -817,7 +817,10 @@ describe("the question about an SFTP server's key", () => {
   test("is asked only on a page a person has open, so a scheduled run with no pinned key is refused", () => {
     expect(appSymbolSites("useHostKeyConfirmation")).toEqual([
       "exchange/hostedSftpRun.ts: useHostedSftpRun",
-      "recurring/ManagedRunSurface.tsx: ManagedRunSurface",
+    ]);
+    expect(appSymbolSites("askAboutServerKey")).toEqual([
+      "recurring/attendedRunLauncher.ts: conduct",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.checkSftpServerKey",
     ]);
     expect(appSymbolSites("useHostedSftpRun")).toEqual([
       "web/WebAcceptorScreen.tsx: WebInvitationScreen",
@@ -831,7 +834,7 @@ describe("writing a run's results into the granted folder", () => {
   test("is reached from the scheduled run and the attended run of a recurring exchange, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RESULTS_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: writeUnattendedResultsToFolder",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run",
+      "recurring/attendedRunLauncher.ts: conduct",
     ]);
   });
 
@@ -844,14 +847,14 @@ describe("writing a run's results into the granted folder", () => {
   test("writes the exchange record there from both runs, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RECORD_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: writeUnattendedRecordToFolder",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeRecord",
+      "recurring/attendedRunLauncher.ts: conduct.writeRecord",
     ]);
   });
 
   test("writes the signed receipt there from both runs, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RECEIPT_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: deliverUnattendedReceipt",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run",
+      "recurring/attendedRunLauncher.ts: conduct",
     ]);
   });
 

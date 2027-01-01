@@ -1,5 +1,7 @@
 import { Box, Modal } from "@mantine/core";
 
+import { OVER_PAGES_ATTRIBUTE } from "@utils/questionOverPages";
+
 import type { ReactNode } from "react";
 
 /**
@@ -16,6 +18,7 @@ export function QuestionDialog({
   title,
   size,
   says,
+  overPages = false,
   children,
 }: {
   opened: boolean;
@@ -25,6 +28,9 @@ export function QuestionDialog({
   title: string;
   size?: "lg";
   says: ReactNode;
+  /** Whether the question is a run's, over a page the person may be using for
+   * something else: a click outside the dialog then does nothing. */
+  overPages?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -33,10 +39,11 @@ export function QuestionDialog({
       onClose={onClose}
       size={size}
       centered
+      closeOnClickOutside={!overPages}
       transitionProps={{ duration: 0 }}
     >
       <Modal.Overlay />
-      <Modal.Content>
+      <Modal.Content {...(overPages && { [OVER_PAGES_ATTRIBUTE]: true })}>
         <Modal.Header>
           <Modal.Title>{title}</Modal.Title>
           <Modal.CloseButton aria-label="Close" />

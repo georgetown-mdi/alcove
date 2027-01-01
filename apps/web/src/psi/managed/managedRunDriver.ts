@@ -236,7 +236,7 @@ export interface ManagedRunDriverConfig {
    * prompt once for a gone permission), or an operator-re-selected file. Its
    * contents are never taken from the record. */
   source: ManagedInputSource;
-  /** Cancels the rendezvous, the connection, and the exchange on unmount. It
+  /** Cancels the rendezvous, the connection, and the exchange. It
    * reaches the exchange by closing the run's open connection, which is what
    * ends the waits the partner holds (see {@link runManagedExchangeInBrowser}). */
   signal: AbortSignal;

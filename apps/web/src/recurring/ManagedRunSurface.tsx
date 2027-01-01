@@ -25,6 +25,7 @@ import {
   useOnlineStatusByRequests,
 } from "@components/useOnlineStatus";
 import { BusyButton } from "@components/BusyButton";
+import { questionOverPagesHasFocus } from "@utils/questionOverPages";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
@@ -57,15 +58,11 @@ import {
   RunDownloads,
   RunWarningsAlert,
 } from "@exchange/RunSurface";
-import {
-  SAVED_HOST_KEY_TRUST_EFFECT,
-  useHostKeyConfirmation,
-} from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
+import { ServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 import { SpokenAlert } from "@components/SpokenAlert";
 import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
-import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 
 import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
@@ -75,7 +72,10 @@ import {
   settingsStopFailure,
   unusablePartnerDataWarning,
 } from "./managedRunLaunchModel";
-import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
+import {
+  managedRunConnectingToPartner,
+  managedRunStoppable,
+} from "./managedRunModel";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 import { runHoldMessage } from "./managedRunHoldModel";
 
@@ -110,21 +110,24 @@ import { DeleteExchangeButton } from "./SavedExchanges";
 import { ManagedConfigurationSurface } from "./ManagedConfigurationSurface";
 import { ManagedCronExportPanel } from "./ManagedCronExportPanel";
 import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
+import { STOP_RUN_LABEL } from "./managedTermsChangeModel";
+import { TermsProposalPanel } from "./ManagedTermsChange";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
-import { heldRuns, heldRunsOnServer, subscribeHeldRuns } from "./attendedRuns";
+import {
+  heldRuns,
+  heldRunsOnServer,
+  subscribeAttendedRuns,
+} from "./attendedRuns";
 import {
   managedConfirmationGranted,
   managedFailureHoldsReinvite,
   managedReinviteFailureAt,
   managedStandingConditionShown,
 } from "./managedRunRecoveryModel";
-import {
-  managedRunConnectingToPartner,
-  managedSurfaceView,
-} from "./managedRunSurfaceModel";
 import { backupMissingDisclosureNote } from "./disclosureAccountingModel";
+import { managedSurfaceView } from "./managedRunSurfaceModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
 import { withoutNotesOfRuns } from "./parkedResultsModel";
 
@@ -142,23 +145,15 @@ function failureSentences(failure: ManagedRunFailure): string {
  * The attended re-run surface: open a stored managed exchange, confirm the input,
  * and run -- reconnecting to the partner without a new invitation and completing
  * through the durable rotate-and-persist path. The record load, the per-run
- * input (the working folder, or a chosen file where none can be granted), the
- * run and every command the page offers are {@link useManagedRunSurface}'s;
- * this renders the state it holds.
+ * input (the working folder, or a chosen file where none can be granted) and
+ * every command the page offers are {@link useManagedRunSurface}'s; this renders
+ * the state it holds, and the run, which the window holds.
  */
 export function ManagedRunSurface({ id }: { id: string }) {
-  const { confirmPresentedKey, dialog: hostKeyDialog } = useHostKeyConfirmation(
-    SAVED_HOST_KEY_TRUST_EFFECT,
-  );
-  const { onServerRefusalWait, notice: serverRefusalNotice } =
-    useServerRefusalNotice();
-  const host = useManagedRunSurface(
-    id,
-    confirmPresentedKey,
-    onServerRefusalWait,
-  );
+  const host = useManagedRunSurface(id);
   const {
     state: surfaceState,
+    runState,
     runInFlight,
     runLockHeld,
     runHolder,
@@ -174,6 +169,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     runInputSource,
     completion,
     run,
+    stopRun,
     backUp,
     downloadUpdatedBackup,
     reinviteNow,
@@ -189,18 +185,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
     clearParked,
     fileDownloaded,
   } = host;
-  const {
-    load,
-    run: runState,
-    recovery,
-    reads,
-    exports,
-    termsProposal,
-  } = surfaceState;
+  const { load, recovery, reads, exports, termsProposal } = surfaceState;
   const accountingRead = reads.accounting.read;
   const partnerName = lastRunPartnerName(accountingRead);
   const held = useSyncExternalStore(
-    subscribeHeldRuns,
+    subscribeAttendedRuns,
     () => heldRuns(id),
     heldRunsOnServer,
   );
@@ -239,7 +228,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     notices: runNotices,
     matching,
     partnerMet,
-    termsChangeQuestion,
+    serverRefusalWait,
   } = runState;
   const matchingLine = matching && describeResolvedMatching(matching);
   // The record, its detail, and the backup affordances all read the browser's own
@@ -277,14 +266,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const reinvite = recovery.reinvite.composed;
   const reinviteSource = recovery.reinvite.site;
 
-  // A finished run's screen, a failure's detail, a minted re-invitation and a
-  // chosen input file are held only in this page.
-  useAppShellUpdateHold(
-    runCompletion !== undefined ||
-      liveFailure !== undefined ||
-      reinvite !== undefined,
-    "results",
-  );
+  // A minted re-invitation and a chosen input file are held only in this page.
+  useAppShellUpdateHold(reinvite !== undefined, "results");
   useAppShellUpdateHold(reselected !== undefined, "file");
 
   const reinviteLeadRef = useRef<HTMLParagraphElement | null>(null);
@@ -373,14 +356,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // incoming h1 (each has tabIndex -1) rather than staying on a control that no
   // longer exists. The first settle out of loading is the page arriving: the
   // heading then states what the page turned out to be, unless a section the
-  // address names, or the operator, has taken the focus already.
-  const surfaceView = managedSurfaceView(surfaceState);
+  // address names, or the operator, has taken the focus already. A question a
+  // run asks over the page keeps the focus.
+  const surfaceView = managedSurfaceView({ load, run: runState });
   const surfaceRef = useRef<HTMLElement>(null);
   const previousSurfaceView = useRef(surfaceView);
   useEffect(() => {
     const previous = previousSurfaceView.current;
     previousSurfaceView.current = surfaceView;
-    if (previous === surfaceView) return;
+    if (previous === surfaceView || questionOverPagesHasFocus()) return;
     if (previous === "loading" && document.activeElement !== document.body)
       return;
     surfaceRef.current?.querySelector("h1")?.focus();
@@ -583,7 +567,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 </Alert>
               ))
             )}
-            {serverRefusalNotice}
+            <ServerRefusalNotice wait={serverRefusalWait} />
             {/* One mount for the run and its failure, so the polite region
                 stands before a notice arrives and none is shown twice. */}
             <RunWarningsAlert
@@ -720,15 +704,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 onDecline={() => void settleTermsProposal("decline")}
               />
             )}
-            {termsChangeQuestion !== undefined && (
-              <TermsChangeQuestion
-                change={termsChangeQuestion.change}
-                weighed={termsChangeQuestion.weighed}
-                kept={termsChangeQuestion.kept}
-                matchingKeyTurnedOff={termsChangeQuestion.matchingKeyTurnedOff}
-                onAnswer={termsChangeQuestion.answer}
-              />
-            )}
             {runHold !== undefined && (
               <Alert color="warn" title={runHoldTitle(runHold)} mb="md">
                 {runHoldMessage(runHold, load.record)}
@@ -778,6 +753,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {running && matchingLine !== undefined && (
               <p className={styles.sub}>{matchingLine}</p>
+            )}
+            {managedRunStoppable(runState) && (
+              <p>
+                <BusyButton variant="default" onClick={stopRun}>
+                  {STOP_RUN_LABEL}
+                </BusyButton>
+              </p>
             )}
             <BackupPanel
               marker={load.backupMarker}
@@ -837,7 +819,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
           </>
         )}
       </main>
-      {hostKeyDialog}
     </AppPage>
   );
 }

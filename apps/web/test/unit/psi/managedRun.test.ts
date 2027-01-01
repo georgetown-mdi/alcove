@@ -100,6 +100,7 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => ({
       storedRecord.deleted ? undefined : (storedRecord.value ?? record()),
     ),
   ),
+  isManagedExchangeStored: vi.fn(() => Promise.resolve(!storedRecord.deleted)),
   markManagedExchangeRotationInFlight: vi.fn(() => Promise.resolve()),
   persistManagedExchangeRotation: vi.fn(() => Promise.resolve()),
   recordManagedExchangeLastRun: vi.fn(() => Promise.resolve()),
@@ -823,6 +824,30 @@ describe.each([
       expect(markManagedExchangeRotationInFlight).not.toHaveBeenCalled();
       expect(persistManagedExchangeRotation).not.toHaveBeenCalled();
       expect(recordManagedExchangeLastRun).not.toHaveBeenCalled();
+    });
+
+    test("is refused where the exchange was removed while the run waited, in any window", async () => {
+      stubGrantingWebLocks();
+      storedRecord.value = record({ side });
+      let keyExchange = false;
+
+      const error = await runManagedRerun(record({ side }), {
+        acquireInput: () => Promise.resolve("rows"),
+        handshake: async (_input, beginKeyExchange) => {
+          storedRecord.deleted = true;
+          await beginKeyExchange();
+          keyExchange = true;
+          return "carried";
+        },
+        dataExchange: () => {
+          throw new Error("the data exchange must not run");
+        },
+      }).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ManagedExchangeNotRunnableError);
+      expect(keyExchange).toBe(false);
+      expect(markManagedExchangeRotationInFlight).not.toHaveBeenCalled();
+      expect(persistManagedExchangeRotation).not.toHaveBeenCalled();
     });
   },
 );
