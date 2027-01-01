@@ -13,6 +13,18 @@ export interface Ssh2DirEntry {
   attrs: { mtime: number; size: number };
 }
 
+/** Whether what ssh2 gave a readdir callback is a list of entries that each
+ * have a file name. */
+export function isListOfNames(list: unknown): list is Ssh2DirEntry[] {
+  return (
+    Array.isArray(list) &&
+    list.every(
+      (entry: Partial<Ssh2DirEntry> | undefined) =>
+        typeof entry?.filename === "string",
+    )
+  );
+}
+
 /** An ssh2 SFTP failure, with the numeric SFTP status on `code`. */
 export type Ssh2SftpError = Error & { code?: number };
 
@@ -105,11 +117,12 @@ export interface Ssh2SftpClientInternals {
     ): void;
     /**
      * Returns one server batch per call and reports end-of-directory as an
-     * error with `code` SSH_FX_EOF; `list` is undefined whenever `err` is set.
+     * error with `code` SSH_FX_EOF. With no error, `list` is whatever the
+     * server's reply held: check it with {@link isListOfNames}.
      */
     readdir(
       handle: Buffer,
-      callback: (err: Ssh2SftpError | null, list?: Ssh2DirEntry[]) => void,
+      callback: (err: Ssh2SftpError | null, list?: unknown) => void,
     ): void;
     /**
      * ssh2 emits a fatal 'error' here on a malformed SFTP packet; connect()

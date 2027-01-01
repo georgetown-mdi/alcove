@@ -900,11 +900,13 @@ describe("stopping a reconnect", () => {
     const server = await connected();
     server.run.abort();
     expect(await names(server.transport)).toEqual([]);
+    expect(server.transport.endedForGood()).toBe(false);
     await server.drop();
     expect(await failure(server.transport.list(ROOT))).toBeInstanceOf(
       SftpSessionClosedError,
     );
     expect(server.dials).toBe(1);
+    expect(server.transport.endedForGood()).toBe(true);
   });
 });
 
@@ -1075,6 +1077,7 @@ describe("a session let go between polls", () => {
     await server.transport.ensureConnected();
     await failure(server.transport.list(ROOT));
     expect(server.dials).toBe(1);
+    expect(server.transport.endedForGood()).toBe(true);
   });
 
   test("is dialed for by an operation that comes before the next poll, as a first attempt", async () => {
@@ -1123,7 +1126,9 @@ describe("a session let go between polls", () => {
       const refused = new BrowserSshPasswordRefusedError("alice");
       server.redials = [failing(refused)];
       await server.transport.releaseForIdle();
+      expect(server.transport.endedForGood()).toBe(false);
       expect(await failure(server.transport.ensureConnected())).toBe(refused);
+      expect(server.transport.endedForGood()).toBe(true);
       expect(await failure(server.transport.ensureConnected())).toBe(refused);
       expect(server.dials).toBe(2);
     });

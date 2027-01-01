@@ -11,6 +11,7 @@ import { buildCli } from "./cliParser";
 import { isRunEnded, reportUncaughtError } from "./util/exit";
 import { armProcessReturnGate } from "./util/exitGate";
 import { armStdinStopRequest } from "./util/stdinStopRequest";
+import { failUnfinishedCommand } from "./util/unfinishedCommand";
 
 armStdinStopRequest();
 
@@ -27,6 +28,8 @@ async function parseAndRun(): Promise<void> {
   await buildCli(hideBin(process.argv)).parseAsync();
 }
 
+const commandSettled = failUnfinishedCommand();
+
 parseAndRun()
   .catch((err: unknown) => {
     // A failure boundary already reported its failure and set the exit code
@@ -37,6 +40,7 @@ parseAndRun()
     if (!isRunEnded(err)) reportUncaughtError(err);
   })
   .then(() => {
+    commandSettled();
     // The command has finished everything it owes -- every local write, the
     // drain that hands a stdout result to its reader, the terminal event, the
     // log flush -- so from here the process is only waiting for the event loop

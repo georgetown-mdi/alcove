@@ -5,6 +5,7 @@ import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { buildCli } from "../src/cliParser";
 import { isRunEnded } from "../src/util/exit";
 import { armProcessReturnGate } from "../src/util/exitGate";
+import { failUnfinishedCommand } from "../src/util/unfinishedCommand";
 
 /**
  * A real `alcove` run whose event loop is held after the run is over, so what
@@ -71,6 +72,8 @@ async function parseAndRun(): Promise<void> {
   await buildCli(cliArgs).parseAsync();
 }
 
+const commandSettled = failUnfinishedCommand();
+
 void parseAndRun()
   .catch((err: unknown) => {
     if (isRunEnded(err)) return;
@@ -78,6 +81,7 @@ void parseAndRun()
     process.exit(1);
   })
   .then(async () => {
+    commandSettled();
     if (obligationMs > 0)
       await new Promise((resolve) => setTimeout(resolve, obligationMs));
     settledAt = Date.now();

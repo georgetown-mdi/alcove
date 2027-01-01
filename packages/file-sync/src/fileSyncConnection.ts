@@ -412,6 +412,13 @@ export interface FileTransportClient {
    * folder less often. False where the configuration asked for that mode.
    */
   switchedToSessionPerPoll?: () => boolean;
+  /**
+   * Whether the session ended in a way no later operation can get past, so each
+   * one rejects without reaching the server. {@link FileSyncConnection.close}
+   * then stops waiting for the partner to read the last message. A fatal
+   * protocol error is not such an end where a later operation signs in again.
+   */
+  endedForGood?: () => boolean;
 }
 
 /**
@@ -484,6 +491,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   // The rendezvous synchronize() started, which close() lets settle before
   // cleanup() so a write it has in flight lands tracked.
   private rendezvousInFlight: Promise<void> | undefined;
+  private closing: Promise<void> | undefined;
   private versionsSelected: RendezvousSelectedVersions | undefined;
   // A sent frame the peer will not read, which close() does not drain.
   private unreadSentFile: string | undefined;
@@ -911,6 +919,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       lastReconnectFailure: raw.lastReconnectFailure?.bind(raw),
       beginTeardown: raw.beginTeardown?.bind(raw),
       switchedToSessionPerPoll: raw.switchedToSessionPerPoll?.bind(raw),
+      endedForGood: raw.endedForGood?.bind(raw),
     };
   }
 
@@ -1199,10 +1208,18 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * first so no cycle runs against a dead client, and cleanup deletes through
    * the client so it runs before end(). The settle, drain and end() waits use
    * the short teardown bounds. Idempotent, and safe on a connection never
-   * opened. See
+   * opened. A call during another returns that one's promise: a second
+   * teardown would look at the folder over the client the first ends, and wait
+   * out the drain on it. See
    * docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
    */
-  async close() {
+  close(): Promise<void> {
+    return (this.closing ??= this.tearDown().finally(() => {
+      this.closing = undefined;
+    }));
+  }
+
+  private async tearDown(): Promise<void> {
     // Before the marker gate, so the drain's and the marker write's re-dials
     // are exempt from the transport's reconnection cap. The marker write
     // signals this too, since it can precede close().
@@ -1269,63 +1286,96 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           this.inactivityBudgetMs(),
         );
         const deadline = Date.now() + drainTimeoutMs;
-        // Each list() races the time left to `deadline`, not a fresh inactivity
-        // budget, so a late list cannot hold teardown past the drain deadline;
-        // a lost race falls through to cleanup().
-        const filePresent = async () => {
-          const remaining = Math.max(0, deadline - Date.now());
-          const files = await withTransportBudget(
-            this.client.list(path),
-            remaining,
-            () =>
+        // Each list() races the wait's own limit, not a fresh inactivity budget,
+        // so a late list cannot hold teardown past it. One timer, set before any
+        // look: timers of one delay fire in the order set, so it fires ahead of
+        // a look's own limit of the same length, and `limitCame` is whether a
+        // failed look was still unanswered at the limit.
+        let limitCame = false;
+        let limitTimer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<never>((_, reject) => {
+          limitTimer = setTimeout(() => {
+            limitCame = true;
+            reject(
               new TransportOperationStalledError(
                 `drain of ${lastSentFile} did not complete within the ` +
-                  `${remaining} ms teardown window`,
+                  `${drainTimeoutMs} ms teardown window`,
               ),
-          );
-          return files.some((f) => f.name === lastSentFile);
-        };
-        try {
-          if (await filePresent()) {
-            const drainSeconds = Math.ceil(drainTimeoutMs / 1000);
-            const drainTime = `${drainSeconds} second${drainSeconds === 1 ? "" : "s"}`;
-            this.log.info(
-              `waiting up to ${drainTime} for your partner to pick up this ` +
-                "run's last file",
             );
-            // Not escaped: this party's own message name, built from this.id (a
-            // local UUID or the operator's peer_id), which no partner input sets.
+          }, drainTimeoutMs);
+          unrefTimer(limitTimer);
+        });
+        void limit.catch(() => {});
+        // A failed look leaves the message's state unknown, which does not end
+        // the wait: cleanup() would delete a message the peer has not read. A
+        // look the limit cuts off says nothing, so the last answer stands.
+        let lastSeen = "unknown" as "present" | "gone" | "unknown";
+        const look = async (): Promise<void> => {
+          try {
+            const files = await Promise.race([this.client.list(path), limit]);
+            lastSeen = files.some((f) => f.name === lastSentFile)
+              ? "present"
+              : "gone";
+          } catch (err: unknown) {
             this.log.debug(
-              `[${this.role}] close: waiting up to ${drainTimeoutMs} ms for ` +
-                `peer to consume ${lastSentFile} before cleanup`,
+              `[${this.role}] close: a look for ${lastSentFile} failed: ` +
+                `${redactAndSanitizeForDisplay(errorMessage(err))}`,
             );
-            // The last observed presence, so the timeout log fires only when
-            // the peer never consumed the file, not on the clock alone.
-            let stillPresent = true;
-            while (Date.now() < deadline) {
-              stillPresent = await filePresent();
-              if (!stillPresent) break;
-              // Not this.wait(): the session signal is already aborted, so it
-              // would reject at once.
-              await new Promise((resolve) =>
-                setTimeout(resolve, this.options.pollingFrequency),
-              );
-            }
-            if (stillPresent) {
-              this.log.info(
-                "your partner did not pick up this run's last file within " +
-                  `${drainTime}, so this run deletes it; ask your partner ` +
-                  "whether their run finished",
-              );
-              this.log.debug(
-                `[${this.role}] close: drain deadline reached after ` +
-                  `${drainTimeoutMs} ms; deleting ${lastSentFile} as fallback`,
-              );
-            }
+            if (!limitCame) lastSeen = "unknown";
           }
-        } catch {
-          // list() failure during drain; fall through to cleanup.
+        };
+        // A client that ended for good can neither look again nor delete.
+        const waitIsOver = (): boolean =>
+          lastSeen === "gone" || this.client.endedForGood?.() === true;
+        await look();
+        if (!waitIsOver()) {
+          const drainSeconds = Math.ceil(drainTimeoutMs / 1000);
+          const drainTime = `${drainSeconds} second${drainSeconds === 1 ? "" : "s"}`;
+          this.log.info(
+            `waiting up to ${drainTime} for your partner to pick up this ` +
+              "run's last file",
+          );
+          // Not escaped: this party's own message name, built from this.id (a
+          // local UUID or the operator's peer_id), which no partner input sets.
+          this.log.debug(
+            `[${this.role}] close: waiting up to ${drainTimeoutMs} ms for ` +
+              `peer to consume ${lastSentFile} before cleanup`,
+          );
+          while (!limitCame && Date.now() < deadline) {
+            await look();
+            if (waitIsOver()) break;
+            // Not this.wait(): the session signal is already aborted, so it
+            // would reject at once.
+            await new Promise((resolve) =>
+              setTimeout(
+                resolve,
+                Math.min(
+                  this.options.pollingFrequency,
+                  Math.max(0, deadline - Date.now()),
+                ),
+              ),
+            );
+          }
+          // By the last answer, not the clock: the peer can have consumed the
+          // file, or the look have failed, as the deadline passed.
+          if (!waitIsOver()) {
+            this.log.info(
+              lastSeen === "present"
+                ? "your partner did not pick up this run's last file within " +
+                    `${drainTime}, so this run deletes it; ask your partner ` +
+                    "whether their run finished"
+                : "this run could not check whether your partner picked up " +
+                    `its last file within ${drainTime}, so it stops ` +
+                    "waiting; ask your partner whether their run finished",
+            );
+            this.log.debug(
+              `[${this.role}] close: drain deadline reached after ` +
+                `${drainTimeoutMs} ms with ${lastSentFile} ${lastSeen}; ` +
+                "deleting it as fallback",
+            );
+          }
         }
+        clearTimeout(limitTimer);
       }
 
       // Best-effort: a delete failure must not stop the client from ending.

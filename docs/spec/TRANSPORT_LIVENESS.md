@@ -67,23 +67,26 @@ The capped `get()` slow-drip (under-cap bytes trickled forever, which resets the
 ## Send-window liveness guard
 
 A fifth liveness control makes the four bounds above effective in a window none of them covered on its own.
-Every liveness timer among them - the per-operation SFTP deadlines and the whole-exchange budget (and the connect-probe bounds below) - is `.unref()`'d, by design, so a completed or cancelled exchange exits promptly rather than lingering until a safety timer expires.
-The consequence is a subtlety the fourth control's "races **every** transport await" glosses: an `.unref()`'d timer can only *fire* while some **other, ref'd** handle is holding the Node event loop open.
+Of the liveness timers among them, the whole-exchange budget and the idle windows of the SFTP `get()` and `put()` are `.unref()`'d, by design, so a completed or cancelled exchange exits promptly rather than lingering until a safety timer expires.
+The deadlines on the SFTP `list()` and on the single-round-trip operations are not.
+Each holds the process open until its operation settles, because on a connection already gone nothing else does, and the adapter's `end()` releases those still waiting, so a finished or cancelled run exits as promptly.
+For the others, the consequence is a subtlety the fourth control's "races **every** transport await" glosses: an `.unref()`'d timer can only *fire* while some **other, ref'd** handle is holding the Node event loop open.
 A parked `receive()` supplies one - `QueuedMessageConnection` (`@alcove/connection`) arms a **ref'd** inactivity timer (the same `inactivityTimeoutMs` budget) while a receive waits on an empty queue - so a peer that goes silent mid-read is caught and the unref'd whole-exchange budget behind it gets to fire.
 The sender's encrypt-then-send window parks no `receive()`: it builds and encrypts the next frame, then awaits the outbound `send()` (a `put` then a `rename`).
 A connection dropped in exactly that window - the motivating incident was an SFTP server dropping the link in reaction to an over-aggressive poll cadence, but an idle timeout or a network blip is identical - leaves the in-flight write's callback unfired.
-Every timer that would reject it is `.unref()`'d, and with no ref'd handle left the event loop drains and the process exits **0**, mid-log, indistinguishable from a crash: the awaited `send()` never returns, so no `catch`, `finally`, or teardown line runs.
+Every timer that would reject a `put` is `.unref()`'d, and with no ref'd handle left the event loop drains before any of them fires: the awaited `send()` never returns, so no `catch`, `finally`, or teardown line runs.
+The CLI's check at the end of the process would then exit 70 and say only that the command ended before it finished ([CLI_EVENTS.md](CLI_EVENTS.md#the-internal-fault-code)).
 
 The guard is one **ref'd** timer, armed in `QueuedMessageConnection.send()` across the in-flight transport hand-off (`sendWithLiveness`) and cleared the instant it settles.
 Being ref'd it holds the loop open, which lets a lower, faster `.unref()`'d per-operation deadline (the 60-second SFTP `put` idle window) or the whole-exchange budget fire first and reject the write.
 That rejection - a `TransportOperationStalledError` naming the server's withheld acknowledgement - is re-tagged by `send()` as a `transport` `ConnectionError` (its message and cause preserved) so the operator sees the real cause.
 Absent any per-operation bound (a transport that has none), the guard is itself the transport-agnostic safety check: on expiry (the connection's `inactivityTimeoutMs`, or [the longer wait through a partner's PSI step](FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step) over file-sync) it rejects the send with a `transport` `ConnectionError` that names the lost connection, so the awaited call returns instead of orphaning.
-Either way a mid-exchange drop in the send window terminates **non-zero** (a `transport` `ConnectionError` maps to exit 69 / `EX_UNAVAILABLE`) rather than a silent exit 0.
+Either way a mid-exchange drop in the send window terminates **non-zero** (a `transport` `ConnectionError` maps to exit 69 / `EX_UNAVAILABLE`) rather than with its cause unstated.
 It lives in the library, not the SFTP adapter, so it covers every transport (`sftp`, `filedrop`, and the web WebRTC channel) at the one `send()` call site they share.
 Every terminal path (`fail`/`finish`/`close`) *rejects* an outstanding send -- not merely cancels its timer -- as well as clearing it on the hand-off's own settlement.
 This is critical, since a terminal transition (an inbound-overflow `fail`, a peer half-close via `finish`, or a signal-driven `close`) can race an in-flight hand-off, and a hand-off orphaned in exactly that window would, if the guard were only cancelled, leave the awaited `send()` hanging forever -- the same silent stall, relocated.
 Rejecting it there (as the terminal error, or a cancelled `closed` on a deliberate close, the send-side twin of the parked-receive rejection) makes the "terminates rather than orphans" guarantee hold in the racing case too, and keeps the same "never hold a healthy process open at teardown" property the `.unref()`'d timers have.
-That guarantee is reached here by settling every guard rather than by `unref`, because this one timer must, uniquely, hold the loop open just long enough to reject the orphaned write, then release it.
+That guarantee is reached here by settling every guard rather than by `unref`, because this timer must hold the loop open just long enough to reject the orphaned write, then release it.
 It does not take the `inactivity-limit-reached` cause: that cause's remedy ("the peer... has sent nothing since") misdescribes a stalled outbound write.
 
 ## Connect-probe bound
@@ -199,7 +202,7 @@ What it is still worth is narrower: it keeps the beat off a session that already
 The one residual overlap - a real operation that begins in the same event-loop turn a just-issued beat is still on the wire - is covered by the healthy-session measurement, and at a loss the rejection reaches that operation rather than the beat, which was issued first.
 (The library mechanism, the measured numbers, and the pairs and states the runs did not cover are in [SFTP_STACK.md](SFTP_STACK.md#keepalive-concurrent-operations-and-the-put-stream), re-verified there on any ssh2 / ssh2-sftp-client upgrade.)
 The `realPath` itself is bounded by the same 60-second per-operation deadline as the metadata ops, so a dead or hostile session cannot leave a beat hanging; a beat's outcome is swallowed (logged at trace), never reported to the exchange, so a failing keepalive can never itself fail a round.
-The heartbeat timer is cleared on **every** terminal path - in the CLI's adapter, session `end()` and the fatal-'error' guard (a dead channel needs no keepalive) - and is `.unref()`'d where the timer has `unref`, as a Node timer does and a browser's does not, holding to the unref'd SFTP-liveness-timer teardown contract so it never holds a winding-down process open.
+The heartbeat timer is cleared on **every** terminal path - in the CLI's adapter, session `end()` and the fatal-'error' guard (a dead channel needs no keepalive) - and is `.unref()`'d where the timer has `unref`, as a Node timer does and a browser's does not, so it never holds a winding-down process open.
 
 Beneath the heartbeat, the adapter enables kernel **TCP keepalive** on the underlying socket (`net.Socket.setKeepAlive(true, 30_000)`, reached through the ssh2 Client's `_sock` since ssh2 exposes `setNoDelay` but not `setKeepAlive`, the same access-past-the-public-API assumption the fatal-'error' guard rests on).
 This is a transport-layer safety check, **not** a substitute for the heartbeat: it keeps NAT/firewall flow state warm and lets the kernel detect a silently dead peer, but because it rides below the SFTP protocol it does not reset the server's SFTP-command idle timer.

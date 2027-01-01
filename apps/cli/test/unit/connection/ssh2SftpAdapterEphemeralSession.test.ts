@@ -1407,6 +1407,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     | "ensureConnected"
     | "lastReconnectFailure"
     | "switchedToSessionPerPoll"
+    | "endedForGood"
     | "beginTeardown"
     // The never-reject cleanup delete. It swallows every outcome instead of being
     // recovery-wrapped, so it never reaches this table's chokepoint: it neither

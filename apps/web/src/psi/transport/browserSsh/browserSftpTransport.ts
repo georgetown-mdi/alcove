@@ -896,6 +896,18 @@ export class BrowserSftpTransport implements FileTransportClient {
     return this.sessionPerPoll && this.options.connectionPerPoll !== true;
   }
 
+  /** Whether the session has ended and no dial can follow it, so that every
+   * later operation rejects. */
+  endedForGood(): boolean {
+    if (this.finalFailure !== undefined) return true;
+    const { session } = this;
+    if (session?.endedBy === undefined) return false;
+    return (
+      !(session.endedBy instanceof SftpSessionClosedError) ||
+      !this.mayReconnect(session)
+    );
+  }
+
   /** The failure behind the latest run of dials that all failed. */
   lastReconnectFailure(): unknown {
     return this.failedDial;

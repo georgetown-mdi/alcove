@@ -15,6 +15,8 @@ import type {
   SftpSessionRequestRecorder,
 } from "./sessionControls";
 import type {
+  InjectableRequest,
+  InjectedAnswer,
   InProcessSftpServer,
   SftpFaultInjection,
   SftpServerHandle,
@@ -126,6 +128,14 @@ interface RekeyingConnection {
 // EventEmitter shape instead.
 interface RequestCounterTarget {
   on(event: string, listener: (reqid: number) => void): void;
+}
+
+// The same plain EventEmitter shape for a handler given its opcode as a value.
+interface InjectableTarget {
+  on(
+    event: string,
+    listener: (reqid: number, ...rest: unknown[]) => void,
+  ): void;
 }
 
 // Frame an SFTP packet: [length u32][type u8][reqid u32][...body].
@@ -244,6 +254,7 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
   let oversizeName: string | null = null;
 
   const inject: SftpFaultInjection = {
+    answerInstead: null,
     malformedNameOnNextReaddir: false,
     malformedDataOnNextRead: false,
     malformedHandleOnNextOpen: false,
@@ -331,7 +342,9 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     });
     client.on("close", () => sessionControls.releaseConnection(client));
 
+    let username = "";
     client.on("authentication", (ctx) => {
+      username = ctx.username;
       authenticationEvents += 1;
       if (ctx.method === "password") passwordsOffered += 1;
       if (refusingSignIns !== undefined) {
@@ -417,6 +430,7 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
             sessionControls.renameTear,
             () => sessionControls.tearSession(client),
             requests,
+            username,
           );
           // A graceful client sends CLOSE per handle; an abrupt disconnect (the
           // adversarial tests abort mid-stream) does not, so close any fds still
@@ -594,6 +608,7 @@ function attachSftpHandlers(
   renameTear: SftpRenameTearControlHub,
   tearSession: () => void,
   requests: SftpSessionRequestRecorder,
+  username: string,
 ): () => void {
   // A forced session drop (the session-control tests cut a connection
   // mid-batch) can land while an fs callback below is still pending; when
@@ -681,6 +696,52 @@ function attachSftpHandlers(
     return declared;
   };
 
+  const sendInjected = (reqid: number, answer: InjectedAnswer): void => {
+    if (typeof answer === "function") return injectRaw(answer(reqid));
+    switch (answer) {
+      case "name":
+        return sftp.name(reqid, [
+          { filename: "x", longname: "x", attrs: attrsFromStat({ size: 0 }) },
+        ]);
+      case "attrs":
+        return sftp.attrs(reqid, attrsFromStat({ size: 0 }));
+      case "ok":
+        return sftp.status(reqid, STATUS_CODE.OK);
+      case "failure":
+        return sftp.status(reqid, STATUS_CODE.FAILURE);
+      case "truncated-name":
+        return injectRaw(malformedNamePacket(reqid));
+      case "truncated-name-then-drop":
+        injectRaw(malformedNamePacket(reqid));
+        return tearSession();
+    }
+  };
+
+  // Registers a handler that `inject.answerInstead` can answer in place of.
+  const onInjectable = <Rest extends unknown[]>(
+    op: InjectableRequest["op"],
+    serve: (reqid: number, ...rest: Rest) => void,
+  ): void => {
+    const listener = (reqid: number, ...rest: Rest): void => {
+      const [target] = rest;
+      const settle = (answer: InjectedAnswer | undefined): void => {
+        if (answer === undefined) serve(reqid, ...rest);
+        else sendInjected(reqid, answer);
+      };
+      const answer = inject.answerInstead?.({
+        op,
+        username,
+        path: typeof target === "string" ? target : undefined,
+      });
+      if (answer instanceof Promise) void answer.then(settle);
+      else settle(answer);
+    };
+    (sftp as unknown as InjectableTarget).on(
+      op,
+      listener as (reqid: number, ...rest: unknown[]) => void,
+    );
+  };
+
   sftp.on("REALPATH", (reqid: number, p: string) => {
     if (inject.withholdOn === "REALPATH") return;
     // Echo the requested path back as its own canonical form. This leaks nothing
@@ -694,7 +755,7 @@ function attachSftpHandlers(
     ]);
   });
 
-  sftp.on("OPEN", (reqid: number, filename: string, flags: number) => {
+  onInjectable("OPEN", (reqid: number, filename: string, flags: number) => {
     if (inject.withholdOn === "OPEN") return;
     if (inject.malformedHandleOnNextOpen) {
       inject.malformedHandleOnNextOpen = false;
@@ -800,7 +861,7 @@ function attachSftpHandlers(
     }
   });
 
-  sftp.on("OPENDIR", (reqid: number, p: string) => {
+  onInjectable("OPENDIR", (reqid: number, p: string) => {
     if (inject.withholdOn === "OPENDIR") return;
     const dirPath = resolve(p);
     fs.readdir(dirPath, (err, names) => {
@@ -818,7 +879,7 @@ function attachSftpHandlers(
     });
   });
 
-  sftp.on("READDIR", (reqid: number, handleBuf: Buffer) => {
+  onInjectable("READDIR", (reqid: number, handleBuf: Buffer) => {
     if (inject.withholdOn === "READDIR") return;
     if (inject.malformedNameOnNextReaddir) {
       inject.malformedNameOnNextReaddir = false;

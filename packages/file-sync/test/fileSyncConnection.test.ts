@@ -3119,6 +3119,280 @@ test("close() does not emit the deadline log when the final poll observes the fi
   }
 });
 
+// Closes a connection whose last message is unread, over a client whose look
+// number `n` at the folder during the close fails where `fails(n)`. With
+// `partnerReadsAt`, the partner takes the message at that look, if it is there.
+async function closeWithFailedLooks(options: {
+  fails: (look: number) => boolean;
+  partnerReadsAt?: number;
+  endedForGood?: boolean;
+  inactivityTimeoutMs: number;
+}): Promise<{
+  looks: number;
+  partnerRead: boolean | undefined;
+  deletedAfterMs: number | undefined;
+  lines: string[];
+  tookMs: number;
+}> {
+  const { client, files } = makeMockClient();
+  if (options.endedForGood) client.endedForGood = () => true;
+  let looks = 0;
+  let partnerRead: boolean | undefined;
+  let deletedAfterMs: number | undefined;
+  let tookMs = 0;
+  const captured = await withCapturedLines("INFO", async () => {
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 5,
+      inactivityTimeoutMs: options.inactivityTimeoutMs,
+      verbose: 0,
+    });
+    conn.peerId = "stub-peer";
+    await conn.send({ terminal: true });
+    const message = `/test/${messageLoopInternals(conn).lastSentFile}`;
+    expect(files.has(message)).toBe(true);
+
+    const list = client.list.bind(client);
+    client.list = async (path) => {
+      looks++;
+      if (looks === options.partnerReadsAt) partnerRead = files.delete(message);
+      if (options.fails(looks)) throw new Error("the folder look failed");
+      return list(path);
+    };
+    const startedAt = Date.now();
+    const safeDelete = client.safeDelete.bind(client);
+    client.safeDelete = async (path) => {
+      if (path === message) deletedAfterMs ??= Date.now() - startedAt;
+      return safeDelete(path);
+    };
+    await conn.close();
+    tookMs = Date.now() - startedAt;
+  });
+  return {
+    looks,
+    partnerRead,
+    deletedAfterMs,
+    lines: captured.map((entry) => entry.message),
+    tookMs,
+  };
+}
+
+test.each([
+  ["first", 1],
+  ["second", 2],
+])(
+  "close() keeps the last message for the partner when its %s look at the folder fails",
+  async (_, failing) => {
+    const closed = await closeWithFailedLooks({
+      fails: (look) => look === failing,
+      partnerReadsAt: 4,
+      inactivityTimeoutMs: 5_000,
+    });
+    expect(closed.partnerRead).toBe(true);
+    expect(closed.looks).toBe(4);
+    expect(closed.tookMs).toBeLessThan(5_000);
+    expect(closed.lines.some((line) => line.includes("did not pick up"))).toBe(
+      false,
+    );
+  },
+);
+
+test("close() keeps the last message to its limit when every look at the folder fails, and does not say it went unread", async () => {
+  const limitMs = 300;
+  const closed = await closeWithFailedLooks({
+    fails: () => true,
+    inactivityTimeoutMs: limitMs,
+  });
+  // A timer can fire a millisecond early.
+  expect(closed.deletedAfterMs).toBeGreaterThanOrEqual(limitMs - 1);
+  expect(closed.tookMs).toBeLessThan(limitMs + 1_000);
+  expect(closed.lines.some((line) => line.includes("did not pick up"))).toBe(
+    false,
+  );
+  expect(
+    closed.lines.some((line) =>
+      line.includes(
+        "this run could not check whether your partner picked up its last " +
+          "file within 1 second, so it stops waiting; ask your partner " +
+          "whether their run finished",
+      ),
+    ),
+  ).toBe(true);
+});
+
+test("close() does not wait on a client that ended for good", async () => {
+  const closed = await closeWithFailedLooks({
+    fails: () => true,
+    endedForGood: true,
+    inactivityTimeoutMs: 5_000,
+  });
+  expect(closed.looks).toBe(1);
+  expect(closed.tookMs).toBeLessThan(5_000);
+  expect(closed.lines.some((line) => line.includes("your partner"))).toBe(
+    false,
+  );
+});
+
+// Closes a connection whose last message is unread under a controlled clock.
+// `look` gives what each look at the folder during the wait does, by the time
+// since the close began: serve it, fail it at once or after 300 ms, or never
+// answer it, so that the limit cuts it off.
+async function closeUnderControlledClock(options: {
+  limitMs: number;
+  look: (
+    elapsedMs: number,
+  ) => "served" | "fails" | "unanswered" | "given-up-after-300-ms";
+  endedForGood?: () => boolean;
+}): Promise<string[]> {
+  const { client } = makeMockClient();
+  if (options.endedForGood) client.endedForGood = options.endedForGood;
+  try {
+    const captured = await withCapturedLines("INFO", async () => {
+      const conn = await makeConnectedConn(client, {
+        pollingFrequency: 100,
+        inactivityTimeoutMs: options.limitMs,
+        verbose: 0,
+      });
+      conn.peerId = "stub-peer";
+      await conn.send({ terminal: true });
+      vi.useFakeTimers();
+      const startedAt = Date.now();
+      const list = client.list.bind(client);
+      client.list = (path) => {
+        const elapsedMs = Date.now() - startedAt;
+        const doing =
+          elapsedMs < options.limitMs ? options.look(elapsedMs) : "served";
+        if (doing === "unanswered") return new Promise(() => {});
+        if (doing === "given-up-after-300-ms")
+          return new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("the folder look failed")), 300),
+          );
+        if (doing === "fails")
+          return Promise.reject(new Error("the folder look failed"));
+        return list(path);
+      };
+      const closing = conn.close();
+      // Past the limit, for the timers set as it passes.
+      await vi.advanceTimersByTimeAsync(options.limitMs + 50);
+      await closing;
+    });
+    return captured.map((entry) => entry.message);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+const NOT_PICKED_UP =
+  "your partner did not pick up this run's last file within 1 second, so " +
+  "this run deletes it; ask your partner whether their run finished";
+const NOT_CHECKED =
+  "this run could not check whether your partner picked up its last file " +
+  "within 1 second, so it stops waiting; ask your partner whether their run " +
+  "finished";
+
+test.each([
+  ["a file seen on every look before it", "served", NOT_PICKED_UP, NOT_CHECKED],
+  ["looks that failed before it", "fails", NOT_CHECKED, NOT_PICKED_UP],
+  ["no look answered before it", "unanswered", NOT_CHECKED, NOT_PICKED_UP],
+] as const)(
+  "close() leaves the last answer standing when its limit cuts a look off: %s",
+  async (_, before, said, notSaid) => {
+    const lines = await closeUnderControlledClock({
+      limitMs: 1_000,
+      look: (elapsedMs) => (elapsedMs < 850 ? before : "unanswered"),
+    });
+    const all = lines.join("\n");
+    expect(all).toContain(said);
+    expect(all).not.toContain(notSaid);
+  },
+);
+
+test("close() says nothing of the last file when the client ended for good during the look its limit cut off", async () => {
+  let ended = false;
+  const lines = await closeUnderControlledClock({
+    limitMs: 1_000,
+    look: (elapsedMs) => {
+      ended = elapsedMs >= 500;
+      return ended ? "unanswered" : "served";
+    },
+    endedForGood: () => ended,
+  });
+  const all = lines.join("\n");
+  expect(all).toContain("waiting up to 1 second");
+  expect(all).not.toContain(NOT_PICKED_UP);
+  expect(all).not.toContain(NOT_CHECKED);
+});
+
+test("close() counts a look as cut off when it was unanswered at the limit, its own limit the same length and begun as the wait did", async () => {
+  const startedAt: number[] = [];
+  const lines = await closeUnderControlledClock({
+    limitMs: 1_000,
+    look: (elapsedMs) => {
+      startedAt.push(elapsedMs);
+      return startedAt.length === 1 ? "served" : "unanswered";
+    },
+  });
+  const all = lines.join("\n");
+  expect(startedAt).toEqual([0, 0]);
+  expect(all).toContain(NOT_PICKED_UP);
+  expect(all).not.toContain(NOT_CHECKED);
+});
+
+test("close() says it could not check when the transport gave up a look well before the limit", async () => {
+  let looks = 0;
+  const lines = await closeUnderControlledClock({
+    limitMs: 1_000,
+    look: () => {
+      looks++;
+      if (looks === 1) return "served";
+      return looks === 2 ? "given-up-after-300-ms" : "unanswered";
+    },
+  });
+  const all = lines.join("\n");
+  expect(all).toContain(NOT_CHECKED);
+  expect(all).not.toContain(NOT_PICKED_UP);
+});
+
+test("a close() during another shares its teardown, and does not look at the folder over the client the other ended", async () => {
+  const { client, files } = makeMockClient();
+  const conn = await makeConnectedConn(client, {
+    pollingFrequency: 5,
+    inactivityTimeoutMs: 1_000,
+  });
+  conn.peerId = "stub-peer";
+  await conn.send({ terminal: true });
+  // The partner has read the message, so one look is all the wait takes.
+  files.delete(`/test/${messageLoopInternals(conn).lastSentFile}`);
+
+  let ends = 0;
+  let clientEnded!: () => void;
+  const ended = new Promise<void>((resolve) => {
+    clientEnded = resolve;
+  });
+  const end = client.end.bind(client);
+  client.end = async () => {
+    ends++;
+    clientEnded();
+    return end();
+  };
+  let looks = 0;
+  const list = client.list.bind(client);
+  client.list = async (path) => {
+    if (++looks === 1) return list(path);
+    await ended;
+    throw new Error("the session is not open");
+  };
+  const first = conn.close();
+  const second = conn.close();
+  await Promise.all([first, second]);
+  expect(looks).toBe(1);
+  expect(ends).toBe(1);
+
+  // A close after that one is a new call, and finds nothing left to do.
+  await conn.close();
+  expect(looks).toBe(1);
+  expect(ends).toBe(1);
+});
+
 test("close() drain is bounded by the fixed terminal-frame budget, not the full peer timeout", async () => {
   const hugeInactivityTimeoutMs = 60 * 60 * 1000; // one hour, > the fixed drain budget
   expect(hugeInactivityTimeoutMs).toBeGreaterThan(

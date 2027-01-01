@@ -83,7 +83,9 @@ authentication attempt; `apps/cli/test/integration/nativeSshdOptions.test.ts`
 drives each of the three.
 The in-process backend adds two surfaces a real `sshd` cannot offer:
 
-- Fault injection -- a malformed NAME or DATA packet, a request accepted and
+- Fault injection -- a malformed NAME or DATA packet, an answer a test chooses
+  for one OPEN, OPENDIR, or READDIR (a reply of another type, a status, or a
+  truncated packet), a request accepted and
   never answered, transient RENAME failures or every RENAME refused, a write
   torn at its close (the file kept, removed, or truncated), capped READDIR batches, a run of
   READDIR batches holding neither an entry nor end-of-directory (the

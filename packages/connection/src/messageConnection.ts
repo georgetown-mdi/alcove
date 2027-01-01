@@ -568,7 +568,7 @@ export class QueuedMessageConnection
   // and the rejecter that settles its awaited promise. The idle timer above
   // covers only a parked receive(); this covers the sender's encrypt-then-send
   // window, where no receive() is parked, so a mid-exchange drop in that window
-  // cannot let the event loop silently drain to exit 0. See sendWithLiveness. A
+  // cannot drain the event loop with the send unsettled. See sendWithLiveness. A
   // set (not a single handle) so a terminal path settles every in-flight send,
   // even though lockstep parks at most one at a time.
   private readonly pendingSends = new Set<SendGuard>();
@@ -746,12 +746,12 @@ export class QueuedMessageConnection
 
   // Races the transport hand-off against the same inactivity budget that bounds
   // a parked receive(), so a mid-exchange drop during send is a terminal
-  // transport error, not a silent exit 0. Nothing else holds the event loop
+  // transport error, not a process that ends first. Nothing else holds the event loop
   // open during a send: `armIdle` early-returns while no receive() is parked,
   // and every per-operation transport deadline that would otherwise reject an
-  // orphaned write (the CLI SFTP adapter's 60 s bound, file-sync's
+  // orphaned write (the CLI SFTP adapter's 60 s upload window, file-sync's
   // whole-exchange budget) is `.unref()`'d by design, so without this timer the
-  // loop would drain and the process would exit 0 before any of them could fire
+  // loop would drain and the process would end before any of them could fire
   // (see docs/spec/TRANSPORT_LIVENESS.md, "Whole-exchange budget").
   //
   // One ref'd timer, held only while the hand-off is outstanding, keeps the

@@ -80,6 +80,7 @@ import {
   SFTP_STALL_DEADLINE_MS,
   createBoundedPutSource,
   transportOperationStalledError,
+  unusableReplyError,
   withSftpOperationDeadline,
   withSlowOperationNotice,
 } from "./sftpLivenessGuard";
@@ -112,6 +113,7 @@ import {
   watchSubsystemOpen,
 } from "./sftpSubsystemOpen";
 import {
+  isListOfNames,
   resolveEndedTransportCloseSeams,
   resolveForcedCloseSeams,
   resolveTerminalCloseSeam,
@@ -580,6 +582,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
   private readonly stallDeadlineMs: number;
+  // The deadlines of operations the server has not answered yet. Each holds the
+  // process open until it settles or end() releases it.
+  private readonly armedDeadlines = new Set<NodeJS.Timeout>();
   // Keeps an idle session alive past a server's SFTP-command idle timeout by
   // issuing a periodic no-op realPath. Created here (never null) so the op-bracket
   // helper can call opStarted/opSettled unconditionally; armed by connect() on
@@ -1203,13 +1208,17 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     path: string,
     response: string,
   ): Promise<T> {
-    return withSftpOperationDeadline(promise, this.stallDeadlineMs, () =>
-      transportOperationStalledError(
-        operation,
-        path,
-        `did not complete within ${this.stallDeadlineMs} ms (the server ` +
-          `withheld the ${response} response)`,
-      ),
+    return withSftpOperationDeadline(
+      promise,
+      this.stallDeadlineMs,
+      () =>
+        transportOperationStalledError(
+          operation,
+          path,
+          `did not complete within ${this.stallDeadlineMs} ms (the server ` +
+            `withheld the ${response} response)`,
+        ),
+      this.armedDeadlines,
     );
   }
 
@@ -2331,6 +2340,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // close above waits the drain out first, so what is dropped here is only
       // what a transport this side could not close still had to say.
       this.wireTrace?.detach();
+      // An operation still unanswered here was given up by its caller, so its
+      // deadline no longer holds a finished process open.
+      for (const deadline of this.armedDeadlines) deadline.unref();
       // No operation may have followed a refused key, so it is read here too.
       await this.hostKeyRefusal();
     }
@@ -2396,7 +2408,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // awaitBoundedTeardown}: this wait runs over a socket that may already be
   // destroyed -- the state a refused dial leaves -- and nothing ref'd stands
   // behind it there, so an unref'd bound would let a run whose partner withholds
-  // the 'close' exit 0 with everything after end() unrun.
+  // the 'close' end with everything after end() unrun.
   private async drainWireTrace(held: HeldSessionTransition): Promise<void> {
     if (this.wireTrace === undefined) return;
     const seams = resolveForcedCloseSeams(
@@ -2824,9 +2836,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // unhandled rejection, and handed back on `error` instead.
   //
   // `holdProcessAlive` decides whether the bound's own timer is ref'd. A wait on a
-  // socket this adapter merely ENDED leaves it unref'd (the unref'd-by-design
-  // SFTP-liveness-timer contract): the half-ended socket is itself a ref'd handle,
-  // so the wait is observable without the timer's help. A wait after the socket
+  // socket this adapter merely ENDED leaves it unref'd: the half-ended socket is
+  // itself a ref'd handle, so the wait is observable without the timer's help. A wait after the socket
   // has been DESTROYED is the deviation: nothing ref'd is left behind it, so an
   // unref'd timer would let the process exit silently before the caller's
   // read-back runs (measured both ways).
@@ -2937,6 +2948,17 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   /** See {@link FileTransportClient.switchedToSessionPerPoll}. */
   switchedToSessionPerPoll(): boolean {
     return this.sessionPerPollSwitch !== "none";
+  }
+
+  /** See {@link FileTransportClient.endedForGood}. */
+  endedForGood(): boolean {
+    if (this.finalFailure !== undefined) return true;
+    // Where an idle release let the session go, the next operation signs in
+    // again, which clears a fatal error. A session still held, or one the
+    // server dropped before the release, is not signed in again by a listing.
+    return (
+      this.fatalSftpError !== undefined && !this.idleReleaseLeftNoSession()
+    );
   }
 
   /** See {@link FileTransportClient.lastReconnectFailure}. */
@@ -3073,9 +3095,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // The single-attempt body of list(), a pure read re-issued verbatim on recovery.
   private listOnce(path: string): Promise<FileInfo[]> {
     const { sftp } = this.client as unknown as Ssh2SftpClientInternals;
-    if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     const dead = this.deadSessionError("directory listing", path);
     if (dead) return Promise.reject(dead);
+    if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     // SSH_FX_EOF: the SFTP status code ssh2 reports (as err.code) from readdir
     // once the directory is fully read. Used directly rather than via a named
     // import because ssh2 does not expose its status-code table on its public
@@ -3110,6 +3132,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             if (settled) return;
             settled = true;
             clearTimeout(deadline);
+            this.armedDeadlines.delete(deadline);
             // Settle BEFORE closing, and never gate the settlement on the close
             // callback: a hostile server can withhold the close callback exactly as
             // it withholds a readdir, so awaiting close() here would restore the
@@ -3126,7 +3149,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // batch ever arrives to count -- so only elapsed time can fail that case.
           // Armed before opendir so it also bounds an opendir that never calls back;
           // settle() clears it on every terminal path so a completed listing leaves
-          // no pending timer.
+          // no pending timer. It holds the process open: on a session already gone
+          // nothing else does, and the process would end before it fired.
           const deadline = setTimeout(
             () =>
               settle(() =>
@@ -3136,10 +3160,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               ),
             this.stallDeadlineMs,
           );
-          // The deadline is the safety bound, not real work: cleared on every
-          // terminal path, so unref'ing it only matters if the process is winding
-          // down with a listing still in flight, where it must not block exit.
-          deadline.unref();
+          this.armedDeadlines.add(deadline);
           sftp.opendir(path, (openErr, openedHandle) => {
             // The deadline may have already fired (the server withheld the opendir
             // callback past the bound, then delivered it late); settle() already
@@ -3148,11 +3169,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
             // opendir is only now handing back -- close it here best-effort so this
             // late handle does not leak until session teardown.
             if (settled) {
-              if (!openErr) sftp.close(openedHandle, () => {});
+              if (!openErr && Buffer.isBuffer(openedHandle))
+                sftp.close(openedHandle, () => {});
               return;
             }
             if (openErr) {
               settle(() => reject(explainFolderOpenFailure(openErr, path)));
+              return;
+            }
+            // ssh2 hands over whatever a reply of another type held, and throws
+            // from a readdir or close given anything but a Buffer.
+            if (!Buffer.isBuffer(openedHandle)) {
+              settle(() =>
+                reject(unusableReplyError("directory listing", path)),
+              );
               return;
             }
             handle = openedHandle;
@@ -3188,13 +3218,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
                   else settle(() => reject(readErr));
                   return;
                 }
-                // `list` is defined whenever readErr is null (the branch above has
-                // already returned otherwise); `?? []` keeps the type accurate and
-                // treats a defensively-missing batch as empty. Apply the two bounds
-                // in the SAME order as LocalFSClient.list(): the entry-count bound
-                // first, then the per-name length bound, so both adapters raise the
-                // same error variant for a directory that breaches both at once.
-                for (const entry of list ?? []) {
+                // ssh2 hands over whatever a reply of another type held, and an
+                // entry with no file name where the name's length overran the
+                // packet.
+                if (!isListOfNames(list)) {
+                  settle(() =>
+                    reject(unusableReplyError("directory listing", path)),
+                  );
+                  return;
+                }
+                // Apply the two bounds in the same order as LocalFSClient.list():
+                // the entry-count bound first, then the per-name length bound, so
+                // both adapters raise the same error variant for a directory that
+                // breaches both at once.
+                for (const entry of list) {
                   if (results.length >= MAX_DIRECTORY_ENTRIES) {
                     settle(() =>
                       reject(
@@ -3601,6 +3638,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // connect time by the check in connect(). The open-failure status handling
     // is at the point of use below.
     const { sftp } = this.client as unknown as Ssh2SftpClientInternals;
+    const dead = this.deadSessionError("exclusive create", path);
+    if (dead) return Promise.reject(dead);
     if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     // SSH_FXF_WRITE (0x02) | SSH_FXF_CREAT (0x08) | SSH_FXF_EXCL (0x20)
     const EXCL_WRITE_CREATE = 0x2a;
@@ -3665,6 +3704,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               return;
             }
             reject(openErr);
+            return;
+          }
+          // ssh2 hands over whatever a reply of another type held, and throws
+          // from a close given anything but a Buffer.
+          if (!Buffer.isBuffer(handle)) {
+            reject(unusableReplyError("exclusive create", path));
             return;
           }
           sftp.close(handle, (closeErr) => {

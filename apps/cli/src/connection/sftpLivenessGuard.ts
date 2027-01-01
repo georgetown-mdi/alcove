@@ -48,24 +48,57 @@ export function transportOperationStalledError(
 }
 
 /**
+ * The terminal error for a request the server answered with a reply of a kind
+ * that the request does not allow: an open with no handle, or a folder read
+ * with no list of names. `path` takes its own cause link, as in
+ * {@link transportOperationStalledError}.
+ */
+export function unusableReplyError(
+  operation: string,
+  path: string,
+): TransportOperationStalledError {
+  return new TransportOperationStalledError(
+    `the SFTP server answered the ${operation} with a reply this run cannot ` +
+      `use; if that happens again on a retry, ask whoever runs the server to ` +
+      `check it`,
+    {
+      details: [
+        // eslint-disable-next-line no-restricted-syntax -- the path joins the operator's configured directory to a peer-chosen name, and an offline accept seeds the directory from the invitation, so it keeps the escape.
+        fittedCauseLink(`${operation} path: `, path),
+      ],
+    },
+  );
+}
+
+/**
  * Race `promise` against a deadline of `ms`, rejecting with `makeError()` on
  * expiry. It only races: the operation may still settle afterwards, and a
  * handle it holds is not reclaimed here, so an operation holding a reusable
  * handle ({@link ./ssh2SftpAdapter}'s `list()`) closes it on its own failure
- * path.
+ * path. The timer holds the process open until the operation settles: on a
+ * session already gone nothing else does. It is in `armed` for as long, so the
+ * adapter's `end()` can release that hold.
  */
 export function withSftpOperationDeadline<T>(
   promise: Promise<T>,
   ms: number,
   makeError: () => TransportOperationStalledError,
+  armed: Set<NodeJS.Timeout>,
 ): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let fail!: (error: TransportOperationStalledError) => void;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(makeError()), ms);
-    timer.unref();
+    fail = reject;
   });
+  const timer = setTimeout(() => {
+    armed.delete(timer);
+    fail(makeError());
+  }, ms);
+  armed.add(timer);
   // A late rejection of the losing `promise` must not go unhandled.
-  const settled = promise.finally(() => clearTimeout(timer));
+  const settled = promise.finally(() => {
+    clearTimeout(timer);
+    armed.delete(timer);
+  });
   void settled.catch(() => {});
   return Promise.race([settled, deadline]);
 }
