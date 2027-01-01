@@ -1,3 +1,7 @@
+import { compactFieldTypeLabel } from "@alcove/consent/invitationSummary";
+import { formatCount } from "@alcove/failure-causes/formatCount";
+import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
+import { columnValues, countUnreadDates } from "@alcove/standardization/date";
 import {
   describeUndeclaredColumns,
   identifierTypedColumnNames,
@@ -9,10 +13,22 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
-import { SLOWER_MATCHING_DOC_URL } from "../docLinks";
+import {
+  CLEANING_DOC_URL,
+  DATE_LAYOUT_DOC_URL,
+  FOUND_COLUMN_DOC_URL,
+  SLOWER_MATCHING_DOC_URL,
+} from "../docLinks";
+import { knownToMatchNothing, type ResultDelivery } from "../exchangeOutcome";
+import {
+  AS_TYPED,
+  fieldsReadAsTyped,
+  HOW_TO_CLEAN,
+} from "../fieldsReadAsTyped";
 import {
   newMetadataBlockEditOnOneLine,
   type ConfigurationFile,
@@ -216,6 +232,128 @@ export function payloadSendBeyondConfigurationNotice(
     `record ${plural ? "them" : "it"}, add ${plural ? "them" : "it"} to ` +
     `payload.send and send the change with alcove terms update. ` +
     `${plural ? "Columns" : "Column"}: ${listedColumnNames(beyond)}.`
+  );
+}
+
+/** `fields` as a list naming each by its type and the column it is read from.
+ * Composed raw. */
+const fieldsWithColumns = (
+  fields: ReadonlyArray<{
+    type: LinkageTerms["linkageFields"][number]["type"];
+    column: string | undefined;
+  }>,
+): string =>
+  listedColumnNames(
+    fields.map(({ type, column }) =>
+      column === undefined
+        ? compactFieldTypeLabel(type)
+        : `${compactFieldTypeLabel(type)} (${column})`,
+    ),
+  );
+
+/**
+ * The notice of the fields this run matches on with no cleaning, because its
+ * configuration's own `standardization` block does not clean them
+ * ({@link fieldsReadAsTyped}), or `undefined` where there is none. The display
+ * before the run marks the same fields on its matched on line. Composed raw;
+ * each sink escapes it.
+ */
+export function readAsTypedNotice(
+  prepared: Pick<PreparedExchange, "columnSettingsUsed" | "linkageTerms">,
+): string | undefined {
+  const used = prepared.columnSettingsUsed;
+  if (used?.stated.standardization === undefined) return undefined;
+  const fields = fieldsReadAsTyped(prepared.linkageTerms, used);
+  if (fields.length === 0) return undefined;
+  const [these, them] =
+    fields.length === 1 ? ["this field", "it"] : ["these fields", "them"];
+  const reasons = [
+    ...(fields.some(({ named }) => !named) ? [`does not name ${them}`] : []),
+    ...(fields.some(({ named }) => named) ? [`gives ${them} no steps`] : []),
+  ];
+  return (
+    `This run matches on ${these} ${AS_TYPED}: ${fieldsWithColumns(fields)}. ` +
+    "The standardization block of your configuration " +
+    `${reasons.join(" or ")}. ${HOW_TO_CLEAN} See ${CLEANING_DOC_URL}`
+  );
+}
+
+/**
+ * A notice for each column a linkage key reads dates from that holds values no
+ * date in the layout this run reads them under, counted over the whole input
+ * ({@link countUnreadDates}). It states how many and never one of the values.
+ * `configuration` is the one the run read or writes: input_format is named only
+ * where there is one to set it in. Composed raw; each sink escapes it.
+ */
+export function unreadDatesNotices(
+  prepared: Pick<
+    PreparedExchange,
+    "columnSettingsUsed" | "linkageTerms" | "rawRows"
+  >,
+  configuration?: ConfigurationFile,
+): string[] {
+  const { columnSettingsUsed: used, linkageTerms, rawRows } = prepared;
+  const read = new Set(linkageTerms.linkageKeys.flatMap(linkageKeyFieldNames));
+  const typeOf = new Map(
+    linkageTerms.linkageFields.map(({ name, type }) => [name, type]),
+  );
+  // Two fields can read one column the same way.
+  const notices = new Set<string>();
+  for (const { output, input, steps = [] } of used?.standardization ?? []) {
+    const type = typeOf.get(output);
+    if (type === undefined || !read.has(output)) continue;
+    const counted = countUnreadDates(steps, columnValues(rawRows, input));
+    if (counted === undefined || counted.unread === 0) continue;
+    const { layout, values, unread } = counted;
+    const [are, them] =
+      unread === 1 ? ["is not a date", "it"] : ["are not dates", "them"];
+    notices.add(
+      `In the column ${redactPrivateKeyMaterial(input)}, read for ` +
+        `${compactFieldTypeLabel(type)}, ${formatCount(unread)} of ` +
+        `${formatCount(values)} ${values === 1 ? "value" : "values"} ${are} ` +
+        `in the layout ${layout}, so this run does not match on ${them}. ` +
+        `Correct ${them} in your file` +
+        (configuration === undefined
+          ? "."
+          : ", or, if its dates are in another layout, set input_format: " +
+            `see ${DATE_LAYOUT_DOC_URL}`),
+    );
+  }
+  return [...notices];
+}
+
+/**
+ * The notice of a run that matched nobody and read a field from a column it
+ * found by its name, or `undefined` for any other run. It names each such
+ * column, so that a wrong one can be seen. Composed raw; each sink escapes it.
+ */
+export function foundColumnsWithNoMatchNotice(
+  prepared: Pick<PreparedExchange, "foundColumns" | "linkageTerms">,
+  result: ResultDelivery,
+): string | undefined {
+  if (!knownToMatchNothing(result)) return undefined;
+  const columnOf = new Map(
+    prepared.foundColumns?.standardization.map(({ output, input }) => [
+      output,
+      input,
+    ]),
+  );
+  const fields = prepared.linkageTerms.linkageFields.flatMap(
+    ({ name, type }) =>
+      columnOf.has(name) ? [{ type, column: columnOf.get(name) }] : [],
+  );
+  if (fields.length === 0) return undefined;
+  const [these, columns, them] =
+    fields.length === 1
+      ? ["this field", "a column", "it"]
+      : ["these fields", "columns", "them"];
+  return (
+    `This run matched nobody, and read ${these} from ${columns} it found by ` +
+    `name, because your configuration lists none for ${them}: ` +
+    `${fieldsWithColumns(fields)}. If that is not what you mean, list the ` +
+    "right column in the metadata block with role: linkage and, where there " +
+    "is a standardization block, add the field's entry there. See " +
+    FOUND_COLUMN_DOC_URL
   );
 }
 

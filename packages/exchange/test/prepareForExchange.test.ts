@@ -247,13 +247,11 @@ describe("prepareForExchange: date-of-birth format inference", () => {
     return { info: lines(info), warn: lines(warn) };
   }
 
-  test("reports how many sampled values the inferred format drops", () => {
+  test("reports the format most of the sampled values are in", () => {
     const { info } = prepareLogging(
       dobRows(["01/15/1990", "1/2/199", "02/20/1985", "12/31/1970"]),
     );
-    expect(info).toContain(
-      "inferred date of birth format: MM/DD/YYYY (1 of 4 sampled values do not parse and are dropped)",
-    );
+    expect(info).toContain("inferred date of birth format: MM/DD/YYYY");
   });
 
   test("infers from the first role: linkage date-of-birth column", () => {

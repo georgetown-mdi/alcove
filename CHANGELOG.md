@@ -35,6 +35,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - A successful `alcove exchange` saves the columns it matched on and how it cleaned them in an `alcove.yaml` that lacks them, and lists the column of each field. Later runs read the same columns when your file gains others, and a matched column you rename stops the run until the file or the configuration has the same name. See `docs/CLI.md`.
 - The key `alcove accept` saves keeps the invitation's expiry: a first `alcove exchange` after that time is refused (exit 64) before it connects, as the inviting party's already is. An invitation accepted with an earlier version and not yet run has no stored expiry, so run its first exchange or accept a new invitation. See `docs/CLI.md`.
 - A quick exchange with `--save` also saves how it cleaned the columns it matched on, so a later `alcove exchange` reads dates in the same layout, even in a file where no day is above 12. To send a column it held back, set `is_payload: true` on it in the saved file; before, that alone sent nothing. See `docs/CLI.md`.
+- A run says more of how it read your file. It marks each field it matches on as typed because your `standardization` block does not clean it, counts the dates it could not read in your file, also when the date layout is a saved one, and says why it saved your columns without the cleaning. When nobody matched, it names each column it found by its name because your configuration lists none for the field. The console shows the same. See `docs/CLI.md`.
 
 ### Fixed
 

@@ -1749,7 +1749,7 @@ The complete list of names that infer each type, with each one's role and payloa
 When you accept terms with a new linkage field, your `metadata` block may list no column for it. A run on the command line, including one the console starts, then looks for the field's column in the input file by name, as a run with no `metadata` block does, and matches on it:
 
 - It looks only among the columns the block does not list. A column the block lists keeps the use the block gives it, so one listed as `ignored` or `payload` is not matched on.
-- The column it finds is matched on and never sent, and gets the default cleaning of its type, whether or not the configuration has a `standardization` block. The display before the run names it on the `matched on` line.
+- The column it finds is matched on and never sent, and gets the default cleaning of its type, whether or not the configuration has a `standardization` block. The display before the run names it on the `matched on` line. Where the run matches nobody, its last lines name the field and the column again, so that you can see whether it is the one you mean.
 - The column is not written into a `metadata` or `standardization` block the configuration has, nor into one the run [saves](CLI.md#the-columns-and-cleaning-a-run-saves) beside it: each run looks again. To settle the choice, list the column in the `metadata` block with `role: linkage` and, where the configuration has a `standardization` block, add the field's entry there. Where `linkage_terms.payload.send` names the column, the run writes both entries for you to add ([CLI.md](CLI.md#a-column-your-terms-send-and-your-configuration-does-not)).
 
 For a field a key matches on, the run stops before it connects (exit 64), naming the field and what to change, where the file has no such column, where the block lists the column for another use, or where two `common_id` columns could each be the field's. It also stops where the file lacks a column the block lists for a field, or the one a transformation names: it does not take another in its place.
@@ -1811,7 +1811,7 @@ Under the count-only algorithm a `split_on` step in a party's own `standardizati
 |-------|------|----------|-------------|
 | `output` | string | yes | Name of a linkage field from `linkage_terms.linkage_fields` |
 | `input` | string | yes | Column name in the raw input CSV |
-| `steps` | array | no | Steps applied in order; if omitted the raw value is used unchanged |
+| `steps` | array | no | Steps applied in order; if omitted or empty the raw value is used unchanged, and a run marks the field `as typed, no cleaning` |
 | `max_people_per_value` | integer | no | The most distinct people in your own file who may hold one cleaned value of this field; a value held by more is dropped from every record holding it. If omitted, no value is dropped for being shared |
 | `null_if_last_name` | object | no | `values` and `last_names`, two lists of cleaned values: this field's value is dropped from a record when it is one of `values` and the record's cleaned last name is one of `last_names`. If omitted, no value is dropped for its last name |
 

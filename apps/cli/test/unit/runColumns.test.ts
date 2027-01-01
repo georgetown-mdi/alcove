@@ -159,6 +159,7 @@ describe("what a completed run saves and prints", () => {
     result = MATCHED,
     source = TEMPLATE,
     send,
+    terms = TERMS,
   }: {
     stated?: StatedColumnSettings;
     dob?: string | string[];
@@ -167,17 +168,19 @@ describe("what a completed run saves and prints", () => {
     source?: string;
     /** The columns the terms list under `payload.send`. */
     send?: string[];
+    terms?: LinkageTerms;
   } = {}) {
     if (!fs.existsSync(configPath)) fs.writeFileSync(configPath, source);
     const printed: string[] = [];
     const warnings: string[] = [];
+    const events: string[] = [];
     const columns = ["client_id", "ssn", dobColumn];
     const prepared = prepareForOnlineExchange(
       {
         linkageTerms:
           send === undefined
-            ? TERMS
-            : { ...TERMS, payload: { send: send.map((name) => ({ name })) } },
+            ? terms
+            : { ...terms, payload: { send: send.map((name) => ({ name })) } },
         ...stated,
       },
       "Agency A",
@@ -197,9 +200,18 @@ describe("what a completed run saves and prints", () => {
       prepared,
       result,
       writeLine: (line) => printed.push(line),
+      eventStream: {
+        warning: (source, message) => events.push(`${source}: ${message}`),
+      },
       log: { warn: (message) => warnings.push(message) },
     });
     expect(process.exitCode).toBe(exitCode);
+    // What says that the cleaning is not saved is on the stream as well.
+    expect(events).toEqual(
+      printed
+        .filter((line) => line.startsWith("the cleaning is not saved"))
+        .map((line) => `cleaningNotSaved: ${line}`),
+    );
     const { metadata, standardization } = YAML.parse(read());
     return {
       printed,
@@ -247,6 +259,71 @@ describe("what a completed run saves and prints", () => {
       warnings: [],
       blocks: { metadata: 3, cleaning: undefined },
     });
+  });
+
+  const termsOn = (field: LinkageTerms["linkageFields"][number]) => ({
+    ...TERMS,
+    linkageFields: [field],
+    linkageKeys: [{ name: "KEY", elements: [{ field: field.name }] }],
+  });
+  const ON_SSN = termsOn({ name: "ssn", type: "ssn" });
+  const LATER = "Later runs clean by the defaults, so there is nothing to do.";
+
+  test.each<{ terms: LinkageTerms; line: string }>([
+    {
+      terms: ON_SSN,
+      line:
+        "the cleaning is not saved: this run did not match on dob, and a " +
+        "saved cleaning would leave out that column if you match on it " +
+        `later. ${LATER}`,
+    },
+    {
+      terms: termsOn({ name: "last4", type: "ssn4" }),
+      line:
+        "the cleaning is not saved: this run did not match on dob and used " +
+        "only the last four digits of ssn, and a saved cleaning would leave " +
+        `out those columns if you match on them later. ${LATER}`,
+    },
+  ])(
+    "the columns alone, with the reason, under $terms.linkageFields",
+    (run) => {
+      const { printed, blocks } = save({ terms: run.terms });
+      expect(blocks).toEqual({ metadata: 3, cleaning: undefined });
+      expect(printed.at(-1)).toBe(run.line);
+    },
+  );
+
+  test("the last four digits alone, where the other columns are matched on", () => {
+    const { printed } = save({
+      terms: {
+        ...TERMS,
+        linkageFields: [
+          { name: "last4", type: "ssn4" },
+          { name: "born", type: "date_of_birth" },
+        ],
+        linkageKeys: [
+          { name: "K", elements: [{ field: "last4" }, { field: "born" }] },
+        ],
+      },
+    });
+    expect(printed.at(-1)).toBe(
+      "the cleaning is not saved: this run used only the last four digits of " +
+        "ssn, and a saved cleaning would leave out the whole number if you " +
+        `match on it later. ${LATER}`,
+    );
+  });
+
+  test("no such line where the columns are not saved either", () => {
+    expect(
+      save({ terms: ON_SSN, result: { kind: "stdout", matchedRows: 0 } })
+        .printed,
+    ).toEqual([]);
+    expect(
+      save({
+        terms: ON_SSN,
+        stated: { metadata: inferMetadata(["client_id", "ssn", "dob"], []) },
+      }).printed,
+    ).toEqual([]);
   });
 
   test("the cleaning alone where the columns are stated", () => {
@@ -351,6 +428,7 @@ describe("what a completed run saves and prints", () => {
         ),
         result: MATCHED,
         writeLine: (line) => printed.push(line),
+        eventStream: undefined,
         log: { warn: (message) => warnings.push(message) },
       });
       return { printed, warnings };
@@ -451,8 +529,8 @@ describe("what a quick exchange saves of its columns", () => {
   }
 
   test("every column and the cleaning, where the dates show their layout", () => {
-    const { columns, lines } = toSave("25/12/1980", MATCHED);
-    expect(lines).toEqual([]);
+    const { columns, notices } = toSave("25/12/1980", MATCHED);
+    expect(notices).toEqual([]);
     expect(columns.metadata?.map(({ name }) => name)).toEqual(COLUMNS);
     expect(JSON.stringify(columns.standardization)).toContain("DD/MM/YYYY");
   });
@@ -460,10 +538,10 @@ describe("what a quick exchange saves of its columns", () => {
   test.each([{ result: MATCHED }, { result: MATCHED_NOTHING }])(
     "no cleaning and a line on it, where they do not, after $result",
     ({ result }) => {
-      const { columns, lines } = toSave("02/03/1980", result);
+      const { columns, notices } = toSave("02/03/1980", result);
       expect(columns.metadata).toHaveLength(COLUMNS.length);
       expect(columns.standardization).toBeUndefined();
-      expect(lines).toEqual([
+      expect(notices).toEqual([
         expect.stringContaining(
           "the cleaning is not saved: this run took the dates in dob to be " +
             "MM/DD/YYYY",
@@ -475,8 +553,12 @@ describe("what a quick exchange saves of its columns", () => {
   test.each([{ ids: [] }, { ids: ["common_id"] }, { ids: ["CIN", "id"] }])(
     "the same columns without the cleaning after a run that matched nothing, with the IDs $ids",
     ({ ids }) => {
-      const { columns, lines } = toSave("25/12/1980", MATCHED_NOTHING, ids);
-      expect(lines).toEqual([]);
+      const { columns, notices } = toSave("25/12/1980", MATCHED_NOTHING, ids);
+      expect(notices).toEqual([
+        "the cleaning is not saved: no records matched, and a column read " +
+          "the wrong way can be the cause. The next alcove exchange that " +
+          "matches records saves it.",
+      ]);
       const { metadata, standardization } = toSave(
         "25/12/1980",
         MATCHED,

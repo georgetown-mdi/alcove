@@ -138,6 +138,13 @@ const CLI_WARNING_TEXT: ReadonlyArray<[string, () => string]> = [
     "writeWithoutRenaming",
     () => `no rename [writeWithoutRenaming]: ${PARTNER_VALUE}`,
   ],
+  ["fieldsReadAsTyped", () => `as typed [fieldsReadAsTyped]: ${PARTNER_VALUE}`],
+  ["datesNotRead", () => `dates [datesNotRead]: ${PARTNER_VALUE}`],
+  [
+    "foundColumnsWithNoMatch",
+    () => `found [foundColumnsWithNoMatch]: ${PARTNER_VALUE}`,
+  ],
+  ["cleaningNotSaved", () => `not saved [cleaningNotSaved]: ${PARTNER_VALUE}`],
 ];
 
 /**

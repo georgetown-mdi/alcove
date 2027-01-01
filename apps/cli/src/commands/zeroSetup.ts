@@ -37,7 +37,10 @@ import {
 } from "../eventStream";
 import { displayZeroSetupDisclosure } from "../exchangeDisclosure";
 import { outcomeLineWriter } from "../exchangeOutcome";
-import { quickExchangeColumnsToSave } from "../runColumns";
+import {
+  quickExchangeColumnsToSave,
+  reportCleaningNotSaved,
+} from "../runColumns";
 import { assertFirstRoundFits } from "../firstRoundFits";
 import { withFirstRoundCountDisplay } from "../psiProgressDisplay";
 import {
@@ -1067,9 +1070,9 @@ export async function handler(argv: Arguments): Promise<void> {
                   "internal error: the completed exchange returned no " +
                     "bootstrap result, though a --save intent was passed",
                 );
-              const { columns, lines } = options.save
+              const { columns, notices } = options.save
                 ? quickExchangeColumnsToSave(prepared, result, log)
-                : { columns: {}, lines: [] };
+                : { columns: {}, notices: [] };
               finalizeBootstrap({
                 save: options.save,
                 bootstrap,
@@ -1092,7 +1095,11 @@ export async function handler(argv: Arguments): Promise<void> {
                 unattendedFillNoticeWriter: unattendedWriter,
                 eventStream: eventStreamEmitter,
               });
-              for (const line of lines) writeOutcomeLine(line);
+              reportCleaningNotSaved(
+                notices,
+                writeOutcomeLine,
+                eventStreamEmitter,
+              );
               return { persisted: true };
             } catch (err) {
               // The exchange already succeeded and wrote its output, so a failure

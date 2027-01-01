@@ -1333,6 +1333,70 @@ test("the matched-on line names a column whose name differs from the field label
   expect(lines).toContain("  held back (enforced): id, date_of_birth");
 });
 
+describe("the matched-on line marks a field read with no cleaning", () => {
+  const terms: LinkageTerms = {
+    ...localTerms,
+    linkageFields: [
+      { name: "first_name", type: "first_name" },
+      { name: "email", type: "email_address" },
+      { name: "born", type: "date_of_birth" },
+    ],
+    linkageKeys: [
+      { name: "FN", elements: [{ field: "first_name" }, { field: "email" }] },
+      { name: "DOB", elements: [{ field: "born" }] },
+    ],
+  };
+  const header = ["first_name", "email", "dob"];
+  const cleanedFirstName = {
+    output: "first_name",
+    input: "first_name",
+    steps: [{ function: "to_upper_case" as const }],
+  };
+
+  test.each<{
+    when: string;
+    standardization: Standardization | undefined;
+    line: string;
+  }>([
+    {
+      when: "the block does not name it",
+      standardization: [cleanedFirstName],
+      line:
+        "first name, email (as typed, no cleaning), " +
+        "date of birth (dob; as typed, no cleaning)",
+    },
+    {
+      when: "its entry has no steps",
+      standardization: [
+        cleanedFirstName,
+        { output: "email", input: "email", steps: [] },
+        {
+          output: "born",
+          input: "dob",
+          steps: [{ function: "parse_date" }],
+        },
+      ],
+      line: "first name, email (as typed, no cleaning), date of birth (dob)",
+    },
+    {
+      when: "never, with no block, where the defaults clean every field",
+      standardization: undefined,
+      line: "first name, email, date of birth (dob)",
+    },
+  ])("where $when", ({ standardization, line }) => {
+    const lines: string[] = [];
+    renderExchangeDisclosure(
+      (each) => lines.push(each),
+      terms,
+      inferMetadata(header, []),
+      header,
+      standardization,
+      "configuredExchange",
+    );
+    expect(lines).toContain(`  matched on (enforced): ${line}`);
+  });
+});
+
 test("a date-of-birth column only a key condition reads is matched on, marked as read for presence", () => {
   const conditionedTerms: LinkageTerms = {
     ...localTerms,

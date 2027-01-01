@@ -294,6 +294,43 @@ export function datesShowLayout(
   );
 }
 
+/** The values of a date column a cleaning could not read as dates. */
+export interface UnreadDates {
+  /** The layout the values were read under. */
+  layout: string;
+  /** The values there were to read, blank ones left out. */
+  values: number;
+  /** Those of them that are no date in the layout. */
+  unread: number;
+}
+
+/**
+ * How many of `values` the first `parse_date` step of `steps` does not read,
+ * over all of them, or `undefined` where no step parses a date. A blank value,
+ * and one a step before that one drops, is not counted; a date a later step
+ * drops was read.
+ */
+export function countUnreadDates(
+  steps: ReadonlyArray<StandardizationStep>,
+  values: Iterable<string>,
+): UnreadDates | undefined {
+  const layout = statedDateInputFormat(steps);
+  if (layout === undefined) return undefined;
+  const parsing = dateParsingStepIndex(steps);
+  const before = compileSteps(steps.slice(0, parsing));
+  const through = compileSteps(steps.slice(0, parsing + 1));
+  const counts = { values: 0, unread: 0 };
+  for (const value of values) {
+    if (value.trim() === "") continue;
+    if (runCompiledPipeline(value, through) !== null) counts.values += 1;
+    else if (runCompiledPipeline(value, before) !== null) {
+      counts.values += 1;
+      counts.unread += 1;
+    }
+  }
+  return { layout, ...counts };
+}
+
 /**
  * Lazily yields one column's value per row (the empty string when the column is
  * absent from a row), so {@link inferDateFormat} can scan a bounded prefix of a

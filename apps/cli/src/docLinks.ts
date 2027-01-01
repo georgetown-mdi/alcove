@@ -74,6 +74,19 @@ export const SAVED_COLUMNS_DOC_URL = docsSectionUrl(
   "the-columns-and-cleaning-a-run-saves",
 );
 
+/** The CLI guide's section on stating the layout of a column's dates. */
+export const DATE_LAYOUT_DOC_URL = docsSectionUrl(
+  "CLI",
+  "setting-the-date-layout-yourself",
+);
+
+/** The configuration reference's section on a field whose column a run finds by
+ * its name. */
+export const FOUND_COLUMN_DOC_URL = docsSectionUrl(
+  "EXCHANGE_REFERENCE",
+  "a-field-no-listed-column-serves",
+);
+
 /** The configuration reference's section on the cleaning of each field. */
 export const CLEANING_DOC_URL = docsSectionUrl(
   "EXCHANGE_REFERENCE",

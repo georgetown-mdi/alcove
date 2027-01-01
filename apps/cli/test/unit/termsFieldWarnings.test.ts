@@ -80,8 +80,8 @@ const LISTED_SENTENCE =
   "block of your configuration does not name it.";
 const WHAT_TO_DO =
   "A value written differently, such as with other capitals, punctuation or " +
-  "date layout, may then not match. To clean a field, add an entry for it " +
-  "to that block: its name as output, its column as input, and its steps. " +
+  "date layout, may then not match. To clean a field, give it an entry in " +
+  "that block: its name as output, its column as input, and its steps. " +
   "See https://alcoveproject.org/docs/" +
   "EXCHANGE_REFERENCE#data-standardizing-transformations";
 
@@ -113,6 +113,28 @@ describe("the fields a terms change is warned of", () => {
     ]);
   });
 
+  test.each([{ steps: [] }, { steps: undefined }])(
+    "a new field the cleaning names with no steps: $steps",
+    ({ steps }) => {
+      const standardization = [
+        ...SSN_CLEANING,
+        { output: "email", input: "contact", ...(steps && { steps }) },
+      ];
+      const expected = [
+        LISTED_SENTENCE.replace("does not name it", "gives it no steps"),
+        WHAT_TO_DO,
+      ];
+      for (const configured of [
+        { ...listed, standardization },
+        // The entry names the column where no metadata block does.
+        { standardization },
+      ])
+        expect(
+          warningsOn(configured, termsOver([SSN]), termsOver([SSN, EMAIL])),
+        ).toEqual(expected);
+    },
+  );
+
   test.each([
     {
       none: "no cleaning is stated, which the defaults then give",
@@ -124,7 +146,11 @@ describe("the fields a terms change is warned of", () => {
         ...listed,
         standardization: [
           ...SSN_CLEANING,
-          { output: "email", input: "contact", steps: [] },
+          {
+            output: "email",
+            input: "contact",
+            steps: [{ function: "to_lower_case" }],
+          },
         ],
       },
     },
@@ -214,23 +240,27 @@ describe("the fields warned of are the ones a run reads with no cleaning", () =>
 
   const configurations = [undefined, everyColumn, everyColumn.slice(0, 4)]
     .flatMap((metadata) =>
-      [0, 1, 4, cleaning.length].map((named) => ({
-        metadata,
-        standardization: cleaning.slice(0, named),
-      })),
+      [
+        ...[0, 1, 4, cleaning.length].map((named) => cleaning.slice(0, named)),
+        cleaning.map((entry, at) => (at < 3 ? { ...entry, steps: [] } : entry)),
+      ].map((standardization) => ({ metadata, standardization })),
     )
     .map((configured) => ({
       configured,
       columns: configured.metadata?.length ?? "no",
       entries: configured.standardization.length,
+      without: configured.standardization.filter(({ steps }) => !steps?.length)
+        .length,
     }));
 
   test.each(configurations)(
-    "$columns columns listed, $entries cleaning entries",
+    "$columns columns listed, $entries cleaning entries, $without with no steps",
     ({ configured }) => {
       const run = columnSettingsForInput(terms, configured, header, []);
       const cleaned = new Set(
-        run.standardization?.map(({ output }) => output) ?? [],
+        run.standardization
+          ?.filter(({ steps }) => steps !== undefined && steps.length > 0)
+          .map(({ output }) => output) ?? [],
       );
       const asTyped = [
         ...matchedFieldColumns(

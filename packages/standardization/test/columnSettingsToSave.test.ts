@@ -16,6 +16,7 @@ const SSN4: LinkageField = { name: "last4", type: "ssn4" };
 const EMAIL: LinkageField = { name: "email", type: "email_address" };
 const BORN: LinkageField = { name: "born", type: "date_of_birth" };
 const GIVEN: LinkageField = { name: "given", type: "first_name" };
+const FAMILY: LinkageField = { name: "family", type: "last_name" };
 
 const termsOf = (linkageFields: LinkageField[]): LinkageTerms => ({
   version: "1.0.0",
@@ -64,6 +65,55 @@ function saved(
     all,
   );
 }
+
+describe("the columns that keep the cleaning out", () => {
+  const columns = ["ssn", "first_name", "last_name", "dob"];
+  const rows = [{ ssn: "531247869", first_name: "A", dob: "12/25/1980" }];
+  const notMatchedOn = (...list: string[]) =>
+    list.map((column) => ({ column, readForAnotherType: false }));
+
+  test.each<{
+    fields: LinkageField[];
+    stated?: StatedColumnSettings;
+    uncleaned: Array<{ column: string; readForAnotherType: boolean }>;
+  }>([
+    {
+      fields: [SSN],
+      uncleaned: notMatchedOn("first_name", "last_name", "dob"),
+    },
+    {
+      fields: [SSN4, GIVEN, BORN],
+      uncleaned: [
+        { column: "ssn", readForAnotherType: true },
+        ...notMatchedOn("last_name"),
+      ],
+    },
+    {
+      fields: [GIVEN],
+      stated: { metadata: inferMetadata(["ssn", "first_name"], []) },
+      uncleaned: notMatchedOn("ssn"),
+    },
+    { fields: [SSN, GIVEN, BORN, FAMILY], uncleaned: [] },
+    {
+      fields: [SSN],
+      stated: {
+        standardization: [{ output: "ssn", input: "ssn", steps: [] }],
+      },
+      uncleaned: [],
+    },
+  ])(
+    "under $fields over $stated: $uncleaned",
+    ({ fields, stated = {}, uncleaned }) => {
+      const { add, uncleanedColumns } = saved(fields, stated, columns, {
+        rows,
+      });
+      expect(uncleanedColumns).toEqual(uncleaned);
+      expect(add.standardization !== undefined).toBe(
+        uncleaned.length === 0 && stated.standardization === undefined,
+      );
+    },
+  );
+});
 
 const names = (list: ReadonlyArray<{ name: string }> | undefined) =>
   list?.map(({ name }) => name);
@@ -123,7 +173,12 @@ describe("the blocks a run adds to a configuration", () => {
         "client_id",
         "ssn",
       ]),
-    ).toEqual({ add: {}, columnByField: new Map(), unsettledDates: [] });
+    ).toEqual({
+      add: {},
+      columnByField: new Map(),
+      unsettledDates: [],
+      uncleanedColumns: [],
+    });
     expect(saved([SSN4], { standardization: [] }, ["ssn"]).add).toEqual({});
   });
 

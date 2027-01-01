@@ -1058,6 +1058,7 @@ async function runConfiguredExchange(
   const {
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
+    inputReadingReported,
     memoryBudgetReported,
   } = await preflightRun({
     connection,
@@ -1170,6 +1171,7 @@ async function runConfiguredExchange(
             prepared,
             result,
             writeLine: writeOutcomeLine,
+            eventStream: openedEventStream,
             log,
           }),
         ...(relayRegistrar !== undefined && {
@@ -1224,6 +1226,7 @@ async function runConfiguredExchange(
       },
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
+      inputReadingReported,
       memoryBudgetReported,
       writeOutcomeLine,
     });

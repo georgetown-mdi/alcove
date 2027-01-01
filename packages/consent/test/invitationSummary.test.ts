@@ -1164,6 +1164,48 @@ describe("the consent summary's fields read by a key condition", () => {
       "date of birth (birth; only whether it is present)",
     ]);
   });
+
+  test("lists a field with a note apart from others of its label", () => {
+    const note = sanitizeForDisplay("as written");
+    const base = termsOf([conditionedKey]);
+    const terms = {
+      ...base,
+      linkageFields: [
+        ...base.linkageFields,
+        { name: "maiden", type: "last_name" as const },
+      ],
+      linkageKeys: [
+        ...base.linkageKeys,
+        { name: "MAIDEN", elements: [{ field: "maiden" }] },
+      ],
+    };
+    const columns = new Map([
+      ["dob", "birth"],
+      ["last_name", "last"],
+      ["maiden", "maiden"],
+    ]);
+    expect(
+      matchedFieldsWithColumns(
+        terms,
+        columns,
+        new Map([
+          ["maiden", note],
+          ["dob", note],
+        ]),
+      ).map((entry) =>
+        matchedFieldEntry(
+          entry,
+          entry.columns.map((column) => sanitizeForDisplay(column)),
+        ),
+      ),
+    ).toEqual([
+      "first name",
+      "last name (last)",
+      "SSN (last 4)",
+      "date of birth (birth; only whether it is present; as written)",
+      "last name (maiden; as written)",
+    ]);
+  });
 });
 
 describe("the consent summary's street name, unit and city fields", () => {

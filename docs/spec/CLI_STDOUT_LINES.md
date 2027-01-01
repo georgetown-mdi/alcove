@@ -59,12 +59,13 @@ The same strings are the warning on stderr, a line each.
 **Which fields.** A linkage field is named where all of these are so:
 
 - a linkage key of the new terms reads it, as an element or in its condition;
-- the configuration has a `standardization` block, and no entry there has the field as its `output`;
+- the configuration has a `standardization` block, and no entry there has the field as its `output`, or the one that does has no `steps`;
 - the binding rule a run uses ([Linkage participation](PROTOCOL.md#linkage-participation-the-role-axis)) gives it a column of the `metadata` block, or, where there is no such block, would give it one from an input with one column of each type;
 - a run under the terms before did not already read a field of that name and type, from that column, with no cleaning.
 
 Such a field keeps the identity transformation ([A field no stated column serves](DEFAULT_STANDARDIZATION.md#a-field-no-stated-column-serves)).
-The sentence names the field's column where the `metadata` block gives one, and otherwise the type its column has.
+The sentence names the field's column where its entry or the `metadata` block gives one, and otherwise the type its column has, and says which of the two reasons holds.
+A run marks on its `matched on` line every field that meets the first three conditions under its own terms, whether or not a terms change brought it (`fieldsReadAsTyped`, `apps/cli/src/fieldsReadAsTyped.ts`).
 A field the block lists no column for is not named: a run finds its column by name and cleans it, or stops.
 
 **What is not checked.** The configuration holds no input file's name, and the command reads none, so no sentence says whether the input has a column for a field.

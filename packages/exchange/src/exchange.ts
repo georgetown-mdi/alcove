@@ -822,12 +822,7 @@ export function prepareForExchange(
     );
     dateInputFormat = inference.format;
     if (inference.format !== undefined)
-      log.info(
-        `inferred date of birth format: ${inference.format}` +
-          (inference.unparsed > 0
-            ? ` (${inference.unparsed} of ${inference.scanned} sampled values do not parse and are dropped)`
-            : ""),
-      );
+      log.info(`inferred date of birth format: ${inference.format}`);
     else if (inference.scanned > 0)
       log.warn(
         `no date of birth format parses most of the ${inference.scanned} ` +

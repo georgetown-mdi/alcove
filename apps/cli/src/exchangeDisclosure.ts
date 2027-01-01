@@ -49,6 +49,7 @@ import {
   marked,
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
+import { AS_TYPED, fieldsReadAsTyped } from "./fieldsReadAsTyped";
 import { linkageStrategyNote } from "./linkageStrategyNote";
 import {
   columnListLines,
@@ -263,6 +264,11 @@ export function renderExchangeDisclosure(
   const matched = matchedFieldsWithColumns(
     linkageTerms,
     matchedFieldColumns(metadata, linkageTerms, standardization),
+    new Map(
+      fieldsReadAsTyped(linkageTerms, { metadata, standardization }).map(
+        ({ name }) => [name, AS_TYPED],
+      ),
+    ),
   );
   if (matched.length > 0)
     emit(
