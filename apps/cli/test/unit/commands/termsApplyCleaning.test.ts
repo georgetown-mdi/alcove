@@ -175,6 +175,26 @@ const apply = async (
     ...extra,
   });
 
+/** Apply `terms` at a terminal, `answer` run when the question is asked. */
+async function atTerminal(
+  answer: () => "yes" | "no",
+  terms: LinkageTerms,
+): Promise<Ran> {
+  const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    value: true,
+    configurable: true,
+  });
+  vi.mocked(promptConfirmOrClosed).mockImplementation(async () => answer());
+  try {
+    return await apply(terms, {});
+  } finally {
+    if (isTTY === undefined)
+      delete (process.stdin as { isTTY?: boolean }).isTTY;
+    else Object.defineProperty(process.stdin, "isTTY", isTTY);
+  }
+}
+
 /** What the log shows, without what starts each of its lines. */
 const unprefixed = (stderr: string): string =>
   stderr.replace(/^\[[^\]]+\] \[INFO\] \[terms-apply\] /gm, "");
@@ -509,6 +529,65 @@ describe("the file it is written to", () => {
     );
     expect(fs.readFileSync(config, "utf8")).toBe(text);
   });
+
+  test.each([
+    {
+      block: "anchored",
+      marked: () =>
+        handWritten(SSN_ENTRY).replace(
+          "standardization:\n",
+          "standardization: &clean\n",
+        ),
+      anchor: "&clean",
+    },
+    {
+      block: "an alias",
+      marked: () =>
+        handWritten(SSN_ENTRY).replace(
+          "standardization:\n",
+          "shared_cleaning: &clean\n",
+        ) + "standardization: *clean\n",
+      anchor: "*clean",
+    },
+  ])(
+    "a whole block that is $block is refused, naming the line, with nothing written",
+    async ({ marked, anchor }) => {
+      const text = marked();
+      // An alias as the block does not load, so it is written while the
+      // question is open.
+      configure({ metadata: METADATA, standardization: [CLEANING[0]!] });
+      const { exit, stderr } = await atTerminal(
+        () => {
+          fs.writeFileSync(config, text);
+          return "yes";
+        },
+        termsOver(FIRST, DOB),
+      );
+      expect(exit).toBe("exit:64");
+      const line = text.slice(0, text.indexOf(anchor)).split("\n").length;
+      expect(stderr.replace(/\s+/g, " ")).toContain(
+        `anchor, alias, or merge key for standardization at line ${line}`,
+      );
+      expect(fs.readFileSync(config, "utf8")).toBe(text);
+    },
+  );
+
+  test("an entry added while the question is open stays, and the block with it", async () => {
+    configure({ metadata: METADATA, standardization: [CLEANING[0]!] });
+    const { exit } = await atTerminal(
+      () => {
+        configure({
+          metadata: METADATA,
+          standardization: [CLEANING[0]!, CLEANING[1]!],
+        });
+        return "yes";
+      },
+      termsOver(FIRST, DOB),
+    );
+    expect(exit).toBeUndefined();
+    expect(written().standardization).toEqual([CLEANING[1]]);
+    expect(written().linkageTerms.linkageFields).toEqual([FIRST, DOB]);
+  });
 });
 
 describe("what is shown before it is written", () => {
@@ -536,24 +615,12 @@ describe("what is shown before it is written", () => {
   test("the question follows the same sentences, and a no writes nothing", async () => {
     configure();
     const before = fs.readFileSync(config, "utf8");
-    const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
-    Object.defineProperty(process.stdin, "isTTY", {
-      value: true,
-      configurable: true,
-    });
-    vi.mocked(promptConfirmOrClosed).mockResolvedValue("no");
-    try {
-      const { exit, stderr } = await apply(RETYPED, {});
-      expect(exit).toBeUndefined();
-      expect(promptConfirmOrClosed).toHaveBeenCalledTimes(1);
-      expect(stderr).toContain(
-        `  Changed:\n${SENTENCES.map((one) => `    ${one}\n`).join("")}`,
-      );
-    } finally {
-      if (isTTY === undefined)
-        delete (process.stdin as { isTTY?: boolean }).isTTY;
-      else Object.defineProperty(process.stdin, "isTTY", isTTY);
-    }
+    const { exit, stderr } = await atTerminal(() => "no", RETYPED);
+    expect(exit).toBeUndefined();
+    expect(promptConfirmOrClosed).toHaveBeenCalledTimes(1);
+    expect(stderr).toContain(
+      `  Changed:\n${SENTENCES.map((one) => `    ${one}\n`).join("")}`,
+    );
     expect(fs.readFileSync(config, "utf8")).toBe(before);
   });
 

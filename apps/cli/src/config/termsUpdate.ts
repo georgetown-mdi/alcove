@@ -113,7 +113,8 @@ const NAMED_LINKAGE_TERMS_FIELDS = [
 /**
  * Make `change` in the `standardization` block of `doc`, each entry found by
  * the field it names. A replaced entry keeps its place and the comment above
- * it; a removed one takes that comment with it.
+ * it; a removed one takes that comment with it. Where every entry is removed
+ * the block goes whole, with any anchor used only inside it.
  */
 function editCleaning(
   configPath: string,
@@ -121,19 +122,28 @@ function editCleaning(
   source: string,
   change: CleaningChange,
 ): void {
-  if (change.standardization === undefined) {
-    doc.delete("standardization");
-    return;
-  }
   const list = doc.get("standardization", true);
   if (!isSeq(list)) return;
   const changed = new Map(change.entries.map((entry) => [entry.field, entry]));
-  let firstRemoved = false;
-  list.items = list.items.flatMap((item, index) => {
+  const items = list.items.map((item) => {
     const entry: unknown = isNode(item) ? item.toJS(doc) : item;
-    const entryChange = changed.get(
-      (entry as { output?: string } | null)?.output ?? "",
-    );
+    return {
+      item,
+      entryChange: changed.get(
+        (entry as { output?: string } | null)?.output ?? "",
+      ),
+    };
+  });
+  const emptied = items.every(
+    ({ entryChange }) =>
+      entryChange !== undefined && entryChange.replacement === undefined,
+  );
+  if (emptied) {
+    doc.delete("standardization");
+    return;
+  }
+  let firstRemoved = false;
+  list.items = items.flatMap(({ item, entryChange }, index) => {
     if (entryChange === undefined) return [item];
     refuseAnchorsWithin(
       configPath,
