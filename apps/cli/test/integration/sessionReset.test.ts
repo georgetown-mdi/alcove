@@ -89,7 +89,10 @@ const READ_CAP = { maxBytes: 64 * 1024 * 1024 };
 const message = (seq: number, bytes = 200): Buffer =>
   Buffer.concat([Buffer.of(1, 0, 0, seq), Buffer.alloc(bytes, 7)]);
 
-const LARGE = Buffer.alloc(4 * 1024 * 1024, (index: number) => index % 251);
+// No two nearby blocks are alike, so a block lost or misplaced shows.
+const LARGE = Buffer.from(
+  Uint8Array.from({ length: 4 * 1024 * 1024 }, (_, index) => index % 251),
+);
 const FINAL_NAME = "own-204.json";
 const TEMP_NAME = "temp-3b1f5d0e-6a4c-4f2e-9d8b-7c6a5e4f3d2c.tmp";
 
