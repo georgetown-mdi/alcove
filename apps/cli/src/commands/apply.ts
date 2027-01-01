@@ -70,6 +70,10 @@ import {
 } from "../termsUpdateFiles";
 import { applyCommand, termsProposalPath } from "../termsChange";
 import {
+  termsFieldWarnings,
+  type TermsFieldWarnings,
+} from "../termsFieldWarnings";
+import {
   configuredTermsSummary,
   displayTermsSummary,
   type ConfiguredTermsSummary,
@@ -326,6 +330,8 @@ interface UpdateChanges {
   none: boolean;
   /** The changes in the sentences every front end shows. */
   summary: ConfiguredTermsSummary;
+  /** What the next run does with a field that its person may want to change. */
+  fieldWarnings: TermsFieldWarnings;
 }
 
 /**
@@ -369,6 +375,11 @@ function updateChanges(
       changedTerms.length === 0 &&
       firstPartnerDeduplicate === undefined,
     summary: configuredTermsSummary(existing, accepted),
+    fieldWarnings: termsFieldWarnings(
+      existing,
+      existing.linkageTerms,
+      accepted.linkageTerms,
+    ),
   };
 }
 
@@ -466,8 +477,8 @@ function displayChanges(
 
 /**
  * The line `--dry-run` prints on stdout: one {@link ApplyDryRunOutput}
- * holding the summary {@link displayChanges} shows, and the
- * {@link changeList}, its `delta` in the fields the event stream states a
+ * holding the summary {@link displayChanges} shows, the field warnings, and
+ * the {@link changeList}, its `delta` in the fields the event stream states a
  * terms change in (`termsDeltaStreamFields`).
  */
 function dryRunLine(changes: UpdateChanges): string {
@@ -477,6 +488,7 @@ function dryRunLine(changes: UpdateChanges): string {
     ...termsDeltaStreamFields(delta),
     stated,
     summary: changes.summary.output,
+    fieldWarnings: changes.fieldWarnings.output,
   };
   return asciiSafeJsonText(JSON.stringify(fields));
 }
@@ -562,14 +574,19 @@ export async function handler(argv: Arguments): Promise<void> {
         `the terms update can be applied to ${shownPath(configPath)}`,
       );
       // On the prompt stream where a question follows, so neither --log-file nor
-      // --log-level takes the warning off the terminal it is answered at.
-      if (refused !== undefined)
-        consentSurfaceSink({
-          log,
-          toPromptStream: !dryRun && !changes.none && !consentToTerms,
-          level: "warn",
-        })(refused);
+      // --log-level takes a warning off the terminal it is answered at.
+      const warn = consentSurfaceSink({
+        log,
+        toPromptStream: !dryRun && !changes.none && !consentToTerms,
+        level: "warn",
+      });
+      const warnOfFields = () => {
+        if (changes.fieldWarnings.shown.length > 0)
+          warn(changes.fieldWarnings.shown.join("\n"));
+      };
+      if (refused !== undefined) warn(refused);
       if (dryRun) {
+        warnOfFields();
         process.stdout.write(`${dryRunLine(changes)}\n`);
         return;
       }
@@ -604,6 +621,8 @@ export async function handler(argv: Arguments): Promise<void> {
         promptFollows: !consentToTerms,
         surface: "update",
       });
+      // Last, next to the question: the terms take more than a screen.
+      warnOfFields();
       if (consentToTerms) {
         log.info(
           "--consent-to-terms given: applying the update on advance consent " +

@@ -74,6 +74,12 @@ export const SAVED_COLUMNS_DOC_URL = docsSectionUrl(
   "the-columns-and-cleaning-a-run-saves",
 );
 
+/** The configuration reference's section on the cleaning of each field. */
+export const CLEANING_DOC_URL = docsSectionUrl(
+  "EXCHANGE_REFERENCE",
+  "data-standardizing-transformations",
+);
+
 /** The CLI guide's section on a run that matches on the slower engine. */
 export const SLOWER_MATCHING_DOC_URL = docsSectionUrl(
   "CLI",
