@@ -24,10 +24,9 @@ export const cliIsBuilt = existsSync(cliEntry);
 
 /** How one `alcove` invocation ended. */
 export interface CliRun {
-  /** 128 plus the number of the signal that ended the run, where one did,
-   * except on Windows. */
+  /** The run's exit code. A run a signal ended gives 128 plus the signal's
+   * number, and null on Windows. */
   exitCode: number | null;
-  signal: NodeJS.Signals | null;
   /** stdout and stderr interleaved in arrival order, which is what an operator
    * reads and what the invitation is looked for in. */
   output: string;
@@ -85,9 +84,9 @@ export function startCli(params: {
       clearTimeout(deadline);
       reject(error);
     });
-    child.once("close", (exitCode, signal) => {
+    child.once("close", (exitCode) => {
       clearTimeout(deadline);
-      resolve({ exitCode, signal, output, timedOut });
+      resolve({ exitCode, output, timedOut });
     });
   });
 }

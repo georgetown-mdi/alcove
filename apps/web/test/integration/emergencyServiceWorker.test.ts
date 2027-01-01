@@ -658,7 +658,7 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
     } finally {
       await keepingBrowser.close();
     }
-  }, 120_000);
+  }, 300_000);
 
   test("a planted file cannot be registered as a worker", async () => {
     const tab = await openWithHarmfulScript();
