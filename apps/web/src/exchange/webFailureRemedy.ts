@@ -8,6 +8,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -382,18 +383,26 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool's local-filesystem client.
   "exchange-file-not-regular": undefined,
   // This browser takes its file handling from the invitation or the imported
-  // configuration. An invitation made here sets only whether files are kept.
-  "file-handling-mismatch": ({ setting, thisSideOn }) =>
-    thisSideOn
-      ? "Ask your partner to run the exchange with the same file handling as " +
-        "this side, then try again."
-      : "Ask your partner to run the exchange with Alcove's default file " +
-        "handling, then try again, or run it with the Alcove command-line " +
-        "tool instead." +
-        (setting === "retain-files"
-          ? " If you made the invitation, you can instead make a new one with " +
-            `"${RETAIN_FILES_LABEL}" on.`
-          : ""),
+  // configuration. An invitation made here sets its folders and whether files
+  // are kept. A saved exchange changes its folders on its page, in text of its
+  // own (managedFailureNotice.ts).
+  "file-handling-mismatch": ({ setting, thisSideOn }) => {
+    if (setting !== "retain-files")
+      return thisSideOn
+        ? "Ask your partner to run the exchange with the same file handling " +
+            "as this side, then try again."
+        : "Ask your partner to run the exchange with Alcove's default file " +
+            "handling, then try again, or run it with the Alcove " +
+            "command-line tool instead.";
+    return thisSideOn
+      ? "Your partner may use one folder while the invitation names two. Ask " +
+          "them to use the folders and file handling of the invitation, then " +
+          "try again."
+      : `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to use the ` +
+          "one folder the invitation names and not keep the files, then try " +
+          "again. If you made the invitation, you can instead make a new one " +
+          `with Use separate folders, or with "${RETAIN_FILES_LABEL}" on.`;
+  },
   // Raised only by the command-line tool, writing its result to stdout.
   "result-not-delivered": undefined,
   // Raised only by the command-line tool, writing its results file.

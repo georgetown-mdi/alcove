@@ -9,6 +9,7 @@
 
 import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_CONNECTIONS_REFUSED_LINE,
@@ -42,6 +43,7 @@ import {
   savedRelayNotificationStep,
   savedRelayStep,
 } from "../transport/relayStep";
+import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "../transport/browserSftpFileHandlingMismatch";
 import { dateTimeLabel } from "../formatting";
 import { namedFingerprints } from "../transport/browserSsh/browserHostKeyMismatch";
 import { turnKeyFailureText } from "../transport/providerTurn";
@@ -92,6 +94,7 @@ import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
 import type {
   BlankMatchingColumn,
+  FailureCauseOfKind,
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import type {
@@ -865,6 +868,38 @@ export function transportText(
   };
 }
 
+/** The two sides handle the exchange files differently, by the folders
+ * `atLaunch` ran with. Two folders need the files kept, so no other setting,
+ * and no run that keeps them in one folder, shows one folder against two. */
+export function fileHandlingMismatchText(
+  cause: FailureCauseOfKind<"file-handling-mismatch">,
+  atLaunch: ManagedExchangeRecord,
+): ManagedFailureText {
+  const keepsFiles = cause.setting === "retain-files";
+  const separateFolders =
+    managedSftpRunTarget(atLaunch)?.connection.server.inboundPath !== undefined;
+  const step =
+    keepsFiles && !cause.thisSideOn
+      ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
+        "back to one, or choose Use separate folders under Connection " +
+        "settings on this page. Then run the exchange again."
+      : keepsFiles && separateFolders
+        ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use ` +
+          "two as well, or choose Use one folder under Connection settings " +
+          "on this page. Then run the exchange again."
+        : cause.thisSideOn
+          ? "Ask your partner to use the same file handling as this side, " +
+            "then run the exchange again."
+          : "Ask your partner to use Alcove's default file handling, then run " +
+            "the exchange again.";
+  return {
+    title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+    cause: failureCauseSentence(cause),
+    step,
+    recurs: false,
+  };
+}
+
 /** Both parties were online and their networks let no direct connection open,
  * by what the run had of a relay. */
 export function noDirectConnectionText(
@@ -1433,7 +1468,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
+  | "partner-file-too-old"
+  | "earlier-attempt-file"
+  | "file-handling-mismatch"
+  | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -1445,6 +1483,7 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
+  "file-handling-mismatch": { group: "ask-partner", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
 };
 

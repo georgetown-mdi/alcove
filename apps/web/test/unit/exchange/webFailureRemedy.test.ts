@@ -662,10 +662,10 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
       thisSideOn: false,
     }),
   ).toBe(
-    "Ask your partner to run the exchange with Alcove's default file " +
-      "handling, then try again, or run it with the Alcove command-line " +
-      "tool instead. If you made the invitation, you can instead make a new " +
-      'one with "Keep every exchange file" on.',
+    "Your partner may use two folders while you use one. Ask them to use the " +
+      "one folder the invitation names and not keep the files, then try " +
+      "again. If you made the invitation, you can instead make a new one with " +
+      'Use separate folders, or with "Keep every exchange file" on.',
   );
   // An invitation made in this app does not set the lockless rendezvous.
   expect(

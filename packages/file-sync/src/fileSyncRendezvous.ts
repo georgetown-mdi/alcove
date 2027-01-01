@@ -58,6 +58,7 @@ import {
   formatWaitDuration,
   markFailureCause,
   metYoungestPartnerFileStep,
+  ONE_FOLDER_AGAINST_TWO,
   type FailureCause,
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
@@ -180,17 +181,29 @@ const FORCE_RETAIN_SWEEP_STEP =
   "uses this folder, re-run with --force-retain-sweep to delete this " +
   "exchange's files in it, including any retained transcript.";
 
-// The refusal of this side's own leftover hellos in its outbound folder. It
-// names no sweep flag: retain mode, which a folder pair needs, refuses
-// --sweep-exchange-files by itself.
-const unfinishedHelloRefusal = (ignoredPastAgeMs: number | undefined): string =>
-  "the folder this side writes to still holds a file from an earlier run " +
-  "that did not finish. " +
-  (ignoredPastAgeMs === undefined
-    ? "Remove it "
-    : `Run again once it is more than ${formatWaitDuration(ignoredPastAgeMs)} ` +
-      "old, or remove it ") +
-  "after confirming no other session is using this path";
+// The refusal of unanswered hellos in the outbound folder: this side's own, or
+// those of a partner that uses that one folder, whose names do not show whose
+// they are. It names no sweep flag: retain mode, which a folder pair needs,
+// refuses --sweep-exchange-files by itself.
+const unfinishedHelloRefusal = (
+  count: number,
+  youngestAgeMs: number,
+  ignoredPastAgeMs: number | undefined,
+): string => {
+  const one = count === 1;
+  const age = `${formatFileAge(youngestAgeMs)} old`;
+  return (
+    "the folder this side writes to already holds " +
+    `${one ? `a file, ${age}` : `${count} files, the youngest ${age}`}. ` +
+    (ignoredPastAgeMs === undefined
+      ? "Wait for any other run in this folder to end, then run again. "
+      : `Run again once ${one ? "it is" : "they are"} more than ` +
+        `${formatWaitDuration(ignoredPastAgeMs)} old. `) +
+    `${one ? "It" : "One"} may be your partner's current file: ` +
+    `${ONE_FOLDER_AGAINST_TWO}, so check with them. ` +
+    `Remove ${one ? "it" : "them"} only if no other session is using this path`
+  );
+};
 
 // Chains the step as a cause link of its own, so the display cap on a link
 // holding partner-chosen text cannot cut it: behind the class's own next step
@@ -1583,11 +1596,18 @@ export class FileSyncRendezvous {
         )
           ? undefined
           : windowMs;
+        const youngestAgeMs =
+          Date.now() -
+          Math.max(...unexpectedProtocol.map(({ file }) => file.modifyTime));
         const refusal = entryGuardRefusal(
           holdsOwnPatternHello
             ? failureCauseSentence(sharedName)
             : onlyOutboundHellos
-              ? unfinishedHelloRefusal(ignoredPastAgeMs)
+              ? unfinishedHelloRefusal(
+                  unexpectedProtocol.length,
+                  youngestAgeMs,
+                  ignoredPastAgeMs,
+                )
               : failureCauseSentence(otherRun),
           "unexpected protocol file(s)",
           // dirsDisplay names both halves in split mode: unexpectedProtocol
@@ -1614,6 +1634,7 @@ export class FileSyncRendezvous {
           cause: refusal.cause,
           folder: outboundPath,
           fileNames: unexpectedProtocol.map(({ file }) => file.name),
+          youngestAgeMs,
           ignoredPastAgeMs,
         });
       }

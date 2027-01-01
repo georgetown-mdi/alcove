@@ -13,7 +13,9 @@ import {
   FOLDER_UNUSED_CHECK,
   MATCHES_OVER_LIMIT_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -234,11 +236,11 @@ const sharedLocationCheck = (
   channel: "filedrop" | "sftp" | "webrtc" | undefined,
 ): string =>
   channel === "filedrop"
-    ? "Check that you and your partner use the same shared folder and " +
-      "that it is syncing, then try again."
+    ? "Check that you and your partner use the same shared folder and that " +
+      `it is syncing: ${ONE_FOLDER_AGAINST_TWO}. Then try again.`
     : channel === "sftp"
-      ? "Check that you and your partner use the same server and " +
-        "folder, then try again."
+      ? "Check that you and your partner use the same server and folder: " +
+        `${ONE_FOLDER_AGAINST_TWO}. Then try again.`
       : "Check that your partner has started their side, then try again.";
 
 const SHARED_NAME_TITLE = "Both sides may be using the same name";
@@ -553,9 +555,21 @@ const consoleMemoryShortfall = (
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
 const IGNORED_HELLO_REMEDY =
-  "If the file this run ignored was your partner's, raise " +
+  "If the file this run ignored was your partner's current one, raise " +
   `"${IGNORE_FILES_OLDER_THAN_LABEL}" under ${CONNECTION_TUNING_HEADING}, ` +
-  `or give both sides the same "${PEER_TIMEOUT_LABEL}", then run again.`;
+  `or give both sides the same "${PEER_TIMEOUT_LABEL}".`;
+
+// Two folders need "Keep every exchange file", so the side without it uses one.
+const keptFilesMismatchRemedy = (thisSideOn: boolean): string =>
+  thisSideOn
+    ? `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} Ask them to use two as ` +
+      "well, or choose Use one folder in the SFTP connection and turn off " +
+      `"${RETAIN_FILES_LABEL}" under "${EXCHANGE_FILES_HEADING}". Then try ` +
+      "again."
+    : `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} Ask them to change ` +
+      "back to one, or choose Use separate folders in the SFTP connection. " +
+      `If they use one, turn on "${RETAIN_FILES_LABEL}" under ` +
+      `"${EXCHANGE_FILES_HEADING}" instead. Then try again.`;
 
 // After a cut rotation the relay may hold the partner's key, so no step
 // replaces it (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
@@ -756,9 +770,12 @@ const partnerNeverArrived = (
           ? SHARED_NAME_REMEDY
           : `${SHARED_NAME_REMEDY} ${IGNORED_HELLO_REMEDY}`,
     };
-  if (ignoredHello !== undefined)
-    return { title: IGNORED_HELLO_TITLE, remedy: IGNORED_HELLO_REMEDY };
   const check = `${sharedLocationCheck(channel)} `;
+  if (ignoredHello !== undefined)
+    return {
+      title: IGNORED_HELLO_TITLE,
+      remedy: check + IGNORED_HELLO_REMEDY,
+    };
   const names =
     thisSideNamed === true && channel !== "webrtc"
       ? `${SET_NAMES_DIFFER_CLAUSE} `
@@ -1123,12 +1140,14 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "A file in the shared folder is not a regular file",
     remedy: "Remove it from the shared folder, then try again.",
   }),
-  "file-handling-mismatch": ({ setting }) => ({
+  "file-handling-mismatch": ({ setting, thisSideOn }) => ({
     title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
     remedy:
-      `Set "${setting === "retain-files" ? RETAIN_FILES_LABEL : LOCKLESS_RENDEZVOUS_LABEL}" ` +
-      `under "${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, ` +
-      "then try again.",
+      setting === "retain-files"
+        ? keptFilesMismatchRemedy(thisSideOn)
+        : `Set "${LOCKLESS_RENDEZVOUS_LABEL}" under ` +
+          `"${EXCHANGE_FILES_HEADING}" the way your partner's run sets it, ` +
+          "then try again.",
   }),
   // The console's command-line tool writes its result to the working folder,
   // never to stdout.

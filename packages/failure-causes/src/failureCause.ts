@@ -2670,6 +2670,23 @@ export const metYoungestPartnerFileStep = ({
   "them. Ask them to start again, then accept again, with any new " +
   `invitation. The file: ${shownName}`;
 
+/**
+ * What two sides that set their folders differently may have done, for a
+ * failure that does not show it: neither side reads the other's folders.
+ */
+export const ONE_FOLDER_AGAINST_TWO =
+  "one of you may use one folder and the other two";
+
+/**
+ * {@link ONE_FOLDER_AGAINST_TWO} for two sides that differ in whether they keep
+ * the exchange files, by this side's folders. Two folders need the files kept,
+ * so the side that deletes them uses one.
+ */
+export const PARTNER_FOLDERS_MAY_DIFFER = {
+  "this-side-two": "Your partner may use one folder while you use two.",
+  "this-side-one": "Your partner may use two folders while you use one.",
+} as const;
+
 /** The check before any step that clears leftover files. */
 export const FOLDER_UNUSED_CHECK =
   "Check that neither side, nor any other exchange, is using this folder.";

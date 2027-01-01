@@ -63,6 +63,7 @@ import {
   CLI_FAILURE_REMEDIES,
   configAppearedLateStep,
   failureRemedy,
+  FILE_HANDLING_OPTIONS,
   keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
@@ -730,7 +731,8 @@ test("a file-drop no-show on alcove exchange names --peer-timeout only", () => {
     "Your partner did not arrive in the shared folder in the time this run " +
       "waited.\n" +
       "Check that you and your partner use the same folder and that it is " +
-      "syncing, then run again; --peer-timeout sets how long to wait.",
+      "syncing: one of you may use one folder and the other two. Then run " +
+      "again; --peer-timeout sets how long to wait.",
   );
 });
 
@@ -984,7 +986,11 @@ test("another run's files at entry name the sweep flag, and none where files are
     }),
   );
   expect(steps).toEqual([
-    [SWEEP_STEP, DELETE_STEP],
+    [
+      "If you changed from two folders to one, your partner has to change " +
+        `too, and the folder has to be empty. ${SWEEP_STEP}`,
+      DELETE_STEP,
+    ],
     [SWEEP_STEP, undefined],
   ]);
 });
@@ -1043,8 +1049,9 @@ test("an SFTP no-show names the server and --peer-timeout only", () => {
   expect(rendered(SAMPLES["partner-never-arrived"][1])).toBe(
     "Your partner did not arrive in the shared folder on the SFTP server in " +
       "the time this run waited.\n" +
-      "Check that you and your partner use the same server and folder, then " +
-      "run again; --peer-timeout sets how long to wait.",
+      "Check that you and your partner use the same server and folder: one of " +
+      "you may use one folder and the other two. Then run again; " +
+      "--peer-timeout sets how long to wait.",
   );
 });
 
@@ -1066,9 +1073,11 @@ test("a no-show with a file of this side's name names peer_id and no timeout fla
 test("a no-show after an ignored partner hello names its age and the window", () => {
   const [, , , , ignored, both] = SAMPLES["partner-never-arrived"];
   const remedy =
-    "If the file this run ignored was your partner's, raise " +
-    "ignore_files_older_than_ms (or --ignore-files-older-than), or give " +
-    "both sides the same peer_timeout_ms, then run again.";
+    "Check that you and your partner use the same folder and that it is " +
+    "syncing: one of you may use one folder and the other two. Then run " +
+    "again. If the file this run ignored was your partner's current one, " +
+    "raise ignore_files_older_than_ms (or --ignore-files-older-than), or " +
+    "give both sides the same peer_timeout_ms.";
   expect(rendered(both!, "online-invitation")).not.toContain(
     "ignore_files_older_than_ms (or",
   );
@@ -1080,7 +1089,7 @@ test("a no-show after an ignored partner hello names its age and the window", ()
         remedy,
     );
     expect(rendered(both!, arrivalWait)).toMatch(
-      /^Your partner did not arrive in the shared folder on the SFTP server within 90 seconds, and a file with this side's name appeared in it; at start-up, this run ignored a partner hello file nobody had answered for 2 hours, past the limit of 90 seconds\.\nThe likely cause is that both parties set the same peer_id: .* then run again\. If the file this run ignored was your partner's, .* then run again\.$/,
+      /^Your partner did not arrive in the shared folder on the SFTP server within 90 seconds, and a file with this side's name appeared in it; at start-up, this run ignored a partner hello file nobody had answered for 2 hours, past the limit of 90 seconds\.\nThe likely cause is that both parties set the same peer_id: .* then run again\. If the file this run ignored was your partner's current one, .* the same peer_timeout_ms\.$/,
     );
   }
   expect(rendered(SAMPLES["partner-never-arrived"][0])).not.toContain(
@@ -2041,6 +2050,57 @@ test("a file-handling mismatch names the configuration key that differs", () => 
       thisSideOn: false,
     }),
   ).toContain("lockless_rendezvous");
+});
+
+describe("a side that keeps the files and one that deletes them", () => {
+  const mismatch = (
+    thisSideOn: boolean,
+    context: Parameters<typeof markRemedyContext>[1],
+  ): string | undefined => {
+    const cause = {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn,
+    } as const;
+    const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
+    markRemedyContext(err, context);
+    return nextStepBeneathFailure(err);
+  };
+
+  test("name one folder against two, and every key the change of folders takes", () => {
+    expect(mismatch(true, { separateFolders: true })).toBe(
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "two as well, or change alcove.yaml: set path in place of " +
+        "inbound_path and outbound_path, and remove retain_files and " +
+        "lockless_rendezvous. Then run again.",
+    );
+    expect(mismatch(false, { separateFolders: false })).toBe(
+      "Your partner may use two folders while you use one. Ask them to " +
+        "change back to one, or change alcove.yaml: set retain_files, " +
+        "lockless_rendezvous, and timestamp_in_filename to true and, if they " +
+        "use two, set inbound_path and outbound_path in place of path. Then " +
+        "run again.",
+    );
+  });
+
+  test("name the options on a run that took the setting from one", () => {
+    const settingOptions = FILE_HANDLING_OPTIONS;
+    expect(mismatch(true, { separateFolders: true, settingOptions })).toBe(
+      "Your partner may use one folder while you use two. Ask them to use " +
+        "two as well, or run again with one folder and --no-retain-files.",
+    );
+    expect(mismatch(false, { settingOptions })).toBe(
+      "Your partner may use two folders while you use one. Ask them to " +
+        "change back to one, or run again with --retain-files and, if they " +
+        "use two, --outbound-path naming the folder you write to.",
+    );
+  });
+
+  test("name no second folder where this side keeps them in one", () => {
+    expect(mismatch(true, { separateFolders: false })).toBe(
+      "Set retain_files to the same value as your partner's, then run again.",
+    );
+  });
 });
 
 test("a results file not written says not to run again, which folder to fix, and what its results take", () => {

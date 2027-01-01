@@ -349,8 +349,10 @@ settings it started with.
     leaves it so.
 
 Your partner has to change from one folder to two, or back, as well. Until you
-have both done it, a run fails. The folder you write to is the one they read
-from, and the folder they write to is the one you read from. If their account
+have both done it, a run fails
+([what each of you then sees](WHEN_A_RUN_FAILS.md#one-side-on-one-folder-the-other-on-two)).
+The folder you write to is the one they read from, and the folder they write to
+is the one you read from. If their account
 sees the same folders under other paths, they use those. After the save, the page
 shows these steps with your folders filled in, to copy and send:
 

@@ -10,17 +10,19 @@
  */
 
 import {
-  OtherRunFilesAtEntryError,
-  UnfinishedHelloAtEntryError,
-} from "@alcove/errors/errors";
-import {
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseOf,
   failureCauseSentence,
+  formatFileAge,
   formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
+import {
+  OtherRunFilesAtEntryError,
+  UnfinishedHelloAtEntryError,
+} from "@alcove/errors/errors";
 import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
@@ -494,7 +496,8 @@ export function partnerFileTooOldCopy(
     message:
       "A file from your partner is in the folder, but it is older than this " +
       "run accepts, so it was taken for an earlier exchange's. Ask your " +
-      "partner to start their run again, then try again.",
+      "partner to start their run again, then try again. If they are running " +
+      `it now, ${ONE_FOLDER_AGAINST_TWO}.`,
   };
 }
 
@@ -526,31 +529,34 @@ export const CLEAR_EXCHANGE_FOLDER_STEP =
   "you and your partner both start the exchange again.";
 
 /** The copy for a browser SFTP run refused because this side's own folder
- * still holds the first file of an earlier attempt that did not finish. The
- * web app has no setting for the age and deletes no such file, so the steps
- * are the wait and the server. `undefined` for any other failure.
+ * holds an unanswered first file: an earlier attempt's, or that of a partner
+ * using that one folder. The web app has no setting for the age and deletes no
+ * such file, so the steps are the wait and the server. `undefined` for any
+ * other failure.
  */
 export function earlierAttemptFileCopy(
   error: unknown,
 ): { title: string; message: string } | undefined {
   if (!(error instanceof UnfinishedHelloAtEntryError)) return undefined;
-  const { folder, fileNames, ignoredPastAgeMs } = error;
+  const { folder, fileNames, youngestAgeMs, ignoredPastAgeMs } = error;
   const [first, ...others] = fileNames;
   const one = others.length === 0;
+  const age = `${formatFileAge(youngestAgeMs)} old`;
   return {
-    title: "A file from an earlier attempt is in the way",
+    title: "A file is already in the folder you write to",
     message:
-      (one
-        ? "A file from an earlier attempt that did not finish is still in "
-        : "Files from earlier attempts that did not finish are still in ") +
-      `the folder ${redactAndSanitizeForDisplay(folder)} on the server: ` +
+      `The folder you write to, ${redactAndSanitizeForDisplay(folder)}, ` +
+      `already holds ${one ? `a file, ${age}` : `${fileNames.length} files, the youngest ${age}`}: ` +
       redactAndSanitizeForDisplay(first) +
       `${one ? "" : ` and ${others.length} more`}. ` +
       (ignoredPastAgeMs === undefined
-        ? `Delete ${one ? "it" : "them"} on the server, then try again.`
+        ? "Wait for any other run in this folder to end, then try again. "
         : `Try again once ${one ? "it is" : "they are"} more than ` +
-          `${formatWaitDuration(ignoredPastAgeMs)} old, or delete ` +
-          `${one ? "it" : "them"} on the server and try again.`),
+          `${formatWaitDuration(ignoredPastAgeMs)} old. `) +
+      `${one ? "It" : "One"} may be your partner's current file: ` +
+      `${ONE_FOLDER_AGAINST_TWO}, so check with them. Delete ` +
+      `${one ? "it" : "them"} on the server only if no other run is using ` +
+      "this folder.",
   };
 }
 

@@ -5,6 +5,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
@@ -1847,6 +1848,12 @@ const KEY_REFUSED_INVITER_STEP =
   "Choose Start over with a fresh invitation, change the Coordination server " +
   "under Connection settings, and send your partner the new invitation.";
 
+/** What a partner who did run over SFTP may have set otherwise. This page's
+ * folders are the invitation's. */
+const CHECK_INVITATION_FOLDERS =
+  `If your partner was running it too, ${ONE_FOLDER_AGAINST_TWO}: ask them ` +
+  "to use the folders the invitation names.";
+
 /** A partner who never connected, or a connection that failed or stopped for a
  * cause this browser can name. */
 function connectionContent(
@@ -1877,6 +1884,9 @@ function connectionContent(
           "start their run, then keep waiting.",
         partnerNoShow: true,
       };
+    const cause = failureCauseOf(error);
+    const overSftp =
+      cause?.kind === "partner-never-arrived" && cause.channel === "sftp";
     const until = timeOfDayLabel(
       (error instanceof PartnerNoShowError ? error.waitedUntil : undefined) ??
         new Date(),
@@ -1886,7 +1896,8 @@ function connectionContent(
       title: "Your partner did not connect",
       message:
         `Your partner did not connect by ${until}, so this page stopped ` +
-        "waiting. None of your data was sent.",
+        "waiting. None of your data was sent." +
+        (overSftp ? ` ${CHECK_INVITATION_FOLDERS}` : ""),
       partnerNoShow: true,
     };
   }

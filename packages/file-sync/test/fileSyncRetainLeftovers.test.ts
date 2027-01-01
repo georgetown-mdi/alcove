@@ -935,8 +935,17 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
       fileNames: [hello("earlier")],
       ignoredPastAgeMs: 120_000,
     });
+    const { youngestAgeMs } = err as UnfinishedHelloAtEntryError;
+    expect(youngestAgeMs).toBeGreaterThanOrEqual(60_000);
+    expect(youngestAgeMs).toBeLessThan(120_000);
     expect(sanitizeErrorForDisplay(err)).toContain(hello("earlier"));
-    expect((err as Error).message).toContain("more than 2 minutes old");
+    expect((err as Error).message).toBe(
+      "the folder this side writes to already holds a file, 1 minute old. Run " +
+        "again once it is more than 2 minutes old. It may be your partner's " +
+        "current file: one of you may use one folder and the other two, so " +
+        "check with them. Remove it only if no other session is using this " +
+        "path",
+    );
     expect((err as Error).message).not.toContain("--sweep-exchange-files");
   });
 
@@ -961,10 +970,34 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
       );
       expect(err).toBeInstanceOf(UnfinishedHelloAtEntryError);
       expect(err).toMatchObject({ ignoredPastAgeMs: undefined });
-      expect((err as Error).message).toContain("did not finish. Remove it");
+      expect((err as Error).message).toContain(
+        "24 hours old. Wait for any other run in this folder to end, then run " +
+          "again. ",
+      );
+      expect((err as Error).message).toMatch(/Remove it only if [^.]*$/);
       expect((err as Error).message).not.toContain("--sweep-exchange-files");
     },
   );
+
+  test("over several, the refusal counts them and states the youngest's age", async () => {
+    const { files, modifyTimes } = foldersAfter(90_000);
+    const second = `${A.outboundPath}/${hello("second")}`;
+    files.set(second, HELLO_BODY);
+    modifyTimes.set(second, Date.now() - 5_000);
+    const conn = await openParty(
+      files,
+      { peerTimeoutMs: 120_000 },
+      modifyTimes,
+      -1,
+      {},
+      A,
+    );
+    const err = await rejectionOf(conn.synchronize());
+    await conn.close();
+    expect((err as Error).message).toMatch(
+      /already holds 2 files, the youngest [5-9] seconds old\. Run again once they are more than 2 minutes old\. One may be your partner's/,
+    );
+  });
 
   test("beside another refused file, the refusal is the general one", async () => {
     const { files, modifyTimes } = foldersAfter(0);

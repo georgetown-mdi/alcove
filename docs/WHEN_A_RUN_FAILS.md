@@ -45,6 +45,17 @@ Two conditions on the path are refused on the first attempt, naming the path wit
 - **Nothing at the path (`ENOENT`)** exits 66: a typo, or a share not mounted yet. The message names the path and tells you to create or mount the folder, or correct what set it. Run again once the folder is in place, and alert if it stays missing.
 - **The path names something other than a folder (`ENOTDIR`)** exits 64. The message tells you to correct what set it.
 
+### One side on one folder, the other on two
+
+Two partners have to use the same folders: both the one shared folder, or both the two separate ones, each side writing to the folder the other reads. If only one of you changed, both runs fail, and neither can tell from the folder alone what the other uses. What each side sees depends on which folders still overlap:
+
+- **Your partner did not arrive** (exit 69), on one side or both.
+- **One side keeps the exchange files and the other deletes them** (exit 64). Two folders need `retain_files`, so this is the surest sign.
+- **The folder this side writes to already holds a file** (exit 64). It can be your partner's current file. Do not delete it before you have asked them.
+- **Files of another run are in the folder** (exit 64), on a side that went back to one folder that its earlier runs kept files in.
+
+Ask your partner which folders they use, then change one side to match the other: [the steps for the web app, the console and the command line](MANAGED_EXCHANGE.md#changing-the-sftp-server-or-relay). `retain_files` cannot be turned off alone while two folders are set.
+
 ### Exits 134 and 137: the run was killed
 
 A run that is killed, or loses power, writes no exchange record, even where it had already sent your data. What it leaves is a line in its log, written just before it starts sending: `about to send data to the partner at <time> (exchange <id>)`. **If you keep an account of what you disclose, keep a log**: give every run the same `--log-file`, or keep what it writes to `stderr`.

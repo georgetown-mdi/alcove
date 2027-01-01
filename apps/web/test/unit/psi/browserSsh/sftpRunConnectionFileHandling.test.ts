@@ -188,7 +188,8 @@ describe("a browser SFTP run that found only an older file of the partner's", ()
   const MESSAGE =
     "A file from your partner is in the folder, but it is older than this " +
     "run accepts, so it was taken for an earlier exchange's. Ask your " +
-    "partner to start their run again, then try again.";
+    "partner to start their run again, then try again. If they are running " +
+    "it now, one of you may use one folder and the other two.";
 
   async function runOverOlderHello(): Promise<unknown> {
     const hello = Buffer.from(JSON.stringify(RETAIN));
@@ -232,9 +233,13 @@ describe("a browser SFTP run that found only an older file of the partner's", ()
       ),
     );
     expect(failureCauseOf(error)?.kind).toBe("partner-never-arrived");
-    expect(failureFor("exchange", error, { seat: "inviter" })).toMatchObject({
-      partnerNoShow: true,
-    });
+    const failure = failureFor("exchange", error, { seat: "inviter" });
+    expect(failure).toMatchObject({ partnerNoShow: true });
+    expect(failure.message).toContain(
+      "None of your data was sent. If your partner was running it too, one " +
+        "of you may use one folder and the other two: ask them to use the " +
+        "folders the invitation names.",
+    );
   });
 });
 
@@ -269,12 +274,13 @@ describe("a browser SFTP run whose tab closed while it waited, in separate folde
       );
       const failure = failureFor("exchange", error, { seat });
       expect(failure).toMatchObject({
-        title: "A file from an earlier attempt is in the way",
+        title: "A file is already in the folder you write to",
         message:
-          "A file from an earlier attempt that did not finish is still in " +
-          `the folder /to-partner on the server: ${LEFTOVER}. Try again once ` +
-          "it is more than 1 hour old, or delete it on the server and try " +
-          "again.",
+          "The folder you write to, /to-partner, already holds a file, 1 " +
+          `second old: ${LEFTOVER}. Try again once it is more than 1 hour ` +
+          "old. It may be your partner's current file: one of you may use one " +
+          "folder and the other two, so check with them. Delete it on the " +
+          "server only if no other run is using this folder.",
         retry: "offered",
       });
       expect(failure.reportedCause).toBeUndefined();

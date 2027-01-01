@@ -241,11 +241,11 @@ describe("a browser SFTP partner that handles the files differently", () => {
       );
       expect(failure.title).toBe(SFTP_FILE_HANDLING_MISMATCH_TITLE);
       expect(failure.message).toBe(
-        `${failureCauseSentence(cause)} Ask your partner to run the ` +
-          "exchange with Alcove's default file handling, then try again, " +
-          "or run it with the Alcove command-line tool instead. If you made " +
-          "the invitation, you can instead make a new one with " +
-          '"Keep every exchange file" on.',
+        `${failureCauseSentence(cause)} Your partner may use two folders ` +
+          "while you use one. Ask them to use the one folder the invitation " +
+          "names and not keep the files, then try again. If you made the " +
+          "invitation, you can instead make a new one with Use separate " +
+          'folders, or with "Keep every exchange file" on.',
       );
       expect(failure.message).not.toMatch(/retain_files|lockless_rendezvous/);
       expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
@@ -254,7 +254,7 @@ describe("a browser SFTP partner that handles the files differently", () => {
     },
   );
 
-  test("asks the partner to match this side where this side keeps the files", () => {
+  test("asks the partner to follow the invitation where this side keeps the files", () => {
     const cause = {
       kind: "file-handling-mismatch",
       setting: "retain-files",
@@ -265,8 +265,9 @@ describe("a browser SFTP partner that handles the files differently", () => {
         seat: "acceptor",
       }).message,
     ).toBe(
-      `${failureCauseSentence(cause)} Ask your partner to run the exchange ` +
-        "with the same file handling as this side, then try again.",
+      `${failureCauseSentence(cause)} Your partner may use one folder while ` +
+        "the invitation names two. Ask them to use the folders and file " +
+        "handling of the invitation, then try again.",
     );
   });
 });

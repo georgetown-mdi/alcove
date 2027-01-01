@@ -16,6 +16,7 @@ import {
   SpreadsheetFileError,
 } from "@alcove/csv/spreadsheetFile";
 import { describe, expect, test, vi } from "vitest";
+import { BrowserSftpFileHandlingMismatchError } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { sessionLostAgainError } from "@alcove/file-sync/sftpOperationRecovery";
@@ -1010,13 +1011,17 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
   const RESTORED: ManagedLocalState = {
     imported: { importedAt: "2026-07-13T00:00:00.000Z" },
   };
+  const NO_SHOW_MESSAGE =
+    "Your partner did not connect, so nothing was exchanged and none of your " +
+    "records left this device. Agree on a time with your partner and run it " +
+    "again.";
   const NO_SHOW: ManagedRunFailure = {
     kind: "missed",
     title: "Your partner did not arrive",
     message:
-      "Your partner did not connect, so nothing was exchanged and none of " +
-      "your records left this device. Agree on a time with your partner and " +
-      "run it again.",
+      `${NO_SHOW_MESSAGE} If your partner was running it too, one of you may ` +
+      "use one folder and the other two: check Connection settings on this " +
+      "page.",
     recovery: "none",
   };
 
@@ -1027,7 +1032,7 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
     expect(shown(new PartnerNoShowError("nobody arrived"), {})).toEqual({
       ...NO_SHOW,
       message:
-        `${NO_SHOW.message} If you ran this exchange elsewhere, import it ` +
+        `${NO_SHOW_MESSAGE} If you ran this exchange elsewhere, import it ` +
         "again here to make it runnable. If this keeps happening at agreed " +
         "times, re-invite your partner.",
     });
@@ -1861,7 +1866,8 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
       message:
         "A file from your partner is in the folder, but it is older than " +
         "this run accepts, so it was taken for an earlier exchange's. Ask " +
-        "your partner to start their run again, then try again.",
+        "your partner to start their run again, then try again. If they are " +
+        "running it now, one of you may use one folder and the other two.",
       recovery: "retry",
     });
   });
@@ -1895,7 +1901,7 @@ describe("classifyManagedRunFailure: a partner's file too old for the run", () =
   });
 });
 
-describe("classifyManagedRunFailure: an earlier attempt's own file in the folder", () => {
+describe("classifyManagedRunFailure: an unanswered file in the folder this side writes to", () => {
   const refused = (
     ignoredPastAgeMs: number | undefined,
     fileNames: ReadonlyArray<string> = ["a-hello-9.json"],
@@ -1904,6 +1910,7 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
       new UnfinishedHelloAtEntryError("the directory must be empty", {
         folder: "/to-partner",
         fileNames,
+        youngestAgeMs: 5_500,
         ignoredPastAgeMs,
       }),
       record({ lastRun: failed("transport") }),
@@ -1917,32 +1924,122 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
       kind: "earlier-attempt-file",
       title: "The run could not be completed",
       message:
-        "A file from an earlier attempt that did not finish is still in the " +
-        "folder /to-partner on the server: a-hello-9.json. Try again once it " +
-        "is more than 1 hour old, or delete it on the server and try again.",
+        "The folder you write to, /to-partner, already holds a file, 5 " +
+        "seconds old: a-hello-9.json. Try again once it is more than 1 hour " +
+        "old. It may be your partner's current file: one of you may use one " +
+        "folder and the other two, so check with them. Delete it on the " +
+        "server only if no other run is using this folder.",
       recovery: "retry",
     });
   });
 
-  test("names only the deletion where no age clears the file", () => {
+  test("names no age where none clears the file", () => {
     expect(refused(undefined)).toMatchObject({
       title: "You need to do something before the next run",
       message:
-        "A file from an earlier attempt that did not finish is still in the " +
-        "folder /to-partner on the server: a-hello-9.json. Delete it on the " +
-        "server, then try again.",
+        "The folder you write to, /to-partner, already holds a file, 5 " +
+        "seconds old: a-hello-9.json. Wait for any other run in this folder " +
+        "to end, then try again. It may be your partner's current file: one " +
+        "of you may use one folder and the other two, so check with them. " +
+        "Delete it on the server only if no other run is using this folder.",
       recovery: "none",
     });
   });
 
   test("counts the files past the first", () => {
     expect(refused(60_000, ["a-hello-9.json", "b-hello-9.json"]).message).toBe(
-      "Files from earlier attempts that did not finish are still in the " +
-        "folder /to-partner on the server: a-hello-9.json and 1 more. Try " +
-        "again once they are more than 1 minute old, or delete them on the " +
-        "server and try again.",
+      "The folder you write to, /to-partner, already holds 2 files, the " +
+        "youngest 5 seconds old: a-hello-9.json and 1 more. Try again once " +
+        "they are more than 1 minute old. One may be your partner's current " +
+        "file: one of you may use one folder and the other two, so check with " +
+        "them. Delete them on the server only if no other run is using this " +
+        "folder.",
     );
   });
+});
+
+describe("classifyManagedRunFailure: a partner that handles the files differently", () => {
+  const SEPARATE: Partial<ManagedExchangeRecord> = (() => {
+    const { exchangeFile } = record(SFTP_RECORD_FIELDS);
+    const { connection } = exchangeFile;
+    if (connection.channel !== "sftp") throw new Error("expected sftp");
+    const { path: _path, ...server } = connection.server;
+    return {
+      ...SFTP_RECORD_FIELDS,
+      exchangeFile: {
+        ...exchangeFile,
+        connection: {
+          ...connection,
+          server: {
+            ...server,
+            inboundPath: "/to-us",
+            outboundPath: "/to-them",
+          },
+        },
+      },
+    };
+  })();
+  const refusal = (
+    setting: "retain-files" | "lockless-rendezvous",
+    thisSideOn: boolean,
+  ) =>
+    new BrowserSftpFileHandlingMismatchError({
+      kind: "file-handling-mismatch",
+      setting,
+      thisSideOn,
+    });
+
+  test.each([
+    [
+      "two folders",
+      "retain-files",
+      true,
+      SEPARATE,
+      "Your partner may use one folder while you use two. Ask them to use two as well, or choose Use one folder under Connection settings on this page. Then run the exchange again.",
+    ],
+    [
+      "one folder",
+      "retain-files",
+      false,
+      SFTP_RECORD_FIELDS,
+      "Your partner may use two folders while you use one. Ask them to change back to one, or choose Use separate folders under Connection settings on this page. Then run the exchange again.",
+    ],
+    [
+      "one folder whose files it keeps",
+      "retain-files",
+      true,
+      SFTP_RECORD_FIELDS,
+      "Ask your partner to use the same file handling as this side, then run the exchange again.",
+    ],
+    [
+      "one folder and no lockless rendezvous",
+      "lockless-rendezvous",
+      false,
+      SFTP_RECORD_FIELDS,
+      "Ask your partner to use Alcove's default file handling, then run the exchange again.",
+    ],
+  ] as const)(
+    "with %s (%s, this side's: %s), says what differs and the step, and names no temporary problem",
+    (_, setting, thisSideOn, fields, step) => {
+      const error = refusal(setting, thisSideOn);
+      const lastRun = rerunFailureLastRun(error, NOW, false, false);
+      expect(lastRun).toMatchObject({ failureKind: "transport" });
+      expect(
+        classifyAgainstOneRecord(
+          error,
+          record({ ...fields, lastRun }),
+          undefined,
+          NOW,
+          false,
+        ),
+      ).toEqual({
+        kind: "file-handling-mismatch",
+        title: "Your partner handles the exchange files differently",
+        message: `${error.message} ${step}`,
+        recovery: "none",
+      });
+    },
+  );
 });
 
 describe("classifyManagedRunFailure: another run's files in the folder", () => {
@@ -3147,6 +3244,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
+    "file-handling-mismatch": "withheld",
     "other-run-files": "withheld",
     "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",

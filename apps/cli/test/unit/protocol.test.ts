@@ -3517,8 +3517,8 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
   expect(renderFailureForOperator(err)).toBe(
     "Your partner did not arrive in the shared folder within 2 seconds.\n" +
       "Check that you and your partner use the same folder and " +
-      "that it is syncing, then run again; --peer-timeout sets how long to " +
-      "wait.",
+      "that it is syncing: one of you may use one folder and the other two. " +
+      "Then run again; --peer-timeout sets how long to wait.",
   );
 });
 
@@ -3569,6 +3569,51 @@ test.each([
         }),
       ).rejects.toThrow("simulated transport fault");
       expect(retainFilesByOption).toBe(by);
+    } finally {
+      openSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  { folders: "one", split: false, step: "Set retain_files to the same value" },
+  { folders: "two", split: true, step: "set path in place of inbound_path" },
+])(
+  "a partner that deletes the files this side keeps in $folders folder(s) gets that side's step",
+  async ({ split, step }) => {
+    const openSpy = vi
+      .spyOn(FileSyncConnection.prototype, "open")
+      .mockRejectedValue(
+        failureCauseError({
+          kind: "file-handling-mismatch",
+          setting: "retain-files",
+          thisSideOn: true,
+        }),
+      );
+    const keyFilePath = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
+    const outboundPath = path.join(tmpDir, "outbound");
+    fs.mkdirSync(outboundPath);
+    try {
+      const err: unknown = await runProtocol({
+        connection: {
+          channel: "filedrop",
+          ...(split
+            ? { inboundPath: dropDir, outboundPath }
+            : { path: dropDir }),
+          options: {
+            retainFiles: true,
+            locklessRendezvous: true,
+            timestampInFilename: true,
+          },
+        },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test-a",
+      }).catch((error: unknown) => error);
+      expect(renderFailureForOperator(err)).toContain(step);
     } finally {
       openSpy.mockRestore();
     }

@@ -43,7 +43,9 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   metYoungestPartnerFileStep,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
+  ONE_FOLDER_AGAINST_TWO,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+  PARTNER_FOLDERS_MAY_DIFFER,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_RELAY_SETTINGS,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -170,6 +172,9 @@ export interface RemedyContext {
   readonly acceptingInvitation?: boolean;
   /** The run keeps its exchange files (`retain_files`), so it cannot sweep. */
   readonly retainFiles?: boolean;
+  /** The run reads and writes two folders (`inbound_path` and
+   * `outbound_path`), not one. */
+  readonly separateFolders?: boolean;
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
@@ -255,10 +260,19 @@ const sharedNameAtEntryRemedy = (context: RemedyContext): string =>
   "If this happens again, both parties may have set the same peer_id: " +
   `${DIFFERENT_PEER_ID_STEP}.`;
 
+// A delete-mode run reads one folder, so a side that went from two to one meets
+// the files its earlier runs kept there. A partner still on two folders does
+// not meet it, whatever is cleared.
+const otherRunFilesRemedy = (context: RemedyContext): string =>
+  (context.retainFiles === true
+    ? ""
+    : "If you changed from two folders to one, your partner has to change " +
+      "too, and the folder has to be empty. ") + leftoverFilesStep(context);
+
 const IGNORED_HELLO_REMEDY =
-  "If the file this run ignored was your partner's, raise " +
+  "If the file this run ignored was your partner's current one, raise " +
   `${IGNORE_FILES_OLDER_THAN_KEY} (or --ignore-files-older-than), or give ` +
-  "both sides the same peer_timeout_ms, then run again.";
+  "both sides the same peer_timeout_ms.";
 
 const PARTNER_STOPS_SIGNING_STEP =
   "ask your partner to stop signing receipts for this exchange";
@@ -723,15 +737,42 @@ export const FILE_HANDLING_OPTIONS: ReadonlySet<string> = new Set(
   Object.keys(FILE_HANDLING_SETTING_KEYS).map((setting) => `--${setting}`),
 );
 
+// Two folders need retain_files, so only a mismatch over that setting can be
+// one folder against two, and a step that changes the setting changes the
+// folders with it.
 const fileHandlingMismatchStep = (
-  { setting }: FailureCauseOfKind<"file-handling-mismatch">,
-  { settingOptions }: RemedyContext,
-): string =>
-  settingOptions?.has(`--${setting}`) === true
+  { setting, thisSideOn }: FailureCauseOfKind<"file-handling-mismatch">,
+  { settingOptions, separateFolders }: RemedyContext,
+): string => {
+  const byOption = settingOptions?.has(`--${setting}`) === true;
+  if (setting === "retain-files" && !thisSideOn)
+    return (
+      `${PARTNER_FOLDERS_MAY_DIFFER["this-side-one"]} ` +
+      (byOption
+        ? "Ask them to change back to one, or run again with --retain-files " +
+          "and, if they use two, --outbound-path naming the folder you write " +
+          "to."
+        : "Ask them to change back to one, or change alcove.yaml: set " +
+          "retain_files, lockless_rendezvous, and timestamp_in_filename to " +
+          "true and, if they use two, set inbound_path and outbound_path in " +
+          "place of path. Then run again.")
+    );
+  if (setting === "retain-files" && separateFolders === true)
+    return (
+      `${PARTNER_FOLDERS_MAY_DIFFER["this-side-two"]} ` +
+      (byOption
+        ? "Ask them to use two as well, or run again with one folder and " +
+          "--no-retain-files."
+        : "Ask them to use two as well, or change alcove.yaml: set path in " +
+          "place of inbound_path and outbound_path, and remove retain_files " +
+          "and lockless_rendezvous. Then run again.")
+    );
+  return byOption
     ? `Run again with --${setting} or --no-${setting}, whichever matches ` +
-      "your partner's setting."
+        "your partner's setting."
     : `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
-      "partner's, then run again.";
+        "partner's, then run again.";
+};
 
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
@@ -776,7 +817,6 @@ const noShowRemedy = (
     return ignoredPartner
       ? `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`
       : SHARED_PEER_ID_REMEDY;
-  if (ignoredPartner) return IGNORED_HELLO_REMEDY;
   if (arrivalWait === "online-invitation")
     return (
       (invitationExpired === undefined
@@ -795,11 +835,14 @@ const noShowRemedy = (
     );
   const check =
     channel === "filedrop"
-      ? "Check that you and your partner use the same folder and that it is syncing"
+      ? "Check that you and your partner use the same folder and that it is " +
+        `syncing: ${ONE_FOLDER_AGAINST_TWO}. Then run again`
       : channel === "sftp"
-        ? "Check that you and your partner use the same server and folder"
-        : "Check that your partner has started their side";
-  const remedy = `${check}, then run again; --peer-timeout sets how long to wait.`;
+        ? "Check that you and your partner use the same server and folder: " +
+          `${ONE_FOLDER_AGAINST_TWO}. Then run again`
+        : "Check that your partner has started their side, then run again";
+  if (ignoredPartner) return `${check}. ${IGNORED_HELLO_REMEDY}`;
+  const remedy = `${check}; --peer-timeout sets how long to wait.`;
   return channel === "webrtc" && fromKeyFile === true
     ? `${remedy} ${OLDER_KEY_FILE_NO_SHOW_REMEDY}`
     : remedy;
@@ -1052,7 +1095,9 @@ export const CLI_FAILURE_REMEDIES: {
   "other-run-files-at-entry": ({ severalPartnerHellos }, context) =>
     severalPartnerHellos === true && context.retainFiles === true
       ? undefined
-      : leftoverFilesStep(context),
+      : severalPartnerHellos === true
+        ? leftoverFilesStep(context)
+        : otherRunFilesRemedy(context),
   "key-exchange-timed-out": (
     { atInactivityLimit, unconfirmedHello },
     context,
@@ -1203,6 +1248,7 @@ export type RunRemedyContext = Partial<
     | "invitationExpired"
     | "acceptingInvitation"
     | "retainFiles"
+    | "separateFolders"
     | "sftpSettings"
     | "settingOptions"
     | "keptHostKeyPin"
