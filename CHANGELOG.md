@@ -34,6 +34,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - In the web app, removing a recurring exchange while one of its runs is under way leaves nothing of that run in the browser. Before, the run could still store its results or its disclosure record after the removal; what such a run left is cleared when the app next starts.
 - In the web app, a recurring exchange's scheduled window that passes while a setting or an SFTP server's fingerprint holds its runs is never counted as missed. Before, it was counted if you corrected the setting or trusted the fingerprint before the app next checked the schedule. See `docs/MANAGED_EXCHANGE.md`.
+- Answering yes to your partner's changed linkage terms no longer saves a name given with `--identity` for one run into `alcove.yaml`. The name the file had stays. See `docs/CLI.md`.
 
 ## [0.9.0-beta.3] - 2026-12-28
 
@@ -78,7 +79,6 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.
 - The key store block of `alcove.yaml` is read in both spellings, `key_store` and `keyStore`, as other settings are. See `docs/EXCHANGE_REFERENCE.md`.
-- Answering yes to your partner's changed linkage terms no longer saves a name given with `--identity` for one run into `alcove.yaml`. The name the file had stays. See `docs/CLI.md`.
 - On Windows, create each scheduled task for Alcove again from the current line in `docs/CLI.md`, the guides or the web app's export. A task made from an earlier line runs a program named `alcove` or `docker` from the folder it starts in, when that folder holds one. The current line runs the program on your `PATH` only.
 
 ### Security
