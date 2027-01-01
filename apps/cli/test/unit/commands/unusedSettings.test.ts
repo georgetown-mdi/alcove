@@ -252,6 +252,19 @@ const CASES: Array<{
     setting: "linkage_terms.payload.send",
     says: "Listed again: dob.",
   },
+  {
+    name: "a column marked sent under a role that is never sent",
+    connection: () => filedrop(),
+    rest: {
+      metadata: [
+        { name: "ssn", type: "ssn", role: "linkage", is_payload: true },
+        { name: "notes", type: "other", role: "ignored", is_payload: true },
+        { name: "memo", type: "other", role: "ignored", is_payload: false },
+      ],
+    },
+    setting: "metadata",
+    says: "set its role to payload. To keep it back, set is_payload to false. Not sent: notes.",
+  },
 ];
 
 describe.each(CASES)("$name", ({ connection, rest, setting, says }) => {

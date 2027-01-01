@@ -460,6 +460,8 @@ export interface OutputCompleteContext {
    * secret reaches only the caller that provisions from it.
    */
   bootstrap?: ExchangeBootstrapResult;
+  /** Where this party's result went, with the number of matches it knows of. */
+  result: ResultDelivery;
 }
 
 /** The value {@link runProtocol} resolves with. */

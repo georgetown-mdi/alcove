@@ -424,7 +424,8 @@ describe("the quick exchange", () => {
     vi.mocked(runProtocol).mockImplementation(async (given) => {
       await given.fileSyncRuntime?.onOutputComplete?.({
         bootstrap: { partnerSaveIntent: false },
-      } as never);
+        result: { kind: "stdout", matchedRows: 1 },
+      });
       return {} as never;
     });
     const configFile = path.join(dir, "saved.yaml");

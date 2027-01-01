@@ -61,6 +61,7 @@ import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents"
 import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { observePeerAnswer } from "../../../src/connection/sftpPeerIdentification";
 import { runProtocol } from "../../../src/protocol";
+import type { ResultDelivery } from "../../../src/exchangeOutcome";
 import type { RunProtocolOptions } from "../../../src/protocol";
 import {
   reportRunMemory,
@@ -177,6 +178,7 @@ function runtimeOptionsArg(callArgs: unknown[]): {
   eventStream?: unknown;
   onOutputComplete?: (context: {
     bootstrap?: ExchangeBootstrapResult;
+    result: ResultDelivery;
   }) => void | Promise<void>;
 } {
   const runtime = optionsArg(callArgs).fileSyncRuntime;
@@ -185,6 +187,7 @@ function runtimeOptionsArg(callArgs: unknown[]): {
     eventStream?: unknown;
     onOutputComplete?: (context: {
       bootstrap?: ExchangeBootstrapResult;
+      result: ResultDelivery;
     }) => void | Promise<void>;
   };
 }
@@ -206,7 +209,10 @@ async function driveCompletedExchange(
     await optionsArg(callArgs).recordPayloadReceiveFill?.(filled);
     optionsArg(callArgs).payloadReceiveFillNotice?.(filled);
   }
-  await runtimeOptionsArg(callArgs).onOutputComplete?.({ bootstrap });
+  await runtimeOptionsArg(callArgs).onOutputComplete?.({
+    bootstrap,
+    result: { kind: "stdout", matchedRows: 1 },
+  });
   // The bootstrap outcome reaches the caller through the hook alone, so the
   // resolved result contains only what RunProtocolResult declares.
   return {};

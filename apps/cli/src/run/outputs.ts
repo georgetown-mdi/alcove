@@ -320,7 +320,7 @@ export async function writeExchangeOutputs(params: {
   // supervisor that stops reading at the terminal event can observe.
   if (onOutputComplete !== undefined) {
     try {
-      const hookOutcome = await onOutputComplete({ bootstrap });
+      const hookOutcome = await onOutputComplete({ bootstrap, result });
       if (!hookOutcome.persisted) everyArtifactOnDisk = false;
     } catch (hookErr) {
       // The hook reports its own losses; reaching here means one escaped it.

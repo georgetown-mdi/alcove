@@ -17,6 +17,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,
@@ -36,6 +37,7 @@ import {
 } from "../eventStream";
 import { displayZeroSetupDisclosure } from "../exchangeDisclosure";
 import { outcomeLineWriter } from "../exchangeOutcome";
+import { quickExchangeColumnsToSave } from "../runColumns";
 import { assertFirstRoundFits } from "../firstRoundFits";
 import { withFirstRoundCountDisplay } from "../psiProgressDisplay";
 import {
@@ -96,6 +98,7 @@ import {
 import {
   parseLinkageStrategyFlag,
   withDeduplicate,
+  withHeldBackAsPayload,
   withLinkageStrategy,
 } from "../dataSpec";
 import { loadInputRows } from "../inputRows";
@@ -540,9 +543,9 @@ async function prepareDataset(
 
 /**
  * Build the {@link ExchangeSpec} a `--save` zero-setup exchange persists: the
- * connection used plus the inferred linkage terms and metadata. Standardization
- * is omitted -- `alcove exchange` re-infers it from the input file on load, so
- * the saved config stays minimal. `saveConfig` writes it owner-read-only.
+ * connection used, the inferred linkage terms, and `columns`, the blocks
+ * {@link quickExchangeColumnsToSave} gives; without its `metadata`, the run's
+ * own is saved. `saveConfig` writes it owner-read-only.
  *
  * `filledPayloadReceive` is the receive list this exchange filled from the
  * partner's declared send set at the terms exchange; it is recorded as the
@@ -555,9 +558,9 @@ async function prepareDataset(
  * own; absent when the run chose none. `allowedBlankColumns` is the columns
  * this run allowed to be blank, recorded for the same reason.
  *
- * A common ID column the run took as its row label is saved as inferred, with
- * `role: linkage`: each run chooses the label again, and terms that come to
- * match on the column then can.
+ * A column the run held back, other than the record identifier, is saved with
+ * `role: payload` and `is_payload: false`, so that setting `is_payload: true` is
+ * enough to send it.
  *
  * @internal exported for testing
  */
@@ -567,6 +570,7 @@ export function buildSaveSpec(
   filledPayloadReceive?: string[],
   csvDelimiter?: string,
   allowedBlankColumns?: string[],
+  columns: StatedColumnSettings = {},
 ): ExchangeSpec {
   const linkageTerms =
     filledPayloadReceive === undefined
@@ -581,11 +585,12 @@ export function buildSaveSpec(
   return {
     connection,
     linkageTerms,
-    metadata: prepared.metadata.map((column) =>
-      column.type === "common_id" && column.role === "identifier"
-        ? { ...column, role: "linkage" }
-        : column,
+    metadata: (columns.metadata ?? prepared.metadata).map(
+      withHeldBackAsPayload,
     ),
+    ...(columns.standardization !== undefined && {
+      standardization: columns.standardization,
+    }),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
   };
@@ -988,6 +993,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // a terminal run takes the columns as a run without one does.
       const interactive = stdinAnswersPrompts(input) && !consentToTerms;
       const unattendedWriter = interactive ? undefined : writePlainLine;
+      const writeOutcomeLine = outcomeLineWriter(log, writePlainLine);
       // auth: null is the explicit opt-out that tells runProtocol to proceed
       // without authentication and without a warning.
       await runProtocol({
@@ -1035,7 +1041,7 @@ export async function handler(argv: Arguments): Promise<void> {
           log,
         }),
         memoryBudgetReported,
-        writeOutcomeLine: outcomeLineWriter(log, writePlainLine),
+        writeOutcomeLine,
         fileSyncRuntime: {
           sweepExchangeFiles,
           forceRetainSweep,
@@ -1049,7 +1055,7 @@ export async function handler(argv: Arguments): Promise<void> {
           // The --save provisioning, run inside runProtocol's frame rather than
           // after it returns so that a loss is reported BEFORE the terminal event
           // -- the only ordering a supervisor that stops reading there observes.
-          onOutputComplete: ({ bootstrap }) => {
+          onOutputComplete: ({ bootstrap, result }) => {
             try {
               // The hook runs only on the fully-completed path, and this command
               // always passes a boolean --save intent, so an absent bootstrap
@@ -1061,6 +1067,9 @@ export async function handler(argv: Arguments): Promise<void> {
                   "internal error: the completed exchange returned no " +
                     "bootstrap result, though a --save intent was passed",
                 );
+              const { columns, lines } = options.save
+                ? quickExchangeColumnsToSave(prepared, result, log)
+                : { columns: {}, lines: [] };
               finalizeBootstrap({
                 save: options.save,
                 bootstrap,
@@ -1074,6 +1083,7 @@ export async function handler(argv: Arguments): Promise<void> {
                   filledPayloadReceive,
                   csvDelimiter,
                   allowedBlankColumns,
+                  columns,
                 ),
                 configFile: options.configFile,
                 keyFile: options.keyFile,
@@ -1082,6 +1092,7 @@ export async function handler(argv: Arguments): Promise<void> {
                 unattendedFillNoticeWriter: unattendedWriter,
                 eventStream: eventStreamEmitter,
               });
+              for (const line of lines) writeOutcomeLine(line);
               return { persisted: true };
             } catch (err) {
               // The exchange already succeeded and wrote its output, so a failure

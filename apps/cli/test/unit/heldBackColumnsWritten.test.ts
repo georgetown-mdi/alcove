@@ -116,7 +116,7 @@ test.each([
     });
 });
 
-test("a saved quick exchange writes a held back column as ignored", () => {
+test("a saved quick exchange writes a held back column so that is_payload alone sends it", () => {
   const configFile = path.join(dir, "alcove.yaml");
   const terms = getDefaultLinkageTerms(
     "Agency A",
@@ -148,7 +148,7 @@ test("a saved quick exchange writes a held back column as ignored", () => {
   for (const name of HELD_BACK_NAMES)
     expect(saved.get(name), name).toEqual({
       type: "other",
-      role: "ignored",
+      role: "payload",
       isPayload: false,
     });
 });

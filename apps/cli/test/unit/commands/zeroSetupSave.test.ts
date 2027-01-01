@@ -6,6 +6,7 @@ import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { resolveExchangeInputs } from "@alcove/exchange/exchange";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
@@ -72,7 +73,7 @@ afterEach(() => {
 
 // --- buildSaveSpec -----------------------------------------------------------
 
-test("buildSaveSpec includes the connection, terms and metadata, omitting standardization", () => {
+test("buildSaveSpec includes the connection, terms and metadata, and no cleaning unless given one", () => {
   const connection = { channel: "filedrop", path: "/mnt/share" } as const;
   const linkageTerms = getDefaultLinkageTerms("Test Party");
   const metadata = [
@@ -86,11 +87,46 @@ test("buildSaveSpec includes the connection, terms and metadata, omitting standa
   expect(spec.linkageTerms).toBe(linkageTerms);
   expect(spec.metadata).toEqual(metadata);
   expect(spec.standardization).toBeUndefined();
+
+  const standardization = [{ output: "ssn", input: "ssn" }];
+  expect(
+    buildSaveSpec(connection, prepared, undefined, undefined, undefined, {
+      metadata: [{ ...metadata[0], name: "SSN" }],
+      standardization,
+    }),
+  ).toMatchObject({ metadata: [{ name: "SSN" }], standardization });
 });
 
-test("buildSaveSpec saves a common ID the run labelled its rows by as a column to match on", () => {
-  // Terms that come to match on the column would be refused if the saved file
-  // declared it the record identifier.
+test("buildSaveSpec writes each column the run held back so that is_payload alone sends it, and sends none", () => {
+  const terms = getDefaultLinkageTerms("Test Party");
+  const columns = ["client_id", "case_id", "Full Name", "#phone", "notes"];
+  const { metadata } = resolveExchangeInputs(
+    { linkageTerms: terms },
+    undefined,
+    columns,
+    [],
+    "direct",
+  );
+  const heldBack = metadata.filter(({ role }) => role === "ignored");
+  expect(heldBack).toHaveLength(3);
+
+  const spec = buildSaveSpec(
+    { channel: "filedrop", path: "/mnt/share" },
+    preparedFrom(terms, metadata),
+  );
+  const saved = spec.metadata ?? [];
+  expect(disclosedColumnNames(saved)).toEqual(["notes"]);
+  for (const { name } of heldBack)
+    expect(
+      disclosedColumnNames(
+        saved.map((column) =>
+          column.name === name ? { ...column, isPayload: true } : column,
+        ),
+      ),
+    ).toContain(name);
+});
+
+test("buildSaveSpec saves a common ID the run labelled its rows by as the record identifier", () => {
   const terms = getDefaultLinkageTerms("Test Party");
   const columns = ["first_name", "last_name", "dob", "Medicaid ID"];
   const { metadata } = resolveExchangeInputs(
@@ -109,7 +145,7 @@ test("buildSaveSpec saves a common ID the run labelled its rows by as a column t
     preparedFrom(terms, metadata),
   );
 
-  expect(roleOf(spec.metadata)).toBe("linkage");
+  expect(roleOf(spec.metadata)).toBe("identifier");
   expect(
     roleOf(resolveExchangeInputs(spec, undefined, columns, []).metadata),
   ).toBe("identifier");

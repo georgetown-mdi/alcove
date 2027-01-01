@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
@@ -465,6 +466,16 @@ describe("a field whose column the configuration lists for another use", () => {
     ).not.toContain(entry);
   });
 
+  test("the remedy names every column whose name gives the type, where each is listed for another use", () => {
+    const columns = ["ssn", "email", "e_mail"];
+    const other = { ...email("payload"), name: "e_mail" };
+    expect(
+      remedyOf(refusal(columns, [ssn, email("payload"), other])),
+    ).toContain(
+      "give email or e_mail the type email_address and the role linkage",
+    );
+  });
+
   test("another field the CSV has no column for keeps its own remedy", () => {
     const links = refusal(["email"], [email("ignored")]);
     expect(links[0]).toContain("this CSV has no column of type ssn");
@@ -499,6 +510,7 @@ describe("a key over a type whose column is declared in metadata", () => {
     seat: LinkagePreflightMessaging,
     columns: string[],
     metadata?: Parameters<typeof checkLinkageSatisfiability>[4],
+    standardization?: Standardization,
   ): string | undefined => {
     let thrown: unknown;
     try {
@@ -506,7 +518,7 @@ describe("a key over a type whose column is declared in metadata", () => {
         columns,
         commonIdTerms,
         seat,
-        undefined,
+        standardization,
         metadata,
       );
     } catch (err) {
@@ -514,6 +526,27 @@ describe("a key over a type whose column is declared in metadata", () => {
     }
     return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
   };
+
+  test("the remedy adds the cleaning entry a stated standardization lacks, and none it has", () => {
+    const columns = ["dob", "CIN"];
+    const metadata: Metadata = inferMetadata(columns, []).map((column) =>
+      column.type === "common_id" ? { ...column, role: "identifier" } : column,
+    );
+    const entry =
+      " In its standardization block, add an entry for the field, with its " +
+      "steps. ";
+    const cleaning: Standardization = [{ output: "dob", input: "dob" }];
+    expect(remedyFor(messaging, columns, metadata, cleaning)).toContain(
+      declareTypeStep + entry,
+    );
+    for (const stated of [
+      undefined,
+      [...cleaning, { output: "member_number", input: "CIN" }],
+    ])
+      expect(remedyFor(messaging, columns, metadata, stated)).not.toContain(
+        entry,
+      );
+  });
 
   test.each([
     ["the type alone is missing", ["dob", "member_number"], ["common_id"]],

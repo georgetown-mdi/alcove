@@ -949,8 +949,9 @@ A run adds a `standardization` block to a configuration that has none
 only where every date column the block would name shows that it is in the
 layout the run read it by, and where the `metadata` beside it lists no
 [column that is not cleaned](#columns-a-run-saves). Otherwise no part of the block is added; a
-`metadata` block the configuration lacks is still added. A column shows its
-layout where all of these hold over the values inference scans:
+`metadata` block the configuration lacks is still added. The configuration a
+quick exchange writes under `--save` holds the block by the same rule. A column
+shows its layout where all of these hold over the values inference scans:
 
 - Inference yields that layout.
 - The layout parses more than half of the scanned values, those no candidate
@@ -2599,7 +2600,8 @@ indexes the records and the result numbers the rows.
 The rule applies in both modes and to a `metadata` block alike, since a
 configuration Alcove writes holds inferred metadata as a block.
 That written block keeps the column's `role: linkage`, so terms that later
-match on the column can.
+match on the column can, except in the configuration a quick exchange writes
+([Columns a run saves](#columns-a-run-saves)).
 
 A column that ends the second pass with no role is undeclared, which only
 declared-only inference leaves: the inferred
@@ -2700,6 +2702,23 @@ treats it as follows:
   the date of birth would count every record as having none.
 - A `standardization` is saved only where the `metadata` beside it, authored or
   saved, lists no such column. Otherwise a later run cleans by the defaults.
+
+A quick exchange under `--save` applies these rules as under
+`include_own_columns: all`, so the `metadata` it writes lists every column of
+the input. It writes a column the run took as `role: ignored` with
+`role: payload` and `is_payload: false`: neither pair is matched on or sent,
+and `is_payload: true` then sends the column without a change of role. Where
+the result shows that nothing matched, it writes the same `metadata` and no
+`standardization`.
+
+It writes a common ID column that indexed the run's records with
+`role: identifier`, which needs no cleaning, so the column does not keep the
+`standardization` out. Terms that later match on the column then
+find no column for the field, and the run stops before it connects, where
+`role: linkage` beside the saved `standardization` would match on the column
+uncleaned. Where the input has since gained one other common ID column, which the
+block does not list, the field takes that one and the run does not stop
+([A field no stated column serves](#a-field-no-stated-column-serves)).
 
 A second field of a type that a saved transformation already covers, agreed
 later, keeps the identity transformation: add its entry to the `standardization`

@@ -259,6 +259,9 @@ that promises, and what it does not, is bounded:
   reports `metadata` as not loaded and writes that column back as `role: ignored`
   with `is_payload: false`, sending it exactly when the file's own pair does.
   Measured in `apps/console/test/serverAndPage/inviterConfigurationLoad.test.ts`.
+  A quick exchange with `--save` writes the first pair for
+  [each column it held back](../CLI.md#what-a-quick-exchange-saves), except the
+  one that labels the rows.
 
 ## Versioning and compatibility policy
 
@@ -673,6 +676,7 @@ problems](CLI_STDOUT_LINES.md#a-setting-a-run-does-not-use).
 | `authentication.shared_secret` and `expires` | Always: both come from the key file or the `key_store` |
 | `connection.server.provision`, `sftp` and `webrtc` | With `mode: create`, whose endpoint nothing calls. `alcove invite` [warns of it](../EXCHANGE_REFERENCE.md#configurations-with-mode-create) in its own words, and `alcove config set` and a console save refuse to write that mode |
 | `linkage_terms.payload.send` | A column listed again, which is read once, and a column the input file does not have, which is not sent |
+| `metadata` | `is_payload: true` on a column with `role: ignored`, which is never sent. One warning names every such column |
 
 A flag a run does not use draws such a warning too, naming the flag, on every
 command that connects: `--ignore-files-older-than` where the run does not keep

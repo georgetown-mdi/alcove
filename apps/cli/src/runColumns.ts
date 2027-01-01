@@ -9,7 +9,10 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
-import type { ColumnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
+import type {
+  ColumnSettingsToSave,
+  UnsettledDates,
+} from "@alcove/standardization/columnSettingsToSave";
 
 import { ConfigWriteError, persistColumnSettings } from "./config";
 import { SAVED_COLUMNS_DOC_URL } from "./docLinks";
@@ -93,14 +96,56 @@ export function saveRunColumns(params: {
     } catch (err) {
       log.warn(unsavedText(add, err));
     }
-  for (const { column, readAs } of unsettledDates)
-    writeLine(
-      "the cleaning is not saved: this run took the dates in " +
-        `${shownColumn(column)} to be ${readAs}, and they do not show that ` +
-        "this is right. If it is, do nothing. If it is not, matches may be " +
-        `missing: set input_format, see ${SAVED_COLUMNS_DOC_URL}`,
-    );
+  for (const dates of unsettledDates) writeLine(unsettledDatesLine(dates));
 }
+
+/**
+ * The columns and cleaning a quick exchange writes into the configuration
+ * `--save` makes, by the rule {@link saveRunColumns} saves by
+ * ({@link columnSettingsToSave}), with every column of the input listed, and
+ * the `lines` to write once that file is saved. The cleaning is not given where
+ * `result` says that nothing matched.
+ *
+ * A common ID column that labelled the rows is listed as the record
+ * identifier, so it does not keep the cleaning out. Terms that later match on
+ * it do not match on it uncleaned: the run stops until its role is changed,
+ * unless the input has gained one other common ID column, which it then takes.
+ *
+ * Never throws: the save still has a shared secret to keep, so a failure here
+ * is a warning.
+ */
+export function quickExchangeColumnsToSave(
+  prepared: Pick<
+    PreparedExchange,
+    "columnSettingsUsed" | "linkageTerms" | "metadata" | "rawRows"
+  >,
+  result: ResultDelivery,
+  log: { warn: (message: string) => void },
+): { columns: StatedColumnSettings; lines: string[] } {
+  try {
+    const used = prepared.columnSettingsUsed;
+    if (used === undefined) return { columns: {}, lines: [] };
+    const { add, unsettledDates } = columnSettingsToSave(
+      prepared.linkageTerms,
+      { ...used, metadata: prepared.metadata },
+      prepared.rawRows,
+      true,
+    );
+    return {
+      columns: knownToMatchNothing(result) ? { metadata: add.metadata } : add,
+      lines: unsettledDates.map(unsettledDatesLine),
+    };
+  } catch (err) {
+    log.warn(unsavedText({ standardization: [] }, err));
+    return { columns: {}, lines: [] };
+  }
+}
+
+const unsettledDatesLine = ({ column, readAs }: UnsettledDates): string =>
+  "the cleaning is not saved: this run took the dates in " +
+  `${shownColumn(column)} to be ${readAs}, and they do not show that ` +
+  "this is right. If it is, do nothing. If it is not, matches may be " +
+  `missing: set input_format, see ${SAVED_COLUMNS_DOC_URL}`;
 
 const blockNames = (add: StatedColumnSettings): string[] =>
   (["metadata", "standardization"] as const).filter(

@@ -4,8 +4,11 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
+import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { columnSettingsToSave } from "@alcove/standardization/columnSettingsToSave";
 import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StatedColumnSettings } from "@alcove/standardization/columnSettings";
 
@@ -18,7 +21,10 @@ import {
 import { prepareForOnlineExchange } from "../../src/dataSpec";
 import { SAVED_COLUMNS_DOC_URL } from "../../src/docLinks";
 import type { ResultDelivery } from "../../src/exchangeOutcome";
-import { saveRunColumns } from "../../src/runColumns";
+import {
+  quickExchangeColumnsToSave,
+  saveRunColumns,
+} from "../../src/runColumns";
 
 const TERMS: LinkageTerms = {
   version: "1.0.0",
@@ -410,4 +416,155 @@ describe("what a completed run saves and prints", () => {
       });
     },
   );
+});
+
+describe("what a quick exchange saves of its columns", () => {
+  const MATCHED: ResultDelivery = { kind: "stdout", matchedRows: 1 };
+  const MATCHED_NOTHING: ResultDelivery = { kind: "stdout", matchedRows: 0 };
+  const COLUMNS = ["ssn", "last_name", "first_name", "dob", "birth_date"];
+
+  const prepare = (dob: string, ids: string[] = []) => {
+    const values = ["531247869", "SMITH", "JOHN", dob, "01/01/2000"];
+    const columns = [...COLUMNS, ...ids];
+    return prepareForExchange(
+      {},
+      undefined,
+      [
+        Object.fromEntries(
+          columns.map((name, at) => [name, values[at] ?? "a1"]),
+        ),
+      ],
+      columns,
+      [],
+      "direct",
+    );
+  };
+
+  function toSave(dob: string, result: ResultDelivery, ids?: string[]) {
+    const prepared = prepare(dob, ids);
+    const warnings: string[] = [];
+    const saves = quickExchangeColumnsToSave(prepared, result, {
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings).toEqual([]);
+    return saves;
+  }
+
+  test("every column and the cleaning, where the dates show their layout", () => {
+    const { columns, lines } = toSave("25/12/1980", MATCHED);
+    expect(lines).toEqual([]);
+    expect(columns.metadata?.map(({ name }) => name)).toEqual(COLUMNS);
+    expect(JSON.stringify(columns.standardization)).toContain("DD/MM/YYYY");
+  });
+
+  test.each([{ result: MATCHED }, { result: MATCHED_NOTHING }])(
+    "no cleaning and a line on it, where they do not, after $result",
+    ({ result }) => {
+      const { columns, lines } = toSave("02/03/1980", result);
+      expect(columns.metadata).toHaveLength(COLUMNS.length);
+      expect(columns.standardization).toBeUndefined();
+      expect(lines).toEqual([
+        expect.stringContaining(
+          "the cleaning is not saved: this run took the dates in dob to be " +
+            "MM/DD/YYYY",
+        ),
+      ]);
+    },
+  );
+
+  test.each([{ ids: [] }, { ids: ["common_id"] }, { ids: ["CIN", "id"] }])(
+    "the same columns without the cleaning after a run that matched nothing, with the IDs $ids",
+    ({ ids }) => {
+      const { columns, lines } = toSave("25/12/1980", MATCHED_NOTHING, ids);
+      expect(lines).toEqual([]);
+      const { metadata, standardization } = toSave(
+        "25/12/1980",
+        MATCHED,
+        ids,
+      ).columns;
+      expect(columns).toEqual({ metadata });
+
+      // The next run that matches reads the same columns and adds the cleaning.
+      const { linkageTerms, rawRows, columnSettingsUsed } = prepare(
+        "25/12/1980",
+        ids,
+      );
+      const next = prepareForOnlineExchange(
+        { linkageTerms, metadata },
+        "Party",
+        { rawRows, columns: [...columnSettingsUsed!.columnNames] },
+        "configuration",
+      );
+      expect(
+        columnSettingsToSave(
+          linkageTerms,
+          next.columnSettingsUsed!,
+          rawRows,
+          false,
+        ).add,
+      ).toEqual({ standardization });
+    },
+  );
+
+  test("a common ID that labelled the rows as the identifier, beside the cleaning, and terms that match on it later stop the run", () => {
+    const { columns } = toSave("25/12/1980", MATCHED, ["common_id"]);
+    expect(columns.standardization).toBeDefined();
+    expect(columns.metadata).toContainEqual({
+      name: "common_id",
+      type: "common_id",
+      role: "identifier",
+      isPayload: false,
+    });
+
+    const { linkageTerms, rawRows, columnSettingsUsed } = prepare(
+      "25/12/1980",
+      ["common_id"],
+    );
+    expect(() =>
+      prepareForOnlineExchange(
+        {
+          ...columns,
+          linkageTerms: {
+            ...linkageTerms,
+            linkageFields: [
+              ...linkageTerms.linkageFields,
+              { name: "member", type: "common_id" },
+            ],
+            linkageKeys: [
+              ...linkageTerms.linkageKeys,
+              { name: "MEMBER", elements: [{ field: "member" }] },
+            ],
+          },
+        },
+        "Party",
+        { rawRows, columns: [...columnSettingsUsed!.columnNames] },
+        "configuration",
+      ),
+    ).toThrow(LinkageTermsUnsatisfiableError);
+  });
+
+  test("both blocks where this party receives no result to count", () => {
+    const { columns } = toSave("25/12/1980", { kind: "withheld" });
+    expect(Object.keys(columns)).toEqual(["metadata", "standardization"]);
+  });
+
+  test("a failure warns and leaves the save to go on", () => {
+    const warnings: string[] = [];
+    const broken = {
+      linkageTerms: TERMS,
+      metadata: [],
+      rawRows: [],
+      get columnSettingsUsed(): never {
+        throw new Error("unread");
+      },
+    };
+    expect(() =>
+      quickExchangeColumnsToSave(broken, MATCHED, {
+        warn: (message) => warnings.push(message),
+      }),
+    ).not.toThrow();
+    expect(warnings).toEqual([
+      expect.stringContaining("how it cleaned its columns could not be saved"),
+    ]);
+  });
 });
