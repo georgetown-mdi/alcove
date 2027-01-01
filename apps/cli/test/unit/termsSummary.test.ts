@@ -157,6 +157,7 @@ describe.each(TERMS_CHANGE_CASES)(
       const handler = termsChangeHandler({
         configPath: config,
         configured,
+        fileIdentity: configured.linkageTerms.identity,
         keyStore: fileKeyStore(key),
         interactive: false,
         standing: "established",
