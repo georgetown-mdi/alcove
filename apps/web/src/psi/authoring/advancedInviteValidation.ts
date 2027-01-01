@@ -35,7 +35,6 @@ import {
   descriptorFor,
   isStepValid,
 } from "@alcove/standardization/standardizationStepParams";
-import { MATCHING_METHOD_LABELS } from "@alcove/consent/termsSettingLabels";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
@@ -53,8 +52,6 @@ import {
   isMaxPeoplePerValueValid,
   refusedCleaningFanOut,
 } from "../standardizationAuthoring";
-
-import { MATCHING_METHOD_LABEL } from "../formatting";
 
 import {
   REVEAL_IDENTIFIERS_INSTEAD,
@@ -803,8 +800,8 @@ export function validateAdvancedInvite(
   if (countOnlyTransmitsColumn(terms.algorithm, draft.metadata))
     errors.payload =
       "Some columns are set to be sent to your partner, but a count-only " +
-      "exchange sends none. Set those columns so they are not sent, or set " +
-      `${MATCHING_METHOD_LABEL} to "${MATCHING_METHOD_LABELS.psi}".`;
+      "exchange sends none. Set those columns so they are not sent, or " +
+      REVEAL_IDENTIFIERS_INSTEAD;
 
   const canGenerate =
     parsed.success && encodable && Object.keys(errors).length === 0;

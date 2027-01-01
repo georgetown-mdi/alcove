@@ -210,7 +210,8 @@ export interface TurnKeyEntry {
 
 /**
  * The Connection settings of an invitation this page creates or accepts,
- * closed until the person opens them or a value is set. They hold the
+ * closed until the person opens them or a value is set, and open while a value
+ * is refused. They hold the
  * coordination server where `siteServer` is given, shown beside the title
  * while they are closed, the switch that turns on the relay server the build
  * offers switched off, the exchange's own relays ({@link RelayFields}), and
@@ -258,6 +259,9 @@ export function ExchangeConnectionSettings({
     setWasSet(isSet);
     if (isSet) setOpen(true);
   }
+  // A refused value opens them whatever the toggle said, and a corrected one
+  // leaves them open.
+  if (!fixed && !open && Object.keys(errors).length > 0) setOpen(true);
   return (
     <Box mt="md">
       <DisclosureSection

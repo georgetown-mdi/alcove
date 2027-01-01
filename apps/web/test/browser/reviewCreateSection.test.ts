@@ -293,16 +293,18 @@ describe("ReviewCreateSection: the Connection settings", () => {
   const createButton = () =>
     page.getByRole("button", { name: "Create invitation" });
 
-  /** The step with its settings holding `change` and the TURN key `keyId`. */
+  /** The step with its settings holding `change`, the TURN key `keyId`, and
+   * `errors`. */
   const renderSettings = (
     change: Partial<ConnectionSettingsText> = {},
     keyId = "",
+    errors: { server?: string } = {},
   ) =>
     render(editorFromCsv("Dana Okafor", csv), {
       connectionSettings: {
         values: values(change),
         siteServer: SERVER,
-        errors: {},
+        errors,
         ownRelay: undefined,
         fixed: false,
         onChange: () => undefined,
@@ -348,6 +350,33 @@ describe("ReviewCreateSection: the Connection settings", () => {
     await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
     renderSettings();
     await expect.element(page.getByText("No relay set.")).toBeVisible();
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("stay open over a refused value, and close once it is corrected", async () => {
+    const refusal = "Enter a coordination server address.";
+    renderSettings({ server: "" }, "", { server: refusal });
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+
+    await toggle().click();
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+    await expect.element(serverField()).toBeVisible();
+    await expect.element(page.getByText(refusal)).toBeVisible();
+
+    renderSettings();
+    await expect.element(serverField()).toHaveValue(SERVER);
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+    await toggle().click();
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("open when a value becomes refused while closed", async () => {
+    renderSettings();
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
+
+    renderSettings({}, "", { server: "Refused." });
+    await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
+    renderSettings();
     await expect.element(toggle()).toHaveAttribute("aria-expanded", "true");
   });
 

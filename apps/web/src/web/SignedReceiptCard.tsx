@@ -48,8 +48,7 @@ import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { OfferedIdentity } from "@components/SigningIdentities";
 
 /** What turning the receipt on does where this browser holds no key. */
-const MAKES_KEY_LINE =
-  "Turning this on makes your signing key if this browser has none.";
+const MAKES_KEY_LINE = "Turning this on makes your signing key.";
 
 /** How long a copied fingerprint's button says so. */
 const COPIED_MS = 1500;
