@@ -6,8 +6,10 @@ import {
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
+  heldRunNote,
   parkedResultsRows,
   projectedResultSizeWarning,
+  withoutNotesOfRuns,
 } from "../../../src/recurring/parkedResultsModel.js";
 import {
   MAX_PARKED_RESULT_BYTES,
@@ -310,6 +312,81 @@ describe("the rows a returning operator reads", () => {
         "with your partner. Next time, keep the page open until you have " +
         "downloaded the files.",
     ]);
+  });
+
+  test("name the files of a run that were not downloaded, and where they are", () => {
+    const summaries = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "files-not-downloaded",
+          runAt: "2026-03-01T09:00:00.000Z",
+          files: ["result", "record", "keys", "receipt"],
+        },
+        {
+          kind: "files-not-downloaded",
+          runAt: "2026-03-08T09:00:00.000Z",
+          files: ["record", "keys"],
+          fallback: "ungranted",
+          stopped: true,
+        },
+        {
+          kind: "files-not-downloaded",
+          runAt: "2026-03-15T09:00:00.000Z",
+          files: ["receipt"],
+          fallback: "write-failed",
+        },
+      ],
+    })
+      .map((row) => row.summary)
+      .reverse();
+    const elsewhere =
+      "They were kept only in the window that ran the exchange. If it is " +
+      "closed, they are gone.";
+    expect(summaries).toEqual([
+      "Not downloaded: results, record, verification keys, and signed " +
+        `receipt. ${elsewhere}`,
+      "This run sent your columns and then stopped. Not downloaded: record " +
+        `and verification keys. ${elsewhere} Choose the folder again so ` +
+        "later runs can write there.",
+      "Not downloaded: signed receipt. It was kept only in the window that " +
+        "ran the exchange. If it is closed, the file is gone. Check that the " +
+        "folder still exists and has room, or choose a different one.",
+    ]);
+  });
+
+  test("leave out the note of a run whose files the page still offers", () => {
+    const note = {
+      kind: "files-not-downloaded",
+      runAt: LATER,
+      files: ["result"],
+    } as const;
+    const refused = { kind: "storage-refused", runAt: EARLIER } as const;
+    const read = (...entries: ParkedResults["entries"]) =>
+      ({
+        kind: "parked",
+        results: { version: PARKED_RESULTS_VERSION, entries },
+      }) as const;
+    expect(withoutNotesOfRuns(read(refused, note), [LATER])).toEqual(
+      read(refused),
+    );
+    expect(withoutNotesOfRuns(read(refused, note), [EARLIER])).toEqual(
+      read(refused, note),
+    );
+    expect(withoutNotesOfRuns(read(note), [LATER])).toEqual({ kind: "none" });
+    expect(withoutNotesOfRuns({ kind: "unreadable" }, [LATER])).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  test("say beside the offered files why they are not in the folder", () => {
+    expect(heldRunNote({ stopped: false, fallback: undefined })).toBe(
+      undefined,
+    );
+    expect(heldRunNote({ stopped: true, fallback: "ungranted" })).toBe(
+      "This run sent your columns and then stopped. Not written to your " +
+        "folder. Choose the folder again so later runs can write there.",
+    );
   });
 
   test("state a refusal as the run standing and the results gone, not a failed run", () => {

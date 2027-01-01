@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { PARKED_RESULTS_VERSION, parseParkedResults } from "@psi/parkedResults";
 import {
   attendedFolderWriteNote,
-  leftPageEntry,
+  runFilesNote,
   stoppedRunRecordNote,
 } from "@recurring/attendedFolderWriteModel";
 
@@ -157,86 +157,43 @@ describe("the note beside a completed attended run's downloads", () => {
   );
 });
 
-describe("the entry of an attended run whose page was left", () => {
+describe("the note of a run's files that are not downloaded", () => {
   const RUN = {
     runAt: "2026-03-01T14:00:00.000Z",
     stopped: false,
-    disclosureNotFiled: false,
+    fallback: undefined,
   };
 
-  test("is not left where the folder took every file", () => {
-    expect(
-      leftPageEntry({
-        ...RUN,
-        results: RESULTS,
-        receipt: RECEIPT,
-        record: RECORD,
-      }),
-    ).toBeUndefined();
-    expect(leftPageEntry(RUN)).toBeUndefined();
+  test("is not left where no file is missing", () => {
+    expect(runFilesNote({ ...RUN, missing: [] })).toBeUndefined();
   });
 
   test.each(FAILURES)(
-    "names every file the folder refused, and holds no error: $cause",
+    "names each missing file and the folder's outcome, and can be stored: $cause",
     ({ delivery }) => {
-      const entry = leftPageEntry({
+      const note = runFilesNote({
         ...RUN,
-        results: delivery,
-        receipt: delivery,
-        record: delivery,
-        disclosureNotFiled: true,
-      });
-      expect(entry).toEqual({
-        kind: "files-not-kept",
-        runAt: RUN.runAt,
+        stopped: true,
         fallback: delivery.kind,
-        resultsNotKept: true,
-        receiptNotKept: true,
-        recordNotWritten: delivery.kind,
-        disclosureNotFiled: true,
+        missing: ["receipt", "keys", "result", "record"],
       });
-      const stored = { version: PARKED_RESULTS_VERSION, entries: [entry] };
+      expect(note).toEqual({
+        kind: "files-not-downloaded",
+        runAt: RUN.runAt,
+        files: ["result", "record", "keys", "receipt"],
+        fallback: delivery.kind,
+        stopped: true,
+      });
+      const stored = { version: PARKED_RESULTS_VERSION, entries: [note] };
       expect(parseParkedResults(stored)).toEqual(stored);
     },
   );
 
-  test("names the receipt alone where the results landed", () => {
-    expect(
-      leftPageEntry({
-        ...RUN,
-        results: RESULTS,
-        receipt: FAILURES[1].delivery,
-        record: RECORD,
-      }),
-    ).toEqual({
-      kind: "files-not-kept",
-      runAt: RUN.runAt,
-      fallback: "write-failed",
-      receiptNotKept: true,
-    });
-  });
-
   test("states no folder outcome where no folder was held", () => {
-    expect(leftPageEntry({ ...RUN, results: { kind: "no-folder" } })).toEqual({
-      kind: "files-not-kept",
+    expect(runFilesNote({ ...RUN, missing: ["result"] })).toEqual({
+      kind: "files-not-downloaded",
       runAt: RUN.runAt,
-      resultsNotKept: true,
-    });
-  });
-
-  test("is the record's own where the record alone was refused", () => {
-    expect(
-      leftPageEntry({
-        ...RUN,
-        stopped: true,
-        record: FAILURES[0].delivery,
-      }),
-    ).toEqual({
-      kind: "record-not-written",
-      runAt: RUN.runAt,
-      recordNotWritten: "ungranted",
-      stopped: true,
-      attended: true,
+      files: ["result"],
     });
   });
 });

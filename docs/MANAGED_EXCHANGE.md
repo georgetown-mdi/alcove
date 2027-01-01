@@ -719,8 +719,9 @@ Results kept in the browser:
 - **Are removed at once** by removing the exchange, or by the page's clear
   control, which removes the kept results, any record files kept with them, and
   the notes about where results went without removing the exchange, files
-  already in a folder, or the accounting of disclosures. Downloading them does
-  not remove them.
+  already in a folder, or the accounting of disclosures. It also drops the files
+  this window holds of [runs you started](#where-a-scheduled-runs-results-go).
+  Downloading them does not remove them.
 - **Are at most 200 MiB**, the same cap as the input file. A larger result is not
   kept at all, and the next visit states its size and what to do about the
   working folder, which takes a result of any size: choose one, grant it again,
@@ -765,7 +766,7 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
 - **Where the folder does not take both files**, the run's results and its
   entry in the [accounting of disclosures](#the-accounting-of-disclosures) are
   kept as usual, and the exchange's page says so at your next visit. A run you
-  start says so when it ends, or at your next visit where you had left its page.
+  start says so when it ends, and its page offers the files.
   A folder that already holds a file under either name takes neither.
 - **Where this browser keeps the two files.** Where the folder took neither a
   scheduled run's results nor both files, this browser keeps the files with
@@ -778,10 +779,9 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
   results: it keeps none where you chose no folder, where the folder took the
   results, where the run left no results file or failed, or where the results
   were too large or this browser had no room. A run you
-  started loses them where it stopped after sending, or where you left its page
-  before downloading them. Without the keys, the run's record cannot be checked
-  against its files. A completed run whose page is still open offers them to
-  download.
+  started offers them to download until you close or reload its window, also
+  where it stopped after sending. Without the keys, the run's record cannot be
+  checked against its files.
 - **An app or browser closed while the files are being written** can leave the
   keys alone in the folder, and nothing on the exchange's page says so.
 
@@ -798,23 +798,35 @@ under the same name, and never keeps it in this browser.
 
 An attended re-run also writes its results, its signed receipt, and its record
 into the working folder, beside the downloads its completion screen offers.
-Leaving the page stops a run that is still exchanging. A run that had already
-finished exchanging still writes its files. Where the browser asks again for
+Leaving the page stops a run that is still exchanging with your partner. Once
+the exchange is over, leaving the page stops nothing: the run finishes and
+writes its files wherever you are in the app. Where the browser asks again for
 folder access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
 completion screen says so and still offers the download.
 
-**If you leave the page of a run you started** before its files are written, and
-the folder does not take the results or the signed receipt, they are lost: this
-browser keeps no copy. The exchange's page says so at your next visit, with the
-cause and what to do. It says the same where the exchange has no folder and you
-left before the completion screen appeared. It cannot say so where this browser
-had no room to store that note, or where the page says that something stored for
-the exchange cannot be read. If you have no copy of the results,
-run the exchange again with your partner. The clear control removes the note.
-Once the completion screen has said that the folder did not take a file, or has
-offered the downloads of an exchange with no folder, leaving the page leaves no
-note, and a file you did not download is lost.
+**If you leave the page of a run you started**, the files that are not in the
+folder stay in the window that ran the exchange until you close or reload it.
+They are its results, its signed receipt, and its record with the
+verification keys, where the folder did not take them or the exchange has no
+folder. A run that stopped after it sent leaves its record and keys the same way.
+The exchange's page offers them under **Files from your runs**, and you can run
+the exchange again meanwhile: each run keeps its own files. A file stays there
+once you have downloaded it.
+
+- **The browser asks before you close or reload the window** while a run is under
+  way, and after that only while one of these files is not downloaded. The
+  update notice's Reload asks the same way.
+- **This browser stores none of these files**, so once the window is gone, so is
+  a file you did not download. What is stored is a note that names the files, for
+  your next visit. It goes when you have downloaded them all. It is missing where
+  this browser had no room to store it, or where the page says that something
+  stored for the exchange cannot be read.
+- **The clear control and removing the exchange** drop these files and the note.
+  The clear control keeps a file that is still being written to the folder, and
+  offers and notes it as usual if the folder then does not take it. Removing the
+  exchange drops those files too. Neither can reach files held in another window:
+  those go when that window is closed or reloaded.
 
 ### The between-visit notification
 
@@ -2708,7 +2720,7 @@ browser holds for it in one step**: the record, the secret, the working-folder
 grant, the schedule, the run history, its [accounting of
 disclosures](#the-accounting-of-disclosures), and any [results a scheduled run
 kept](#where-a-scheduled-runs-results-go), with any record files and keys kept
-with them. The confirmation says to download those results and files and export
+with them. The files this window holds of runs you started go too. The confirmation says to download those results and files and export
 the accounting first if they must be kept. For an
 exchange whose page cannot open, because part of its saved state cannot be read,
 the confirmation says the accounting cannot be read and is removed with the

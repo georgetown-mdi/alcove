@@ -647,7 +647,9 @@ armed, the browser may ask the user before that page loads again.
   holds or has queued for a record's single-writer lock (a run, a re-invite,
   relay enrollment, an import replace, the removal of a run that may have
   sent), or has its leave-page prompt armed (a
-  live exchange, or an invite or accept form with a file loaded and not yet
+  live exchange, a file of an [attended
+  run](MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run) not
+  downloaded, or an invite or accept form with a file loaded and not yet
   sent). Nothing is applied either while a view in the runner's own window
   shows what that page holds only in memory: a finished run's downloads or
   failure, a minted re-invitation, an unsaved edit to a saved exchange's
@@ -663,7 +665,8 @@ armed, the browser may ask the user before that page loads again.
   - `"file"`: a leave-page prompt armed by an invite or accept form with a
     file not yet sent, or a view holding an invitation, a loaded file, or an
     import waiting on the operator's answer.
-  - `"results"`: a view showing a finished run's downloads or failure, or a
+  - `"results"`: a leave-page prompt armed by a file of an attended run not
+    downloaded, or a view showing a finished run's downloads or failure, or a
     minted re-invitation.
   - `"edits"`: a view holding an unsaved edit.
 - **What the app states.** The update notice names each holder it finds,

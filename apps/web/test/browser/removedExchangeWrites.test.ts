@@ -191,6 +191,15 @@ const RUN_WRITES: ReadonlyArray<{
       }),
   },
   {
+    name: "the note of files not downloaded",
+    write: ({ id }) =>
+      recordRunFilesNotWritten(id, {
+        kind: "files-not-downloaded",
+        runAt: RUN_AT,
+        files: ["result"],
+      }),
+  },
+  {
     name: "the note of a disclosure not filed",
     write: ({ id }) => noteUnfiledDisclosureRun(id, disclosed, RUN_AT),
   },

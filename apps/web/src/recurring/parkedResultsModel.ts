@@ -36,6 +36,8 @@ import type {
   ParkedResultsEntry,
   ParkedResultsFallback,
   ParkedRunResults,
+  RunFileKind,
+  RunFilesNotDownloaded,
   RunFilesNotKept,
   RunReceiptDelivery,
   RunRecordNotWritten,
@@ -43,6 +45,7 @@ import type {
   WrittenRunResults,
 } from "@psi/parkedResults";
 import type { PairTableFactors } from "@psi/resultSizeProjection";
+import type { ParkedResultsRead } from "@psi/parkedResultsStore";
 
 /** One parked run as the surface shows it: when it ran, what it left, and -- for
  * results that are still there -- the file to hand over. */
@@ -240,6 +243,8 @@ function resultsSummary(entry: ParkedResultsEntry): string {
       return recordOnlySummary(entry);
     case "files-not-kept":
       return filesNotKeptSummary(entry);
+    case "files-not-downloaded":
+      return filesNotDownloadedSummary(entry);
   }
 }
 
@@ -255,10 +260,10 @@ function recordOnlySummary(entry: RunRecordNotWritten): string {
       ? "You started this run and left its page. It sent your columns and " +
           "then stopped."
       : LEFT_BEFORE_WRITTEN;
-  return entry.stopped === true
-    ? "This run sent your columns and then stopped."
-    : NO_RESULTS_FILE;
+  return entry.stopped === true ? SENT_THEN_STOPPED : NO_RESULTS_FILE;
 }
+
+const SENT_THEN_STOPPED = "This run sent your columns and then stopped.";
 
 /** The step that answers a folder that did not take a run's record. */
 const RECORD_FOLDER_REMEDY: Record<ParkedResultsFallback, string> = {
@@ -267,6 +272,65 @@ const RECORD_FOLDER_REMEDY: Record<ParkedResultsFallback, string> = {
     "Check that the folder still exists and has room, or choose a different " +
     "one.",
 };
+
+const RUN_FILE_NAMES: Record<RunFileKind, string> = {
+  result: "results",
+  record: "record",
+  keys: "verification keys",
+  receipt: "signed receipt",
+};
+
+/** What the page says beside the files this window holds of a run, or
+ * `undefined` where the run completed and had no folder. */
+export function heldRunNote(run: {
+  stopped: boolean;
+  fallback: ParkedResultsFallback | undefined;
+}): string | undefined {
+  const { stopped, fallback } = run;
+  const said = [
+    ...(stopped ? [SENT_THEN_STOPPED] : []),
+    ...(fallback === undefined
+      ? []
+      : [`Not written to your folder. ${RECORD_FOLDER_REMEDY[fallback]}`]),
+  ];
+  return said.length === 0 ? undefined : said.join(" ");
+}
+
+/** What a row says about a run whose files only the window that ran it holds:
+ * which files, where they are, and what to do about a folder that did not take
+ * them. */
+function filesNotDownloadedSummary(entry: RunFilesNotDownloaded): string {
+  const { files, fallback } = entry;
+  const named = new Intl.ListFormat("en", { type: "conjunction" }).format(
+    files.map((kind) => RUN_FILE_NAMES[kind]),
+  );
+  const one =
+    files.length === 1 && (files[0] === "record" || files[0] === "receipt");
+  return [
+    ...(entry.stopped === true ? [SENT_THEN_STOPPED] : []),
+    `Not downloaded: ${named}.`,
+    `${one ? "It was" : "They were"} kept only in the window that ran the exchange.`,
+    `If it is closed, ${one ? "the file is" : "they are"} gone.`,
+    ...(fallback === undefined ? [] : [RECORD_FOLDER_REMEDY[fallback]]),
+  ].join(" ");
+}
+
+/** `read` without the notes of the runs at `runInstants`, whose files this
+ * window still offers. */
+export function withoutNotesOfRuns(
+  read: ParkedResultsRead | undefined,
+  runInstants: ReadonlyArray<string>,
+): ParkedResultsRead | undefined {
+  if (read?.kind !== "parked") return read;
+  const entries = read.results.entries.filter(
+    (entry) =>
+      entry.kind !== "files-not-downloaded" ||
+      !runInstants.includes(entry.runAt),
+  );
+  return entries.length === 0
+    ? { kind: "none" }
+    : { kind: "parked", results: { ...read.results, entries } };
+}
 
 /** What a row says about a completed run whose page was left and whose files
  * nothing kept: which files, why, and what to do. */
@@ -420,6 +484,10 @@ export const CLEAR_PARKED_RESULTS_NOTE =
   "receipts, and record files kept in this browser. " +
   "Files in your folder and the accounting of disclosures stay. It cannot be " +
   "undone.";
+
+/** What the clear's confirm adds while this window holds a file that was not
+ * downloaded. */
+export const CLEAR_HELD_FILES_NOTE = "Files not yet downloaded go too.";
 
 /**
  * The parked runs as rows, newest run first -- the order a returning operator

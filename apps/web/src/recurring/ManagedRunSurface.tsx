@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import {
@@ -94,6 +95,7 @@ import {
   ReinvitePanel,
   StandingConditionSection,
 } from "./ManagedRunRecovery";
+import { HeldRunFiles, anyNotDownloaded } from "./HeldRunFiles";
 import {
   ManagedSftpSignIn,
   SIGN_IN_NOT_CHANGED_TITLE,
@@ -111,6 +113,7 @@ import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
+import { heldRuns, heldRunsOnServer, subscribeHeldRuns } from "./attendedRuns";
 import {
   managedConfirmationGranted,
   managedFailureHoldsReinvite,
@@ -123,6 +126,7 @@ import {
 } from "./managedRunSurfaceModel";
 import { backupMissingDisclosureNote } from "./disclosureAccountingModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
+import { withoutNotesOfRuns } from "./parkedResultsModel";
 
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
 
@@ -182,6 +186,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
     settleTermsProposal,
     rereadRecord,
     editConfiguration,
+    clearParked,
+    fileDownloaded,
   } = host;
   const {
     load,
@@ -193,7 +199,19 @@ export function ManagedRunSurface({ id }: { id: string }) {
   } = surfaceState;
   const accountingRead = reads.accounting.read;
   const partnerName = lastRunPartnerName(accountingRead);
-  const parkedResultsRead = reads.parkedResults.read;
+  const held = useSyncExternalStore(
+    subscribeHeldRuns,
+    () => heldRuns(id),
+    heldRunsOnServer,
+  );
+  const parkedResultsRead = withoutNotesOfRuns(
+    reads.parkedResults.read,
+    held.map((run) => run.runAt),
+  );
+  // The section of earlier runs has the clear control wherever it has a row.
+  const clearsElsewhere =
+    parkedResultsRead?.kind === "parked" ||
+    parkedResultsRead?.kind === "unreadable";
   const missingDisclosure = backupMissingDisclosureNote(
     reads.unfiled,
     managedUnrecordedRunFlagged(reads, id),
@@ -259,8 +277,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const reinvite = recovery.reinvite.composed;
   const reinviteSource = recovery.reinvite.site;
 
-  // A finished run's downloads, a failure's detail, a minted re-invitation and
-  // a chosen input file are held only in this page.
+  // A finished run's screen, a failure's detail, a minted re-invitation and a
+  // chosen input file are held only in this page.
   useAppShellUpdateHold(
     runCompletion !== undefined ||
       liveFailure !== undefined ||
@@ -412,6 +430,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               deleted or cleared.
             </p>
             {signInNotChanged}
+            <HeldRunFiles runs={held} />
             <SavedExchangesFoot />
           </>
         ) : load.kind === "unloadable" ? (
@@ -422,6 +441,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               version of the app. Re-invite your partner to set up the exchange
               again.
             </p>
+            <HeldRunFiles runs={held} />
             <SavedExchangesFoot />
           </>
         ) : load.kind === "configuration" ? (
@@ -466,12 +486,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
             />
             <RunDownloads
               outputs={outputs}
+              onDownload={fileDownloaded}
               resultNote={
                 folderWrite !== undefined && (
                   <FolderWriteNote write={folderWrite} />
                 )
               }
             />
+            <HeldRunFiles runs={held} />
             {completion.backupHook !== undefined && (
               <div className={styles.callout}>
                 <p className={styles.calloutLead}>Back up this exchange.</p>
@@ -652,6 +674,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 onResolve={resolveStanding}
               />
             )}
+            <HeldRunFiles
+              runs={held}
+              onClear={clearsElsewhere ? undefined : clearParked}
+            />
             {!hasFolder && folderGrantable && (
               <WorkingFolderPrompt onGrant={grantWorkingFolder} />
             )}
@@ -783,6 +809,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               unfiledDisclosureRead={reads.unfiled}
               unrecordedRunFlagged={managedUnrecordedRunFlagged(reads, id)}
               parkedResultsRead={parkedResultsRead}
+              holdsFiles={anyNotDownloaded(held)}
               onReinviteToChangeTerms={() => reinviteNow("detail")}
               recordChanged={rereadRecord}
               canReinvite={canReinviteFromRecord(load.record)}

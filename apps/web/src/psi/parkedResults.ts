@@ -11,8 +11,8 @@
  * places; the run's entry says where each went. A run's exchange record goes to
  * the folder too, and where the folder did not take it the entry says so; its
  * files are kept here only on an entry that holds the run's results. No
- * file of a run the operator started is kept here: where its page was left, an
- * entry names the files nothing kept.
+ * file of a run the operator started is kept here: an entry names the files
+ * only the window that ran it holds.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -180,7 +180,7 @@ export interface TooLargeRunResults extends ParkedRunEntry {
 
 /** A run that left neither results nor a receipt here and whose exchange record
  * the working folder did not take whole: a scheduled run, or one the operator
- * started and left the page of, which has no surface to say so on. */
+ * started in an earlier version of the app and left the page of. */
 export interface RunRecordNotWritten extends ParkedRunEntry {
   kind: "record-not-written";
   recordNotWritten: ParkedResultsFallback;
@@ -190,9 +190,10 @@ export interface RunRecordNotWritten extends ParkedRunEntry {
   attended?: true;
 }
 
-/** A completed run the operator started and left the page of, whose results or
- * signed receipt nothing kept: the working folder did not take them, or none was
- * held. The entry says so and holds nothing of the files. */
+/** A completed run the operator started in an earlier version of the app and
+ * left the page of, whose results or signed receipt nothing kept: the working
+ * folder did not take them, or none was held. The entry says so and holds
+ * nothing of the files. This version reads the shape and does not write it. */
 export interface RunFilesNotKept extends ParkedRunEntry {
   kind: "files-not-kept";
   /** This entry holds no count. */
@@ -207,6 +208,32 @@ export interface RunFilesNotKept extends ParkedRunEntry {
   fallback?: ParkedResultsFallback;
 }
 
+/** The files a run can leave a person to download. */
+export const RUN_FILE_KINDS = ["result", "record", "keys", "receipt"] as const;
+
+/** One of {@link RUN_FILE_KINDS}. */
+export type RunFileKind = (typeof RUN_FILE_KINDS)[number];
+
+/** A run the operator started whose named files only the window that ran it
+ * holds, until they are downloaded: the working folder did not take them, or
+ * none was held. The entry holds nothing of the files. */
+export interface RunFilesNotDownloaded extends ParkedRunEntry {
+  kind: "files-not-downloaded";
+  /** This entry holds no count. */
+  pairTableFactors?: never;
+  /** {@link files} names the record and its keys. */
+  recordNotWritten?: never;
+  /** This entry says nothing of the accounting. */
+  disclosureNotFiled?: never;
+  /** The files, in {@link RUN_FILE_KINDS} order. */
+  files: ReadonlyArray<RunFileKind>;
+  /** Why the working folder did not take them, where one was held
+   * ({@link ParkedResultsFallback}). */
+  fallback?: ParkedResultsFallback;
+  /** Set where the run stopped after it sent, rather than completing. */
+  stopped?: true;
+}
+
 /** One entry of a managed exchange's parked results. */
 export type ParkedResultsEntry =
   | ParkedRunResults
@@ -215,7 +242,8 @@ export type ParkedResultsEntry =
   | TooLargeRunResults
   | RunReceiptOnly
   | RunRecordNotWritten
-  | RunFilesNotKept;
+  | RunFilesNotKept
+  | RunFilesNotDownloaded;
 
 /** One managed exchange's parked results, oldest run first. */
 export interface ParkedResults {
@@ -279,7 +307,7 @@ const uncountedRunEntryFields = {
 };
 
 /** {@link uncountedRunEntryFields} and the declared record counts, which every
- * shape but `files-not-kept` may hold. */
+ * shape but `files-not-kept` and `files-not-downloaded` may hold. */
 const runEntryFields = {
   ...uncountedRunEntryFields,
   pairTableFactors: pairTableFactorsSchema.optional(),
@@ -351,6 +379,15 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       fallback: fallbackSchema.optional(),
     })
     .strict(),
+  z
+    .object({
+      runAt: z.iso.datetime(),
+      kind: z.literal("files-not-downloaded"),
+      files: z.array(z.enum(RUN_FILE_KINDS)).min(1),
+      fallback: fallbackSchema.optional(),
+      stopped: z.literal(true).optional(),
+    })
+    .strict(),
 ]);
 
 const parkedResultsSchema: ZodType<ParkedResults> = z
@@ -418,10 +455,29 @@ export function appendParkedResults(
   current: ParkedResults | undefined,
   entry: ParkedResultsEntry,
 ): ParkedResults {
-  const kept = (current?.entries ?? []).filter(
-    (stored) => stored.runAt !== entry.runAt,
+  const entries = current?.entries ?? [];
+  const sameRun = (stored: ParkedResultsEntry) => stored.runAt === entry.runAt;
+  return {
+    version: PARKED_RESULTS_VERSION,
+    entries: entries.some(sameRun)
+      ? entries.map((stored) => (sameRun(stored) ? entry : stored))
+      : [...entries, entry],
+  };
+}
+
+/** The set without the files-not-downloaded entry of the run at `runAt`, or
+ * `undefined` where nothing is left. */
+export function withoutRunFilesNote(
+  current: ParkedResults,
+  runAt: string,
+): ParkedResults | undefined {
+  const entries = current.entries.filter(
+    (stored) =>
+      stored.kind !== "files-not-downloaded" || stored.runAt !== runAt,
   );
-  return { version: PARKED_RESULTS_VERSION, entries: [...kept, entry] };
+  return entries.length === 0
+    ? undefined
+    : { version: PARKED_RESULTS_VERSION, entries };
 }
 
 /** How many characters of the exchange's label reach the results file name. The

@@ -737,24 +737,46 @@ an exchange holding a grant writes its results and its signed receipt into the
 folder through the same writers, under the same names, with the same
 queried-never-requested permission: the write follows the run, past the gesture a prompt would need. It still offers
 the downloads, and its completion surface states where the files went or why one
-did not land. While that page is open it leaves no entry here, neither the
-results nor a written note: the operator is present, holds the downloads, and has
-read the outcome. An attended run of an exchange holding no grant writes nothing
-and offers the downloads alone.
+did not land. It leaves neither the results nor a written note here. An
+attended run of an exchange holding no grant writes nothing to a folder and
+offers the downloads alone.
 
-**An attended run whose page was left.** Leaving the page stops a run that is
-still exchanging; one that had already finished exchanging still writes its files
-to the folder. Where the folder does not take the results or the signed receipt,
-or no grant is held, the browser keeps no copy of either: it leaves one
-files-not-kept entry, below, which names what is missing and holds nothing of it.
-The entry is written only where the page was already left when the run resolved
-or its folder writes settled. A page left after that, without downloading, leaves
-none. Where the record files alone were refused, it leaves the record-not-written
-entry. A run with no grant that built neither results nor a receipt leaves no
-entry: its record is in the accounting, or, where the accounting refused it, the
-note of the unfiled disclosure stands for the run. A store that refuses the entry,
-because it is full or holds a value this build cannot read, leaves none either,
-and the next visit does not say that the files were lost.
+**An attended run holds its files in its window.** Leaving the page aborts a
+run only while it is exchanging with the partner (`onExchangeEnded`,
+`apps/web/src/psi/managed/managedRunDriver.ts`). From the end of the exchange,
+completed or failed, the run's closing steps and its folder writes finish
+whatever page is shown. A store outside the page
+(`apps/web/src/recurring/attendedRuns.ts`) holds each run's files in memory: the
+results, the record, the keys and the signed receipt of a run that completed, and
+the record and the keys of one that stopped or failed after it built a record.
+
+- **What is offered.** Every file the folder did not take, or that had no folder,
+  on the exchange's page, until the window is closed or reloaded. A file the
+  folder took is let go once the completion screen is left. Each run has its own
+  files: a later run replaces none. A downloaded file stays offered.
+- **What the browser asks.** The window has its leave-page prompt armed while
+  the run is under way, its folder writes included, and after that while any file
+  it offers is not downloaded. Following a file's link counts as downloading it.
+- **What is stored.** None of these files. The accounting of disclosures files
+  what the record states, without its agreed terms, as it does for every run
+  that sent. As soon as a file has no place but the window, the run writes one
+  files-not-downloaded entry, below, which holds the run's time and the kinds of
+  file not downloaded. It is rewritten as that set
+  changes and removed when the set is empty. A store that refuses the entry,
+  because it is full or holds a value this build cannot read, leaves none, and a
+  later visit does not say that the files are missing. The page that offers the
+  files does not show the entry.
+- **What drops the files.** The clear, once the store has taken it, drops the
+  files the window offered when it was asked, in every run. A file still being
+  written to the folder is kept: where the folder then refuses it, it is offered
+  and noted as usual. Removing the exchange, once the removal has committed,
+  drops all of them, those being written included, and a run still under way
+  then holds nothing when it ends. Dropping a file revokes its object URL. The
+  writes of the entry and the clear run one after another, and a write names
+  only files the window still holds, so no write puts back a dropped file.
+- **Stated limit.** Each window holds the files of its own runs. A clear or a
+  removal made in another window removes the entry and does not reach the files,
+  which stay offered where they are until that window is closed or reloaded.
 
 **The run's record goes into the folder with the results.** Every run that holds
 a folder grant and built an [exchange record](EXCHANGE_RECORD.md) writes two
@@ -777,9 +799,9 @@ without, and one that stopped after it sent, whose record states that in its
   millisecond. No rule of this app deletes from the folder except the removal of
   the previous automatic backup, by the name its marker recorded.
 - **A write that fails** changes neither the run's outcome, its results, nor its
-  entry in the accounting. Keys that landed before the failure stay. The entry
-  below states it as `recordNotWritten`. An attended run's surface states it, and
-  where that page is gone, an entry does. Neither says that the accounting shows
+  entry in the accounting. Keys that landed before the failure stay. A scheduled
+  run's entry below states it as `recordNotWritten`. An attended run's surface
+  states it, and its window offers both files. Neither says that the accounting shows
   the disclosure where the accounting refused the record.
 - **Stated limits.** Another browser, or a command-line run, writing to the same
   folder takes no part in the lock. A context closed between the two writes
@@ -788,16 +810,16 @@ without, and one that stopped after it sent, whose record states that in its
   the record and the input they can show which rows matched, whether or not the
   folder holds the results, so they are to be protected like results. Where the
   folder refused them they are parked only with a scheduled run's results, as
-  `recordFiles` below. Any other run whose folder refused them has lost them,
-  unless it is an attended run that completed and whose page still offers them to
-  download.
+  `recordFiles` below. Any other scheduled run whose folder refused them has lost
+  them. An attended run offers them in its window.
 
-**What an entry holds.** One entry per run, in run order, as one of seven shapes.
-Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp) and an
-optional `recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where
+**What an entry holds.** One entry per run, in run order, as one of eight shapes.
+Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp). Every
+shape but Files not downloaded also holds an optional `recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where
 the folder did not take both of the run's record files, and an optional
 `disclosureNotFiled` (`true`), present where the accounting of disclosures
-refused the run's record. Every shape but Files not kept also holds an optional
+refused the run's record. Every shape but Files not downloaded and Files not
+kept also holds an optional
 `pairTableFactors`, the two declared record counts described under "What a run
 projects and what it keeps" below:
 
@@ -808,8 +830,9 @@ projects and what it keeps" below:
 | Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
 | Receipt | `kind: "receipt"`, `receipt` | The run signed a receipt and produced no results file |
-| Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`), optional `attended` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the record's `outcome` says the run stopped after it sent, and absent where the exchange completed and a later step failed. `attended` is present on a run the operator started and whose page was gone by then. `runAt` is the record's `createdAt` on a run that failed or was attended |
-| Files not kept | `kind: "files-not-kept"`, optional `resultsNotKept` (`true`), optional `receiptNotKept` (`true`), optional `fallback` (`"ungranted"` \| `"write-failed"`) | A completed run the operator started and whose page was gone by then built the named files, and nothing kept them. `fallback` names why a granted folder did not take them, the results' cause where the two differ, and is absent where no grant was held. The entry holds no row, count, file name, or folder name. `runAt` is the record's `createdAt`, or the run's own stamp where it built no record |
+| Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`), optional `attended` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the record's `outcome` says the run stopped after it sent, and absent where the exchange completed and a later step failed. `attended` is on entries an earlier version of the app wrote for a run the operator started and whose page was gone by then. `runAt` is the record's `createdAt` on a run that failed or was attended |
+| Files not kept | `kind: "files-not-kept"`, optional `resultsNotKept` (`true`), optional `receiptNotKept` (`true`), optional `fallback` (`"ungranted"` \| `"write-failed"`) | Read, and written by earlier versions of the app alone: a completed run the operator started and whose page was gone by then built the named files, and nothing kept them. `fallback` names why a granted folder did not take them, the results' cause where the two differ, and is absent where no grant was held. The entry holds no row, count, file name, or folder name. `runAt` is the record's `createdAt`, or the run's own stamp where it built no record |
+| Files not downloaded | `kind: "files-not-downloaded"`, `files` (one or more of `"result"`, `"record"`, `"keys"`, `"receipt"`), optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `stopped` (`true`) | The window that ran an attended run is the only place the named files are, and they are not downloaded. `fallback` names why a granted folder did not take them, the last refused write's cause where two differ, and is absent where no grant was held. `stopped` is present where the record's `outcome` says the run stopped after it sent. The entry holds no row, count, file name, folder name, or value the partner sent. `runAt` is the record's `createdAt`, or the run's own stamp where it built no record |
 
 **A signed receipt is filed by the rule its results follow.** A scheduled run of
 an exchange that signs files its signed receipt as it files its results, under
@@ -918,7 +941,8 @@ A read that empties the value removes the key, leaving no envelope behind.
 
 **Clearing is the operator's own bound, beside the retention.** One step removes
 everything this exchange's runs left in the store -- the parked rows, the written
-notes, and the recorded states -- and removes the key itself, so no envelope is
+notes, and the recorded states -- drops the files its window holds of attended
+runs, and removes the key itself, so no envelope is
 left at rest. It reads nothing first, so it also removes a value this build
 refuses, the one state the read offers no other way out of. The written notes go
 with the rows rather than staying behind them: a note holds the granted folder's
@@ -949,7 +973,7 @@ either leaves only a diagnostic-log line; nothing else is claimed.
 
 **Reader-rejects-unknown, with no recovery arm.** The stored value carries its
 own format literal (`alcove-parked-results/v2`), and a reader refuses an
-unrecognized version, an unknown key, or an entry that is not one of the seven
+unrecognized version, an unknown key, or an entry that is not one of the eight
 shapes, rather than loading a shortened set. The refused value is left exactly
 where it is, and neither recovery arm the accounting offers is offered here: no
 export, because the bytes are matched rows no reading of which this build can
@@ -965,8 +989,9 @@ value.
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
 the written and storage-refused shapes, `recordFiles` on the results shape,
 `receiptNotKept` on the storage-refused shape, `recordNotWritten` and
-`disclosureNotFiled` on every shape -- or a shape added beside them, as the
-receipt, record-not-written, and files-not-kept shapes are, leaves
+`disclosureNotFiled` on every shape that holds them -- or a shape added beside
+them, as the receipt, record-not-written, files-not-kept, and
+files-not-downloaded shapes are, leaves
 `alcove-parked-results/v2` where it is. Moving it would refuse every entry an
 operator has not collected yet, which is the loss the reader-rejects-unknown rule
 exists to bound rather than to cause. A newer build reads an entry holding no
