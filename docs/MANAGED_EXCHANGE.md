@@ -2163,9 +2163,10 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
 
 - **Columns you send.** Where the terms send your partner columns for matched
   records, each of your columns has a checkbox. Unticking a column stops sending
-  it, and ticking it again sends it as before. Unticking the record identifier
-  leaves it your record identifier, and you still match on a column used to
-  match, sent or not.
+  it, and ticking it again sends it as before. If the terms described the
+  column, that description is gone once you save, and ticking the column again
+  does not bring it back. Unticking the record identifier leaves it your record
+  identifier, and you still match on a column used to match, sent or not.
   **Save columns** changes the stored exchange: the next run sends the chosen
   columns and states them in its terms. A run already in progress keeps the
   columns it started with.
