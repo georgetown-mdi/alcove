@@ -379,3 +379,61 @@ describe("StepListEditor: an emptied setting", () => {
     expect(page.getByRole("alert").elements()).toHaveLength(marked ? 1 : 0);
   });
 });
+
+describe("StepListEditor: a setting that is not stated", () => {
+  function Host({ opened }: { opened: EditableStep }) {
+    const [held, setHeld] = useState([opened]);
+    return createElement(StepListEditor, {
+      steps: held,
+      onStepsChange: setHeld,
+      allowRawPatterns: true,
+    });
+  }
+
+  test("names the default under its box until one is typed", async () => {
+    app.render(
+      createElement(Host, {
+        opened: {
+          function: "parse_date",
+          params: { inputFormat: "DD/MM/YYYY", outputFormat: "YYYYMMDD" },
+        },
+      }),
+    );
+    const box = page.getByRole("textbox", { name: "Input format" });
+    const note = page.getByText("Left empty, this step uses MM/DD/YYYY.");
+    await expect.element(box).toHaveAccessibleDescription("");
+
+    await userEvent.clear(box);
+    await expect
+      .element(box)
+      .toHaveAccessibleDescription("Left empty, this step uses MM/DD/YYYY.");
+    expect(
+      box.element().compareDocumentPosition(note.element()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+
+    await userEvent.fill(box, "D");
+    await expect.element(box).toHaveAccessibleDescription("");
+    expect(note.elements()).toHaveLength(0);
+  });
+
+  test("puts an empty default in quotes", async () => {
+    app.render(
+      createElement(Host, {
+        opened: { function: "replace_regex", params: { pattern: "A" } },
+      }),
+    );
+    await expect
+      .element(page.getByRole("textbox", { name: "Replacement" }))
+      .toHaveAccessibleDescription('Left empty, this step uses "".');
+  });
+
+  test("says nothing where the setting has no default", async () => {
+    app.render(createElement(Host, { opened: { function: "coalesce" } }));
+    await expect
+      .element(page.getByRole("textbox", { name: "Default value" }))
+      .toHaveAccessibleDescription("");
+    expect(page.getByText(/Left empty/).elements()).toHaveLength(0);
+  });
+});

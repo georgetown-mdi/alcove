@@ -52,6 +52,7 @@ import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import type { ParamField } from "@alcove/standardization/standardizationStepParams";
 import type { StandardizationFunctionDescriptor } from "@alcove/standardization/standardization";
 
+import type { InputWrapperProps } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { StandardizationFunctionGroup } from "@psi/standardizationAuthoring";
 
@@ -85,6 +86,21 @@ function newStep(functionName: string): EditableStep {
     : { function: functionName };
 }
 
+/** The line under a setting that is not stated, naming what the step then uses.
+ * Quotes mark an empty default, or one that starts or ends in a space. */
+function defaultNote(defaultValue: unknown): string {
+  const text = String(defaultValue);
+  const plain = text !== "" && text.trim() === text;
+  return `Left empty, this step uses ${plain ? text : `"${text}"`}.`;
+}
+
+const DESCRIPTION_UNDER_INPUT: InputWrapperProps["inputWrapperOrder"] = [
+  "label",
+  "input",
+  "description",
+  "error",
+];
+
 /** A single typed parameter input, rendered as the widget kind the descriptor
  * declares (a number, a select, a tag list, or text) and validated against the
  * descriptor's own schema so an out-of-type value shows an inline error -- never
@@ -116,6 +132,11 @@ function ParamInput({
   const error = validation.ok ? undefined : validation.message;
   const common = {
     label: paramField.label,
+    description:
+      value === undefined && paramField.defaultValue !== undefined
+        ? defaultNote(paramField.defaultValue)
+        : undefined,
+    inputWrapperOrder: DESCRIPTION_UNDER_INPUT,
     error,
     errorProps: { role: "alert" as const },
     size: "xs" as const,
