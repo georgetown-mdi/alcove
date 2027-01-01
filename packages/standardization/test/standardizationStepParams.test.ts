@@ -348,8 +348,8 @@ describe("isStepValid (the launch gate's basis)", () => {
 
   test("the refusal names both halves of the pair and the remedy", () => {
     // The copy the step editor renders beside such a step: the remedy is
-    // removal, because an emptied text box is `""` and an emptied tag list is
-    // `[]`, each of which still declares the param.
+    // removal, because a document can declare `value` as the empty text, which
+    // its box cannot show or clear.
     expect(NULL_IF_BOTH_VALUES_REFUSAL).toContain(
       "a single value and a list of values",
     );

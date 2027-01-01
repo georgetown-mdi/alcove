@@ -30,10 +30,10 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
-// A column added to one agency's input file and chosen under "Columns you
-// send", run between the two saved exchanges over the library's own exchange:
-// its values reach the partner only once the partner takes the changed terms
-// on.
+// A change under "Columns you send", run between the two saved exchanges over
+// the library's own exchange: a column added to one agency's input file, whose
+// values reach the partner only once the partner takes the changed terms on,
+// and a matched column no longer sent.
 
 /** The partner's stored exchange, which its take-on writes. */
 const stored = vi.hoisted(() => ({
@@ -274,4 +274,64 @@ test("a new column left unticked runs without asking the partner, and is not sen
   expect(prepared.sender.undeclaredColumns).toEqual(["phone_number", "region"]);
   if (partnerOutcome.status !== "fulfilled") throw partnerOutcome.reason;
   expect(partnerOutcome.value.partnerPayload.columns).toEqual(["notes"]);
+});
+
+/** `record` with the matched column `dob` sent, or not, as its page saves it. */
+const sendingDob = (record: ManagedExchangeRecord, sent: boolean) =>
+  applyManagedExchangeSentColumns(record, new Map([["dob", sent]]));
+
+/** Whether any frame sent holds a date of birth as the file writes it. */
+const holdsDob = (sent: ReadonlyArray<unknown>): boolean => {
+  const frames = sent
+    .map((frame) =>
+      frame instanceof Uint8Array
+        ? new TextDecoder("latin1").decode(frame)
+        : JSON.stringify(frame),
+    )
+    .join("\n");
+  return PEOPLE.some(({ dob }) => frames.includes(String(dob)));
+};
+
+test("a matched column unticked is not sent and still matches, and ticked again is sent as before", async () => {
+  const decide = vi.fn((_change: TermsChange) => Promise.resolve(true));
+  const sending = sendingDob(senderRecord(), true);
+  const before = await runAgainstPartner(sending, decide);
+  if (before.partnerOutcome.status !== "fulfilled")
+    throw before.partnerOutcome.reason;
+  expect(before.partnerOutcome.value.partnerPayload.columns).toEqual([
+    "dob",
+    "notes",
+  ]);
+  expect(holdsDob(before.sent)).toBe(true);
+
+  // With every key left reading the column, a match is a match on it.
+  const unticked = sendingDob(sending, false);
+  const onDob = (record: ManagedExchangeRecord): ManagedExchangeRecord => ({
+    ...record,
+    exchangeFile: {
+      ...record.exchangeFile,
+      linkageTerms: {
+        ...record.exchangeFile.linkageTerms,
+        linkageKeys: record.exchangeFile.linkageTerms.linkageKeys.filter(
+          ({ elements }) =>
+            elements.some(({ field }) => field === "date_of_birth"),
+        ),
+      },
+    },
+  });
+  stored.partner = onDob(stored.partner!);
+  const after = await runAgainstPartner(onDob(unticked), decide);
+  expect(decide.mock.lastCall?.[0].delta.received).toEqual({
+    added: [],
+    removed: ["dob"],
+  });
+  if (after.partnerOutcome.status !== "fulfilled")
+    throw after.partnerOutcome.reason;
+  const { partnerPayload, associationTable } = after.partnerOutcome.value;
+  expect(partnerPayload.columns).toEqual(["notes"]);
+  expect(holdsDob(after.sent)).toBe(false);
+  expect(associationTable?.[0]).toHaveLength(PEOPLE.length);
+
+  const again = sendingDob(unticked, true);
+  expect(again.exchangeFile).toEqual(sending.exchangeFile);
 });

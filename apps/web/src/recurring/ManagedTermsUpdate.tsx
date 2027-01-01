@@ -29,7 +29,7 @@ import {
 import {
   managedMetadataForSending,
   managedSentColumnsEditable,
-  sentColumnChoiceOffered,
+  newColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
 import { BusyButton } from "@components/BusyButton";
 import { ColumnName } from "@components/ColumnName";
@@ -52,7 +52,6 @@ import {
   CHANGE_TERMS_TITLE,
   CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
-  MATCHING_COLUMN_NOTE,
   NEW_COLUMNS_FILE_UNREADABLE_TEXT,
   NEW_COLUMN_NOTE,
   NO_DECLARED_COLUMNS_IN_FOLDER_TEXT,
@@ -77,6 +76,7 @@ import {
   TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,
+  UNDECLARED_MATCHING_COLUMN_NOTE,
   inputFileNewColumns,
   newColumnNameOverlong,
   readTermsUpdateFile,
@@ -190,6 +190,8 @@ function SentColumnsEditor({
   const isNew = new Set(newColumns.map((column) => column.name));
   const storedColumns = managedMetadataForSending(record.exchangeFile);
   const columns = [...storedColumns, ...newColumns];
+  const choiceOffered = (column: ColumnMetadata): boolean =>
+    !isNew.has(column.name) || newColumnChoiceOffered(column);
   const listed = new Set(columns.map((column) => column.name));
   const [chosen, setChanges] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
@@ -205,8 +207,7 @@ function SentColumnsEditor({
           const column = held.get(name);
           return (
             column === undefined ||
-            (sentColumnChoiceOffered(column) &&
-              isDisclosedToPartner(column) !== sent)
+            (choiceOffered(column) && isDisclosedToPartner(column) !== sent)
           );
         }),
       ),
@@ -249,7 +250,7 @@ function SentColumnsEditor({
       <p className={styles.small}>{SENT_COLUMNS_TEXT}</p>
       <Stack gap="xs" mt="xs">
         {columns.map((column) =>
-          sentColumnChoiceOffered(column) ? (
+          choiceOffered(column) ? (
             <Checkbox
               key={column.name}
               label={<ColumnName name={column.name} />}
@@ -268,7 +269,7 @@ function SentColumnsEditor({
             <Checkbox
               key={column.name}
               label={<ColumnName name={column.name} />}
-              description={MATCHING_COLUMN_NOTE}
+              description={UNDECLARED_MATCHING_COLUMN_NOTE}
               checked={isDisclosedToPartner(column)}
               disabled
               readOnly

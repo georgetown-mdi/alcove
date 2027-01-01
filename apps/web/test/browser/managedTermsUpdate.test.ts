@@ -726,6 +726,58 @@ describe("the record identifier's send choice", () => {
   );
 });
 
+describe("the send choice of a column matched on", () => {
+  beforeEach(clearManagedExchanges);
+  afterEach(clearManagedExchanges);
+
+  test("unticking one saves it not sent and still matched on, and ticking it again gives the terms as before", async () => {
+    const exchange = savedExchange();
+    const sendingDob = METADATA.map((column) =>
+      column.name === "dob" ? { ...column, isPayload: true } : column,
+    );
+    const created = runnableManagedExchangeOrRefuse(
+      await createManagedExchange({
+        ...exchange,
+        exchangeFile: {
+          ...exchange.exchangeFile,
+          metadata: sendingDob,
+          linkageTerms: {
+            ...exchange.exchangeFile.linkageTerms,
+            payload: { send: [{ name: "dob" }, { name: "notes" }] },
+          },
+        },
+      }),
+    );
+    const readBack = async () =>
+      runnableManagedExchangeOrRefuse((await getManagedExchange(created.id))!);
+    const onChanged = vi.fn(() => {
+      void readBack().then((stored) => renderSection(stored, onChanged));
+    });
+    renderSection(created, onChanged);
+    const dob = page.getByRole("checkbox", { name: "dob" });
+    const save = page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
+    await expect.element(dob).toBeChecked();
+    await expect.element(dob).toBeEnabled();
+
+    await userEvent.click(dob);
+    await userEvent.click(save);
+    await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+    await expect.element(save).toHaveAttribute("aria-disabled", "true");
+    await expect.element(dob).not.toBeChecked();
+    const { exchangeFile } = await readBack();
+    expect(exchangeFile.metadata).toEqual(METADATA);
+    const { payload, ...terms } = exchangeFile.linkageTerms;
+    const { payload: _, ...termsBefore } = created.exchangeFile.linkageTerms;
+    expect(payload?.send).toEqual([{ name: "notes" }]);
+    expect(terms).toEqual(termsBefore);
+
+    await userEvent.click(dob);
+    await userEvent.click(save);
+    await expect.poll(() => onChanged.mock.calls.length).toBe(2);
+    expect((await readBack()).exchangeFile).toEqual(created.exchangeFile);
+  });
+});
+
 describe("a save from a page older than the stored terms", () => {
   beforeEach(clearManagedExchanges);
   afterEach(clearManagedExchanges);
@@ -743,51 +795,26 @@ describe("a save from a page older than the stored terms", () => {
     );
   }
 
-  test("unticking a common ID the stored terms match on says the choice was not saved and shows the stored ones", async () => {
+  test("a choice for a column no longer stored says it was not saved and shows the stored ones", async () => {
     const shown = runnableManagedExchangeOrRefuse(
-      await createManagedExchange({
-        ...savedExchange(),
-        exchangeFile: {
-          ...savedExchange().exchangeFile,
-          metadata: [
-            ...METADATA,
-            {
-              name: "Medicaid ID",
-              type: "common_id",
-              role: "linkage",
-              isPayload: true,
-            },
-          ],
-        },
-      }),
+      await createManagedExchange(savedExchange()),
     );
-    const terms = shown.exchangeFile.linkageTerms;
     const stored: RunnableManagedExchangeRecord = {
       ...shown,
       exchangeFile: {
         ...shown.exchangeFile,
-        linkageTerms: {
-          ...terms,
-          linkageFields: [
-            ...terms.linkageFields,
-            { name: "member_number", type: "common_id" },
-          ],
-          linkageKeys: [
-            ...terms.linkageKeys,
-            { name: "member number", elements: [{ field: "member_number" }] },
-          ],
-        },
+        metadata: METADATA.filter(({ name }) => name !== "county"),
       },
     };
     const onChanged = vi.fn(() => renderSection(stored, onChanged));
     renderSection(shown, onChanged);
     await putManagedExchange(stored);
 
-    await saveColumns("Medicaid ID");
+    await saveColumns("county");
 
-    const memberId = page.getByRole("checkbox", { name: "Medicaid ID" });
-    await expect.element(memberId).toBeDisabled();
-    await expect.element(memberId).toBeChecked();
+    await expect
+      .element(page.getByRole("checkbox", { name: "county" }))
+      .not.toBeInTheDocument();
     expect(await statusLines()).toEqual([
       `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`,
     ]);
@@ -796,7 +823,7 @@ describe("a save from a page older than the stored terms", () => {
       stored.exchangeFile,
     );
 
-    await userEvent.click(page.getByRole("checkbox", { name: "county" }));
+    await userEvent.click(page.getByRole("checkbox", { name: "notes" }));
     await expect.poll(statusText).toEqual([]);
   });
 

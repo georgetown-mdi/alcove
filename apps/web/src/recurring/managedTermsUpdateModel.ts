@@ -36,19 +36,26 @@ export const SENT_COLUMNS_SAVED_TEXT =
   "Saved. Your next run sends these columns. Send your partner a terms " +
   "update to apply before then.";
 
-/** Why a column used to match offers no send choice. */
-export const MATCHING_COLUMN_NOTE =
+/** Why a column matched on that the exchange does not declare offers no send
+ * choice. */
+export const UNDECLARED_MATCHING_COLUMN_NOTE =
   "Used to match. This page cannot change whether it is sent.";
+
+/** What the send choice of a column used to match controls. */
+export const MATCHING_COLUMN_NOTE =
+  "Used to match. This box sets only whether it is sent; you match on it " +
+  "either way.";
 
 /** What the send choice of the record identifier controls. */
 export const IDENTIFIER_COLUMN_NOTE =
   "Your record identifier. This box sets only whether it is sent; it stays " +
   "your record identifier either way.";
 
-/** The note beside an offered column's send choice, where it has one: the
- * record identifier's states what the box controls. */
-export function sentColumnNote(column: ColumnMetadata): string | undefined {
-  return column.role === "identifier" ? IDENTIFIER_COLUMN_NOTE : undefined;
+/** The note beside a declared column's send choice, where it has one: what the
+ * box controls, for a column that has another use too. */
+export function sentColumnNote({ role }: ColumnMetadata): string | undefined {
+  if (role === "identifier") return IDENTIFIER_COLUMN_NOTE;
+  return role === "linkage" ? MATCHING_COLUMN_NOTE : undefined;
 }
 
 /** Marks a column of the input file the exchange does not declare. */

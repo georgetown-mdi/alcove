@@ -205,7 +205,7 @@ export function validateParamValue(
  * the list alone while a consent summary states both, so a step editor that
  * validated each param on its own would call the step valid and meet that
  * refusal at launch. Read as decoding reads it: an own key holding anything but
- * `undefined` is declared, an emptied text box or tag list included.
+ * `undefined` is declared, an empty text or an empty list included.
  */
 export function declaresBothNullIfValues(step: StandardizationStep): boolean {
   const params = step.params ?? {};
@@ -216,9 +216,8 @@ export function declaresBothNullIfValues(step: StandardizationStep): boolean {
 
 /**
  * What the step editor tells an author about a `null_if` declaring both of its
- * params. The remedy is removal rather than clearing a box, because the param
- * inputs write an emptied text box as `""` and an emptied tag list as `[]`,
- * and each of those counts as declared.
+ * params. The remedy is removal rather than clearing a box, because a document
+ * can declare `value` as the empty text, which its box cannot show or clear.
  */
 export const NULL_IF_BOTH_VALUES_REFUSAL =
   "This step declares both a single value and a list of values. Alcove " +

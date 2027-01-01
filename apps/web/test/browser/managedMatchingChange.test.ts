@@ -73,8 +73,11 @@ import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectNoAxeViolations } from "./axeScan";
 
+import type {
+  LinkageTerms,
+  TransformStep,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -816,6 +819,63 @@ test("a step's switch turned on and off in expert authoring leaves nothing to sa
   await expect.element(original).not.toBeChecked();
   await expect.element(button(SAVE_MATCHING_LABEL)).toBeDisabled();
   await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
+});
+
+/** Open the one element of a stored key whose transform is `transform`, in
+ * expert authoring. */
+async function openTransform(transform: Array<TransformStep>): Promise<void> {
+  const { id } = await storedExchange("inviter", inputWith(), {
+    linkageTerms: {
+      ...TERMS,
+      payload: { send: [{ name: "notes" }] },
+      linkageKeys: [
+        {
+          name: "last name cleaned",
+          elements: [{ field: "last_name", transform }, { field: "ssn" }],
+        },
+        ...TERMS.linkageKeys,
+      ],
+    },
+    metadata: METADATA,
+  });
+  await openChange(id);
+  await openKeys();
+  await userEvent.click(page.getByRole("switch", { name: "Expert authoring" }));
+  await userEvent.click(button("last name cleaned"));
+}
+
+test.each([
+  ["Default value", { function: "coalesce" }],
+  ["Value to drop", { function: "null_if" }],
+  ["Fill character", { function: "pad_left", params: { length: 5 } }],
+  ["Input format", { function: "parse_date" }],
+  ["Output format", { function: "parse_date" }],
+] as Array<[string, TransformStep]>)(
+  "a step's %s typed and cleared in expert authoring leaves nothing to save",
+  async (label, step) => {
+    await openTransform([step]);
+    const box = page.getByRole("textbox", { name: label, exact: true });
+    await userEvent.type(box, "x");
+    await expect.element(button(DISCARD_MATCHING_LABEL)).toBeVisible();
+    await userEvent.clear(box);
+    await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
+    await expect.element(button(SAVE_MATCHING_LABEL)).toBeDisabled();
+  },
+);
+
+test("the last entry of a step's list removed beside its single value leaves nothing to save", async () => {
+  await openTransform([{ function: "null_if", params: { value: "NONE" } }]);
+  const list = page.getByRole("combobox", { name: "Values to drop" });
+  await userEvent.type(list, "N/A{Enter}");
+  await expect
+    .element(page.getByTestId("null-if-both-values-alert"))
+    .toBeVisible();
+  await userEvent.type(list, "{Backspace}");
+  await expect
+    .element(page.getByTestId("null-if-both-values-alert"))
+    .not.toBeInTheDocument();
+  await expect.element(button(CLOSE_MATCHING_LABEL)).toBeVisible();
+  await expect.element(button(SAVE_MATCHING_LABEL)).toBeDisabled();
 });
 
 test("several records to one are offered only where this party receives a result", async () => {

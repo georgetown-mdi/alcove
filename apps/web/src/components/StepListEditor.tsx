@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import {
   ActionIcon,
@@ -40,6 +40,7 @@ import {
   INERT_COALESCE_ADVICE,
   STANDARDIZATION_EXPERT_FUNCTION_GROUPS,
   STANDARDIZATION_FUNCTION_GROUPS,
+  emptiedParamValue,
   functionDisplay,
   inertCoalesceCause,
   isFanOutFunction,
@@ -51,6 +52,7 @@ import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import type { ParamField } from "@alcove/standardization/standardizationStepParams";
 import type { StandardizationFunctionDescriptor } from "@alcove/standardization/standardization";
 
+import type { InputWrapperProps } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { StandardizationFunctionGroup } from "@psi/standardizationAuthoring";
 
@@ -84,6 +86,13 @@ function newStep(functionName: string): EditableStep {
     : { function: functionName };
 }
 
+const DESCRIPTION_UNDER_INPUT: InputWrapperProps["inputWrapperOrder"] = [
+  "label",
+  "input",
+  "description",
+  "error",
+];
+
 /** A single typed parameter input, rendered as the widget kind the descriptor
  * declares (a number, a select, a tag list, or text) and validated against the
  * descriptor's own schema so an out-of-type value shows an inline error -- never
@@ -99,6 +108,8 @@ function ParamInput({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
+  const [openedWith] = useState(value);
+  const emptied = () => emptiedParamValue(descriptor, paramField, openedWith);
   const isEmpty =
     value === undefined ||
     value === "" ||
@@ -113,6 +124,13 @@ function ParamInput({
   const error = validation.ok ? undefined : validation.message;
   const common = {
     label: paramField.label,
+    description:
+      value === undefined &&
+      paramField.defaultValue !== undefined &&
+      paramField.defaultValue !== ""
+        ? `Left empty, this step uses ${String(paramField.defaultValue)}.`
+        : undefined,
+    inputWrapperOrder: DESCRIPTION_UNDER_INPUT,
     error,
     errorProps: { role: "alert" as const },
     size: "xs" as const,
@@ -149,7 +167,7 @@ function ParamInput({
         <TagsInput
           {...common}
           value={(value as Array<string> | undefined) ?? []}
-          onChange={(next) => onChange(next)}
+          onChange={(next) => onChange(next.length > 0 ? next : emptied())}
           placeholder="Type a value and press Enter"
         />
       );
@@ -170,7 +188,7 @@ function ParamInput({
         <TextInput
           {...common}
           value={(value as string | undefined) ?? ""}
-          onChange={(event) => onChange(event.currentTarget.value)}
+          onChange={(event) => onChange(event.currentTarget.value || emptied())}
         />
       );
   }
@@ -507,11 +525,11 @@ export function StepListEditor({
       steps.map((step, i) => {
         if (i !== index) return step;
         const params = { ...step.params };
-        // A cleared param (NumberInput reports an empty input as undefined) drops
-        // the key rather than writing an explicit `undefined` own-property, so the
-        // step's shape matches the default pipelines (absent keys omitted) and
-        // survives a JSON round-trip. An emptied params object is dropped entirely,
-        // matching a no-param step.
+        // A cleared param (its control reports undefined) drops the key rather
+        // than writing an explicit `undefined` own-property, so the step's shape
+        // matches the default pipelines (absent keys omitted) and survives a
+        // JSON round-trip. An emptied params object is dropped entirely, matching
+        // a no-param step.
         if (value === undefined) delete params[key];
         else params[key] = value;
         const next: EditableStep =
