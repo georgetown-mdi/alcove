@@ -1906,24 +1906,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
     const internals = this.client as unknown as Ssh2SftpClientInternals;
 
-    // Disable Nagle's algorithm on the established client socket. The rendezvous
-    // protocol is a long run of small, latency-bound request/response round trips;
-    // with Nagle on, each can collide with the peer's TCP delayed-ACK and stall up
-    // to ~40 ms on Linux (it does not show up on macOS loopback). ssh2 leaves the
-    // client socket at the kernel default (Nagle on) and never calls setNoDelay
-    // itself, so drive its public setNoDelay here on every connect (a fresh socket
-    // per attempt). Guarded and non-fatal: a future upstream that drops the method
-    // must degrade to slower-but-correct, not fail to connect.
-    if (typeof internals.client?.setNoDelay === "function") {
-      internals.client.setNoDelay(true);
-    } else {
-      this.log.info(
-        "ssh2's client.setNoDelay() is not available after connect(); the SFTP " +
-          "client socket keeps Nagle enabled and may incur per-round-trip " +
-          "latency.",
-      );
-    }
-
     // Enable kernel TCP keepalive on the established socket alongside the
     // application heartbeat below: it keeps NAT/firewall flow state warm and
     // lets the kernel detect a silently dead peer, but does NOT reset the
@@ -1932,7 +1914,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // underlying net.Socket (`_sock`) directly, the same access-past-the-public-API
     // assumption the fatal-'error' guard and createExclusive rely on (re-verify on
     // any ssh2 upgrade per docs/spec/SFTP_STACK.md#keepalive-concurrent-operations-and-the-put-stream). Guarded and
-    // non-fatal, exactly like setNoDelay.
+    // non-fatal, as disableNagle is.
     const rawSocket = internals.client?._sock;
     if (typeof rawSocket?.setKeepAlive === "function") {
       rawSocket.setKeepAlive(true, SFTP_TCP_KEEPALIVE_DELAY_MS);
@@ -2088,7 +2070,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         ? connectOptions
         : { ...connectOptions, hostVerifier };
     try {
-      await Promise.race([this.client.connect(watchedOptions), watch.expired]);
+      const dialing = this.client.connect(watchedOptions);
+      this.disableNagle(internals.client);
+      await Promise.race([dialing, watch.expired]);
     } catch (error: unknown) {
       this.lastDialSignInUnfinished = dialEnding.signInUnfinished();
       // The dial that lost that race is still parked on a socket that is still
@@ -2114,6 +2098,22 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       dialClose.cancel();
       dialEnding.cancel();
     }
+  }
+
+  // The key exchange, the sign-in and the rendezvous are runs of small writes,
+  // each of which Nagle's algorithm can hold until the peer's delayed ACK,
+  // about 40 ms on Linux. ssh2 has made the dial's socket by the time its
+  // connect() returns, and Node applies the option once that socket connects.
+  // An ssh2 without the method leaves a slower connection, not a failed one.
+  private disableNagle(client: Ssh2SftpClientInternals["client"]): void {
+    if (typeof client?.setNoDelay === "function") {
+      client.setNoDelay(true);
+      return;
+    }
+    this.log.info(
+      "ssh2's client.setNoDelay() is not available; the SFTP client socket " +
+        "keeps Nagle enabled and may incur per-round-trip latency.",
+    );
   }
 
   // Close the transport beneath a dial this side is abandoning and wait that
