@@ -1290,7 +1290,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         // A failed look leaves the message's state unknown, which does not end
         // the wait: cleanup() would delete a message the peer has not read. A
         // look the deadline cuts off says nothing, so the last answer stands.
-        let lastSeen: "present" | "gone" | "unknown" = "unknown";
+        let lastSeen = "unknown" as "present" | "gone" | "unknown";
         const look = async (): Promise<void> => {
           const remaining = Math.max(0, deadline - Date.now());
           let cutOff = false;
