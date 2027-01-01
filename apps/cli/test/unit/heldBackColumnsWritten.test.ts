@@ -30,6 +30,7 @@ const WORDS: typeof HELD_BACK_NAME_PARTS = {
   ...HELD_BACK_NAME_PARTS,
   ordinal: ["12"],
   held: ["former_last_name"],
+  relative_held: ["work_city"],
 };
 const HELD_BACK_NAMES = HELD_BACK_NAME_ROWS.flatMap(({ orders }) =>
   orders.map((order) =>

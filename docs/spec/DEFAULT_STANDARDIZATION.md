@@ -2354,6 +2354,7 @@ A name in the tables above keeps its type there, and an identifier name
 | `alias` | `alias`, `aliases`, `aka`, `akas`, `nickname`, `nick_name` |
 | `preferred` | `preferred` |
 | `mailing` | `mailing`, `mail` |
+| `work` | `work`, `business`, `office` |
 | `physical` | `physical`, `residential`, `residence`, `res`, `home` |
 | `city` | `city`, `city_name` |
 | `zip` | `zip`, `zip_code`, `zip_5`, `postal_code`, `post_code` |
@@ -2377,7 +2378,8 @@ A name in the tables above keeps its type there, and an identifier name
 | `identifying` | each name the tables above list for a matched type but `state` and `county` |
 | `phone_or_email` | each name the tables above list for `phone_number` or `email_address` |
 | `ordinal` | any one- or two-digit number, with or without `number` before it |
-| `held` | each form below but those of `relative_detail` and those with `held`, its `person` part optional, its `matched` part read as `identifying`, and its `place` part as `relative_place`; each name on the [id-name list](#names-outside-the-tables); and a name ending in `_id` |
+| `held` | each form below but those of `relative_detail` and those with `held`, its `person` part optional, its `matched` part read as `identifying`, and its `place` part as `relative_place`; and each name on the [id-name list](#names-outside-the-tables), its `id` together with the word before it or apart |
+| `relative_held` | `held`, `work address? city`, or `work address? zip` |
 
 | Held back type | Forms |
 | -------------- | ----- |
@@ -2392,7 +2394,7 @@ A name in the tables above keeps its type there, and an identifier name
 | `physical_zip` | `person? physical address? zip` |
 | `birth_city` | `person? birthplace` |
 | `person_detail` | `person? matched`, `person? last nm`, `person? last name`, `person? first nm`, `person? first name`, `person last`, `person first`, `person short_name`, `person? birth_date`, `child held ordinal` |
-| `relative_detail` | `person? kind? relative`, `person? kind? relative ordinal`, `person? kind? relative ordinal? held ordinal?`, `held ordinal? of? kind? relative ordinal?`, `person? emergency ordinal? phone_or_email ordinal?`, `person? emergency ordinal? name`, `person? mmn` |
+| `relative_detail` | `person? kind? relative`, `person? kind? relative ordinal`, `person? kind? relative ordinal? relative_held ordinal?`, `relative_held ordinal? of? kind? relative ordinal?`, `person? emergency ordinal? phone_or_email ordinal?`, `person? emergency ordinal? name`, `person? mmn` |
 | `id_number` | `person? id_name`, `state? person id_word`, `person? record number_ending`, `person? document number_ending` |
 
 A name that ends in an `ssn`, `ssn4`, or `date_of_birth` name of the tables
@@ -2412,17 +2414,20 @@ name of a matched type but `state` and `county`: `guardian_phone_num` and
 A column about a relative, a guardian, a dependent, next of kin, or an emergency
 contact is held back where the same column about the person is.
 The word for the relative is taken off the name, with its `kind` and its
-`ordinal`, and what is left is the `held` part, as in `Dependent 5 Phone`,
+`ordinal`, and what is left is the `relative_held` part, as in `Dependent 5 Phone`,
 `Mother's Maiden Name`, or `Phone (Mother)`.
 With nothing left, as in `Mother` or `Next of Kin`, the name is read as that
 person's.
 Two things differ from the person's column: a relative's work address is held
-back, and a relative's state or county is sent, as is a fact such as
+back, its city and ZIP code too, and a relative's state or county is sent, as is a fact such as
 `guardian_relationship` or `mother_age`.
 
 In direct mode, a column about a relative never indexes the records: an
 identifier name with the word for the relative first, such as `mother_id` or
 `guardian_phone_number`, is held back.
+An ID name that is not recognized as one is sent with a number or the relative
+at the end, since it is as often a staff member's or an organization's:
+`Child School ID 1`, `Mother Provider ID 1`, and `Case Manager ID Guardian` are.
 Declared-only inference reads it as it reads any other identifier name.
 
 The name, address, or phone of a staff member or an organization, such as

@@ -67,10 +67,20 @@ const HELD = ordersOf(false)
   .filter((tokens) => !tokens.includes("held"))
   .flatMap(longestAndShortest);
 
+/** What is held back of a relative and sent of the person. */
+const RELATIVE_WORK = ["work", "business", "office"].flatMap((word) =>
+  ["city", "zip", "address_city", "address_zip_code"].map(
+    (place) => `${word}_${place}`,
+  ),
+);
+
 function wordsOf(token: string): ReadonlyArray<string> {
   const part = token.replace("?", "");
   if (part === "ordinal") return ORDINALS;
-  return part === "held" ? HELD : HELD_BACK_NAME_PARTS[part];
+  if (part === "held") return HELD;
+  return part === "relative_held"
+    ? [...HELD, ...RELATIVE_WORK]
+    : HELD_BACK_NAME_PARTS[part];
 }
 
 /** Every name of a form, its words joined by `_`, with the first and last word
@@ -424,6 +434,7 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Child2 First Name",
     "Child Name 12",
     "Child 1 Phone",
+    "Child Record ID 1",
     "visits #ssn",
     "DOB (mm/dd/yyyy)",
   ],
@@ -481,6 +492,13 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Guardian Address Mailing",
     "Guardian Work Address",
     "Mother Address (Work)",
+    "Mother Work City",
+    "Mother Work Zip",
+    "Guardian Work Address City",
+    "Father Business City",
+    "Spouse Office Zip Code",
+    "Guardian 2 Work Zip",
+    "Work City (Mother)",
     "Guardian 1 Home Address",
     "Parent Mailing Address 2",
     "Address of Guardian",
@@ -502,6 +520,8 @@ const HELD_BACK_HEADERS: Record<HeldBackType, string[]> = {
     "Guardian SSID",
     "MotherID",
     "MOM_MRN",
+    "Mother Case ID 2",
+    "Account ID Guardian",
     "Father's Driver's License",
   ],
   id_number: [
@@ -607,6 +627,14 @@ test.each<[string, SemanticType]>([
   ["VisitID", "other"],
   ["Provider NPI", "other"],
   ["Provider TIN", "other"],
+  ["Child Care Provider ID 1", "other"],
+  ["child_care_center_id_2", "other"],
+  ["Child School ID 1", "other"],
+  ["Provider ID Mother", "other"],
+  ["Case Manager ID Guardian", "other"],
+  ["Mother Provider ID 1", "other"],
+  ["Sister School ID 2", "other"],
+  ["Child 1 Work City", "other"],
   ["Has Passport", "other"],
   ["passport_expiration_date", "other"],
   ["license_type", "other"],
@@ -657,6 +685,14 @@ test.each<[string, SemanticType]>([
   expect(metadata[0].type).toBe(type);
   expect(disclosedColumnNames(metadata)).toEqual(
     type === "other" ? [name] : [],
+  );
+});
+
+test("a held back name gets an unrecognized name's entry outside direct mode", () => {
+  const headers = Object.values(HELD_BACK_HEADERS).flat();
+  const unrecognized = inferMetadataForEveryColumn(["notes"], [])[0];
+  expect(inferMetadataForEveryColumn(headers, [])).toEqual(
+    headers.map((name) => ({ ...unrecognized, name })),
   );
 });
 
@@ -766,6 +802,7 @@ describe("a column about a relative", () => {
     "MotherVisitNo",
     "MotherCaseNumber",
     "Parent Medicaid ID",
+    "Mother Provider ID",
   ])("%j labels no row in direct mode", (header) => {
     expect(directEntry(header)).toEqual(heldBackEntry(header));
   });

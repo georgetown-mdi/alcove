@@ -477,7 +477,7 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
       HELD_BACK_NAME_PARTS;
     for (const names of [matched, identifying, phone_or_email])
       expect(names.length).toBeGreaterThan(0);
-    expect(heldBackPartRows.slice(-5)).toEqual([
+    expect(heldBackPartRows.slice(-6)).toEqual([
       ["`matched`", "each name the tables above list for a matched type"],
       [
         "`identifying`",
@@ -489,11 +489,12 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
       ],
       ["`ordinal`", expect.any(String)],
       ["`held`", expect.any(String)],
+      ["`relative_held`", expect.any(String)],
     ]);
     expect(
       Object.fromEntries(
         heldBackPartRows
-          .slice(0, -5)
+          .slice(0, -6)
           .map(([part, words]) => [unwrapCodeSpan(part), namesIn(words)]),
       ),
     ).toEqual(parts);
