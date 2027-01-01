@@ -420,10 +420,10 @@ What is not compared:
 - **An empty column list, unless `resultSize` is above 0.** A run in which nothing matched sends no columns whatever its terms list. A record that states no result size does not say whether anything matched, so a list emptied there is not seen, and an edit that also removes `resultSize` hides an emptied list.
 - **Columns received are not expected to be empty where `resultSize` is 0.** A partner that does not follow the protocol can send column names with no rows, and the record states what came. A list holding the agreed names beside a result size of 0 therefore passes.
 - **Columns received by a run that ended early.** Under `outcome` `receipt-swap-terminated` the partner's columns may not have come, or may be the ones the run refused, and the record states what came. An edit that also changes `outcome` to that value therefore hides a change to `payloadReceived`.
-- **A record with no terms.** A version 1 record is not compared, nor are its fields compared with an [agreed-terms file](#agreed-terms-file) beside it or with terms from `--config-file`.
+- **A record with no terms.** A version 1 record is not compared, nor are its fields compared with an [agreed-terms file](#agreed-terms-file) beside it or with terms from `--config-file`. An edit that sets a record's `version` to version 1 therefore hides a change to its fields.
 - **The record's other fields.** `createdAt`, `outcome`, `certificateMismatchObserved`, `recordsExposed`, `retentionDisposition` and the governance block's `algorithm`, `matchingBasis` and `matching` are not compared with the terms.
 
-The comparison shows a careless edit, not a determined one. A person who changes a field, the terms and `termsHash` together leaves a record that agrees with itself and passes. Only the [signed receipt](#signed-receipt) shows that change, since both parties' signatures cover the hash of the terms they agreed on.
+The comparison shows a careless edit, not a determined one. A person who changes a field, the terms and `termsHash` together leaves a record that agrees with itself and passes. The [signed receipt](#signed-receipt) shows that change, since both parties' signatures cover the hash of the terms they agreed on. Where the change is to this party's own terms, the configuration given with `--config-file` shows it too.
 
 ### Agreed-terms file
 

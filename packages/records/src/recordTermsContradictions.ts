@@ -36,9 +36,11 @@ type PayloadColumns = ExchangeRecord["governance"]["payloadSent"];
 // arbitrary working value.
 const COLUMNS_NAMED = 5;
 
-// A quote inside the value is doubled, so no value can end its own quotes.
+// A quote inside the value is doubled, so no value can end its own quotes. It is
+// doubled after the cut, which could otherwise split a pair.
 function quoted(value: string): Displayable {
-  return displayText`"${sanitizeForDisplay(value.replaceAll('"', '""'))}"`;
+  const shown = sanitizeForDisplay(value).replaceAll('"', '""') as Displayable;
+  return displayText`"${shown}"`;
 }
 
 function saysValue(value: string | undefined): Displayable {

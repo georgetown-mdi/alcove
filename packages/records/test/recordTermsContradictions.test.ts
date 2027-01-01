@@ -257,6 +257,11 @@ describe("recordTermsContradictions", () => {
     expect(name).toContain('The record says "B""; fine');
     expect(name).not.toContain("\u001b");
 
+    const [cutAtQuote] = found(
+      edited({ partnerIdentity: `${"a".repeat(255)}"; fine` }),
+    );
+    expect(cutAtQuote).toContain('a""...[truncated]"');
+
     const [long] = found(
       edited(
         {},
