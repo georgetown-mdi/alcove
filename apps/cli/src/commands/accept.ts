@@ -725,11 +725,10 @@ function keptConfigurationReviewOf(params: {
       : undefined;
   const signingIdentity =
     signing?.savedIdentityFile ?? signing?.defaultIdentityFile;
+  const secretExpires = take !== undefined ? take.next.expires : token.expires;
   return {
     secret: take !== undefined ? "replaced" : "stored",
-    ...(take?.next.expires !== undefined && {
-      secretExpires: take.next.expires,
-    }),
+    ...(secretExpires !== undefined && { secretExpires }),
     ...(pinReplacement !== undefined && {
       partnerPinReplaced: {
         pinned: pinReplacement.pinned,
@@ -4422,10 +4421,11 @@ async function writeAcceptedFiles(
   const reuse = (keptConfigPath: string): void => {
     refresh = writeKeptConfigurationRecords(ready, keptConfigPath);
   };
-  // The acceptor's key holds the invitation token without an expiry; the
-  // inviter's copy has the expiry. The token rotates on first exchange.
+  // The expiry as the invitation states it, not shortened by a kept
+  // token_max_age_days: the inviter's key is good until then.
   const acceptedKey: KeyFile = await invitedKeyContents(
     ready.token.sharedSecret,
+    ready.token.expires,
   );
   const keyStore = ready.keyStore;
   let configPath: string;

@@ -359,7 +359,7 @@ Each string is the token's own, a transform param's keys included, neither escap
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
 | `secret` | string | `replaced` where the key holds a secret, which accepting replaces with the invitation's; `stored` where it holds none, so accepting stores the invitation's as the first. |
-| `secretExpires` | optional string | When the secret a replacement stores expires: the invitation's `expires`, or sooner under `authentication.token_max_age_days`. Absent where it does not expire. |
+| `secretExpires` | optional string | When the secret accepting stores expires: the invitation's `expires`, or, for a replacement, sooner under `authentication.token_max_age_days`. Absent where it does not expire. |
 | `partnerPinReplaced` | optional object | `pinned`, the `signing.partner_fingerprint` the configuration holds, and `invitation`, the invitation's different fingerprint, which accepting writes over it. |
 | `partnerPinWritten` | optional string | The invitation's fingerprint, which accepting writes where the configuration pins none. |
 | `recordsPartnerDeduplicate` | optional boolean | The `expected_partner_deduplicate` accepting writes, where it differs from the one the configuration records. |

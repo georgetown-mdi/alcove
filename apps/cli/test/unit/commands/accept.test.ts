@@ -2171,7 +2171,7 @@ describe("an sftp invitation naming its SFTP relay", () => {
     }
   });
 
-  test("handler: a fresh offline acceptance writes a key file without the invitation's expiry, so a run after it lapses is not refused at load", async () => {
+  test("handler: a fresh offline acceptance writes a key file with the invitation's expiry, so a run after that time is refused at load", async () => {
     const { dir, input, configFile, keyFile } = offlineAcceptFixture();
     const exit = captureProcessExit();
     try {
@@ -2195,7 +2195,7 @@ describe("an sftp invitation naming its SFTP relay", () => {
       // On Windows the permission check starts PowerShell on each load, so the
       // file is read once here and the check is left to loadConfig below.
       const written = loadKeyFile(keyFile, { warnOnPermissive: false })!;
-      expect(written.expires).toBeUndefined();
+      expect(written.expires).toBe(expires);
       expect(written.invitationVerifier).toBe(
         await deriveHistoryVerifier(written.sharedSecret),
       );
@@ -2203,7 +2203,10 @@ describe("an sftp invitation naming its SFTP relay", () => {
       vi.setSystemTime(new Date(Date.parse(expires) + 60_000));
       expect(() =>
         loadConfig({ configFile, keyFile } as Parameters<typeof loadConfig>[0]),
-      ).not.toThrow();
+      ).toThrow(
+        `the shared secret in ${keyFile} expired ${localTimeText(expires)}, ` +
+          "so no exchange was attempted.",
+      );
     } finally {
       vi.useRealTimers();
       exit.mockRestore();

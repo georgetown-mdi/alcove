@@ -512,6 +512,22 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(expires).toBeLessThan(Date.parse(far));
   });
 
+  test("a first key keeps the invitation's expiry as it is, whatever token_max_age_days is set", async () => {
+    const files = keptFiles({
+      keyFile: false,
+      extra: { authentication: { tokenMaxAgeDays: 1 } },
+    });
+    const token = takeToken({
+      expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    });
+    const { exitCalls } = await accept(files, token);
+    expect(exitCalls).toEqual([]);
+    expect(storedKey(files)).toMatchObject({
+      sharedSecret: token.sharedSecret,
+      expires: token.expires,
+    });
+  });
+
   test("an invitation whose terms differ is refused, naming the difference, and writes nothing", async () => {
     const terms = sampleTerms("Agency B");
     terms.algorithm = "psi-c";

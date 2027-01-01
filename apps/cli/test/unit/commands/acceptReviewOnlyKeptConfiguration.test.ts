@@ -447,7 +447,7 @@ describe("accept --review-only over a kept configuration", () => {
     const kept = keptConfigurationOf(await review(folder, token));
 
     expect(kept.secret).toBe("stored");
-    expect(kept.secretExpires).toBeUndefined();
+    expect(kept.secretExpires).toBe(token.expires);
     expect(kept.partnerPinWritten).toBe(INVITER_FINGERPRINT);
     expect(kept.partnerPinReplaced).toBeUndefined();
     expect(snapshot()).toEqual(before);
@@ -515,7 +515,7 @@ describe("accept --review-only over a kept configuration", () => {
       expect(reviewed.exitCodes).toEqual([]);
       expect(keptConfigurationOf(reviewed)).toEqual({
         ...keptConfigurationOf(working),
-        ...(keyFile && { secretExpires: expect.any(String) }),
+        secretExpires: expect.any(String),
       });
       expect(outputOf(reviewed)).toMatchObject({
         status: "review",
