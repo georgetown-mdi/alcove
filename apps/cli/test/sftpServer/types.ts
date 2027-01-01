@@ -73,6 +73,28 @@ export interface SftpTestServer {
   stop(): Promise<void>;
 }
 
+/** A request {@link SftpFaultInjection.answerInstead} is asked about. */
+export interface InjectableRequest {
+  op: "OPEN" | "OPENDIR" | "READDIR";
+  username: string;
+  /** The path the client named; undefined for READDIR, which names a handle. */
+  path: string | undefined;
+}
+
+/**
+ * What {@link SftpFaultInjection.answerInstead} sends. `name` and `attrs` are
+ * well-formed replies of those types, `ok` and `failure` a status,
+ * `truncated-name` a NAME packet cut short, and `truncated-name-then-drop` that
+ * packet and then the end of the connection.
+ */
+export type InjectedAnswer =
+  | "name"
+  | "attrs"
+  | "ok"
+  | "failure"
+  | "truncated-name"
+  | "truncated-name-then-drop";
+
 /**
  * Per-request fault hooks the in-process backend exposes so the adversarial
  * tests can drive deterministic wire states the production adapter must survive.
@@ -82,6 +104,16 @@ export interface SftpTestServer {
  * adversarial subset runs in-process only.
  */
 export interface SftpFaultInjection {
+  /**
+   * Called for each OPEN, OPENDIR, and READDIR before it is served. An answer
+   * it gives is sent in place of the server's own; undefined serves the request
+   * as usual. A promise holds the request until it settles. Null is off.
+   */
+  answerInstead:
+    | ((
+        request: InjectableRequest,
+      ) => InjectedAnswer | undefined | Promise<InjectedAnswer | undefined>)
+    | null;
   /** Answer the next READDIR with a malformed NAME packet (drives the client's fatal-error path). */
   malformedNameOnNextReaddir: boolean;
   /** Answer the next READ with a malformed DATA packet (the read-path fatal-error case). */

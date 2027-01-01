@@ -3119,6 +3119,119 @@ test("close() does not emit the deadline log when the final poll observes the fi
   }
 });
 
+// Closes a connection whose last message is unread, over a client whose look
+// number `n` at the folder during the close fails where `fails(n)`. With
+// `partnerReadsAt`, the partner takes the message at that look, if it is there.
+async function closeWithFailedLooks(options: {
+  fails: (look: number) => boolean;
+  partnerReadsAt?: number;
+  endedForGood?: boolean;
+  inactivityTimeoutMs: number;
+}): Promise<{
+  looks: number;
+  partnerRead: boolean | undefined;
+  deletedAfterMs: number | undefined;
+  lines: string[];
+  tookMs: number;
+}> {
+  const { client, files } = makeMockClient();
+  if (options.endedForGood) client.endedForGood = () => true;
+  let looks = 0;
+  let partnerRead: boolean | undefined;
+  let deletedAfterMs: number | undefined;
+  let tookMs = 0;
+  const captured = await withCapturedLines("INFO", async () => {
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 5,
+      inactivityTimeoutMs: options.inactivityTimeoutMs,
+      verbose: 0,
+    });
+    conn.peerId = "stub-peer";
+    await conn.send({ terminal: true });
+    const message = `/test/${messageLoopInternals(conn).lastSentFile}`;
+    expect(files.has(message)).toBe(true);
+
+    const list = client.list.bind(client);
+    client.list = async (path) => {
+      looks++;
+      if (looks === options.partnerReadsAt) partnerRead = files.delete(message);
+      if (options.fails(looks)) throw new Error("the folder look failed");
+      return list(path);
+    };
+    const startedAt = Date.now();
+    const safeDelete = client.safeDelete.bind(client);
+    client.safeDelete = async (path) => {
+      if (path === message) deletedAfterMs ??= Date.now() - startedAt;
+      return safeDelete(path);
+    };
+    await conn.close();
+    tookMs = Date.now() - startedAt;
+  });
+  return {
+    looks,
+    partnerRead,
+    deletedAfterMs,
+    lines: captured.map((entry) => entry.message),
+    tookMs,
+  };
+}
+
+test.each([
+  ["first", 1],
+  ["second", 2],
+])(
+  "close() keeps the last message for the partner when its %s look at the folder fails",
+  async (_, failing) => {
+    const closed = await closeWithFailedLooks({
+      fails: (look) => look === failing,
+      partnerReadsAt: 4,
+      inactivityTimeoutMs: 5_000,
+    });
+    expect(closed.partnerRead).toBe(true);
+    expect(closed.looks).toBe(4);
+    expect(closed.tookMs).toBeLessThan(5_000);
+    expect(closed.lines.some((line) => line.includes("did not pick up"))).toBe(
+      false,
+    );
+  },
+);
+
+test("close() keeps the last message to its limit when every look at the folder fails, and does not say it went unread", async () => {
+  const limitMs = 300;
+  const closed = await closeWithFailedLooks({
+    fails: () => true,
+    inactivityTimeoutMs: limitMs,
+  });
+  // A timer can fire a millisecond early.
+  expect(closed.deletedAfterMs).toBeGreaterThanOrEqual(limitMs - 1);
+  expect(closed.tookMs).toBeLessThan(limitMs + 1_000);
+  expect(closed.lines.some((line) => line.includes("did not pick up"))).toBe(
+    false,
+  );
+  expect(
+    closed.lines.some((line) =>
+      line.includes(
+        "this run could not check whether your partner picked up its last " +
+          "file within 1 second, so it stops waiting; ask your partner " +
+          "whether their run finished",
+      ),
+    ),
+  ).toBe(true);
+});
+
+test("close() does not wait on a client that ended for good", async () => {
+  const closed = await closeWithFailedLooks({
+    fails: () => true,
+    endedForGood: true,
+    inactivityTimeoutMs: 5_000,
+  });
+  expect(closed.looks).toBe(1);
+  expect(closed.tookMs).toBeLessThan(5_000);
+  expect(closed.lines.some((line) => line.includes("your partner"))).toBe(
+    false,
+  );
+});
+
 test("close() drain is bounded by the fixed terminal-frame budget, not the full peer timeout", async () => {
   const hugeInactivityTimeoutMs = 60 * 60 * 1000; // one hour, > the fixed drain budget
   expect(hugeInactivityTimeoutMs).toBeGreaterThan(

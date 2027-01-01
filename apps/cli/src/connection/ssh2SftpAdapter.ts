@@ -2939,6 +2939,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     return this.sessionPerPollSwitch !== "none";
   }
 
+  /** See {@link FileTransportClient.endedForGood}. */
+  endedForGood(): boolean {
+    return this.fatalSftpError !== undefined || this.finalFailure !== undefined;
+  }
+
   /** See {@link FileTransportClient.lastReconnectFailure}. */
   lastReconnectFailure(): unknown {
     return this.lastCycleRedialFailure;

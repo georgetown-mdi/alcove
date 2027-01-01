@@ -48,6 +48,8 @@ export interface RunningCli {
    * what the run had written by then rather than as a bare timeout.
    */
   firstStdoutLine: (timeoutMs: number) => Promise<string>;
+  /** What the run has written to stderr up to this moment. */
+  stderrSoFar: () => string;
   /** Kill the process and wait for it. Idempotent, and safe after it exited. */
   stop: () => Promise<FinishedCli>;
   /**
@@ -179,6 +181,7 @@ export function startCli(params: {
 
   return {
     finished,
+    stderrSoFar: () => stderr,
     firstStdoutLine: (waitMs: number) =>
       new Promise<string>((resolve, reject) => {
         const settle = (): boolean => {

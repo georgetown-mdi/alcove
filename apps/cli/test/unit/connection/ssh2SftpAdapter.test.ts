@@ -2468,7 +2468,9 @@ describe("fatal wrapper-error guard", () => {
       client: noDelayClient(),
     };
     await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
+    expect(adapter.endedForGood()).toBe(false);
     wrapper.emit("error", new Error("Malformed NAME packet"));
+    expect(adapter.endedForGood()).toBe(true);
 
     const listErr = await adapter.list("/remote/dir").catch((e: unknown) => e);
     expect(listErr).toBeInstanceOf(TransportOperationStalledError);
