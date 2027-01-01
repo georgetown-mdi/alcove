@@ -2954,8 +2954,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   endedForGood(): boolean {
     if (this.finalFailure !== undefined) return true;
     // Where an idle release let the session go, the next operation signs in
-    // again, which clears a fatal error. A session still held is never signed
-    // in again by the wait at close.
+    // again, which clears a fatal error. A session still held, or one the
+    // server dropped before the release, is not signed in again by a listing.
     return (
       this.fatalSftpError !== undefined && !this.idleReleaseLeftNoSession()
     );

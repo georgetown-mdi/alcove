@@ -1,7 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
@@ -10,7 +18,10 @@ import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { startInProcessSftpServer } from "../../sftpServer/inProcessServer";
 import { startResettingRelay } from "../../sftpServer/resettingRelay";
 import { serverAuth } from "../../sftpServer/testContext";
-import type { InProcessSftpServer } from "../../sftpServer/types";
+import type {
+  InjectedAnswer,
+  InProcessSftpServer,
+} from "../../sftpServer/types";
 
 // Whether a fatal SFTP protocol error ends the adapter for good, which turns on
 // whether a later operation signs in again. Driven against the in-process
@@ -35,11 +46,13 @@ describe("a fatal packet, by whether a later operation signs in again", () => {
 
   const remote = (name: string): string => `${srv.handle.remoteRoot}/${name}`;
 
-  const cutShortNextFolderRead = (): void => {
+  const cutShortNextFolderRead = (
+    answer: InjectedAnswer = "truncated-name",
+  ): void => {
     srv.inject.answerInstead = ({ op }) => {
       if (op !== "READDIR") return undefined;
       srv.inject.answerInstead = null;
-      return "truncated-name";
+      return answer;
     };
   };
 
@@ -53,6 +66,7 @@ describe("a fatal packet, by whether a later operation signs in again", () => {
   /** A connected adapter whose latest listing a fatal packet answered. */
   async function adapterAfterFatalPacket(
     ephemeralSessions: boolean,
+    answer: InjectedAnswer = "truncated-name",
   ): Promise<SSH2SFTPClientAdapter> {
     await fs.mkdir(path.join(srv.handle.backingDir, "modes"), {
       recursive: true,
@@ -69,7 +83,7 @@ describe("a fatal packet, by whether a later operation signs in again", () => {
       maxReconnectAttempts: 0,
     });
     await adapter.list(remote("modes"));
-    cutShortNextFolderRead();
+    cutShortNextFolderRead(answer);
     await expect(adapter.list(remote("modes"))).rejects.toThrow("stalled");
     return adapter;
   }
@@ -94,6 +108,21 @@ describe("a fatal packet, by whether a later operation signs in again", () => {
     expect(adapter.endedForGood()).toBe(true);
     await adapter.ensureConnected();
     await expectFatalError(adapter);
+  });
+
+  test("with a session for each poll that the server dropped first, it has ended until the next sign-in", async () => {
+    const adapter = await adapterAfterFatalPacket(
+      true,
+      "truncated-name-then-drop",
+    );
+    const { client } = adapter as unknown as { client: { sftp?: unknown } };
+    await vi.waitFor(() => expect(client.sftp).toBeFalsy());
+    await adapter.releaseForIdle();
+    expect(adapter.endedForGood()).toBe(true);
+    await expectFatalError(adapter);
+    await adapter.ensureConnected();
+    expect(adapter.endedForGood()).toBe(false);
+    await expect(adapter.list(remote("modes"))).resolves.toEqual([]);
   });
 
   test("with a session for each poll, the wait at close goes on past it until the partner takes the message", async () => {

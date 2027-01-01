@@ -146,8 +146,9 @@ The listener also captures the cause, which bounds the *next* operation: every s
 It does so ahead of the check for a closed session, so the operation states the fatal error also after the connection has closed.
 The captured error lasts until the next successful sign-in.
 With one session for the whole exchange, no later operation signs in again.
-With a session for each poll ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)), a listing after the idle release signs in again before it consults the error, and so does each other operation that session recovery covers; `safeDelete` is not one, and stays a no-op until a sign-in succeeds.
+With a session for each poll ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)), a listing after an idle release that let the session go signs in again before it consults the error, and so does each other operation that session recovery covers; `safeDelete` is not one, and stays a no-op until a sign-in succeeds.
 `endedForGood()`, which ends the wait at close early ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close)), follows the same line: a captured fatal error counts unless an idle release has let the session go.
+Where the server drops the connection after a fatal packet and before the idle release, the release has no session to let go: the captured error then still counts, and a listing rejects with it until `ensureConnected()` has signed in again.
 `list`, `get`, `createExclusive`, `put`, `delete`, `rename`, and `exists` reject promptly with the same terminal `TransportOperationStalledError`; `safeDelete`, whose contract forbids rejecting (callers run it in `catch` blocks), instead resolves promptly as a best-effort no-op.
 This entry guard matters beyond saving a deadline wait.
 After a fatal error ssh2 destroys the SFTP channel but the underlying TCP/SSH socket stays up, because a hostile server keeps it alive.
