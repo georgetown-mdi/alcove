@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
+import { spawnRunnerBound } from "./runnerBoundProcess.ts";
 import { withoutProxyVariables } from "./connectProxy.ts";
 
 /**
@@ -23,6 +24,8 @@ export const cliIsBuilt = existsSync(cliEntry);
 
 /** How one `alcove` invocation ended. */
 export interface CliRun {
+  /** 128 plus the number of the signal that ended the run, where one did,
+   * except on Windows. */
   exitCode: number | null;
   signal: NodeJS.Signals | null;
   /** stdout and stderr interleaved in arrival order, which is what an operator
@@ -32,8 +35,26 @@ export interface CliRun {
   timedOut: boolean;
 }
 
+/** Starts `command`, which ends with this process however that ends, and
+ * returns it with what ends it sooner. On Windows a child does so by itself:
+ * only Node's `detached` option lets one outlive its parent there. */
+function spawnCli(
+  command: string,
+  args: Array<string>,
+  options: { cwd: string; env: NodeJS.ProcessEnv },
+) {
+  if (process.platform !== "win32")
+    return spawnRunnerBound(command, args, { ...options, stopTimeoutMs: 0 });
+  const child = spawn(command, args, {
+    ...options,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return { child, stop: () => child.kill("SIGKILL") };
+}
+
 /** Spawn one `alcove` invocation, with `env` added to this process's
- * environment less its proxy variables, and collect everything it wrote. */
+ * environment less its proxy variables, and collect everything it wrote. The
+ * run ends with this process. */
 export function startCli(params: {
   args: Array<string>;
   cwd: string;
@@ -46,9 +67,8 @@ export function startCli(params: {
   const { args, cwd, timeoutMs, env } = params;
   const [program, ...leading] = params.command ?? [process.execPath, cliEntry];
   return new Promise<CliRun>((resolve, reject) => {
-    const child = spawn(program, [...leading, ...args], {
+    const { child, stop } = spawnCli(program, [...leading, ...args], {
       cwd,
-      stdio: ["ignore", "pipe", "pipe"],
       env: { ...withoutProxyVariables(process.env), ...env },
     });
     let output = "";
@@ -59,7 +79,7 @@ export function startCli(params: {
     child.stderr.on("data", (chunk: string) => (output += chunk));
     const deadline = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      void stop();
     }, timeoutMs);
     child.once("error", (error) => {
       clearTimeout(deadline);

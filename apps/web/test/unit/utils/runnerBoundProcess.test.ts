@@ -1,10 +1,12 @@
 import { connect } from "node:net";
+import { createRequire } from "node:module";
 import { once } from "node:events";
+import { pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 
 import { expect, onTestFinished, test } from "vitest";
 
-import { spawnRunnerBound } from "../../utils/runnerBoundProcess.ts";
+import { spawnRunnerBound } from "@alcove/testkit/runnerBoundProcess";
 
 import type { Readable } from "node:stream";
 
@@ -31,7 +33,11 @@ const SERVER = serverRunning("");
 /** A test runner that starts {@link SERVER} and never stops it. */
 const RUNNER = `
   import { spawnRunnerBound } from ${JSON.stringify(
-    new URL("../../utils/runnerBoundProcess.ts", import.meta.url).href,
+    pathToFileURL(
+      createRequire(import.meta.url).resolve(
+        "@alcove/testkit/runnerBoundProcess",
+      ),
+    ).href,
   )};
   const { command, args } = ${JSON.stringify(SERVER)};
   spawnRunnerBound(command, args).child.stdout.pipe(process.stdout);

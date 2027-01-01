@@ -1,8 +1,9 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { spawnRunnerBound } from "@alcove/testkit/runnerBoundProcess";
+
 import { DEV_SIGNALING_PORT_ENV } from "../../src/utils/devSignalingPort.ts";
-import { spawnRunnerBound } from "../utils/runnerBoundProcess.ts";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 
 import { waitForColdSignaling } from "./signalingProbe.ts";
@@ -12,7 +13,7 @@ import type { TestProject } from "vitest/node";
 // Vitest globalSetup shared by the `integration` and `browser` projects: it
 // starts the standalone signaling broker and the dev server, which forwards its
 // /api/ to that broker, and stops both on teardown (docs/TESTING.md). Both end
-// with the runner where no teardown runs (`test/utils/runnerBoundProcess.ts`).
+// with the runner where no teardown runs (`@alcove/testkit/runnerBoundProcess`).
 // The broker port is published via `provide()`. A server already listening on
 // 127.0.0.1:PORT (`process.env.PORT ?? "3000"`; a PORT set only in `.env` is
 // unsupported) is reused, left running, and not probed for signaling.

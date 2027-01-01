@@ -2,14 +2,14 @@ import { dirname, resolve } from "node:path";
 import { createServer } from "node:net";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { spawnRunnerBound } from "../utils/runnerBoundProcess.ts";
+import { spawnRunnerBound } from "@alcove/testkit/runnerBoundProcess";
 
 import type { ChildProcess } from "node:child_process";
 
 // Shared production-build harness for the integration suites that drive the
 // real built app: resolve and probe the built outputs, probe a free loopback
 // port, spawn the console server's `dist/console-server/main.mjs` through
-// `test/utils/runnerBoundProcess.ts`, and wait for it to answer HTTP. The
+// `@alcove/testkit/runnerBoundProcess`, and wait for it to answer HTTP. The
 // hosted static site has no server of its own; the static-host harness
 // (test/staticHost/server.ts) serves it.
 

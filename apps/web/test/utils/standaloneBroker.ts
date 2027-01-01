@@ -3,8 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { READINESS_SEGMENT } from "@alcove/peerjs-broker/standaloneOptions";
-
-import { spawnRunnerBound } from "./runnerBoundProcess.ts";
+import { spawnRunnerBound } from "@alcove/testkit/runnerBoundProcess";
 
 import type { ChildProcess } from "node:child_process";
 
