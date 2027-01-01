@@ -370,6 +370,13 @@ for (const { mode, perPoll } of MODES) {
         const [results, logs] = await withCapturedLogs(() =>
           Promise.all([
             party("changed", server.port, async () => {
+              // Between two polls: a change that cuts a sign-in off ends the
+              // run's dials (docs/spec/SFTP_SESSION_RECOVERY.md, "What is
+              // re-dialed, and what stays terminal"), so none meets the new key.
+              if (perPoll)
+                await waitFor(() => server.connectionsOpen() === 0, {
+                  intervalMs: 5,
+                });
               server.change();
               await waitFor(
                 () =>
