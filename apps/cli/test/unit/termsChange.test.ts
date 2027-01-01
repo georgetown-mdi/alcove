@@ -155,6 +155,7 @@ async function settle(
   const handler = termsChangeHandler({
     configPath: setup.config,
     configured: readSpec(setup.config),
+    fileIdentity: readSpec(setup.config).linkageTerms.identity,
     keyStore: fileKeyStore(setup.key),
     interactive,
     standing,
@@ -754,6 +755,7 @@ function rowsFor(metadata: Metadata, prefix: "a" | "b") {
 async function exchangeWithPartner(
   partnerTerms: LinkageTerms,
   interactive: boolean,
+  flagIdentity?: string,
 ) {
   const [connA, connB] = createMessagePipe();
   const bSent: unknown[] = [];
@@ -766,11 +768,18 @@ async function exchangeWithPartner(
     close: () => connB.close(),
     setInboundFrameCap: connB.setInboundFrameCap?.bind(connB),
   };
-  const spec = readSpec(setup.config);
+  const inFile = readSpec(setup.config);
+  const spec =
+    flagIdentity === undefined
+      ? inFile
+      : {
+          ...inFile,
+          linkageTerms: { ...inFile.linkageTerms, identity: flagIdentity },
+        };
   const bMetadata = spec.metadata!;
   const bPrepared = prepareForExchange(
     spec,
-    "Agency B",
+    spec.linkageTerms.identity,
     rowsFor(bMetadata, "b"),
     bMetadata.map(({ name }) => name),
   );
@@ -790,6 +799,7 @@ async function exchangeWithPartner(
         onTermsChange: termsChangeHandler({
           configPath: setup.config,
           configured: spec,
+          fileIdentity: inFile.linkageTerms.identity,
           keyStore: fileKeyStore(setup.key),
           interactive,
           standing: "established",
@@ -802,6 +812,55 @@ async function exchangeWithPartner(
     stdio.restore();
   }
 }
+
+describe("a yes in a run given a name for itself alone", () => {
+  test.each([
+    {
+      name: "keeps the name the file states",
+      stated: "Agency B",
+      flag: "Flag Name",
+    },
+    {
+      name: "adds no name to a file that states none",
+      stated: undefined,
+      flag: "Flag Name",
+    },
+    {
+      name: "keeps the file's name where no name is given",
+      stated: "Agency B",
+      flag: undefined,
+    },
+  ])("$name", async ({ stated, flag }) => {
+    const spec = readSpec(setup.config);
+    const { identity: _identity, ...unnamed } = spec.linkageTerms;
+    saveConfig(setup.config, {
+      ...spec,
+      linkageTerms:
+        stated === undefined ? unnamed : { ...unnamed, identity: stated },
+    });
+    promptConfirmMock.mockResolvedValue(true);
+    const { bOutcome, bSent } = await exchangeWithPartner(
+      setup.partnerTerms,
+      true,
+      flag,
+    );
+    expect(promptConfirmMock).toHaveBeenCalledOnce();
+    expect(bOutcome.status).toBe("fulfilled");
+    const written = readSpec(setup.config).linkageTerms;
+    expect(written.identity).toBe(stated);
+    expect("identity" in written).toBe(stated !== undefined);
+    expect(written.payload?.receive?.map(({ name }) => name)).toEqual([
+      "notes",
+      "county",
+    ]);
+    const sentNames = bSent.flatMap((m) =>
+      typeof m === "object" && m !== null && "linkageTerms" in m
+        ? [(m.linkageTerms as LinkageTerms).identity]
+        : [],
+    );
+    expect(sentNames).toEqual([flag ?? stated]);
+  });
+});
 
 describe("a partner that changes its deduplicate", () => {
   for (const interactive of [true, false])

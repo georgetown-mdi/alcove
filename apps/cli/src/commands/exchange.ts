@@ -1212,6 +1212,7 @@ async function runConfiguredExchange(
           ...exchangeDataSpec,
           linkageTerms: exchangeDataSpec.linkageTerms ?? prepared.linkageTerms,
         },
+        fileIdentity: configuredIdentity,
         keyStore,
         interactive,
         standing: termsStanding,

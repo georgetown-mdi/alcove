@@ -208,6 +208,16 @@ function termsChangeSummaryOf(
   return summaryOf(linkageTerms);
 }
 
+/** `terms` under the name `identity`, or under none where it is undefined. */
+function underIdentity(
+  terms: LinkageTerms,
+  identity: string | undefined,
+): LinkageTerms {
+  if (identity !== undefined) return { ...terms, identity };
+  const { identity: _replaced, ...unnamed } = terms;
+  return unnamed;
+}
+
 /**
  * The {@link OperatorConfigError} stating the catalog's sentence for `cause`,
  * tagged with it.
@@ -288,6 +298,8 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
  *   merge key; otherwise asks, and on yes writes them through the
  *   write `alcove terms apply` makes (`termsUpdateWrite`) and resolves, so
  *   the run continues under them. A no refuses, and nothing is written.
+ *   The write holds `fileIdentity`, the name the configuration file states,
+ *   so a name given for this run alone is not saved.
  * - otherwise: writes the partner's terms as a terms update beside the
  *   configuration ({@link termsProposalPath}), authenticated under the
  *   shared secret in `keyStore`, and refuses naming the `alcove terms apply`
@@ -303,13 +315,21 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
 export function termsChangeHandler(params: {
   configPath: string;
   configured: ConfiguredTerms;
+  fileIdentity: string | undefined;
   keyStore: KeyStore;
   interactive: boolean;
   standing: TermsStanding | undefined;
   log: ReturnType<typeof getLogger>;
 }): (change: TermsChange) => Promise<void> {
-  const { configPath, configured, keyStore, interactive, standing, log } =
-    params;
+  const {
+    configPath,
+    configured,
+    fileIdentity,
+    keyStore,
+    interactive,
+    standing,
+    log,
+  } = params;
   return async (change) => {
     const columnsNotSent =
       standing === "first-run"
@@ -345,7 +365,7 @@ export function termsChangeHandler(params: {
       // applied.
       const write: TermsUpdateWrite = {
         ...termsUpdateWrite({
-          linkageTerms: change.adoptedTerms,
+          linkageTerms: underIdentity(change.adoptedTerms, fileIdentity),
           expectedPartnerDeduplicate: change.partnerTerms.deduplicate,
           invitationRelay: undefined,
         }),
