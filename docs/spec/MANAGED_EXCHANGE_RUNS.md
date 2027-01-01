@@ -775,9 +775,10 @@ read it.
   withdraw the question, which answers no.
 - **An answer counts only once the question has shown for half a second**
   (`ANSWER_DELAY_MS`), so that the second click of a double click, or a click or
-  key press meant for the page below, answers nothing. The focus opens on the
-  question's text, not on a button, and goes back there after an answer that did
-  not count. A withdrawal does not wait.
+  key press meant for the page below, answers nothing. Time in a hidden tab does
+  not count, and the half second starts again when the tab is shown. The focus
+  opens on the question's text, not on a button, and goes back there after an
+  answer that did not count. A withdrawal does not wait.
 
 **An attended run holds its files in its window.** The same store holds each
 run's files in memory: the results, the record, the keys and the signed receipt
@@ -1078,7 +1079,10 @@ partner, that the removal stops it. While any other run holds the exchange's
 lock, in any context, it says that the run may still send data and that this
 browser will hold no record of it. The page reads the lock on opening the
 question and every 400 ms after, and says nothing where the
-browser does not answer that query.
+browser does not answer that query. A limit: a partner who connects between the
+last reading and the removal can leave the run going after the question said
+that the removal stops it; that run may send data, and this browser holds no
+record of it.
 
 ### What is cleared at app start
 

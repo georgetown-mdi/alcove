@@ -362,6 +362,43 @@ describe.each<[string, Ask, string, string]>([
     expect(secondAsked.answer).toBeUndefined();
   });
 
+  test("does not count the time a question is up in a hidden document", async () => {
+    const run = await startRun("Riverbend quarterly");
+    await showApp("/");
+    let visibility: DocumentVisibilityState = "hidden";
+    const stub = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockImplementation(() => visibility);
+    const show = (state: DocumentVisibilityState) => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      show("hidden");
+      const asked = ask(run);
+      await expect.element(dialog()).toBeInTheDocument();
+      await untilAnswerable();
+      const button = page
+        .getByRole("button", { name: yes })
+        .element() as HTMLButtonElement;
+      button.click();
+      await flushPendingUpdates();
+      expect(asked.answer).toBeUndefined();
+
+      // Clicked in the page, so that it lands well within the delay.
+      show("visible");
+      button.click();
+      await flushPendingUpdates();
+      expect(asked.answer).toBeUndefined();
+
+      await untilAnswerable();
+      button.click();
+      await expect.poll(() => asked.answer).toBe(true);
+    } finally {
+      stub.mockRestore();
+    }
+  });
+
   test("names an exchange by its label where the partner's name is known too", async () => {
     const run = await startRun("Riverbend quarterly", "Lakeside Clinic");
     await showApp("/");

@@ -23,9 +23,10 @@ export interface QuestionOverPages {
  * that opens beneath it leaves the focus there. */
 export const OVER_PAGES_ATTRIBUTE = "data-over-pages";
 
-/** How long after a question comes to the front the person's answer to it is
- * ignored, so that the second click of a double click, or a click or key press
- * meant for the page below, answers nothing. A withdrawal does not wait. */
+/** How long a question must have been at the front of a visible document for
+ * the person's answer to count, so that the second click of a double click, or a
+ * click or key press meant for something else, answers nothing. A withdrawal
+ * does not wait. */
 export const ANSWER_DELAY_MS = 500;
 
 let asked: ReadonlyArray<QuestionOverPages> = [];
@@ -34,8 +35,15 @@ let frontSince = 0;
 let focusedBefore: Element | null = null;
 const listeners = new Set<() => void>();
 
+function restartDelayWhenShown(): void {
+  if (document.visibilityState === "visible") frontSince = performance.now();
+}
+
 function setAsked(next: ReadonlyArray<QuestionOverPages>): void {
   if (next[0] !== asked[0]) frontSince = performance.now();
+  if (next.length > 0)
+    document.addEventListener("visibilitychange", restartDelayWhenShown);
+  else document.removeEventListener("visibilitychange", restartDelayWhenShown);
   asked = next;
   for (const listener of listeners) listener();
 }
@@ -51,8 +59,9 @@ function focusQuestionText(): void {
 
 /**
  * Ask a question, after every one asked before it, and resolve to its answer.
- * The person's answer counts once the question has been at the front for
- * {@link ANSWER_DELAY_MS}. An abort of `withdrawn` answers no at once, and a
+ * The person's answer counts once the question has been at the front of a
+ * visible document for {@link ANSWER_DELAY_MS}, starting again each time the
+ * document is shown. An abort of `withdrawn` answers no at once, and a
  * question asked after one is answered no unasked.
  */
 export function askOverPages(
@@ -71,7 +80,10 @@ export function askOverPages(
       resolve(yes);
     };
     const answer = (yes: boolean) => {
-      if (performance.now() - frontSince >= ANSWER_DELAY_MS) settle(yes);
+      const shownLongEnough =
+        document.visibilityState === "visible" &&
+        performance.now() - frontSince >= ANSWER_DELAY_MS;
+      if (shownLongEnough) settle(yes);
       else focusQuestionText();
     };
     const withdraw = () => settle(false);
