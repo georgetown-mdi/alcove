@@ -12,6 +12,10 @@ import {
   statedDateInputFormat,
 } from "@alcove/standardization/date";
 import {
+  cleaningKeptUnder,
+  fieldsUnchanged,
+} from "@alcove/standardization/cleaningUnderTerms";
+import {
   dateOfBirthParseSteps,
   getDefaultStandardization,
 } from "@alcove/standardization/builtInStandardization";
@@ -195,8 +199,8 @@ export function changesMatching(
  * The cleaning the document `before` states once `terms` replace its own, or
  * `undefined` where it states none.
  *
- * An entry is kept as it is while its field keeps its name and type, and is
- * dropped otherwise. With `header`, a field the keys start to read and no kept
+ * An entry stays or goes by the rule `alcove terms apply` keeps too
+ * ({@link cleaningKeptUnder}). With `header`, a field the keys start to read and no kept
  * entry cleans gets the built-in cleaning of the column a run would read it
  * from: beside stated cleaning, a run matches on a field it does not state
  * uncleaned.
@@ -209,12 +213,9 @@ export function managedCleaningUnder(
   const { standardization, metadata, linkageTerms } = before;
   if (standardization === undefined || !changesMatching(linkageTerms, terms))
     return standardization;
-  const typeBefore = typesByField(linkageTerms);
-  const typeNow = typesByField(terms);
-  const sameField = (name: string) =>
-    typeNow.has(name) && typeNow.get(name) === typeBefore.get(name);
-  const kept = standardization.filter(({ output }) => sameField(output));
+  const kept = cleaningKeptUnder(standardization, linkageTerms, terms);
   if (header === undefined) return kept;
+  const unchanged = fieldsUnchanged(linkageTerms, terms);
   const cleaned = new Set(kept.map(({ output }) => output));
   const readBefore = fieldsRead(linkageTerms);
   const readNow = fieldsRead(terms);
@@ -226,7 +227,7 @@ export function managedCleaningUnder(
     ({ output }) =>
       !cleaned.has(output) &&
       readNow.has(output) &&
-      !(sameField(output) && readBefore.has(output)),
+      !(unchanged.has(output) && readBefore.has(output)),
   );
   return [...kept, ...added];
 }
@@ -263,10 +264,6 @@ export function columnNamesFound(
       .filter(({ name, type }) => found.get(name) === type)
       .map(({ name, type }) => [name, type]),
   );
-}
-
-function typesByField({ linkageFields }: LinkageTerms): Map<string, string> {
-  return new Map(linkageFields.map(({ name, type }) => [name, type]));
 }
 
 /** The fields a key of `terms` reads, for matching or in its condition. */

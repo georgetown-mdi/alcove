@@ -16,6 +16,7 @@ import { PART_NOT_SHOWN } from "@alcove/consent/termsChangeSummary";
 import { termsChangeRows } from "@alcove/consent/termsChangeRows";
 import { TERMS_CHANGE_CASES } from "@alcove/consent/testing/termsChangeCases";
 import type { TermsChangeCase } from "@alcove/consent/testing/termsChangeCases";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
@@ -128,6 +129,34 @@ async function apply(
   };
 }
 
+/** What a run under `configured` that meets `partnerTerms` shows and is
+ * refused with. */
+async function stoppedRun(
+  configured: TermsChangeCase["configured"] &
+    Pick<ExchangeSpec, "standardization">,
+  partnerTerms: TermsChangeCase["partnerTerms"],
+): Promise<{ stderr: string; refusal: unknown }> {
+  const handler = termsChangeHandler({
+    configPath: config,
+    configured,
+    fileIdentity: configured.linkageTerms.identity,
+    keyStore: fileKeyStore(key),
+    interactive: false,
+    standing: "established",
+    log: getLogger("exchange"),
+  });
+  const stdio = captureStdio();
+  const refusal: unknown = await handler({
+    delta: validateCompatibility(configured.linkageTerms, partnerTerms).delta,
+    partnerTerms,
+    adoptedTerms: deriveAcceptedLinkageTerms(partnerTerms, "Agency B"),
+    continuable: false,
+  })
+    .catch((error: unknown) => error)
+    .finally(() => stdio.restore());
+  return { stderr: stdio.stderrWrites.join(""), refusal };
+}
+
 describe.each(TERMS_CHANGE_CASES)(
   "$change",
   ({ configured, partnerTerms, sentences }) => {
@@ -154,28 +183,10 @@ describe.each(TERMS_CHANGE_CASES)(
     });
 
     test("a run stopped by the change shows them, and its error event states them", async () => {
-      const handler = termsChangeHandler({
-        configPath: config,
-        configured,
-        fileIdentity: configured.linkageTerms.identity,
-        keyStore: fileKeyStore(key),
-        interactive: false,
-        standing: "established",
-        log: getLogger("exchange"),
-      });
-      const stdio = captureStdio();
-      const refusal: unknown = await handler({
-        delta: validateCompatibility(configured.linkageTerms, partnerTerms)
-          .delta,
-        partnerTerms,
-        adoptedTerms: deriveAcceptedLinkageTerms(partnerTerms, "Agency B"),
-        continuable: false,
-      })
-        .catch((error: unknown) => error)
-        .finally(() => stdio.restore());
+      const { stderr, refusal } = await stoppedRun(configured, partnerTerms);
       expect(
         linesUnder(
-          stdio.stderrWrites.join(""),
+          stderr,
           "Your partner's linkage terms differ from those in ",
         ),
       ).toEqual(terminalLines(sentences));
@@ -185,6 +196,36 @@ describe.each(TERMS_CHANGE_CASES)(
     });
   },
 );
+
+test("a run stopped by the change says what applying does to the configuration's cleaning, as the apply does", async () => {
+  const { configured, partnerTerms } = TERMS_CHANGE_CASES[0]!;
+  const [field, ...rest] = configured.linkageTerms.linkageFields;
+  const cleaned = {
+    ...configured,
+    standardization: [{ output: field!.name, input: "x", steps: [] }],
+  };
+  const dropping = {
+    ...partnerTerms,
+    linkageFields: [{ name: "zip", type: "zip_code" as const }, ...rest],
+    linkageKeys: [{ name: "ZIP", elements: [{ field: "zip" }] }],
+  };
+  const removed =
+    `The new terms do not have linkage field "${field!.name}", so its entry ` +
+    "in your standardization block is removed.";
+  saveConfig(config, {
+    connection: { channel: "filedrop", path: "/mnt/b" },
+    ...cleaned,
+  });
+
+  const { stderr, refusal } = await stoppedRun(cleaned, dropping);
+  expect(stderr).toContain(removed);
+  const stopped = buildErrorEvent(refusal, "prepare").termsChange?.summary;
+  expect(stopped?.changed[0]).toBe(removed);
+
+  const { stdout } = await apply(dropping, { "dry-run": true });
+  const { summary } = JSON.parse(stdout) as { summary: TermsSummaryOutput };
+  expect(stopped).toEqual(summary);
+});
 
 // Accented letters, each shown as an escape: an update is too short to hold
 // as many columns in plain ones.

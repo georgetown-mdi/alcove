@@ -496,7 +496,7 @@ The count has these limits. A column that is empty only later in the file is not
 
 **What the document takes.** Beside the new `linkageTerms` and `expectedPartnerDeduplicate`, `managedCleaningUnder` (`managedTermsColumns.ts`) sets this party's `standardization`:
 
-- An entry whose field the new terms drop, or keep under another type, is removed. An entry whose field keeps its name and type is left as stored.
+- An entry stays as stored, or is removed, by the rule the command line follows too ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#what-applying-writes), The cleaning that stays).
 - Where the document states `standardization`, a field the keys start to read gets the built-in cleaning ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md)) of the column a run reads it from, with the date layout above. Where the document states none, none is added.
 
 `metadata` is left as stored, except as a column the operator chooses below changes it, and no column is chosen by a name in the partner's terms.

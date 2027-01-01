@@ -915,6 +915,7 @@ Before the update is printed, the command:
   - where your configuration leaves `payload.send` unset, it is written, and a warning on stderr says so
   - where `payload.send` names other columns, it is replaced, and a warning on stderr says so; to send other columns, change `is_payload` or `role` in your `metadata` and run `alcove terms update` again
   - where it already names those columns, the file is not changed
+- warns on stderr of each entry in your `standardization` block whose steps are the built-in cleaning for another type than its field has, as is left when you change a field's `type` alone. The update is made all the same, and your block is not changed: give the entry the steps for the new type before your next exchange, or remove the whole block
 
 In each case stdout holds only the update. With `--json`, stdout holds one JSON line instead, for a program that runs the command, such as the [console](CONSOLE.md#changing-the-terms-with-your-partner): the update and the name of the file it was saved to, for example:
 
@@ -939,7 +940,7 @@ Until your partner applies the update, an exchange between you meets the differe
 
 Where every exchange under the terms an update leaves you with would be refused, because the legal agreement has expired or neither party expects a result, `terms apply` warns on stderr, naming the setting to correct, before it asks and under `--dry-run`. The update can still be applied.
 
-`terms apply` also warns of each field that the new terms make your next exchange read as typed, no cleaning, because your configuration has a `standardization` block that does not name the field, or names it with no steps. The warning names the field, and its column where its entry or your `metadata` gives one, and says how to add the cleaning; the update can be applied without it, and a field your runs already read this way is not named again. The command does not read your input file, whose name the configuration does not hold, so it does not say whether your file has a column for a new field: where none fits, [the next run stops](EXCHANGE_REFERENCE.md#a-field-no-listed-column-serves).
+`terms apply` also warns of each field that the new terms make your next exchange read as typed, no cleaning, because your configuration has a `standardization` block that does not name the field, or names it with no steps. The warning names the field, and its column where its entry or your `metadata` gives one, and says how to add the cleaning, which you do after you apply the update. The update can be applied without it, and a field your runs already read this way is not named again. The command does not read your input file, whose name the configuration does not hold, so it does not say whether your file has a column for a new field: where none fits, [the next run stops](EXCHANGE_REFERENCE.md#a-field-no-listed-column-serves).
 
 An update that passes is a consent event, shown as an [offline acceptance](#offline-acceptance) shows an invitation:
 
@@ -957,6 +958,8 @@ An update that passes is a consent event, shown as an [offline acceptance](#offl
        With these terms, you also receive these columns from your partner: "county".
      Who gets the results: No change
    ```
+
+   Where the update changes your own [`standardization` block](#what-applying-does-to-your-cleaning), a sentence for each entry it removes or replaces stands first under **Changed**.
 
    What you send is read from the columns your configuration's `metadata` marks as sent. Where your partner's terms list the columns they ask for, **What you send** names every column your partner asks for that you do not send, and every column you send that your partner does not ask for, whether or not that is new. Without `metadata`, a run sends no column, and the sentences say so for each column your partner asks for. Your partner's text is in quotes, with control and non-ASCII characters escaped. A long value is cut, and its sentence says that part of it is not shown and to ask your partner for the rest.
 2. **The terms.** The outline an acceptance shows, with your partner as the inviting party.
@@ -978,9 +981,21 @@ It prints one JSON line on stdout, for example:
 
 `summary` holds the sentences step 1 shows, by part. Where a list of columns is too long for the line, its sentence leaves out their descriptions, then names as many as fit and says how many more there are. `fieldWarnings` holds the sentences of the warning about fields read with no cleaning, which is on stderr too, and is empty where there is none. The other fields state the same change for a program: the columns and terms that differ. Every string is printable ASCII, a column name escaped as the terminal shows it. The line's fields and its version: [CLI_STDOUT_LINES.md](spec/CLI_STDOUT_LINES.md#the-apply-dry-run-line).
 
-Confirming rewrites the configuration in one write. `linkage_terms` becomes the update's terms under your own identity, with the output direction mirrored as an acceptance mirrors it. Your own `deduplicate` is kept, the columns you receive become the ones the update says your partner sends, and `expected_partner_deduplicate` takes the `deduplicate` the update states for your partner. The connection block and every other key keep their values and order, unchanged lines are kept as [Configuration](#configuration) describes, and the key file is not touched. Your next `alcove exchange` runs on the new terms.
+Confirming rewrites the configuration in one write. `linkage_terms` becomes the update's terms under your own identity, with the output direction mirrored as an acceptance mirrors it. Your own `deduplicate` is kept, the columns you receive become the ones the update says your partner sends, and `expected_partner_deduplicate` takes the `deduplicate` the update states for your partner. Your `standardization` block changes only [as below](#what-applying-does-to-your-cleaning). The connection block and every other key keep their values and order, unchanged lines are kept as [Configuration](#configuration) describes, and the key file is not touched. Your next `alcove exchange` runs on the new terms.
 
 After applying an update whose terms every run refuses, the command does not say what your next `alcove exchange` runs on.
+
+#### What applying does to your cleaning
+
+Each entry in your `standardization` block cleans one linkage field. An entry stays as you wrote it while its field keeps its name and type. Where the new terms give the field another type, the entry is replaced by the built-in cleaning for that type, from the column your `metadata` gives it, or removed where it gives none. Where the new terms do not have the field, its entry is removed. If no entry is left, the block is removed too, and your next exchange cleans each field with the built-in cleaning for its type.
+
+The command names each entry before it asks, and under `--dry-run`, for example:
+
+```text
+Linkage field "ssn" has another type in the new terms, so its entry in your standardization block is replaced by the built-in cleaning for SSN (last 4), from your column "ssn".
+```
+
+A replaced entry does not keep steps you added to the old one. Where it reads dates, the sentence names the layout: if yours are in another, set `input_format` in that entry after you apply the update. Where a name in one of these sentences is long or holds private key text, that sentence says that part of it is not shown. Under `--dry-run`, an update too large for the line says the same where it leaves sentences out. The rule in full: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#what-applying-writes).
 
 ## Recurring exchange
 

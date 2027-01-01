@@ -26,12 +26,16 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { AcceptedInvitationTerms } from "./acceptedTermsRecords";
+import {
+  cleaningChangeSentences,
+  configuredCleaningChange,
+} from "./configuredCleaning";
 import type { ConsentSurfaceSink } from "./invitationDisplay";
 
 /** The parts of a configuration a terms change is compared with. */
 export type ConfiguredTerms = Pick<
   ExchangeSpec,
-  "linkageTerms" | "metadata" | "expectedPartnerDeduplicate"
+  "linkageTerms" | "metadata" | "standardization" | "expectedPartnerDeduplicate"
 >;
 
 /** The columns a run under `terms` sends. A configuration with no `metadata`
@@ -58,7 +62,8 @@ const partLength = (sentences: ReadonlyArray<string>): number =>
 const partFits = (sentences: ReadonlyArray<string>): boolean =>
   partLength(sentences) <= TERMS_SUMMARY_PART_MAX_LENGTH;
 
-/** What writing `accepted` into `configured` changes. */
+/** What writing `accepted` into `configured` changes, the entries of its own
+ * cleaning first among what changes in what is matched on. */
 export function configuredTermsSummary(
   configured: ConfiguredTerms,
   accepted: Pick<
@@ -83,7 +88,17 @@ export function configuredTermsSummary(
     },
     partFits,
   );
-  return { shown: whole, output: termsSummaryOutput(short) };
+  const cleaning = cleaningChangeSentences(
+    configuredCleaningChange(configured, before, after),
+  );
+  const withCleaning = (summary: TermsChangeSummary): TermsChangeSummary => ({
+    ...summary,
+    changed: [...cleaning, ...summary.changed],
+  });
+  return {
+    shown: withCleaning(whole),
+    output: termsSummaryOutput(withCleaning(short)),
+  };
 }
 
 /** Show `heading`, then `summary` in the rows every front end shows. */

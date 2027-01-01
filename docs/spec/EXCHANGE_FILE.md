@@ -1025,6 +1025,16 @@ The CLI then refuses, before any display, an update whose terms name the applyin
 
 Applying rewrites `linkage_terms`, and `expected_partner_deduplicate` to the update's `deduplicate`, in one atomic write (`persistTermsUpdate`, `apps/cli/src/config/termsUpdate.ts`), after reading the edited document back through `parseExchangeSpec`; a document that would not load is refused and the file left unchanged. The columns this party receives are the update's `payload.send`, mirrored into `payload.receive` by `deriveAcceptedLinkageTerms`.
 
+**The cleaning that stays.** An entry of this party's `standardization` stays as written only while the linkage field it names, its `output`, keeps its name and its type from the terms before to the terms after. The command line and the web app hold to this one rule (`cleaningKeptUnder`, `packages/standardization/src/cleaningUnderTerms.ts`), and differ in what they write for an entry that does not stay. The web app: [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-columns-a-terms-change-matches-on). In `alcove terms apply`, where the new terms' `linkageFields` or `linkageKeys` differ from the configuration's:
+
+- **Replaced.** Where the new terms have the field and the configuration's `metadata` gives it a column, the entry becomes the built-in cleaning of the field's new type from that column ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md)). A date is read in the layout the `standardization` block already states for the column, and as `MM/DD/YYYY` where it states none.
+- **Removed.** Any other entry that does not stay. Where no entry is left, the whole block is removed, so that the next run cleans each field by the defaults; an empty block would have it read every field as typed.
+- **Nothing added.** A new field gets no entry. Where the block stays, the next run reads the field as typed, which [the field warnings](CLI_STDOUT_LINES.md#the-field-warnings) state.
+
+These changes are part of the same write, and the checks above read the document as it then stands, so a field the new terms drop does not stop the update. Each has a sentence in [the summary](CLI_STDOUT_LINES.md#the-summary-of-a-terms-change), shown before the question, and a run such a change stops shows the same. Where the block stays, an entry to replace or remove that holds a YAML anchor or alias is refused. Where the whole block is removed, an anchor used only inside it goes with it, and the removal is refused only where the block itself is anchored or is an alias, or the rest of the file uses an anchor the block defines. A refusal names the line, and the file is left unchanged. The sentences and the field warnings describe the configuration as it was read before the question. An entry added to the file while the question is open is kept, and they do not take it into account.
+
+`alcove terms update` changes no entry. It warns of each whose `steps` are the built-in cleaning of another type than its field's and not of its own (`fieldsCleanedAsAnotherType`, in the same module).
+
 Minting an update states `payload.send` on the rule an invitation minted from the same configuration follows ([The send side is in the agreed terms](#the-send-side-is-in-the-agreed-terms)). Neither command writes the key file or any key of the connection block.
 
 ## Channel-binding semantics

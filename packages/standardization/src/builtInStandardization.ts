@@ -426,6 +426,10 @@ const STEPS_FOR_TYPE = frozenLookupTable({
   (opts: DefaultStandardizationOptions) => StandardizationStep[]
 >);
 
+/** Every type a linkage field can have, each of which has built-in cleaning. */
+export const BUILT_IN_CLEANING_TYPES: ReadonlyArray<LinkageFieldType> =
+  Object.keys(STEPS_FOR_TYPE) as LinkageFieldType[];
+
 function stepsForType(
   semanticType: string,
   opts: DefaultStandardizationOptions,
