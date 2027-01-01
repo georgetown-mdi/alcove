@@ -16,12 +16,17 @@ import {
   TERMS_APPLIED_WARNED_TEXT,
 } from "@console/termsChangeRecoveryModel";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
+import { TERMS_CHANGE_CASES } from "@alcove/consent/testing/termsChangeCases";
+import { TERMS_SUMMARY_PARTS } from "@alcove/cli-contract";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
+import { relayedTermsChangeOf } from "@psi/jobClient/serverJobExchangeDriver";
+import { termsChangeRows } from "@alcove/consent/termsChangeRows";
 
 import { createAppMount } from "./renderApp";
 import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
 
 import type { BackToEditing } from "@console/useOpenedConfiguration";
+import type { TermsSummaryOutput } from "@alcove/cli-contract";
 
 const JOB_ID = "job-1";
 
@@ -84,6 +89,58 @@ async function applyProposal(
   );
   await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
 }
+
+/** The rows on the page, each label with its sentences. */
+const rowsShown = () =>
+  [...app.container.querySelectorAll("dt")].map((label) => [
+    label.textContent,
+    label.nextElementSibling?.textContent,
+  ]);
+
+describe("TermsChangeRecovery: what the change is", () => {
+  test.each(TERMS_CHANGE_CASES)(
+    "shows the command line's own sentences before Apply: $change",
+    async ({ sentences }) => {
+      const summary = Object.fromEntries(
+        TERMS_SUMMARY_PARTS.map((part) => [part, sentences[part] ?? []]),
+      ) as TermsSummaryOutput;
+      const termsChange = relayedTermsChangeOf({
+        v: 1,
+        type: "error",
+        termsChange: {
+          proposalWritten: true,
+          otherTerms: ["not shown beside the sentences"],
+          summary,
+        },
+      })!;
+      stubApply({ status: "applied" });
+      app.render(
+        createElement(TermsChangeRecovery, {
+          termsChange,
+          jobId: JOB_ID,
+          canApply: true,
+          onApplied: () => undefined,
+          onUnconfirmed: () => undefined,
+          reviewApplied: () => Promise.resolve(undefined),
+        }),
+      );
+      const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
+      await expect.element(apply).toBeVisible();
+      expect(rowsShown()).toEqual(
+        termsChangeRows(summary).map(({ label, values, muted }) => [
+          label,
+          values?.join("") ?? muted,
+        ]),
+      );
+      const [lastRow] = [...app.container.querySelectorAll("dd")].slice(-1);
+      expect(
+        lastRow.compareDocumentPosition(apply.element()) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(app.container.textContent).not.toContain("not shown beside");
+    },
+  );
+});
 
 describe("TermsChangeRecovery: an applied change", () => {
   test("shows the CLI's warning, and no instruction to start again", async () => {

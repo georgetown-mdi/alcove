@@ -4,7 +4,12 @@ import { LinkageTermsSchema } from "@alcove/linkage-terms/linkageTermsSchema";
 import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/standardization/standardization";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { STEP_WORDS, termsChangeSummary } from "../src/termsChangeSummary.ts";
+import {
+  STEP_WORDS,
+  columnSending,
+  termsChangeSummary,
+  termsChangeSummaryWithin,
+} from "../src/termsChangeSummary.ts";
 import { fieldLabelsByName } from "../src/invitationSummary.ts";
 
 import type {
@@ -32,8 +37,6 @@ const summaryOf = (
   metadata?: Metadata,
   partnerDeduplicate: [boolean?, boolean?] = [],
 ) => {
-  const was = sentUnder(before, metadata);
-  const is = sentUnder(after, metadata);
   return termsChangeSummary({
     before,
     after,
@@ -41,11 +44,10 @@ const summaryOf = (
       before: partnerDeduplicate[0],
       after: partnerDeduplicate[1],
     },
-    sending: {
-      starts: is.filter((name) => !was.includes(name)),
-      stops: was.filter((name) => !is.includes(name)),
-      stays: is.filter((name) => was.includes(name)),
-    },
+    sending: columnSending(
+      sentUnder(before, metadata),
+      sentUnder(after, metadata),
+    ),
   });
 };
 
@@ -264,7 +266,7 @@ describe("what a terms change says", () => {
     const quiet = { ...BASE, output: none };
     expect(summaryOf(BASE, quiet, metadata)).toMatchObject({
       sent: [
-        "With these terms, your partner no longer receives these columns " +
+        "With these terms, your partner will not receive these columns " +
           'from you: "visits".',
       ],
       results: ["Before: You and your partner. After: Only you."],
@@ -280,14 +282,14 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(asking("visits"), asking("visits", "county"), metadata).sent,
     ).toEqual([
-      'The new terms ask you for these columns: "county". Accepting does not ' +
-        "start sending them.",
+      'The new terms ask you for these columns: "county". You do not send ' +
+        "them, and these terms do not change that.",
     ]);
     expect(
       summaryOf(asking("visits", "county"), asking(), metadata).sent,
     ).toEqual([
-      'The new terms do not ask you for these columns: "visits". Accepting ' +
-        "does not stop sending them.",
+      'The new terms do not ask you for these columns: "visits". You send ' +
+        "them, and these terms do not change that.",
       'The new terms do not ask you for these columns: "county". You do not ' +
         "send them.",
     ]);
@@ -321,7 +323,7 @@ describe("what a terms change says", () => {
   describe("one column is said once, by what is sent and asked for", () => {
     const also = "With these terms, your partner also receives these columns";
     const noLonger =
-      "With these terms, your partner no longer receives these columns";
+      "With these terms, your partner will not receive these columns";
     const starts = `${also} from you: "visits".`;
     const stops = `${noLonger} from you: "visits".`;
     const startsUnasked = `${also} from you, which the new terms do not ask for: "visits".`;
@@ -332,6 +334,7 @@ describe("what a terms change says", () => {
     const saysNothing =
       "The new terms do not say which columns your partner expects from you.";
     const asksForNone = "The new terms ask you for no columns.";
+    const unchanged = "and these terms do not change that.";
 
     type Asked = "no list" | "not listed" | "listed";
     type Sending = "starts" | "stops" | "sent" | "not sent";
@@ -348,14 +351,14 @@ describe("what a terms change says", () => {
       "no list, then not listed": {
         starts: [startsUnasked],
         stops: [asksForNone, stops],
-        sent: [`${doesNotAsk} Accepting does not stop sending them.`],
+        sent: [`${doesNotAsk} You send them, ${unchanged}`],
         "not sent": [asksForNone],
       },
       "no list, then listed": {
         starts: [starts],
         stops: [stopsAsked],
         sent: [`${asks} You already send them.`],
-        "not sent": [`${asks} Accepting does not start sending them.`],
+        "not sent": [`${asks} You do not send them, ${unchanged}`],
       },
       "not listed, then no list": {
         starts: [saysNothing, starts],
@@ -366,38 +369,38 @@ describe("what a terms change says", () => {
       "not listed, then not listed": {
         starts: [startsUnasked],
         stops: [stops],
-        sent: [],
+        sent: [`${doesNotAsk} You send them, ${unchanged}`],
         "not sent": [],
       },
       "not listed, then listed": {
         starts: [starts],
         stops: [stopsAsked],
         sent: [`${asks} You already send them.`],
-        "not sent": [`${asks} Accepting does not start sending them.`],
+        "not sent": [`${asks} You do not send them, ${unchanged}`],
       },
       "listed, then no list": {
         starts: [saysNothing, starts],
         stops: [saysNothing, stops],
         sent: [
           saysNothing,
-          'Accepting does not stop sending these columns: "visits".',
+          'You send these columns, and these terms do not change that: "visits".',
         ],
         "not sent": [
           saysNothing,
-          'Accepting does not start sending these columns: "visits".',
+          'You do not send these columns, and these terms do not change that: "visits".',
         ],
       },
       "listed, then not listed": {
         starts: [startsUnasked],
         stops: [stops],
-        sent: [`${doesNotAsk} Accepting does not stop sending them.`],
+        sent: [`${doesNotAsk} You send them, ${unchanged}`],
         "not sent": [`${doesNotAsk} You do not send them.`],
       },
       "listed, then listed": {
         starts: [starts],
         stops: [stopsAsked],
         sent: [],
-        "not sent": [],
+        "not sent": [`${asks} You do not send them, ${unchanged}`],
       },
     };
 
@@ -441,10 +444,31 @@ describe("what a terms change says", () => {
     expect(
       summaryOf(listing("visits"), listing("county", "visits", "notes")).sent,
     ).toEqual([
-      'The new terms ask you for these columns: "county", "notes". Accepting ' +
-        "does not start sending them.",
+      'The new terms ask you for these columns: "county", "visits", ' +
+        '"notes". You do not send them, and these terms do not change that.',
       "The columns are listed in a different order.",
     ]);
+  });
+
+  test("what is sent is set against what is asked for in terms that stay the same, which is no difference", () => {
+    const terms: LinkageTerms = {
+      ...BASE,
+      payload: { ...BASE.payload, send: [{ name: "county" }] },
+    };
+    expect(
+      summaryOf(terms, terms, [
+        { name: "visits", type: "other", role: "payload", isPayload: true },
+      ]),
+    ).toEqual({
+      ...summaryOf(BASE, BASE),
+      sent: [
+        'The new terms ask you for these columns: "county". You do not send ' +
+          "them, and these terms do not change that.",
+        'The new terms do not ask you for these columns: "visits". You send ' +
+          "them, and these terms do not change that.",
+      ],
+      differs: false,
+    });
   });
 
   test("a column that comes or goes is shown with its description", () => {
@@ -458,7 +482,7 @@ describe("what a terms change says", () => {
         '"visits" (described as "per \\"year\\"").',
     ]);
     expect(summaryOf(receiving(described), receiving()).received).toEqual([
-      "With these terms, you no longer receive these columns from your " +
+      "With these terms, you will not receive these columns from your " +
         'partner: "visits" (described as "per \\"year\\"").',
     ]);
   });
@@ -702,6 +726,91 @@ describe("what a terms change says", () => {
     );
     const words = Object.values(STEP_WORDS);
     expect(new Set(words).size).toBe(words.length);
+  });
+});
+
+describe("a summary with room for less", () => {
+  const REST = "Part of this is not shown here. Ask your partner for the rest.";
+  const columns = (count: number, description?: string): Array<PayloadColumn> =>
+    Array.from({ length: count }, (_, at) => ({
+      name: `column_${at}`,
+      ...(description !== undefined && { description }),
+    }));
+  const within = (
+    before: LinkageTerms["payload"],
+    after: LinkageTerms["payload"],
+    most: number,
+  ) =>
+    termsChangeSummaryWithin(
+      {
+        before: { ...BASE, payload: before },
+        after: { ...BASE, payload: after },
+        partnerDeduplicate: { before: false, after: false },
+        sending: columnSending([], []),
+      },
+      (part) => part.join("").length <= most,
+    );
+  const names = (count: number) =>
+    columns(count)
+      .map(({ name }) => `"${name}"`)
+      .join(", ");
+
+  test("is whole where it fits", () => {
+    const { whole, short } = within(
+      { receive: [] },
+      { receive: columns(3, "x") },
+      1000,
+    );
+    expect(short).toEqual(whole);
+    expect(whole.received[0]).toContain('"column_2" (described as "x").');
+  });
+
+  test("leaves the descriptions out first, and says so", () => {
+    const { whole, short } = within(
+      { send: [], receive: [] },
+      { send: columns(20, "x".repeat(300)), receive: columns(20, "y") },
+      600,
+    );
+    expect(short.sent).toEqual([
+      `The new terms ask you for these columns: ${names(20)}. You do not ` +
+        `send them, and these terms do not change that. ${REST}`,
+    ]);
+    expect(short.received).toEqual([
+      "With these terms, you also receive these columns from your partner: " +
+        `${names(20)}. ${REST}`,
+    ]);
+    expect(whole.sent[0]).toContain("x".repeat(300));
+  });
+
+  test("then lists as many names as fit, and says how many more there are", () => {
+    for (let most = 300; most < 700; most += 7) {
+      const { short } = within(
+        { receive: [] },
+        { receive: columns(200, "x") },
+        most,
+      );
+      const [line] = short.received;
+      const listed = line.match(/"column_\d+"/g)!.length;
+      const naming = (count: number) =>
+        "With these terms, you also receive these columns from your partner: " +
+        `${names(count)}, and ${200 - count} more. ${REST}`;
+      expect(short.received).toEqual([naming(listed)]);
+      expect(line.length).toBeLessThanOrEqual(most);
+      expect(naming(listed + 1).length).toBeGreaterThan(most);
+    }
+  });
+
+  test("names the columns whose descriptions change", () => {
+    const receive = columns(3, "old ".repeat(100));
+    const { short } = within(
+      { receive },
+      { receive: [receive[0], ...columns(3, "new ".repeat(100)).slice(1)] },
+      600,
+    );
+    expect(short.received).toEqual([
+      'The descriptions of these columns change: "column_1", "column_2". ' +
+        REST,
+    ]);
   });
 });
 
@@ -982,13 +1091,25 @@ function sendingFaults(
   const faults: Array<string> = [];
   const claims: Array<[RegExp, boolean, boolean]> = [
     [/ also receives these columns /, false, true],
-    [/ no longer receives these columns /, true, false],
+    [/ will not receive these columns /, true, false],
     [/ You already send them\.$/, true, true],
-    [/ Accepting does not stop sending them\.$/, true, true],
-    [/ Accepting does not start sending them\.$/, false, false],
+    [/ You send them, and these terms do not change that\.$/, true, true],
+    [
+      / You do not send them, and these terms do not change that\.$/,
+      false,
+      false,
+    ],
     [/ You do not send them\.$/, false, false],
-    [/^Accepting does not stop sending these columns: /, true, true],
-    [/^Accepting does not start sending these columns: /, false, false],
+    [
+      /^You send these columns, and these terms do not change that: /,
+      true,
+      true,
+    ],
+    [
+      /^You do not send these columns, and these terms do not change that: /,
+      false,
+      false,
+    ],
   ];
   const named: Array<string> = [];
   for (const line of sent) {
@@ -1014,6 +1135,37 @@ function sendingFaults(
     if (before.includes(name) !== after.includes(name) && !named.includes(name))
       faults.push(`nothing on ${name}`);
   return faults;
+}
+
+const STANDING =
+  /^The new terms (ask|do not ask) you for these columns: .* You (do not send|send) them, and these terms do not change that\.$/;
+
+/** The columns `after` asks for that are not sent, and the ones sent that it
+ * does not ask for, that `said` does not say so of. */
+function mismatchesUnsaid(
+  said: ReadonlyArray<string>,
+  after: LinkageTerms,
+  sent: ReadonlyArray<string>,
+): { mismatches: number; unsaid: Array<string> } {
+  const list = after.payload?.send?.map(({ name }) => name);
+  if (list === undefined) return { mismatches: 0, unsaid: [] };
+  const found = [
+    ...list
+      .filter((name) => !sent.includes(name))
+      .map((name) => [name, /new terms ask .* not send|which .* ask for: /]),
+    ...sent
+      .filter((name) => !list.includes(name))
+      .map((name) => [name, /do not ask /]),
+  ] as Array<[string, RegExp]>;
+  return {
+    mismatches: found.length,
+    unsaid: found
+      .filter(
+        ([name, words]) =>
+          !said.some((line) => line.includes(`"${name}"`) && words.test(line)),
+      )
+      .map(([name]) => name),
+  };
 }
 
 const FIELD_ORDER = /^What the linkage keys use is listed in a different/;
@@ -1178,6 +1330,7 @@ test("every difference between two sets of terms is said, and none is made up", 
   let turned = 0;
   let retypedAlone = 0;
   let reordered = 0;
+  let mismatched = 0;
   for (let seed = 0; seed < 8000; seed++) {
     const pair = pairFrom(seed);
     if (pair === undefined) continue;
@@ -1195,8 +1348,16 @@ test("every difference between two sets of terms is said, and none is made up", 
     const differs = text(before) !== text(after);
     if (differs) differing += 1;
     // What a run starts or stops sending follows from terms that differ.
-    if (summary.differs !== differs || all.length > 0 !== differs)
+    const said = all.some((line) => !STANDING.test(line));
+    if (summary.differs !== differs || (said && !differs))
       missed.push(`${seed}: differs is ${String(summary.differs)}`);
+    const { mismatches, unsaid } = mismatchesUnsaid(
+      summary.sent,
+      after,
+      sent[1],
+    );
+    mismatched += mismatches;
+    for (const name of unsaid) missed.push(`${seed}: mismatch of ${name}`);
     for (const [what, part, line] of expectedOf(before, after))
       if (
         !(part === "any" ? all : (summary[part] as Array<string>)).some(
@@ -1226,4 +1387,5 @@ test("every difference between two sets of terms is said, and none is made up", 
   expect(turned).toBeGreaterThan(50);
   expect(retypedAlone).toBeGreaterThan(50);
   expect(reordered).toBeGreaterThan(50);
+  expect(mismatched).toBeGreaterThan(50);
 });

@@ -298,7 +298,7 @@ describe("a change of who receives the result", () => {
     expect(statedSend(decision.before)).toEqual(["notes"]);
     expect(statedSend(decision.exchangeFile)).toBeUndefined();
     expect(sentLines(decision)).toEqual([
-      "With these terms, your partner no longer receives these columns from " +
+      "With these terms, your partner will not receive these columns from " +
         'you: "notes".',
     ]);
   });

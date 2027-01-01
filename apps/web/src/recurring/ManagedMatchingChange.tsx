@@ -23,6 +23,7 @@ import {
   sameTermsBesideColumns,
 } from "@psi/managed/managedRecordTerms";
 import { BusyButton } from "@components/BusyButton";
+import { ConfigRowList } from "@components/ConfigRowList";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { PRECISION_FLOORS } from "@alcove/standardization/builtInLinkageTerms";
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
@@ -76,7 +77,6 @@ import {
   wrongInputFile,
 } from "./managedTermsReviewModel";
 import { ownChangeRows, ownChangeSummary } from "./managedTermsSummaryRows";
-import { ConfigRowList } from "./ConfigRowList";
 import { ManagedTermsFieldList } from "./ManagedTermsFieldList";
 import { OWN_FIELD_LIST_WORDS } from "./managedTermsFieldListModel";
 import { TermsInputFile } from "./ManagedTermsReview";

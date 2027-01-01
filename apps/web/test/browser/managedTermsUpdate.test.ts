@@ -1677,7 +1677,7 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(
         page.getByText(
-          "With these terms, your partner no longer receives these columns " +
+          "With these terms, your partner will not receive these columns " +
             'from you: "visits".',
         ),
       )

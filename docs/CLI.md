@@ -937,7 +937,22 @@ Where every exchange under the terms an update leaves you with would be refused,
 
 An update that passes is a consent event, shown as an [offline acceptance](#offline-acceptance) shows an invitation:
 
-1. **What differs.** The columns your partner sends that your terms do not list, the columns your partner does not send you, the columns your partner asks for that you do not send, the columns you send that its terms do not list, your partner's `deduplicate`, and each other term that differs. A change an exchange does not hold your partner to -- the columns you send where the update states none your partner receives, the columns you receive where your configuration lists none -- is shown on its own lines, before and after. A term that changes but that none of these shows is named on a line of its own, `other terms that change: <names>`; its new value is in the terms shown next.
+1. **What changes.** A sentence for each difference between your configuration and the update, in the same words the web app shows for a saved exchange. They stand under **Added**, **Removed** and **Changed** for what is matched on, then **What you send**, **What you receive**, **Who gets the results** and **Other terms**. **What is matched on** takes the place of the first three where none has a sentence, and says "No change", as each of the next three does where it stays the same. **Other terms** is shown only where one changes. For example:
+
+   ```text
+   Changes this update makes to alcove.yaml:
+     Added:
+       Matching now uses Last 4 of Social Security number.
+     Removed:
+       Matching no longer uses Social Security number.
+       Linkage key "SSN": SSN.
+     What you send: No change
+     What you receive:
+       With these terms, you also receive these columns from your partner: "county".
+     Who gets the results: No change
+   ```
+
+   What you send is read from the columns your configuration's `metadata` marks as sent. Where your partner's terms list the columns they ask for, **What you send** names every column your partner asks for that you do not send, and every column you send that your partner does not ask for, whether or not that is new. Without `metadata`, a run sends no column, and the sentences say so for each column your partner asks for. Your partner's text is in quotes, with control and non-ASCII characters escaped. A long value is cut, and its sentence says that part of it is not shown and to ask your partner for the rest.
 2. **The terms.** The outline an acceptance shows, with your partner as the inviting party.
 3. **The question.** Declining leaves the configuration as it was. Confirming and declining both exit 0. Standard input closing before you answer changes nothing and exits 64.
 
@@ -952,10 +967,10 @@ An update is applied without being shown, exiting 0, only when it changes nothin
 It prints one JSON line on stdout, for example:
 
 ```json
-{"version":1,"received":{"added":["county"],"removed":[]},"otherTerms":[],"stated":["your partner's deduplicate: recorded as false"]}
+{"version":1,"received":{"added":["county"],"removed":[]},"otherTerms":[],"stated":["your partner's deduplicate: recorded as false"],"summary":{"added":[],"removed":[],"changed":[],"sent":[],"received":["With these terms, you also receive these columns from your partner: \"county\"."],"results":[],"other":["Your partner's duplicate setting is new here: no more than one of your partner's records matches one of yours."]}}
 ```
 
-It holds the change step 1 lists, a part that does not change left out, and the lines step 1 shows after those parts. Every string is printable ASCII, a column name escaped as the terminal shows it. The line's fields and its version: [CLI_STDOUT_LINES.md](spec/CLI_STDOUT_LINES.md#the-apply-dry-run-line).
+`summary` holds the sentences step 1 shows, by part. Where a list of columns is too long for the line, its sentence leaves out their descriptions, then names as many as fit and says how many more there are. The other fields state the same change for a program: the columns and terms that differ. Every string is printable ASCII, a column name escaped as the terminal shows it. The line's fields and its version: [CLI_STDOUT_LINES.md](spec/CLI_STDOUT_LINES.md#the-apply-dry-run-line).
 
 Confirming rewrites the configuration in one write. `linkage_terms` becomes the update's terms under your own identity, with the output direction mirrored as an acceptance mirrors it. Your own `deduplicate` is kept, the columns you receive become the ones the update says your partner sends, and `expected_partner_deduplicate` takes the `deduplicate` the update states for your partner. The connection block and every other key keep their values and order, unchanged lines are kept as [Configuration](#configuration) describes, and the key file is not touched. Your next `alcove exchange` runs on the new terms.
 
@@ -1104,9 +1119,9 @@ Each run replaces the shared secret in the key file, so these steps copy the con
 
 ### When your partner's terms change
 
-A partner that changed its terms since your last exchange -- most often by adding or dropping a payload column -- just runs. Your run meets the change at the terms exchange, before any linkage key or payload moves, and shows how the terms differ: the columns your partner sends that your terms do not list, the columns your partner does not send you, the columns your partner asks for that you do not send and the columns you send that its terms do not list (your partner decides on these last two, shown for your information), and each other term that differs. Where your configuration holds no `expected_partner_deduplicate` and your partner's `deduplicate` is on, a line says so. Neither run knows which of you changed its terms, so neither says. What counts as a change, and which party decides which part: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#when-your-partners-terms-change).
+A partner that changed its terms since your last exchange -- most often by adding or dropping a payload column -- just runs. Your run meets the change at the terms exchange, before any linkage key or payload moves, and shows what your partner's terms would change in your configuration, in the sentences [`alcove terms apply`](#applying-an-update) shows. Where your configuration holds no `expected_partner_deduplicate`, a sentence gives your partner's setting. Where the run could not offer your partner's terms at all, or your partner refused yours, the error lists the terms that differ instead. Neither run knows which of you changed its terms, so neither says. What counts as a change, and which party decides which part: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#when-your-partners-terms-change).
 
-- **At a terminal**, the run asks whether to accept your partner's terms. Yes writes them into the configuration through the write [`alcove terms apply`](#applying-an-update) makes -- `linkage_terms` and the records that follow from them, except that `expected_partner_deduplicate` is left as it was -- and the same run continues under them. No ends the run before any key moves (exit 64), and the configuration is not changed. Terms your configuration would not load under are refused before you are asked (exit 64), naming the setting they would make invalid.
+- **At a terminal**, the run asks whether to accept your partner's terms, and the sentences state what a yes writes. They also name the columns your partner asks for, which a yes does not always write, and your partner's duplicate setting where your configuration holds no `expected_partner_deduplicate`, which a yes does not record. A yes can also write the columns this run sends into `linkage_terms.payload.send`. No sentence says so, because what you send does not change. Yes writes them into the configuration through the write [`alcove terms apply`](#applying-an-update) makes -- `linkage_terms` and the records that follow from them, except that `expected_partner_deduplicate` is left as it was -- and the same run continues under them. No ends the run before any key moves (exit 64), and the configuration is not changed. Terms your configuration would not load under are refused before you are asked (exit 64), naming the setting they would make invalid.
 - **Unattended** -- no terminal on stdin, or an `INPUT_FILE` of `-` -- the run refuses (exit 64) before any key or payload moves. It writes your partner's terms beside the configuration as a terms update, `alcove.proposed-terms` beside `alcove.yaml` (named after the configuration file), and its error names the command that applies it:
 
   ```sh

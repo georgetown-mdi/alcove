@@ -2,6 +2,7 @@
 // by field: docs/spec/CLI_STDOUT_LINES.md#the-apply-dry-run-line.
 
 import type { ErrorEventTermsChange } from "./events.ts";
+import type { TermsSummaryOutput } from "./termsSummary.ts";
 
 /** The `version` of the line `alcove terms apply --dry-run` prints. */
 export const APPLY_DRY_RUN_OUTPUT_VERSION = 1;
@@ -12,7 +13,8 @@ export const APPLY_DRY_RUN_OUTPUT_VERSION = 1;
  * `partnerDeduplicate` and `otherTerms` are an `error` event's
  * `termsChange` without `proposalWritten`; `stated` holds the lines for what
  * those parts do not show, the partner's `deduplicate` where the configuration
- * records none among them. Every string is printable ASCII.
+ * records none among them; `summary` says the whole change in sentences, as
+ * `alcove terms apply` shows it. Every string is printable ASCII.
  */
 export interface ApplyDryRunOutput extends Omit<
   ErrorEventTermsChange,
@@ -20,4 +22,5 @@ export interface ApplyDryRunOutput extends Omit<
 > {
   version: typeof APPLY_DRY_RUN_OUTPUT_VERSION;
   stated: string[];
+  summary: TermsSummaryOutput;
 }

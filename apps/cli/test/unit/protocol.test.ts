@@ -9710,6 +9710,8 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
       const terms = getDefaultLinkageTerms("Partner");
       await termsChangeHandler({
         configPath,
+        configured: { linkageTerms: terms },
+        fileIdentity: terms.identity,
         keyStore: fileKeyStore(keyPath),
         interactive: false,
         standing: "established",

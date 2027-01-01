@@ -473,6 +473,8 @@ test("a kept configuration's stale acceptance record stops the next exchange at 
           undefined,
           termsChangeHandler({
             configPath: keptConfig,
+            configured: kept,
+            fileIdentity: kept.linkageTerms?.identity,
             keyStore: fileKeyStore(path.join(work, "kept.key")),
             interactive: false,
             standing: "established",

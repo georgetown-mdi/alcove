@@ -11,6 +11,7 @@
 import path from "node:path";
 
 import { besideFile } from "@alcove/cli-contract/config-paths";
+import type { TermsSummaryOutput } from "@alcove/cli-contract";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import {
@@ -21,6 +22,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { termsDeltaSections } from "@alcove/exchange/termsDeltaDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -31,6 +33,7 @@ import {
 import type { PayloadReceiveFillAnswer } from "@alcove/exchange/exchange";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -54,7 +57,16 @@ import {
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
 import { needsNoKeyFileFlag } from "./keyFile";
-import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
+import {
+  recordTermsChangeNotTaken,
+  type TermsChangeNotTaken,
+} from "./termsChangeNotTaken";
+import {
+  configuredTermsSummary,
+  displayTermsSummary,
+  type ConfiguredTerms,
+  type ConfiguredTermsSummary,
+} from "./termsSummary";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { TermsStanding } from "./termsStanding";
 import { readStoredPartnershipKey } from "./termsUpdateFiles";
@@ -104,7 +116,7 @@ export function applyCommand(paths: {
  * (`termsDeltaSections`). Every name and value in
  * `delta` is the partner's and is escaped here.
  */
-export function displayTermsDelta(
+function displayTermsDelta(
   emit: ConsentSurfaceSink,
   heading: string,
   delta: TermsDelta,
@@ -134,19 +146,76 @@ export function displayTermsDelta(
 }
 
 /**
- * Show how the partner's terms differ from the configuration's
- * ({@link displayTermsDelta}).
+ * The terms `change` has the run take on, with the columns the partner asks for
+ * as the ones sent: where its terms state none, a run keeps its own list. A
+ * column the run would not list is named alone.
  */
-export function displayTermsChange(
-  emit: ConsentSurfaceSink,
-  configPath: string,
+function termsTakenOnByRun({
+  partnerTerms,
+  adoptedTerms,
+}: TermsChange): LinkageTerms {
+  const { payload } = adoptedTerms;
+  if (payload === undefined) return adoptedTerms;
+  const asked = partnerTerms.payload?.receive?.map(({ name }) => name);
+  const listed = payload.send ?? [];
+  return {
+    ...adoptedTerms,
+    payload: {
+      ...payload,
+      send: asked && [
+        ...listed.filter(({ name }) => asked.includes(name)),
+        ...asked
+          .filter((name) => !listed.some((column) => column.name === name))
+          .map((name) => ({ name })),
+      ],
+    },
+  };
+}
+
+/**
+ * What `change` changes in `configured`: where the run asks, what a yes writes,
+ * and else what `alcove terms apply` derives from the same terms, so the run
+ * and the apply say the same. The terms the run would take on are used where
+ * that derivation refuses the partner's.
+ */
+function termsChangeSummaryOf(
+  configured: ConfiguredTerms,
   change: TermsChange,
-): void {
-  displayTermsDelta(
-    emit,
-    `Your partner's linkage terms differ from those in ${shownPath(configPath)}:`,
-    change.delta,
-  );
+  asks: boolean,
+): ConfiguredTermsSummary {
+  const { partnerTerms } = change;
+  const { identity, deduplicate } = configured.linkageTerms;
+  const summaryOf = (linkageTerms: LinkageTerms) =>
+    configuredTermsSummary(configured, {
+      linkageTerms,
+      expectedPartnerDeduplicate: partnerTerms.deduplicate,
+    });
+  if (asks) return summaryOf(termsTakenOnByRun(change));
+  let linkageTerms: LinkageTerms;
+  try {
+    linkageTerms = {
+      // The derivation takes a name, and a configuration need not state one.
+      ...deriveAcceptedLinkageTerms(
+        partnerTerms,
+        identity ?? "unnamed",
+        deduplicate,
+      ),
+      identity,
+    };
+  } catch {
+    linkageTerms = termsTakenOnByRun(change);
+  }
+  return summaryOf(linkageTerms);
+}
+
+/** `terms` under the name `identity`, or under none where it is undefined. */
+function underIdentity(
+  terms: LinkageTerms,
+  identity: string | undefined,
+): LinkageTerms {
+  if (identity !== undefined) return { ...terms, identity };
+  const { identity: _replaced, ...unnamed } = terms;
+  return unnamed;
 }
 
 /**
@@ -172,6 +241,7 @@ function proposalRefusal(
     keyPath: string | undefined;
     proposalPath: string;
   },
+  summary: TermsSummaryOutput,
 ): OperatorConfigError {
   return notTaken(
     markTermsApplyCommand(
@@ -182,7 +252,7 @@ function proposalRefusal(
       applyCommand(paths),
     ),
     change.delta,
-    true,
+    { summary, proposalWritten: true },
   );
 }
 
@@ -194,10 +264,14 @@ function proposalRefusal(
 function notTaken<E extends Error>(
   refusal: E,
   delta: TermsDelta,
-  proposalWritten = false,
+  shown: Partial<Omit<TermsChangeNotTaken, "delta">> = {},
 ): E {
   const tagged = markStatesItsOwnNextStep(refusal);
-  recordTermsChangeNotTaken(tagged, { delta, proposalWritten });
+  recordTermsChangeNotTaken(tagged, {
+    proposalWritten: false,
+    ...shown,
+    delta,
+  });
   return tagged;
 }
 
@@ -216,7 +290,7 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
 
 /**
  * The `onTermsChange` an `alcove exchange` run passes to the library. Shows the
- * change, then:
+ * change from `configured`, the configuration the run was given, then:
  *
  * - `interactive` and the change can continue this run: refuses without
  *   asking where `configPath` would not load with the partner's terms
@@ -224,6 +298,8 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
  *   merge key; otherwise asks, and on yes writes them through the
  *   write `alcove terms apply` makes (`termsUpdateWrite`) and resolves, so
  *   the run continues under them. A no refuses, and nothing is written.
+ *   The write holds `fileIdentity`, the name the configuration file states,
+ *   so a name given for this run alone is not saved.
  * - otherwise: writes the partner's terms as a terms update beside the
  *   configuration ({@link termsProposalPath}), authenticated under the
  *   shared secret in `keyStore`, and refuses naming the `alcove terms apply`
@@ -238,12 +314,22 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
  */
 export function termsChangeHandler(params: {
   configPath: string;
+  configured: ConfiguredTerms;
+  fileIdentity: string | undefined;
   keyStore: KeyStore;
   interactive: boolean;
   standing: TermsStanding | undefined;
   log: ReturnType<typeof getLogger>;
 }): (change: TermsChange) => Promise<void> {
-  const { configPath, keyStore, interactive, standing, log } = params;
+  const {
+    configPath,
+    configured,
+    fileIdentity,
+    keyStore,
+    interactive,
+    standing,
+    log,
+  } = params;
   return async (change) => {
     const columnsNotSent =
       standing === "first-run"
@@ -261,15 +347,25 @@ export function termsChangeHandler(params: {
       toPromptStream: interactive,
       level: interactive ? "info" : "warn",
     });
-    displayTermsChange(emit, configPath, change);
     const shownConfig = shownPath(configPath);
+    const asks = interactive && change.continuable;
+    const { shown, output: summary } = termsChangeSummaryOf(
+      configured,
+      change,
+      asks,
+    );
+    displayTermsSummary(
+      emit,
+      `Your partner's linkage terms differ from those in ${shownConfig}:`,
+      shown,
+    );
 
-    if (interactive && change.continuable) {
+    if (asks) {
       // The partner's deduplicate stays under the record the operator last
       // applied.
       const write: TermsUpdateWrite = {
         ...termsUpdateWrite({
-          linkageTerms: change.adoptedTerms,
+          linkageTerms: underIdentity(change.adoptedTerms, fileIdentity),
           expectedPartnerDeduplicate: change.partnerTerms.deduplicate,
           invitationRelay: undefined,
         }),
@@ -285,6 +381,7 @@ export function termsChangeHandler(params: {
               invalidTerm,
             }),
             change.delta,
+            { summary },
           ),
         );
       const [columns, pronoun] =
@@ -307,6 +404,7 @@ export function termsChangeHandler(params: {
               reason: "declined",
             }),
             change.delta,
+            { summary },
           ),
         );
       persistTermsUpdate(configPath, write);
@@ -323,11 +421,15 @@ export function termsChangeHandler(params: {
     );
     writeFileOwnerOnly(proposalPath, `${proposal}\n`);
     throw refusal(
-      proposalRefusal(change, {
-        configPath,
-        keyPath: keyFilePathOf(keyStore),
-        proposalPath,
-      }),
+      proposalRefusal(
+        change,
+        {
+          configPath,
+          keyPath: keyFilePathOf(keyStore),
+          proposalPath,
+        },
+        summary,
+      ),
     );
   };
 }
@@ -337,9 +439,8 @@ export function termsChangeHandler(params: {
  * `undefined` for an unattended one, which takes the partner's declared columns
  * without asking. A quick exchange given `--consent-to-terms` passes
  * `interactive: false`. Shows the columns against the empty receive set the
- * configuration lists, the way {@link displayTermsChange} shows a change, and
- * asks whether to take them. A yes accepts, and a run with a `configPath`
- * records them there as `payload.receive` through its fill -- a zero-setup
+ * configuration lists ({@link displayTermsDelta}), and asks whether to take
+ * them. A yes accepts, and a run with a `configPath` records them there as `payload.receive` through its fill -- a zero-setup
  * `--save` run (`configSavedAfterExchange`) in the configuration it saves when
  * the exchange completes; a zero-setup run without `--save` has none and
  * records nothing. An online setup (`configWrittenAfterChecks`) has no

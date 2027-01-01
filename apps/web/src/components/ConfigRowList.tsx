@@ -1,7 +1,27 @@
 import styles from "@styles/app.module.css";
 
-import type { ConfigRow } from "./managedDetailModel";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ReactNode } from "react";
+
+/**
+ * One read-only row in the configuration view: a term and its display value. A
+ * `values` list renders as a list; a `muted` value renders in the empty-state
+ * voice ("None").
+ *
+ * The value fields are {@link Displayable}, not `string`: a row built from a
+ * partner-authored value (a linkage-key name, a legal-agreement reference, a
+ * rendezvous locator) must pass the display boundary first, since JSX escaping
+ * alone does not stop a bidi override, zero-width joiner, or homoglyph. `label`,
+ * `muted`, and `note` stay plain `string` -- this app's own fixed copy.
+ */
+export interface ConfigRow {
+  label: string;
+  value?: Displayable;
+  values?: ReadonlyArray<Displayable>;
+  muted?: string;
+  /** A caveat qualifying what the row's value asserts, rendered below it. */
+  note?: string;
+}
 
 /**
  * Renders one read-only configuration row: a term and its value, its value

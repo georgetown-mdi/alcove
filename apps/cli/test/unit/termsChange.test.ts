@@ -23,7 +23,11 @@ import {
 } from "@alcove/exchange/protocolSetup";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
+import {
+  termsAdoptingPartnerTerms,
+  termsReceivingPartnerSend,
+  validateCompatibility,
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -150,6 +154,8 @@ async function settle(
 ): Promise<{ error: unknown; stderr: string }> {
   const handler = termsChangeHandler({
     configPath: setup.config,
+    configured: readSpec(setup.config),
+    fileIdentity: readSpec(setup.config).linkageTerms.identity,
     keyStore: fileKeyStore(setup.key),
     interactive,
     standing,
@@ -185,9 +191,14 @@ describe("an attended run", () => {
     const { error, stderr } = await settle(changeFor(setup.partnerTerms), true);
     expect(error).toBeUndefined();
     expect(stderr).toContain(
-      "columns your partner sends you that your terms do not list",
+      `Your partner's linkage terms differ from those in ${setup.config}:\n` +
+        "  What is matched on: No change\n" +
+        "  What you send: No change\n" +
+        "  What you receive:\n" +
+        "    With these terms, you also receive these columns from your " +
+        'partner: "county".\n' +
+        "  Who gets the results: No change\n",
     );
-    expect(stderr).toContain("county");
     const after = readSpec(setup.config);
     expect(receivedColumns(after)).toEqual(["notes", "county"]);
     expect(after.expectedPartnerDeduplicate).toBe(false);
@@ -206,26 +217,28 @@ describe("an attended run", () => {
     expect(after.expectedPartnerDeduplicate).toBe(false);
   });
 
-  test("the question says that the partner's deduplicate is on where the configuration records no value", async () => {
+  test("the question says what the partner's deduplicate is where the configuration records no value", async () => {
     const { expectedPartnerDeduplicate: _recorded, ...spec } = readSpec(
       setup.config,
     );
     saveConfig(setup.config, spec);
     promptConfirmMock.mockResolvedValue(true);
-    const line =
-      "  your partner's duplicate matches: several of your partner's records " +
-      "can match one of yours\n";
+    const line = (matches: string) =>
+      `    Your partner's duplicate setting is new here: ${matches} of yours.\n`;
     const on = await settle(
       changeFor({ ...setup.partnerTerms, deduplicate: true }),
       true,
     );
     expect(on.error).toBeUndefined();
-    expect(on.stderr).toContain(line);
+    expect(on.stderr).toContain(
+      line("several of your partner's records can match one"),
+    );
 
     saveConfig(setup.config, spec);
     const off = await settle(changeFor(setup.partnerTerms), true);
-    expect(off.stderr).toContain("county");
-    expect(off.stderr).not.toContain("duplicate matches");
+    expect(off.stderr).toContain(
+      line("no more than one of your partner's records matches one"),
+    );
   });
 
   test("declining ends the run and leaves the configuration as it was", async () => {
@@ -238,6 +251,117 @@ describe("an attended run", () => {
     expect(classifyTerminalError(error, "prepare")).toBe("config");
     expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
     expect(fs.existsSync(termsProposalPath(setup.config))).toBe(false);
+  });
+
+  describe("shows what a yes writes", () => {
+    const described = (name: string) => ({ name, description: "reworded" });
+    const partnerWith = (
+      payload: LinkageTerms["payload"],
+    ): { partnerTerms: LinkageTerms; local: LinkageTerms } => {
+      const spec = readSpec(setup.config);
+      saveConfig(setup.config, {
+        ...spec,
+        metadata: metadataWith("program"),
+        linkageTerms: {
+          ...spec.linkageTerms,
+          payload: {
+            send: [{ name: "program", description: "first" }],
+            receive: [{ name: "notes" }],
+          },
+        },
+      });
+      return {
+        partnerTerms: { ...setup.partnerTerms, date: "2001-02-03", payload },
+        local: readSpec(setup.config).linkageTerms,
+      };
+    };
+    const rowsIn = (stderr: string) =>
+      stderr.split("\n").filter((line) => line.startsWith("  "));
+
+    test("as initiator: the columns it receives, and the partner's request", async () => {
+      promptConfirmMock.mockResolvedValue(true);
+      const { partnerTerms, local } = partnerWith({
+        send: [described("notes"), described("county")],
+        receive: [described("visits"), described("program")],
+      });
+      const change = {
+        ...changeFor(partnerTerms),
+        adoptedTerms: termsReceivingPartnerSend(local, partnerTerms)!,
+      };
+      const { error, stderr } = await settle(change, true);
+      expect(error).toBeUndefined();
+      expect(rowsIn(stderr)).toEqual([
+        "  What is matched on: No change",
+        "  What you send:",
+        '    The new terms ask you for these columns: "visits". You do not ' +
+          "send them, and these terms do not change that.",
+        "  What you receive:",
+        "    With these terms, you also receive these columns from your " +
+          'partner: "county".',
+        "  Who gets the results: No change",
+      ]);
+      const written = readSpec(setup.config).linkageTerms;
+      expect(written).toEqual({
+        ...local,
+        payload: {
+          ...local.payload,
+          receive: [{ name: "notes" }, { name: "county" }],
+        },
+      });
+    });
+
+    test("as responder: every term, and no column where the partner states none", async () => {
+      promptConfirmMock.mockResolvedValue(true);
+      const { partnerTerms, local } = partnerWith({
+        receive: [described("program")],
+      });
+      const change = {
+        ...changeFor(partnerTerms),
+        adoptedTerms: termsAdoptingPartnerTerms(local, partnerTerms)!,
+      };
+      const { error, stderr } = await settle(change, true);
+      expect(error).toBeUndefined();
+      expect(rowsIn(stderr)).toEqual([
+        "  What is matched on: No change",
+        "  What you send:",
+        '    The description of the column "program" changes. Before: ' +
+          '"first". After: "reworded".',
+        "  What you receive:",
+        "    With these terms, you will not receive these columns from your " +
+          'partner: "notes".',
+        "  Who gets the results: No change",
+        "  Other terms:",
+        `    The date of the terms changes. Before: "${local.date}". After: ` +
+          '"2001-02-03".',
+      ]);
+      expect(readSpec(setup.config).linkageTerms).toEqual(change.adoptedTerms);
+    });
+
+    test("an unattended run as initiator states what the apply it names writes", async () => {
+      const { partnerTerms, local } = partnerWith({
+        send: [described("notes")],
+        receive: [described("program")],
+      });
+      const { error } = await settle(
+        {
+          ...changeFor(partnerTerms),
+          adoptedTerms: termsReceivingPartnerSend(local, partnerTerms)!,
+        },
+        false,
+      );
+      expect(
+        buildErrorEvent(error, "prepare").termsChange?.summary,
+      ).toMatchObject({
+        sent: [
+          'The description of the column "program" changes. Before: "first". ' +
+            'After: "reworded".',
+        ],
+        other: [
+          `The date of the terms changes. Before: "${local.date}". After: ` +
+            '"2001-02-03".',
+        ],
+      });
+    });
   });
 
   test("terms the configuration could not load under are refused without asking", async () => {
@@ -356,12 +480,15 @@ describe("an unattended run", () => {
 describe("a first run whose partner does not send a column asked for", () => {
   const withoutNotes = (): TermsChange =>
     changeFor({ ...setup.partnerTerms, payload: { send: [] } });
+  const NOT_RECEIVED =
+    "    With these terms, you will not receive these columns from your " +
+    'partner: "notes".\n';
   const applyLine = (): string =>
     `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${termsProposalPath(setup.config)}`)}`;
 
   test("an unattended run says how to receive it and how to go on without it", async () => {
     const { error, stderr } = await settle(withoutNotes(), false, "first-run");
-    expect(stderr).toContain("columns your partner does not send you:");
+    expect(stderr).toContain(NOT_RECEIVED);
     expect(stderr).not.toContain("no longer");
     expect(renderFailureForOperator(error).split("\n").slice(1)).toEqual([
       "Your partner does not send a column your terms ask for. To receive it, " +
@@ -487,7 +614,7 @@ describe("a first run whose partner does not send a column asked for", () => {
 
   test("a later run shows the same difference and takes the general step", async () => {
     const { error, stderr } = await settle(withoutNotes(), false);
-    expect(stderr).toContain("columns your partner does not send you:");
+    expect(stderr).toContain(NOT_RECEIVED);
     expect(renderFailureForOperator(error)).toContain(
       `\n${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n`,
     );
@@ -628,6 +755,7 @@ function rowsFor(metadata: Metadata, prefix: "a" | "b") {
 async function exchangeWithPartner(
   partnerTerms: LinkageTerms,
   interactive: boolean,
+  flagIdentity?: string,
 ) {
   const [connA, connB] = createMessagePipe();
   const bSent: unknown[] = [];
@@ -640,11 +768,18 @@ async function exchangeWithPartner(
     close: () => connB.close(),
     setInboundFrameCap: connB.setInboundFrameCap?.bind(connB),
   };
-  const spec = readSpec(setup.config);
+  const inFile = readSpec(setup.config);
+  const spec =
+    flagIdentity === undefined
+      ? inFile
+      : {
+          ...inFile,
+          linkageTerms: { ...inFile.linkageTerms, identity: flagIdentity },
+        };
   const bMetadata = spec.metadata!;
   const bPrepared = prepareForExchange(
     spec,
-    "Agency B",
+    spec.linkageTerms.identity,
     rowsFor(bMetadata, "b"),
     bMetadata.map(({ name }) => name),
   );
@@ -663,6 +798,8 @@ async function exchangeWithPartner(
         psiLibrary,
         onTermsChange: termsChangeHandler({
           configPath: setup.config,
+          configured: spec,
+          fileIdentity: inFile.linkageTerms.identity,
           keyStore: fileKeyStore(setup.key),
           interactive,
           standing: "established",
@@ -675,6 +812,55 @@ async function exchangeWithPartner(
     stdio.restore();
   }
 }
+
+describe("a yes in a run given a name for itself alone", () => {
+  test.each([
+    {
+      name: "keeps the name the file states",
+      stated: "Agency B",
+      flag: "Flag Name",
+    },
+    {
+      name: "adds no name to a file that states none",
+      stated: undefined,
+      flag: "Flag Name",
+    },
+    {
+      name: "keeps the file's name where no name is given",
+      stated: "Agency B",
+      flag: undefined,
+    },
+  ])("$name", async ({ stated, flag }) => {
+    const spec = readSpec(setup.config);
+    const { identity: _identity, ...unnamed } = spec.linkageTerms;
+    saveConfig(setup.config, {
+      ...spec,
+      linkageTerms:
+        stated === undefined ? unnamed : { ...unnamed, identity: stated },
+    });
+    promptConfirmMock.mockResolvedValue(true);
+    const { bOutcome, bSent } = await exchangeWithPartner(
+      setup.partnerTerms,
+      true,
+      flag,
+    );
+    expect(promptConfirmMock).toHaveBeenCalledOnce();
+    expect(bOutcome.status).toBe("fulfilled");
+    const written = readSpec(setup.config).linkageTerms;
+    expect(written.identity).toBe(stated);
+    expect("identity" in written).toBe(stated !== undefined);
+    expect(written.payload?.receive?.map(({ name }) => name)).toEqual([
+      "notes",
+      "county",
+    ]);
+    const sentNames = bSent.flatMap((m) =>
+      typeof m === "object" && m !== null && "linkageTerms" in m
+        ? [(m.linkageTerms as LinkageTerms).identity]
+        : [],
+    );
+    expect(sentNames).toEqual([flag ?? stated]);
+  });
+});
 
 describe("a partner that changes its deduplicate", () => {
   for (const interactive of [true, false])
@@ -715,7 +901,9 @@ describe("a partner that changes its deduplicate", () => {
         );
         expect(promptConfirmMock).not.toHaveBeenCalled();
         expect(stderr).toContain(
-          "your partner's deduplicate: true (you expect false)",
+          "    Your partner's duplicate setting changes. Before: no more " +
+            "than one of your partner's records matches one of yours. After: " +
+            "several of your partner's records can match one of yours.\n",
         );
         expect(fs.existsSync(termsProposalPath(setup.config))).toBe(true);
         expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
@@ -791,12 +979,26 @@ describe("a configuration whose linkage_terms another key aliases", () => {
 });
 
 describe("the event stream's error event", () => {
+  const COUNTY =
+    'With these terms, you also receive these columns from your partner: "county".';
+  const summaryOf = (parts: Record<string, string[]>) => ({
+    added: [],
+    removed: [],
+    changed: [],
+    sent: [],
+    received: [],
+    results: [],
+    other: [],
+    ...parts,
+  });
+
   test("states the change a refused run wrote as a proposal", async () => {
     const { error } = await settle(changeFor(setup.partnerTerms), false);
     expect(buildErrorEvent(error, "prepare").termsChange).toEqual({
       proposalWritten: true,
       received: { added: ["county"], removed: [] },
       otherTerms: [],
+      summary: summaryOf({ received: [COUNTY] }),
     });
   });
 
@@ -806,6 +1008,7 @@ describe("the event stream's error event", () => {
     expect(buildErrorEvent(error, "prepare").termsChange).toMatchObject({
       proposalWritten: false,
       received: { added: ["county"], removed: [] },
+      summary: summaryOf({ received: [COUNTY] }),
     });
   });
 
@@ -834,6 +1037,14 @@ describe("the event stream's error event", () => {
       received: { added: ["county"], removed: [] },
       partnerDeduplicateOn: true,
       otherTerms: [],
+      summary: summaryOf({
+        received: [COUNTY],
+        other: [
+          "Your partner's duplicate setting changes. Before: no more than one " +
+            "of your partner's records matches one of yours. After: several " +
+            "of your partner's records can match one of yours.",
+        ],
+      }),
     });
   });
 
@@ -851,6 +1062,7 @@ describe("the event stream's error event", () => {
         ...stated,
         received: { added: ["county"], removed: [] },
         otherTerms: [],
+        summary: summaryOf({ received: [COUNTY] }),
       });
     },
   );

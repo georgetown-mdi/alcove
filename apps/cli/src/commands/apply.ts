@@ -68,11 +68,12 @@ import {
   readPartnershipConfig,
   readStoredPartnershipKey,
 } from "../termsUpdateFiles";
+import { applyCommand, termsProposalPath } from "../termsChange";
 import {
-  applyCommand,
-  displayTermsDelta,
-  termsProposalPath,
-} from "../termsChange";
+  configuredTermsSummary,
+  displayTermsSummary,
+  type ConfiguredTermsSummary,
+} from "../termsSummary";
 import { resolveAtSignRefs } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
@@ -323,6 +324,8 @@ interface UpdateChanges {
   firstPartnerDeduplicate: boolean | undefined;
   /** Whether nothing the operator consents to changes. */
   none: boolean;
+  /** The changes in the sentences every front end shows. */
+  summary: ConfiguredTermsSummary;
 }
 
 /**
@@ -365,6 +368,7 @@ function updateChanges(
       termsDeltaIsEmpty(delta) &&
       changedTerms.length === 0 &&
       firstPartnerDeduplicate === undefined,
+    summary: configuredTermsSummary(existing, accepted),
   };
 }
 
@@ -373,9 +377,9 @@ const columnNames = (
 ): string[] | undefined => columns?.map(({ name }) => name);
 
 /**
- * What the update changes in the configuration: `delta`, in the sections
- * every front end shows a terms change in, and `stated`, the lines after
- * them, one indent level in. A change the comparison does not show -- the
+ * What `--dry-run` states of the update's changes beside its summary: `delta`,
+ * the comparison an `error` event's `termsChange` states, and `stated`, lines
+ * for what that leaves out. A change the comparison does not show -- the
  * columns this party sends where the partner states none it receives, the
  * columns it receives where the configuration lists none -- is stated on its
  * own lines, and any other changed term the comparison does not show by
@@ -445,28 +449,26 @@ function changeList(changes: UpdateChanges): {
 }
 
 /**
- * State what the update changes in the configuration ({@link changeList}),
- * ahead of the terms it adopts.
+ * State what the update changes in the configuration, ahead of the terms it
+ * adopts.
  */
 function displayChanges(
   emit: ConsentSurfaceSink,
   configPath: string,
   changes: UpdateChanges,
 ): void {
-  const { delta, stated } = changeList(changes);
-  displayTermsDelta(
+  displayTermsSummary(
     emit,
     `Changes this update makes to ${shownPath(configPath)}:`,
-    delta,
+    changes.summary.shown,
   );
-  for (const line of stated) emit(`  ${line}`);
 }
 
 /**
  * The line `--dry-run` prints on stdout: one {@link ApplyDryRunOutput}
- * holding the change list {@link displayChanges} shows, `delta`'s fields as
- * the event stream states a terms change (`termsDeltaStreamFields`) and
- * `stated` as its lines.
+ * holding the summary {@link displayChanges} shows, and the
+ * {@link changeList}, its `delta` in the fields the event stream states a
+ * terms change in (`termsDeltaStreamFields`).
  */
 function dryRunLine(changes: UpdateChanges): string {
   const { delta, stated } = changeList(changes);
@@ -474,6 +476,7 @@ function dryRunLine(changes: UpdateChanges): string {
     version: APPLY_DRY_RUN_OUTPUT_VERSION,
     ...termsDeltaStreamFields(delta),
     stated,
+    summary: changes.summary.output,
   };
   return asciiSafeJsonText(JSON.stringify(fields));
 }
@@ -595,10 +598,8 @@ export async function handler(argv: Arguments): Promise<void> {
       displayChanges(consentSurface, configPath, changes);
       displayInvitation({
         token: update,
-        ownOutboundSend:
-          existing.metadata !== undefined
-            ? disclosedColumnNames(existing.metadata)
-            : undefined,
+        // A run with no `metadata` sends no column.
+        ownOutboundSend: disclosedColumnNames(existing.metadata ?? []),
         emit: consentSurface,
         promptFollows: !consentToTerms,
         surface: "update",

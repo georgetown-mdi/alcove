@@ -9,6 +9,7 @@ import {
   Textarea,
   VisuallyHidden,
 } from "@mantine/core";
+import { ConfigRowList } from "@components/ConfigRowList";
 import { Link } from "@tanstack/react-router";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -137,7 +138,6 @@ import {
   MaxAgeFields,
 } from "./LocalFieldsControls";
 import { CHANGE_TERMS_TITLE } from "./managedTermsUpdateModel";
-import { ConfigRowList } from "./ConfigRowList";
 import { KeepRunningSection } from "./KeepRunningSection";
 import { LocalDocumentFields } from "./LocalDocumentFields";
 import { MANAGED_SCHEDULE_SECTION_ID } from "./managedSectionIds";
@@ -158,7 +158,7 @@ import type {
   ScheduleFormValues,
   WorkingFolderGrant,
 } from "./scheduleEntryModel";
-import type { ConfigRow } from "./managedDetailModel";
+import type { ConfigRow } from "@components/ConfigRowList";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
 import type { FormatMigrationError } from "@alcove/document-schema/formatMigration";

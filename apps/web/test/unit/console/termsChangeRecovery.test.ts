@@ -68,6 +68,27 @@ describe("a relayed terms change", () => {
     ).toBeUndefined();
   });
 
+  test("holds the CLI's sentences as written, or no change where they are malformed", () => {
+    const summary = {
+      added: [],
+      removed: ['Linkage key "caf\\xe9": SSN.'],
+      changed: [],
+      sent: [],
+      received: [],
+      results: [],
+      other: [],
+    };
+    const read = (stated: unknown) =>
+      relayedTermsChangeOf({
+        ...RELAYED_EVENT,
+        termsChange: { proposalWritten: true, otherTerms: [], summary: stated },
+      });
+    expect(read(summary)?.summary).toEqual(summary);
+    expect(read(undefined)).not.toHaveProperty("summary");
+    expect(read({ ...summary, removed: ["caf\u00e9"] })).toBeUndefined();
+    expect(read({ removed: [] })).toBeUndefined();
+  });
+
   test("says that the partner's deduplicate is on where the event does", () => {
     const read = (partnerDeduplicateOn: unknown) =>
       relayedTermsChangeOf({

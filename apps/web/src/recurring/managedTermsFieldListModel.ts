@@ -19,7 +19,7 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { isolatedColumnName } from "@components/ColumnName";
 
-import type { ConfigRow } from "./managedDetailModel";
+import type { ConfigRow } from "@components/ConfigRowList";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedFieldCount } from "@psi/managed/managedFieldCounts";

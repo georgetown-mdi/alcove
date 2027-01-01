@@ -26,6 +26,7 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { PastedTermsPreviewResult } from "@jobs/jobManager";
 
 type Handler = (ctx: {
@@ -39,6 +40,17 @@ const PASTED = "\n  eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n";
 const NO_CHANGE_DIGEST = termsPreviewDigest(
   `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`,
 );
+
+/** The command line's sentences on a change, one holding its own escape. */
+const SUMMARY = {
+  added: [],
+  removed: [],
+  changed: [],
+  sent: [],
+  received: ['You also receive "caf\\xe9".' as Displayable],
+  results: [],
+  other: [],
+};
 
 const roots: Array<string> = [];
 
@@ -129,6 +141,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
           otherTerms: [],
         },
         stated: ["your partner's deduplicate: recorded as false"],
+        summary: SUMMARY,
       },
       previewDigest: "a".repeat(64),
       stderrTail: null,
@@ -142,6 +155,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
         received: { added: ["county"], removed: [] },
         otherTerms: [],
         stated: ["your partner's deduplicate: recorded as false"],
+        summary: SUMMARY,
       },
       update: PASTED,
       previewDigest: "a".repeat(64),

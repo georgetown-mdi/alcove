@@ -1,0 +1,277 @@
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Arguments } from "yargs";
+import {
+  TERMS_SUMMARY_PART_MAX_LENGTH,
+  TERMS_SUMMARY_PARTS,
+  termsSummaryFromUntrusted,
+  termsSummarySentenceLength,
+} from "@alcove/cli-contract";
+import type { TermsSummaryOutput } from "@alcove/cli-contract";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { PART_NOT_SHOWN } from "@alcove/consent/termsChangeSummary";
+import { termsChangeRows } from "@alcove/consent/termsChangeRows";
+import { TERMS_CHANGE_CASES } from "@alcove/consent/testing/termsChangeCases";
+import type { TermsChangeCase } from "@alcove/consent/testing/termsChangeCases";
+import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+
+vi.mock("../../src/util/prompt", async () => {
+  const actual = await vi.importActual<typeof import("../../src/util/prompt")>(
+    "../../src/util/prompt",
+  );
+  return { ...actual, promptConfirmOrClosed: vi.fn() };
+});
+
+import { handler as applyHandler } from "../../src/commands/apply";
+import { saveConfig } from "../../src/config";
+import { buildErrorEvent } from "../../src/eventStream";
+import { saveKeyFile } from "../../src/keyFile";
+import { fileKeyStore } from "../../src/keyStore";
+import { termsChangeHandler } from "../../src/termsChange";
+import { termsSummaryOutput } from "../../src/termsSummary";
+import { promptConfirmOrClosed } from "../../src/util/prompt";
+import { captureProcessExit } from "../exitCapture";
+import { captureStdio } from "../loggingTestSupport";
+
+let dir: string;
+let config: string;
+let key: string;
+let secret: string;
+let stdinIsTTY: PropertyDescriptor | undefined;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-terms-summary-"));
+  config = path.join(dir, "alcove.yaml");
+  key = path.join(dir, ".alcove.key");
+  secret = generateSharedSecret();
+  saveKeyFile(key, { sharedSecret: secret });
+  vi.mocked(promptConfirmOrClosed).mockReset().mockResolvedValue("no");
+  stdinIsTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    value: true,
+    configurable: true,
+  });
+});
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (stdinIsTTY !== undefined)
+    Object.defineProperty(process.stdin, "isTTY", stdinIsTTY);
+  else delete (process.stdin as { isTTY?: boolean }).isTTY;
+});
+
+const inEveryPart = (sentences: TermsChangeCase["sentences"]) =>
+  Object.fromEntries(
+    TERMS_SUMMARY_PARTS.map((part) => [part, sentences[part] ?? []]),
+  ) as TermsSummaryOutput;
+
+/** The lines a terminal shows `sentences` on, below the heading. */
+const terminalLines = (sentences: TermsChangeCase["sentences"]): string[] =>
+  termsChangeRows(inEveryPart(sentences)).flatMap(({ label, values, muted }) =>
+    values === undefined
+      ? [`  ${label}: ${muted}`]
+      : [`  ${label}:`, ...values.map((line) => `    ${line}`)],
+  );
+
+/** The indented lines after the one holding `heading`, each without what the log
+ * puts before a line. */
+function linesUnder(stderr: string, heading: string): string[] {
+  const lines = stderr.split("\n");
+  const at = lines.findIndex((line) => line.includes(heading));
+  expect(at).not.toBe(-1);
+  const logged = lines[at]!.indexOf(heading);
+  const after = lines.slice(at + 1).map((line) => line.slice(logged));
+  return after.slice(
+    0,
+    after.findIndex((line) => !line.startsWith("  ")),
+  );
+}
+
+async function apply(
+  partnerTerms: TermsChangeCase["partnerTerms"],
+  extra: Record<string, unknown> = {},
+): Promise<{ stdout: string; stderr: string; exit: string | undefined }> {
+  const update = await encodeTermsUpdate(
+    { linkageTerms: partnerTerms },
+    secret,
+  );
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit: string | undefined;
+  try {
+    await applyHandler({
+      _: ["terms", "apply"],
+      $0: "alcove",
+      args: [update],
+      "config-file": config,
+      "key-file": key,
+      "log-level": "info",
+      ...extra,
+    } as unknown as Arguments);
+  } catch (error) {
+    exit = error instanceof Error ? error.message : String(error);
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return {
+    stdout: stdio.stdoutWrites.join(""),
+    stderr: stdio.stderrWrites.join(""),
+    exit,
+  };
+}
+
+describe.each(TERMS_CHANGE_CASES)(
+  "$change",
+  ({ configured, partnerTerms, sentences }) => {
+    beforeEach(() => {
+      saveConfig(config, {
+        connection: { channel: "filedrop", path: "/mnt/b" },
+        ...configured,
+      });
+    });
+
+    test("alcove terms apply shows the shared sentences", async () => {
+      const { stderr } = await apply(partnerTerms);
+      expect(linesUnder(stderr, "Changes this update makes to ")).toEqual(
+        terminalLines(sentences),
+      );
+    });
+
+    test("--dry-run prints them as JSON, which its readers take whole", async () => {
+      const { stdout, exit } = await apply(partnerTerms, { "dry-run": true });
+      expect(exit).toBeUndefined();
+      const { summary } = JSON.parse(stdout) as { summary: unknown };
+      expect(summary).toEqual(inEveryPart(sentences));
+      expect(termsSummaryFromUntrusted(summary)).toEqual(summary);
+    });
+
+    test("a run stopped by the change shows them, and its error event states them", async () => {
+      const handler = termsChangeHandler({
+        configPath: config,
+        configured,
+        fileIdentity: configured.linkageTerms.identity,
+        keyStore: fileKeyStore(key),
+        interactive: false,
+        standing: "established",
+        log: getLogger("exchange"),
+      });
+      const stdio = captureStdio();
+      const refusal: unknown = await handler({
+        delta: validateCompatibility(configured.linkageTerms, partnerTerms)
+          .delta,
+        partnerTerms,
+        adoptedTerms: deriveAcceptedLinkageTerms(partnerTerms, "Agency B"),
+        continuable: false,
+      })
+        .catch((error: unknown) => error)
+        .finally(() => stdio.restore());
+      expect(
+        linesUnder(
+          stdio.stderrWrites.join(""),
+          "Your partner's linkage terms differ from those in ",
+        ),
+      ).toEqual(terminalLines(sentences));
+      expect(buildErrorEvent(refusal, "prepare").termsChange?.summary).toEqual(
+        inEveryPart(sentences),
+      );
+    });
+  },
+);
+
+// Accented letters, each shown as an escape: an update is too short to hold
+// as many columns in plain ones.
+describe("more columns than the JSON has room for", () => {
+  const columns = Array.from({ length: 200 }, (_, at) => ({
+    name: `column_${at}`,
+    description: "\u00e9".repeat(80),
+  }));
+  const names = columns.map(({ name }) => `"${name}"`).join(", ");
+  const { configured, partnerTerms } = TERMS_CHANGE_CASES[0]!;
+
+  const partnerSending = (send: typeof columns) => ({
+    ...partnerTerms,
+    payload: { ...partnerTerms.payload, send },
+  });
+
+  test("described at length: all are named in the JSON, and described on the terminal alone", async () => {
+    saveConfig(config, {
+      connection: { channel: "filedrop", path: "/mnt/b" },
+      ...configured,
+    });
+    const { stderr } = await apply(partnerSending(columns));
+    expect(stderr).toContain(
+      `"column_199" (described as "${"\\xe9".repeat(80)}").`,
+    );
+    const { stdout } = await apply(partnerSending(columns), {
+      "dry-run": true,
+    });
+    const { summary } = JSON.parse(stdout) as { summary: TermsSummaryOutput };
+    expect(summary.received[0]).toBe(
+      "With these terms, you also receive these columns from your partner: " +
+        `${names}. ${PART_NOT_SHOWN}`,
+    );
+    expect(termsSummaryFromUntrusted(summary)).toEqual(summary);
+  });
+
+  test("with long names: as many are named as fit, and the rest counted", async () => {
+    saveConfig(config, {
+      connection: { channel: "filedrop", path: "/mnt/b" },
+      ...configured,
+    });
+    const long = Array.from({ length: 300 }, (_, at) => ({
+      name: `${at}_${"\u00e9".repeat(50)}`,
+      description: "x",
+    }));
+    const { stderr } = await apply(partnerSending(long));
+    expect(stderr).toContain('"299_');
+    const { stdout } = await apply(partnerSending(long), { "dry-run": true });
+    const { summary } = JSON.parse(stdout) as { summary: TermsSummaryOutput };
+    const [line] = summary.received;
+    const more = Number(/, and (\d+) more\. /.exec(line!)![1]);
+    expect(line!.match(/"\d+_[^"]+"/g)).toHaveLength(300 - more);
+    expect(more).toBeLessThan(100);
+    expect(line!.endsWith(` ${PART_NOT_SHOWN}`)).toBe(true);
+    expect(termsSummaryFromUntrusted(summary)).toEqual(summary);
+  });
+});
+
+describe("the summary in the command line's JSON", () => {
+  const withAdded = (added: string[]) => ({
+    ...inEveryPart({}),
+    added: added as Displayable[],
+    differs: true,
+  });
+  const lengthOf = (sentences: readonly string[]) =>
+    sentences.reduce((sum, one) => sum + termsSummarySentenceLength(one), 0);
+
+  test("holds every sentence of a part at the bound", () => {
+    const half = TERMS_SUMMARY_PART_MAX_LENGTH / 2;
+    const added = ["a".repeat(half - 3), "b".repeat(half - 3)];
+    expect(lengthOf(added)).toBe(TERMS_SUMMARY_PART_MAX_LENGTH);
+    expect(termsSummaryOutput(withAdded(added)).added).toEqual(added);
+  });
+
+  test("says so where a part is over the bound, and stays one a reader takes", () => {
+    const added = ["short", "x".repeat(TERMS_SUMMARY_PART_MAX_LENGTH), "last"];
+    const output = termsSummaryOutput(withAdded(added));
+    expect(output.added).toEqual(["short", "last", PART_NOT_SHOWN]);
+    expect(termsSummaryFromUntrusted(output)).toEqual(output);
+
+    const many = termsSummaryOutput(
+      withAdded(Array.from({ length: 20_000 }, (_, at) => `column ${at}`)),
+    );
+    expect(many.added.at(-1)).toBe(PART_NOT_SHOWN);
+    expect(lengthOf(many.added)).toBeLessThanOrEqual(
+      TERMS_SUMMARY_PART_MAX_LENGTH,
+    );
+    expect(termsSummaryFromUntrusted(many)).toEqual(many);
+  });
+});

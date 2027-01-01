@@ -16,6 +16,7 @@ import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy"
 import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { DisplaySpan } from "@alcove/untrusted-text/operatorSuppliedText";
 
+import type { TermsSummaryOutput } from "./termsSummary.ts";
 import type { WarningSource } from "./warningSources.ts";
 
 /**
@@ -428,6 +429,11 @@ export interface ErrorEventTermsChange {
    */
   partnerDeduplicateOn?: true;
   otherTerms: string[];
+  /**
+   * The same change in sentences, as the run showed it. Absent where the run
+   * stopped before it showed one, and from an earlier release.
+   */
+  summary?: TermsSummaryOutput;
 }
 
 export type StreamEvent =

@@ -203,6 +203,9 @@ priced -- not this note.
   and the web browser suite. Same handling, and the clearer shape of the
   cost: a fixture wanted on two surfaces reaches them by living in a published
   package.
+- `termsChangeCases.ts` -- test-only. Changes of a partner's terms and the
+  sentences each is shown in, which hold the CLI, the web app and the console's
+  page to the same words. It needs nothing `@alcove/consent` does not declare.
 - `signingIdentityDocuments.ts` -- test-only. Signing-identity documents and the
   party name a certificate-only load owes each, driving the CLI's
   `loadSigningCertificate` and the console's read of a key through the built

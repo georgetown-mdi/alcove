@@ -37,6 +37,7 @@ import {
   isProgressPercent,
   isWarningSourceWithOwnText,
   ownProgressStep,
+  termsSummaryFromUntrusted,
   unknownEventNotice,
 } from "@alcove/cli-contract";
 
@@ -1002,8 +1003,10 @@ function relayedColumnsChange(
  * An `error` event's `termsChange` (docs/spec/CLI_EVENTS.md), rebuilt from
  * its known fields only and each string escaped again at this boundary: a
  * column name under the per-value cap, a diagnostic under the warning cap the
- * CLI composed it under. Undefined -- the field dropped -- where any part is
- * not the shape the CLI emits, so the console never shows half a change.
+ * CLI composed it under. The sentences of `summary` are passed on as written,
+ * held to printable ASCII and to the CLI's own bound
+ * (`termsSummaryFromUntrusted`). Undefined -- the field dropped -- where any
+ * part is not the shape the CLI emits, so the console never shows half a change.
  */
 function relayedTermsChange(
   value: unknown,
@@ -1044,6 +1047,11 @@ function relayedTermsChange(
   if (source.partnerDeduplicateOn !== undefined) {
     if (source.partnerDeduplicateOn !== true) return undefined;
     out.partnerDeduplicateOn = true;
+  }
+  if (source.summary !== undefined) {
+    const summary = termsSummaryFromUntrusted(source.summary);
+    if (summary === undefined) return undefined;
+    out.summary = summary;
   }
   return out;
 }
