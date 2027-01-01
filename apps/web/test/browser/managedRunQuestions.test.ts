@@ -307,13 +307,16 @@ describe.each<[string, Ask, string, string]>([
     const asked = ask(run);
     await expect.element(dialog()).toBeInTheDocument();
 
-    // The DOM's own click, so that all three land well within the delay.
+    // Clicked and pressed in the page, not through the browser driver, so that
+    // all three land well within the delay.
     for (const name of [yes, "Close"])
       (
         page.getByRole("button", { name }).element() as HTMLButtonElement
       ).click();
     await expect.poll(focusInDialog).toBe(true);
-    await userEvent.keyboard("{Escape}");
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
     await flushPendingUpdates();
     await expect.element(dialog()).toHaveAccessibleName(title);
     expect(asked.answer).toBeUndefined();

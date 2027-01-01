@@ -782,6 +782,7 @@ export function runManagedExchangeInBrowser(
                 },
                 undefined,
                 () => termsInput,
+                signal,
               ),
               beforePayloadSend: async () => {
                 mayHaveSentAt = new Date().toISOString();

@@ -83,12 +83,15 @@ import {
   ManagedInputError,
   managedInputFailureKind,
 } from "./managedInputGuard";
+import {
+  ManagedTermsChangeAnsweredError,
+  ManagedTermsChangeTakenOnError,
+} from "./managedTermsProposal";
 import { RotationPersistError, failedRun, missedRun } from "./managedRunRotate";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
-import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import type { BrowserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
@@ -600,10 +603,11 @@ export class ManagedPartnerDataUnusableError extends Error {
  * the constraints on the order and the guards:
  *
  * - The refusals read before the `aborted` check are ones a teardown cannot
- *   raise, and a `TermsChangeRefusedError`, which a stop raises by withdrawing
- *   the question, records `cancelled` where `aborted`.
- *   {@link isPartnerProtocolRefusal} is read after it, since a stopped run's
- *   teardown can cut a frame short and raise that refusal.
+ *   raise. A `TermsChangeRefusedError` records `terms-change`, or `cancelled`
+ *   where `aborted`, which covers a question a stop withdrew; a
+ *   {@link ManagedTermsChangeAnsweredError} records `terms-change` either way.
+ *   {@link isPartnerProtocolRefusal} is read after the `aborted` check, since a
+ *   stopped run's teardown can cut a frame short and raise that refusal.
  * - {@link isPartnerStopAtMatchingStart} is read before
  *   {@link isPartnerProtocolRefusal}, which holds for it too.
  * - {@link isPartnerStoppedSigning} is read before
@@ -680,9 +684,14 @@ export function rerunFailureLastRun(
       ...failedRun(at, "failed", "too-large"),
       ...tooLargeReadingOf(error),
     };
-  // A stop withdraws the run's question, which refuses the change too.
   if (error instanceof TermsChangeRefusedError)
-    return failedRun(at, "failed", aborted ? "cancelled" : "terms-change");
+    return failedRun(
+      at,
+      "failed",
+      aborted && !(error instanceof ManagedTermsChangeAnsweredError)
+        ? "cancelled"
+        : "terms-change",
+    );
   if (error instanceof RoundCapacityError || isPartnerOverCeilingAbort(error))
     return {
       ...failedRun(at, "failed", "partner-set-too-large"),

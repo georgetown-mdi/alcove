@@ -57,6 +57,7 @@ import { expectConsole } from "./expectedConsole";
 import { storedText } from "./storedText";
 import { untilAnswerable } from "./answerableQuestion";
 
+import type * as AuthenticateExchange from "@psi/authenticateExchange";
 import type * as ManagedRunDriver from "@psi/managed/managedRunDriver";
 import type * as WorkingDirectory from "@psi/managed/managedWorkingDirectory";
 import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
@@ -75,13 +76,38 @@ vi.mock("@tanstack/react-router", async () =>
 
 // Where a test leaves the page: as the data exchange begins, as soon as the
 // exchange with the partner is over, or while the results are being written.
-// `refuse` has the folder take no results.
+// `refuse` has the folder take no results, and `sendingTermsRefusal` holds the
+// run's refusal of its partner's terms until it resolves.
 const points = vi.hoisted(() => ({
   exchanging: undefined as (() => void) | undefined,
   exchangeEnded: undefined as (() => void) | undefined,
   writing: undefined as (() => void) | undefined,
+  sendingTermsRefusal: undefined as (() => Promise<void>) | undefined,
   refuse: false,
 }));
+
+vi.mock("@psi/authenticateExchange", async (importOriginal) => {
+  const actual = await importOriginal<typeof AuthenticateExchange>();
+  const { TERMS_CHANGE_NOT_ACCEPTED_REASON } =
+    await import("@alcove/exchange/protocolSetup");
+  return {
+    ...actual,
+    authenticateExchange: async (
+      ...args: Parameters<typeof actual.authenticateExchange>
+    ) => {
+      const authenticated = await actual.authenticateExchange(...args);
+      const { connection } = authenticated;
+      const send = connection.send.bind(connection);
+      connection.send = async (data) => {
+        const { abortReasons } = data as { abortReasons?: Array<string> };
+        if (abortReasons?.includes(TERMS_CHANGE_NOT_ACCEPTED_REASON))
+          await points.sendingTermsRefusal?.();
+        await send(data);
+      };
+      return authenticated;
+    },
+  };
+});
 
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<typeof ManagedRunDriver>();
@@ -160,6 +186,7 @@ afterEach(async () => {
   points.exchanging = undefined;
   points.exchangeEnded = undefined;
   points.writing = undefined;
+  points.sendingTermsRefusal = undefined;
   points.refuse = false;
   await flushPendingUpdates();
   app.unmount();
@@ -736,5 +763,35 @@ describe("a run that asks about its partner's terms", () => {
     await expect
       .poll(async () => (await getManagedExchange(id))?.lastRun)
       .toMatchObject({ outcome: "failed", failureKind: "terms-change" });
+  });
+
+  test("is recorded as a terms change where it is stopped after the person declines them", async () => {
+    let release: (() => void) | undefined;
+    points.sendingTermsRefusal = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    const id = await runUntilItAsksAboutTerms();
+    await untilAnswerable();
+    await page
+      .getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL })
+      .click();
+    await expect.poll(() => release).toBeDefined();
+
+    await stopButton().click();
+    release?.();
+
+    await runOver(id);
+    await expect
+      .poll(async () => (await getManagedExchange(id))?.lastRun)
+      .toMatchObject({ outcome: "failed", failureKind: "terms-change" });
+    await expect
+      .element(
+        page.getByText("and this run did not take theirs on", { exact: false }),
+      )
+      .toBeInTheDocument();
+    expect(
+      page.getByText("You stopped this run", { exact: true }).query(),
+    ).toBeNull();
   });
 });
