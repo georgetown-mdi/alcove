@@ -29,6 +29,21 @@ function describeRenameFailure(err: unknown): string {
   return `(${message})`;
 }
 
+// Whether `err` is the server's or the folder's own answer to a rename: a
+// numeric SFTP status, or the system error of the local call. A lost connection
+// and a failed reconnection can have a `code` too, such as ECONNREFUSED, and
+// answer nothing.
+function answersRename(err: unknown): boolean {
+  const { code, syscall } = (err ?? {}) as {
+    code?: unknown;
+    syscall?: unknown;
+  };
+  return (
+    typeof code === "number" ||
+    (typeof code === "string" && syscall === "rename")
+  );
+}
+
 /**
  * Renames `tempPath`, which this party has just written, to `finalPath`. A
  * terminal failure the server or folder answered with a status or error code
@@ -48,12 +63,11 @@ export async function renameOwnTemp(
   try {
     await client.rename(tempPath, finalPath);
   } catch (err: unknown) {
-    const code = (err as { code?: unknown } | null | undefined)?.code;
     if (
       err instanceof TransportWriteIndeterminateError ||
       err instanceof UsageError ||
       statesItsOwnNextStep(err) ||
-      (typeof code !== "number" && typeof code !== "string")
+      !answersRename(err)
     )
       throw err;
     const cause = { kind: "rename-refused" } as const;

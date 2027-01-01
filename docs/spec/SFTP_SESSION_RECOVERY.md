@@ -239,6 +239,8 @@ The charge is made once for a session, so a drop that tears several operations c
 | 3, the default | switches at its third |
 | any, with `connection_per_poll` set | has the mode from the start, keeps its own poll interval, and says nothing about it |
 
+At 0 the run still signs in once more as it ends, where it has an abort marker to write ([the exemption of a teardown](#what-each-bound-protects)).
+
 The switch lasts for the rest of the run and is stored nowhere, so the next run holds its session again.
 A re-dial that fails at the switch ends the run as it did before, and one that fails at a later poll follows the mode's rules.
 
@@ -258,16 +260,19 @@ The wait for the partner to arrive, before the poll loop, holds one session as t
 
 **What a server can draw from a switched run.**
 A switched run signs in at most once for each look, and once more for each session the server ends.
-A server that takes a sign-in and then starts no SFTP can draw up to `max_reconnect_attempts` + 1 in place of each of these, as it can in the mode and at any re-dial.
+A server that takes a sign-in and then starts no SFTP can draw more in place of each of these, as it can in the mode: up to `max_reconnect_attempts` + 1, one round of dials, at a look of the poll loop and at any re-dial after a lost session.
+Where the session had been let go, an operation outside the poll loop, such as a send's own look at the folder, draws up to twice that from the CLI's adapter: one round before the operation, and one after it fails for want of a session. The run then ends.
+The browser transport makes one round there.
 An operation is repeated once at most, so a server that ends every session at once ends the run instead of drawing sign-ins without end.
 A refused sign-in after the switch ends the run, and nothing dials again.
 The host key is checked at every sign-in after the switch, before the credential is offered, and one the pins do not match ends the run in the same way.
+A run that is closing can make a further round of dials over a session already dialed for in vain, one for each operation of its close, such as the write of the abort marker ([A sibling arm behind a failed round](#what-each-bound-protects)).
 
 **A step that no session is long enough for.**
-An operation cut off, repeated on the next session and cut off again is not tried a third time: one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
+An operation cut off, repeated on the next session and cut off again is not tried a third time, and the message loop makes no second delete of its own after one: one that takes longer than the server's limit, such as a long transfer, fails however often it is repeated.
 It rejects with an error holding the `sftp-sessions-cut-off` failure cause (`sessionLostAgainError`, `packages/file-sync/src/sftpOperationRecovery.ts`), before the switch or after it, and with `connection_per_poll` set.
 The repeat's own failure, with any reason the server gave for its disconnect, is that error's `cause`, and the command line prints it beneath.
-Two kinds of failure of the repeat are returned as they are instead, because the callers act on their class: an [undetermined write](#re-issuing-an-operation) (`TransportWriteIndeterminateError`), whose sequence number must not be used again, and a `UsageError`, such as a stall over an ended transport, which ends the run.
+Two kinds of failure of the repeat are returned as they are instead, because the callers act on their class: an [undetermined write](#re-issuing-an-operation) (`TransportWriteIndeterminateError`), which a send reports as a message that may have reached the partner, and a `UsageError`, such as a stall over an ended transport, which ends the run.
 The message of the cause says that the server keeps ending the connection, its remedy is to ask whoever runs the server about its limit, and it names no setting, since none helps.
 
 Either attempt of a `rename` cut off twice may have taken effect, and the partner may have read and removed the file.
@@ -277,11 +282,20 @@ Both transports reject it with the same error as any other operation, and what t
 - **A hello, the `joining` sentinel, an acknowledgment, or a file that clears an interrupted run.** None has a sequence number to keep, and the run ends with `sftp-sessions-cut-off`.
 - **The abort marker.** Its failed write is only logged.
 
-A repeated `rename` the server answered with a status, its session then lost, is not one cut off twice.
-Where [the rules below](#re-issuing-an-operation) do not make it an undetermined write, its sequence number stays free, and the transports differ:
+**Which failed renames spend the message's sequence number.**
+Only the server's or the folder's own answer, the `rename-refused` cause, leaves the number free (`renameOwnTemp`, `packages/file-sync/src/internal/fileSyncWrite.ts`).
+After every other failure the message may be under its final name, or may have been read and removed, so `send()` refuses every later message of the run.
+Two of those failures are reported as `message-write-unconfirmed`: an undetermined write, and a `rename` cut off twice.
+The others are reported as themselves:
 
-- **The CLI's adapter** rejects with the error that names the limit, over the server's answer, and the run ends with `sftp-sessions-cut-off`.
-- **The browser transport** rejects with the server's answer, and the run ends with `rename-refused`.
+- a stall, as where the server ends both sessions and holds their connections open;
+- a `rename` cut off and not repeated, because `max_reconnect_attempts` is 0 or the re-dial failed.
+
+A repeated `rename` the server answered with a status, its session then lost, is not one cut off twice.
+Where [the rules below](#re-issuing-an-operation) do not make it an undetermined write, the transports differ:
+
+- **The CLI's adapter** rejects with the error that names the limit, over the server's answer. The run ends with `sftp-sessions-cut-off`, and the sequence number is spent.
+- **The browser transport** rejects with the server's answer. The run ends with `rename-refused`, and the sequence number stays free.
 
 A saved exchange records `sftp-sessions-cut-off` as a failure kind of its own ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
 
@@ -289,7 +303,7 @@ A saved exchange records `sftp-sessions-cut-off` as a failure kind of its own ([
 One line, once, when the dial it waited for has landed: on the command line at info level and as a `warning` event whose `source` is `sessionPerPoll` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)), which the console shows as information; in the web app [on the run's page](#what-the-page-shows).
 Where that dial lands once the run is closing, nothing is said.
 
-**Held by**: `packages/file-sync/test/sftpSessionPerPoll.test.ts` (the rule and the intervals); `packages/session/test/kexSwitchedPolling.test.ts` (a key exchange with one side looking every 20 s, in either role); `apps/cli/test/integration/sessionLimitSwitch.test.ts` (a run on a server that ends every session, with the partner late; the count of sign-ins; a refused sign-in and another host key after the switch; a file that no session is long enough for; and a message whose rename is cut off twice), in-process backend only; the adapter's and the browser transport's unit cases.
+**Held by**: `packages/file-sync/test/sftpSessionPerPoll.test.ts` (the rule and the intervals); `packages/session/test/kexSwitchedPolling.test.ts` (a key exchange with one side looking every 20 s, in either role); `apps/cli/test/integration/sessionLimitSwitch.test.ts` (a run on a server that ends every session, with the partner late; the count of sign-ins; a refused sign-in and another host key after the switch; a file that no session is long enough for; and a message whose rename is cut off twice, with the connections closed and with them held open, or cut off by a server then out of reach), in-process backend only; `packages/file-sync/test/fileSyncMessageLoop.test.ts` (which failed renames spend the sequence number, and a delete cut off twice); the adapter's and the browser transport's unit cases.
 
 ### Re-issuing an operation
 
@@ -320,7 +334,7 @@ Once a delete of that file has failed, every later attempt at it (`attemptDelete
 - **Anything else,** such as the next message, or one still being written: the file stays, and the first delete counts as done.
 - **No file:** the first delete counts as done.
 - **The read fails:** the delete rejects with that failure, and nothing is deleted. A stall ends the run, except one over an ended transport, which the CLI's adapter takes for a lost session ([What is re-dialed, and what stays terminal](#what-is-re-dialed-and-what-stays-terminal)): it reconnects, within the limit on lost sessions, and the same delete checks a second time. After any other failure the message loop makes its one further attempt, which checks again, and then ends the run.
-- **The check or the repeated delete is cut off too:** the operation rejects with that loss, with no second reconnect of its own. The message loop's one further attempt can reconnect, within the limits on lost sessions.
+- **The check or the repeated delete is cut off too:** the operation rejects with [the cause that names the server's limit](#the-switch-to-a-session-for-each-poll), with no second reconnect of its own, and the message loop ends the run with no further attempt.
 
 The read asks for those bytes alone, whatever the size of the file, in one attempt under the per-operation deadline (60 s), and it never connects again.
 The bytes appear in no log line and no error.
@@ -346,7 +360,7 @@ Every neighbouring state is unchanged: a confirmed destination resolves, a re-is
 A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH_FILE` would therefore be classified determinate; the pinned stack does not (see [SFTP_STACK.md](SFTP_STACK.md#wrapper-listeners-and-numeric-constants)).
 The rejection is caller-neutral by design: `rename` is shared machinery, and four writes reach it -- the message loop's `send()`, its ack, the rendezvous `joining` -> `hello` rename, and the abort marker -- which share no recovery.
 So its message names the *file* rather than a message, prescribes no next step, and is not marked with `markStatesItsOwnNextStep`; a caller whose recovery is established restates it as its own marked error holding this one as the `cause`.
-The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under, and `send()` is the one caller that does restate this rejection with a remedy.
+The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under (so is one after [any other rename the server did not answer](#the-switch-to-a-session-for-each-poll)), and `send()` is the one caller that does restate this rejection with a remedy.
 A party [writing without renaming](FILE_SYNC_RUN.md#writing-without-renaming) issues no `rename`, so neither arm above runs for it: each write is a `put` to the final name, and a reply lost to a drop is resolved by probing that destination, never by re-issuing the `put` blind.
 A destination present at the source's full byte length is the write landed, and the `put` resolves without a re-issue.
 A destination present but shorter is a `put` that stopped short, on which no reader has acted (a message reader waits for the byte count its name declares, the hello reader retries a short read, an ack is zero-length, and the sentinel is matched by name and never read), so the truncate-overwrite `put` is re-issued once.

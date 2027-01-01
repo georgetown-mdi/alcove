@@ -75,8 +75,9 @@ class SessionLostAgainError extends Error {}
  * the server's limit on a session fails however often it is repeated.
  *
  * An undetermined write is returned as it is, since a send tests for that class
- * to keep its sequence number from being used again; so is a `UsageError`, such
- * as a stall over an ended transport, by which the message loop ends the run.
+ * to say that the message may have reached the partner; so is a `UsageError`,
+ * such as a stall over an ended transport, by which the message loop ends the
+ * run.
  */
 export function sessionLostAgainError(lost: unknown): Error {
   if (
@@ -89,6 +90,11 @@ export function sessionLostAgainError(lost: unknown): Error {
     new SessionLostAgainError(failureCauseSentence(cause), { cause: lost }),
     cause,
   );
+}
+
+/** Whether `error` is the rejection {@link sessionLostAgainError} makes. */
+export function operationCutOffTwice(error: unknown): boolean {
+  return error instanceof SessionLostAgainError;
 }
 
 /**

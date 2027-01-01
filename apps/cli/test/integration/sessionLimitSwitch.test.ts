@@ -5,7 +5,9 @@ import path from "node:path";
 import { expect } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import {
+  ConnectionError,
   HostKeyRefusedError,
+  TransportOperationStalledError,
   TransportWriteIndeterminateError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -124,7 +126,7 @@ inProcessOnly(
 );
 
 /** A run of one lost session at most that has lost it, in its message loop. */
-async function switchedRun(pollingFrequency: number) {
+async function switchedRun(pollingFrequency: number, stallDeadlineMs?: number) {
   const srv = await startInProcessSftpServer();
   const { host, port, usera, userb, remoteRoot } = srv.handle;
   const connectionFor = (
@@ -142,7 +144,7 @@ async function switchedRun(pollingFrequency: number) {
     verbose: -1,
     pollingFrequency,
   });
-  const adapter = new SSH2SFTPClientAdapter();
+  const adapter = new SSH2SFTPClientAdapter({ stallDeadlineMs });
   const run = new FileSyncConnection(adapter, {
     verbose: -1,
     pollingFrequency,
@@ -299,6 +301,74 @@ inProcessOnly(
       });
     } finally {
       tear.reset();
+      await stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+inProcessOnly(
+  "a message whose rename is cut off twice over lines held open ends as a stall, and its number is not used again",
+  async () => {
+    const { srv, adapter, run, stop } = await switchedRun(20, 700);
+    const { renameTear: tear } = srv.sessionControls;
+    try {
+      srv.sessionControls.withholdCloseOnDisconnect = true;
+      const released = adapter.releasedBoundaryCount;
+      await waitFor(() => adapter.releasedBoundaryCount > released, {
+        what: "the run letting its session go",
+      });
+      tear.tearBeforeRenameLands = true;
+      tear.tearAfterRenameLands = true;
+      tear.consumeDestinationAtTear = true;
+      const [failure] = await withCapturedLogs(() =>
+        failureOf(run.send({ message: "one" })),
+      );
+      expect(tear.tearAfterRenameLands).toBe(false);
+      expect(failure).toBeInstanceOf(TransportOperationStalledError);
+
+      srv.sessionControls.stopWithholdingCloses();
+      expect(
+        failureCauseOf(await failureOf(run.send({ message: "two" }))),
+      ).toEqual({
+        kind: "message-write-unconfirmed",
+        failure: "sequence-spent",
+        seq: 0,
+      });
+    } finally {
+      tear.reset();
+      srv.sessionControls.stopWithholdingCloses();
+      await stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+inProcessOnly(
+  "a message whose rename is cut off by a server then out of reach names the server, and its number is not used again",
+  async () => {
+    const { srv, run, stop } = await switchedRun(20);
+    try {
+      srv.inject.withholdOn = "RENAME";
+      const received = srv.inject.renamesReceived;
+      const [failure] = await withCapturedLogs(async () => {
+        const sending = failureOf(run.send({ message: "one" }));
+        await waitFor(() => srv.inject.renamesReceived > received, {
+          what: "the rename request",
+        });
+        await srv.stop();
+        return sending;
+      });
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect(String(failure)).toContain("The server could not be reached");
+      expect(
+        failureCauseOf(await failureOf(run.send({ message: "two" }))),
+      ).toEqual({
+        kind: "message-write-unconfirmed",
+        failure: "sequence-spent",
+        seq: 0,
+      });
+    } finally {
       await stop();
     }
   },

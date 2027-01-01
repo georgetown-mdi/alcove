@@ -35,6 +35,7 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
+  failureCauseOf,
   failureCauseSentence,
   formatWaitDuration,
   markFailureCause,
@@ -55,6 +56,7 @@ import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
   indeterminateWriteError,
+  operationCutOffTwice,
   renameCutOffTwice,
 } from "./sftpOperationRecovery.ts";
 import {
@@ -539,8 +541,8 @@ export class FileSyncMessageLoop {
   // The Date.now() of the first failure in an unbroken run of failed
   // cycle-start reconnections; undefined while the last one succeeded.
   private reconnectFailingSinceMs: number | undefined;
-  // The message write whose outcome the transport could not settle, if one has
-  // happened this session: the seq it spent, and the transport's own error, which
+  // The message write whose outcome is not known, if one has happened this
+  // session: the seq it spent, and an error over the transport's own, which
   // the refusal holds as its `cause` so the destination and status that error
   // names stay reachable without spending the refusal's display budget. Set from
   // send()'s rename, read by the next send(), which refuses rather than write a
@@ -808,14 +810,17 @@ export class FileSyncMessageLoop {
       try {
         await renameOwnTemp(deps.client(), tempPath, outPath, outName);
       } catch (err: unknown) {
-        const renameErr = renameCutOffTwice(err)
-          ? indeterminateWriteError(err, outPath)
-          : err;
-        if (!(renameErr instanceof TransportWriteIndeterminateError))
-          throw renameErr;
-        // The counter does not advance below, but this seq is spent all the same
-        // -- see the refusal at send() entry for what that costs.
+        // Only an answer says that the message did not reach its final name.
+        // After any other failure the counter does not advance, but this seq is
+        // spent all the same -- see the refusal at send() entry for what that
+        // costs.
+        if (failureCauseOf(err)?.kind === "rename-refused") throw err;
+        const undetermined = err instanceof TransportWriteIndeterminateError;
+        const renameErr = undetermined
+          ? err
+          : indeterminateWriteError(err, outPath);
         this.indeterminateWrite = { seq, error: renameErr };
+        if (!undetermined && !renameCutOffTwice(err)) throw err;
         // The transport's own rejection is caller-neutral (it names a write
         // and prescribes nothing, since the several writes reaching it
         // share no remedy). This one is a catalog cause; the transport's
@@ -1313,9 +1318,14 @@ export class FileSyncMessageLoop {
             // and must not be swallowed: re-deleting would re-hit the same
             // stall, and emit("data") below would deliver a message whose
             // consume-delete never landed, so the next poll re-emits a
-            // duplicate. Rethrown to poll()'s outer catch. Any other
-            // failure gets one retry below.
-            if (err instanceof UsageError || err instanceof HostKeyRefusedError)
+            // duplicate. Rethrown to poll()'s outer catch, as is a delete
+            // the transport has already repeated. Any other failure gets one
+            // retry below.
+            if (
+              err instanceof UsageError ||
+              err instanceof HostKeyRefusedError ||
+              operationCutOffTwice(err)
+            )
               throw err;
             // First delete failed (transiently); retry once after a
             // backoff. On abort (close() mid-poll) this.wait rejects here,
@@ -1329,7 +1339,8 @@ export class FileSyncMessageLoop {
             } catch (deleteErr: unknown) {
               if (
                 deleteErr instanceof UsageError ||
-                deleteErr instanceof HostKeyRefusedError
+                deleteErr instanceof HostKeyRefusedError ||
+                operationCutOffTwice(deleteErr)
               )
                 throw deleteErr;
               // The first attempt can take effect with its reply lost, so
@@ -1580,7 +1591,7 @@ export class FileSyncMessageLoop {
       } else {
         // Non-TOCTOU failure: a non-ENOENT error, or any error where
         // reachedGet is false (e.g., exists() or message parsing). A
-        // delete() failure reaches here only as a terminal UsageError; its
+        // delete() failure reaches here only as a terminal error; its
         // own try/catch retries a first failure once, and an
         // abort (ConnectionClosedError) is caught by the !pollerActive guard
         // above instead.
@@ -1591,13 +1602,16 @@ export class FileSyncMessageLoop {
         // format, a body-seq/filename-NNN mismatch, or a duplicate NNN) -- so
         // the poller stops before emitting rather than reschedule and re-read
         // the same file. A refused host key stops it too: a re-dial meets the
-        // same key. Any other error -- a transport hiccup -- reschedules
-        // instead, so the never-deleted retain message is reprocessed (I8).
+        // same key. So does an operation cut off on two sessions, which is not
+        // tried a third time. Any other error -- a transport hiccup --
+        // reschedules instead, so the never-deleted retain message is
+        // reprocessed (I8).
         if (
           err instanceof UsageError ||
           err instanceof ProtocolRefusalError ||
           err instanceof HostKeyRefusedError ||
-          err instanceof UnencryptedMessageRefusedError
+          err instanceof UnencryptedMessageRefusedError ||
+          operationCutOffTwice(err)
         )
           this.pollerActive = false;
         deps.emit(

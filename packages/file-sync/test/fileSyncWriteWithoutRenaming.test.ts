@@ -492,7 +492,10 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
 
   test("at a message write", async () => {
     const files = new Map<string, Buffer>();
-    const refusal = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    const refusal = Object.assign(new Error("ENOENT"), {
+      code: "ENOENT",
+      syscall: "rename",
+    });
     const a = recordingClient(files, { renameError: refusal });
     const conn = party(ID_A, a.client, {});
     conn.peerId = ID_B;
@@ -516,7 +519,7 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
       error: () =>
         Object.assign(
           new Error("EPERM: operation not permitted, rename 'a' -> 'b'"),
-          { code: "EPERM" },
+          { code: "EPERM", syscall: "rename" },
         ),
       quoted: "(EPERM: operation not permitted, rename 'a' -> 'b')",
     },
@@ -552,6 +555,17 @@ describe("with the mode off, a refused rename is the rename-refused cause", () =
     const conn = party(ID_A, a.client, {});
 
     await expect(conn.synchronize()).rejects.toBe(stalled);
+  });
+
+  test("a rename cut off with the server then out of reach is reported as itself", async () => {
+    const files = new Map<string, Buffer>();
+    const lost = Object.assign(new Error("The server could not be reached"), {
+      code: "ECONNREFUSED",
+    });
+    const a = recordingClient(files, { renameError: lost });
+    const conn = party(ID_A, a.client, {});
+
+    await expect(conn.synchronize()).rejects.toBe(lost);
   });
 
   test("a rename failure with no status or error code, a refused host key on re-dial, is reported as itself", async () => {
