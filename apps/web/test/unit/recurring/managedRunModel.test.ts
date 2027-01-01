@@ -388,11 +388,23 @@ describe("a stop", () => {
   });
 });
 
-describe("a sign-in that was not saved", () => {
-  test("is held past the run's end until it is shown, or the next run starts", () => {
+describe("the save of the sign-in a run was given", () => {
+  test("that stored it leaves no reason, and is forgotten by the next run", () => {
+    const saved = fold([
+      { type: "run-started" },
+      { type: "sign-in-save-settled", notSaved: undefined },
+    ]);
+    expect(saved.signInSaveSettled).toBe(true);
+    expect(saved.signInNotSaved).toBeUndefined();
+    expect(fold([{ type: "run-started" }], saved).signInSaveSettled).toBe(
+      false,
+    );
+  });
+
+  test("that did not is held past the run's end until it is shown, or the next run starts", () => {
     const ended = fold([
       { type: "run-started" },
-      { type: "sign-in-not-saved", reason: "It was not saved." },
+      { type: "sign-in-save-settled", notSaved: "It was not saved." },
       failedRun(1),
       { type: "run-settled" },
     ]);

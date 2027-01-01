@@ -399,7 +399,7 @@ async function conduct(
   }
 }
 
-/** `signIn` as the run takes it, with a refusal to save it told to the run's
+/** `signIn` as the run takes it, with the end of its save told to the run's
  * state. */
 function givenToRun(
   { save, ...given }: AttendedSftpSignIn,
@@ -409,10 +409,9 @@ function givenToRun(
   return {
     ...given,
     onAccepted: () =>
-      void save().then((reason) => {
-        if (reason !== undefined)
-          dispatch({ type: "sign-in-not-saved", reason });
-      }),
+      void save().then((notSaved) =>
+        dispatch({ type: "sign-in-save-settled", notSaved }),
+      ),
   };
 }
 

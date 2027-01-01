@@ -859,7 +859,9 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     completion,
     run,
     signInNotSaved:
-      load.kind === "runnable" || load.kind === "missing"
+      load.kind === "runnable" ||
+      load.kind === "missing" ||
+      load.kind === "unloadable"
         ? runState.signInNotSaved
         : undefined,
     signInNotSavedShown,

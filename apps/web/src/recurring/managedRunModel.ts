@@ -79,6 +79,9 @@ export interface ManagedRunState {
   exchangeEnded: boolean;
   /** The wait before an SFTP run connects again to a server that refused it. */
   serverRefusalWait: ServerRefusalWait | undefined;
+  /** Whether the save of the sign-in the run was given has ended, whichever
+   * way, so that what this browser holds is to be read again. */
+  signInSaveSettled: boolean;
   /** Why this browser did not save the sign-in the run was given and the
    * server accepted, until the exchange's page has shown it. */
   signInNotSaved: string | undefined;
@@ -94,6 +97,7 @@ export const MANAGED_RUN_INITIAL: ManagedRunState = {
   partnerMet: false,
   exchangeEnded: false,
   serverRefusalWait: undefined,
+  signInSaveSettled: false,
   signInNotSaved: undefined,
 };
 
@@ -109,7 +113,7 @@ export type ManagedRunAction =
   /** Escaped as a warning is, at the `onNotice` call. */
   | { type: "notice-raised"; escapedNotice: Displayable }
   | { type: "server-refusal-wait"; wait: ServerRefusalWait | undefined }
-  | { type: "sign-in-not-saved"; reason: string }
+  | { type: "sign-in-save-settled"; notSaved: string | undefined }
   | { type: "sign-in-not-saved-shown" }
   | { type: "partner-reached" }
   | { type: "data-exchange-started" }
@@ -162,8 +166,12 @@ export function managedRunReducer(
       };
     case "server-refusal-wait":
       return { ...state, serverRefusalWait: action.wait };
-    case "sign-in-not-saved":
-      return { ...state, signInNotSaved: action.reason };
+    case "sign-in-save-settled":
+      return {
+        ...state,
+        signInSaveSettled: true,
+        signInNotSaved: action.notSaved,
+      };
     case "sign-in-not-saved-shown":
       return state.signInNotSaved === undefined
         ? state

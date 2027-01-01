@@ -246,6 +246,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     rereadRecord,
     host.signInNotSaved,
     host.signInNotSavedShown,
+    runState.signInSaveSettled,
   );
   const { start: startRun, checking: preparingRun } =
     useActionAfterNetworkCheck(
@@ -430,6 +431,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               version of the app. Re-invite your partner to set up the exchange
               again.
             </p>
+            {signInNotChanged}
             <HeldRunFiles runs={held} />
             <SavedExchangesFoot />
           </>

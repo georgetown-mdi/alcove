@@ -156,15 +156,17 @@ export interface ManagedSftpSignInHost {
  * What `record`'s exchange signs in to its SFTP server with, on its page: what
  * this browser remembers, and what the operator gives for the next run. What is
  * given stays in this page's memory until a run takes it or it is remembered.
- * `rereadRecord` shows the record another tab changed. `notSavedByRun` is why a
- * run that outlived the page it was started from did not save its sign-in, which
- * this page shows from then on and reports with `notSavedShown`.
+ * `rereadRecord` shows the record another tab changed. `notSavedByRun` is why
+ * this window's run of the exchange did not save its sign-in, whichever page
+ * started the run; this page shows it from then on and reports it with
+ * `notSavedShown`. What is remembered is read again once `runSaveSettled`.
  */
 export function useManagedSftpSignIn(
   record: ManagedExchangeRecord | undefined,
   rereadRecord: () => void,
   notSavedByRun: string | undefined,
   notSavedShown: () => void,
+  runSaveSettled: boolean,
 ): ManagedSftpSignInHost {
   const sftp =
     record !== undefined && managedSftpRunTarget(record) !== undefined
@@ -198,7 +200,7 @@ export function useManagedSftpSignIn(
     }
   }, [sftp]);
   // A run or another tab may have changed the record, and what is kept with it.
-  useEffect(() => void read(), [read]);
+  useEffect(() => void read(), [read, runSaveSettled]);
 
   // A layout effect: a page with no record forgets an ended run in an effect.
   useLayoutEffect(() => {

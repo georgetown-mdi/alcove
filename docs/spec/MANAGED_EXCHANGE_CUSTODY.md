@@ -145,9 +145,9 @@ too, and it records a `"cancelled"` failure. No control stops a scheduled run
 past that check, and a removal leaves either kind to go on. A stop asked after
 the channel opened but before the check still lands, and the partner sees no
 key exchange. A run whose checks before the handshake fail on their own -- the
-stored copy, its expiry, or the input -- ends on that failure whether or not a stop was asked
-meanwhile, and records and reports it as a run no stop was asked of does; the
-operation still follows once the lock is free.
+stored copy, its expiry, or the input -- ends on that failure whether or not a
+stop was asked meanwhile, and records and reports it as a run no stop was asked
+of does; the operation still follows once the lock is free.
 
 After the stop the operation requests the lock queued rather than with
 `ifAvailable`. Web Locks grants an exclusive lock to queued requests in the

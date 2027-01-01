@@ -753,8 +753,9 @@ read it.
 
 - **What the pages show.** The exchange's page shows the run as it stands, and
   the saved-exchanges list says "Running now." How it ended is held until the
-  exchange's page has shown it and is left. Why this browser did not save the
-  sign-in an SFTP run was given is held until that page shows it.
+  exchange's page has shown it and is left. Once the save of the sign-in an SFTP
+  run was given has ended, an open exchange page reads what is saved again. Why
+  this browser did not save it is held until that page shows it.
 - **What ends it early.** [Stop this
   run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run) on the exchange's
   page; the exchange's removal, while the run waits for the partner; and the end
