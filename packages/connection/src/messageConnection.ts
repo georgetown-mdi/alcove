@@ -568,7 +568,7 @@ export class QueuedMessageConnection
   // and the rejecter that settles its awaited promise. The idle timer above
   // covers only a parked receive(); this covers the sender's encrypt-then-send
   // window, where no receive() is parked, so a mid-exchange drop in that window
-  // cannot let the event loop silently drain to exit 0. See sendWithLiveness. A
+  // cannot drain the event loop with the send unsettled. See sendWithLiveness. A
   // set (not a single handle) so a terminal path settles every in-flight send,
   // even though lockstep parks at most one at a time.
   private readonly pendingSends = new Set<SendGuard>();
