@@ -4,7 +4,7 @@ import {
   InviterExchangeSection,
   REPLACE_INVITATION_BODY,
 } from "@exchange/InviterExchangeSection";
-import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
+import { ServerJobKeepOpen } from "@exchange/RunSurface";
 import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
 import { awaitingPartner } from "@exchange/exchangeRun";
 import { invitationUsable } from "@psi/formatting";
@@ -109,7 +109,11 @@ export function ConsoleInviterExchangeSection({
     reopenHeldReason,
     tryAgainHeldReason,
   } = section;
-  const { parts, lostRunSteps } = useConsoleRunParts({
+  const {
+    parts,
+    lostRunSteps,
+    outputs: shownOutputs,
+  } = useConsoleRunParts({
     jobId,
     reattached,
     reattaching,
@@ -137,10 +141,11 @@ export function ConsoleInviterExchangeSection({
     <InviterExchangeSection
       {...section}
       {...parts}
+      outputs={shownOutputs}
       resumed={continuesOpenedExchange}
       runOutlivesPage
       keepOpen={[
-        SERVER_JOB_KEEP_OPEN_BODY,
+        <ServerJobKeepOpen />,
         ...(waiting && peerWindowBody !== undefined ? [peerWindowBody] : []),
       ]}
       failureLead={

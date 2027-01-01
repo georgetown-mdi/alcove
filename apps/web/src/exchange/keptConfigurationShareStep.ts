@@ -10,7 +10,7 @@
 import { directionForOutput } from "@psi/authoring/advancedInviteTypes";
 
 import {
-  keptConfigurationPeerWindowBody,
+  KEPT_CONFIGURATION_PEER_WINDOW_BODY,
   serverJobPeerWindowBody,
 } from "./RunSurface";
 import { partnerResultOf } from "./trustFooter";
@@ -76,9 +76,7 @@ export function shareStepStatements({
       partnerReceives: directionForOutput(terms.output) !== "inviter",
       countOnly: terms.algorithm === "psi-c",
     }),
-    peerWindowBody: serverJob
-      ? keptConfigurationPeerWindowBody(transport)
-      : undefined,
+    peerWindowBody: serverJob ? KEPT_CONFIGURATION_PEER_WINDOW_BODY : undefined,
   };
 }
 

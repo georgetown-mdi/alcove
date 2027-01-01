@@ -128,7 +128,7 @@ test("invite: file, matching, review and the created invitation, then the result
     TEST_RUN_COMPLETION,
   );
 
-  await expectHeadingFocused("Exchange complete");
+  await expectHeadingFocused("Exchange complete - 12 matched records");
   await expectStepAccessible(app.container);
   await tabTo(control("link", "Download result: results.csv"));
 });

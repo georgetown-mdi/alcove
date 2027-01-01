@@ -176,7 +176,7 @@ async function expectBothReceiptsVerify(params: {
     .element(page.getByRole("heading", { level: 1 }), {
       timeout: COMPLETION_TIMEOUT_MS,
     })
-    .toHaveTextContent("Exchange complete");
+    .toMatchTextContent("Exchange complete");
 
   const cli = await commands.signedCliOutcome();
   expect(cli.cli.killedOnDeadline, cli.cli.output).toBe(false);

@@ -37,6 +37,10 @@ import type { GeneratedInvitation, OpenedExchangeRun } from "@psi/invitation";
 import type { ComponentProps } from "react";
 import type { RunFailure } from "@exchange/runFailure";
 
+vi.mock("@tanstack/react-router", async () =>
+  (await import("./moduleMocks")).reactRouterMock(),
+);
+
 const app = createAppMount();
 
 afterEach(async () => {
@@ -247,7 +251,7 @@ describe("share screen for a console WebRTC invitation", () => {
 
   test("it says what the working folder holds and when the partner must run", async () => {
     const keptFilesNotice = "Created from the alcove.yaml in your folder.";
-    const peerWindowBody = "Yours waits about an hour for them.";
+    const peerWindowBody = "This side waits about an hour.";
     renderWebrtcShare("https://psi.alcoveproject.org", true, {
       keptFilesNotice,
       peerWindowBody,

@@ -15,6 +15,7 @@ import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
 import { ReceiptDownload } from "./ReceiptDownload";
 import { RecurringHandoff } from "./RecurringHandoff";
+import { recordInDownloads } from "./recordInDownloads";
 
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ReactNode } from "react";
@@ -72,20 +73,23 @@ export function useConsoleRunParts({
 }): {
   parts: Omit<RunSectionParts, "keepOpen">;
   lostRunSteps: ReactNode;
+  /** The run's outputs, with the record once it is known. */
+  outputs: RunOutputs | undefined;
 } {
   const done = outputs !== undefined;
   const settled = done || endedByFailure(failure);
   const connectionLost = failure?.connectionLost === true;
   const runGone = failure?.runGone === true;
-  // Asked only once the run has settled and only where the completion downloads
-  // are not already holding the pair, so the ordinary successful run makes no
-  // second request. The one answer drives both the record panel and whether the
-  // failure recoveries -- each of which DELETEs the run's folder -- confirm
-  // before doing so.
+  // Asked once the run has settled, where its downloads do not hold the record
+  // yet: the console often writes the record just after it reports the result.
+  // The one answer lists the record with the downloads or drives the record
+  // panel, and decides whether the failure recoveries -- each of which DELETEs
+  // the run's folder -- confirm before doing so.
   const recordOffer = useJobExchangeRecordOffer(
     jobId,
     settled && outputs?.record === undefined,
   );
+  const shown = recordInDownloads(outputs, recordOffer);
   // Leaving a run the console no longer has discards nothing.
   const recordConfirm = runGone
     ? undefined
@@ -127,7 +131,7 @@ export function useConsoleRunParts({
       leaveConfirm: CONSOLE_LEAVE_CONFIRM,
       runFiles: (
         <>
-          <RecordDownload offer={recordOffer} heldBy="console" />
+          <RecordDownload offer={shown.panelOffer} heldBy="console" />
           {jobId !== undefined && (
             <>
               <ReceiptDownload jobId={jobId} settled={settled} />
@@ -151,5 +155,6 @@ export function useConsoleRunParts({
         {(connectionLost || runGone) && <StartPageLink />}
       </>
     ),
+    outputs: shown.outputs,
   };
 }

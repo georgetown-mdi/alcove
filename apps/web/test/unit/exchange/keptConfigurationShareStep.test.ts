@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
-  keptConfigurationPeerWindowBody,
+  KEPT_CONFIGURATION_PEER_WINDOW_BODY,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
 import {
@@ -162,17 +162,15 @@ describe("the share step over a kept alcove.yaml", () => {
   });
 
   test("the peer window names the kept file rather than the page's peer timeout", () => {
-    expect(statements.peerWindowBody).toBe(
-      keptConfigurationPeerWindowBody("sftp"),
-    );
+    expect(statements.peerWindowBody).toBe(KEPT_CONFIGURATION_PEER_WINDOW_BODY);
     expect(statements.peerWindowBody).toContain(
-      "The working folder's alcove.yaml sets how long yours waits",
+      "The alcove.yaml in your working folder sets how long this side waits.",
     );
     expect(statements.peerWindowBody).not.toContain("2 hours");
     expect(statements.peerWindowBody).not.toContain("about");
   });
 
-  test("a webrtc token over a file-sync page names WebRTC and its partner", () => {
+  test("a webrtc token over a file-sync page names WebRTC", () => {
     const webrtc = shareStepStatements({
       invitation: invitationOf(keptTerms(), {
         channel: "webrtc",
@@ -185,10 +183,7 @@ describe("the share step over a kept alcove.yaml", () => {
       pagePeerTimeoutMs: undefined,
     });
     expect(webrtc.transport).toBe("webrtc");
-    expect(webrtc.peerWindowBody).toBe(
-      keptConfigurationPeerWindowBody("webrtc"),
-    );
-    expect(webrtc.peerWindowBody).toContain("their Alcove web app page");
+    expect(webrtc.peerWindowBody).toBe(KEPT_CONFIGURATION_PEER_WINDOW_BODY);
   });
 });
 

@@ -16,6 +16,7 @@
  * written to the folder they granted.
  */
 
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import {
@@ -414,12 +415,16 @@ function receiptSummary(receipt: RunReceiptDelivery): string {
     : "Its signed receipt is ready to download.";
 }
 
-/** What a row says about a run: its results, its signed receipt where the run
- * signed one, and its record where the folder did not take it. */
+/** What a row says about a run: its results, what to check where nothing
+ * matched, its signed receipt where the run signed one, and its record where
+ * the folder did not take it. */
 function rowSummary(entry: ParkedResultsEntry): string {
   const receipt = "receipt" in entry ? entry.receipt : undefined;
   return [
     resultsSummary(entry),
+    ...("matchedRecordCount" in entry && entry.matchedRecordCount === 0
+      ? [NO_MATCH_ADVICE]
+      : []),
     ...(receipt === undefined ? [] : [receiptSummary(receipt)]),
     ...(entry.recordNotWritten === undefined
       ? []

@@ -17,6 +17,7 @@ import { Link } from "@tanstack/react-router";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 import { describeKexSuite } from "@alcove/session/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
@@ -37,33 +38,67 @@ import {
   DISCARD_KEEPS_EXCHANGE_FILES,
   DiscardFolderList,
 } from "./discardFolder";
+import { matchingKeyCount, timeOfDayLabel } from "./exchangeRun";
 import { GENERIC_FAILURE_TITLE } from "./runFailure";
 import { RECORD_CONTENTS_NOTE } from "./recordContentsNote";
-import { timeOfDayLabel } from "./exchangeRun";
 
 import type { NoResultFileOutputs, RunOutputs } from "@psi/runOutputs";
+import type { ReactNode, Ref } from "react";
 import type { DiscardFolder } from "./discardFolder";
+import type { ExchangeRun } from "./exchangeRun";
 import type { JobExchangeRecordOfferState } from "./useJobExchangeRecordOffer";
-import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 
-/**
- * The keep-open callout body for a server-job run: the console runs the
- * exchange, so leaving the page leaves it running -- the console re-attaches
- * to it (or discards it) on return, rather than losing it. Shared by both
- * seats' run columns so the two cannot drift.
- */
-export const SERVER_JOB_KEEP_OPEN_BODY =
-  "This console is running the exchange. If you leave this page the run " +
-  "keeps going; come back here to pick it up or discard it.";
+const LEAVE_THE_PAGE =
+  "You can leave this page: the exchange keeps running. To stop it, go to the ";
+const START_PAGE = "start page";
+
+/** The text of {@link ServerJobKeepOpen}.
+ *
+ * @internal */
+export const SERVER_JOB_KEEP_OPEN_BODY = `${LEAVE_THE_PAGE}${START_PAGE}.`;
+
+/** What a run on the console says while it runs. The console runs the
+ * exchange, so leaving the page leaves it running, and the start page is where
+ * it is stopped or discarded. */
+export function ServerJobKeepOpen() {
+  return (
+    <>
+      {LEAVE_THE_PAGE}
+      <Link to="/">{START_PAGE}</Link>.
+    </>
+  );
+}
+
+const CLOSING_STOPS_BOTH =
+  "Closing or reloading this tab stops it for both of you.";
 
 /**
- * The keep-open callout body for a run this browser conducts, once the partner
- * is connected. Shared by both seats' run columns so the two cannot drift.
+ * The keep-open callout body for a run this browser conducts live, once the
+ * partner is connected. Shared by both seats' run columns so the two cannot
+ * drift.
  */
 export const BROWSER_RUN_KEEP_OPEN_BODY =
-  "Your browser is running the exchange with your partner. Closing or " +
-  "reloading this tab stops it for both of you.";
+  "Your browser is running the exchange with your partner. " +
+  CLOSING_STOPS_BOTH;
+
+/** About how long one key takes over SFTP at the default check of 5 seconds,
+ * measured on exchanges of 30 keys and up to 200 rows a side. */
+const SFTP_KEY_MS = 30_000;
+
+/** {@link BROWSER_RUN_KEEP_OPEN_BODY} for a run over SFTP, where each side
+ * checks for the other's files every few seconds: how long the run can take.
+ * An exchange that matches on all its keys at once trades a few files only. */
+export function browserSftpRunKeepOpenBody(run: ExchangeRun): string {
+  if (run.stagesAdopted !== true) return CLOSING_STOPS_BOTH;
+  const keys = matchingKeyCount(run);
+  const length =
+    keys === 0
+      ? "a few minutes"
+      : `about ${peerWindowDurationPhrase(keys * SFTP_KEY_MS)} with ` +
+        `${keys} ${keys === 1 ? "key" : "keys"}`;
+  return `An exchange over SFTP can take ${length}. ${CLOSING_STOPS_BOTH}`;
+}
 
 /**
  * The keep-open callout body while the inviter's browser waits for the
@@ -109,14 +144,15 @@ export function peerWindowDurationPhrase(ms: number): string {
   return `${minutes} minutes`;
 }
 
+const PARTNER_RUNS_TOO = "Your partner must run their side at the same time.";
+
 /**
- * The peer-coordination callout body for a server-job run: the exchange needs
- * both sides running their halves at once, and this side waits only the peer
- * timeout before it stops. The wait is the run's configured peer timeout when
- * the screen has one, else the channel's default: @alcove/connection-settings's
+ * What a server-job run says while it waits for the partner: the exchange
+ * needs both sides running at once, and this side waits only the peer timeout
+ * before it stops. The wait is the run's configured peer timeout when the
+ * screen has one, else the channel's default: @alcove/connection-settings's
  * `DEFAULT_WEBRTC_PEER_TIMEOUT_MS` for WebRTC, `DEFAULT_PEER_TIMEOUT_MS` for
- * SFTP and a shared folder. A WebRTC partner runs the web app or the
- * command-line tool, so its body names them.
+ * SFTP and a shared folder.
  */
 export function serverJobPeerWindowBody(
   channel: "sftp" | "filedrop" | "webrtc",
@@ -127,19 +163,9 @@ export function serverJobPeerWindowBody(
     (channel === "webrtc"
       ? DEFAULT_WEBRTC_PEER_TIMEOUT_MS
       : DEFAULT_PEER_TIMEOUT_MS);
-  const wait = peerWindowDurationPhrase(waitMs);
-  if (channel === "webrtc") {
-    return (
-      "Your partner's side must be open while yours runs: their Alcove web " +
-      `app page or their alcove command. Yours waits about ${wait} for them ` +
-      "before the exchange stops; if it stops, agree on a time with your " +
-      "partner and run it again."
-    );
-  }
   return (
-    "Your partner's console must run its half while yours is running. Yours " +
-    `waits about ${wait} for the partner before the exchange stops; if it ` +
-    "stops, coordinate a time and run it again."
+    `${PARTNER_RUNS_TOO} This side waits about ` +
+    `${peerWindowDurationPhrase(waitMs)}.`
   );
 }
 
@@ -148,25 +174,9 @@ export function serverJobPeerWindowBody(
  * working folder, whose peer timeout the page does not know: the body names
  * that file as what sets the wait rather than stating a duration.
  */
-export function keptConfigurationPeerWindowBody(
-  channel: "sftp" | "filedrop" | "webrtc",
-): string {
-  const wait =
-    "The working folder's alcove.yaml sets how long yours waits for " +
-    (channel === "webrtc" ? "them" : "the partner") +
-    " before the exchange stops";
-  if (channel === "webrtc") {
-    return (
-      "Your partner's side must be open while yours runs: their Alcove web " +
-      `app page or their alcove command. ${wait}; if it stops, agree on a ` +
-      "time with your partner and run it again."
-    );
-  }
-  return (
-    "Your partner's console must run its half while yours is running. " +
-    `${wait}; if it stops, coordinate a time and run it again.`
-  );
-}
+export const KEPT_CONFIGURATION_PEER_WINDOW_BODY =
+  `${PARTNER_RUNS_TOO} The alcove.yaml in your working folder sets how long ` +
+  "this side waits.";
 
 const PREVIEW_EDGE_CHARS = 8;
 const COPY_STATUS_CLEAR_MS = 2000;
@@ -349,12 +359,41 @@ export function DownloadRow({
   );
 }
 
+/** The result file's download: the one filled button of a finished run, with
+ * the name the file is saved under beside it. */
+function ResultDownload({
+  href,
+  fileName,
+  onDownload,
+}: {
+  href: string;
+  fileName: string;
+  onDownload: () => void;
+}) {
+  return (
+    <div className={styles.dlRow}>
+      <Button
+        component="a"
+        href={href}
+        download={fileName}
+        onClick={onDownload}
+        aria-label={`Download result: ${fileName}`}
+      >
+        Download result
+      </Button>
+      <span className={`${styles.mono} ${styles.wrapAnywhere}`}>
+        {fileName}
+      </span>
+    </div>
+  );
+}
+
 /**
  * What the completion headline names after "Exchange complete", or
  * undefined when this run produced nothing to name. A matched run names its
  * row count; a count-only run names the mode only, since the count itself
- * is stated once, in the inset that stands where the result would be. A
- * withheld run names neither.
+ * is stated once, in the inset under the headline. Either says so where
+ * nothing matched. A withheld run names neither.
  *
  * `count`, when present, renders in the mono voice ahead of `label`.
  *
@@ -366,6 +405,7 @@ export function completionOutcome(
   outputs: RunOutputs | undefined,
 ): { count?: number; label: string } | undefined {
   if (outputs === undefined) return undefined;
+  if (nothingMatched(outputs)) return { label: "no records matched" };
   switch (outputs.kind) {
     case "counted":
       return { label: "count only" };
@@ -387,17 +427,27 @@ export function completionOutcome(
   }
 }
 
+/** Whether this party's result says that nothing matched. A party that was given
+ * no result to count does not know. */
+function nothingMatched(outputs: RunOutputs): boolean {
+  return (
+    (outputs.kind === "matched" && outputs.matchedRecordCount === 0) ||
+    (outputs.kind === "counted" && outputs.intersectionCount === 0)
+  );
+}
+
 /** The label of what a finished run leaves in place of a result withheld by the
  * terms. */
 const RESULTS_WITHHELD = "Results withheld by the terms";
 
 /** The words a count-only run states its `count` in, which follow the figure. */
 function recordsInCommon(count: number): string {
-  return count === 1 ? "record in common." : "records in common.";
+  return count === 1 ? "record in common" : "records in common";
 }
 
 /** A completed run's headline, and what follows it: the sentence a count-only
- * or withheld run adds, and the one on its `warnings`. */
+ * or withheld run adds, what to check where nothing matched, and the sentence
+ * on its `warnings`. */
 function completionSentences(
   outputs: RunOutputs,
   warnings: number,
@@ -408,6 +458,7 @@ function completionSentences(
   const { headline, detail } = outcomeSentences(outputs);
   const details = [
     ...(detail === undefined ? [] : [detail]),
+    ...(nothingMatched(outputs) ? [NO_MATCH_ADVICE] : []),
     ...(warnings === 0 ? [] : [`${runWarningsAnnouncement(warnings)}.`]),
   ];
   return details.length === 0
@@ -434,7 +485,7 @@ function outcomeSentences(outputs: RunOutputs): {
     case "counted":
       return {
         headline,
-        detail: `${formatCount(outputs.intersectionCount)} ${recordsInCommon(outputs.intersectionCount)}`,
+        detail: `${formatCount(outputs.intersectionCount)} ${recordsInCommon(outputs.intersectionCount)}.`,
       };
     case "withheld":
       return { headline, detail: `${RESULTS_WITHHELD}.` };
@@ -455,13 +506,15 @@ export function completionLine(outputs: RunOutputs, warnings: number): string {
 export function CompletionHeading({
   outputs,
   warnings,
+  ref,
 }: {
   outputs: RunOutputs;
   warnings: number;
+  ref?: Ref<HTMLHeadingElement>;
 }) {
   const { headline, detail } = completionSentences(outputs, warnings);
   return (
-    <h1 tabIndex={-1}>
+    <h1 tabIndex={-1} ref={ref}>
       {headline}
       {detail !== undefined && <VisuallyHidden>. {detail}</VisuallyHidden>}
     </h1>
@@ -509,9 +562,10 @@ export function completionKeyExchangeReport(
 }
 
 /** The completion panel: the big "Exchange complete" line naming whatever this run
- * produced ({@link completionOutcome}) and the finished-at timestamp. It takes
- * the whole outputs shape rather than a bare number so the three outcomes cannot
- * collapse into one another here.
+ * produced ({@link completionOutcome}), what to check where nothing matched, the
+ * box of a run that left no result file ({@link NoResultFileInset}), and the
+ * finished-at timestamp. It takes the whole outputs shape rather than a bare
+ * number so the three outcomes cannot collapse into one another here.
  *
  * The two parties' `deduplicate` values are not stated here: they are shown
  * where a party agrees to the exchange, and a deduplicating pair raises its
@@ -554,6 +608,12 @@ export function DonePanel({
           )}
         </p>
       )}
+      {outputs !== undefined && nothingMatched(outputs) && (
+        <p>{NO_MATCH_ADVICE}</p>
+      )}
+      {outputs !== undefined && outputs.kind !== "matched" && (
+        <NoResultFileInset outputs={outputs} />
+      )}
       {clusters !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{clusters}</p>
       )}
@@ -576,14 +636,14 @@ export function DonePanel({
 }
 
 /** The withheld-result inset: this party contributed to the match but, by the
- * agreed terms, receives no result table, so there is nothing to download. */
+ * agreed terms, receives no result table. */
 function WithheldResultInset() {
   return (
     <div className={styles.stateInset}>
       <p className={styles.stateLabel}>{RESULTS_WITHHELD}</p>
       <p className={styles.small} style={{ margin: 0 }}>
         Your records contributed to the match. By the agreed terms, you receive
-        no result table, so there is nothing to download here.
+        no result table.
       </p>
     </div>
   );
@@ -607,13 +667,10 @@ const REPORTED_COUNT_CAVEAT =
   "check a count it is sent against a run of its own, so the figure is your " +
   "partner's word for it.";
 
-/** The count-only inset, standing where the result download would be and
- * holding the run's whole result: the count itself, what the run did not
- * produce, and -- for a seat handed a number it did not compute -- the
- * caveat that figure comes with. The count is stated here rather than in
- * the completion headline because the recovery panel renders this inset but
- * has no headline, so a count stated only there would vanish on
- * re-attachment. */
+/** The count-only inset, holding the run's whole result: the count itself, in
+ * the size the headline gives a matched count, what the run did not produce,
+ * and -- for a seat handed a number it did not compute -- the caveat that
+ * figure comes with. */
 function CountOnlyResultInset({
   count,
   countReportedByPartner,
@@ -624,23 +681,24 @@ function CountOnlyResultInset({
   return (
     <div className={styles.stateInset}>
       <p className={styles.stateLabel}>Count only</p>
-      <p className={styles.small} style={{ margin: 0 }}>
+      <p className={styles.bigCount}>
         <span className={styles.mono}>{formatCount(count)}</span>{" "}
-        {recordsInCommon(count)} This exchange reported the size of the overlap
-        and nothing else - no records were matched to each other and no columns
-        were shared - so there is no result table to download.
+        {recordsInCommon(count)}
       </p>
       {countReportedByPartner && (
-        <p className={styles.small} style={{ marginBottom: 0 }}>
-          {REPORTED_COUNT_CAVEAT}
-        </p>
+        <p className={styles.small}>{REPORTED_COUNT_CAVEAT}</p>
       )}
+      <p className={styles.small} style={{ marginBottom: 0 }}>
+        This exchange reported the size of the overlap and nothing else - no
+        records were matched to each other and no columns were shared - so there
+        is no result table to download.
+      </p>
     </div>
   );
 }
 
 /**
- * What stands where the result download would be when this run produced no result
+ * What a completed run says of its result when it produced no result
  * file: what a count-only exchange did and did not produce, or the statement that
  * the agreed terms withheld the result table. The two cases are distinct outcomes
  * -- a count-only party received exactly what its terms promised -- so a surface
@@ -670,14 +728,13 @@ export const RECEIPT_DOWNLOAD_LABEL =
 
 /** What the download links name the record and its verification keys, and the
  * caveat shown beside the keys. */
-export const RECORD_DOWNLOAD_LABEL =
-  "Download record (holds both parties' full terms)";
+export const RECORD_DOWNLOAD_LABEL = "Download record";
 export const KEYS_DOWNLOAD_LABEL = "Download verification keys";
 export const KEYS_DOWNLOAD_CAVEAT = "keep private";
 
 /**
- * Everything a completed run offers for download: the result file, or the inset
- * standing in its place for a run that produced none, followed by the disclosure
+ * Everything a completed run offers for download: the result file, when the run
+ * produced one, followed by the disclosure
  * record and its verification keys when the run wrote them, and the signed
  * receipt with both parties' fingerprints when the run signed one. Every surface that reports a completed run renders this, so all
  * of them offer the same set under the same labels and caveats.
@@ -687,8 +744,8 @@ export const KEYS_DOWNLOAD_CAVEAT = "keep private";
  * its completion heading passes none and gets no heading. The caller decides
  * WHEN the block appears -- each surface reads completion off its own state.
  *
- * `resultNote` is shown directly under the result download, or under the inset
- * in its place: what else became of the run's files, such as the copies written
+ * `resultNote` is shown directly under the result download, or in its place:
+ * what else became of the run's files, such as the copies written
  * into a recurring exchange's working folder.
  *
  * `onDownload` is told which file the operator followed a link to, for a
@@ -711,22 +768,14 @@ export function RunDownloads({
   return (
     <>
       {Heading !== undefined && <Heading>Downloads</Heading>}
-      {outputs.kind === "matched" ? (
-        <>
-          <DownloadRow
-            label="Download result"
-            href={outputs.resultsUrl}
-            fileName={outputs.resultFileName ?? RESULT_DOWNLOAD_NAME}
-            onDownload={() => onDownload?.("result")}
-          />
-          {resultNote}
-        </>
-      ) : (
-        <>
-          <NoResultFileInset outputs={outputs} />
-          {resultNote}
-        </>
+      {outputs.kind === "matched" && (
+        <ResultDownload
+          href={outputs.resultsUrl}
+          fileName={outputs.resultFileName ?? RESULT_DOWNLOAD_NAME}
+          onDownload={() => onDownload?.("result")}
+        />
       )}
+      {resultNote}
       {outputs.record !== undefined && (
         <>
           <DownloadRow
@@ -1479,11 +1528,8 @@ export function recoveredExchangeHeading(state: ReattachedRunState): string {
  * The recovery-style lead a re-attached console run shows under its
  * heading, in place of the fresh-run share framing: it names why the
  * operator is on an exchange they did not just start, and on a
- * still-running re-attachment includes the leave-and-return reassurance the
- * fresh-run keep-open callout would have. It references no Stop/Discard
- * controls, unlike the strand-recovery panel's body -- the console run
- * column has its own -- so it stays
- * control-neutral. It has no live role: {@link ReattachNotice}'s region
+ * still-running re-attachment says what the fresh-run callout would
+ * ({@link ServerJobKeepOpen}). It has no live role: {@link ReattachNotice}'s region
  * announces the swap into recovery.
  */
 function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
@@ -1499,8 +1545,7 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
       </p>
       {state === "running" && (
         <p className={styles.small}>
-          You can leave this page - the exchange keeps running here. Return to
-          this console to pick it up or discard it.
+          <ServerJobKeepOpen />
         </p>
       )}
     </div>
@@ -1721,14 +1766,23 @@ export function AnotherExchangeFoot({
   if (leaveConfirm === undefined)
     return (
       <div className={styles.workFoot}>
-        <Button component={Link} to="/quick" onClick={() => onNavigate?.()}>
+        <Button
+          component={Link}
+          to="/quick"
+          variant="default"
+          onClick={() => onNavigate?.()}
+        >
           Set up another exchange
         </Button>
       </div>
     );
   return (
     <div className={styles.workFoot}>
-      <Button aria-haspopup="dialog" onClick={() => setConfirming(true)}>
+      <Button
+        variant="default"
+        aria-haspopup="dialog"
+        onClick={() => setConfirming(true)}
+      >
         Set up another exchange
       </Button>
       <QuestionDialog

@@ -247,21 +247,22 @@ beforeAll(() => commands.requireFreshCliBuild());
 /** The screen reaches its completion heading and the CLI party exits 0; a
  * screen that stops first fails with the CLI party's own output, which states
  * why that side stopped. */
+/** The heading of a completed run, before what it produced. */
+const COMPLETE = /^Exchange complete/;
+
 async function expectCompletedWith(cliId: number): Promise<void> {
   const heading = page.getByRole("heading", { level: 1 });
   const ended = page.getByText("Exchange stopped");
   await expect
     .poll(
       () =>
-        heading.query()?.textContent === "Exchange complete" ||
+        COMPLETE.test(heading.query()?.textContent ?? "") ||
         ended.query() !== null,
       { timeout: EXCHANGE_TEST_TIMEOUT_MS - 30_000, interval: 1_000 },
     )
     .toBe(true);
   const outcome = await commands.cliSftpPartyOutcome(cliId);
-  expect(heading.query()?.textContent, outcome.output).toBe(
-    "Exchange complete",
-  );
+  expect(heading.query()?.textContent, outcome.output).toMatch(COMPLETE);
   expect(outcome, outcome.output).toMatchObject({
     exitCode: 0,
     killedOnDeadline: false,
@@ -728,7 +729,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
               timeout: EXCHANGE_TEST_TIMEOUT_MS - 30_000,
               interval: 1_000,
             })
-            .toBe("Exchange complete");
+            .toMatch(COMPLETE);
 
         const left = Object.keys(
           await commands.sharedDirectoryFiles(target.id),
@@ -1234,7 +1235,7 @@ describe("an SFTP run cut by a reload or a dropped connection", () => {
               timeout: EXCHANGE_TEST_TIMEOUT_MS - 30_000,
               interval: 1_000,
             })
-            .toBe("Exchange complete");
+            .toMatch(COMPLETE);
       },
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );

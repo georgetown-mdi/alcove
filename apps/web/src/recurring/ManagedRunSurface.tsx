@@ -506,6 +506,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <BackupMissingDisclosureAlert note={missingDisclosure} />
                 {refusedBackup === undefined ? (
                   <BusyButton
+                    variant="default"
                     mt="sm"
                     onClick={downloadUpdatedBackup}
                     busy={exportBusy}

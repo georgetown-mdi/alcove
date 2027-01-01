@@ -1106,11 +1106,6 @@
   margin: 1.2rem 0;
 }
 
-.statusPanelDone {
-  border: none;
-  padding: 0;
-}
-
 .statusPanel h2 {
   margin: 0 0 8px 0;
   font-size: 13px;
@@ -1165,8 +1160,7 @@
   animation: slide 1.1s linear infinite;
 }
 
-.progressHalted .progressBar,
-.progressDone .progressBar {
+.progressHalted .progressBar {
   animation: none;
   background: var(--app-accent);
 }
@@ -1231,8 +1225,12 @@
   margin: 1.2rem 0;
 }
 
+.donePanel .stateInset {
+  margin: 0.6rem 0 1rem;
+}
+
 .bigCount {
-  font-size: 1.5rem;
+  font-size: 1.6rem;
   font-weight: 650;
   margin: 0;
 }

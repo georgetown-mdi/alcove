@@ -1,6 +1,8 @@
 import logLibrary from "loglevel";
 import { describe, expect, it } from "vitest";
 
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
+
 import {
   describeExchangeOutcome,
   outcomeLineWriter,
@@ -108,9 +110,9 @@ describe("describeExchangeOutcome", () => {
 
 describe("zeroMatchWarning", () => {
   it("warns on a written result or a count of zero", () => {
-    expect(zeroMatchWarning({ kind: "stdout", matchedRows: 0 })).toMatch(
-      /^no records matched/,
-    );
+    const warning = zeroMatchWarning({ kind: "stdout", matchedRows: 0 });
+    expect(warning).toMatch(/^no records matched/);
+    expect(warning).toContain(NO_MATCH_ADVICE);
     expect(
       zeroMatchWarning({ kind: "file", matchedRows: 0, path: "/r.csv" }),
     ).toBeDefined();

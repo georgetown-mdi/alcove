@@ -22,6 +22,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { SAMPLE_INVITER_FILE_NAME } from "@alcove/sample-data/sampleData";
 import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
 import { decodeInvitation } from "@alcove/exchange-file/invitation";
@@ -3549,17 +3550,15 @@ describe("inviter screen", () => {
     // The panel states no deduplicate pair, a deduplicating one included.
     expect(page.getByText(/Deduplication as agreed/).query()).toBeNull();
     await expect.element(page.getByText(/^Finished /)).toBeInTheDocument();
-    // The status label's live region reaches the final "Done".
-    expect(document.querySelector(`.${styles.stageLabel}`)?.textContent).toBe(
-      "Done",
-    );
+    // The heading says the run is complete, so its status is off the page.
+    expect(document.querySelector(`.${styles.stageLabel}`)).toBeNull();
 
     // Three artifacts, three verbs: the result, the shareable record, the
     // private keys -- each caveat on the download row itself.
     const links = Array.from(
       document.querySelectorAll<HTMLAnchorElement>("a[download]"),
     );
-    expect(links.map((link) => link.textContent)).toEqual([
+    expect(links.map((link) => link.download)).toEqual([
       "results.csv",
       "alcove-record-2026-07-08T14-32.json",
       "alcove-record-2026-07-08T14-32.keys.json",
@@ -3608,6 +3607,27 @@ describe("inviter screen", () => {
       .toHaveAttribute("aria-haspopup", "dialog");
   });
 
+  test("post-create: a run that matched nothing says so, and what to check", async () => {
+    await createSealedInvitation();
+    const call = lifecycleCall(0);
+    call.onStage("waiting for peer");
+    call.onResult(
+      {
+        kind: "matched" as const,
+        resultsUrl: URL.createObjectURL(new Blob(["a,b\n"])),
+        matchedRecordCount: 0,
+      },
+      TEST_RUN_COMPLETION,
+    );
+
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete - no records matched");
+    await expect
+      .element(page.getByText(NO_MATCH_ADVICE, { exact: true }))
+      .toBeVisible();
+  });
+
   test("post-create: a one-sided exchange states the withheld-result caveat", async () => {
     await createSealedInvitation();
     const call = lifecycleCall(0);
@@ -3634,7 +3654,7 @@ describe("inviter screen", () => {
       .element(
         page.getByText(
           "Your records contributed to the match. By the agreed terms, you " +
-            "receive no result table, so there is nothing to download here.",
+            "receive no result table.",
         ),
       )
       .toBeInTheDocument();
@@ -3669,20 +3689,19 @@ describe("inviter screen", () => {
       TEST_RUN_COMPLETION,
     );
 
-    // The count is the run's whole result, so it is stated -- once, where the
-    // result download would be. The headline names the mode rather than repeating
-    // the figure.
+    // The count is the run's whole result, so it is stated -- once, in the
+    // inset. The headline names the mode rather than repeating the figure.
     await expect
       .element(page.getByText("Count only", { exact: true }))
       .toBeInTheDocument();
     // Scoped to the inset: the settled ledger's receive row states the same count
     // in its own words, so a bare figure match resolves to both.
     await expect
-      .element(page.getByText(/1,847\s+records in common\. This exchange/))
+      .element(page.getByText(/^1,847\s+records in common$/))
       .toBeInTheDocument();
-    const headline =
-      document.querySelector(`.${styles.bigCount}`)?.textContent ?? "";
-    expect(headline).toBe("Exchange complete - count only");
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete - count only");
     // Nothing here displays as the withheld helper's outcome: this party received
     // exactly what its terms promised.
     expect(document.body.textContent).not.toContain(
@@ -3724,7 +3743,7 @@ describe("inviter screen", () => {
       TEST_RUN_COMPLETION,
     );
     await expect
-      .element(page.getByText(/^1\s+record in common\. This exchange/))
+      .element(page.getByText(/^1\s+record in common$/))
       .toBeInTheDocument();
   });
 
@@ -3745,7 +3764,7 @@ describe("inviter screen", () => {
     );
 
     await expect
-      .element(page.getByText(/1,847\s+records in common\. This exchange/))
+      .element(page.getByText(/^1,847\s+records in common$/))
       .toBeInTheDocument();
     await expect
       .element(

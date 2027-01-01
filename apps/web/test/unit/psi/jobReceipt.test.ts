@@ -2,11 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import {
   RECEIPT_AVAILABILITY_UNANSWERED_LIMIT,
+  RECEIPT_UNNAMED_LIMIT,
   askJobReceiptOffer,
   fetchJobReceiptOffer,
 } from "@psi/jobClient/jobReceipt";
-
-import type { JobReceiptOffer } from "@psi/jobClient/jobReceipt";
 
 const CREATED_AT = "2026-07-08T14:32:00.000Z";
 const RECORD_STAMP = "2026-07-08T14-32-00-000Z";
@@ -22,7 +21,7 @@ const statusResponse =
       }),
     );
 
-function offerFor(body: unknown): Promise<JobReceiptOffer> {
+function offerFor(body: unknown) {
   return fetchJobReceiptOffer("job-1", statusResponse(body));
 }
 
@@ -266,6 +265,68 @@ describe("the receipt ask's bound on a console that stops answering", () => {
     ).resolves.toEqual({ kind: "none" });
 
     expect(asks()).toBe(1);
+  });
+
+  /** A receipt whose run's record is still to be written. */
+  const recordToCome = () =>
+    new Response(
+      JSON.stringify({
+        status: "succeeded",
+        receiptRequested: true,
+        receiptAvailable: true,
+        recordAvailable: false,
+        recordUnavailableReason: "not-settled",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+
+  const recordWritten = () =>
+    new Response(
+      JSON.stringify({
+        status: "succeeded",
+        receiptRequested: true,
+        receiptAvailable: true,
+        recordAvailable: true,
+        recordCreatedAt: CREATED_AT,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+
+  test("a receipt found before the record takes the record's name", async () => {
+    const { fetchImpl, asks } = scriptedFetch([recordToCome, recordWritten]);
+    const waits: Array<number> = [];
+
+    await expect(
+      askJobReceiptOffer("job-1", new AbortController().signal, {
+        fetchImpl,
+        delay: recordWaits(waits),
+      }),
+    ).resolves.toEqual({
+      kind: "available",
+      receiptUrl: "/api/jobs/job-1/receipt",
+      receiptFileName: `alcove-receipt-${RECORD_STAMP}.json`,
+    });
+
+    expect(asks()).toBe(2);
+    expect(waits).toHaveLength(1);
+  });
+
+  test("a receipt whose record never comes is offered under the job id", async () => {
+    const { fetchImpl, asks } = scriptedFetch([recordToCome]);
+
+    await expect(
+      askJobReceiptOffer("job-1", new AbortController().signal, {
+        fetchImpl,
+        delay: noWait,
+      }),
+    ).resolves.toEqual({
+      kind: "available",
+      receiptUrl: "/api/jobs/job-1/receipt",
+      receiptFileName: "alcove-receipt-job-1.json",
+    });
+
+    expect(asks()).toBe(RECEIPT_UNNAMED_LIMIT);
+    expect(RECEIPT_UNNAMED_LIMIT).toBeLessThanOrEqual(10);
   });
 
   test("an already-stopped ask asks nothing at all", async () => {

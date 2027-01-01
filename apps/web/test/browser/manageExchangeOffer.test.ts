@@ -111,8 +111,8 @@ describe("manage-exchange offer refusal", () => {
     await expect
       .element(
         page
-          .getByText("Your one-off exchange is unaffected", { exact: false })
-          .first(),
+          .getByText("The exchange was not saved. Try again.", { exact: true })
+          .last(),
       )
       .toBeInTheDocument();
     await expect

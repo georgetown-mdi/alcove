@@ -1,9 +1,10 @@
 import {
-  SERVER_JOB_KEEP_OPEN_BODY,
+  ServerJobKeepOpen,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
 import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { awaitingPartner } from "@exchange/exchangeRun";
 
 import { BackToEditingButton } from "./ReopenConfigurationButton";
 import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
@@ -60,8 +61,12 @@ export function ConsoleAcceptorExchangeSection({
       outcome: PartnerCertificateTrustEnding,
     ) => void;
   }) {
-  const { invitation, outputs, failure } = section;
-  const { parts, lostRunSteps } = useConsoleRunParts({
+  const { invitation, run, outputs, failure } = section;
+  const {
+    parts,
+    lostRunSteps,
+    outputs: shownOutputs,
+  } = useConsoleRunParts({
     jobId,
     reattached,
     reattaching,
@@ -72,6 +77,7 @@ export function ConsoleAcceptorExchangeSection({
     <AcceptorExchangeSection
       {...section}
       {...parts}
+      outputs={shownOutputs}
       // A console accept runs `alcove accept` inside the create, and the job has
       // no record to recover until that create returns its id.
       runOutlivesPage={jobId !== undefined}
@@ -79,11 +85,15 @@ export function ConsoleAcceptorExchangeSection({
         jobId === undefined
           ? [CONSOLE_ACCEPT_CHECK_BODY]
           : [
-              SERVER_JOB_KEEP_OPEN_BODY,
-              serverJobPeerWindowBody(
-                invitation.endpoint.channel,
-                peerTimeoutMs,
-              ),
+              <ServerJobKeepOpen />,
+              ...(awaitingPartner(run)
+                ? [
+                    serverJobPeerWindowBody(
+                      invitation.endpoint.channel,
+                      peerTimeoutMs,
+                    ),
+                  ]
+                : []),
             ]
       }
       failureLead={

@@ -7,7 +7,11 @@ import {
   FailureRecoveryButton,
   START_PAGE_LABEL,
 } from "./RunSurface";
-import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
+import {
+  RunHeading,
+  RunSectionTail,
+  useRunHeadingFocus,
+} from "./RunSectionTail";
 import { acceptorRetryAllowed } from "./useAcceptorExchange";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
@@ -145,13 +149,7 @@ export function AcceptorExchangeSection({
     focusOnMount: true,
   });
 
-  const title =
-    heldRun?.heading ??
-    (phase === "done"
-      ? "Exchange complete"
-      : failure !== undefined
-        ? stoppedHeading
-        : "Exchange in progress");
+  const title = failure !== undefined ? stoppedHeading : "Exchange in progress";
 
   if (heldRun?.reattachedRun === true && failure !== undefined)
     return heldRun.failed(retryable ? onTryAgain : undefined);
@@ -160,9 +158,13 @@ export function AcceptorExchangeSection({
 
   return (
     <>
-      <h1 tabIndex={-1} ref={headingRef}>
-        {title}
-      </h1>
+      <RunHeading
+        ref={headingRef}
+        title={title}
+        heldRun={heldRun}
+        outputs={outputs}
+        warnings={runWarnings}
+      />
       {/* Run status rather than a notice: the pair the terms exchange fixed
           is shown beneath the heading from the moment it is known until the
           run completes, where a party turned deduplication on. */}
@@ -241,6 +243,7 @@ export function AcceptorExchangeSection({
         failure={failure}
         warnings={runWarnings}
         notices={runNotices}
+        heldRun={heldRun}
         discardFolder={discardFolder}
         onAbandon={onAbandon}
         {...tail}

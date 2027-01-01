@@ -16,7 +16,11 @@ import {
   FailureRecoveryButton,
   START_PAGE_LABEL,
 } from "./RunSurface";
-import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
+import {
+  RunHeading,
+  RunSectionTail,
+  useRunHeadingFocus,
+} from "./RunSectionTail";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { awaitingPartner } from "./exchangeRun";
 import { invitationReach } from "./invitationReach";
@@ -234,16 +238,13 @@ export function InviterExchangeSection({
     invitationReach(minted.deepLink) !== "anywhere";
 
   const title =
-    heldRun?.heading ??
-    (phase === "done"
-      ? "Exchange complete"
-      : failure !== undefined
-        ? stoppedHeading
-        : phase === "running"
-          ? "Exchange in progress"
-          : resumed
-            ? "Waiting for your partner"
-            : "Your invitation is ready");
+    failure !== undefined
+      ? stoppedHeading
+      : phase === "running"
+        ? "Exchange in progress"
+        : resumed
+          ? "Waiting for your partner"
+          : "Your invitation is ready";
 
   if (heldRun?.reattachedRun === true && failure !== undefined)
     return heldRun.failed(retryable ? onTryAgain : undefined);
@@ -252,9 +253,13 @@ export function InviterExchangeSection({
 
   return (
     <>
-      <h1 tabIndex={-1} ref={headingRef}>
-        {title}
-      </h1>
+      <RunHeading
+        ref={headingRef}
+        title={title}
+        heldRun={heldRun}
+        outputs={outputs}
+        warnings={warnings}
+      />
       {/* Run status rather than a notice: the pair the terms exchange fixed
           is shown beneath the heading from the moment it is known until the
           run completes, where a party turned deduplication on. */}
@@ -424,6 +429,7 @@ export function InviterExchangeSection({
         failure={failure}
         warnings={warnings}
         notices={notices}
+        heldRun={heldRun}
         discardFolder={discardFolder}
         onAbandon={onAbandon}
         {...tail}

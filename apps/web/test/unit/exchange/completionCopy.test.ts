@@ -37,6 +37,7 @@ import {
 } from "@console/ReceiptDownload";
 
 import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/records/exchangeRecord";
+import { NO_MATCH_ADVICE } from "@alcove/exchange/noMatchAdvice";
 import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 
 import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
@@ -118,6 +119,18 @@ describe("completionKeyExchangeReport", () => {
 });
 
 describe("completionLine", () => {
+  test("says what to check where nothing matched, and only there", () => {
+    for (const outputs of [matched(0), counted(0)])
+      expect(completionLine(outputs, 0)).toContain(NO_MATCH_ADVICE);
+    for (const outputs of [
+      matched(3),
+      counted(3),
+      matched(undefined),
+      { kind: "withheld" } as const,
+    ])
+      expect(completionLine(outputs, 0)).not.toContain(NO_MATCH_ADVICE);
+  });
+
   test("says how many warnings the run reported after its outcome", () => {
     const plain = completionLine(matched(3), 0);
     expect(completionLine(matched(3), 1)).toBe(
@@ -142,8 +155,7 @@ describe("completionOutcome", () => {
 
   test("names the count-only mode and leaves the figure to the inset", () => {
     // The count is the run's whole result and belongs where the result would be.
-    // Stating it in the headline as well would print one number twice, and stating
-    // it ONLY there would lose it on the recovery panel, which has no headline.
+    // Stating it in the headline as well would print one number twice.
     const outcome = completionOutcome(counted(1847));
     expect(outcome).toEqual({ label: "count only" });
     expect(outcome?.count).toBeUndefined();
@@ -153,7 +165,14 @@ describe("completionOutcome", () => {
     // A helper received nothing and a count-only party received exactly what its
     // terms promised, so the two must not look alike here either.
     expect(completionOutcome({ kind: "withheld" })).toBeUndefined();
-    expect(completionOutcome(counted(0))).toEqual({ label: "count only" });
+    expect(completionOutcome(counted(3))).toEqual({ label: "count only" });
+  });
+
+  test("says that no records matched in place of a zero", () => {
+    for (const outputs of [matched(0), counted(0)])
+      expect(completionOutcome(outputs)).toEqual({
+        label: "no records matched",
+      });
   });
 
   test("names nothing for a run with no outputs at all", () => {

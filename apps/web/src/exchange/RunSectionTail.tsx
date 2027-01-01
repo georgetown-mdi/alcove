@@ -4,6 +4,7 @@ import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
   AnotherExchangeFoot,
+  CompletionHeading,
   DonePanel,
   RunDownloads,
   RunWarningsAlert,
@@ -12,10 +13,10 @@ import { StatusPanel } from "./StatusPanel";
 import { awaitingPartner } from "./exchangeRun";
 import { endedByFailure } from "./runFailure";
 
+import type { ReactNode, Ref } from "react";
 import type { RunDownloadItem, UntakenRecordConfirm } from "./RunSurface";
 import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
-import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
@@ -35,6 +36,7 @@ export interface HeldRun {
 
 /** What each app passes the results tail. */
 interface RunTailParts {
+  heldRun?: HeldRun;
   /** The exchange record and whatever else the app keeps of the run, under the
    * downloads. */
   runFiles: ReactNode;
@@ -49,13 +51,12 @@ interface RunTailParts {
 
 /** What each app passes the inviter's and the acceptor's run section alike. */
 export interface RunSectionParts extends RunTailParts {
-  heldRun?: HeldRun;
   /** Shown under the heading through every phase. */
   runNotice?: ReactNode;
   /** The heading of a failed run, "Exchange stopped" where undefined. */
   stoppedHeading?: string;
   /** What the callout under "Keep this tab open." says, by paragraph. */
-  keepOpen: ReadonlyArray<string>;
+  keepOpen: ReadonlyArray<ReactNode>;
   /** Whether the run goes on once this page is left, as one the console
    * runs does: the page then does not ask to be kept open. */
   runOutlivesPage?: boolean;
@@ -115,6 +116,40 @@ export function useRunHeadingFocus({
 }
 
 /**
+ * The h1 of every run section: once the run is complete what it produced, and
+ * otherwise `title`. A run the app already held keeps the heading that says so,
+ * and {@link RunSectionTail} then states the outcome.
+ */
+export function RunHeading({
+  title,
+  heldRun,
+  outputs,
+  warnings,
+  ref,
+}: {
+  title: string;
+  heldRun: HeldRun | undefined;
+  outputs: RunOutputs | undefined;
+  warnings: ReadonlyArray<string>;
+  ref: Ref<HTMLHeadingElement>;
+}) {
+  const shown = heldRun?.heading;
+  if (outputs !== undefined && shown === undefined)
+    return (
+      <CompletionHeading
+        outputs={outputs}
+        warnings={runWarningsToShow(warnings, false).length}
+        ref={ref}
+      />
+    );
+  return (
+    <h1 tabIndex={-1} ref={ref}>
+      {shown ?? title}
+    </h1>
+  );
+}
+
+/**
  * The results tail every run section ends with: the completion panel, the
  * run's warnings, the status panel, the downloads, what the app keeps of the
  * run, and the workfoot out to a new exchange. The status panel keeps one
@@ -126,6 +161,7 @@ export function RunSectionTail({
   failure,
   warnings,
   notices,
+  heldRun,
   runFiles,
   onDownload,
   leaveConfirm,
@@ -148,7 +184,13 @@ export function RunSectionTail({
   );
   return (
     <>
-      {done && <DonePanel outputs={outputs} finishedAt={run.finishedAt} />}
+      {done && (
+        <DonePanel
+          outputs={outputs}
+          finishedAt={run.finishedAt}
+          headline={heldRun?.heading !== undefined}
+        />
+      )}
       <RunWarningsAlert
         warnings={shownWarnings}
         notices={notices}

@@ -8,6 +8,7 @@ import {
   BROWSER_RUN_KEEP_OPEN_BODY,
   CHANGE_SFTP_CONNECTION_LABEL,
   FailureRecoveryButton,
+  browserSftpRunKeepOpenBody,
 } from "@exchange/RunSurface";
 import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
 import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/webFailureRemedy";
@@ -61,7 +62,7 @@ export function WebAcceptorExchangeSection({
    * (`useServerRefusalNotice`), rendered through every phase. */
   serverRefusalNotice?: ReactNode;
 }) {
-  const { invitation, outputs, failure, onFixColumns } = section;
+  const { invitation, run, outputs, failure, onFixColumns } = section;
   const parts = useWebRunParts(outputs, runRecord);
   const [relayTurnedOn, setRelayTurnedOn] = useState(false);
   useEffect(() => {
@@ -94,7 +95,11 @@ export function WebAcceptorExchangeSection({
       {...parts}
       onTryAgain={secretRetry.retry}
       runNotice={serverRefusalNotice}
-      keepOpen={[BROWSER_RUN_KEEP_OPEN_BODY]}
+      keepOpen={[
+        invitation.endpoint.channel === "sftp"
+          ? browserSftpRunKeepOpenBody(run)
+          : BROWSER_RUN_KEEP_OPEN_BODY,
+      ]}
       beforeRetry={
         <>
           {noShow && (
