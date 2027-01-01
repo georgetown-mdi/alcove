@@ -165,7 +165,8 @@ export interface ManagedRunFailure {
     | ManagedFailedTier
     | ManagedLiveFailureKind
     | BenignRerunOutcome
-    | "saved-address-refused";
+    | "saved-address-refused"
+    | "stopped-while-exchanging";
   /** The surface title. */
   title: string;
   /** The operator-facing message. */
@@ -327,9 +328,11 @@ const STOPPED_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
-/** A run the operator stopped once it had begun to exchange data. */
+/** A run the operator stopped once it had begun to exchange data. Its kind is
+ * its own, since a page that leaves a `"stopped"` run unsaid still says what
+ * this one may have sent. */
 const STOPPED_WHILE_EXCHANGING_FAILURE: ManagedRunFailure = {
-  kind: "stopped",
+  kind: "stopped-while-exchanging",
   title: "You stopped this run",
   message:
     "Your partner's run ends too. Some of your columns may have been sent. " +
@@ -765,6 +768,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "terms-change": "withheld",
   "already-running": "withheld",
   stopped: "withheld",
+  "stopped-while-exchanging": "withheld",
   missed: "withheld",
   storage: "withheld",
   "partial-rotation": "withheld",

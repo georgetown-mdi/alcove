@@ -450,6 +450,13 @@ export function clearAttendedRunFailure(id: string): void {
   if (run !== undefined) dispatch(run, { type: "failure-cleared" });
 }
 
+/** The exchange's page took over saying why the sign-in its run was given was
+ * not saved. */
+export function noteSignInNotSavedShown(id: string): void {
+  const run = shownRuns.get(id);
+  if (run !== undefined) dispatch(run, { type: "sign-in-not-saved-shown" });
+}
+
 /**
  * The page that showed the run `key` no longer does. Where the run has ended its
  * outcome was seen and is forgotten, and the files the folder did not take are

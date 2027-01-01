@@ -37,6 +37,7 @@ import {
   managedWindowRunStage,
 } from "@psi/managed/managedWindowRuns";
 import { failedRun, missedRun } from "@psi/managed/managedRunRotate";
+import { AFTER_OTHER_LINES_MS } from "@components/useDeferredAnnouncement";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { STANDING_CONDITION_CLEAR_LABEL } from "@recurring/managedStandingConditionModel";
@@ -83,6 +84,7 @@ const driver = vi.hoisted(
     handshakeStampFails: boolean;
     held: Promise<void> | undefined;
     waitsForStop: boolean;
+    cutIn: "key exchange" | "data exchange" | undefined;
   } => ({
     runs: 0,
     persistFailsFirstRun: false,
@@ -90,6 +92,7 @@ const driver = vi.hoisted(
     handshakeStampFails: false,
     held: undefined,
     waitsForStop: false,
+    cutIn: undefined,
   }),
 );
 
@@ -159,8 +162,30 @@ vi.mock("@psi/managed/managedRunDriver", async () => {
   const store = await import("@psi/managed/managedExchangeStore");
   const windowRuns = await import("@psi/managed/managedWindowRuns");
   return {
-    runManagedExchangeInBrowser: async (config: { record: { id: string } }) => {
+    runManagedExchangeInBrowser: async (config: {
+      record: { id: string };
+      signal?: AbortSignal;
+      options?: { onDataExchangeStart?: () => void };
+    }) => {
       driver.runs += 1;
+      // A run that has met its partner, ended only by the page's stop.
+      if (driver.cutIn !== undefined) {
+        const listed = windowRuns.enterManagedWindowRun(
+          config.record.id,
+          new AbortController(),
+        );
+        try {
+          listed.enterKeyExchange();
+          if (driver.cutIn === "data exchange")
+            config.options?.onDataExchangeStart?.();
+          await new Promise<void>((resolve) => {
+            config.signal?.addEventListener("abort", () => resolve());
+          });
+        } finally {
+          listed.release();
+        }
+        throw new Error("the connection closed");
+      }
       // A run waiting for its partner, ended only by the window's stop.
       if (driver.waitsForStop) {
         const stop = new AbortController();
@@ -301,6 +326,7 @@ beforeEach(async () => {
   driver.handshakeStampFails = false;
   driver.held = undefined;
   driver.waitsForStop = false;
+  driver.cutIn = undefined;
   clearWrite.fails = false;
   clearWrite.held = undefined;
   scheduleWrite.fails = false;
@@ -876,6 +902,58 @@ describe("the suspected-compromise answer", () => {
       COMPROMISE_RUN_GOES_ON_NOTE,
     );
     expect((await getManagedExchange(failed.id))?.schedule).toBeUndefined();
+  });
+
+  /** Run from the page to where `driver.cutIn` says, answer, then stop it. */
+  async function stopAfterTheAnswer(
+    cutIn: NonNullable<typeof driver.cutIn>,
+  ): Promise<void> {
+    driver.cutIn = cutIn;
+    const failed = await failedScheduledExchange();
+    app.render(createElement(ManagedRunSurface, { id: failed.id }));
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(runButton).toBeEnabled();
+    await runButton.click();
+    await vi.waitFor(() => {
+      expect(managedWindowRunStage(failed.id)).toBe("exchanging");
+    });
+    await suspectCompromise().click();
+    await expect
+      .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE).first())
+      .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Stop this run" }).click();
+    await expect.element(runButton).toBeEnabled();
+    await flushPendingUpdates();
+    await expect
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE).first())
+      .toBeInTheDocument();
+  }
+
+  const stopSpoken = () => page.getByTestId("stop-announcement");
+
+  test("given while a run exchanges, leaves a later stop to show and speak what may have been sent", async () => {
+    await stopAfterTheAnswer("data exchange");
+
+    await expect
+      .element(page.getByText("You stopped this run", { exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(stopSpoken())
+      .toHaveTextContent(
+        "You stopped this run. Your partner's run ends too. Some of your columns may have been sent. Check the accounting of disclosures.",
+      );
+  });
+
+  test("given during the key exchange, keeps the advice of a later stop to run it again off the page", async () => {
+    await stopAfterTheAnswer("key exchange");
+
+    expect(app.container.textContent).not.toContain("This run was stopped");
+    expect(app.container.textContent).not.toContain("Run it again");
+    await new Promise((resolve) =>
+      setTimeout(resolve, 2 * AFTER_OTHER_LINES_MS),
+    );
+    expect(stopSpoken().element().textContent).toBe("");
   });
 
   test("a record an earlier build put on hold opens with its schedule off and every act on offer", async () => {

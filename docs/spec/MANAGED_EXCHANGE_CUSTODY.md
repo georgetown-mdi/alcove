@@ -128,22 +128,24 @@ ownership](../notes/managed-exchange-design.md#single-device-ownership).
 A re-invite or a relay enrollment refused by a run in the same app window that
 is still waiting for its partner offers one control that stops that run and
 then performs the operation ("Stop the waiting run and re-invite", "Stop the
-waiting run and enroll"). **Stop this run** on the exchange's page, and the
-removal of the exchange in the run's own window, make the same stop with no
-operation to follow. The run decides whether the stop lands, not the
-page. Each run has its own stop, and is listed in its window's runs from
-taking the lock to releasing it (`apps/web/src/psi/managed/managedWindowRuns.ts`).
+waiting run and enroll"). **Stop this run**, which the exchange's page offers for
+a run the operator started and not for a scheduled one, and the removal of the
+exchange in the run's own window, make the same stop with no operation to
+follow. The run decides whether the stop lands, not the page. Each run has its
+own stop, and is listed in its window's runs from taking the lock to releasing
+it (`apps/web/src/psi/managed/managedWindowRuns.ts`).
 Inside the lock, immediately before its key exchange starts, where a responder
 run writes the [rotation-in-flight marker](#the-rotation-in-flight-marker),
 the run checks for a stop, whatever its role: one asked
 before that check ends the run with nothing rotated and nothing recorded, and
 one asked after it is refused, the page then stating that the run is
-exchanging data with the partner. There, **Stop this run** cancels the run
-instead: its connection closes, which ends the partner's run too, and it records
-a `"cancelled"` failure. A removal leaves such a run to go on. A stop asked after the channel opened but
-before the check still lands, and the partner sees no key exchange. A run
-whose checks before the handshake fail on their own -- the stored copy, its
-expiry, or the input -- ends on that failure whether or not a stop was asked
+exchanging data with the partner. There, **Stop this run** cancels a run the
+operator started instead: its connection closes, which ends the partner's run
+too, and it records a `"cancelled"` failure. No control stops a scheduled run
+past that check, and a removal leaves either kind to go on. A stop asked after
+the channel opened but before the check still lands, and the partner sees no
+key exchange. A run whose checks before the handshake fail on their own -- the
+stored copy, its expiry, or the input -- ends on that failure whether or not a stop was asked
 meanwhile, and records and reports it as a run no stop was asked of does; the
 operation still follows once the lock is free.
 

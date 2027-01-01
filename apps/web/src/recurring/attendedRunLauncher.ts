@@ -66,14 +66,24 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
 
 const log = getLogger("attendedRunLauncher");
 
+/** What the operator gave an SFTP run to sign in with. */
+export interface AttendedSftpSignIn extends Omit<
+  GivenSftpSignIn,
+  "onAccepted"
+> {
+  /** Saves it in this browser once the server has accepted it, where that was
+   * chosen, and resolves to why it was not saved. The page that gave it may be
+   * gone by then, so the run keeps the answer. */
+  save?: () => Promise<string | undefined>;
+}
+
 /** What a page starts a run with. */
 export interface AttendedRunStart {
   /** The record as the page holds it, which stands in where the store's own
    * cannot be read. */
   record: RunnableManagedExchangeRecord;
   source: ManagedInputSource;
-  /** What the operator gave an SFTP run to sign in with. */
-  sftpSignIn?: GivenSftpSignIn;
+  sftpSignIn?: AttendedSftpSignIn;
 }
 
 /** Start a run, unless one this window started of the same exchange is in
@@ -186,7 +196,9 @@ async function conduct(
           },
           attended.questionsWithdrawn,
         ),
-      ...(sftpSignIn !== undefined && { sftpSignIn }),
+      ...(sftpSignIn !== undefined && {
+        sftpSignIn: givenToRun(sftpSignIn, dispatch),
+      }),
     });
     attended.exchangeEnded();
     const directory = launched.workingDirectoryHandle;
@@ -385,6 +397,23 @@ async function conduct(
   } finally {
     attended.end();
   }
+}
+
+/** `signIn` as the run takes it, with a refusal to save it told to the run's
+ * state. */
+function givenToRun(
+  { save, ...given }: AttendedSftpSignIn,
+  dispatch: AttendedRun["dispatch"],
+): GivenSftpSignIn {
+  if (save === undefined) return given;
+  return {
+    ...given,
+    onAccepted: () =>
+      void save().then((reason) => {
+        if (reason !== undefined)
+          dispatch({ type: "sign-in-not-saved", reason });
+      }),
+  };
 }
 
 const RECORD_KINDS = ["record", "keys"] as const;

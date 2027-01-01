@@ -388,6 +388,23 @@ describe("a stop", () => {
   });
 });
 
+describe("a sign-in that was not saved", () => {
+  test("is held past the run's end until it is shown, or the next run starts", () => {
+    const ended = fold([
+      { type: "run-started" },
+      { type: "sign-in-not-saved", reason: "It was not saved." },
+      failedRun(1),
+      { type: "run-settled" },
+    ]);
+    expect(ended.signInNotSaved).toBe("It was not saved.");
+    for (const action of [
+      { type: "sign-in-not-saved-shown" },
+      { type: "run-started" },
+    ] satisfies ReadonlyArray<ManagedRunAction>)
+      expect(fold([action], ended).signInNotSaved).toBeUndefined();
+  });
+});
+
 describe("the wait before a server that refused the run is asked again", () => {
   test("is held until it is over, or the exchange is", () => {
     const wait: ServerRefusalWait = {

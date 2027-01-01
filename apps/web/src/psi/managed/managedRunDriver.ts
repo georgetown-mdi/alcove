@@ -356,9 +356,10 @@ export interface ManagedRunDriverConfig {
  * ({@link fileTerminatedDisclosure}).
  *
  * Each call is one run with its own stop: a controller that `config.signal`
- * aborts too, which this window's re-invite or relay enrollment aborts while
- * the run waits for its partner ({@link ./managedWindowRuns.ts}). A stopped
- * run raises `ManagedRunStoppedError` and records nothing.
+ * aborts too, and that a stop made in this window aborts while the run waits
+ * for its partner ({@link ./managedWindowRuns.ts}). A run stopped while it
+ * waits raises `ManagedRunStoppedError` and records nothing; one that
+ * `config.signal` cuts later fails, and is recorded as `cancelled`.
  */
 export function runManagedExchangeInBrowser(
   config: ManagedRunDriverConfig,

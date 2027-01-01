@@ -241,7 +241,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // What the press's own prompt did is carried to the run it starts, so the
   // run's read does not ask a second time after a refusal.
   const pressAsked = useRef(false);
-  const sftpSignIn = useManagedSftpSignIn(record, rereadRecord);
+  const sftpSignIn = useManagedSftpSignIn(
+    record,
+    rereadRecord,
+    host.signInNotSaved,
+    host.signInNotSavedShown,
+  );
   const { start: startRun, checking: preparingRun } =
     useActionAfterNetworkCheck(
       () => run(pressAsked.current, sftpSignIn.take()),
@@ -256,8 +261,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const confirmationGated = managedConfirmationGranted(recovery, liveFailure);
   const { compromiseAnswer } = recovery;
   const answering = compromiseAnswer === "writing";
-  // The advice states the stop itself, and the stopped run's own alert says to
-  // run the exchange again, which the advice warns against.
+  // The alert of a run stopped before it exchanged data says to run it again,
+  // which the advice warns against.
   const stoppedByAnswer =
     compromiseAnswer !== "none" && failure?.kind === "stopped";
   const standingSettled = recovery.standing.settled;

@@ -30,6 +30,7 @@ import {
   managedRunRetryable,
   managedRunTierFailure,
   recordedRunFailure,
+  stoppedRunFailure,
   termsChangeTakenOnFailure,
   withShownCause,
 } from "@recurring/managedRunLaunchModel";
@@ -711,6 +712,14 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(failure.kind).toBe("stopped");
     expect(failure.title).toBe("This run was stopped");
     expect(failure.recovery).toBe("none");
+  });
+
+  test("a stop during the key exchange is that state too, and one during the data exchange is told from it by its kind", () => {
+    expect(stoppedRunFailure(false).kind).toBe("stopped");
+    const cut = stoppedRunFailure(true);
+    expect(cut.kind).toBe("stopped-while-exchanging");
+    expect(cut.recovery).toBe("none");
+    expect(cut.message).not.toContain("Run it again");
   });
 
   test("a partner who never arrived is the benign no-show state, not the transport copy", () => {
@@ -3170,6 +3179,7 @@ describe("the launch error a classified state shows", () => {
     "terms-change": "withheld",
     "already-running": "withheld",
     stopped: "withheld",
+    "stopped-while-exchanging": "withheld",
     missed: "withheld",
     storage: "withheld",
     "partial-rotation": "withheld",

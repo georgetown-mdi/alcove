@@ -79,6 +79,9 @@ export interface ManagedRunState {
   exchangeEnded: boolean;
   /** The wait before an SFTP run connects again to a server that refused it. */
   serverRefusalWait: ServerRefusalWait | undefined;
+  /** Why this browser did not save the sign-in the run was given and the
+   * server accepted, until the exchange's page has shown it. */
+  signInNotSaved: string | undefined;
 }
 
 /** No run. */
@@ -91,6 +94,7 @@ export const MANAGED_RUN_INITIAL: ManagedRunState = {
   partnerMet: false,
   exchangeEnded: false,
   serverRefusalWait: undefined,
+  signInNotSaved: undefined,
 };
 
 /** The events of a run, in the order a run reports them. */
@@ -105,6 +109,8 @@ export type ManagedRunAction =
   /** Escaped as a warning is, at the `onNotice` call. */
   | { type: "notice-raised"; escapedNotice: Displayable }
   | { type: "server-refusal-wait"; wait: ServerRefusalWait | undefined }
+  | { type: "sign-in-not-saved"; reason: string }
+  | { type: "sign-in-not-saved-shown" }
   | { type: "partner-reached" }
   | { type: "data-exchange-started" }
   | { type: "matching-resolved"; matching: ResolvedMatching }
@@ -156,6 +162,12 @@ export function managedRunReducer(
       };
     case "server-refusal-wait":
       return { ...state, serverRefusalWait: action.wait };
+    case "sign-in-not-saved":
+      return { ...state, signInNotSaved: action.reason };
+    case "sign-in-not-saved-shown":
+      return state.signInNotSaved === undefined
+        ? state
+        : { ...state, signInNotSaved: undefined };
     case "partner-reached":
       return state.partnerReached ? state : { ...state, partnerReached: true };
     case "data-exchange-started":

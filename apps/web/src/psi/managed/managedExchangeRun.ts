@@ -179,16 +179,12 @@ interface ManagedExchangeRunPhases<TInput, THandshake, TExchange> {
    * lock, whose terms the input is validated against.
    */
   acquireInput: (current: RunnableManagedExchangeRecord) => Promise<TInput>;
-  /** Run the authenticated handshake and yield whatever the data exchange
-   * needs, the next secret's inputs among them. Runs inside the lock, after
-   * the input guard passed; receives the acquired input, the start of the key
-   * exchange it must await after the partner connects and before the key
-   * exchange starts, whatever its role, and the record as read inside the
-   * lock, whose secret it authenticates with. The start takes the handshake
-   * role the run's connection assigned ({@link managedKeyExchangeRole}),
-   * which every later step of the store order reads; it refuses a run whose
-   * exchange was removed or a stop came first for, moves it past every later stop, and on a responder run
-   * writes the durable rotation-in-flight marker. */
+  /** Run the authenticated handshake under the lock with the acquired input and
+   * the secret of `current`, and yield whatever the data exchange needs, the
+   * next secret's inputs among them. Once the partner connects and before it
+   * sends any message of the key exchange, it must await `beginKeyExchange` with
+   * its role ({@link managedKeyExchangeRole}), which refuses a stopped run or a
+   * removed exchange and writes a responder's rotation-in-flight marker. */
   handshake: (
     input: TInput,
     beginKeyExchange: (role?: HandshakeRole) => Promise<void>,

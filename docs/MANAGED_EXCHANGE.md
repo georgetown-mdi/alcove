@@ -1968,8 +1968,9 @@ page says the schedule is still on.
 
 A run in the same window that is still waiting for your partner is stopped with
 the answer, and the page says so. A run that has already met your partner goes
-on, and the page says that instead. A run in another window or tab, or in the
-installed app, is not stopped.
+on, and the page says that instead. If you started that run and then stop it, the
+page says if some of your columns may have been sent. A run in another window or
+tab, or in the installed app, is not stopped.
 
 Versions 0.9.0-beta.1 and 0.9.0-beta.2 instead put the exchange on hold: they
 skipped its scheduled runs and refused invitations until you cleared the answer.
@@ -1984,8 +1985,9 @@ control creates an invitation either, and the page says where the run is:
   invitation. A scheduled run stopped this way is not counted as a missed
   window, and its window's next attempt uses the new invitation.
 - **In this window, exchanging data with your partner.** It can no longer be
-  stopped this way; the controls return when it ends. **Stop this run** ends
-  it, and your partner's run too.
+  stopped this way; the controls return when it ends. If you started it,
+  **Stop this run** ends it, and your partner's run too. A scheduled run has
+  no such button.
 - **In another window or tab, or the installed app.** Closing that window
   ends it. For a scheduled run, turning off the schedule under Local settings
   ends the scheduled window after its current attempt, within about 10

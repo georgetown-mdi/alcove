@@ -72,6 +72,7 @@ import {
   clearHeldRuns,
   leaveAttendedRun,
   noteHeldFileDownloaded,
+  noteSignInNotSavedShown,
   onAttendedRunRecordRead,
   stopAttendedRun,
   subscribeAttendedRuns,
@@ -99,10 +100,7 @@ import {
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 import { useStoreRefresh } from "./useStoreRefresh";
 
-import type {
-  GivenSftpSignIn,
-  ManagedSftpKeyCheck,
-} from "@psi/managed/managedSftpRun";
+import type { AttendedSftpSignIn } from "./attendedRunLauncher";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
@@ -111,6 +109,7 @@ import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunState } from "./managedRunModel";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";
+import type { ManagedSftpKeyCheck } from "@psi/managed/managedSftpRun";
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { RunFileKind } from "@psi/parkedResults";
 
@@ -170,7 +169,12 @@ export interface ManagedRunSurfaceHost {
   /** Start a run. `pressAsked` is whether the Run press already asked for the
    * working folder's permission, so the run only checks it, and
    * `sftpSignIn` is what the operator gave an SFTP run to sign in with. */
-  run: (pressAsked?: boolean, sftpSignIn?: GivenSftpSignIn) => void;
+  run: (pressAsked?: boolean, sftpSignIn?: AttendedSftpSignIn) => void;
+  /** Why the sign-in the run was given was not saved, where this page shows
+   * that and has not yet. */
+  signInNotSaved: string | undefined;
+  /** This page shows {@link signInNotSaved}. */
+  signInNotSavedShown: () => void;
   /** Stop the run in progress ({@link stopAttendedRun}). */
   stopRun: () => void;
   /** Download a backup. */
@@ -418,7 +422,12 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     chosenFile: reselected,
   });
 
-  function run(pressAsked = false, sftpSignIn?: GivenSftpSignIn) {
+  const signInNotSavedShown = useCallback(
+    () => noteSignInNotSavedShown(id),
+    [id],
+  );
+
+  function run(pressAsked = false, sftpSignIn?: AttendedSftpSignIn) {
     const chosen = runInputSource;
     if (record === undefined || chosen === undefined || running) return;
     const source: ManagedInputSource =
@@ -849,6 +858,11 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     runInputSource,
     completion,
     run,
+    signInNotSaved:
+      load.kind === "runnable" || load.kind === "missing"
+        ? runState.signInNotSaved
+        : undefined,
+    signInNotSavedShown,
     stopRun: () => stopAttendedRun(id),
     backUp,
     downloadUpdatedBackup,
