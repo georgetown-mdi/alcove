@@ -86,14 +86,6 @@ function newStep(functionName: string): EditableStep {
     : { function: functionName };
 }
 
-/** The line under a setting that is not stated, naming what the step then uses.
- * Quotes mark an empty default, or one that starts or ends in a space. */
-function defaultNote(defaultValue: unknown): string {
-  const text = String(defaultValue);
-  const plain = text !== "" && text.trim() === text;
-  return `Left empty, this step uses ${plain ? text : `"${text}"`}.`;
-}
-
 const DESCRIPTION_UNDER_INPUT: InputWrapperProps["inputWrapperOrder"] = [
   "label",
   "input",
@@ -133,8 +125,10 @@ function ParamInput({
   const common = {
     label: paramField.label,
     description:
-      value === undefined && paramField.defaultValue !== undefined
-        ? defaultNote(paramField.defaultValue)
+      value === undefined &&
+      paramField.defaultValue !== undefined &&
+      paramField.defaultValue !== ""
+        ? `Left empty, this step uses ${String(paramField.defaultValue)}.`
         : undefined,
     inputWrapperOrder: DESCRIPTION_UNDER_INPUT,
     error,

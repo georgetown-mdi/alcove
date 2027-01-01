@@ -418,7 +418,7 @@ describe("StepListEditor: a setting that is not stated", () => {
     expect(note.elements()).toHaveLength(0);
   });
 
-  test("puts an empty default in quotes", async () => {
+  test("says nothing where the default is the empty text", async () => {
     app.render(
       createElement(Host, {
         opened: { function: "replace_regex", params: { pattern: "A" } },
@@ -426,7 +426,7 @@ describe("StepListEditor: a setting that is not stated", () => {
     );
     await expect
       .element(page.getByRole("textbox", { name: "Replacement" }))
-      .toHaveAccessibleDescription('Left empty, this step uses "".');
+      .toHaveAccessibleDescription("");
   });
 
   test("says nothing where the setting has no default", async () => {
