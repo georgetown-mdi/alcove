@@ -1,3 +1,13 @@
+# Version 2.0.6-alcove.9
+
+Chore:
+
+- The four Linux addons are compiled with stack protection
+  (`-fstack-protector-strong`), and the two glibc ones with
+  `_FORTIFY_SOURCE=3` too. A function that finds its stack overwritten ends the
+  process instead of returning. Before, only the macOS and Windows addons had
+  stack protection. A build step fails if a Linux addon lacks it.
+
 # Version 2.0.6-alcove.8
 
 Chore:
