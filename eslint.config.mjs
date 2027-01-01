@@ -179,6 +179,7 @@ export const DISPLAYABLE_PRODUCERS = [
   "shownSentence",
   "withoutAskingPartner",
   "withinPartBound",
+  "compactFieldTypeLabel",
 ];
 const DISPLAYABLE_PRODUCER_PATTERN = DISPLAYABLE_PRODUCERS.join("|");
 const DISPLAYABLE_VALUE = [
