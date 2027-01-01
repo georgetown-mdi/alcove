@@ -18,7 +18,6 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
-  renameRejection,
   sessionLostAgainError,
 } from "@alcove/file-sync/sftpOperationRecovery";
 import {
@@ -131,7 +130,8 @@ export type SftpOperations = Pick<
 export const SFTP_TRANSFER_WINDOW = 32;
 
 /** How far a reconnect has come: started, then succeeded or failed, or
- * `switched` where it succeeded and the run signs in for each poll from it on. */
+ * `switched` where it succeeded and the run, which is not closing, signs in for
+ * each poll from it on. */
 export type SftpReconnectState =
   "started" | "succeeded" | "switched" | "failed";
 
@@ -1445,9 +1445,7 @@ export class BrowserSftpTransport implements FileTransportClient {
           exists: (path) =>
             this.tracked(session, (sftp) => this.existsOn(sftp, path)),
         }),
-    ).catch((error: unknown) => {
-      throw renameRejection(error, toPath);
-    });
+    );
   }
 
   /**

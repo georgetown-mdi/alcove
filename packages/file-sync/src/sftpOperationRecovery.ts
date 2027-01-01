@@ -272,28 +272,15 @@ export function reissueRename(
 }
 
 /**
- * What a transport rejects a rename to `toPath` with, `error` being what the
- * rename and its repeat came to. A repeat that lost its session too leaves the
- * write undetermined, since either attempt may have taken effect. One the
- * server answered with a status first, its session then lost, is unchanged.
+ * Whether `error`, a rename's rejection, is that of one cut off twice: either
+ * attempt may have taken effect. Not so where the server answered the repeat
+ * with a status before its session was lost.
  */
-export function renameRejection(error: unknown, toPath: string): unknown {
-  return error instanceof SessionLostAgainError &&
+export function renameCutOffTwice(error: unknown): boolean {
+  return (
+    error instanceof SessionLostAgainError &&
     typeof codeOf(error.cause) !== "number"
-    ? indeterminateWriteError(error, toPath)
-    : error;
-}
-
-/**
- * `error`, or the one naming the server's limit where {@link renameRejection}
- * made `error` from it: for a file with no sequence number to keep from being
- * used again, whose reader is better told of the limit first.
- */
-export function sessionLimitFirst(error: unknown): unknown {
-  return error instanceof TransportWriteIndeterminateError &&
-    error.cause instanceof SessionLostAgainError
-    ? error.cause
-    : error;
+  );
 }
 
 /**

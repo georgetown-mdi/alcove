@@ -11,6 +11,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { renameCutOffTwice } from "@alcove/file-sync/sftpOperationRecovery";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -951,7 +952,7 @@ describe("session recovery", () => {
     },
   );
 
-  test("a rename whose repeat loses the session too is undetermined, over the server's limit", async () => {
+  test("a rename whose repeat loses the session too is one cut off twice, and names the server's limit", async () => {
     const { client, connect, state } = droppable(sessionWrapper());
     const rename = vi.fn().mockImplementation(async () => {
       state.live = false;
@@ -967,17 +968,14 @@ describe("session recovery", () => {
     const err = await adapter
       .rename("/remote/temp.tmp", "/remote/id-7.json")
       .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(TransportWriteIndeterminateError);
-    expect((err as Error).message).toContain("Destination: /remote/id-7.json");
-    expect(failureCauseOf((err as Error).cause)).toEqual({
-      kind: "sftp-sessions-cut-off",
-    });
+    expect(renameCutOffTwice(err)).toBe(true);
+    expect(failureCauseOf(err)).toEqual({ kind: "sftp-sessions-cut-off" });
     expect(rename).toHaveBeenCalledTimes(2);
     expect(exists).not.toHaveBeenCalled();
     expect(connect).toHaveBeenCalledTimes(2);
   });
 
-  test("a repeated rename the server refused, its session then lost at the check, is not undetermined", async () => {
+  test("a repeated rename the server refused, its session then lost at the check, is not one cut off twice", async () => {
     const { client, state } = droppable(sessionWrapper());
     const refused = Object.assign(new Error("rename: Failure"), { code: 4 });
     const exists = vi.fn().mockImplementation(async () => {
@@ -1003,7 +1001,7 @@ describe("session recovery", () => {
       .rename("/remote/temp.tmp", "/remote/id-7.json")
       .catch((e: unknown) => e);
     expect(exists).toHaveBeenCalledOnce();
-    expect(err).not.toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(renameCutOffTwice(err)).toBe(false);
     expect(failureCauseOf(err)).toEqual({ kind: "sftp-sessions-cut-off" });
     expect((err as Error).cause).toBe(refused);
   });

@@ -2,8 +2,8 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, expect, vi } from "vitest";
-import { TransportWriteIndeterminateError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { renameCutOffTwice } from "@alcove/file-sync/sftpOperationRecovery";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { renderFailureForOperator } from "../../src/util/exit";
@@ -126,7 +126,7 @@ inProcessOnly.for([
 );
 
 inProcessOnly(
-  "a rename and its repeat, each cut off by a disconnect with reason 2, are undetermined",
+  "a rename and its repeat, each cut off by a disconnect with reason 2, are one cut off twice",
   async () => {
     const party = await partyWithMessage();
     const failure = await quietly(async () => {
@@ -137,9 +137,9 @@ inProcessOnly(
         await disconnectAt(party, op, PROTOCOL_ERROR);
       return renaming;
     });
-    expect(failure).toBeInstanceOf(TransportWriteIndeterminateError);
+    expect(renameCutOffTwice(failure)).toBe(true);
     const rendered = renderFailureForOperator(failure);
-    expect(rendered).toMatch(/\ncaused by: .*keeps ending the connection/);
+    expect(rendered).toContain("keeps ending the connection");
     expect(rendered).toMatch(/\ncaused by: .*PROTOCOL_ERROR/);
   },
 );

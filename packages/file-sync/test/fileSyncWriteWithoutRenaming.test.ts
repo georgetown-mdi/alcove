@@ -20,10 +20,7 @@ import {
 
 import { makeMockClient } from "../src/testing/memoryFileTransport.ts";
 import { abortMarkerName } from "../src/abortMarker.ts";
-import {
-  renameRejection,
-  sessionLostAgainError,
-} from "../src/sftpOperationRecovery.ts";
+import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,
@@ -604,9 +601,7 @@ describe("with the mode off, a rename cut off twice names the server's limit fir
     const cutOff = sessionLostAgainError(new Error("the session dropped"));
     const performRename = b.client.rename;
     b.client.rename = (from, to) =>
-      baseName(to) === name
-        ? Promise.reject(renameRejection(cutOff, to) as Error)
-        : performRename(from, to);
+      baseName(to) === name ? Promise.reject(cutOff) : performRename(from, to);
     const conn = party(ID_B, b.client, options ?? {});
 
     await expect(conn.synchronize()).rejects.toBe(cutOff);

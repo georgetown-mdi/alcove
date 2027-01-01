@@ -73,7 +73,7 @@ import {
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { isMessageOf } from "./internal/interruptedRun.ts";
-import { renameOwnControlTemp } from "./internal/fileSyncWrite.ts";
+import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
@@ -1140,7 +1140,7 @@ export class FileSyncRendezvous {
       await deps
         .client()
         .put(body, tempPath, { flags: "w", encoding: "utf-8" });
-      await renameOwnControlTemp(deps.client(), tempPath, finalPath, name);
+      await renameOwnTemp(deps.client(), tempPath, finalPath, name);
     } catch (err: unknown) {
       await deps.client().safeDelete(tempPath);
       throw err instanceof Error ? err : new Error(errorMessage(err));
@@ -2035,12 +2035,7 @@ export class FileSyncRendezvous {
         await this.writeHello(scope.outboundPath, helloName, true);
         await this.deleteOwnSentinel(joiningPath, joiningName);
       } else {
-        await renameOwnControlTemp(
-          deps.client(),
-          joiningPath,
-          helloPath,
-          helloName,
-        );
+        await renameOwnTemp(deps.client(), joiningPath, helloPath, helloName);
       }
       // The sentinel is now our hello: stop tracking the (gone) sentinel name
       // and own the hello so cleanup() sweeps it at close().

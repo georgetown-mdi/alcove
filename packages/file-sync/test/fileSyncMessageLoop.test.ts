@@ -39,7 +39,6 @@ import { abortMarkerName } from "../src/abortMarker.ts";
 import { cancellableDelay } from "../src/internal/fileSyncConstants.ts";
 import {
   reissueRename,
-  renameRejection,
   sessionLostAgainError,
 } from "../src/sftpOperationRecovery.ts";
 import {
@@ -505,10 +504,7 @@ describe("FileSyncMessageLoop counter commit points", () => {
       await realRename(from, to);
       if (renames > 1) return;
       files.delete(to);
-      throw renameRejection(
-        sessionLostAgainError(new Error("the session dropped")),
-        to,
-      );
+      throw sessionLostAgainError(new Error("the session dropped"));
     };
 
     const rejected = await f.loop.send({ a: 1 }).catch((e: unknown) => e);
@@ -520,7 +516,9 @@ describe("FileSyncMessageLoop counter commit points", () => {
     const [first, ...beneath] =
       sanitizeErrorForDisplay(rejected).split("\ncaused by: ");
     expect(first).toContain("may or may not have reached the partner");
-    expect(beneath.join("\n")).toContain("keeps ending the connection");
+    expect(beneath[0]).toMatch(/Destination: .*\.json/);
+    expect(beneath[1]).toContain("keeps ending the connection");
+    expect(beneath[2]).toContain("the session dropped");
 
     const refused = await f.loop.send({ a: 2 }).catch((e: unknown) => e);
     expect(failureCauseOf(refused)).toEqual({
@@ -530,6 +528,20 @@ describe("FileSyncMessageLoop counter commit points", () => {
     });
     expect(renames).toBe(1);
     expect([...files.keys()]).toEqual([]);
+  });
+
+  test("a rename the server refused before its session was lost leaves its seq slot free", async () => {
+    const f = makeLoop();
+    const realRename = f.client.rename.bind(f.client);
+    const cutOff = sessionLostAgainError(
+      Object.assign(new Error("Failure"), { code: 4 }),
+    );
+    f.client.rename = () => Promise.reject(cutOff);
+    await expect(f.loop.send({ a: 1 })).rejects.toBe(cutOff);
+
+    f.client.rename = realRename;
+    await f.loop.send({ a: 2 });
+    expect(f.loop.seq).toBe(1);
   });
 
   test("a write the transport could not settle spends its seq slot", async () => {

@@ -251,7 +251,12 @@ sign-in** on the exchange's page.
   connection, but can take longer, and its page says so. Where one step, such
   as sending a large file, takes longer than the server allows, the run ends
   and says that the server keeps ending the connection: ask whoever runs the
-  server whether that limit can be raised.
+  server whether that limit can be raised. Where that step was renaming a
+  written message into place or, with
+  [`write_without_renaming`](EXCHANGE_REFERENCE.md#setting-write_without_renaming),
+  sending a message, the run says instead that a message may or may not have
+  reached your partner: remove this exchange's files from the exchange folder
+  on the server, then both of you start the exchange again.
 - **A server that refuses for a short time.** A server can refuse the relay's
   connections for a short time, usually after failed sign-ins. A run you start
   on the exchange's page says so, and waits and connects again a few times

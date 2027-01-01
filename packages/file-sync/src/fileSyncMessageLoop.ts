@@ -54,6 +54,10 @@ import { markUnencryptedMessageRefused } from "@alcove/connection/keyExchangeAbo
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
+  indeterminateWriteError,
+  renameCutOffTwice,
+} from "./sftpOperationRecovery.ts";
+import {
   MESSAGE_TYPE_OBJECT,
   MESSAGE_TYPE_BINARY,
   MESSAGE_HEADER_BYTES,
@@ -803,7 +807,10 @@ export class FileSyncMessageLoop {
       deps.log().debug(`[${deps.role()}] renaming ${tempFile} to ${outName}`);
       try {
         await renameOwnTemp(deps.client(), tempPath, outPath, outName);
-      } catch (renameErr: unknown) {
+      } catch (err: unknown) {
+        const renameErr = renameCutOffTwice(err)
+          ? indeterminateWriteError(err, outPath)
+          : err;
         if (!(renameErr instanceof TransportWriteIndeterminateError))
           throw renameErr;
         // The counter does not advance below, but this seq is spent all the same

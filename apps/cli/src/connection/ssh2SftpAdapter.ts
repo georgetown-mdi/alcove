@@ -28,7 +28,6 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
-  renameRejection,
   sessionLostAgainError,
 } from "@alcove/file-sync/sftpOperationRecovery";
 import {
@@ -3532,9 +3531,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           }),
       },
       () => this.renameOnce(fromPath, toPath),
-    ).catch((error: unknown) => {
-      throw renameRejection(error, toPath);
-    });
+    );
   }
 
   private renameOnce(fromPath: string, toPath: string): Promise<void> {

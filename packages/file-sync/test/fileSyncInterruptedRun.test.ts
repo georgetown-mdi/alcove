@@ -7,10 +7,7 @@ import { describe, expect, test } from "vitest";
 
 import { FileSyncConnection } from "../src/fileSyncConnection.ts";
 import { makeMockClient } from "../src/testing/memoryFileTransport.ts";
-import {
-  renameRejection,
-  sessionLostAgainError,
-} from "../src/sftpOperationRecovery.ts";
+import { sessionLostAgainError } from "../src/sftpOperationRecovery.ts";
 
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { FileTransportClient } from "../src/fileSyncConnection.ts";
@@ -187,7 +184,7 @@ describe("delete mode", () => {
     await partner.conn.synchronize();
     const cutOff = sessionLostAgainError(new Error("the session dropped"));
     const second = await openParty(files, {}, undefined, {
-      renameError: renameRejection(cutOff, `${DIR}/stop.json`) as Error,
+      renameError: cutOff,
     });
     await expect(
       second.conn.clearInterruptedRun(interruptedRun(first)),

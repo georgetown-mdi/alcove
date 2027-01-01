@@ -21,8 +21,7 @@ import {
   reissueDirectPut,
   reissueExclusiveCreate,
   reissueRename,
-  renameRejection,
-  sessionLimitFirst,
+  renameCutOffTwice,
   sessionLostAgainError,
 } from "../src/sftpOperationRecovery.ts";
 
@@ -74,47 +73,30 @@ describe("a repeat that lost its session too", () => {
   });
 });
 
-describe("a rename cut off twice", () => {
-  const toPath = "/out/1.json";
-
-  test.each([
+describe("which rejection is a rename cut off twice", () => {
+  test.each<[string, unknown]>([
     ["no code", lost],
     ["a code of this side's own", withCode("ERR_NOT_CONNECTED")],
-  ])(
-    "is undetermined, over the error that names the server's limit: %s",
-    async (_name, again) => {
-      const cutOff = sessionLostAgainError(again);
-      const rejection = renameRejection(cutOff, toPath);
-      await expectUndetermined(
-        Promise.reject(rejection as Error),
-        cutOff,
-        toPath,
-      );
-      expect(sessionLimitFirst(rejection)).toBe(cutOff);
-    },
-  );
-
-  test.each([2, 3, 4])(
-    "status %i, answered before the session was lost, is no unknown outcome",
-    (code) => {
-      const cutOff = sessionLostAgainError(withCode(code));
-      expect(renameRejection(cutOff, toPath)).toBe(cutOff);
-    },
-  );
+  ])("a second loss with %s is", (_name, again) => {
+    expect(renameCutOffTwice(sessionLostAgainError(again))).toBe(true);
+  });
 
   test.each<[string, unknown]>([
+    ...[2, 3, 4].map((code): [string, unknown] => [
+      `a second loss once the server had answered status ${code}`,
+      sessionLostAgainError(withCode(code)),
+    ]),
     ["a first loss", lost],
     ["a refusal", withCode(4)],
     ["a stall", new TransportOperationStalledError("stalled")],
-    ["an undetermined write", indeterminateWriteError(lost, toPath)],
+    ["an undetermined write", indeterminateWriteError(lost, "/out/1.json")],
     // A host key refused over the loss ends the run by its own class.
     [
       "an error over a second loss",
       new Error("refused", { cause: sessionLostAgainError(lost) }),
     ],
-  ])("%s is returned as it is", (_name, error) => {
-    expect(renameRejection(error, toPath)).toBe(error);
-    expect(sessionLimitFirst(error)).toBe(error);
+  ])("%s is not", (_name, error) => {
+    expect(renameCutOffTwice(error)).toBe(false);
   });
 });
 

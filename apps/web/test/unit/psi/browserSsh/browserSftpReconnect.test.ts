@@ -21,6 +21,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { renameCutOffTwice } from "@alcove/file-sync/sftpOperationRecovery";
 
 import {
   BrowserSshAuthenticationRefusedError,
@@ -30,6 +31,7 @@ import {
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
+  SftpFailureError,
   SftpNameCountOverCapError,
   SftpPacketTooLargeError,
   SftpProtocolError,
@@ -354,22 +356,33 @@ describe("an operation a dropped session cuts off", () => {
   );
 
   test.each(["none", "done"] as const)(
-    "a rename cut off again at its repeat, its effect %s, is undetermined, over the server's limit",
+    "a rename cut off again at its repeat, its effect %s, is one cut off twice, and names the server's limit",
     async (effect) => {
       const server = await connected();
       server.files.set(TEMP, bytes(4));
       server.live.cuts = [{ operation: "rename", effect: "none" }];
       server.laterCuts = [{ operation: "rename", effect }];
       const error = await failure(server.transport.rename(TEMP, MESSAGE));
-      expect(error).toBeInstanceOf(TransportWriteIndeterminateError);
-      expect((error as Error).message).toContain(`Destination: ${MESSAGE}`);
-      expect(failureCauseOf((error as Error).cause)).toEqual({
-        kind: "sftp-sessions-cut-off",
-      });
+      expect(renameCutOffTwice(error)).toBe(true);
+      expect(failureCauseOf(error)).toEqual({ kind: "sftp-sessions-cut-off" });
       expect(server.live.count("stat")).toBe(0);
       expect(server.dials).toBe(2);
     },
   );
+
+  test("a repeated rename the server refused, its session then lost at the check, keeps the server's answer", async () => {
+    const server = await connected();
+    server.files.set(TEMP, bytes(4));
+    server.files.set(MESSAGE, bytes(4));
+    server.live.cuts = [{ operation: "rename", effect: "none" }];
+    server.laterCuts = [{ operation: "stat", effect: "none" }];
+    const error = await failure(server.transport.rename(TEMP, MESSAGE));
+    expect(error).toBeInstanceOf(SftpFailureError);
+    expect(renameCutOffTwice(error)).toBe(false);
+    expect(failureCauseOf(error)).toBeUndefined();
+    expect(server.live.count("stat")).toBe(1);
+    expect(server.dials).toBe(2);
+  });
 
   describe("a delete of the message last read", () => {
     const read = Uint8Array.of(1, 0, 0, 4, ...bytes(200));

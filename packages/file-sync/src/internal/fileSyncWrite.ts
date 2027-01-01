@@ -14,7 +14,6 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { sessionLimitFirst } from "../sftpOperationRecovery.ts";
 import type { FileTransportClient } from "../fileSyncConnection.ts";
 
 // How a failed rename is quoted in the refusal, following "failed". "No such
@@ -69,19 +68,4 @@ export async function renameOwnTemp(
       cause,
     );
   }
-}
-
-/**
- * {@link renameOwnTemp} for a file other than a message of the loop, which has
- * no sequence number to spend: a rename cut off twice is rethrown as the error
- * naming the server's limit ({@link sessionLimitFirst}).
- *
- * @internal
- */
-export function renameOwnControlTemp(
-  ...rename: Parameters<typeof renameOwnTemp>
-): Promise<void> {
-  return renameOwnTemp(...rename).catch((err: unknown) => {
-    throw sessionLimitFirst(err);
-  });
 }
