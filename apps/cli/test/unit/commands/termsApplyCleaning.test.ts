@@ -377,38 +377,93 @@ describe("the file it is written to", () => {
       fs.writeFileSync(config, handWritten(before + SSN_ENTRY + after, tail));
       const { exit } = await apply(termsOver(FIRST, DOB));
       expect(exit).toBeUndefined();
-      const text = fs.readFileSync(config, "utf8");
-      for (const kept of [
-        "# Our cleaning.\nstandardization:\n",
-        FIRST_ENTRY.slice(FIRST_ENTRY.indexOf("  - ")),
-        DOB_ENTRY,
-        tail,
-      ])
-        expect(text).toContain(kept);
-      expect(text).not.toContain("output: ssn");
+      expect(fs.readFileSync(config, "utf8")).toContain(
+        "# Our cleaning.\nstandardization:\n" + before + after + tail,
+      );
       expect(nextKey()).toBe("ANN19700203");
     },
   );
 
-  test("a replaced entry keeps its place and the comment above it", async () => {
-    fs.writeFileSync(config, handWritten(FIRST_ENTRY + SSN_ENTRY + DOB_ENTRY));
-    const { exit } = await apply(
-      termsOver({ name: "ssn", type: "last_name" }, FIRST, DOB),
+  const ABOUT_BLOCK = "  # About this block.\n\n";
+
+  test.each([
+    {
+      layout: "a comment and a blank line above it",
+      above: ABOUT_BLOCK,
+      below: "",
+    },
+    { layout: "a blank line below it", above: "", below: "\n" },
+    { layout: "both", above: ABOUT_BLOCK, below: "\n" },
+  ])(
+    "a removed first entry with $layout takes only its own comment",
+    async ({ above, below }) => {
+      fs.writeFileSync(
+        config,
+        handWritten(above + SSN_ENTRY + below + FIRST_ENTRY + DOB_ENTRY),
+      );
+      const { exit } = await apply(termsOver(FIRST, DOB));
+      expect(exit).toBeUndefined();
+      expect(fs.readFileSync(config, "utf8")).toContain(
+        "standardization:\n" + above + FIRST_ENTRY + DOB_ENTRY,
+      );
+    },
+  );
+
+  test.each([
+    { layout: "no block comment", above: "" },
+    { layout: "a block comment", above: ABOUT_BLOCK },
+  ])(
+    "the first two entries removed, with $layout, take both their comments",
+    async ({ above }) => {
+      fs.writeFileSync(
+        config,
+        handWritten(above + SSN_ENTRY + "\n" + FIRST_ENTRY + DOB_ENTRY),
+      );
+      const { exit } = await apply(termsOver(DOB));
+      expect(exit).toBeUndefined();
+      expect(fs.readFileSync(config, "utf8")).toContain(
+        "standardization:\n" + above + DOB_ENTRY,
+      );
+      expect(nextKey()).toBe("19700203");
+    },
+  );
+
+  test("a removed first entry leaves the comment on the block's own line", async () => {
+    fs.writeFileSync(
+      config,
+      handWritten(SSN_ENTRY + DOB_ENTRY).replace(
+        "standardization:\n",
+        "standardization: # Reviewed.\n",
+      ),
     );
+    const { exit } = await apply(termsOver(DOB));
     expect(exit).toBeUndefined();
-    const text = fs.readFileSync(config, "utf8");
-    expect(text).toContain(FIRST_ENTRY);
-    expect(text).toContain(DOB_ENTRY);
-    expect(text).toContain(
-      "  # The number on the intake form.\n" +
-        "  - output: ssn\n    input: last_name\n",
+    expect(fs.readFileSync(config, "utf8")).toContain(
+      "standardization: # Reviewed.\n" + DOB_ENTRY,
     );
-    expect(written().standardization?.map(({ output }) => output)).toEqual([
-      "first_name",
-      "ssn",
-      "dob",
-    ]);
   });
+
+  test.each([
+    { at: "first", before: "", after: FIRST_ENTRY + DOB_ENTRY },
+    { at: "between two", before: FIRST_ENTRY, after: DOB_ENTRY },
+  ])(
+    "a replaced entry, $at, keeps its place and the comment above it",
+    async ({ before, after }) => {
+      fs.writeFileSync(config, handWritten(before + SSN_ENTRY + after));
+      const { exit } = await apply(
+        termsOver({ name: "ssn", type: "last_name" }, FIRST, DOB),
+      );
+      expect(exit).toBeUndefined();
+      const text = fs.readFileSync(config, "utf8");
+      expect(text).toContain(
+        "standardization:\n" +
+          before +
+          "  # The number on the intake form.\n" +
+          "  - output: ssn\n    input: last_name\n",
+      );
+      expect(text).toContain(after);
+    },
+  );
 
   test("an entry that is an alias's anchor is refused, naming the line, with nothing written", async () => {
     const text = handWritten(
@@ -419,6 +474,36 @@ describe("the file it is written to", () => {
     const { exit, stderr } = await apply(termsOver(FIRST, DOB));
     expect(exit).toBe("exit:64");
     const line = text.slice(0, text.indexOf("&dashes")).split("\n").length;
+    expect(stderr.replace(/\s+/g, " ")).toContain(
+      `anchor, alias, or merge key for standardization at line ${line}`,
+    );
+    expect(fs.readFileSync(config, "utf8")).toBe(text);
+  });
+
+  test("an anchor used only inside the block goes with the whole block", async () => {
+    fs.writeFileSync(
+      config,
+      handWritten(
+        SSN_ENTRY.replace("steps:", "steps: &dashes") +
+          "  - output: dob\n    input: dob\n    steps: *dashes\n",
+      ),
+    );
+    const { exit } = await apply(termsOver(FIRST));
+    expect(exit).toBeUndefined();
+    expect(YAML.parse(fs.readFileSync(config, "utf8"))).not.toHaveProperty(
+      "standardization",
+    );
+  });
+
+  test("a whole block with an anchor another key uses is refused, naming the line, with nothing written", async () => {
+    const text = handWritten(
+      SSN_ENTRY.replace("input: ssn", "input: &column ssn"),
+      "allowed_blank_columns:\n  - *column\n",
+    );
+    fs.writeFileSync(config, text);
+    const { exit, stderr } = await apply(termsOver(FIRST, DOB));
+    expect(exit).toBe("exit:64");
+    const line = text.slice(0, text.indexOf("&column")).split("\n").length;
     expect(stderr.replace(/\s+/g, " ")).toContain(
       `anchor, alias, or merge key for standardization at line ${line}`,
     );

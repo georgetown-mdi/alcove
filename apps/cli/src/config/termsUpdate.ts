@@ -17,8 +17,8 @@ import {
 } from "@alcove/party-files/configInPlaceEdit";
 import type { CleaningChange } from "@alcove/standardization/cleaningUnderTerms";
 
-import { isMap, isNode, isSeq } from "yaml";
-import type { Document } from "yaml";
+import { isMap, isNode, isScalar, isSeq } from "yaml";
+import type { Document, YAMLSeq } from "yaml";
 
 import { editedConfigLoadError } from "./editedConfigLoad";
 
@@ -113,7 +113,7 @@ const NAMED_LINKAGE_TERMS_FIELDS = [
 /**
  * Make `change` in the `standardization` block of `doc`, each entry found by
  * the field it names. A replaced entry keeps its place and the comment above
- * it.
+ * it; a removed one takes that comment with it.
  */
 function editCleaning(
   configPath: string,
@@ -128,7 +128,8 @@ function editCleaning(
   const list = doc.get("standardization", true);
   if (!isSeq(list)) return;
   const changed = new Map(change.entries.map((entry) => [entry.field, entry]));
-  list.items = list.items.flatMap((item) => {
+  let firstRemoved = false;
+  list.items = list.items.flatMap((item, index) => {
     const entry: unknown = isNode(item) ? item.toJS(doc) : item;
     const entryChange = changed.get(
       (entry as { output?: string } | null)?.output ?? "",
@@ -141,7 +142,10 @@ function editCleaning(
       "standardization",
       `alcove does not change it. ${ANCHOR_REMEDY}`,
     );
-    if (entryChange.replacement === undefined) return [];
+    if (entryChange.replacement === undefined) {
+      firstRemoved ||= index === 0;
+      return [];
+    }
     const replacement = doc.createNode(snakeizeKeys(entryChange.replacement));
     if (isMap(item)) {
       replacement.commentBefore = item.commentBefore;
@@ -149,6 +153,36 @@ function editCleaning(
     }
     return [replacement];
   });
+  if (firstRemoved && !list.flow) dropFirstEntryComment(doc, source, list);
+}
+
+/**
+ * The yaml library holds the comment above a block list's first entry on the
+ * list, with the comment on the key's line and any above a blank line, which
+ * are about the block and stay.
+ */
+function dropFirstEntryComment(
+  doc: Document,
+  source: string,
+  list: YAMLSeq,
+): void {
+  const [next] = list.items;
+  // The blank line that parted the entry now first from the one removed.
+  if (isNode(next)) next.spaceBefore = false;
+  if (typeof list.commentBefore !== "string") return;
+  const key = isMap(doc.contents)
+    ? doc.contents.items.find((pair) => pair.value === list)?.key
+    : undefined;
+  const keyEnd = isScalar(key) ? key.range?.[1] : undefined;
+  const commentOnKeyLine =
+    keyEnd !== undefined &&
+    source.slice(keyEnd).split("\n", 1)[0]!.includes("#");
+  const lines = list.commentBefore.split("\n");
+  const lastBlank = lines
+    .map((line) => line === "" || line === "\r")
+    .lastIndexOf(true);
+  const kept = Math.max(lastBlank + 1, commentOnKeyLine ? 1 : 0);
+  list.commentBefore = kept === 0 ? undefined : lines.slice(0, kept).join("\n");
 }
 
 function termsUpdateDocument(
